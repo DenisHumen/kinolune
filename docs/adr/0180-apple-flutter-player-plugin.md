@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # ADR-0180. Flutter-плагин плеера на iOS, iPadOS и macOS: нативный контроллер, OSD вторым движком, PiP через программный рендер mpv
 
-- **Статус:** Предложен
+- **Статус:** Принят (владелец 2026-12-01)
 - **Дата:** 2026-12-01
 - **Задача:** PLAY-APL-004
 - **Связано:** [ADR-0003](0003-native-player-surfaces-engines.md) (нативная поверхность), [ADR-0008](0008-android-player-embedding.md) (Android: OSD вторым Flutter-движком), [ADR-0035](0035-apple-engines-foreign-player-engine-mpvkit.md) (AlphaPlayerKit, MPVKit), PLAY-APL-002 (AVPlayer), PLAY-APL-013 (своя LGPL-2.1 сборка), исследование [02 §2.8, §5.3](../research/02-client-stack-playback.md)
