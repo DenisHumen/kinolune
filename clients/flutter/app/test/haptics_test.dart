@@ -4,6 +4,8 @@
 // records them), the setting «Тактильная отдача» on phones only, and
 // silence on desktops and TVs.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/errors/error_view.dart';
@@ -232,7 +234,7 @@ void main() {
           ),
         ),
       );
-      await copyLink(ctx, 'https://example.org');
+      unawaited(copyLink(ctx, 'https://example.org'));
       await t.pump();
       expect(fake.events, [HapticEvent.success]);
 
@@ -246,7 +248,10 @@ void main() {
       expect(fake.events, [HapticEvent.warning]);
       ScaffoldMessenger.of(ctx).hideCurrentSnackBar();
       await t.pumpAndSettle();
-      expect(await undo, isFalse);
+      var undone = true;
+      unawaited(undo.then((v) => undone = v));
+      await t.pump();
+      expect(undone, isFalse);
 
       fake.clear();
       await t.pumpWidget(
@@ -326,6 +331,10 @@ void main() {
 
         // Strength: the new one is felt at once and kept.
         fake.clear();
+        await t.ensureVisible(
+          find.byKey(const ValueKey('settings-haptics-intensity')),
+        );
+        await settle(t, 3);
         await t.tap(find.byKey(const ValueKey('settings-haptics-intensity')));
         await settle(t, 4);
         expect(find.text(strong), findsOneWidget);
@@ -341,6 +350,8 @@ void main() {
 
         // Off: the last tick is felt, then nothing; the strength row goes.
         fake.clear();
+        await t.ensureVisible(find.byKey(const ValueKey('settings-haptics')));
+        await settle(t, 3);
         await t.tap(find.byKey(const ValueKey('settings-haptics')));
         await settle(t, 4);
         expect(s.haptics.enabled.value, isFalse);
@@ -350,6 +361,8 @@ void main() {
           find.byKey(const ValueKey('settings-haptics-intensity')),
           findsNothing,
         );
+        await t.ensureVisible(find.byKey(const ValueKey('settings-haptics')));
+        await settle(t, 3);
         await t.tap(find.byKey(const ValueKey('settings-haptics')));
         await settle(t, 4);
         expect(fake.events, [HapticEvent.toggleOff, HapticEvent.toggleOn]);
