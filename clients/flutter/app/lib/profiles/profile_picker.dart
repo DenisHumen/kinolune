@@ -127,13 +127,15 @@ class _ProfileTile extends StatelessWidget {
           children: [
             ProfileAvatar.of(profile, size: size),
             const SizedBox(height: 10),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(color: focused ? KColors.focusLabel : null),
+            ExcludeSemantics(
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: focused ? KColors.focusLabel : null),
+              ),
             ),
             const SizedBox(height: 4),
             SizedBox(

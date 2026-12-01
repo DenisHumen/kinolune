@@ -3,6 +3,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:qr/qr.dart';
 
+import '../l10n/l10n.dart';
+
 /// A QR code of [data], dark modules on white with a quiet zone (UI-019).
 class QrCodeView extends StatelessWidget {
   const QrCodeView({super.key, required this.data, this.size = 220});
@@ -18,8 +20,11 @@ class QrCodeView extends StatelessWidget {
         errorCorrectLevel: QrErrorCorrectLevel.medium,
       ),
     );
+    // Named for screen readers (QA-009); the code it carries is shown as
+    // text or a link next to it wherever it is used.
     return Semantics(
       image: true,
+      label: context.l10n.commonQrCode,
       child: Container(
         width: size,
         height: size,

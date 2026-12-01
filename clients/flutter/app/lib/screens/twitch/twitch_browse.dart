@@ -233,11 +233,13 @@ class TwitchCategoryCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  category.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+                ExcludeSemantics(
+                  child: Text(
+                    category.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
                 Text(
                   r == null ? l.twitchCategoryKind : l.twitchCategoryRank(r),
@@ -291,7 +293,10 @@ Widget twitchGrid(
           crossSpacing: d.gap,
           mainSpacing: d.gap,
           artAspect: artAspect,
-          extraHeight: cardCaptionHeight(d) + 8 + extra,
+          extraHeight:
+              cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+              8 +
+              extra,
         ),
         itemCount: count,
         itemBuilder: (_, i) => item(i),

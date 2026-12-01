@@ -371,7 +371,7 @@ class _HomeRows extends StatelessWidget {
               key: const ValueKey('twitch-row-live'),
               title: l.twitchLiveNow,
               itemCount: home.live.length,
-              height: twitchRowHeight(d),
+              height: twitchRowHeight(d, MediaQuery.textScalerOf(context)),
               itemBuilder: (context, i) {
                 final s = home.live[i];
                 return TwitchLiveCard(
@@ -471,7 +471,9 @@ class _HomeRows extends StatelessWidget {
               key: const ValueKey('twitch-row-soon'),
               title: l.twitchSoonLive,
               itemCount: home.soon.length,
-              height: d.isTv ? 74 : 80,
+              height:
+                  (d.isTv ? 74 : 80) +
+                  captionGrowth(d, MediaQuery.textScalerOf(context)),
               itemBuilder: (context, i) => _UpcomingCard(
                 upcoming: home.soon[i],
                 now: now,
@@ -528,7 +530,7 @@ class _VodRow extends StatelessWidget {
       key: ValueKey(rowKey),
       title: title,
       itemCount: videos.length,
-      height: twitchRowHeight(d, extra: 8),
+      height: twitchRowHeight(d, MediaQuery.textScalerOf(context), extra: 8),
       itemBuilder: (context, i) => TwitchVodCard(
         key: ValueKey('$rowKey-${videos[i].id}'),
         video: videos[i],
@@ -571,12 +573,14 @@ class _FavoritesRow extends StatelessWidget {
           children: [
             avatar,
             const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelSmall,
+            ExcludeSemantics(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelSmall,
+              ),
             ),
           ],
         ),
@@ -586,7 +590,13 @@ class _FavoritesRow extends StatelessWidget {
       key: const ValueKey('twitch-row-favorites'),
       title: l.twitchFavorites,
       itemCount: entries.length + 1,
-      height: size + 40,
+      // The name line grows with the system text size (QA-009).
+      height:
+          size +
+          40 +
+          (MediaQuery.textScalerOf(context).scale(d.type.caption2) -
+                  d.type.caption2) *
+              1.5,
       itemBuilder: (context, i) {
         if (i == entries.length) {
           return tile(
@@ -927,11 +937,13 @@ class ChannelTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      channel.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
+                    ExcludeSemantics(
+                      child: Text(
+                        channel.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
                     ),
                     Text(
                       status,
@@ -1181,7 +1193,10 @@ class _SearchTabState extends State<_SearchTab> {
                     key: const ValueKey('twitch-result-categories'),
                     title: l.twitchSearchCategories,
                     itemCount: r.categories.length,
-                    height: d.posterWidth * 4 / 3 + cardCaptionHeight(d) + 8,
+                    height:
+                        d.posterWidth * 4 / 3 +
+                        cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+                        8,
                     itemBuilder: (context, i) {
                       final c = r.categories[i];
                       return TwitchCategoryCard(

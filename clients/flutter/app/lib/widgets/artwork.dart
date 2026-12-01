@@ -38,8 +38,11 @@ class BrandPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Artwork is decorative: the card or page names the title (QA-009:
+    // screen readers announced an unnamed "image" under every card).
     final image = Image.asset(
       placeholderAsset(style),
+      excludeFromSemantics: true,
       fit: BoxFit.cover,
       gaplessPlayback: true,
     );
@@ -49,33 +52,36 @@ class BrandPlaceholder extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         image,
-        LayoutBuilder(
-          builder: (context, c) => Padding(
-            padding: EdgeInsets.all(c.maxWidth * .08),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t,
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: .9),
-                    fontSize: (c.maxWidth * .1).clamp(8.0, 28.0),
-                    fontWeight: FontWeight.w600,
-                    height: 1.15,
-                  ),
-                ),
-                if (subtitle != null)
+        // The title drawn on the art is decoration too (QA-009).
+        ExcludeSemantics(
+          child: LayoutBuilder(
+            builder: (context, c) => Padding(
+              padding: EdgeInsets.all(c.maxWidth * .08),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    subtitle!,
+                    t,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: .6),
-                      fontSize: (c.maxWidth * .07).clamp(6.0, 18.0),
+                      color: Colors.white.withValues(alpha: .9),
+                      fontSize: (c.maxWidth * .1).clamp(8.0, 28.0),
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
                     ),
                   ),
-              ],
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: .6),
+                        fontSize: (c.maxWidth * .07).clamp(6.0, 18.0),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -134,6 +140,7 @@ class Artwork extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, c) => Image(
         image: artworkProvider(u, width: decodeWidth(context, c.maxWidth)),
+        excludeFromSemantics: true,
         fit: BoxFit.cover,
         errorBuilder: err,
         gaplessPlayback: true,
@@ -170,47 +177,50 @@ class GeneratedArt extends StatelessWidget {
     }
     return CustomPaint(
       painter: painter,
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final w = c.maxWidth;
-          return Padding(
-            padding: EdgeInsets.all(w * .08),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t.toUpperCase(),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: (w * .115).clamp(8.0, 40.0),
-                    fontWeight: FontWeight.w800,
-                    height: 1.05,
-                    letterSpacing: w * .006,
-                    shadows: const [
-                      Shadow(color: Color(0x88000000), blurRadius: 8),
-                    ],
-                  ),
-                ),
-                if (subtitle != null) ...[
-                  SizedBox(height: w * .025),
+      // The title drawn on the art is decoration (QA-009).
+      child: ExcludeSemantics(
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final w = c.maxWidth;
+            return Padding(
+              padding: EdgeInsets.all(w * .08),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    subtitle!,
-                    maxLines: 1,
+                    t.toUpperCase(),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: .75),
-                      fontSize: (w * .065).clamp(6.0, 18.0),
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: w * .01,
+                      color: Colors.white,
+                      fontSize: (w * .115).clamp(8.0, 40.0),
+                      fontWeight: FontWeight.w800,
+                      height: 1.05,
+                      letterSpacing: w * .006,
+                      shadows: const [
+                        Shadow(color: Color(0x88000000), blurRadius: 8),
+                      ],
                     ),
                   ),
+                  if (subtitle != null) ...[
+                    SizedBox(height: w * .025),
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: .75),
+                        fontSize: (w * .065).clamp(6.0, 18.0),
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: w * .01,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }

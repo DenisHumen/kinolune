@@ -127,8 +127,10 @@ class _MusicScreenState extends State<MusicScreen> {
             SliverToBoxAdapter(
               child: PageTitle(
                 l.navMusic,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+                // Wraps under large text (QA-009).
+                trailing: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 8,
                   children: [
                     // MUS-015: continue on / take from another device.
                     const MusicHandoffButton(),
@@ -251,7 +253,7 @@ class _MusicScreenState extends State<MusicScreen> {
                   key: const ValueKey('music-mixes'),
                   title: l.musicMixes,
                   itemCount: mixes.length,
-                  height: albumRowHeight(d),
+                  height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
                   itemBuilder: (context, i) {
                     final m = mixes[i];
                     final name = m.kind == MusicMixKind.favorites
@@ -292,7 +294,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 key: const ValueKey('music-artists'),
                 title: l.musicSectionArtists,
                 itemCount: artists.length,
-                height: albumRowHeight(d),
+                height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
                 onSeeAll: () => setState(() {
                   _library = true;
                   _section = MusicSection.artists;
@@ -390,7 +392,7 @@ class _MusicScreenState extends State<MusicScreen> {
           mainSpacing: 18,
           crossSpacing: d.gap,
           artAspect: 1,
-          extraHeight: cardCaptionHeight(d),
+          extraHeight: cardCaptionHeight(d, MediaQuery.textScalerOf(context)),
         ),
         delegate: SliverChildBuilderDelegate(
           (context, i) => LayoutBuilder(
@@ -729,11 +731,13 @@ class _ListRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
+                  ExcludeSemantics(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
                   if (subtitle != null)
                     Text(subtitle!, style: theme.textTheme.labelSmall),

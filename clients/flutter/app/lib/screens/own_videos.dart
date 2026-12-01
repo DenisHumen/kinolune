@@ -229,7 +229,7 @@ class OwnVideosRow extends StatelessWidget {
             itemCount: videos.length,
             height:
                 d.landscapeWidth * 9 / 16 +
-                cardCaptionHeight(d) +
+                cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
                 (d.isTv ? 12 : 6),
             onSeeAll: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const OwnVideosScreen()),
@@ -303,7 +303,9 @@ class OwnVideosScreen extends StatelessWidget {
                     mainSpacing: 18,
                     crossSpacing: d.gap,
                     artAspect: 9 / 16,
-                    extraHeight: cardCaptionHeight(d) + (d.isTv ? 12 : 6),
+                    extraHeight:
+                        cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+                        (d.isTv ? 12 : 6),
                   ),
                   itemCount: videos.length,
                   itemBuilder: (context, i) {

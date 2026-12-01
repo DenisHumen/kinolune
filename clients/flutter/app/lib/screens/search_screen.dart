@@ -478,14 +478,14 @@ Widget _tile(
 }
 
 /// Height of a row of cards of [s].
-double _rowHeight(KDensity d, SearchSection s) {
+double _rowHeight(KDensity d, SearchSection s, TextScaler scaler) {
   final extra = d.isTv ? 12.0 : 6.0;
   return switch (s) {
-    SearchSection.movies ||
-    SearchSection.shows => d.posterWidth * 1.5 + cardCaptionHeight(d) + extra,
+    SearchSection.movies || SearchSection.shows =>
+      d.posterWidth * 1.5 + cardCaptionHeight(d, scaler) + extra,
     SearchSection.episodes =>
-      d.landscapeWidth * 9 / 16 + cardCaptionHeight(d) + extra,
-    _ => albumRowHeight(d),
+      d.landscapeWidth * 9 / 16 + cardCaptionHeight(d, scaler) + extra,
+    _ => albumRowHeight(d, scaler),
   };
 }
 
@@ -521,7 +521,7 @@ class SearchGroupView extends StatelessWidget {
       return MediaRow(
         title: title,
         itemCount: hits.items.length,
-        height: _rowHeight(d, hits.section),
+        height: _rowHeight(d, hits.section, MediaQuery.textScalerOf(context)),
         onSeeAll: onSeeAll,
         seeAllTileWidth: _cardWidth(d, hits.section),
         itemBuilder: (context, i) => _card(context, hits, i, remember),
@@ -624,11 +624,13 @@ class _PersonalTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      hit.video.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
+                    ExcludeSemantics(
+                      child: Text(
+                        hit.video.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
                     ),
                     Text(
                       context.l10n.searchPersonalIn(hit.library.name),
@@ -806,11 +808,13 @@ class _HistoryList extends StatelessWidget {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Text(
-                                  q,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyLarge,
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    q,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyLarge,
+                                  ),
                                 ),
                               ),
                             ],
