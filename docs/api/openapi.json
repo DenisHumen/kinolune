@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.2"
+    "version": "1.3"
   },
   "paths": {
     "/api/v1/auth/challenge": {
@@ -700,6 +700,49 @@
         ]
       }
     },
+    "/api/v1/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Live events (WebSocket).",
+        "description": "Upgrades to a one-way stream of JSON text frames, one `ServerEvent` per\nframe (see the `ServerEvent` schema): job and scan progress, library\nchanges, what devices play and new servers on the LAN. The first frame\nis `hello`. Needs a signed-in user (`Authorization: Bearer`); household\nmembers get only `hello`, `library.updated` and `events.lagged`.",
+        "operationId": "eventSocket",
+        "responses": {
+          "101": {
+            "description": "WebSocket: JSON text frames follow, each a `ServerEvent` (components/schemas/ServerEvent)"
+          },
+          "400": {
+            "description": "Not a WebSocket upgrade"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/files/{id}": {
       "get": {
         "tags": [
@@ -1091,6 +1134,416 @@
           }
         },
         "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Lists jobs.",
+        "description": "In scheduling order, filtered by state and type. For an administrator.",
+        "operationId": "listJobs",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only jobs in these states, comma-separated (`running,queued`); all\nby default.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Only jobs of this type.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default and maximum 500).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Creates a job.",
+        "description": "Queues a job of a known type (`library_scan`). If a job of the same type\nand parameters is already pending (queued, waiting, running, paused or\nretrying), returns that one with 200 instead. Progress follows on the\nevent stream (`/api/v1/events`). For an administrator signed in with a\npassword (or the server itself before the first administrator exists).",
+        "operationId": "createJob",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJob"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The same job is pending already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown type or invalid parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Malformed body"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Reads one job.",
+        "description": "For an administrator.",
+        "operationId": "getJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Deletes a finished job.",
+        "description": "Only `done`, `failed` and `cancelled` jobs; cancel a pending one first.\nFor an administrator signed in with a password.",
+        "operationId": "deleteJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The job is not finished",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/{action}": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Pauses, resumes, cancels or retries a job.",
+        "description": "`pause` stops a running job at its next checkpoint (it becomes `paused`\nwhen its handler returns; the event stream tells when); `resume` queues a\npaused one again; `cancel` stops one for good; `retry` queues a failed\none again. A step the job's state does not allow gets 409. For an\nadministrator signed in with a password.",
+        "operationId": "controlJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "description": "`pause`, `resume`, `cancel` or `retry`",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobAction"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job after the step",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown action"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not allowed in the job's state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
           {
             "bearer": []
           }
@@ -2416,6 +2869,28 @@
           }
         }
       },
+      "CreateJob": {
+        "type": "object",
+        "description": "A job to create.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "params": {
+            "type": "object",
+            "description": "Input of the job. `library_scan`: `{\"library_id\": <id>}` for one\nlibrary, `{}` for all."
+          },
+          "priority": {
+            "$ref": "#/components/schemas/JobPriority",
+            "description": "`user_waiting` (default) or `background`."
+          },
+          "type": {
+            "type": "string",
+            "description": "Job type: `library_scan`."
+          }
+        },
+        "additionalProperties": false
+      },
       "DbHealth": {
         "type": "object",
         "description": "State of the library database.",
@@ -2620,6 +3095,29 @@
           }
         }
       },
+      "HelloEvent": {
+        "type": "object",
+        "description": "First frame of a connection.",
+        "required": [
+          "server_id",
+          "api",
+          "admin"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "True if this connection gets the administrator events (`job.*`,\n`scan.progress`, `playback.now`, `server.discovered`)."
+          },
+          "api": {
+            "$ref": "#/components/schemas/ApiVersion",
+            "description": "Version of the HTTP API."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "Stable id of this server (mDNS TXT `id`)."
+          }
+        }
+      },
       "InviteResponse": {
         "type": "object",
         "description": "A new pairing invitation.",
@@ -2647,6 +3145,257 @@
           "qr": {
             "type": "string",
             "description": "QR payload (`projectalpha://pair?…`) with the same code."
+          }
+        }
+      },
+      "JobChanged": {
+        "type": "object",
+        "description": "`job.added`, `job.state`, `job.done`: the job after the change.",
+        "required": [
+          "job"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "State before the change (`job.state`, `job.done`)."
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobInfo",
+            "description": "The job as it is now."
+          }
+        }
+      },
+      "JobInfo": {
+        "type": "object",
+        "description": "A job of the server queue as the API shows it ([`crate::jobs`]).",
+        "required": [
+          "id",
+          "type",
+          "state",
+          "priority",
+          "params",
+          "bytes_done",
+          "attempts",
+          "max_attempts",
+          "created_ms",
+          "updated_ms"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Runs started so far.",
+            "minimum": 0
+          },
+          "bytes_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes done (jobs that move bytes).",
+            "minimum": 0
+          },
+          "bytes_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes in total, if known.",
+            "minimum": 0
+          },
+          "created_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the job was created, Unix ms."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last error message."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Job id."
+          },
+          "max_attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Runs before a retryable error becomes `failed`.",
+            "minimum": 0
+          },
+          "params": {
+            "type": "object",
+            "description": "Input of the job (for `library_scan`: `library_id`, absent = all)."
+          },
+          "pause_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a `paused` job is paused: `user`, `network`, `battery`,\n`resources`."
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Higher runs first: 0 background, 100 a user waits for it."
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "0.0..=1.0, if known."
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What a finished job produced (for `library_scan`: `files`, the media\nfiles seen)."
+          },
+          "state": {
+            "type": "string",
+            "description": "`queued`, `waiting_resources`, `running`, `paused`, `retrying`,\n`done`, `failed` or `cancelled`. Clients treat unknown values as\n`queued`."
+          },
+          "type": {
+            "type": "string",
+            "description": "Job type: `library_scan`; more types come with later tasks."
+          },
+          "updated_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Last change, Unix ms."
+          },
+          "wait_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a `waiting_resources` job waits."
+          }
+        }
+      },
+      "JobList": {
+        "type": "object",
+        "description": "A list of jobs.",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobInfo"
+            },
+            "description": "Jobs in scheduling order: by priority, then by age."
+          }
+        }
+      },
+      "JobPriority": {
+        "type": "string",
+        "description": "How urgent a new job is.",
+        "enum": [
+          "background",
+          "user_waiting"
+        ]
+      },
+      "JobProgress": {
+        "type": "object",
+        "description": "`job.progress`.",
+        "required": [
+          "id",
+          "job_type",
+          "bytes_done"
+        ],
+        "properties": {
+          "bytes_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes done.",
+            "minimum": 0
+          },
+          "bytes_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes in total, if known.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Job id."
+          },
+          "job_type": {
+            "type": "string",
+            "description": "Job type (`type` of the job; the frame's own `type` is\n`job.progress`)."
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "0.0..=1.0, if known."
+          }
+        }
+      },
+      "JobRemoved": {
+        "type": "object",
+        "description": "`job.removed`.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Id of the deleted job."
+          }
+        }
+      },
+      "Lagged": {
+        "type": "object",
+        "description": "`events.lagged`: the connection fell behind and missed events.",
+        "required": [
+          "missed"
+        ],
+        "properties": {
+          "missed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many events were dropped.",
+            "minimum": 0
+          }
+        }
+      },
+      "LibraryUpdated": {
+        "type": "object",
+        "description": "`library.updated`: lists, counts and search of these libraries changed.",
+        "required": [
+          "library_ids",
+          "reason"
+        ],
+        "properties": {
+          "library_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Libraries that changed; empty means \"all\"."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`scan` for now; more reasons may come."
           }
         }
       },
@@ -3393,6 +4142,57 @@
         },
         "additionalProperties": false
       },
+      "NowPlaying": {
+        "type": "object",
+        "description": "`playback.now`: a device reported what it plays (sync hub `pb.update`).",
+        "required": [
+          "profile",
+          "media_key",
+          "state",
+          "position_ms",
+          "device_id",
+          "ttl_ms"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "description": "The device that plays."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms, if known.",
+            "minimum": 0
+          },
+          "media_key": {
+            "type": "string",
+            "description": "Stable media key (`tmdb:movie:603`, `file:<hash>`…)."
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Position, ms.",
+            "minimum": 0
+          },
+          "profile": {
+            "type": "string",
+            "description": "Sync id of the profile that plays."
+          },
+          "state": {
+            "type": "string",
+            "description": "`playing`, `paused` or `stopped`; unknown values mean `paused`."
+          },
+          "ttl_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long the state stays current, ms.",
+            "minimum": 0
+          }
+        }
+      },
       "PinRequest": {
         "type": "object",
         "description": "Profile PIN.",
@@ -3489,6 +4289,69 @@
           "member"
         ]
       },
+      "ScanProgress": {
+        "type": "object",
+        "description": "`scan.progress`: what a running library scan does now.",
+        "required": [
+          "job_id",
+          "step",
+          "files_found",
+          "processed",
+          "progress"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An error of this step; the scan goes on."
+          },
+          "files_found": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Media files seen so far in this job.",
+            "minimum": 0
+          },
+          "job_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The `library_scan` job."
+          },
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Library being scanned now; absent between libraries."
+          },
+          "processed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Done in the current step.",
+            "minimum": 0
+          },
+          "progress": {
+            "type": "number",
+            "format": "double",
+            "description": "Whole job, 0.0..=1.0 (an estimate)."
+          },
+          "step": {
+            "type": "string",
+            "description": "`connecting`, `listing`, `music_tags`, `folders`, `probing`,\n`fingerprinting`, `recognizing`, `finishing`, `done`. New steps may\nbe added."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Total of the current step, if known.",
+            "minimum": 0
+          }
+        }
+      },
       "Scope": {
         "type": "string",
         "description": "What a session may do.",
@@ -3497,6 +4360,301 @@
           "member",
           "device"
         ]
+      },
+      "ServerDiscovered": {
+        "type": "object",
+        "description": "`server.discovered`: another Kinolune server on the LAN that is not set\nup yet (no administrator). The app offers to set it up (SRV-021,\nSRV-023). Defined in API 1.3; not emitted yet.",
+        "required": [
+          "server_id",
+          "name",
+          "address",
+          "api_major"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "`https://host:port` to reach it."
+          },
+          "api_major": {
+            "type": "integer",
+            "format": "int32",
+            "description": "API major it speaks (TXT `v`).",
+            "minimum": 0
+          },
+          "fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fingerprint of its certificate to pin (TXT `fp`), if it uses TLS."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name it announces (TXT `name`)."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "Stable id of the new server (its TXT `id`)."
+          }
+        }
+      },
+      "ServerEvent": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HelloEvent",
+                "description": "First frame of a connection."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "hello"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "First frame of a connection."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobChanged",
+                "description": "A job was queued."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.added"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A job was queued."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobChanged",
+                "description": "A job changed state (not to a final one)."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.state"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A job changed state (not to a final one)."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobChanged",
+                "description": "A job reached `done`, `failed` or `cancelled`."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.done"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A job reached `done`, `failed` or `cancelled`."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobProgress",
+                "description": "A running job reported progress."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.progress"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A running job reported progress."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobRemoved",
+                "description": "A finished job was deleted."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.removed"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A finished job was deleted."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScanProgress",
+                "description": "A library scan moved on."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "scan.progress"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A library scan moved on."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LibraryUpdated",
+                "description": "Libraries changed."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "library.updated"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Libraries changed."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NowPlaying",
+                "description": "What a device plays."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "playback.now"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "What a device plays."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServerDiscovered",
+                "description": "A new, not yet set up server on the LAN."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "server.discovered"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A new, not yet set up server on the LAN."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Lagged",
+                "description": "Events were dropped for this connection."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "events.lagged"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Events were dropped for this connection."
+          }
+        ],
+        "description": "One frame of the event stream, tagged by `type`."
       },
       "SetupRequest": {
         "type": "object",
@@ -3702,6 +4860,14 @@
     {
       "name": "media",
       "description": "Libraries, items, images, search, files and progress (SRV-006)"
+    },
+    {
+      "name": "jobs",
+      "description": "Server jobs: library scans now, more types later (SRV-011)"
+    },
+    {
+      "name": "events",
+      "description": "Live events over WebSocket: jobs, scans, library, playback, new servers (SRV-011)"
     }
   ]
 }

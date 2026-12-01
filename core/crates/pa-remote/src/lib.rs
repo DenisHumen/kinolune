@@ -18,16 +18,23 @@
 //!   the app scans, recognizes and plays it with the same code and shows it
 //!   with the same UI as its own sources (mode A).
 //!
+//! - [`jobs`] — server jobs (create a library scan, list, pause, resume,
+//!   cancel, retry) and the live event stream ([`Client::events`]):
+//!   job and scan progress, library changes, what devices play, new
+//!   servers on the LAN (SRV-011).
+//!
 //! Every call blocks on the network (ADR-0013); call it from worker
 //! threads.
 
 mod client;
 pub mod fs;
+pub mod jobs;
 pub mod model;
 pub mod union;
 
 pub use client::{Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe};
 pub use fs::ServerFs;
+pub use jobs::{Event, EventStream, Job, JobAction};
 pub use pa_discovery::Fingerprint;
 
 use pa_vfs::{ErrorKind, VfsError};

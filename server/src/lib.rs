@@ -28,7 +28,9 @@ pub mod announce;
 pub mod api;
 pub mod auth;
 pub mod config;
+pub mod events;
 mod http;
+pub mod jobs;
 pub mod logging;
 pub mod media;
 pub mod net;
@@ -197,6 +199,8 @@ pub struct Server {
     hub: sync::Hub,
     activity: activity::Activity,
     auth: auth::Auth,
+    jobs: jobs::Jobs,
+    events: events::Events,
     tls: Option<tls::TlsIdentity>,
     discovery: config::DiscoveryConfig,
     clients: net::Clients,
@@ -223,12 +227,16 @@ impl Server {
             .ok()
             .filter(|a| !a.ip().is_unspecified())
             .map(|a| a.to_string());
-        let (library, media, hub, auth, tls) = {
+        let activity = activity::Activity::default();
+        let events = events::Events::default();
+        let (library, media, hub, auth, jobs, tls) = {
             let path = path.clone();
             let sync_config = config.sync.clone();
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
             let data_dir = data_dir.to_owned();
+            let activity = activity.clone();
+            let events = events.clone();
             tokio::task::spawn_blocking(move || {
                 let library = Library::open(&path)?;
                 let media = media::Media::open(&path, &data_dir)?;
@@ -253,7 +261,8 @@ impl Server {
                         .set_fingerprint(identity.fingerprint().to_string());
                 }
                 let media = media.with_server_id(hub.hub_id());
-                Ok::<_, Error>((library, media, hub, auth, tls))
+                let jobs = jobs::Jobs::open(&path, &media, &activity, &events)?;
+                Ok::<_, Error>((library, media, hub, auth, jobs, tls))
             })
             .await
             .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))?
@@ -277,8 +286,10 @@ impl Server {
             library,
             media,
             hub,
-            activity: activity::Activity::default(),
+            activity,
             auth,
+            jobs,
+            events,
             tls,
             discovery: config.discovery.clone(),
             clients: config.clients,
@@ -339,6 +350,16 @@ impl Server {
         &self.auth
     }
 
+    /// The job queue (SRV-011).
+    pub fn jobs(&self) -> &jobs::Jobs {
+        &self.jobs
+    }
+
+    /// The live event bus behind `/api/v1/events` (SRV-011).
+    pub fn events(&self) -> &events::Events {
+        &self.events
+    }
+
     /// Starts the mDNS announcement unless it is off or pointless (loopback
     /// address). Failures are logged, not fatal: the server is still
     /// reachable by address.
@@ -390,13 +411,10 @@ impl Server {
         if self.clients == net::Clients::Any {
             tracing::warn!("clients = \"any\": connections from the internet are accepted too");
         }
-        let app = http::router(
-            self.library.clone(),
-            self.media.clone(),
-            self.hub.clone(),
-            self.activity.clone(),
-            self.auth.clone(),
-        );
+        let app = http::router(&self);
+        // Jobs run from now on; `playback.now` follows the sync hub.
+        let driver = self.jobs.start();
+        let playback = self.events.forward_playback(&self.hub);
         // A device revoked by another family member loses its sessions too.
         let revocations = {
             let auth = self.auth.clone();
@@ -417,26 +435,26 @@ impl Server {
             })
         };
         // Library folders of the config: added as sources and scanned once
-        // (SRV-006). The scan holds an activity guard, so the OS does not
-        // reboot under it.
-        let scan = (!self.libraries.is_empty()).then(|| {
+        // as jobs (SRV-006, SRV-011): progress is on the event stream, and
+        // the scan job holds an activity guard so the OS does not reboot
+        // under it.
+        if !self.libraries.is_empty() {
             let media = self.media.clone();
+            let jobs = self.jobs.clone();
             let libraries = self.libraries.clone();
-            let guard = self.activity.begin(activity::ActivityKind::Scan);
-            tokio::task::spawn_blocking(move || {
-                let _guard = guard;
-                match media.scan_libraries(&libraries) {
-                    Ok(()) => tracing::info!(libraries = libraries.len(), "libraries scanned"),
-                    Err(e) => tracing::warn!(error = %e, "library scan failed"),
-                }
-            })
-        });
+            tokio::task::spawn_blocking(move || match media.add_libraries(&libraries) {
+                Ok(ids) => jobs.scan_libraries(&ids),
+                Err(e) => tracing::warn!(error = %e, "libraries of the config not added"),
+            });
+        }
         let hub = self.hub.clone();
+        let events = self.events.clone();
         let shutdown = async move {
             shutdown.await;
             // WebSocket connections are not tracked by the graceful
             // shutdown of axum: close them ourselves.
             hub.close();
+            events.close();
         };
         let served = match &self.tls {
             Some(identity) => {
@@ -479,10 +497,15 @@ impl Server {
         })?;
         tracing::info!("stopped accepting connections");
         revocations.abort();
-        if let Some(scan) = scan {
-            media::cancel_scan(&self.media);
-            let _ = scan.await;
-        }
+        playback.abort();
+        // Running jobs stop at a checkpoint and resume on the next start.
+        let jobs = self.jobs.clone();
+        tokio::task::spawn_blocking(move || {
+            jobs.shutdown(Duration::from_secs(10));
+            drop(driver);
+        })
+        .await
+        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
         self.hub.drain(Duration::from_secs(5)).await;
         self.auth.checkpoint().await;
         if let Err(e) = self.library.checkpoint().await {

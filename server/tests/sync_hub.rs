@@ -35,6 +35,7 @@ struct Running {
     stop: oneshot::Sender<()>,
     task: tokio::task::JoinHandle<Result<(), pa_server::Error>>,
     hub_id: String,
+    events: pa_server::events::Events,
 }
 
 impl Running {
@@ -53,6 +54,7 @@ impl Running {
         let server = Server::bind(&config, data).await.unwrap();
         let addr = server.local_addr().unwrap();
         let hub_id = server.hub().hub_id().to_owned();
+        let events = server.events().clone();
         let (stop, stopped) = oneshot::channel::<()>();
         let task = tokio::spawn(server.run(async {
             let _ = stopped.await;
@@ -62,6 +64,7 @@ impl Running {
             stop,
             task,
             hub_id,
+            events,
         }
     }
 
@@ -322,6 +325,7 @@ async fn playback_is_forwarded_and_replayed_to_new_devices() {
     let hub = Running::start(tmp.path()).await;
     let (mut phone, _) = connect(hub.addr, "phone", None).await;
     let (mut tv, _) = connect(hub.addr, "tv", None).await;
+    let mut events = hub.events.subscribe();
 
     let older = pb("phone", 603, 2_400_000, 1_763_000_000_000);
     let newer = pb("phone", 603, 2_471_200, 1_763_000_005_000);
@@ -331,6 +335,24 @@ async fn playback_is_forwarded_and_replayed_to_new_devices() {
     }
     // The sender does not get its own frame back.
     silent(&mut phone).await;
+    // SRV-011: the event stream says what is playing (`playback.now`).
+    for position in [2_400_000, 2_471_200] {
+        let event = tokio::time::timeout(WAIT, async {
+            loop {
+                if let pa_server::events::ServerEvent::NowPlaying(now) =
+                    events.recv().await.unwrap()
+                {
+                    return now;
+                }
+            }
+        })
+        .await
+        .expect("playback.now");
+        assert_eq!(event.position_ms, position);
+        assert_eq!(event.device_id, "phone");
+        assert_eq!(event.state, "playing");
+        assert_eq!(event.media_key, key(603).to_string());
+    }
 
     // A device that wakes up learns the fresh position right after hello.
     let (mut tablet, _) = connect(hub.addr, "tablet", None).await;

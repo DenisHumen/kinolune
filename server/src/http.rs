@@ -36,6 +36,8 @@ use crate::activity::Activity;
 use crate::api::{
     ApiDoc, ApiError, ApiVersion, DbHealth, DeviceInfo, Devices, Health, InviteResponse, Status,
 };
+use crate::events::{self, Events};
+use crate::jobs::{self, Jobs};
 use crate::media::{self, Media};
 use crate::pairing::Pairing;
 use crate::sync::Hub;
@@ -71,6 +73,20 @@ pub(crate) struct AppState {
     hub: Hub,
     activity: Activity,
     auth: Auth,
+    jobs: Jobs,
+    events: Events,
+}
+
+impl FromRef<AppState> for Jobs {
+    fn from_ref(state: &AppState) -> Self {
+        state.jobs.clone()
+    }
+}
+
+impl FromRef<AppState> for Events {
+    fn from_ref(state: &AppState) -> Self {
+        state.events.clone()
+    }
 }
 
 impl FromRef<AppState> for Activity {
@@ -143,23 +159,24 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::profile))
         .routes(routes!(media::progress_list))
         .routes(routes!(media::progress_get, media::progress_put))
+        .routes(routes!(jobs::list_jobs, jobs::create_job))
+        .routes(routes!(jobs::get_job, jobs::delete_job))
+        .routes(routes!(jobs::control_job))
+        .routes(routes!(events::event_socket))
 }
 
-pub(crate) fn router(
-    library: Library,
-    media: Media,
-    hub: Hub,
-    activity: Activity,
-    auth: Auth,
-) -> Router {
+pub(crate) fn router(server: &crate::Server) -> Router {
     let (router, _spec) = api_router().split_for_parts();
+    let auth = server.auth().clone();
     router
         .with_state(AppState {
-            library,
-            media,
-            hub,
-            activity,
+            library: server.library().clone(),
+            media: server.media().clone(),
+            hub: server.hub().clone(),
+            activity: server.activity().clone(),
             auth: auth.clone(),
+            jobs: server.jobs().clone(),
+            events: server.events().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(log_request))
@@ -549,13 +566,7 @@ mod tests {
             ..crate::Config::default()
         };
         let server = crate::Server::bind(&config, tmp.path()).await.unwrap();
-        let app = router(
-            server.library().clone(),
-            server.media().clone(),
-            server.hub().clone(),
-            server.activity().clone(),
-            server.auth().clone(),
-        );
+        let app = router(&server);
         const LOCAL: &str = "127.0.0.1:40000";
         const MAPPED: &str = "[::ffff:127.0.0.1]:40000";
         const LAN: &str = "192.168.1.5:40000";
@@ -581,6 +592,9 @@ mod tests {
                 ("GET", "/api/v1/pair"),
                 ("GET", "/api/v1/sync"),
                 ("POST", "/api/v1/auth/challenge"),
+                ("GET", "/api/v1/jobs"),
+                ("POST", "/api/v1/jobs"),
+                ("GET", "/api/v1/events"),
             ] {
                 assert_eq!(
                     call(&app, method, path, peer, None).await,
