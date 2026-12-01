@@ -351,6 +351,36 @@ async fn playback_is_forwarded_and_replayed_to_new_devices() {
     hub.stop().await;
 }
 
+/// BUG-038: a device that is still shaking hands when an update arrives
+/// gets it once: either replayed after `hello` or fanned out, not both
+/// (the second copy came after newer updates and moved it back).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_update_during_the_handshake_arrives_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let hub = Running::start(tmp.path()).await;
+    let (mut phone, _) = connect(hub.addr, "phone", None).await;
+    let (mut tablet, _) = connect(hub.addr, "tablet", None).await;
+
+    // The TV's connection is open and the hub said hello (it listens for
+    // fan-out from here on), but the TV has not answered yet.
+    let mut tv = open(hub.addr).await;
+    let Some(Message::Hello(_)) = recv(&mut tv).await else {
+        panic!("no hello from the hub")
+    };
+    let update = pb("phone", 603, 2_400_000, 1_763_000_000_000);
+    send(&mut phone, &Message::PbUpdate(update.clone())).await;
+    // The hub has cached and fanned it out.
+    assert_eq!(
+        recv(&mut tablet).await,
+        Some(Message::PbUpdate(update.clone()))
+    );
+
+    send(&mut tv, &hello("tv", None)).await;
+    assert_eq!(recv(&mut tv).await, Some(Message::PbUpdate(update)));
+    silent(&mut tv).await;
+    hub.stop().await;
+}
+
 /// LIB-028: live upload progress is fanned out at once and never stored
 /// or replayed (a device that connects later gets the durable
 /// `upload.event` ops, not old ticks).

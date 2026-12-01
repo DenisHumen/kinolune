@@ -332,8 +332,24 @@ impl Connection {
 
     async fn run(&mut self) -> Result<(), ConnError> {
         // Subscribe before the handshake so nothing published meanwhile is
-        // lost: it is delivered right after the handshake.
-        let mut events = self.hub.inner.events.subscribe();
+        // lost: it is delivered right after the handshake. The instant
+        // resume snapshot is taken under the same lock as the subscription
+        // (and `pb.update` is cached and published under it too): an update
+        // is either in the snapshot or comes as an event, never both
+        // (BUG-038: a device that connected while an update was in flight
+        // got it twice, the second copy after a newer one).
+        let (mut events, recent) = {
+            let mut cache = self
+                .hub
+                .inner
+                .playback
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            (
+                self.hub.inner.events.subscribe(),
+                cache.fresh(Instant::now()),
+            )
+        };
         let mut family = self.hub.inner.pairing.events();
         let mut shutdown = self.hub.inner.shutdown.subscribe();
         let nonce = pa_pairing::auth::nonce().map_err(|e| ConnError::Random(e.to_string()))?;
@@ -394,15 +410,6 @@ impl Connection {
         }
 
         // Instant resume: what is playing right now on other devices.
-        let recent = {
-            let mut cache = self
-                .hub
-                .inner
-                .playback
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            cache.fresh(Instant::now())
-        };
         for frame in recent {
             self.send_raw(frame).await?;
         }
@@ -546,9 +553,11 @@ impl Connection {
                         .lock()
                         .unwrap_or_else(|e| e.into_inner());
                     cache.put(&update, text.clone(), Instant::now());
+                    // Still under the lock: see the subscription in `run`.
+                    // The original frame: unknown fields of newer clients
+                    // survive.
+                    self.hub.publish(self.id, text);
                 }
-                // The original frame: unknown fields of newer clients survive.
-                self.hub.publish(self.id, text);
             }
             // UI-027: remote text input, sealed; MUS-015: a music queue
             // handed to another device, sealed; LIB-028: live upload
