@@ -1,0 +1,765 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The HTTP client: address, TLS trust, sign-in and token rotation, and the
+//! calls of the Media API.
+
+use std::fmt;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use pa_discovery::{Fingerprint, PinnedVerifier};
+use reqwest::Method;
+use reqwest::StatusCode;
+use reqwest::blocking::{Client as Http, RequestBuilder, Response};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, RANGE};
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{DigitallySignedStruct, SignatureScheme};
+use serde::de::DeserializeOwned;
+
+use crate::model::{
+    Account, Accounts, Details, File, FilePage, Health, ImageKind, Item, ItemPage, ItemQuery,
+    Libraries, Library, Profile, Progress, ProgressList, ProgressUpdate, Search, Sidecar,
+    SidecarPage, Tokens,
+};
+use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
+
+/// Largest JSON body the client reads.
+const MAX_JSON: u64 = 32 * 1024 * 1024;
+/// Largest image the client reads.
+pub const MAX_IMAGE: u64 = 24 * 1024 * 1024;
+/// Page size for the "all files" calls.
+const PAGE: u64 = 500;
+
+/// Called with every new refresh token, so the caller can store it in place
+/// of the old one (the old one stops working once it is exchanged).
+pub type TokenSink = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// Which server certificates are accepted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trust {
+    /// Exactly the certificate with this fingerprint (the server's
+    /// self-signed certificate, TXT `fp`, SRV-004).
+    Pinned(Fingerprint),
+    /// Certificates signed by a CA the platform trusts (a server behind a
+    /// reverse proxy with a real certificate), and plain `http://`.
+    System,
+}
+
+/// Settings of a [`Client`].
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// `https://host:port` ([`normalize_address`]).
+    pub address: String,
+    pub trust: Trust,
+    pub connect_timeout: Duration,
+    /// Whole request, body included (a media range or an image).
+    pub timeout: Duration,
+}
+
+impl Config {
+    /// Default timeouts (5 s to connect, 60 s per request).
+    pub fn new(address: &str, trust: Trust) -> Result<Self> {
+        Ok(Self {
+            address: normalize_address(address)?,
+            trust,
+            connect_timeout: Duration::from_secs(5),
+            timeout: Duration::from_secs(60),
+        })
+    }
+}
+
+/// `https://host:8487` from what a user typed: `host`, `host:port`,
+/// `https://host[:port][/…]`, `http://host:port`. HTTPS and port 8487 by
+/// default; credentials in the address are refused.
+pub fn normalize_address(input: &str) -> Result<String> {
+    let input = input.trim();
+    let (scheme, rest) = match input.split_once("://") {
+        Some((s, rest)) => (s.to_ascii_lowercase(), rest),
+        None => ("https".to_owned(), input),
+    };
+    if scheme != "https" && scheme != "http" {
+        return Err(Error::Address(format!("unsupported scheme {scheme:?}")));
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return Err(Error::Address(
+            "put the user name and password in the sign-in form, not in the address".into(),
+        ));
+    }
+    if authority.is_empty() {
+        return Err(Error::Address("no host".into()));
+    }
+    // `[v6]`, `[v6]:port`, `host`, `host:port`.
+    let has_port = match authority.rfind(']') {
+        Some(end) => authority[end..].contains(':'),
+        None => authority.matches(':').count() == 1,
+    };
+    let bare_v6 = !authority.starts_with('[') && authority.matches(':').count() > 1;
+    let host_port = if bare_v6 {
+        format!("[{authority}]:{DEFAULT_PORT}")
+    } else if has_port {
+        authority.to_owned()
+    } else {
+        format!("{authority}:{DEFAULT_PORT}")
+    };
+    if let Some(port) = host_port.rsplit(':').next()
+        && port.parse::<u16>().is_err()
+    {
+        return Err(Error::Address(format!("bad port in {input:?}")));
+    }
+    Ok(format!("{scheme}://{}", host_port.to_ascii_lowercase()))
+}
+
+/// Records the certificate a server presents, accepting any (used only to
+/// show its fingerprint before the user trusts it).
+#[derive(Debug)]
+struct Capture {
+    seen: Mutex<Option<Fingerprint>>,
+    provider: Arc<rustls::crypto::CryptoProvider>,
+}
+
+impl ServerCertVerifier for Capture {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp: &[u8],
+        _now: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
+        *lock(&self.seen) = Some(Fingerprint::of_der(end_entity));
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+/// What a server says about itself before anybody trusts it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Probe {
+    /// `https://host:port`.
+    pub address: String,
+    pub health: Health,
+    /// Fingerprint of the certificate it presented; `None` over plain HTTP.
+    /// Show it to the user (or compare it with TXT `fp`) before pinning.
+    pub fingerprint: Option<Fingerprint>,
+}
+
+/// Asks `address` for `/health` without sending anything secret, accepting
+/// any certificate and reporting its fingerprint (trust on first use).
+///
+/// # Errors
+///
+/// [`Error::Address`], [`Error::Network`], [`Error::Incompatible`] for a
+/// server whose API major is too far from ours.
+pub fn probe(address: &str, timeout: Duration) -> Result<Probe> {
+    let address = normalize_address(address)?;
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let capture = Arc::new(Capture {
+        seen: Mutex::new(None),
+        provider: Arc::clone(&provider),
+    });
+    let tls = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| Error::Network(format!("TLS config: {e}")))?
+        .dangerous()
+        .with_custom_certificate_verifier(capture.clone())
+        .with_no_client_auth();
+    let http = Http::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(timeout)
+        .timeout(timeout)
+        .user_agent(user_agent())
+        .tls_backend_preconfigured(tls)
+        .build()
+        .map_err(|e| Error::Network(format!("HTTP client: {e}")))?;
+    let response = http
+        .get(format!("{address}/health"))
+        .send()
+        .map_err(|e| network(&e))?;
+    let health: Health = read_json(response)?;
+    check_health(&health)?;
+    let fingerprint = address
+        .starts_with("https://")
+        .then(|| *lock(&capture.seen))
+        .flatten();
+    Ok(Probe {
+        address,
+        health,
+        fingerprint,
+    })
+}
+
+fn check_health(health: &Health) -> Result<()> {
+    if health.service != crate::SERVICE {
+        return Err(Error::Incompatible(format!(
+            "not a Kinolune server ({:?})",
+            health.service
+        )));
+    }
+    if !pa_discovery::api_compatible(API_MAJOR, health.api.major) {
+        return Err(Error::Incompatible(format!(
+            "server API v{} is too far from v{API_MAJOR}: update the {}",
+            health.api.major,
+            if health.api.major > API_MAJOR {
+                "app"
+            } else {
+                "server"
+            }
+        )));
+    }
+    Ok(())
+}
+
+fn user_agent() -> &'static str {
+    concat!("Kinolune/", env!("CARGO_PKG_VERSION"))
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn network(e: &reqwest::Error) -> Error {
+    let mut chain: Option<&(dyn std::error::Error + 'static)> = Some(e);
+    while let Some(cur) = chain {
+        if let Some(r) = cur.downcast_ref::<rustls::Error>()
+            && matches!(r, rustls::Error::InvalidCertificate(_))
+        {
+            return Error::Untrusted(r.to_string());
+        }
+        chain = match cur
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+        {
+            Some(inner) => Some(inner as &(dyn std::error::Error + 'static)),
+            None => cur.source(),
+        };
+    }
+    if e.is_timeout() {
+        Error::Network("the server did not answer in time".into())
+    } else if e.is_connect() {
+        Error::Network("cannot connect to the server".into())
+    } else {
+        Error::Network(e.to_string())
+    }
+}
+
+fn read_body(response: Response, max: u64) -> Result<Vec<u8>> {
+    use std::io::Read as _;
+    let mut body = Vec::new();
+    response
+        .take(max + 1)
+        .read_to_end(&mut body)
+        .map_err(|e| Error::Network(e.to_string()))?;
+    if body.len() as u64 > max {
+        return Err(Error::Decode("response is too large".into()));
+    }
+    Ok(body)
+}
+
+fn read_json<T: DeserializeOwned>(response: Response) -> Result<T> {
+    let status = response.status();
+    if !status.is_success() {
+        return Err(status_error(response));
+    }
+    let body = read_body(response, MAX_JSON)?;
+    serde_json::from_slice(&body).map_err(|e| Error::Decode(e.to_string()))
+}
+
+/// The error of a non-success response, with the server's `error` text.
+fn status_error(response: Response) -> Error {
+    let status = response.status();
+    let message = read_body(response, 64 * 1024)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| v["error"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| status.canonical_reason().unwrap_or("error").to_owned());
+    match status {
+        StatusCode::UNAUTHORIZED => Error::Unauthorized(message),
+        StatusCode::FORBIDDEN => Error::Forbidden(message),
+        StatusCode::NOT_FOUND => Error::NotFound(message),
+        StatusCode::TOO_MANY_REQUESTS => Error::Locked(message),
+        s => Error::Status(s.as_u16(), message),
+    }
+}
+
+#[derive(Default)]
+struct Session {
+    access: Option<String>,
+    refresh: Option<String>,
+    /// Grows with every new token pair: a request that failed with an older
+    /// one does not refresh again.
+    generation: u64,
+}
+
+/// A client of one server. Every call blocks on the network; share it in
+/// an `Arc` and call it from worker threads.
+pub struct Client {
+    base: String,
+    http: Http,
+    session: Mutex<Session>,
+    sink: Option<TokenSink>,
+}
+
+impl fmt::Debug for Client {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Client")
+            .field("base", &self.base)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Client {
+    /// A client that is not signed in yet ([`login`](Self::login) or
+    /// [`with_refresh_token`](Self::with_refresh_token)). Does not touch
+    /// the network.
+    pub fn new(config: &Config) -> Result<Self> {
+        let address = normalize_address(&config.address)?;
+        let builder = Http::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(config.connect_timeout)
+            .timeout(config.timeout)
+            .user_agent(user_agent());
+        let builder = match config.trust {
+            Trust::Pinned(fp) => builder.tls_backend_preconfigured(
+                PinnedVerifier::client_config(fp)
+                    .map_err(|e| Error::Network(format!("TLS config: {e}")))?,
+            ),
+            Trust::System => {
+                // Fails only if a provider is installed already: fine.
+                let _ = rustls::crypto::ring::default_provider().install_default();
+                builder
+            }
+        };
+        let http = builder
+            .build()
+            .map_err(|e| Error::Network(format!("HTTP client: {e}")))?;
+        Ok(Self {
+            base: address,
+            http,
+            session: Mutex::new(Session::default()),
+            sink: None,
+        })
+    }
+
+    /// Resumes a session with a stored refresh token; `sink` gets every
+    /// rotated one.
+    #[must_use]
+    pub fn with_refresh_token(self, refresh_token: &str, sink: Option<TokenSink>) -> Self {
+        lock(&self.session).refresh = Some(refresh_token.to_owned());
+        Self { sink, ..self }
+    }
+
+    /// `https://host:port`.
+    pub fn address(&self) -> &str {
+        &self.base
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+
+    /// `GET /health`, checking that the API major is compatible.
+    pub fn health(&self) -> Result<Health> {
+        let response = self
+            .http
+            .get(self.url("/health"))
+            .send()
+            .map_err(|e| network(&e))?;
+        let health: Health = read_json(response)?;
+        check_health(&health)?;
+        Ok(health)
+    }
+
+    fn adopt(&self, tokens: Tokens) -> String {
+        let refresh = tokens.refresh_token.clone();
+        {
+            let mut s = lock(&self.session);
+            s.access = Some(tokens.access_token);
+            s.refresh = Some(tokens.refresh_token);
+            s.generation += 1;
+        }
+        if let Some(sink) = &self.sink {
+            sink(&refresh);
+        }
+        refresh
+    }
+
+    /// Signs in with a name and password. Returns the refresh token to
+    /// store (never the password); the session continues with it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unauthorized`] for a wrong name or password,
+    /// [`Error::Locked`] after too many attempts.
+    pub fn login(&self, name: &str, password: &str) -> Result<String> {
+        let body = serde_json::json!({"name": name, "password": password});
+        let response = self
+            .http
+            .post(self.url("/api/v1/auth/login"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(body.to_string())
+            .send()
+            .map_err(|e| network(&e))?;
+        let tokens: Tokens = read_json(response)?;
+        Ok(self.adopt(tokens))
+    }
+
+    /// Ends the session on the server (best effort) and forgets the tokens.
+    pub fn logout(&self) {
+        let refresh = {
+            let mut s = lock(&self.session);
+            s.access = None;
+            s.generation += 1;
+            s.refresh.take()
+        };
+        if let Some(refresh) = refresh {
+            let _ = self
+                .http
+                .post(self.url("/api/v1/auth/logout"))
+                .header(CONTENT_TYPE, "application/json")
+                .body(serde_json::json!({"refresh_token": refresh}).to_string())
+                .send();
+        }
+    }
+
+    /// A fresh access token, unless another thread got one after
+    /// generation `seen`.
+    fn refresh(&self, seen: u64) -> Result<String> {
+        let mut s = lock(&self.session);
+        if s.generation != seen
+            && let Some(access) = &s.access
+        {
+            return Ok(access.clone());
+        }
+        let Some(refresh) = s.refresh.clone() else {
+            return Err(Error::Unauthorized("not signed in".into()));
+        };
+        let response = self
+            .http
+            .post(self.url("/api/v1/auth/refresh"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(serde_json::json!({"refresh_token": refresh}).to_string())
+            .send()
+            .map_err(|e| network(&e))?;
+        let tokens: Tokens = match read_json(response) {
+            Ok(t) => t,
+            Err(Error::Unauthorized(m)) => {
+                // Revoked, expired or reused: only a new sign-in helps.
+                s.refresh = None;
+                s.access = None;
+                return Err(Error::Unauthorized(m));
+            }
+            Err(e) => return Err(e),
+        };
+        let access = tokens.access_token.clone();
+        s.access = Some(tokens.access_token);
+        s.refresh = Some(tokens.refresh_token.clone());
+        s.generation += 1;
+        drop(s);
+        if let Some(sink) = &self.sink {
+            sink(&tokens.refresh_token);
+        }
+        Ok(access)
+    }
+
+    /// Sends an authorized request; on 401 refreshes once and retries.
+    fn send(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<Response> {
+        let (access, generation) = {
+            let s = lock(&self.session);
+            (s.access.clone(), s.generation)
+        };
+        let access = match access {
+            Some(a) => a,
+            None => self.refresh(generation)?,
+        };
+        let response = build(&self.http)
+            .header(AUTHORIZATION, format!("Bearer {access}"))
+            .send()
+            .map_err(|e| network(&e))?;
+        if response.status() != StatusCode::UNAUTHORIZED {
+            return Ok(response);
+        }
+        let access = self.refresh(generation)?;
+        build(&self.http)
+            .header(AUTHORIZATION, format!("Bearer {access}"))
+            .send()
+            .map_err(|e| network(&e))
+    }
+
+    fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+        let url = self.url(path);
+        read_json(self.send(&|h| h.get(&url))?)
+    }
+
+    // --- media -------------------------------------------------------------------
+
+    /// The libraries of the server.
+    pub fn libraries(&self) -> Result<Vec<Library>> {
+        Ok(self.get_json::<Libraries>("/api/v1/libraries")?.libraries)
+    }
+
+    /// Movies or shows, filtered, sorted and paged.
+    pub fn items(&self, query: ItemQuery) -> Result<ItemPage> {
+        self.get_json(&format!("/api/v1/items?{}", query.to_query()))
+    }
+
+    /// One item with its details (a show with its episodes).
+    pub fn item(&self, id: &str) -> Result<Details> {
+        self.get_json(&format!("/api/v1/items/{}", encode(id)))
+    }
+
+    /// An image of an item, shown `width` pixels wide (`None`: stored size).
+    pub fn image(&self, id: &str, kind: ImageKind, width: Option<u32>) -> Result<Vec<u8>> {
+        let mut url = self.url(&format!(
+            "/api/v1/items/{}/images/{}",
+            encode(id),
+            kind.as_str()
+        ));
+        if let Some(w) = width {
+            url.push_str(&format!("?width={w}"));
+        }
+        let response = self.send(&|h| h.get(&url))?;
+        if !response.status().is_success() {
+            return Err(status_error(response));
+        }
+        read_body(response, MAX_IMAGE)
+    }
+
+    /// Search over movies, shows, episodes and tracks.
+    pub fn search(&self, text: &str, limit: u32) -> Result<Vec<Item>> {
+        Ok(self
+            .get_json::<Search>(&format!(
+                "/api/v1/search?q={}&limit={}",
+                encode(text),
+                limit.max(1)
+            ))?
+            .items)
+    }
+
+    /// One page of the media files of a library.
+    pub fn files(&self, library: i64, after: i64, limit: u64) -> Result<FilePage> {
+        self.get_json(&format!(
+            "/api/v1/libraries/{library}/files?after={after}&limit={}",
+            limit.max(1)
+        ))
+    }
+
+    /// Every media file of a library.
+    pub fn all_files(&self, library: i64) -> Result<Vec<File>> {
+        let mut out = Vec::new();
+        let mut after = 0;
+        loop {
+            let page = self.files(library, after, PAGE)?;
+            out.extend(page.files);
+            match page.next {
+                Some(n) if n > after => after = n,
+                _ => return Ok(out),
+            }
+        }
+    }
+
+    /// One page of the sidecars of a library.
+    pub fn sidecars(&self, library: i64, after: i64, limit: u64) -> Result<SidecarPage> {
+        self.get_json(&format!(
+            "/api/v1/libraries/{library}/sidecars?after={after}&limit={}",
+            limit.max(1)
+        ))
+    }
+
+    /// Every sidecar of a library.
+    pub fn all_sidecars(&self, library: i64) -> Result<Vec<Sidecar>> {
+        let mut out = Vec::new();
+        let mut after = 0;
+        loop {
+            let page = self.sidecars(library, after, PAGE)?;
+            out.extend(page.sidecars);
+            match page.next {
+                Some(n) if n > after => after = n,
+                _ => return Ok(out),
+            }
+        }
+    }
+
+    fn range(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let url = self.url(path);
+        let range = format!("bytes={offset}-{}", offset + len - 1);
+        let response = self.send(&|h| h.request(Method::GET, &url).header(RANGE, &range))?;
+        match response.status() {
+            StatusCode::PARTIAL_CONTENT => read_body(response, len),
+            // The whole file: a server that ignored the range.
+            StatusCode::OK if offset == 0 => {
+                use std::io::Read as _;
+                let mut body = Vec::new();
+                response
+                    .take(len)
+                    .read_to_end(&mut body)
+                    .map_err(|e| Error::Network(e.to_string()))?;
+                Ok(body)
+            }
+            StatusCode::RANGE_NOT_SATISFIABLE => Ok(Vec::new()),
+            StatusCode::OK => Err(Error::Decode("the server ignored the byte range".into())),
+            _ => Err(status_error(response)),
+        }
+    }
+
+    /// Bytes `offset..offset + len` of media file `id` (fewer at the end).
+    pub fn read_file(&self, id: i64, offset: u64, len: u64) -> Result<Vec<u8>> {
+        self.range(&format!("/api/v1/files/{id}"), offset, len)
+    }
+
+    /// Bytes `offset..offset + len` of sidecar `id` (fewer at the end).
+    pub fn read_sidecar(&self, id: i64, offset: u64, len: u64) -> Result<Vec<u8>> {
+        self.range(&format!("/api/v1/sidecars/{id}"), offset, len)
+    }
+
+    // --- progress and profiles ---------------------------------------------------
+
+    /// The media profile of the signed-in user.
+    pub fn profile(&self) -> Result<Profile> {
+        self.get_json("/api/v1/profile")
+    }
+
+    /// Accounts to pick on a device.
+    pub fn accounts(&self) -> Result<Vec<Account>> {
+        Ok(self.get_json::<Accounts>("/api/v1/auth/profiles")?.users)
+    }
+
+    /// Playback history, latest change first; `before` pages by
+    /// `updated_ms`.
+    pub fn history(&self, before: Option<i64>, limit: u64) -> Result<Vec<Progress>> {
+        let mut path = format!("/api/v1/progress?limit={}", limit.max(1));
+        if let Some(b) = before {
+            path.push_str(&format!("&before={b}"));
+        }
+        Ok(self.get_json::<ProgressList>(&path)?.items)
+    }
+
+    /// Playback state of `media_key`; `None` if never played.
+    pub fn progress(&self, media_key: &str) -> Result<Option<Progress>> {
+        match self.get_json(&format!("/api/v1/progress/{}", encode(media_key))) {
+            Ok(p) => Ok(Some(p)),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Stores a position or a "watched" mark; returns the new state.
+    pub fn set_progress(&self, media_key: &str, update: ProgressUpdate) -> Result<Progress> {
+        let url = self.url(&format!("/api/v1/progress/{}", encode(media_key)));
+        let body = serde_json::to_string(&update).map_err(|e| Error::Decode(e.to_string()))?;
+        read_json(self.send(&|h| {
+            h.put(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+}
+
+/// Percent-encodes a path segment or query value (RFC 3986 unreserved
+/// characters and `:` stay).
+pub(crate) fn encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b':') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses() {
+        assert_eq!(
+            normalize_address("nas.local").unwrap(),
+            "https://nas.local:8487"
+        );
+        assert_eq!(
+            normalize_address(" https://NAS.local/web/ ").unwrap(),
+            "https://nas.local:8487"
+        );
+        assert_eq!(
+            normalize_address("192.168.1.5:9000").unwrap(),
+            "https://192.168.1.5:9000"
+        );
+        assert_eq!(
+            normalize_address("http://192.168.1.5:8487").unwrap(),
+            "http://192.168.1.5:8487"
+        );
+        assert_eq!(
+            normalize_address("[fe80::1]").unwrap(),
+            "https://[fe80::1]:8487"
+        );
+        assert_eq!(
+            normalize_address("[fe80::1]:1").unwrap(),
+            "https://[fe80::1]:1"
+        );
+        assert_eq!(
+            normalize_address("fd00::5").unwrap(),
+            "https://[fd00::5]:8487"
+        );
+        assert!(normalize_address("ftp://nas").is_err());
+        assert!(normalize_address("https://user:pw@nas").is_err());
+        assert!(normalize_address("nas:http").is_err());
+        assert!(normalize_address("").is_err());
+    }
+
+    #[test]
+    fn encoding() {
+        assert_eq!(encode("tmdb:movie:603"), "tmdb:movie:603");
+        assert_eq!(encode("дюна 2"), "%D0%B4%D1%8E%D0%BD%D0%B0%202");
+        assert_eq!(encode("a/b?c&d"), "a%2Fb%3Fc%26d");
+    }
+
+    #[test]
+    fn tokens_do_not_print() {
+        let t = Tokens {
+            access_token: "secret-a".into(),
+            expires_in: 900,
+            refresh_token: "secret-r".into(),
+        };
+        let shown = format!("{t:?}");
+        assert!(!shown.contains("secret"), "{shown}");
+    }
+}

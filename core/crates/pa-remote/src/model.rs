@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Bodies of the server API (`docs/api/openapi.json`, tag `media` and
+//! `auth`). Unknown fields are ignored and new enum values fall back, so a
+//! newer server of the same major keeps working (ADR-0118).
+
+use serde::{Deserialize, Serialize};
+
+/// API versions of a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct ApiVersion {
+    pub major: u32,
+    pub minor: u32,
+}
+
+/// `GET /health`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Health {
+    /// `alpha-media`.
+    pub service: String,
+    /// Version of the server program.
+    pub version: String,
+    pub api: ApiVersion,
+}
+
+/// Access and refresh tokens of a session.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+pub struct Tokens {
+    pub access_token: String,
+    /// Seconds the access token is valid.
+    pub expires_in: u64,
+    /// Single use: every exchange gives a new one.
+    pub refresh_token: String,
+}
+
+impl std::fmt::Debug for Tokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tokens")
+            .field("expires_in", &self.expires_in)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Kind of an item; unknown kinds from a newer server are `Other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ItemKind {
+    Movie,
+    Show,
+    Episode,
+    Track,
+    #[serde(other)]
+    Other,
+}
+
+/// A library of the server.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Library {
+    pub id: i64,
+    pub name: String,
+    /// `local` or another source kind.
+    pub kind: String,
+    #[serde(default)]
+    pub movies: u64,
+    #[serde(default)]
+    pub shows: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Libraries {
+    pub(crate) libraries: Vec<Library>,
+}
+
+/// A movie, show, episode or track.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Item {
+    /// `m12`, `s3`, `e40`, `t7`.
+    pub id: String,
+    pub kind: ItemKind,
+    pub title: String,
+    #[serde(default)]
+    pub original_title: Option<String>,
+    #[serde(default)]
+    pub year: Option<i64>,
+    #[serde(default)]
+    pub overview: Option<String>,
+    #[serde(default)]
+    pub show_id: Option<String>,
+    #[serde(default)]
+    pub season: Option<i64>,
+    #[serde(default)]
+    pub episode: Option<i64>,
+    #[serde(default)]
+    pub artist: Option<String>,
+    #[serde(default)]
+    pub album: Option<String>,
+    pub library_id: i64,
+    /// Path of its file inside the library.
+    pub path: String,
+    #[serde(default)]
+    pub duration_ms: Option<i64>,
+    #[serde(default)]
+    pub tmdb_id: Option<i64>,
+    #[serde(default)]
+    pub added_ms: Option<i64>,
+    #[serde(default)]
+    pub has_poster: bool,
+    #[serde(default)]
+    pub has_backdrop: bool,
+    #[serde(default = "one")]
+    pub versions: u32,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// A page of items.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ItemPage {
+    pub items: Vec<Item>,
+    pub total: u64,
+    pub offset: u64,
+}
+
+/// An id of a work at a provider.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ProviderId {
+    /// `tmdb`, `imdb`, `tvdb`, `anidb`, …
+    pub provider: String,
+    /// `movie`, `tv`, or empty.
+    #[serde(default)]
+    pub kind: String,
+    pub id: String,
+}
+
+/// A person of the cast or crew.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Person {
+    pub name: String,
+    #[serde(default)]
+    pub character: Option<String>,
+    #[serde(default)]
+    pub job: Option<String>,
+}
+
+/// An average rating, 0–10.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Rating {
+    pub provider: String,
+    pub value: f64,
+    #[serde(default)]
+    pub votes: Option<i64>,
+}
+
+/// An item with its details.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Details {
+    pub item: Item,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub runtime_ms: Option<i64>,
+    #[serde(default)]
+    pub has_logo: bool,
+    #[serde(default)]
+    pub ratings: Vec<Rating>,
+    #[serde(default)]
+    pub provider_ids: Vec<ProviderId>,
+    #[serde(default)]
+    pub people: Vec<Person>,
+    /// Shows: the episodes.
+    #[serde(default)]
+    pub episodes: Vec<Item>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Search {
+    pub(crate) items: Vec<Item>,
+}
+
+/// Image of an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ImageKind {
+    Poster,
+    Backdrop,
+    Logo,
+}
+
+impl ImageKind {
+    /// Path segment.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Poster => "poster",
+            Self::Backdrop => "backdrop",
+            Self::Logo => "logo",
+        }
+    }
+}
+
+/// Which items to list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ListKind {
+    #[default]
+    Movies,
+    Shows,
+}
+
+/// Sort of an item list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Sort {
+    #[default]
+    Title,
+    Year,
+    Added,
+}
+
+/// `GET /api/v1/items` options.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ItemQuery {
+    pub kind: ListKind,
+    /// Only this library.
+    pub library: Option<i64>,
+    pub sort: Sort,
+    pub descending: bool,
+    pub offset: u64,
+    /// Page size; `0` is the server default (100).
+    pub limit: u64,
+}
+
+impl ItemQuery {
+    pub(crate) fn to_query(self) -> String {
+        let mut q = vec![
+            format!(
+                "kind={}",
+                match self.kind {
+                    ListKind::Movies => "movie",
+                    ListKind::Shows => "show",
+                }
+            ),
+            format!(
+                "sort={}",
+                match self.sort {
+                    Sort::Title => "title",
+                    Sort::Year => "year",
+                    Sort::Added => "added",
+                }
+            ),
+            format!("desc={}", self.descending),
+            format!("offset={}", self.offset),
+        ];
+        if let Some(l) = self.library {
+            q.push(format!("library={l}"));
+        }
+        if self.limit > 0 {
+            q.push(format!("limit={}", self.limit));
+        }
+        q.join("&")
+    }
+}
+
+/// What a file is, as the server recognized it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FileWork {
+    /// `movie`, `show` or `anime`.
+    pub kind: String,
+    pub title: String,
+    #[serde(default)]
+    pub year: Option<i64>,
+    #[serde(default)]
+    pub provider_ids: Vec<ProviderId>,
+}
+
+impl FileWork {
+    /// A movie (not a show or anime series).
+    pub fn is_movie(&self) -> bool {
+        self.kind == "movie"
+    }
+}
+
+/// An episode a file plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct FileEpisode {
+    #[serde(default)]
+    pub season: Option<i64>,
+    #[serde(default)]
+    pub episode: Option<i64>,
+}
+
+/// A media file of a library.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct File {
+    pub id: i64,
+    /// Path inside the library, without a leading `/`.
+    pub path: String,
+    pub size: u64,
+    #[serde(default)]
+    pub modified_ms: Option<i64>,
+    #[serde(default)]
+    pub duration_ms: Option<i64>,
+    #[serde(default)]
+    pub work: Option<FileWork>,
+    #[serde(default)]
+    pub episodes: Vec<FileEpisode>,
+}
+
+/// A page of files.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FilePage {
+    pub files: Vec<File>,
+    #[serde(default)]
+    pub next: Option<i64>,
+}
+
+/// Subtitles, NFO or art next to the media.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Sidecar {
+    pub id: i64,
+    pub path: String,
+    /// `subtitle`, `nfo`, `art`.
+    pub role: String,
+    /// 0 when unknown.
+    #[serde(default)]
+    pub size: u64,
+}
+
+/// A page of sidecars.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SidecarPage {
+    pub sidecars: Vec<Sidecar>,
+    #[serde(default)]
+    pub next: Option<i64>,
+}
+
+/// Playback state of one item.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Progress {
+    pub media_key: String,
+    pub kind: String,
+    pub position_ms: u64,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    pub watched: bool,
+    pub updated_ms: i64,
+    pub device_id: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct ProgressList {
+    pub(crate) items: Vec<Progress>,
+}
+
+/// A position report or a "watched" mark.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct ProgressUpdate {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watched: Option<bool>,
+}
+
+/// The media profile of the signed-in user.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Profile {
+    pub id: i64,
+    pub user_id: String,
+    pub name: String,
+}
+
+/// An account to pick on a device.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Account {
+    pub id: String,
+    pub name: String,
+    /// `admin` or `member`.
+    pub role: String,
+    #[serde(default)]
+    pub has_pin: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Accounts {
+    pub(crate) users: Vec<Account>,
+}
