@@ -179,6 +179,10 @@ struct Proc {
     child: Option<Child>,
     /// First segment of the current run.
     start: u32,
+    /// When the current run started: older files are other runs'.
+    started: Option<std::time::SystemTime>,
+    /// Last segment of the unbroken row the current run has written.
+    frontier: Option<u32>,
     /// Run number (names the init segment of the run).
     generation: u64,
     paused: bool,
@@ -216,6 +220,40 @@ impl Proc {
         if signal(pid, pause) {
             self.paused = pause;
         }
+    }
+}
+
+/// Moves the frontier of the current run over the segments it has written
+/// since it started; returns it.
+fn advance(s: &Session, proc: &mut Proc) -> Option<u32> {
+    let started = proc.started?;
+    let mut k = proc.frontier.map_or(proc.start, |f| f + 1);
+    while k < s.segments {
+        let fresh = std::fs::metadata(s.segment_path(k))
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t >= started);
+        if !fresh {
+            break;
+        }
+        proc.frontier = Some(k);
+        k += 1;
+    }
+    proc.frontier
+}
+
+/// Marks a request waiting on a session while it lives.
+struct Waiting<'a>(&'a std::sync::atomic::AtomicUsize);
+
+impl<'a> Waiting<'a> {
+    fn new(count: &'a std::sync::atomic::AtomicUsize) -> Self {
+        count.fetch_add(1, Ordering::Relaxed);
+        Self(count)
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -257,6 +295,8 @@ pub(crate) struct Session {
     segments: u32,
     pub(crate) decision: Decision,
     running: AtomicBool,
+    /// Requests waiting for a segment: the session is not idle.
+    waiting: std::sync::atomic::AtomicUsize,
     proc: tokio::sync::Mutex<Proc>,
     state: Mutex<State>,
 }
@@ -441,6 +481,7 @@ impl Transcoder {
                 segments: hls::segment_count(info.duration_s),
                 decision,
                 running: AtomicBool::new(false),
+                waiting: std::sync::atomic::AtomicUsize::new(0),
                 proc: tokio::sync::Mutex::new(Proc::default()),
                 state: Mutex::new(State {
                     last_access: Instant::now(),
@@ -530,12 +571,15 @@ impl Transcoder {
         self.sessions().len()
     }
 
-    /// Whether FFmpeg is making segments close before `n`.
+    /// Whether the running FFmpeg will reach segment `n` soon: it is at
+    /// most [`NEAR`] segments past what this run has written. Files of
+    /// earlier runs do not count.
     fn near(&self, s: &Session, proc: &mut Proc, n: u32) -> bool {
         if !proc.alive(&s.running) || n < proc.start {
             return false;
         }
-        n - proc.start <= NEAR || (n.saturating_sub(NEAR)..n).any(|k| k >= proc.start && s.ready(k))
+        let next = advance(s, proc).map_or(proc.start, |f| f + 1);
+        n <= next.saturating_add(NEAR)
     }
 
     /// (Re)starts FFmpeg of `s` at segment `n`.
@@ -547,6 +591,8 @@ impl Transcoder {
         }
         proc.generation += 1;
         proc.start = n;
+        proc.started = Some(std::time::SystemTime::now());
+        proc.frontier = None;
         let encoder = tools.encoder.unwrap_or(Encoder::OpenH264);
         let argv: Vec<OsString> = args::transcode(&args::Run {
             input: &s.input,
@@ -612,6 +658,7 @@ impl Transcoder {
             return Err(TranscodeError::NotFound);
         }
         s.touch(&self.inner.activity, Some(n));
+        let _waiting = Waiting::new(&s.waiting);
         let path = s.segment_path(n);
         if !s.ready(n) {
             let mut proc = s.proc.lock().await;
@@ -628,6 +675,7 @@ impl Transcoder {
     /// The init segment of session `s`.
     pub(crate) async fn init(&self, s: &Session) -> Result<PathBuf, TranscodeError> {
         s.touch(&self.inner.activity, None);
+        let _waiting = Waiting::new(&s.waiting);
         let deadline = Instant::now() + SEGMENT_WAIT;
         loop {
             let known = s.state().init;
@@ -690,10 +738,14 @@ impl Transcoder {
         let idle = Duration::from_secs(self.inner.config.idle_secs.max(1));
         let sessions: Vec<Arc<Session>> = self.sessions().values().cloned().collect();
         for s in sessions {
-            let (since, requested) = {
+            let (mut since, requested) = {
                 let st = s.state();
                 (st.last_access.elapsed(), st.requested)
             };
+            // A request waiting for a segment is a player that is there.
+            if s.waiting.load(Ordering::Relaxed) > 0 {
+                since = Duration::ZERO;
+            }
             if since > SESSION_TTL.max(idle) {
                 tracing::info!(session = s.id, "transcode session expired");
                 self.close(s.id).await;
@@ -714,7 +766,8 @@ impl Transcoder {
                 s.state().guard = None;
                 continue;
             }
-            let ahead = s.ready(requested.saturating_add(MAX_AHEAD));
+            let ahead =
+                advance(&s, &mut proc).is_some_and(|f| f >= requested.saturating_add(MAX_AHEAD));
             proc.signal(ahead);
         }
     }
