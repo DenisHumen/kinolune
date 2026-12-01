@@ -144,10 +144,11 @@ build_libplacebo() {
         printf "[binaries]\ndlltool = '%s'\n" "${WINDRES%windres}dlltool" >"$MPV_MACHINE_EXTRA"
     fi
     # Apple (PLAY-APL-013): Vulkan too, over MoltenVK linked directly
-    # (vk-proc-addr), with glslang for SPIR-V; both found in DEPS_PREFIX.
+    # (vk-proc-addr), with glslang for SPIR-V; both found in DEPS_PREFIX
+    # (static glslang through vulkan-sdk, patches/libplacebo/0001).
     local vk="-Dvulkan=disabled -Dglslang=disabled"
     if [ "$T_OS" = darwin ]; then
-        vk="-Dvulkan=enabled -Dvk-proc-addr=enabled -Dglslang=enabled"
+        vk="-Dvulkan=enabled -Dvk-proc-addr=enabled -Dglslang=enabled -Dvulkan-sdk=$DEPS_PREFIX"
         MPV_MACHINE_EXTRA="$BUILD_DIR/libplacebo-deps.ini"
         write_deps_search_file "$MPV_MACHINE_EXTRA"
     fi

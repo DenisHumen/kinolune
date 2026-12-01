@@ -1,0 +1,20 @@
+From: Kinolune contributors
+Subject: [PATCH] glsl: look for a static glslang in vulkan-sdk/lib too
+
+With prefer_static off, libplacebo first asks for a shared SPIRV/glslang and
+then for static ones; the static lookup only searches the compiler's default
+directories, plus vulkan-sdk/lib for SPIRV but not for glslang. A static
+glslang in a private prefix (our Apple builds, PLAY-APL-013, pass
+-Dvulkan-sdk=<prefix>) was therefore not found. Not sent upstream yet.
+
+--- a/src/glsl/meson.build
++++ b/src/glsl/meson.build
+@@ -59,7 +59,7 @@
+ 
+     # Glslang 15.0.0 moved some code around, add also linking to glslang, while
+     # this is not needed for older versions, it will still work.
+-    glslang_deps += cxx.find_library('glslang', required: required, static: static)
++    glslang_deps += cxx.find_library('glslang', required: required, static: static, dirs: vulkan_lib_dirs)
+ 
+     if static
+       glslang_deps += [
