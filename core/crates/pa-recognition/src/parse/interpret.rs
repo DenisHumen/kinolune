@@ -63,6 +63,8 @@ pub(crate) struct Analysis {
     pub crc_or_fansub: bool,
     /// A leading number that is the episode (`01 - Title`): the title starts after it.
     pub leading_episode: Option<usize>,
+    /// The name as parsed.
+    pub name: String,
 }
 
 fn num(t: &Classified) -> Option<&NumTok> {
@@ -439,6 +441,7 @@ pub(crate) fn analyze(
                     group,
                     crc_or_fansub,
                     leading_episode,
+                    name: name.to_owned(),
                 };
             }
             let mut w = if style == 3 {
@@ -497,6 +500,7 @@ pub(crate) fn analyze(
         group,
         crc_or_fansub,
         leading_episode,
+        name: name.to_owned(),
     }
 }
 
@@ -547,6 +551,36 @@ fn piece(t: &Classified) -> Piece<'_> {
     (Cow::Borrowed(t.tok.text.as_str()), t.tok.dash_before)
 }
 
+/// `S H I E L D` → `S.H.I.E.L.D.` when the name writes the letters with
+/// dots (`S.H.I.E.L.D.S01E06`); a dot after the last letter stays.
+fn restore_acronyms(title: &str, name: &str) -> String {
+    let words: Vec<&str> = title.split(' ').collect();
+    let single = |w: &str| w.chars().count() == 1 && w.chars().all(char::is_uppercase);
+    let mut out: Vec<String> = Vec::with_capacity(words.len());
+    let mut i = 0;
+    while i < words.len() {
+        let mut j = i;
+        while j < words.len() && single(words[j]) {
+            j += 1;
+        }
+        if j - i >= 2 {
+            let dotted = words[i..j].join(".");
+            if let Some(pos) = name.find(&dotted) {
+                let mut w = dotted.clone();
+                if name[pos + dotted.len()..].starts_with('.') {
+                    w.push('.');
+                }
+                out.push(w);
+                i = j;
+                continue;
+            }
+        }
+        out.push(words[i].to_owned());
+        i += 1;
+    }
+    out.join(" ")
+}
+
 /// Latin and Cyrillic letters of a title: `(latin, cyrillic)`.
 fn scripts(s: &str) -> (bool, bool) {
     (
@@ -595,6 +629,7 @@ fn join_title(parts: &[Piece<'_>]) -> String {
         s.push_str(text);
     }
     s.trim_matches(|c: char| c.is_whitespace() || matches!(c, '-' | ',' | ':' | '–' | '—'))
+        .trim_start_matches(['.', ' '])
         .to_string()
 }
 
@@ -638,7 +673,12 @@ fn title_qualifiers(a: &Analysis, marker: &dyn Fn(usize) -> bool) -> Vec<Option<
             let qual = match &t.tag {
                 Tag::Season(_) => plain(t) && !short_season(t),
                 Tag::Part(_) | Tag::Kind(_, None) => plain(t),
-                Tag::Year(_) => paren(k).is_some_and(|b| b.tokens.len() == 1),
+                // `Hunter x Hunter (2011) - 26` names the entry; before
+                // `- S06E01` the year is just the year.
+                Tag::Year(_) => {
+                    paren(k).is_some_and(|b| b.tokens.len() == 1)
+                        && !matches!(toks[m].tag, Tag::SeasonEp { season: Some(_), .. })
+                }
                 Tag::Consumed => true,
                 _ => false,
             };
@@ -821,7 +861,7 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
         .into_iter()
         .map(|p| join_title(&p))
         .filter(|s| !s.is_empty());
-    out.title = titles.next();
+    out.title = titles.next().map(|t| restore_acronyms(&t, &a.name));
     let other_script = other_script_titles(a, out.title.as_deref());
     out.alt_titles = base_title
         .filter(|b| !b.is_empty() && out.title.as_ref() != Some(b))

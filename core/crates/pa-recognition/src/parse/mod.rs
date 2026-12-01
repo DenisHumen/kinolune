@@ -81,7 +81,17 @@ pub fn parse(path: &str) -> ParseResult {
 /// Parses a relative media path with explicit options.
 pub fn parse_with(path: &str, opts: &ParseOptions) -> ParseResult {
     let path = truncate_left(path, MAX_INPUT);
-    let split = split_path(path);
+    let mut split = split_path(path);
+    // `Show.S01E02.1080p.WEB-GRP/3f9a…e1.mkv`, `Movie.DVDRip-GRP/grp-mv.avi`:
+    // an obfuscated or abbreviated scene file name says nothing; the release
+    // folder above it names the file.
+    if opts.use_folders
+        && split.disc.is_none()
+        && let Some(last) = split.folders.last()
+        && (is_obfuscated(&split.name) || is_scene_abbreviation(&split.name, last))
+    {
+        split.name = split.folders.pop().unwrap_or_default();
+    }
     let folder = if opts.use_folders {
         folder_context(&split.folders)
     } else {
@@ -95,6 +105,52 @@ pub fn parse_with(path: &str, opts: &ParseOptions) -> ParseResult {
         apply_path(&mut h.parsed, &mut h.reasons, &split, &folder);
     }
     finish(hyps, opts.max_hypotheses.max(1))
+}
+
+/// A random-looking name: a hash or an obfuscation token (`c48db7d2…`,
+/// `mxNMuJWeO7PUWCME…`, `160725_02`, `XD607ebb-BRc59935-…`).
+fn is_obfuscated(name: &str) -> bool {
+    let n = name.trim();
+    if n.contains([' ', '.']) {
+        return false;
+    }
+    let letters = n.chars().filter(|c| c.is_ascii_alphabetic()).count();
+    let digits = n.chars().filter(|c| c.is_ascii_digit()).count();
+    let other = n.chars().count() - letters - digits;
+    let alternations = n
+        .as_bytes()
+        .windows(2)
+        .filter(|w| w[0].is_ascii_digit() != w[1].is_ascii_digit())
+        .count();
+    // Hex or base62 hashes.
+    (n.len() >= 16 && other <= 4 && digits >= 3 && letters >= 3 && alternations >= 6)
+        // Date-stamped numbers without words.
+        || (letters == 0 && digits >= 6 && other <= 2 && n.contains('_'))
+}
+
+/// `dmd-aw` in `Alice.DVDRip.XviD-DiAMOND/`: a lower-case scene short name
+/// that starts with the first letter of the folder's release group.
+fn is_scene_abbreviation(name: &str, folder: &str) -> bool {
+    let n = name.trim();
+    if n.contains(' ') || n.chars().any(char::is_uppercase) || !n.contains('-') {
+        return false;
+    }
+    let Some(prefix) = n.split('-').next().filter(|p| (1..=5).contains(&p.len())) else {
+        return false;
+    };
+    let hyps = parse_name(folder, Context::default());
+    let Some(best) = hyps.iter().max_by(|a, b| a.weight.total_cmp(&b.weight)) else {
+        return false;
+    };
+    let p = &best.parsed;
+    let tech = p.source.is_some() || p.video_codec.is_some() || p.resolution.is_some();
+    match &p.release_group {
+        Some(g) if tech => g
+            .chars()
+            .next()
+            .is_some_and(|c| prefix.starts_with(c.to_ascii_lowercase())),
+        _ => false,
+    }
 }
 
 fn truncate_left(s: &str, max: usize) -> &str {
@@ -275,8 +331,19 @@ fn folder_context(folders: &[String]) -> FolderContext {
             continue;
         }
         // The nearest other folder names the work.
-        let hyps = parse_name(f, Context::default());
-        if let Some(best) = hyps.first() {
+        // A folder rarely names an episode: `Babylon 5/` keeps its number.
+        let mut hyps = parse_name(f, Context::default());
+        hyps.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+        let explicit = |h: &Hypothesis| {
+            h.reasons
+                .iter()
+                .any(|r| r.ends_with(":episode") || r.ends_with(":absolute") || r.ends_with(":season_episode"))
+        };
+        let pick = match hyps.first() {
+            Some(first) if explicit(first) => hyps.iter().find(|h| !explicit(h)).or(Some(first)),
+            other => other,
+        };
+        if let Some(best) = pick {
             let p = &best.parsed;
             ctx.title = p.title.as_deref().map(drop_type_tag);
             ctx.year = p.year;

@@ -53,7 +53,7 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "hdcam" | "telesync" | "telecine" | "uhdrip" | "iptvrip" | "dvd5" | "dvd9" | "hddvd"
         | "hd-dvd" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "dvb" | "dvbrip"
         | "ahdtv" | "uhdtv" | "hdts" | "webhd" | "web-hd" | "webdl-rip" | "dvdr" | "bd25"
-        | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "amzn" | "nf" | "dsnp"
+        | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "amzn" | "nf" | "dsnp"
         | "hmax" | "atvp" | "itunes" => {
             if matches!(lower, "amzn" | "nf" | "dsnp" | "hmax" | "atvp" | "itunes") {
                 // Streaming service tags: treated as release flags, not source.
@@ -119,7 +119,8 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         // Other release flags.
         "proper" | "repack" | "rerip" | "internal" | "readnfo" | "nfofix" | "batch" | "hfr"
         | "60fps" | "uncensored" | "sbs" | "hsbs" | "3d" | "complete" | "limited"
-        | "dubbed-rus" => {
+        | "dubbed-rus" | "integrale" | "intégrale" | "lintegrale" | "l'integrale"
+        | "l'intégrale" | "coffret" | "dl" => {
             if matches!(lower, "complete" | "limited" | "3d") {
                 weak(Other)
             } else {
@@ -272,6 +273,10 @@ pub(crate) const PHRASES: &[(&[&str], Lex)] = &[
     (&["anniversary", "edition"], Lex::Edition),
     (&["theatrical", "cut"], Lex::Edition),
     (&["open", "matte"], Lex::Edition),
+    (&["criterion", "edition"], Lex::Edition),
+    (&["edition", "collector"], Lex::Edition),
+    (&["complete", "series"], Lex::Other),
+    (&["complete", "miniseries"], Lex::Other),
     (&["dual", "audio"], Lex::Lang("")),
     (&["multiple", "subtitle"], Lex::Lang("")),
     (&["multiple", "subtitles"], Lex::Lang("")),

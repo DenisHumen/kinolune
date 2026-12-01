@@ -398,7 +398,7 @@ fn parse_part_glued(lower: &str) -> Option<u32> {
 
 /// `season2`, `season02`.
 fn parse_season_glued(lower: &str) -> Option<u32> {
-    for p in ["season", "saison", "сезон"] {
+    for p in ["season", "saison", "сезон", "temporada", "stagione", "staffel"] {
         if let Some(rest) = lower.strip_prefix(p)
             && let Some(n) = ascii_digits_value(rest)
             && rest.len() <= 3
@@ -409,12 +409,41 @@ fn parse_season_glued(lower: &str) -> Option<u32> {
     None
 }
 
-/// CJK markers: `第01話`, `第1话`, `第1集`, `01話`, `第2期`, `第2季`.
+/// Chinese numerals 一…九十九 → number.
+fn cjk_number(s: &str) -> Option<(u32, usize)> {
+    let digit = |c: char| "零一二三四五六七八九".chars().position(|d| d == c).map(|p| p as u32);
+    let mut value = 0u32;
+    let mut current = 0u32;
+    let mut len = 0usize;
+    for c in s.chars() {
+        if let Some(d) = digit(c) {
+            current = d;
+        } else if c == '十' {
+            value += if current == 0 { 10 } else { current * 10 };
+            current = 0;
+        } else if c == '两' {
+            current = 2;
+        } else {
+            break;
+        }
+        len += c.len_utf8();
+    }
+    (len > 0).then_some((value + current, len))
+}
+
+/// CJK markers: `第01話`, `第1话`, `第1集`, `01話`, `第2期`, `第2季`,
+/// `第二十三集`, `2期`, `シーズン2`.
 fn parse_cjk(token: &str) -> Option<Tag> {
     let t = normalize_digits(token);
+    if let Some(rest) = t.strip_prefix("シーズン") {
+        return ascii_digits_value(rest).map(Tag::Season);
+    }
     let t = t.strip_prefix('第').unwrap_or(&t);
-    let digits_end = t.find(|c: char| !c.is_ascii_digit())?;
-    let n = ascii_digits_value(&t[..digits_end])?;
+    let (n, digits_end) = match t.find(|c: char| !c.is_ascii_digit()) {
+        Some(0) => cjk_number(t).filter(|_| token.starts_with('第'))?,
+        Some(e) => (ascii_digits_value(&t[..e])?, e),
+        None => return None,
+    };
     let rest = &t[digits_end..];
     match rest {
         "話" | "话" | "集" | "回" | "话完" | "話完" => Some(Tag::SeasonEp {
@@ -423,6 +452,7 @@ fn parse_cjk(token: &str) -> Option<Tag> {
             version: None,
         }),
         "期" | "季" | "部" if token.starts_with('第') => Some(Tag::Season(n)),
+        "期" | "季" => Some(Tag::Season(n)),
         _ => None,
     }
 }
@@ -430,6 +460,17 @@ fn parse_cjk(token: &str) -> Option<Tag> {
 /// `2025.03.14`, `2025-03-14`.
 fn parse_date(s: &str) -> Option<Date> {
     let b = s.as_bytes();
+    // `03-29-2012`, `29.03.2012`: the year last; a first part above 12 is the day.
+    if b.len() == 10 && (b[2] == b'-' || b[2] == b'.') && b[5] == b[2] {
+        let a = ascii_digits_value(&s[0..2])?;
+        let c = ascii_digits_value(&s[3..5])?;
+        let y = ascii_digits_value(&s[6..10])?;
+        return if a > 12 {
+            valid_date(y, c, a)
+        } else {
+            valid_date(y, a, c).or_else(|| valid_date(y, c, a))
+        };
+    }
     if b.len() != 10 || !(b[4] == b'.' || b[4] == b'-') || b[7] != b[4] {
         return None;
     }
@@ -640,7 +681,12 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
         // `Recreation-s03-e01`, `Brothers-e01-Currahee`, `M-5x9`,
         // `S.H.I.E.L.D-S01E06`: an episode marker glued to words with
         // hyphens. Every hyphen of such a token separates.
-        if let Some(pieces) = split_at_marker(&t.text) {
+        let cjk_split = t
+            .text
+            .char_indices()
+            .find(|&(i, c)| i > 0 && c == '第' && parse_cjk(&t.text[i..]).is_some())
+            .map(|(i, _)| vec![(0, i), (i, t.text.len())]);
+        if let Some(pieces) = cjk_split.or_else(|| split_at_marker(&t.text)) {
             let added = pieces.len() - 1;
             let base = out.len();
             let s = t.span.start;
@@ -1055,6 +1101,13 @@ fn demote_weak(out: &mut [Classified], weak: &[bool]) {
         }
         let left = k.checked_sub(1).map(|j| &out[j]);
         let right = out.get(k + 1);
+        // `The English`, `A French Affair`: an article makes it a title word.
+        if left.is_some_and(|c| {
+            matches!(c.tok.text.to_lowercase().as_str(), "the" | "a" | "an" | "le" | "la" | "der" | "die" | "das")
+        }) {
+            demote.push(k);
+            continue;
+        }
         let neighbour = left.is_some_and(|c| tagged(c) && !weak[k - 1])
             || right.is_some_and(|c| tagged(c) && !weak[k + 1])
             || right.is_some_and(|c| c.tok.bracket.is_some() && tagged(c))
