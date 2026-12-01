@@ -1,1 +1,5 @@
 #include "Generated.xcconfig"
+
+// PLAY-APL-013: our LGPL libmpv ships iOS Simulator for arm64 only (Apple
+// silicon); without this, simulator builds also link x86_64 and fail.
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64
