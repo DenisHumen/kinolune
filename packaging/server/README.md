@@ -5,13 +5,23 @@
 Медиасервер Kinolune (бинарь `alpha-media`) отдаёт вашу медиатеку приложениям Kinolune в домашней сети. Работает у вас, без облака. Порт **8487/tcp** (HTTPS с самоподписанным сертификатом, приложения пиннят его отпечаток), приложения находят сервер сами по mDNS (`_projectalpha._tcp`, UDP 5353).
 
 Решения и устройство — [ADR-0184](../../docs/adr/0184-server-builds-and-image.md). Установщик одной командой и мастер в приложении появятся позже (SRV-020, SRV-021).
+Решения и устройство — [ADR-NNNN](../../docs/adr/NNNN-server-builds-and-image.md). Установка одной командой (SRV-020) — `install-server.sh` для Linux и `docker compose up -d`, для пользователей — [«Свой сервер одной командой»](../../docs/user/ru/13-server.md). Мастер настройки в приложении — позже (SRV-021).
 
 | Способ | Файлы |
 |---|---|
+| **Linux одной командой** (Debian/Ubuntu, Fedora, Arch) | `install-server.sh` |
 | Docker / Docker Compose (Linux amd64, arm64) | `Dockerfile`, `docker/compose.yaml` |
 | systemd (Linux) | `systemd/kinolune-server.service`, `systemd/kinolune-server.sysusers` |
 | launchd (macOS) | `launchd/org.kinolune.server.plist` |
 | Служба Windows | `windows/kinolune-server.xml` (WinSW) |
+
+## Linux одной командой (SRV-020)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh
+```
+
+Ставит статический бинарь последнего выпуска `server-v*` (проверка `SHA256SUMS`, а при наличии `cosign` — и его keyless-подписи), пользователя `kinolune-server`, `/var/lib/kinolune-server`, службу systemd из `systemd/`; если активен firewalld или ufw — открывает 8487/tcp и 5353/udp только для частных сетей. Повторный запуск — обновление, `--uninstall` — удаление с сохранением данных, `--uninstall --purge --yes` — вместе с данными. Пока выпуска нет: `--from-file kinolune-server-*.tar.gz` (артефакт CI) или `--from-image ghcr.io/denishumen/kinolune-server:edge`. Все параметры — `--help`.
 
 ## Docker
 
@@ -27,12 +37,11 @@
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-# поправьте путь к медиа (/srv/media) в compose.yaml
-docker compose up -d
+KINOLUNE_MEDIA=/srv/media docker compose up -d   # путь к медиа; можно в файле .env
 docker compose logs -f
 ```
 
-Пока нет первого выпуска сервера, используйте `:edge`: `sed -i 's/:latest/:edge/' compose.yaml`.
+Пока нет первого выпуска сервера, используйте `:edge`: `KINOLUNE_IMAGE=ghcr.io/denishumen/kinolune-server:edge docker compose up -d`. Аппаратное видео (`/dev/dri`) в `compose.yaml` закомментировано: иначе Compose не стартует на машине без GPU.
 
 ### docker run
 
@@ -51,7 +60,7 @@ curl -k https://localhost:8487/health
 - **Медиа** монтируйте только на чтение (`:ro`) в `/media` (можно несколько папок: `/media/films`, `/media/series`).
 - **Аппаратное видео Intel/AMD (VA-API):** `--device /dev/dri` и группа-владелец `/dev/dri/renderD128` (`--group-add`; в compose — `RENDER_GID`/`VIDEO_GID`, узнать: `ls -ln /dev/dri`).
 - **NVIDIA:** через CDI — поставьте `nvidia-container-toolkit`, выполните `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, затем `docker run --device nvidia.com/gpu=all …` или блок `deploy` в compose (закомментирован в примере).
-- **Первый запуск:** сервер создаёт код настройки администратора в `/var/lib/kinolune-server/setup-code.txt` и пишет об этом в лог (`docker logs kinolune-server`).
+- **Первый запуск:** пока нет владельца, сервер создаёт одноразовый код настройки в `/var/lib/kinolune-server/setup-code.txt`, пишет путь в лог (`docker logs kinolune-server`) и отвечает `"setup_required": true` на `/health`. Показать код: `docker exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt` (в compose — `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`). Приложение спросит код при добавлении сервера (ADR-0162, ADR-0188); `install-server.sh` печатает его сам.
 - **Обновление:** `docker compose pull && docker compose up -d`.
 
 ### Проверка подписи
@@ -123,4 +132,6 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.kinolune.server.plis
 packaging/server/test/binary-smoke.sh bin target/release/alpha-media   # /health у бинаря
 packaging/server/test/binary-smoke.sh image kinolune-server             # /health у образа
 packaging/server/test/systemd-smoke.sh target/release/alpha-media       # systemctl start в контейнере с systemd
+packaging/server/test/install-smoke.sh debian kinolune-server-*-musl.tar.gz  # установщик: debian|ubuntu|fedora|arch
+packaging/server/test/compose-smoke.sh kinolune-server                   # docker compose up -d, /health и mDNS из соседнего контейнера
 ```

@@ -1508,7 +1508,7 @@ project_alpha/
   - deps: SRV-006, DSN-003 · size: L · parallel: yes · веха: M4 · ref: 04 §1.5 (API), §4.7
   - done when: e2e-тест Playwright мастера первого запуска.
   - Заметка владельца 2026-12-01: основная настройка — в приложении (SRV-021); нужна ли веб-админка вообще и в каком объёме — решить позже, не раздувать.
-- [ ] **SRV-020** Сервер одной командой: служба, зависимости, Docker
+- [x] **SRV-020** Сервер одной командой: служба, зависимости, Docker
   - Что: запрос владельца 2026-12-01. Поставить сервер Kinolune «грамотно и одной командой» на обычный Linux (Debian/Ubuntu, Fedora, Arch), NAS и в Docker: (1) скрипт `install-server.sh` (`curl … | sh` с проверкой подписи), который ставит бинарник из SRV-018 или пакет APT/DNF, зависимости (FFmpeg LGPL, драйверы VA-API по DEC-005), создаёт пользователя `kinolune`, каталоги данных, systemd-службу с автозапуском и открывает порт только в домашней сети (LAN по умолчанию, WAN закрыт); повторный запуск — обновление, `--uninstall` — удаление без потери медиатеки; (2) Docker: готовый `compose.yaml` (тома для данных и медиа, `/dev/dri`, сеть host для mDNS) и одна команда `docker compose up -d`; (3) после установки печатает адрес и «Откройте Kinolune на телефоне или ТВ — сервер найдётся сам». Windows и macOS — служба из SRV-018, установщик позже.
   - deps: SRV-018, SRV-004 · size: M · parallel: yes · веха: M4 · ref: запрос владельца 2026-12-01, DOC-006, UI-058
   - done when: в CI на чистых контейнерах Debian, Ubuntu, Fedora и Arch скрипт ставит сервер, служба поднимается после перезапуска, `/api/v1/info` отвечает, повторный запуск обновляет, `--uninstall` удаляет и оставляет данные; `docker compose up -d` поднимает сервер, mDNS-анонс виден из соседнего контейнера.
@@ -1542,10 +1542,11 @@ project_alpha/
   - Что: 5 одновременных direct play 4K, 2 транскода на N100, память в простое не больше 150 МБ на ARM; cargo-fuzz для Range, HLS и путей; по умолчанию сервер не слушает WAN, UPnP выключен.
   - deps: SRV-008 · size: M · parallel: yes · веха: M4 · ref: 04 §5.3
   - done when: отчёт нагрузки в `docs/dev/`; fuzz-цели в nightly CI.
-- [ ] **SRV-018** Сборки сервера
+- [x] **SRV-018** Сборки сервера
   - Что: бинарники для linux gnu и musl (x64, arm64), служба Windows, launchd на macOS, systemd unit, Docker multi-arch (amd64 и arm64) в GHCR с cosign; примеры с `/dev/dri` и NVIDIA CDI.
-  - deps: SRV-001, CI-011 · size: M · parallel: yes · веха: M4 · ref: 04 §4.4, 05 §4.3
+  - deps: SRV-001 · size: M · parallel: yes · веха: M4 · ref: 04 §4.4, 05 §4.3
   - done when: `docker run` и `systemctl start` поднимают сервер; образ подписан.
+  - Сделано 2026-12-01 (#490, ADR-0184): образ `ghcr.io/denishumen/kinolune-server` (amd64/arm64) публикуется с main как `:edge` и подписывается keyless cosign в `server.yml` (своя сборка выпуска, без CI-011 — зависимость снята); `docker run`, compose и systemd-служба проверены на сервере сборки и в CI.
 - [x] **SRV-019** Сервер сообщает «идёт просмотр» (для обновлений ОС)
   - Что: `GET /api/v1/system/activity` → `{busy, sessions, reason}`: сервер сам знает, что сейчас нельзя перезагружаться — идёт просмотр (отдаваемые потоки direct play/HLS/транскод и heartbeat-ы `pb.update` `playing` от клиентов через хаб синхронизации в пределах TTL), запись или загрузка Twitch, сканирование; `reason` — `playback`, `recording` или `scan`. Агент обновлений ОС (DIST-009) спрашивает его перед применением обновления и перед перезагрузкой и откладывает, пока занято. Доступен только с самой машины (loopback) без токена пользователя, с других адресов — отказ.
   - deps: SRV-001 · size: S · parallel: yes · веха: M8 · ref: DIST-009

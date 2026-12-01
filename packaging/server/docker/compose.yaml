@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Kinolune server in Docker Compose (SRV-018). Copy next to your media and run:
+# Kinolune server in Docker Compose (SRV-018, SRV-020). In an empty folder:
 #
+#   curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
 #   docker compose up -d
-#   docker compose logs -f kinolune-server   # first-start setup code is in the log
+#   docker compose logs -f kinolune-server   # the log says where the setup code is
+#   docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
+#
+# The app asks for that one-time setup code when it claims the new server
+# (the first account becomes the owner).
 #
 # Then open the Kinolune app on the same network: it finds the server by mDNS.
+# Your media folder: KINOLUNE_MEDIA=/path/to/media docker compose up -d (or a
+# `.env` file next to this one); default /srv/media. Before the first server
+# release use the newest build: KINOLUNE_IMAGE=ghcr.io/denishumen/kinolune-server:edge.
 # Details and the NVIDIA variant: packaging/server/README.md.
 services:
   kinolune-server:
-    image: ghcr.io/denishumen/kinolune-server:latest
+    image: ${KINOLUNE_IMAGE:-ghcr.io/denishumen/kinolune-server:latest}
     container_name: kinolune-server
     restart: unless-stopped
     # Host network: the server announces itself over mDNS (_projectalpha._tcp,
@@ -23,14 +31,16 @@ services:
       # Server state: library database, settings, TLS certificate, secrets.
       - kinolune-data:/var/lib/kinolune-server
       # Your media, read-only. Add more lines for more folders.
-      - /srv/media:/media:ro
-    # Intel/AMD hardware video (VA-API): pass the GPU and let the server user
-    # into the host groups that own /dev/dri (check with `ls -ln /dev/dri`).
-    devices:
-      - /dev/dri:/dev/dri
-    group_add:
-      - "${RENDER_GID:-105}"
-      - "${VIDEO_GID:-44}"
+      - ${KINOLUNE_MEDIA:-/srv/media}:/media:ro
+    # Intel/AMD hardware video (VA-API): uncomment to pass the GPU and let the
+    # server user into the host groups that own /dev/dri (`ls -ln /dev/dri`).
+    # Off by default: Compose refuses to start when /dev/dri does not exist
+    # (a NAS or VPS without a GPU), and the server does not transcode yet.
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "${RENDER_GID:-105}"
+    #   - "${VIDEO_GID:-44}"
     # NVIDIA (NVENC/NVDEC) through the Container Device Interface instead of
     # /dev/dri: needs nvidia-container-toolkit and `nvidia-ctk cdi generate`.
     # deploy:
