@@ -22,15 +22,15 @@ FF_COMMON_FLAGS="\
 --disable-indevs --disable-outdevs"
 
 # Media server (SRV-008, tools/ffmpeg/server.sh): the `ffmpeg` and `ffprobe`
-# programs, run by the server as external processes, statically linked
-# against the FFmpeg libraries. Still LGPL-2.1+: the only H.264 encoders are
+# programs, run by the server as external processes, on shared FFmpeg
+# libraries (two static programs would carry the libraries twice). Still LGPL-2.1+: the only H.264 encoders are
 # libopenh264 (BSD-2-Clause) and the VA-API one; aac for audio; png/mjpeg for
 # thumbnails. The server only reads local files (`file:`), so the network
 # and every protocol but file and pipe are off.
 FF_SERVER_ENCODERS="aac,ac3,eac3,png,mjpeg,libopenh264,h264_vaapi,hevc_vaapi"
 
 FF_SERVER_FLAGS="\
---disable-shared --enable-static --enable-pic \
+--enable-shared --disable-static --enable-pic \
 --disable-programs --enable-ffmpeg --enable-ffprobe \
 --disable-doc --disable-debug --disable-autodetect \
 --enable-pthreads --enable-zlib --enable-libdav1d --enable-libopenh264 \

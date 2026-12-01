@@ -43,8 +43,9 @@ RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/regist
 # FFmpeg for transcoding (SRV-008, ADR-NNNN): our LGPL-2.1+ `ffmpeg` and
 # `ffprobe` (tools/ffmpeg/server.sh), built on the runtime's Alpine against
 # its dav1d, openh264 (BSD), libva/libdrm (MIT) and zlib. Never Alpine's own
-# ffmpeg package: it is GPL (x264, x265). The shared libraries the programs
-# need (except musl) are copied next to them into /usr/lib.
+# ffmpeg package: it is GPL (x264, x265). Everything lands in
+# /usr/lib/kinolune-server (programs, lib/ with the FFmpeg and system
+# libraries, licences); the server runs it with LD_LIBRARY_PATH=lib.
 FROM ${RUNTIME_IMAGE} AS ffmpeg
 ARG FFMPEG_JOBS=4
 RUN apk add --no-cache bash build-base curl xz nasm pkgconf patch \
@@ -53,12 +54,8 @@ WORKDIR /src
 COPY tools/ffmpeg tools/ffmpeg
 RUN --mount=type=cache,id=kinolune-ffmpeg-src,target=/src/tools/ffmpeg/.cache \
     PA_FF_JOBS=${FFMPEG_JOBS} tools/ffmpeg/server.sh /out/usr/lib/kinolune-server \
- && mkdir -p /out/usr/lib \
- && for lib in $(ldd /out/usr/lib/kinolune-server/ffmpeg /out/usr/lib/kinolune-server/ffprobe \
-                 | awk '/=>/ {print $3}' | sort -u); do \
-      case "$lib" in /lib/ld-musl*) ;; *) cp -L "$lib" /out/usr/lib/ ;; esac; \
-    done \
- && /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders | grep -q libopenh264
+ && LD_LIBRARY_PATH=/out/usr/lib/kinolune-server/lib \
+    /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders | grep -q libopenh264
 
 FROM ${RUNTIME_IMAGE}
 ARG VERSION=dev

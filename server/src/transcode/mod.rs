@@ -1,0 +1,728 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Transcode manager (SRV-008, research 04 §1.5 and §5.3).
+//!
+//! - **FFmpeg is an external process** ([`Tools`]): our LGPL build
+//!   (`tools/ffmpeg/server.sh`, in the Docker image) or one the
+//!   administrator names in `[transcode] ffmpeg`. Its command line is made
+//!   only from a whitelist ([`args`]).
+//! - **Direct play, remux or transcode** is decided from the client's
+//!   capability profile and `ffprobe` of the file ([`decide`]). Direct play
+//!   is the stream link of SRV-007.
+//! - **HLS fMP4**, 4-second segments, the playlist written before any
+//!   segment exists ([`hls`]). A request for a segment far from what FFmpeg
+//!   is making restarts it with `-ss` at that segment; segments land on the
+//!   file's timeline (`-copyts`, keyframes forced on the boundaries), so
+//!   segments of different runs fit together.
+//! - FFmpeg is **paused** (`SIGSTOP`) when it is a minute ahead of the
+//!   player, **stopped** after `idle_secs` without requests, and the
+//!   session and its files go after [`SESSION_TTL`]. At most
+//!   `max_transcodes` FFmpeg processes run at once.
+//! - A session holds `ActivityGuard(Playback)` while it is in use (SRV-019).
+
+pub(crate) mod api;
+pub mod args;
+pub mod decide;
+pub mod hls;
+pub mod probe;
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tokio::io::{AsyncBufReadExt as _, BufReader};
+use tokio::process::{Child, Command};
+use tokio::sync::OnceCell;
+
+pub use args::{Encoder, SEGMENT_SECS};
+pub use decide::{AudioPlan, ClientProfile, Decision, Method, Reason, VideoPlan};
+pub use probe::MediaInfo;
+
+use crate::activity::{Activity, ActivityGuard, ActivityKind};
+use crate::config::TranscodeConfig;
+
+/// Where our builds put FFmpeg (Docker image, `tools/ffmpeg/server.sh`).
+pub const BUNDLED_FFMPEG: &str = "/usr/lib/kinolune-server/ffmpeg";
+/// A session nobody asked for in this long is removed with its files.
+pub const SESSION_TTL: Duration = Duration::from_secs(30 * 60);
+/// Most sessions kept at once (each has segments on disk).
+pub const MAX_SESSIONS: usize = 32;
+/// FFmpeg is paused when this many segments past the player's are ready.
+pub const MAX_AHEAD: u32 = 15;
+/// A segment this close past what FFmpeg makes is waited for, not
+/// restarted for.
+pub const NEAR: u32 = 3;
+/// Longest wait for a segment.
+pub const SEGMENT_WAIT: Duration = Duration::from_secs(30);
+/// Longest `ffprobe` run (network folders can be slow).
+const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Probe results kept in memory.
+const PROBE_CACHE: usize = 512;
+
+/// Why a transcode request failed.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum TranscodeError {
+    /// No FFmpeg, no H.264 encoder, or transcoding is off.
+    #[error("transcoding is not available on this server")]
+    Unavailable,
+    /// Every FFmpeg slot is busy.
+    #[error("too many transcodes at once, try again later")]
+    Busy,
+    /// No such session or segment.
+    #[error("not found")]
+    NotFound,
+    /// FFmpeg or ffprobe failed.
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// The FFmpeg programs the server runs.
+#[derive(Debug, Clone)]
+pub struct Tools {
+    pub ffmpeg: PathBuf,
+    pub ffprobe: PathBuf,
+    /// Put on `LD_LIBRARY_PATH` (`lib/` next to our build).
+    pub lib_dir: Option<PathBuf>,
+    /// H.264 encoder; `None`: FFmpeg can probe but not transcode.
+    pub encoder: Option<Encoder>,
+    /// `ffmpeg -version`, first line.
+    pub version: String,
+}
+
+impl Tools {
+    fn command(&self, program: &Path) -> Command {
+        let mut cmd = Command::new(program);
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        if let Some(lib) = &self.lib_dir {
+            cmd.env("LD_LIBRARY_PATH", lib);
+        }
+        cmd
+    }
+
+    /// Finds the programs: the configured one, next to the server binary,
+    /// our bundled build, `PATH`.
+    async fn find(config: &TranscodeConfig) -> Option<Self> {
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Some(path) = &config.ffmpeg {
+            candidates.push(path.clone());
+        } else {
+            if let Some(dir) = std::env::current_exe()
+                .ok()
+                .and_then(|e| e.parent().map(Path::to_owned))
+            {
+                candidates.push(dir.join("ffmpeg"));
+            }
+            candidates.push(PathBuf::from(BUNDLED_FFMPEG));
+            candidates.push(PathBuf::from("ffmpeg"));
+        }
+        for ffmpeg in candidates {
+            if ffmpeg.components().count() > 1 && !ffmpeg.is_file() {
+                continue;
+            }
+            let lib_dir = ffmpeg
+                .parent()
+                .map(|p| p.join("lib"))
+                .filter(|p| p.is_dir());
+            let ffprobe = config.ffprobe.clone().unwrap_or_else(|| {
+                if ffmpeg.components().count() > 1 {
+                    ffmpeg.with_file_name("ffprobe")
+                } else {
+                    PathBuf::from("ffprobe")
+                }
+            });
+            let mut tools = Self {
+                ffmpeg,
+                ffprobe,
+                lib_dir,
+                encoder: None,
+                version: String::new(),
+            };
+            let Some(version) = tools
+                .output(&tools.ffmpeg, &["-hide_banner", "-version"])
+                .await
+            else {
+                continue;
+            };
+            tools.version = version.lines().next().unwrap_or_default().to_owned();
+            let encoders = tools
+                .output(&tools.ffmpeg, &["-hide_banner", "-encoders"])
+                .await
+                .unwrap_or_default();
+            tools.encoder = Encoder::detect(&encoders);
+            return Some(tools);
+        }
+        None
+    }
+
+    async fn output(&self, program: &Path, args: &[&str]) -> Option<String> {
+        let mut cmd = self.command(program);
+        cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::null());
+        let out = tokio::time::timeout(Duration::from_secs(10), cmd.output())
+            .await
+            .ok()?
+            .ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+}
+
+/// The FFmpeg run of a session.
+#[derive(Default)]
+struct Proc {
+    child: Option<Child>,
+    /// First segment of the current run.
+    start: u32,
+    /// Run number (names the init segment of the run).
+    generation: u64,
+    paused: bool,
+}
+
+impl Proc {
+    /// Forgets an FFmpeg that has exited; true when one is running.
+    fn alive(&mut self, running: &AtomicBool) -> bool {
+        if let Some(child) = &mut self.child
+            && !matches!(child.try_wait(), Ok(None))
+        {
+            self.child = None;
+            self.paused = false;
+            running.store(false, Ordering::Relaxed);
+        }
+        self.child.is_some()
+    }
+
+    async fn stop(&mut self, running: &AtomicBool) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.start_kill();
+            let _ = child.wait().await;
+        }
+        self.paused = false;
+        running.store(false, Ordering::Relaxed);
+    }
+
+    fn signal(&mut self, pause: bool) {
+        if self.paused == pause {
+            return;
+        }
+        let Some(pid) = self.child.as_ref().and_then(Child::id) else {
+            return;
+        };
+        if signal(pid, pause) {
+            self.paused = pause;
+        }
+    }
+}
+
+#[cfg(unix)]
+fn signal(pid: u32, pause: bool) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    let sig = if pause { libc::SIGSTOP } else { libc::SIGCONT };
+    // SAFETY: `kill` has no memory effects; `pid` is our own child, which
+    // `Proc` has not reaped yet (so the id is not reused).
+    unsafe { libc::kill(pid, sig) == 0 }
+}
+
+#[cfg(not(unix))]
+fn signal(_pid: u32, _pause: bool) -> bool {
+    false
+}
+
+struct State {
+    last_access: Instant,
+    /// Last segment the player asked for.
+    requested: u32,
+    /// Held while the session is in use.
+    guard: Option<ActivityGuard>,
+    /// Generation whose init segment is served (the first one written).
+    init: Option<u64>,
+}
+
+/// One file transcoded for one signed-in session and one plan.
+pub(crate) struct Session {
+    pub(crate) id: i64,
+    /// Auth session that made it.
+    pub(crate) owner: String,
+    key: String,
+    input: PathBuf,
+    dir: PathBuf,
+    pub(crate) duration_s: f64,
+    segments: u32,
+    pub(crate) decision: Decision,
+    running: AtomicBool,
+    proc: tokio::sync::Mutex<Proc>,
+    state: Mutex<State>,
+}
+
+impl Session {
+    fn segment_path(&self, n: u32) -> PathBuf {
+        self.dir.join(format!("{n}.m4s"))
+    }
+
+    fn ready(&self, n: u32) -> bool {
+        self.segment_path(n).is_file()
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn touch(&self, activity: &Activity, requested: Option<u32>) {
+        let mut s = self.state();
+        s.last_access = Instant::now();
+        if let Some(n) = requested {
+            s.requested = n;
+        }
+        if s.guard.is_none() {
+            s.guard = Some(activity.begin(ActivityKind::Playback));
+        }
+    }
+
+    /// The playlist of the session.
+    pub(crate) fn playlist(&self) -> String {
+        hls::playlist(self.duration_s)
+    }
+}
+
+struct Inner {
+    config: TranscodeConfig,
+    dir: PathBuf,
+    activity: Activity,
+    tools: OnceCell<Option<Tools>>,
+    sessions: Mutex<HashMap<i64, Arc<Session>>>,
+    next_id: AtomicI64,
+    probes: Mutex<HashMap<(PathBuf, u64, i64), Arc<MediaInfo>>>,
+}
+
+/// The transcode manager; cheap to clone.
+#[derive(Clone)]
+pub struct Transcoder {
+    inner: Arc<Inner>,
+}
+
+impl Transcoder {
+    /// A manager with its working files in `dir` (emptied now).
+    #[must_use]
+    pub fn new(config: TranscodeConfig, dir: PathBuf, activity: Activity) -> Self {
+        let _ = std::fs::remove_dir_all(&dir);
+        Self {
+            inner: Arc::new(Inner {
+                config,
+                dir,
+                activity,
+                tools: OnceCell::new(),
+                sessions: Mutex::new(HashMap::new()),
+                next_id: AtomicI64::new(1),
+                probes: Mutex::new(HashMap::new()),
+            }),
+        }
+    }
+
+    fn sessions(&self) -> std::sync::MutexGuard<'_, HashMap<i64, Arc<Session>>> {
+        self.inner
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The FFmpeg programs, found once; `None` when transcoding is off or
+    /// there is no FFmpeg.
+    pub async fn tools(&self) -> Option<&Tools> {
+        if !self.inner.config.enabled {
+            return None;
+        }
+        self.inner
+            .tools
+            .get_or_init(|| async {
+                let tools = Tools::find(&self.inner.config).await;
+                match &tools {
+                    Some(t) => tracing::info!(
+                        ffmpeg = %t.ffmpeg.display(),
+                        version = t.version,
+                        encoder = t.encoder.map_or("none", Encoder::name),
+                        "transcoding ready"
+                    ),
+                    None => tracing::warn!("no FFmpeg found: every client gets direct play"),
+                }
+                tools
+            })
+            .await
+            .as_ref()
+    }
+
+    /// What `path` holds (cached by size and modification time).
+    pub async fn probe(&self, path: &Path) -> Result<Arc<MediaInfo>, TranscodeError> {
+        let tools = self.tools().await.ok_or(TranscodeError::Unavailable)?;
+        let meta = tokio::fs::metadata(path)
+            .await
+            .map_err(|e| TranscodeError::Failed(format!("file: {e}")))?;
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        let key = (path.to_owned(), meta.len(), mtime);
+        if let Some(info) = self
+            .inner
+            .probes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+        {
+            return Ok(Arc::clone(info));
+        }
+        let mut cmd = tools.command(&tools.ffprobe);
+        cmd.args(args::probe(path)).stdout(Stdio::piped());
+        let out = tokio::time::timeout(PROBE_TIMEOUT, cmd.output())
+            .await
+            .map_err(|_| TranscodeError::Failed("ffprobe timed out".into()))?
+            .map_err(|e| TranscodeError::Failed(format!("ffprobe: {e}")))?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(TranscodeError::Failed(format!("ffprobe: {}", err.trim())));
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default();
+        let info = Arc::new(probe::parse(&out.stdout, ext).map_err(TranscodeError::Failed)?);
+        let mut probes = self.inner.probes.lock().unwrap_or_else(|e| e.into_inner());
+        if probes.len() >= PROBE_CACHE {
+            probes.clear();
+        }
+        probes.insert(key, Arc::clone(&info));
+        Ok(info)
+    }
+
+    /// A session transcoding `input` (media file `file_id`) by `decision`
+    /// for auth session `owner`: the same one again when it exists. FFmpeg
+    /// starts at once at the segment of `start_ms`.
+    pub(crate) async fn open(
+        &self,
+        owner: &str,
+        file_id: i64,
+        input: PathBuf,
+        info: &MediaInfo,
+        decision: Decision,
+        start_ms: u64,
+    ) -> Result<Arc<Session>, TranscodeError> {
+        let tools = self.tools().await.ok_or(TranscodeError::Unavailable)?;
+        if tools.encoder.is_none() && decision.video.is_some_and(|v| v != VideoPlan::Copy) {
+            return Err(TranscodeError::Unavailable);
+        }
+        let key = format!(
+            "{owner}\n{file_id}\n{:?}\n{:?}",
+            decision.video, decision.audio
+        );
+        let existing = self.sessions().values().find(|s| s.key == key).cloned();
+        let session = if let Some(s) = existing {
+            s
+        } else {
+            let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+            let dir = self.inner.dir.join(id.to_string());
+            tokio::fs::create_dir_all(&dir)
+                .await
+                .map_err(|e| TranscodeError::Failed(format!("{}: {e}", dir.display())))?;
+            let session = Arc::new(Session {
+                id,
+                owner: owner.to_owned(),
+                key,
+                input,
+                dir,
+                duration_s: info.duration_s,
+                segments: hls::segment_count(info.duration_s),
+                decision,
+                running: AtomicBool::new(false),
+                proc: tokio::sync::Mutex::new(Proc::default()),
+                state: Mutex::new(State {
+                    last_access: Instant::now(),
+                    requested: 0,
+                    guard: None,
+                    init: None,
+                }),
+            });
+            let evicted = {
+                let mut sessions = self.sessions();
+                let evicted = (sessions.len() >= MAX_SESSIONS)
+                    .then(|| {
+                        sessions
+                            .values()
+                            .min_by_key(|s| s.state().last_access)
+                            .map(|s| s.id)
+                    })
+                    .flatten()
+                    .and_then(|id| sessions.remove(&id));
+                sessions.insert(id, Arc::clone(&session));
+                evicted
+            };
+            if let Some(old) = evicted {
+                self.remove(&old).await;
+            }
+            session
+        };
+        if session.segments == 0 {
+            self.close(session.id).await;
+            return Err(TranscodeError::Failed("the file has no duration".into()));
+        }
+        let n = u32::try_from(start_ms / (u64::from(SEGMENT_SECS) * 1000))
+            .unwrap_or(u32::MAX)
+            .min(session.segments - 1);
+        session.touch(&self.inner.activity, Some(n));
+        if !session.ready(n) {
+            let mut proc = session.proc.lock().await;
+            if !self.near(&session, &mut proc, n) {
+                self.start(&session, &mut proc, n).await?;
+            }
+        }
+        Ok(session)
+    }
+
+    /// The session `id`.
+    pub(crate) fn session(&self, id: i64) -> Option<Arc<Session>> {
+        self.sessions().get(&id).cloned()
+    }
+
+    /// Stops and removes session `id`.
+    pub async fn close(&self, id: i64) {
+        let session = self.sessions().remove(&id);
+        if let Some(s) = session {
+            self.remove(&s).await;
+        }
+    }
+
+    async fn remove(&self, s: &Session) {
+        s.proc.lock().await.stop(&s.running).await;
+        s.state().guard = None;
+        let _ = tokio::fs::remove_dir_all(&s.dir).await;
+    }
+
+    /// FFmpeg processes running now.
+    #[must_use]
+    pub fn running(&self) -> usize {
+        self.sessions()
+            .values()
+            .filter(|s| s.running.load(Ordering::Relaxed))
+            .count()
+    }
+
+    /// Sessions open now.
+    #[must_use]
+    pub fn session_count(&self) -> usize {
+        self.sessions().len()
+    }
+
+    /// Whether FFmpeg is making segments close before `n`.
+    fn near(&self, s: &Session, proc: &mut Proc, n: u32) -> bool {
+        if !proc.alive(&s.running) || n < proc.start {
+            return false;
+        }
+        n - proc.start <= NEAR || (n.saturating_sub(NEAR)..n).any(|k| k >= proc.start && s.ready(k))
+    }
+
+    /// (Re)starts FFmpeg of `s` at segment `n`.
+    async fn start(&self, s: &Session, proc: &mut Proc, n: u32) -> Result<(), TranscodeError> {
+        let tools = self.tools().await.ok_or(TranscodeError::Unavailable)?;
+        proc.stop(&s.running).await;
+        if self.running() >= self.inner.config.max_transcodes.max(1) && !self.reclaim(s.id).await {
+            return Err(TranscodeError::Busy);
+        }
+        proc.generation += 1;
+        proc.start = n;
+        let encoder = tools.encoder.unwrap_or(Encoder::OpenH264);
+        let argv: Vec<OsString> = args::transcode(&args::Run {
+            input: &s.input,
+            decision: &s.decision,
+            encoder,
+            start_segment: n,
+            dir: &s.dir,
+            generation: proc.generation,
+        });
+        let mut cmd = tools.command(&tools.ffmpeg);
+        cmd.args(&argv);
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| TranscodeError::Failed(format!("ffmpeg: {e}")))?;
+        if let Some(stderr) = child.stderr.take() {
+            let id = s.id;
+            tokio::spawn(async move {
+                let mut lines = BufReader::new(stderr).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    tracing::warn!(session = id, "ffmpeg: {line}");
+                }
+            });
+        }
+        tracing::info!(
+            session = s.id,
+            segment = n,
+            run = proc.generation,
+            "transcode started"
+        );
+        proc.child = Some(child);
+        proc.paused = false;
+        s.running.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Stops the FFmpeg of another session that does not need it now (paused
+    /// ahead of its player, or idle for a while). True when a slot is free.
+    async fn reclaim(&self, except: i64) -> bool {
+        let mut candidates: Vec<Arc<Session>> = self
+            .sessions()
+            .values()
+            .filter(|s| s.id != except && s.running.load(Ordering::Relaxed))
+            .cloned()
+            .collect();
+        candidates.sort_by_key(|s| s.state().last_access);
+        for s in candidates {
+            let Ok(mut proc) = s.proc.try_lock() else {
+                continue;
+            };
+            let idle = s.state().last_access.elapsed() > Duration::from_secs(10);
+            if proc.paused || idle || !proc.alive(&s.running) {
+                proc.stop(&s.running).await;
+                tracing::info!(session = s.id, "transcode stopped for another viewer");
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Segment `n` of session `s`, made now if needed.
+    pub(crate) async fn segment(&self, s: &Session, n: u32) -> Result<PathBuf, TranscodeError> {
+        if n >= s.segments {
+            return Err(TranscodeError::NotFound);
+        }
+        s.touch(&self.inner.activity, Some(n));
+        let path = s.segment_path(n);
+        if !s.ready(n) {
+            let mut proc = s.proc.lock().await;
+            if self.near(s, &mut proc, n) {
+                proc.signal(false);
+            } else {
+                self.start(s, &mut proc, n).await?;
+            }
+        }
+        self.wait_for(s, &path).await?;
+        Ok(path)
+    }
+
+    /// The init segment of session `s`.
+    pub(crate) async fn init(&self, s: &Session) -> Result<PathBuf, TranscodeError> {
+        s.touch(&self.inner.activity, None);
+        let deadline = Instant::now() + SEGMENT_WAIT;
+        loop {
+            let known = s.state().init;
+            if let Some(g) = known {
+                return Ok(s.dir.join(format!("init-{g}.mp4")));
+            }
+            let generation = {
+                let mut proc = s.proc.lock().await;
+                if !proc.alive(&s.running) {
+                    let n = s.state().requested;
+                    self.start(s, &mut proc, n).await?;
+                }
+                proc.generation
+            };
+            // Any run's init fits every segment; keep the first one written.
+            if let Some(g) =
+                (1..=generation).find(|g| s.dir.join(format!("init-{g}.mp4")).is_file())
+            {
+                s.state().init = Some(g);
+                continue;
+            }
+            if Instant::now() > deadline {
+                return Err(TranscodeError::Failed("no init segment in time".into()));
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    }
+
+    async fn wait_for(&self, s: &Session, path: &Path) -> Result<(), TranscodeError> {
+        let deadline = Instant::now() + SEGMENT_WAIT;
+        loop {
+            if path.is_file() {
+                return Ok(());
+            }
+            let alive = s.proc.lock().await.alive(&s.running);
+            if !alive {
+                // It may have finished just now.
+                return if path.is_file() {
+                    Ok(())
+                } else {
+                    Err(TranscodeError::Failed("the transcoder stopped".into()))
+                };
+            }
+            if Instant::now() > deadline {
+                return Err(TranscodeError::Failed(
+                    "the segment was not ready in time".into(),
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+    }
+
+    /// One pass of housekeeping: pause FFmpeg that is far ahead, stop idle
+    /// ones, remove old sessions.
+    pub async fn tick(&self) {
+        let idle = Duration::from_secs(self.inner.config.idle_secs.max(1));
+        let sessions: Vec<Arc<Session>> = self.sessions().values().cloned().collect();
+        for s in sessions {
+            let (since, requested) = {
+                let st = s.state();
+                (st.last_access.elapsed(), st.requested)
+            };
+            if since > SESSION_TTL.max(idle) {
+                tracing::info!(session = s.id, "transcode session expired");
+                self.close(s.id).await;
+                continue;
+            }
+            let Ok(mut proc) = s.proc.try_lock() else {
+                continue;
+            };
+            if !proc.alive(&s.running) {
+                if since > idle {
+                    s.state().guard = None;
+                }
+                continue;
+            }
+            if since > idle {
+                tracing::info!(session = s.id, "transcode stopped: idle");
+                proc.stop(&s.running).await;
+                s.state().guard = None;
+                continue;
+            }
+            let ahead = s.ready(requested.saturating_add(MAX_AHEAD));
+            proc.signal(ahead);
+        }
+    }
+
+    /// Runs [`tick`](Self::tick) every half second until dropped.
+    #[must_use]
+    pub fn start_housekeeping(&self) -> tokio::task::JoinHandle<()> {
+        let this = self.clone();
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(Duration::from_millis(500));
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                every.tick().await;
+                this.tick().await;
+            }
+        })
+    }
+
+    /// Stops every transcode and removes the working files.
+    pub async fn shutdown(&self) {
+        let ids: Vec<i64> = self.sessions().keys().copied().collect();
+        for id in ids {
+            self.close(id).await;
+        }
+        let _ = tokio::fs::remove_dir_all(&self.inner.dir).await;
+    }
+}
