@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Media3 в приложении как бета-выбор плеера на Android, привязки UniFFI генерирует Gradle
+# ADR-0179: Media3 в приложении как бета-выбор плеера на Android, привязки UniFFI генерирует Gradle
 
 - **Статус:** Принят
 - **Дата:** 2026-12-01
