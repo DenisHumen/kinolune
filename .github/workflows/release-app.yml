@@ -330,6 +330,10 @@ jobs:
         with:
           pattern: libsmb2-android-*
           path: ${{ runner.temp }}/libsmb2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: media3-ffmpeg-android-*
+          path: ${{ runner.temp }}/media3-ffmpeg
       - name: Our libmpv into jniLibs (PLAY-013)
         run: |
           # The app overrides media_kit_libs_android_video with
@@ -344,6 +348,12 @@ jobs:
           tools/libsmb2/bundle.sh android \
             clients/flutter/packages/media_kit_libs_android_video/android/src/main/jniLibs \
             "$RUNNER_TEMP"/libsmb2/libsmb2-android-{arm64-v8a,armeabi-v7a,x86_64}
+      - name: Media3 FFmpeg audio extension into pa_player_android (PLAY-AND-004)
+        run: |
+          # Built in the same libmpv.yml run on the FFmpeg above (licence gate passed there);
+          # pa_player_android takes android/ffmpeg-ext as its default -PpaFfmpegExtDir.
+          tools/media3-ffmpeg/build.sh merge clients/flutter/packages/pa_player_android/android/ffmpeg-ext \
+            "$RUNNER_TEMP"/media3-ffmpeg/media3-ffmpeg-android-{arm64-v8a,armeabi-v7a,x86_64}
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -455,7 +465,7 @@ jobs:
         run: |
           mkdir -p notes
           packaging/app/android/check-native-licences.sh notes/native-licences.md dist/*.apk > "$RUNNER_TEMP/gate.out"
-          tail -n2 "$RUNNER_TEMP/gate.out" >> "$GITHUB_OUTPUT"
+          tail -n3 "$RUNNER_TEMP/gate.out" >> "$GITHUB_OUTPUT"
           cat notes/native-licences.md >> "$GITHUB_STEP_SUMMARY"
           # Every APK and ABI must carry our libmpv set, or nothing plays.
           if ! grep -qx libmpv=yes "$RUNNER_TEMP/gate.out"; then
@@ -464,6 +474,10 @@ jobs:
           # ... and libsmb2, or SMB sources fail (LIB-019).
           if ! grep -qx libsmb2=yes "$RUNNER_TEMP/gate.out"; then
             echo "::error::an APK or ABI lacks libsmb2.so (tools/libsmb2)"; exit 1
+          fi
+          # ... and the Media3 FFmpeg extension, or Media3 (beta) has no TrueHD/DTS decoder (PLAY-AND-004).
+          if ! grep -qx media3ffmpeg=yes "$RUNNER_TEMP/gate.out"; then
+            echo "::error::an APK or ABI lacks libffmpegJNI.so (tools/media3-ffmpeg)"; exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
