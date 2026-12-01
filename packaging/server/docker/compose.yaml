@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Kinolune server in Docker Compose (SRV-018). Copy next to your media and run:
+#
+#   docker compose up -d
+#   docker compose logs -f kinolune-server   # first-start setup code is in the log
+#
+# Then open the Kinolune app on the same network: it finds the server by mDNS.
+# Details and the NVIDIA variant: packaging/server/README.md.
+services:
+  kinolune-server:
+    image: ghcr.io/denishumen/kinolune-server:latest
+    container_name: kinolune-server
+    restart: unless-stopped
+    # Host network: the server announces itself over mDNS (_projectalpha._tcp,
+    # UDP 5353 multicast), which does not cross a bridge network, and it sees
+    # the real addresses of your devices (only the home network is let in).
+    network_mode: host
+    environment:
+      ALPHA_MEDIA_LOG: info
+      # ALPHA_MEDIA_LISTEN: 0.0.0.0:8487
+    volumes:
+      # Server state: library database, settings, TLS certificate, secrets.
+      - kinolune-data:/var/lib/kinolune-server
+      # Your media, read-only. Add more lines for more folders.
+      - /srv/media:/media:ro
+    # Intel/AMD hardware video (VA-API): pass the GPU and let the server user
+    # into the host groups that own /dev/dri (check with `ls -ln /dev/dri`).
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:-105}"
+      - "${VIDEO_GID:-44}"
+    # NVIDIA (NVENC/NVDEC) through the Container Device Interface instead of
+    # /dev/dri: needs nvidia-container-toolkit and `nvidia-ctk cdi generate`.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: cdi
+    #           device_ids: ["nvidia.com/gpu=all"]
+
+volumes:
+  kinolune-data:

@@ -75,11 +75,20 @@ Future<void> _tab(WidgetTester t, {bool back = false}) async {
   await settle(t, 2);
 }
 
-/// Presses Tab until focus has gone round once: back where it started, or,
-/// with [inNav] (the app's sidebar), through the page and the sidebar and
-/// into the page again. Pages with lazily built rows drop the stops scrolled
-/// far away, so the start itself may not come back. The first stop is the
-/// focus before the first key press, when there is one.
+/// Whether [s] is the stop [first]: the same node or, when that one was
+/// rebuilt (a lazily built list dropped and built it again), the control in
+/// the same place (its label may differ: Home's banner changes its title).
+bool _same(_Stop s, _Stop first) {
+  if (identical(s.node, first.node)) return true;
+  if (first.node.context?.mounted ?? false) return false;
+  return (s.rect.topLeft - first.rect.topLeft).distance < 2;
+}
+
+/// Presses Tab until focus has gone round once: back where it started,
+/// through the page and, with [inNav] (the app's sidebar), the sidebar.
+/// Long lazily built pages and rows count no differently (UI-060): their
+/// first stops come back. The first stop is the focus before the first key
+/// press, when there is one.
 ///
 /// Fails on a keyboard trap: focus not moving, or no round in [max] steps.
 Future<List<_Stop>> _cycle(
@@ -91,34 +100,23 @@ Future<List<_Stop>> _cycle(
   var initial = _current(t);
   if (initial?.node is FocusScopeNode) initial = null;
   final stops = <_Stop>[?initial];
-  // 0: not in the page yet, 1: in the page, 2: in the sidebar after it.
-  var phase = initial == null || (inNav?.call(initial) ?? false) ? 0 : 1;
   for (var i = 0; i < max; i++) {
     await _tab(t);
     final s = _current(t);
     expect(s, isNotNull, reason: 'Tab #$i left the focus nowhere');
-    // Settings: the first Tab after opening the page leaves focus on the
-    // route's scope (one lost key press; audit note).
-    if (stops.isEmpty && s!.node is FocusScopeNode && i < 2) continue;
-    if (stops.isNotEmpty && identical(s!.node, stops.last.node)) {
+    expect(
+      s!.node,
+      isNot(isA<FocusScopeNode>()),
+      reason: 'Tab #$i left the focus on a scope after ${stops.lastOrNull}',
+    );
+    if (stops.isNotEmpty && identical(s.node, stops.last.node)) {
       fail(
         'Tab #$i did not move the focus from ${stops.last}; before: '
         '${stops.reversed.skip(1).take(4).join(', ')}',
       );
     }
-    if (stops.isNotEmpty && identical(s!.node, stops.first.node)) {
-      return stops;
-    }
-    if (inNav != null) {
-      if (inNav(s!)) {
-        if (phase >= 1) phase = 2;
-      } else if (phase == 2) {
-        return stops;
-      } else {
-        phase = 1;
-      }
-    }
-    stops.add(s!);
+    if (stops.isNotEmpty && _same(s, stops.first)) return stops;
+    stops.add(s);
   }
   fail('no Tab round in $max steps: ${stops.take(12).join(', ')} …');
 }
@@ -189,11 +187,15 @@ void main() {
         expect(unnamed, isEmpty, reason: 'focusable without a label');
 
         // Reading order: the page, then the sidebar as one block from top
-        // to bottom (the round ends where focus re-enters the page).
+        // to bottom, then the page again from its top to the start.
         final firstNav = forward.indexWhere(inNav);
         expect(firstNav, greaterThan(0), reason: 'no sidebar: $forward');
-        final nav = forward.skip(firstNav).toList();
-        expect(nav.every(inNav), isTrue, reason: 'interleaved: $forward');
+        final nav = forward.skip(firstNav).takeWhile(inNav).toList();
+        expect(
+          forward.skip(firstNav + nav.length).any(inNav),
+          isFalse,
+          reason: 'interleaved: $forward',
+        );
         final navTops = nav.map((s) => s.rect.top).toList();
         expect(
           navTops,
@@ -202,9 +204,7 @@ void main() {
         );
 
         // Shift+Tab undoes Tab, stop by stop, where Tab moved forward in
-        // reading order (rows built lazily around a scrolled-to card can
-        // make Tab enter them mid-way; Shift+Tab then reaches the cards
-        // before it).
+        // reading order (lazily built rows included, UI-060).
         var checked = 0;
         for (var i = 0; i < 30 && checked < 10; i++) {
           final a = _current(t)!;
@@ -213,14 +213,7 @@ void main() {
           final forwardMove =
               b.rect.top > a.rect.bottom - 1 ||
               (b.rect.top - a.rect.top).abs() < 2 && b.rect.left > a.rect.left;
-          // A row scrolled sideways: its cards before the first visible one
-          // are built too, and Shift+Tab goes there first.
-          final row = b.node.context == null
-              ? null
-              : Scrollable.maybeOf(b.node.context!, axis: Axis.horizontal);
-          final scrolledRow = (row?.position.pixels ?? 0) > 0;
           if (!forwardMove ||
-              scrolledRow ||
               a.node is FocusScopeNode ||
               inNav(a) ||
               inNav(b)) {
@@ -271,6 +264,44 @@ void main() {
       expect(resume, greaterThanOrEqualTo(0), reason: '$names');
       expect(begin, greaterThan(resume), reason: '$names');
       expect(fix, greaterThan(begin), reason: '$names');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+      semantics.dispose();
+    });
+
+    // UI-060: a row of episodes scrolled to its last card is entered at
+    // the first one again, and Shift+Tab from the next row comes back to
+    // the last one.
+    testWidgets('a scrolled lazy row is entered at its start', (t) async {
+      final semantics = t.ensureSemantics();
+      setSurface(t, const Size(1280, 800));
+      final services = await _services(Section.shows);
+      await t.pumpWidget(testApp(services, section: Section.shows));
+      await settle(t, 10);
+      await _tap(t, find.text('Moonlit Bureau'));
+      String label() => _current(t)?.node.debugLabel ?? '';
+      Future<void> tabTo(bool Function() done, {bool back = false}) async {
+        for (var i = 0; i < 60 && !done(); i++) {
+          await _tab(t, back: back);
+        }
+        expect(done(), isTrue, reason: 'focus at ${_current(t)}');
+      }
+
+      await tabTo(() => label() == 'episode-7');
+      final row = Scrollable.of(
+        _current(t)!.node.context!,
+        axis: Axis.horizontal,
+      );
+      expect(row.position.pixels, greaterThan(0), reason: 'row not scrolled');
+      await _tab(t);
+      expect(label(), isNot(startsWith('episode-')));
+      // Shift+Tab: back into the row at its last card.
+      await _tab(t, back: true);
+      expect(label(), 'episode-7');
+      await _tab(t);
+      // Round the sidebar and the page top: in at the first episode.
+      await tabTo(() => label().startsWith('episode-'));
+      expect(label(), 'episode-0');
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
       semantics.dispose();
@@ -353,9 +384,8 @@ void main() {
         await settle(t, 10);
         await step(t, l);
         await settle(t, 6);
-        // A round ends back at the start or, for long lazily built pages
-        // (their first items are dropped once scrolled away), when focus
-        // comes back into the page from the sidebar.
+        // A round ends back at the start, also on long lazily built pages
+        // whose top (Back) is dropped once scrolled away (UI-060).
         final stops = await _cycle(t, inNav: (s) => s.rect.center.dx < 232);
         expect(stops.length, greaterThan(1), reason: '$stops');
         final screen = Offset.zero & const Size(1280, 800);
@@ -392,10 +422,22 @@ void main() {
     expect(down.node, isNot(same(start!.node)));
     expect(down.node.debugLabel ?? '', isNot(startsWith('menu-')));
     expect(down.name, isNotEmpty, reason: 'focused card without a label');
-    // Back returns to the menu (01 §4.2; Up from the page's first row
-    // does not leave the page yet: docs/qa/ui-021-a11y-audit.md).
+    // Back returns to the menu (01 §4.2).
     await pressKey(t, LogicalKeyboardKey.escape);
-    expect(_current(t)!.node.debugLabel, startsWith('menu-'));
+    expect(_current(t)!.node.debugLabel, 'menu-home');
+    // Up from the page's first row does too (UI-060, the tvOS tab bar);
+    // lower rows go up a row first.
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    final first = _current(t)!;
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    final second = _current(t)!;
+    expect(second.rect.top, greaterThan(first.rect.top));
+    await pressKey(t, LogicalKeyboardKey.arrowUp);
+    final up = _current(t)!;
+    expect(up.node.debugLabel ?? '', isNot(startsWith('menu-')));
+    expect(up.rect.top, lessThan(second.rect.top));
+    await pressKey(t, LogicalKeyboardKey.arrowUp);
+    expect(_current(t)!.node.debugLabel, 'menu-home');
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
     semantics.dispose();
