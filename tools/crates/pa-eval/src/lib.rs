@@ -16,6 +16,7 @@ pub mod candidates;
 pub mod corpus;
 pub mod episodes;
 pub mod errors;
+pub mod external;
 pub mod metrics;
 pub mod parsing;
 pub mod provider;
