@@ -49,6 +49,7 @@ pub fn api_version() -> String {
         (name = "media", description = "Libraries, items, images, search, files and progress (SRV-006)"),
         (name = "jobs", description = "Server jobs: library scans now, more types later (SRV-011)"),
         (name = "events", description = "Live events over WebSocket: jobs, scans, library, playback, new servers (SRV-011)"),
+        (name = "libraries", description = "Library folders, scans and folder browsing for administrators (SRV-005)"),
     ),
     // Frames of the event stream: no operation returns them as a body.
     components(schemas(crate::events::ServerEvent)),

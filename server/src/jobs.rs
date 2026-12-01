@@ -140,7 +140,10 @@ impl Jobs {
         Ok((self.queue.get(id)?, true))
     }
 
-    /// Scans `library_ids` as jobs (the libraries of the config at start).
+    /// Scans `library_ids` as jobs. The config libraries at start are
+    /// scanned by [`crate::libraries`] now (SRV-005); kept for callers that
+    /// want a scan as a job.
+    #[allow(dead_code)]
     pub(crate) fn scan_libraries(&self, library_ids: &[i64]) {
         for &id in library_ids {
             let job = NewJob::new(kinds::LIBRARY_SCAN, json!({"library_id": id})).max_attempts(3);

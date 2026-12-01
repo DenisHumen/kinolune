@@ -38,6 +38,7 @@ use crate::api::{
 };
 use crate::events::{self, Events};
 use crate::jobs::{self, Jobs};
+use crate::libraries::{self, Libraries};
 use crate::media::{self, Media};
 use crate::pairing::Pairing;
 use crate::sync::Hub;
@@ -75,6 +76,7 @@ pub(crate) struct AppState {
     auth: Auth,
     jobs: Jobs,
     events: Events,
+    libraries: Libraries,
 }
 
 impl FromRef<AppState> for Jobs {
@@ -86,6 +88,12 @@ impl FromRef<AppState> for Jobs {
 impl FromRef<AppState> for Events {
     fn from_ref(state: &AppState) -> Self {
         state.events.clone()
+    }
+}
+
+impl FromRef<AppState> for Libraries {
+    fn from_ref(state: &AppState) -> Self {
+        state.libraries.clone()
     }
 }
 
@@ -147,7 +155,13 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_api::profiles))
         .routes(routes!(auth_api::list_users, auth_api::create_user))
         .routes(routes!(auth_api::update_user, auth_api::delete_user))
-        .routes(routes!(media::libraries))
+        .routes(routes!(media::libraries, libraries::create))
+        .routes(routes!(libraries::update, libraries::delete))
+        .routes(routes!(libraries::status))
+        .routes(routes!(libraries::scan))
+        .routes(routes!(libraries::scan_all))
+        .routes(routes!(libraries::roots))
+        .routes(routes!(libraries::folders))
         .routes(routes!(media::library_files))
         .routes(routes!(media::items))
         .routes(routes!(media::item))
@@ -177,6 +191,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             auth: auth.clone(),
             jobs: server.jobs().clone(),
             events: server.events().clone(),
+            libraries: server.libraries().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(log_request))

@@ -31,6 +31,7 @@ pub mod config;
 pub mod events;
 mod http;
 pub mod jobs;
+pub mod libraries;
 pub mod logging;
 pub mod media;
 pub mod net;
@@ -205,7 +206,8 @@ pub struct Server {
     discovery: config::DiscoveryConfig,
     clients: net::Clients,
     mdns: MdnsConfig,
-    libraries: Vec<config::LibraryConfig>,
+    config_libraries: Vec<config::LibraryConfig>,
+    libraries: libraries::Libraries,
 }
 
 impl Server {
@@ -281,6 +283,14 @@ impl Server {
             ),
             None => tracing::warn!("TLS is off: serving plain HTTP"),
         }
+        let activity = activity::Activity::default();
+        let libraries = libraries::Libraries::new(
+            &media,
+            library.clone(),
+            activity.clone(),
+            config,
+            &data_dir.join("cache"),
+        );
         Ok(Self {
             listener,
             library,
@@ -294,7 +304,8 @@ impl Server {
             discovery: config.discovery.clone(),
             clients: config.clients,
             mdns: MdnsConfig::default(),
-            libraries: config.libraries.clone(),
+            config_libraries: config.libraries.clone(),
+            libraries,
         })
     }
 
@@ -332,6 +343,11 @@ impl Server {
     /// The library views and the image cache of the Media API (SRV-006).
     pub fn media(&self) -> &media::Media {
         &self.media
+    }
+
+    /// Libraries: scans, watcher, metadata worker (SRV-005).
+    pub fn libraries(&self) -> &libraries::Libraries {
+        &self.libraries
     }
 
     /// The sync hub.
@@ -415,6 +431,9 @@ impl Server {
         // Jobs run from now on; `playback.now` follows the sync hub.
         let driver = self.jobs.start();
         let playback = self.events.forward_playback(&self.hub);
+        // Scans of the libraries manager (SRV-005) show on the event
+        // stream as `scan.progress` and `library.updated` (SRV-011).
+        let library_events = self.events.forward_libraries(&self.libraries);
         // A device revoked by another family member loses its sessions too.
         let revocations = {
             let auth = self.auth.clone();
@@ -434,18 +453,14 @@ impl Server {
                 }
             })
         };
-        // Library folders of the config: added as sources and scanned once
-        // as jobs (SRV-006, SRV-011): progress is on the event stream, and
-        // the scan job holds an activity guard so the OS does not reboot
-        // under it.
-        if !self.libraries.is_empty() {
-            let media = self.media.clone();
-            let jobs = self.jobs.clone();
+        // Libraries (SRV-005): the config folders become sources, one
+        // incremental scan runs in the background (holding an activity
+        // guard), then the watcher and the metadata worker follow them.
+        {
             let libraries = self.libraries.clone();
-            tokio::task::spawn_blocking(move || match media.add_libraries(&libraries) {
-                Ok(ids) => jobs.scan_libraries(&ids),
-                Err(e) => tracing::warn!(error = %e, "libraries of the config not added"),
-            });
+            let config = self.config_libraries.clone();
+            let media = self.media.clone();
+            tokio::task::spawn_blocking(move || libraries.start(&config, &media));
         }
         let hub = self.hub.clone();
         let events = self.events.clone();
@@ -498,6 +513,11 @@ impl Server {
         tracing::info!("stopped accepting connections");
         revocations.abort();
         playback.abort();
+        library_events.abort();
+        {
+            let libraries = self.libraries.clone();
+            let _ = tokio::task::spawn_blocking(move || libraries.stop()).await;
+        }
         // Running jobs stop at a checkpoint and resume on the next start.
         let jobs = self.jobs.clone();
         tokio::task::spawn_blocking(move || {
