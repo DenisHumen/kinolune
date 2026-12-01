@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pa_discovery::{
-    Discovery, DiscoveryEvent, DiscoveredService, Interfaces, MdnsBackend, MdnsConfig, ServiceKind,
+    DiscoveredService, Discovery, DiscoveryEvent, Interfaces, MdnsBackend, MdnsConfig, ServiceKind,
 };
 use pa_remote::admin::{Content, NewLibrary};
 use pa_remote::model::{ItemQuery, ListKind};
@@ -145,10 +145,12 @@ async fn the_app_finds_a_new_server_and_sets_it_up() {
             again.setup("Mallory", PASSWORD, Some(&setup_code)),
             Err(Error::Status(409, _) | Error::Forbidden(_))
         ));
-        assert!(!pa_remote::probe(&address, Duration::from_secs(5))
-            .unwrap()
-            .health
-            .setup_required);
+        assert!(
+            !pa_remote::probe(&address, Duration::from_secs(5))
+                .unwrap()
+                .health
+                .setup_required
+        );
         // The announcement follows: the same server, now set up.
         wait_server(&rx, |s| {
             s.id() == Some(server_id.as_str()) && s.server_txt().is_ok_and(|t| !t.needs_setup)
@@ -160,7 +162,11 @@ async fn the_app_finds_a_new_server_and_sets_it_up() {
         assert_eq!(Path::new(&roots[0].path), canonical_root);
         let listing = owner.folders(&roots[0].path).unwrap();
         let names: Vec<&str> = listing.folders.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["Empty", "Movies", "Shows"], "the link out is not shown");
+        assert_eq!(
+            names,
+            ["Empty", "Movies", "Shows"],
+            "the link out is not shown"
+        );
         assert_eq!(listing.parent, None, "nothing above a root");
         for outside in [
             canonical_root.join(".."),
