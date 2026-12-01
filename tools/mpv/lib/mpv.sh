@@ -202,18 +202,26 @@ build_apple_vulkan() {
 
     mvk="$(mpv_unpack moltenvk "$SRC_DIR")"
     xcf="$mvk/MoltenVK/static/MoltenVK.xcframework"
+    # Slice directory of the static xcframework for this target.
+    local d want
     case "$TARGET" in
-        macos-*)    slice="$(cd "$xcf" && ls -d macos-*)" ;;
-        ios-sim-*)  slice="$(cd "$xcf" && ls -d ios-*-simulator)" ;;
-        ios-*)      slice="$(cd "$xcf" && ls -d ios-* | grep -v -e simulator -e maccatalyst)" ;;
-        tvos-sim-*) slice="$(cd "$xcf" && ls -d tvos-*-simulator)" ;;
-        tvos-*)     slice="$(cd "$xcf" && ls -d tvos-* | grep -v simulator)" ;;
-        *) die "no MoltenVK slice for $TARGET" ;;
+        macos-*) want=macos ;; ios-sim-*) want=ios-sim ;; ios-*) want=ios ;;
+        tvos-sim-*) want=tvos-sim ;; tvos-*) want=tvos ;; *) die "no MoltenVK slice for $TARGET" ;;
     esac
+    slice=""
+    for d in "$xcf"/*/; do
+        d="$(basename "$d")"
+        case "$d" in *maccatalyst*) continue ;; esac
+        case "$want:$d" in
+            macos:macos-*|ios-sim:ios-*-simulator|tvos-sim:tvos-*-simulator) slice="$d" ;;
+            ios:ios-*|tvos:tvos-*) case "$d" in *simulator*) ;; *) slice="$d" ;; esac ;;
+        esac
+    done
     [ -f "$xcf/$slice/libMoltenVK.a" ] || die "no libMoltenVK.a for $TARGET in $xcf"
     cp "$xcf/$slice/libMoltenVK.a" "$DEPS_PREFIX/lib/"
     log "MoltenVK $MOLTENVK_VERSION: $slice"
     case "$TARGET" in macos-*) ui="AppKit -Wl,-framework,IOKit" ;; esac
+    # shellcheck disable=SC2016 # ${prefix} and friends are pkg-config variables
     {
         echo "prefix=$DEPS_PREFIX"
         echo 'libdir=${prefix}/lib'

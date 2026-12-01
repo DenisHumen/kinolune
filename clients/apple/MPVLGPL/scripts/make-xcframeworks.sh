@@ -85,7 +85,7 @@ check_no_dynamic_lookup() {
     local bin="$1" arch syms
     for arch in $(lipo -archs "$bin"); do
         syms="$(nm -arch "$arch" -m "$bin" | awk '/dynamically looked up/ { print $(NF-3) }')"
-        [ -z "$syms" ] || die "$(basename "$bin") ($arch): unresolved dynamic_lookup symbols: $(echo $syms)"
+        [ -z "$syms" ] || die "$(basename "$bin") ($arch): unresolved dynamic_lookup symbols: $(printf "%s " $syms)"
     done
 }
 
