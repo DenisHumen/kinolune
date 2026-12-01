@@ -282,8 +282,12 @@ ThemeData buildKinoluneTheme(
     outlineVariant: c.borderSubtle,
     error: KColors.live,
   );
+  // UI-061: with the family, so the component themes below (app bar and
+  // dialog titles, chips, fields) are in Inter too, not the system font.
   TextStyle s(double size, FontWeight w, {double? height, Color? color}) =>
       TextStyle(
+        fontFamily: kFontFamily,
+        fontFamilyFallback: kFontFallback,
         fontSize: size,
         fontWeight: w,
         height: height,

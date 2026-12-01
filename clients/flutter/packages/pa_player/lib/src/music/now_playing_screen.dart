@@ -188,6 +188,10 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                               output: _output,
                               lyricsToggle: toggle,
                               lyrics: lyrics,
+                              // UI-061: a phone held sideways.
+                              landscapeHeight: c.maxWidth > c.maxHeight
+                                  ? c.maxHeight
+                                  : null,
                             ),
                     ),
                   ),
@@ -276,6 +280,7 @@ class _Narrow extends StatefulWidget {
     this.onSave,
     this.output,
     this.lyrics,
+    this.landscapeHeight,
   });
   final MusicPlayerController controller;
   final SaveQueueCallback? onSave;
@@ -284,6 +289,11 @@ class _Narrow extends StatefulWidget {
 
   /// Shown in place of the artwork.
   final Widget? lyrics;
+
+  /// The height of a screen held sideways (UI-061): the artwork goes left
+  /// of the title and the transport, sized to fit, so the controls are on
+  /// screen without scrolling. Null when upright.
+  final double? landscapeHeight;
 
   @override
   State<_Narrow> createState() => _NarrowState();
@@ -299,6 +309,32 @@ class _NarrowState extends State<_Narrow> {
       c,
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// The artwork (or the lyrics) left of the title and the transport.
+  Widget _sideBySide(double height) {
+    final controller = widget.controller;
+    // Below the top bar, with a little room under the artwork.
+    final side = (height - 96).clamp(140.0, 360.0);
+    return Row(
+      children: [
+        SizedBox.square(
+          dimension: side,
+          child: widget.lyrics ?? _PulsingArtwork(controller: controller),
+        ),
+        const SizedBox(width: 24),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Info(controller: controller),
+              const SizedBox(height: 12),
+              _Transport(controller: controller),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -320,19 +356,23 @@ class _NarrowState extends State<_Narrow> {
           sliver: SliverList.list(
             children: [
               const SizedBox(height: 8),
-              if (widget.lyrics case final lyrics?)
-                SizedBox(height: 420, child: lyrics)
-              else
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: _PulsingArtwork(controller: controller),
+              if (widget.landscapeHeight case final height?)
+                _sideBySide(height)
+              else ...[
+                if (widget.lyrics case final lyrics?)
+                  SizedBox(height: 420, child: lyrics)
+                else
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: _PulsingArtwork(controller: controller),
+                    ),
                   ),
-                ),
-              const SizedBox(height: 28),
-              _Info(controller: controller),
-              const SizedBox(height: 12),
-              _Transport(controller: controller),
+                const SizedBox(height: 28),
+                _Info(controller: controller),
+                const SizedBox(height: 12),
+                _Transport(controller: controller),
+              ],
               const SizedBox(height: 28),
               SizedBox(
                 key: _queueKey,

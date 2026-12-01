@@ -1014,7 +1014,10 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
       MediaQuery.sizeOf(context),
       FormFactorScope.of(context),
     );
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    // UI-061: icons only when large text would squeeze the channel name.
+    final compact =
+        MediaQuery.sizeOf(context).width <
+        600 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
     final game = firstGame;
     final engine = _engine;
     return [

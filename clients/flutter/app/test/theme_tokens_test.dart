@@ -203,6 +203,13 @@ void main() {
         final theme = buildKinoluneTheme(ff, brightness: b);
         expect(theme.textTheme.bodyMedium?.fontFamily, kFontFamily);
         expect(theme.textTheme.bodyMedium?.fontFamilyFallback, kFontFallback);
+        // UI-061: the component themes too (they get the raw styles).
+        expect(theme.appBarTheme.titleTextStyle?.fontFamily, kFontFamily);
+        expect(theme.dialogTheme.titleTextStyle?.fontFamily, kFontFamily);
+        expect(
+          theme.inputDecorationTheme.hintStyle?.fontFamilyFallback,
+          kFontFallback,
+        );
       }
     }
   });
