@@ -243,6 +243,8 @@ impl From<p::ParsedName> for ParsedName {
             episode_title,
             year,
             season,
+            // Multi-season packs are not shown in the app yet.
+            seasons: _,
             episodes,
             absolute,
             episode_kind,

@@ -65,7 +65,7 @@ use interpret::{Analysis, Context};
 use lexicon::RootKind;
 
 /// Version of the parser rules; bump when results change.
-pub const PARSER_VERSION: &str = "0.3.1";
+pub const PARSER_VERSION: &str = "0.4.0";
 
 /// Longest input we look at, in bytes. Longer paths are truncated from the
 /// left (folders), keeping the name: protects against pathological input.
@@ -81,7 +81,28 @@ pub fn parse(path: &str) -> ParseResult {
 /// Parses a relative media path with explicit options.
 pub fn parse_with(path: &str, opts: &ParseOptions) -> ParseResult {
     let path = truncate_left(path, MAX_INPUT);
-    let split = split_path(path);
+    let mut split = split_path(path);
+    // `Show.S01E02.1080p.WEB-GRP/3f9a…e1.mkv`, `Movie.DVDRip-GRP/grp-mv.avi`:
+    // an obfuscated or abbreviated scene file name says nothing; the release
+    // folder above it names the file.
+    // `sample-westworld.s01e01.mkv`: a scene sample prefix.
+    let mut sample_prefix = false;
+    if let Some(rest) = split
+        .name
+        .strip_prefix("sample-")
+        .or_else(|| split.name.strip_prefix("Sample-"))
+        .filter(|r| !r.is_empty())
+    {
+        split.name = rest.to_owned();
+        sample_prefix = true;
+    }
+    if opts.use_folders
+        && split.disc.is_none()
+        && let Some(last) = split.folders.last()
+        && (is_obfuscated(&split.name) || is_scene_abbreviation(&split.name, last))
+    {
+        split.name = split.folders.pop().unwrap_or_default();
+    }
     let folder = if opts.use_folders {
         folder_context(&split.folders)
     } else {
@@ -91,10 +112,67 @@ pub fn parse_with(path: &str, opts: &ParseOptions) -> ParseResult {
         season_known: folder.season.is_some(),
     };
     let mut hyps = parse_name(&split.name, ctx);
+    if sample_prefix {
+        for h in &mut hyps {
+            h.parsed.extra = Some(ExtraKind::Sample);
+        }
+    }
     for h in &mut hyps {
         apply_path(&mut h.parsed, &mut h.reasons, &split, &folder);
     }
     finish(hyps, opts.max_hypotheses.max(1))
+}
+
+/// A random-looking name: a hash or an obfuscation token (`c48db7d2…`,
+/// `mxNMuJWeO7PUWCME…`, `160725_02`, `XD607ebb-BRc59935-…`).
+fn is_obfuscated(name: &str) -> bool {
+    let n = name.trim();
+    if n.contains([' ', '.']) {
+        return false;
+    }
+    let letters = n.chars().filter(|c| c.is_ascii_alphabetic()).count();
+    let digits = n.chars().filter(|c| c.is_ascii_digit()).count();
+    let other = n.chars().count() - letters - digits;
+    let alternations = n
+        .as_bytes()
+        .windows(2)
+        .filter(|w| w[0].is_ascii_digit() != w[1].is_ascii_digit())
+        .count();
+    // Hex or base62 hashes.
+    (n.len() >= 16 && other <= 4 && digits >= 3 && letters >= 3 && alternations >= 6)
+        // Date-stamped numbers without words.
+        || (letters == 0 && digits >= 6 && other <= 2 && n.contains('_'))
+}
+
+/// `dmd-aw` in `Alice.DVDRip.XviD-DiAMOND/`: a lower-case scene short name
+/// that starts with the first letter of the folder's release group.
+fn is_scene_abbreviation(name: &str, folder: &str) -> bool {
+    let n = name.trim();
+    if n.contains(' ') || n.chars().any(char::is_uppercase) || !n.contains('-') {
+        return false;
+    }
+    let Some(prefix) = n.split('-').next().filter(|p| (1..=5).contains(&p.len())) else {
+        return false;
+    };
+    let hyps = parse_name(folder, Context::default());
+    let Some(best) = hyps.iter().max_by(|a, b| a.weight.total_cmp(&b.weight)) else {
+        return false;
+    };
+    let p = &best.parsed;
+    let tech = p.source.is_some() || p.video_codec.is_some() || p.resolution.is_some();
+    // `dmd` ⊂ `DiAMOND`, `wthd` ⊂ `TheWretched`, `ano` ⊂ `AN0NYM0US`.
+    match &p.release_group {
+        Some(g) if tech => {
+            let g: Vec<char> = g
+                .to_lowercase()
+                .chars()
+                .map(|c| if c == '0' { 'o' } else { c })
+                .collect();
+            let mut it = g.iter();
+            prefix.chars().all(|c| it.any(|&x| x == c))
+        }
+        _ => false,
+    }
 }
 
 fn truncate_left(s: &str, max: usize) -> &str {
@@ -175,6 +253,15 @@ struct FolderContext {
     root: Option<RootKind>,
     /// The work folder looks like an anime release.
     anime: bool,
+    /// Release info of the work folder (`Show.S01.720p.HDTV-GRP/`).
+    source: Option<String>,
+    resolution: Option<String>,
+    /// Season and episodes written in the release folder of one episode.
+    folder_season: Option<u32>,
+    folder_episodes: Vec<EpisodeNumber>,
+    /// The season comes from a folder that sorts a season (`Season 2/`,
+    /// `Show season 2/`), not from the release folder of one episode.
+    season_folder: bool,
 }
 
 /// `Gantz TV` → `Gantz`: a trailing `TV` in a folder name is a type tag
@@ -261,7 +348,10 @@ fn folder_context(folders: &[String]) -> FolderContext {
             continue;
         }
         if let Some(s) = season_folder(f) {
-            ctx.season = ctx.season.or(Some(s));
+            if ctx.season.is_none() {
+                ctx.season = Some(s);
+                ctx.season_folder = true;
+            }
             continue;
         }
         if let Some(e) = lexicon::extras_folder(&lower) {
@@ -275,12 +365,34 @@ fn folder_context(folders: &[String]) -> FolderContext {
             continue;
         }
         // The nearest other folder names the work.
-        let hyps = parse_name(f, Context::default());
-        if let Some(best) = hyps.first() {
+        // A folder rarely names an episode: `Babylon 5/` keeps its number.
+        let mut hyps = parse_name(f, Context::default());
+        hyps.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+        let explicit = |h: &Hypothesis| {
+            h.reasons.iter().any(|r| {
+                r.ends_with(":episode")
+                    || r.ends_with(":absolute")
+                    || r.ends_with(":season_episode")
+            })
+        };
+        let pick = match hyps.first() {
+            Some(first) if explicit(first) => hyps.iter().find(|h| !explicit(h)).or(Some(first)),
+            other => other,
+        };
+        if let Some(best) = pick {
             let p = &best.parsed;
             ctx.title = p.title.as_deref().map(drop_type_tag);
             ctx.year = p.year;
-            ctx.season = ctx.season.or(p.season);
+            ctx.source = p.source.clone();
+            ctx.resolution = p.resolution.clone();
+            ctx.folder_season = p.season;
+            ctx.folder_episodes = p.episodes.clone();
+            if ctx.season.is_none() && p.season.is_some() {
+                ctx.season = p.season;
+                // `Ворота season 2/` sorts a season; `Show.S02E03/` is the
+                // release folder of another episode.
+                ctx.season_folder = p.episodes.is_empty() && p.absolute.is_empty();
+            }
             ctx.anime = p.anime_hint;
         }
         found_work = true;
@@ -326,6 +438,75 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
         }
         _ => false,
     };
+    // `Westworld.S02E03.720p/sample/Westworld.S01E01.sample.mkv`: a sample
+    // or proof inside a release folder belongs to that release.
+    let sample = p.extra == Some(ExtraKind::Sample)
+        || split
+            .name
+            .to_ascii_lowercase()
+            .split(['.', '-', '_', ' '])
+            .any(|w| w == "proof");
+    if sample && f.folder_episodes.len() == 1 {
+        p.season = f.folder_season.or(p.season);
+        p.episodes = f.folder_episodes.clone();
+        reasons.push("episode:release_folder".into());
+    }
+    // `Show.S01.720p.HDTV-GRP/show.0106.720p-grp.mkv`: the release folder
+    // tells what the short file name leaves out.
+    if p.source.is_none() {
+        p.source = f.source.clone();
+    }
+    if p.resolution.is_none() {
+        p.resolution = f.resolution.clone();
+    }
+    // `The Wire/The Wire - Episode Name.mkv`: the folder's title, then the
+    // episode's name.
+    if let (Some(t), Some(ft)) = (&p.title, &f.title)
+        && p.episode_title.is_none()
+        && let Some(rest) = t
+            .strip_prefix(ft.as_str())
+            .and_then(|r| r.strip_prefix(" - "))
+        && !rest.is_empty()
+        && p.episodes.is_empty()
+        && p.year.is_none()
+    {
+        p.episode_title = Some(rest.to_owned());
+        p.title = Some(ft.clone());
+        p.season = p.season.or(f.season.filter(|_| f.season_folder));
+    }
+    // `Caprica (2008)/Season 1/Apotheosis.mp4`: in a season folder a name
+    // without numbers is the episode's name.
+    if f.season_folder
+        && f.season.is_some()
+        && p.episodes.is_empty()
+        && p.absolute.is_empty()
+        && p.season.is_none()
+        && p.year.is_none()
+        && p.extra.is_none()
+        && p.episode_title.is_none()
+        && let (Some(t), Some(ft)) = (&p.title, &f.title)
+        && norm(t) != norm(ft)
+        // `Season 1/01 The Lesson Begins.m4v`: numbered names are left to
+        // the library, which sees the whole folder.
+        && !t.starts_with(|c: char| c.is_ascii_digit())
+    {
+        p.episode_title = Some(t.clone());
+        p.title = Some(ft.clone());
+        p.season = f.season;
+        reasons.push("title:folder".into());
+    }
+    // `Show/01 - Pilot.mkv`: after a leading episode number the words name
+    // the episode; the folder names the show.
+    if reasons.iter().any(|r| r == "episode:leading")
+        && p.release_group.is_none()
+        && let Some(ft) = &f.title
+        && !same_work
+        && p.episode_title.is_none()
+    {
+        p.episode_title = p.title.take();
+        p.title = Some(ft.clone());
+        reasons.push("title:folder".into());
+    }
     match (&p.title, &f.title) {
         (None, Some(ft)) => {
             p.title = Some(ft.clone());
@@ -351,11 +532,25 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
     let episodic = !p.episodes.is_empty() || p.episode_kind.is_some();
     if p.season.is_none() && episodic && p.absolute.is_empty() {
         p.season = f.season;
+        // `Season 1/show.name.0106.720p.mkv`: the bare number starts with
+        // the folder's season.
+        if let Some(s) = p.season.filter(|s| *s > 0)
+            && reasons
+                .iter()
+                .any(|r| r.starts_with("number ") && r.ends_with(":episode"))
+            && p.episodes.len() == 1
+            && p.episodes[0].number >= 100
+            && p.episodes[0].number / 100 == s
+            && !p.episodes[0].number.is_multiple_of(100)
+        {
+            p.episodes[0].number %= 100;
+        }
     }
     // `Show season 2/Show s1e05.mp4`: sites number every season `s1`; the
     // folder the owner sorted it into knows better (META-032).
     if p.season == Some(1)
         && !p.episodes.is_empty()
+        && f.season_folder
         && let Some(s) = f.season.filter(|s| *s >= 2)
     {
         p.season = Some(s);

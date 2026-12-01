@@ -21,6 +21,8 @@ pub(crate) enum Role {
     Episode,
     Absolute,
     Year,
+    /// `117` → season 1, episode 17 (scene releases without a marker).
+    SeasonEpisode,
 }
 
 impl Role {
@@ -30,6 +32,7 @@ impl Role {
             Role::Episode => "episode",
             Role::Absolute => "absolute",
             Role::Year => "year",
+            Role::SeasonEpisode => "season_episode",
         }
     }
 }
@@ -58,6 +61,10 @@ pub(crate) struct Analysis {
     pub group_bracket: Option<usize>,
     pub group: Option<String>,
     pub crc_or_fansub: bool,
+    /// A leading number that is the episode (`01 - Title`): the title starts after it.
+    pub leading_episode: Option<usize>,
+    /// The name as parsed.
+    pub name: String,
 }
 
 fn num(t: &Classified) -> Option<&NumTok> {
@@ -105,14 +112,19 @@ pub(crate) fn analyze(
         && b0.inner.start == b0.open.len_utf8()
         && !b0.tokens.is_empty()
         && toks.first().is_some_and(|t| t.tok.bracket == Some(0))
-        && !toks[b0.tokens.clone()].iter().any(hard)
+        && (!toks[b0.tokens.clone()].iter().any(hard)
+            || (!name[b0.inner.clone()].contains([' ', '_'])
+                && toks[b0.tokens.clone()]
+                    .iter()
+                    .all(|t| matches!(t.tag, Tag::Free | Tag::Num(_)))
+                && toks[b0.tokens.clone()].iter().any(|t| t.tag == Tag::Free)))
         && toks[b0.tokens.clone()]
             .iter()
             .any(|t| matches!(t.tag, Tag::Free | Tag::Group | Tag::Dub))
         && b0.tokens.len() <= 6
     {
-        // Leading `[Group]`: everything in it.
-        group = Some(inner_text(b0));
+        // Leading `[Group]`: everything in it (`[SubsPlus+]` → `SubsPlus`).
+        group = Some(inner_text(b0).trim_end_matches(['+', '.']).to_owned());
         group_bracket = Some(0);
         for t in &mut toks[b0.tokens.clone()] {
             if t.tag != Tag::Consumed {
@@ -128,17 +140,82 @@ pub(crate) fn analyze(
     });
     if group.is_none() {
         // `x264-GROUP` glued after a release token: the last plain token,
-        // not counting trailing `CD1`/`Part 2` markers. The position decides,
-        // so a flag word there (`-iNTERNAL`) is the group too.
-        let last_plain = toks
-            .iter()
-            .rposition(|t| plain(t) && !matches!(t.tag, Tag::Part(_) | Tag::Consumed));
-        if let Some(k) = last_plain
-            && toks[k].tok.glued_hyphen
-            && matches!(toks[k].tag, Tag::Free | Tag::Group | Tag::Other)
+        // not counting trailing `CD1`/`Part 2` markers and repost tails
+        // (`.eng`, `-sample`, `.nzb`). The position decides, so a flag word
+        // there (`-iNTERNAL`) is the group too.
+        let last_plain = toks.iter().rposition(|t| {
+            plain(t)
+                && !matches!(t.tag, Tag::Part(_) | Tag::Consumed)
+                && !is_tail_junk(&t.tok.text)
+                && t.tok.text.chars().any(char::is_alphanumeric)
+                && !(matches!(t.tag, Tag::Lang(_) | Tag::Extra(ExtraKind::Sample))
+                    && !t.tok.glued_hyphen)
+        });
+        let after_info = |k: usize| first_marker.is_some_and(|f| k > f);
+        if let Some(k) = last_plain {
+            let t = &toks[k];
+            let prev = (0..k).rev().find(|&j| toks[j].tag != Tag::Consumed);
+            let prev_info = prev.is_some_and(|j| {
+                toks[j].tag.is_release_info()
+                    && toks[j].tag != Tag::Group
+                    // `[720p,HDTV,x264,DTS]-FlexGet`, `[MKV,AC3,5.1].Ehhhh`
+                    && (plain(&toks[j]) || t.tok.dash_before || k + 1 == toks.len())
+            });
+            let by = prev.is_some_and(|j| toks[j].tok.text.eq_ignore_ascii_case("by"));
+            let name = strip_tail_junk(&t.display);
+            let take = if t.tok.glued_hyphen
+                && matches!(t.tag, Tag::Free | Tag::Group | Tag::Other | Tag::Source)
+            {
+                true
+            } else if t.tag == Tag::Free && (after_info(k) || prev_info) && !name.is_empty() {
+                // `Etc-Group` after release info; `- Group` or a lone
+                // word right after the last release token (`x264 Group`);
+                // `DLMux by Group`.
+                (t.tok.text.contains('-') && prev_info)
+                    || (prev_info && t.tok.text.chars().any(char::is_alphabetic))
+                    || by
+            } else {
+                false
+            };
+            if take && !name.is_empty() {
+                // A tracker tag glued after it (`LOL[ettv]`) is not part of
+                // the group: the project keeps the group alone.
+                group = Some(name);
+                toks[k].tag = Tag::Group;
+            }
+        }
+    }
+    if group.is_none() {
+        // `(1080p AMZN WEB-DL x265 LION)`: the last word of a closing bracket
+        // of release info.
+        if let Some((bi, b)) = brackets.iter().enumerate().next_back()
+            && Some(bi) != group_bracket
+            && b.tokens.end == toks.len()
+            && b.tokens.len() >= 3
         {
-            group = Some(toks[k].display.clone());
-            toks[k].tag = Tag::Group;
+            let last = b.tokens.end - 1;
+            let t = &toks[last];
+            let infos = toks[b.tokens.start..last]
+                .iter()
+                .filter(|t| t.tag.is_release_info())
+                .count();
+            if t.tag == Tag::Free
+                && t.tok.text.chars().any(char::is_alphabetic)
+                && toks[last - 1].tag.is_release_info()
+                && infos >= 2
+            {
+                group = Some(t.display.clone());
+                toks[last].tag = Tag::Group;
+            }
+        }
+    }
+    if group.is_none() {
+        // A known group in any bracket: `[HorribleSubs][WEBRip]`.
+        if let Some(t) = toks
+            .iter_mut()
+            .find(|t| t.tag == Tag::Group && t.tok.bracket.is_some())
+        {
+            group = Some(t.display.clone());
         }
     }
     if group.is_none() {
@@ -182,6 +259,9 @@ pub(crate) fn analyze(
     }
 
     let crc_or_fansub = group_bracket.is_some()
+        || toks
+            .iter()
+            .any(|t| t.tok.text.to_lowercase().contains("fansub"))
         || toks.iter().any(|t| matches!(t.tag, Tag::Crc(_)))
         || group.as_deref().is_some_and(|g| {
             lexicon::lookup(&g.to_lowercase()).is_some_and(|e| e.lex == lexicon::Lex::Group)
@@ -249,6 +329,62 @@ pub(crate) fn analyze(
                 token: k,
                 options: vec![(Role::Title, w), (Role::Year, 1.0 - w)],
             });
+        } else if more_title
+            && next_real_tok(&toks, k).is_some_and(|j| toks[j].tag == Tag::Free && plain(&toks[j]))
+        {
+            // `1923.Foo.S01E01`: a year before the words of the title.
+            points.push(Point {
+                token: k,
+                options: vec![(Role::Year, 0.6), (Role::Title, 0.4)],
+            });
+        }
+    }
+
+    let next_real = |k: usize| (k + 1..toks.len()).find(|&j| toks[j].tag != Tag::Consumed);
+    // The next token is release info (`Show.13.HDTV`), not the end.
+    let followed_by_info = |k: usize| {
+        next_real(k).is_some_and(|j| {
+            plain(&toks[j]) && toks[j].tag.is_release_info() && toks[j].tag != Tag::Group
+        }) || next_real(k).is_some_and(|j| !plain(&toks[j]) && toks[j].tag.is_release_info())
+    };
+    let tv_source = toks.iter().any(|t| {
+        t.tag == Tag::Source
+            && matches!(
+                t.tok.text.to_ascii_lowercase().as_str(),
+                "hdtv" | "pdtv" | "sdtv" | "dsr" | "dsrip" | "hdtvrip" | "tvrip" | "dvb" | "ahdtv"
+            )
+    });
+    let mut leading_episode = None;
+
+    // `Show - 313-315 - s16e03-05`: a 3-digit number next to an explicit
+    // marker is the absolute number.
+    if explicit_ep {
+        for &k in &plain_idx {
+            let Some(n) = num(&toks[k]) else { continue };
+            if n.year_like.is_some() || n.values[0].number < 100 || n.values[0].fraction.is_some() {
+                continue;
+            }
+            let prev = (0..k).rev().find(|&j| toks[j].tag != Tag::Consumed);
+            let next = next_real_tok(&toks, k);
+            let near = |j: Option<usize>| {
+                j.is_some_and(|j| {
+                    matches!(
+                        toks[j].tag,
+                        Tag::SeasonEp {
+                            season: Some(_),
+                            ..
+                        }
+                    )
+                })
+            };
+            // `The 100 S03E05` keeps a plain number before the marker.
+            if near(prev) || (near(next) && (n.range || toks[k].tok.dash_before)) {
+                points.push(Point {
+                    token: k,
+                    options: vec![(Role::Absolute, 0.8), (Role::Title, 0.2)],
+                });
+                break;
+            }
         }
     }
 
@@ -280,9 +416,39 @@ pub(crate) fn analyze(
             && plain_idx
                 .iter()
                 .all(|&j| !candidate(j) || Some(j) == first_plain);
-        let (cand, style) = match after_dash {
-            Some(k) => (Some(k), 0),
-            None => match in_bracket() {
+        // `14 of 21`, `5 de 12`: a number with its total is the episode.
+        let of_total = plain_idx.iter().copied().find(|&k| {
+            candidate(k)
+                && toks.get(k + 1).is_some_and(|t| {
+                    t.tag == Tag::Consumed
+                        && matches!(
+                            t.tok.text.to_lowercase().as_str(),
+                            "of" | "из" | "de" | "di" | "van" | "din" | "von"
+                        )
+                })
+        });
+        // `Neverwhere.05.Down.Street`: a zero-padded number between title
+        // words and an episode title.
+        let padded_mid = || {
+            plain_idx.iter().copied().find(|&k| {
+                candidate(k)
+                    && Some(k) != first_plain
+                    && num(&toks[k]).is_some_and(|n| n.digits == 2 && !n.range)
+                    && toks[k].tok.text.starts_with('0')
+                    && !toks[k].tok.dash_before
+                    && (0..k)
+                        .rev()
+                        .find(|&j| toks[j].tag != Tag::Consumed)
+                        .is_some_and(|j| toks[j].tag == Tag::Free)
+                    && next_real_tok(&toks, k).is_some_and(|j| {
+                        plain(&toks[j]) && toks[j].tag == Tag::Free && !toks[j].tok.dash_before
+                    })
+            })
+        };
+        let (cand, style) = match (of_total, after_dash) {
+            (Some(k), _) => (Some(k), 3),
+            (None, Some(k)) => (Some(k), 0),
+            (None, None) => match in_bracket() {
                 Some(k)
                     if plain_idx.is_empty()
                         || !plain_idx.iter().any(|&j| candidate(j))
@@ -290,9 +456,48 @@ pub(crate) fn analyze(
                 {
                     (Some(k), 1)
                 }
-                _ => (at_title_end(), 2),
+                _ => match at_title_end() {
+                    Some(k) => (Some(k), 2),
+                    None => match year_tok.and_then(|y| next_real_tok(&toks, y)).filter(|&j| {
+                        plain(&toks[j])
+                            && candidate(j)
+                            && num(&toks[j]).is_some_and(|n| n.digits == 3 && !n.range)
+                    }) {
+                        Some(j) => (Some(j), 2),
+                        None => (padded_mid(), 4),
+                    },
+                },
             },
         };
+        // `01 - Title`, `003. Title - Name`, `[Group] 06 Title`: a leading
+        // number before the words is the episode when nothing else is.
+        let leading = first_plain.filter(|&k| {
+            cand.is_none_or(|c| c == k)
+                && num(&toks[k]).is_some_and(|n| {
+                    n.year_like.is_none()
+                        && n.digits <= 3
+                        && n.version.is_none()
+                        && n.values[0].fraction.is_none()
+                })
+                && plain_idx.iter().any(|&j| j > k && toks[j].tag == Tag::Free)
+                && {
+                    let text = &toks[k].tok.text;
+                    let padded = text.starts_with('0') && text.len() >= 2;
+                    let dotted = text.ends_with('.');
+                    let dash_next = next_real(k).is_some_and(|j| toks[j].tok.dash_before);
+                    (dotted && padded)
+                        || (dash_next && (padded || group_bracket.is_some()))
+                        || (group_bracket.is_some() && padded)
+                }
+        });
+        if let Some(k) = leading {
+            leading_episode = Some(k);
+            points.push(Point {
+                token: k,
+                options: vec![(Role::Episode, 0.75), (Role::Title, 0.25)],
+            });
+        }
+        let cand = if leading.is_some() { None } else { cand };
         if let Some(k) = cand {
             let n = num(&toks[k]).expect("candidate is a number");
             let big = n.digits >= 3 || n.values[0].number >= 100;
@@ -309,8 +514,58 @@ pub(crate) fn analyze(
                     });
             // `Blade Runner 2049`: a 4-digit number ending a title without
             // fansub signs is part of the title.
-            let title_number = style == 2 && n.digits == 4 && !crc_or_fansub && !n.range;
-            let mut w = if before_dash_marker {
+            // `07` is padded, a lone `0` (`Jujutsu Kaisen 0`) is not.
+            let padded = toks[k].tok.text.starts_with('0') && n.digits >= 2;
+            let title_number = style == 2 && n.digits == 4 && !crc_or_fansub && !n.range && !padded;
+            // `Show.Name.117.HDTV`, `FooBar.0307.PDTV`: scene releases write
+            // season and episode as one number.
+            let see = style == 2
+                && !crc_or_fansub
+                && !toks[k].tok.dash_before
+                && !n.range
+                && n.version.is_none()
+                && n.values[0].fraction.is_none()
+                && ((n.digits == 3 && !padded)
+                    || (n.digits == 4 && padded)
+                    // `the.simpsons.2401.hdtv`
+                    || (n.digits == 4 && tv_source && n.year_like.is_none() && followed_by_info(k)))
+                && (1..=30).contains(&(n.values[0].number / 100))
+                && Some(k) != first_plain
+                // `Agent 327 (2017)`: a number before the year is the title.
+                && !toks[k + 1..]
+                    .iter()
+                    .any(|t| matches!(t.tag, Tag::Year(_)) || num(t).is_some_and(|n| n.year_like.is_some()));
+            if see && !has_season && !has_kind {
+                let w = if followed_by_info(k) {
+                    [0.62, 0.20, 0.08, 0.10]
+                } else {
+                    [0.45, 0.35, 0.08, 0.12]
+                };
+                points.push(Point {
+                    token: k,
+                    options: vec![
+                        (Role::SeasonEpisode, w[0]),
+                        (Role::Absolute, w[1]),
+                        (Role::Episode, w[2]),
+                        (Role::Title, w[3]),
+                    ],
+                });
+                return Analysis {
+                    toks,
+                    brackets,
+                    points,
+                    group_bracket,
+                    group,
+                    crc_or_fansub,
+                    leading_episode,
+                    name: name.to_owned(),
+                };
+            }
+            let mut w = if style == 3 {
+                [0.90, 0.05, 0.05]
+            } else if style == 4 {
+                [0.60, 0.05, 0.35]
+            } else if before_dash_marker {
                 [0.08, 0.02, 0.90]
             } else if title_number && !has_season && !has_kind {
                 [0.10, 0.10, 0.80]
@@ -326,6 +581,15 @@ pub(crate) fn analyze(
                 [0.60, 0.15, 0.25]
             } else if strong_year || year_tok.is_some() {
                 [0.12, 0.03, 0.85]
+            } else if followed_by_info(k)
+                && (padded || n.values[0].number >= 10)
+                && Some(k) != first_plain
+            {
+                // `Test.13.HDTV`, `FooBar.07.PDTV`: a sequel number is a
+                // single digit without a zero.
+                [0.62, 0.08, 0.30]
+            } else if padded && n.digits == 2 && Some(k) != first_plain {
+                [0.55, 0.10, 0.35]
             } else {
                 [0.40, 0.15, 0.45]
             };
@@ -354,7 +618,57 @@ pub(crate) fn analyze(
         group_bracket,
         group,
         crc_or_fansub,
+        leading_episode,
+        name: name.to_owned(),
     }
+}
+
+fn next_real_tok(toks: &[Classified], k: usize) -> Option<usize> {
+    (k + 1..toks.len()).find(|&j| toks[j].tag != Tag::Consumed)
+}
+
+/// Repost and indexer tails after a release group (`-xpost`, `.sample`,
+/// `.nzb`), never part of it.
+const TAIL_JUNK: &[&str] = &[
+    "xpost",
+    "postbot",
+    "asrequested",
+    "obfuscated",
+    "scrambled",
+    "sample",
+    "proof",
+    "repost",
+    "rp",
+    "nzb",
+    "rar",
+    "zip",
+    "7z",
+    "par2",
+    "sfv",
+    "nfo",
+    "eng",
+    "hebsubs",
+];
+
+fn is_tail_junk(text: &str) -> bool {
+    let l = text.to_lowercase();
+    TAIL_JUNK.contains(&l.as_str())
+        || matches!(
+            l.as_str(),
+            "english" | "french" | "german" | "spanish" | "italian"
+        )
+}
+
+/// `PLUTONiUM-AsRequested` → `PLUTONiUM`, `edhd-sample` → `edhd`.
+fn strip_tail_junk(name: &str) -> String {
+    let mut s = name;
+    while let Some((head, tail)) = s.rsplit_once('-') {
+        if head.is_empty() || !is_tail_junk(tail) {
+            break;
+        }
+        s = head;
+    }
+    s.to_owned()
 }
 
 /// A title piece: text and whether a dash delimiter precedes it.
@@ -362,6 +676,51 @@ type Piece<'a> = (Cow<'a, str>, bool);
 
 fn piece(t: &Classified) -> Piece<'_> {
     (Cow::Borrowed(t.tok.text.as_str()), t.tok.dash_before)
+}
+
+/// `Simpsons, The` → `The Simpsons`: a library-sorted title.
+fn article_first(title: &str) -> String {
+    for art in ["The", "A", "An", "Les", "Le", "La", "Der", "Die", "Das"] {
+        for sep in [", ", ","] {
+            let suffix = format!("{sep}{art}");
+            if let Some(head) = title.strip_suffix(suffix.as_str())
+                && !head.trim().is_empty()
+            {
+                return format!("{art} {}", head.trim());
+            }
+        }
+    }
+    title.to_owned()
+}
+
+/// `S H I E L D` → `S.H.I.E.L.D.` when the name writes the letters with
+/// dots (`S.H.I.E.L.D.S01E06`); a dot after the last letter stays.
+fn restore_acronyms(title: &str, name: &str) -> String {
+    let words: Vec<&str> = title.split(' ').collect();
+    let single = |w: &str| w.chars().count() == 1 && w.chars().all(char::is_uppercase);
+    let mut out: Vec<String> = Vec::with_capacity(words.len());
+    let mut i = 0;
+    while i < words.len() {
+        let mut j = i;
+        while j < words.len() && single(words[j]) {
+            j += 1;
+        }
+        if j - i >= 2 {
+            let dotted = words[i..j].join(".");
+            if let Some(pos) = name.find(&dotted) {
+                let mut w = dotted.clone();
+                if name[pos + dotted.len()..].starts_with('.') {
+                    w.push('.');
+                }
+                out.push(w);
+                i = j;
+                continue;
+            }
+        }
+        out.push(words[i].to_owned());
+        i += 1;
+    }
+    out.join(" ")
 }
 
 /// Latin and Cyrillic letters of a title: `(latin, cyrillic)`.
@@ -412,6 +771,7 @@ fn join_title(parts: &[Piece<'_>]) -> String {
         s.push_str(text);
     }
     s.trim_matches(|c: char| c.is_whitespace() || matches!(c, '-' | ',' | ':' | '–' | '—'))
+        .trim_start_matches(['.', ' '])
         .to_string()
 }
 
@@ -455,7 +815,18 @@ fn title_qualifiers(a: &Analysis, marker: &dyn Fn(usize) -> bool) -> Vec<Option<
             let qual = match &t.tag {
                 Tag::Season(_) => plain(t) && !short_season(t),
                 Tag::Part(_) | Tag::Kind(_, None) => plain(t),
-                Tag::Year(_) => paren(k).is_some_and(|b| b.tokens.len() == 1),
+                // `Hunter x Hunter (2011) - 26` names the entry; before
+                // `- S06E01` the year is just the year.
+                Tag::Year(_) => {
+                    paren(k).is_some_and(|b| b.tokens.len() == 1)
+                        && !matches!(
+                            toks[m].tag,
+                            Tag::SeasonEp {
+                                season: Some(_),
+                                ..
+                            }
+                        )
+                }
                 Tag::Consumed => true,
                 _ => false,
             };
@@ -520,6 +891,11 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
             role.reason()
         ));
     }
+    if let Some(k) = a.leading_episode
+        && roles[k] == Some(Role::Episode)
+    {
+        reasons.push("episode:leading".into());
+    }
     let mut out = ParsedName::default();
 
     let titlish = |k: usize| -> bool {
@@ -531,7 +907,10 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
     };
     let marker = |k: usize| -> bool {
         toks[k].tag.is_episode_marker()
-            || matches!(roles[k], Some(Role::Episode | Role::Absolute))
+            || matches!(
+                roles[k],
+                Some(Role::Episode | Role::Absolute | Role::SeasonEpisode)
+            )
             || matches!(toks[k].tag, Tag::Season(_) | Tag::Kind(..))
     };
 
@@ -576,6 +955,13 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                     state = 1;
                     titles.push(vec![piece(t)]);
                 }
+                1 if a.leading_episode.is_some() && t.tok.dash_before => {
+                    // `003. Title - Episode Name`.
+                    state = 2;
+                    after_marker = true;
+                    in_ep_title = true;
+                    episode_title.push(piece(t));
+                }
                 1 => {
                     if t.tok.slash_before {
                         titles.push(vec![piece(t)]);
@@ -591,7 +977,7 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                 }
             }
         } else {
-            if state == 0 && marker(k) {
+            if state == 0 && marker(k) && a.leading_episode != Some(k) {
                 seen_marker_before_title = true;
             }
             if state == 1 {
@@ -628,7 +1014,10 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
         .into_iter()
         .map(|p| join_title(&p))
         .filter(|s| !s.is_empty());
-    out.title = titles.next();
+    out.title = titles
+        .next()
+        .map(|t| restore_acronyms(&t, &a.name))
+        .map(|t| article_first(&t));
     let other_script = other_script_titles(a, out.title.as_deref());
     out.alt_titles = base_title
         .filter(|b| !b.is_empty() && out.title.as_ref() != Some(b))
@@ -646,6 +1035,8 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
     // Tags.
     let mut langs: Vec<String> = Vec::new();
     let mut dub_seen = false;
+    // Episodes came with their season in one marker (`S01E101`).
+    let mut eps_with_season = false;
     for (k, t) in toks.iter().enumerate() {
         let first = |slot: &mut Option<String>| {
             if slot.is_none() {
@@ -663,6 +1054,11 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                     out.version = out.version.or(n.version);
                 }
                 Some(Role::Year) => out.year = out.year.or(n.year_like),
+                Some(Role::SeasonEpisode) => {
+                    let v = n.values[0].number;
+                    out.season = out.season.or(Some(v / 100));
+                    out.episodes.push(EpisodeNumber::whole(v % 100));
+                }
                 _ => {}
             },
             Tag::Year(y) => out.year = out.year.or(Some(*y)),
@@ -676,10 +1072,27 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                 }
                 if out.episodes.is_empty() {
                     out.episodes.extend(episodes.iter().copied());
+                    eps_with_season |= season.is_some();
+                } else if (season.is_none()
+                    && t.covers.len() == 1
+                    && t.tok.text.to_ascii_lowercase().starts_with('e'))
+                    || (season.is_some() && *season == out.season)
+                {
+                    // `S01E02.S01E03`, `1x02 - 1x03`, `S01E00 & S01E01`.
+                    for e in episodes {
+                        if !out.episodes.contains(e) {
+                            out.episodes.push(*e);
+                        }
+                    }
                 }
                 out.version = out.version.or(*version);
             }
-            Tag::Season(s) => out.season = out.season.or(Some(*s)),
+            Tag::Season(s) => {
+                if out.season.is_none() && out.seasons.is_empty() {
+                    out.seasons = t.seasons.clone();
+                }
+                out.season = out.season.or(Some(*s));
+            }
             Tag::Kind(kind, n) => {
                 if out.episode_kind.is_none() {
                     out.episode_kind = Some(*kind);
@@ -733,6 +1146,57 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
             Tag::Free | Tag::Group | Tag::Consumed => {}
         }
     }
+    // `Pawn.Stars.S2014E18`: a season numbered by year is also the year.
+    if out.year.is_none()
+        && let Some(sn) = out.season.filter(|s| (1900..=2039).contains(s))
+    {
+        out.year = Some(sn as u16);
+    }
+    // `2160p 4K UHD 10bit BluRay`: a Blu-ray source written apart from its
+    // UHD mark is a UHD Blu-ray.
+    if let Some(src) = &out.source {
+        let l = src.to_ascii_lowercase();
+        let blu = matches!(
+            l.as_str(),
+            "bluray" | "blu-ray" | "bdrip" | "brrip" | "bdremux" | "remux"
+        );
+        let uhd = toks.iter().any(|t| {
+            matches!(
+                t.tok.text.to_ascii_lowercase().as_str(),
+                "uhd" | "ultrahd" | "4k" | "4kuhd" | "2160p"
+            )
+        });
+        if blu && uhd {
+            out.source = Some(format!("UHD {src}"));
+        } else if l == "uhd"
+            && let Some(b) = toks.iter().find(|t| {
+                t.tag == Tag::Source
+                    && matches!(
+                        t.tok.text.to_ascii_lowercase().as_str(),
+                        "bluray" | "blu-ray" | "bdrip" | "brrip" | "bdremux"
+                    )
+            })
+        {
+            out.source = Some(format!("UHD {}", b.tok.text));
+        }
+    }
+    // `Temporada 4 … Cap.408`: an episode number that starts with the
+    // season written elsewhere is season × 100 + episode.
+    if let Some(s) = out.season
+        && s > 0
+        && !eps_with_season
+        && !out.episodes.is_empty()
+        && out.episodes.iter().all(|e| {
+            e.fraction.is_none()
+                && e.number >= 100
+                && e.number / 100 == s
+                && !e.number.is_multiple_of(100)
+        })
+    {
+        for e in &mut out.episodes {
+            e.number %= 100;
+        }
+    }
     if dub_seen {
         push_unique(&mut langs, "rus".into());
     }
@@ -743,6 +1207,7 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
         || roles
             .iter()
             .any(|r| matches!(r, Some(Role::Episode | Role::Absolute)))
+            && a.leading_episode.is_none()
             && a.toks.iter().any(|t| t.tok.dash_before)
         || matches!(
             out.episode_kind,

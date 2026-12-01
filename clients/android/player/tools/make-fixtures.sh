@@ -21,6 +21,12 @@
 #                       (one block), event 2 at 3.5–5 s (two blocks), from
 #                       tools/qa/media/pgs.py (FFmpeg has no PGS encoder)
 #
+# PLAY-AND-004 (FFmpeg audio extension, ADR-0163):
+#   truehd.mkv, dts.mkv 8 s testsrc2 H.264 with one 5.1 audio track, 48 kHz:
+#                       TrueHD (FFmpeg's experimental `truehd` encoder) and DTS
+#                       (`dca`). Emulators and most phones have no decoder for
+#                       either: only the FFmpeg extension plays them.
+#
 # Usage: tools/make-fixtures.sh OUT_DIR
 # Needs an ffmpeg with libx264 and libx265 (FFMPEG overrides the command; the
 # output directory is passed as an absolute path, so a containerised ffmpeg
@@ -126,5 +132,18 @@ PY
   -c:s copy -metadata:s:s:0 language=eng \
   "$OUT/pgs.mkv"
 rm -f "$OUT/pgs.sup"
+
+# ---- PLAY-AND-004 -----------------------------------------------------------
+
+for codec in truehd dca; do
+  case "$codec" in truehd) name=truehd ;; dca) name=dts ;; esac
+  "${FF[@]}" -y -v error \
+    -f lavfi -i "testsrc2=size=320x240:rate=25:duration=8" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=8" \
+    -map 0:v -map 1:a -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 \
+    -af "pan=5.1|FL=c0|FR=c0|FC=c0|LFE=c0|BL=c0|BR=c0" -c:a "$codec" -strict experimental \
+    -metadata:s:a:0 language=eng \
+    "$OUT/$name.mkv"
+done
 
 echo "fixtures: $OUT"

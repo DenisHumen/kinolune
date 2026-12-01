@@ -208,7 +208,7 @@ fn western_series() {
         ),
         (
             "House.M.D.S03E07.mkv",
-            json!({"title": "House M D", "season": 3, "episodes": [7]}),
+            json!({"title": "House M.D.", "season": 3, "episodes": [7]}),
         ),
         (
             "Doctor.Who.2005.S10E01.mkv",

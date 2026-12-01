@@ -20,6 +20,9 @@ dependencies:
   # MIT package that downloads libmpv-android-video-build "default" flavour:
   # FFmpeg --disable-gpl --enable-version3, mpv -Dgpl=false (LGPL). See README.
   media_kit_libs_android_video: ^1.3.8
+  # UI-062: play/pause, scrub ticks and long press haptics (our package).
+  pa_haptics:
+    path: ../pa_haptics
 
 dev_dependencies:
   flutter_test:

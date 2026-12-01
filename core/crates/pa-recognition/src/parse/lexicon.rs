@@ -51,7 +51,11 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "web-dl" | "webdl" | "webrip" | "web-rip" | "webdlrip" | "web-dlrip" | "hdtv"
         | "hdtvrip" | "dvdrip" | "dvd-rip" | "dvdscr" | "hdrip" | "tvrip" | "satrip" | "camrip"
         | "hdcam" | "telesync" | "telecine" | "uhdrip" | "iptvrip" | "dvd5" | "dvd9" | "hddvd"
-        | "hd-dvd" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "amzn" | "nf" | "dsnp"
+        | "hd-dvd" | "dvd-r" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "dvb"
+        | "dvbrip" | "ahdtv" | "uhdtv" | "hdts" | "webhd" | "web-hd" | "webdl-rip" | "dvdr"
+        | "bd25" | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "ldrip" | "laserdisc"
+        | "dmrip" | "bdmux" | "brmux" | "bdripmux" | "brripmux" | "dlmux" | "hdtvmux"
+        | "webdlmux" | "dvdmux" | "bluraymux" | "webcap" | "webuhd" | "amzn" | "nf" | "dsnp"
         | "hmax" | "atvp" | "itunes" => {
             if matches!(lower, "amzn" | "nf" | "dsnp" | "hmax" | "atvp" | "itunes") {
                 // Streaming service tags: treated as release flags, not source.
@@ -61,17 +65,23 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
             }
         }
         "web" | "bd" | "dvd" | "uhd" | "ts" | "tc" | "cam" | "scr" | "r5" | "hdtc" | "sdtv"
-        | "dsr" | "tv" => weak(Source),
+        | "dsr" | "tv" | "vhs" | "dm" => weak(Source),
         // Video codecs and depth.
         "x264" | "x265" | "h264" | "h265" | "h.264" | "h.265" | "hevc" | "avc" | "xvid"
-        | "divx" | "av1" | "vp9" | "mpeg2" | "mpeg-2" | "10bit" | "10-bit" | "hi10p" | "hi10"
-        | "8bit" | "8-bit" | "12bit" | "vc-1" | "vc1" | "x264-10bit" | "hevc-10bit" => {
-            strong(VideoCodec)
-        }
+        | "divx" | "av1" | "vp9" | "vp7" | "vp8" | "vp6" | "mpeg2" | "mpeg-2" | "10bit"
+        | "10-bit" | "hi10p" | "hi10" | "8bit" | "8-bit" | "12bit" | "vc-1" | "vc1"
+        | "x264-10bit" | "hevc-10bit" => strong(VideoCodec),
         // Audio.
         "aac" | "ac3" | "eac3" | "e-ac-3" | "e-ac3" | "dts" | "dts-hd" | "dtshd" | "dts-x"
         | "dts-ma" | "truehd" | "atmos" | "flac" | "mp3" | "opus" | "ddp" | "dd+" | "lpcm"
-        | "dd" | "2ch" | "6ch" | "8ch" | "aac2" | "dts-es" => strong(AudioCodec),
+        | "dd" | "2ch" | "6ch" | "8ch" | "aac2" | "dts-es" | "ac3d" | "dts-hdma" => {
+            if lower == "opus" {
+                // `Opus` is also a title word.
+                weak(AudioCodec)
+            } else {
+                strong(AudioCodec)
+            }
+        }
         "pcm" | "ma" | "5.1" | "7.1" | "2.0" => weak(AudioCodec),
         // HDR.
         "hdr" | "hdr10" | "hdr10+" | "hdr10plus" | "dovi" | "hlg" | "dolbyvision" => strong(Hdr),
@@ -86,11 +96,13 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         "japanese" => weak(Lang("jpn")),
         "ukr" => strong(Lang("ukr")),
         "ukrainian" => weak(Lang("ukr")),
-        "ger" | "deu" => strong(Lang("ger")),
+        "ger" | "deu" | "swissgerman" => strong(Lang("ger")),
         "german" => weak(Lang("ger")),
         "fre" | "fra" | "vostfr" | "vff" | "truefrench" => strong(Lang("fre")),
         "french" => weak(Lang("fre")),
-        "spa" | "castellano" => strong(Lang("spa")),
+        "spa" | "castellano" | "esp" => strong(Lang("spa")),
+        "espanol" | "español" => weak(Lang("spa")),
+        "legendas" | "dublado" => strong(Lang("por")),
         "spanish" => weak(Lang("spa")),
         "ita" => strong(Lang("ita")),
         "italian" => weak(Lang("ita")),
@@ -113,11 +125,17 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         }
         // Editions.
         "extended" | "unrated" | "uncut" | "remastered" | "imax" | "theatrical" | "criterion"
-        | "redux" | "restored" | "director's" | "directors" => weak(Edition),
+        | "redux" | "restored" | "director's" | "directors" | "dc" | "se" => weak(Edition),
         // Other release flags.
         "proper" | "repack" | "rerip" | "internal" | "readnfo" | "nfofix" | "batch" | "hfr"
         | "60fps" | "uncensored" | "sbs" | "hsbs" | "3d" | "complete" | "limited"
-        | "dubbed-rus" => {
+        | "dubbed-rus" | "integrale" | "intégrale" | "lintegrale" | "l'integrale"
+        | "l'intégrale" | "coffret" | "dl" | "upscaled" | "prooffix" | "convert" | "stv"
+        | "dxva" | "doku" | "hq" | "hybrid" | "creditless" | "reenc" | "re-enc" | "reencoded"
+        | "re-encoded" | "pal" | "ntsc" | "secam" | "fastsub" | "subtitulado" | "netflixuhd" => {
+            if matches!(lower, "hq" | "hybrid" | "convert" | "doku") {
+                return weak(Other);
+            }
             if matches!(lower, "complete" | "limited" | "3d") {
                 weak(Other)
             } else {
@@ -156,8 +174,15 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
 
 /// Audio tokens with channel layout glued on: `DD5.1`, `AAC2.0`, `DDP5.1`, `TrueHD7.1`.
 pub(crate) fn is_audio_with_channels(lower: &str) -> bool {
-    const PREFIXES: [&str; 11] = [
-        "ddp", "dd+", "dd", "aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "lpcm",
+    // `5.1Ch`, `2.0ch`.
+    if let Some(ch) = lower.strip_suffix("ch") {
+        let b = ch.as_bytes();
+        if b.len() == 3 && b[0].is_ascii_digit() && b[1] == b'.' && b[2].is_ascii_digit() {
+            return true;
+        }
+    }
+    const PREFIXES: [&str; 12] = [
+        "ddp", "dd+", "dd", "aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "lpcm", "atmos",
     ];
     for p in PREFIXES {
         if let Some(rest) = lower.strip_prefix(p) {
@@ -270,6 +295,15 @@ pub(crate) const PHRASES: &[(&[&str], Lex)] = &[
     (&["anniversary", "edition"], Lex::Edition),
     (&["theatrical", "cut"], Lex::Edition),
     (&["open", "matte"], Lex::Edition),
+    (&["criterion", "edition"], Lex::Edition),
+    (&["director", "cut"], Lex::Edition),
+    (&["unrated", "director", "cut"], Lex::Edition),
+    (&["theatrical", "edition"], Lex::Edition),
+    (&["imax", "edition"], Lex::Edition),
+    (&["alternative", "cut"], Lex::Edition),
+    (&["edition", "collector"], Lex::Edition),
+    (&["complete", "series"], Lex::Other),
+    (&["complete", "miniseries"], Lex::Other),
     (&["dual", "audio"], Lex::Lang("")),
     (&["multiple", "subtitle"], Lex::Lang("")),
     (&["multiple", "subtitles"], Lex::Lang("")),
@@ -349,6 +383,26 @@ pub(crate) fn is_known_extension(ext: &str) -> bool {
             | "ifo"
             | "bup"
             | "strm"
+            // Archives, sidecar images and posts that carry a release name.
+            | "rar"
+            | "zip"
+            | "7z"
+            | "tar"
+            | "gz"
+            | "bz2"
+            | "tgz"
+            | "ace"
+            | "arj"
+            | "cbr"
+            | "cbz"
+            | "cb7"
+            | "gif"
+            | "bmp"
+            | "tbn"
+            | "webp"
+            | "nzb"
+            | "torrent"
+            | "mk3d"
     )
 }
 
