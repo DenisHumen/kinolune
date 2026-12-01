@@ -336,7 +336,8 @@ fn parse_nxnn(lower: &str) -> Option<Tag> {
         b: lower.as_bytes(),
         i: 0,
     };
-    let season = c.num(2)?;
+    // `Looney Tunes 1940x01`: a year as the season.
+    let season = c.num(2).or_else(|| c.num(4).filter(|y| (YEAR_MIN..=YEAR_MAX).contains(y)))?;
     // `0x539` is hex, not season 0.
     if !c.eat(b'x') || lower.starts_with("0x") {
         return None;
@@ -674,6 +675,15 @@ fn is_tech(entry: Option<Entry>, lower: &str) -> bool {
     }
 }
 
+/// `HDTVx264`, `DLx264`: a source with the codec glued on.
+fn is_source_codec(lower: &str) -> bool {
+    ["x264", "x265", "h264", "h265"].iter().any(|c| {
+        lower.strip_suffix(c).is_some_and(|p| {
+            p == "dl" || lexicon::lookup(p).is_some_and(|e| e.lex == Lex::Source)
+        })
+    })
+}
+
 /// Container and flag words glued before a group (`MP4-GROUP`,
 /// `PREAiR-GROUP`, `HebSubs-GROUP`).
 fn is_container_word(lower: &str) -> bool {
@@ -711,6 +721,44 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
         // `Recreation-s03-e01`, `Brothers-e01-Currahee`, `M-5x9`,
         // `S.H.I.E.L.D-S01E06`: an episode marker glued to words with
         // hyphens. Every hyphen of such a token separates.
+        // `HDTVx264`, `VHSx264`, `WEB-DLx264`: source and codec glued.
+        let codec_split = ["x264", "x265", "h264", "h265"].iter().find_map(|c| {
+            let p = lower.len().checked_sub(c.len())?;
+            (p > 0
+                && lower.ends_with(c)
+                && lower.is_char_boundary(p)
+                && t.text.is_char_boundary(p)
+                && t.text.len() == lower.len()
+                && lexicon::lookup(&lower[..p]).is_some_and(|e| e.lex == Lex::Source)
+                || (p > 0 && lower.is_char_boundary(p) && &lower[..p] == "dl"))
+                .then_some(p)
+        });
+        if let Some(p) = codec_split {
+            let base = out.len();
+            let s0 = t.span.start;
+            out.push(Token {
+                text: t.text[..p].to_string(),
+                span: s0..s0 + p,
+                ..t.clone()
+            });
+            for b in brackets.iter_mut() {
+                if b.tokens.start > base {
+                    b.tokens.start += 1;
+                }
+                if b.tokens.end > base {
+                    b.tokens.end += 1;
+                }
+            }
+            queue.push_front(Token {
+                text: t.text[p..].to_string(),
+                span: s0 + p..t.span.end,
+                dash_before: false,
+                slash_before: false,
+                glued_hyphen: false,
+                bracket: t.bracket,
+            });
+            continue;
+        }
         // `S01E10.24`, `S03E21.22`: the decimal rule kept a marker and a
         // number together.
         let dot_split = t.text.find('.').filter(|&p| {
@@ -793,6 +841,7 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                 !l.is_empty()
                     && p + 1 < t.text.len()
                     && (is_tech(lexicon::lookup(&ll), &ll)
+                        || is_source_codec(&ll)
                         || is_container_word(&ll)
                         || matches!(ll.as_str(), "720" | "1080" | "2160" | "576" | "480")
                         || parse_sxxexx(&ll).is_some()
@@ -1168,6 +1217,21 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
 
     demote_weak(&mut out, &weak);
 
+    // `(Alain Cavalier, 1967)`, `(Gregor Schnitzler 2003)`: a year closing
+    // a bracket of credits.
+    for b in brackets.iter() {
+        if b.open != '(' || b.tokens.len() < 2 {
+            continue;
+        }
+        let last = b.tokens.end - 1;
+        let Some(k) = out.iter().position(|c| c.covers.start == last) else { continue };
+        if let Tag::Num(n) = &out[k].tag
+            && let Some(y) = n.year_like
+            && out[..k].iter().rev().take_while(|c| c.tok.bracket == out[k].tok.bracket).any(|c| c.tag == Tag::Free)
+        {
+            out[k].tag = Tag::Year(y);
+        }
+    }
     // `2013.720.x264`, `BRrip 720 AAC`: a bare frame height next to codecs.
     for k in 0..out.len() {
         let Tag::Num(n) = &out[k].tag else { continue };
@@ -1198,7 +1262,14 @@ fn demote_weak(out: &mut [Classified], weak: &[bool]) {
         .enumerate()
         .position(|(k, c)| c.tok.bracket.is_none() && strong(c, weak[k]))
         .unwrap_or(usize::MAX);
-    let tagged = |c: &Classified| !matches!(c.tag, Tag::Free | Tag::Num(_) | Tag::Consumed);
+    let tagged =
+        |c: &Classified| !matches!(c.tag, Tag::Free | Tag::Num(_) | Tag::Consumed | Tag::Year(_));
+    let year_next = |k: usize| {
+        out.get(k + 1).is_some_and(|c| {
+            matches!(c.tag, Tag::Year(_))
+                || matches!(&c.tag, Tag::Num(n) if n.year_like.is_some())
+        })
+    };
     let mut demote = Vec::new();
     for k in 0..out.len() {
         if !weak[k] || out[k].tok.bracket.is_some() || k > first_strong {
@@ -1213,7 +1284,13 @@ fn demote_weak(out: &mut [Classified], weak: &[bool]) {
             demote.push(k);
             continue;
         }
-        let neighbour = left.is_some_and(|c| tagged(c) && !weak[k - 1])
+        // `Alien DC (1979)`, `Aliens.SE.1986`, `Immersion.French.2011`: an
+        // edition or language word right before the year.
+        let before_year = year_next(k)
+            && matches!(out[k].tag, Tag::Edition | Tag::Lang(_) | Tag::Other)
+            && left.is_some_and(|c| c.tag == Tag::Free);
+        let neighbour = before_year
+            || left.is_some_and(|c| (tagged(c) || matches!(c.tag, Tag::Year(_))) && !weak[k - 1])
             || right.is_some_and(|c| tagged(c) && !weak[k + 1])
             || right.is_some_and(|c| c.tok.bracket.is_some() && c.tag.is_release_info())
             || (right.is_none() && left.is_some_and(tagged));

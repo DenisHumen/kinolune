@@ -144,11 +144,17 @@ fn is_scene_abbreviation(name: &str, folder: &str) -> bool {
     };
     let p = &best.parsed;
     let tech = p.source.is_some() || p.video_codec.is_some() || p.resolution.is_some();
+    // `dmd` ⊂ `DiAMOND`, `wthd` ⊂ `TheWretched`, `ano` ⊂ `AN0NYM0US`.
     match &p.release_group {
-        Some(g) if tech => g
-            .chars()
-            .next()
-            .is_some_and(|c| prefix.starts_with(c.to_ascii_lowercase())),
+        Some(g) if tech => {
+            let g: Vec<char> = g
+                .to_lowercase()
+                .chars()
+                .map(|c| if c == '0' { 'o' } else { c })
+                .collect();
+            let mut it = g.iter();
+            prefix.chars().all(|c| it.any(|&x| x == c))
+        }
         _ => false,
     }
 }
@@ -231,6 +237,9 @@ struct FolderContext {
     root: Option<RootKind>,
     /// The work folder looks like an anime release.
     anime: bool,
+    /// The season comes from a folder that sorts a season (`Season 2/`,
+    /// `Show season 2/`), not from the release folder of one episode.
+    season_folder: bool,
 }
 
 /// `Gantz TV` → `Gantz`: a trailing `TV` in a folder name is a type tag
@@ -317,7 +326,10 @@ fn folder_context(folders: &[String]) -> FolderContext {
             continue;
         }
         if let Some(s) = season_folder(f) {
-            ctx.season = ctx.season.or(Some(s));
+            if ctx.season.is_none() {
+                ctx.season = Some(s);
+                ctx.season_folder = true;
+            }
             continue;
         }
         if let Some(e) = lexicon::extras_folder(&lower) {
@@ -347,7 +359,12 @@ fn folder_context(folders: &[String]) -> FolderContext {
             let p = &best.parsed;
             ctx.title = p.title.as_deref().map(drop_type_tag);
             ctx.year = p.year;
-            ctx.season = ctx.season.or(p.season);
+            if ctx.season.is_none() && p.season.is_some() {
+                ctx.season = p.season;
+                // `Ворота season 2/` sorts a season; `Show.S02E03/` is the
+                // release folder of another episode.
+                ctx.season_folder = p.episodes.is_empty() && p.absolute.is_empty();
+            }
             ctx.anime = p.anime_hint;
         }
         found_work = true;
@@ -393,6 +410,18 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
         }
         _ => false,
     };
+    // `Show/01 - Pilot.mkv`: after a leading episode number the words name
+    // the episode; the folder names the show.
+    if reasons.iter().any(|r| r == "episode:leading")
+        && p.release_group.is_none()
+        && let Some(ft) = &f.title
+        && !same_work
+        && p.episode_title.is_none()
+    {
+        p.episode_title = p.title.take();
+        p.title = Some(ft.clone());
+        reasons.push("title:folder".into());
+    }
     match (&p.title, &f.title) {
         (None, Some(ft)) => {
             p.title = Some(ft.clone());
@@ -434,6 +463,7 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
     // folder the owner sorted it into knows better (META-032).
     if p.season == Some(1)
         && !p.episodes.is_empty()
+        && f.season_folder
         && let Some(s) = f.season.filter(|s| *s >= 2)
     {
         p.season = Some(s);

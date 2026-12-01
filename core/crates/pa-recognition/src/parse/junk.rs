@@ -180,6 +180,10 @@ fn drop_domains(name: &str) -> Option<String> {
     }
     changed.then(|| {
         kept.retain(|c| !c.is_empty());
+        // `www.site.tld - Title`: the dash that followed the address goes too.
+        while kept.first().is_some_and(|c| matches!(c.as_str(), "-" | "–" | "—" | "|")) {
+            kept.remove(0);
+        }
         kept.join(" ")
     })
 }

@@ -51,7 +51,7 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "web-dl" | "webdl" | "webrip" | "web-rip" | "webdlrip" | "web-dlrip" | "hdtv"
         | "hdtvrip" | "dvdrip" | "dvd-rip" | "dvdscr" | "hdrip" | "tvrip" | "satrip" | "camrip"
         | "hdcam" | "telesync" | "telecine" | "uhdrip" | "iptvrip" | "dvd5" | "dvd9" | "hddvd"
-        | "hd-dvd" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "dvb" | "dvbrip"
+        | "hd-dvd" | "dvd-r" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "dvb" | "dvbrip"
         | "ahdtv" | "uhdtv" | "hdts" | "webhd" | "web-hd" | "webdl-rip" | "dvdr" | "bd25"
         | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "ldrip" | "laserdisc"
         | "dmrip" | "bdmux" | "brmux" | "bdripmux" | "brripmux" | "dlmux" | "hdtvmux"
@@ -101,7 +101,9 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         "german" => weak(Lang("ger")),
         "fre" | "fra" | "vostfr" | "vff" | "truefrench" => strong(Lang("fre")),
         "french" => weak(Lang("fre")),
-        "spa" | "castellano" => strong(Lang("spa")),
+        "spa" | "castellano" | "esp" => strong(Lang("spa")),
+        "espanol" | "español" => weak(Lang("spa")),
+        "legendas" | "dublado" => strong(Lang("por")),
         "spanish" => weak(Lang("spa")),
         "ita" => strong(Lang("ita")),
         "italian" => weak(Lang("ita")),
@@ -124,13 +126,14 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         }
         // Editions.
         "extended" | "unrated" | "uncut" | "remastered" | "imax" | "theatrical" | "criterion"
-        | "redux" | "restored" | "director's" | "directors" => weak(Edition),
+        | "redux" | "restored" | "director's" | "directors" | "dc" | "se" => weak(Edition),
         // Other release flags.
         "proper" | "repack" | "rerip" | "internal" | "readnfo" | "nfofix" | "batch" | "hfr"
         | "60fps" | "uncensored" | "sbs" | "hsbs" | "3d" | "complete" | "limited"
         | "dubbed-rus" | "integrale" | "intégrale" | "lintegrale" | "l'integrale"
         | "l'intégrale" | "coffret" | "dl" | "upscaled" | "prooffix" | "convert" | "stv"
-        | "dxva" | "doku" | "hq" | "hybrid" | "creditless" => {
+        | "dxva" | "doku" | "hq" | "hybrid" | "creditless" | "reenc" | "re-enc" | "reencoded"
+        | "re-encoded" | "pal" | "ntsc" | "secam" | "fastsub" | "subtitulado" => {
             if matches!(lower, "hq" | "hybrid" | "convert" | "doku") {
                 return weak(Other);
             }

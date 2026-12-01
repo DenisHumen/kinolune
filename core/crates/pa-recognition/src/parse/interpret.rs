@@ -159,7 +159,7 @@ pub(crate) fn analyze(
             let by = prev.is_some_and(|j| toks[j].tok.text.eq_ignore_ascii_case("by"));
             let name = strip_tail_junk(&t.display);
             let take = if t.tok.glued_hyphen
-                && matches!(t.tag, Tag::Free | Tag::Group | Tag::Other)
+                && matches!(t.tag, Tag::Free | Tag::Group | Tag::Other | Tag::Source)
             {
                 true
             } else if t.tag == Tag::Free && after_info(k) && !name.is_empty() {
@@ -173,9 +173,44 @@ pub(crate) fn analyze(
                 false
             };
             if take && !name.is_empty() {
+                // A tracker tag glued after it (`LOL[ettv]`) is not part of
+                // the group: the project keeps the group alone.
                 group = Some(name);
                 toks[k].tag = Tag::Group;
             }
+        }
+    }
+    if group.is_none() {
+        // `(1080p AMZN WEB-DL x265 LION)`: the last word of a closing bracket
+        // of release info.
+        if let Some((bi, b)) = brackets.iter().enumerate().next_back()
+            && Some(bi) != group_bracket
+            && b.tokens.end == toks.len()
+            && b.tokens.len() >= 3
+        {
+            let last = b.tokens.end - 1;
+            let t = &toks[last];
+            let infos = toks[b.tokens.start..last]
+                .iter()
+                .filter(|t| t.tag.is_release_info())
+                .count();
+            if t.tag == Tag::Free
+                && t.tok.text.chars().any(char::is_alphabetic)
+                && toks[last - 1].tag.is_release_info()
+                && infos >= 2
+            {
+                group = Some(t.display.clone());
+                toks[last].tag = Tag::Group;
+            }
+        }
+    }
+    if group.is_none() {
+        // A known group in any bracket: `[HorribleSubs][WEBRip]`.
+        if let Some(t) = toks
+            .iter_mut()
+            .find(|t| t.tag == Tag::Group && t.tok.bracket.is_some())
+        {
+            group = Some(t.display.clone());
         }
     }
     if group.is_none() {
@@ -584,8 +619,9 @@ const TAIL_JUNK: &[&str] = &[
 ];
 
 fn is_tail_junk(text: &str) -> bool {
-    let l = text.to_ascii_lowercase();
+    let l = text.to_lowercase();
     TAIL_JUNK.contains(&l.as_str())
+        || matches!(l.as_str(), "english" | "french" | "german" | "spanish" | "italian")
 }
 
 /// `PLUTONiUM-AsRequested` → `PLUTONiUM`, `edhd-sample` → `edhd`.
@@ -798,6 +834,11 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
             toks[p.token].tok.text,
             role.reason()
         ));
+    }
+    if let Some(k) = a.leading_episode
+        && roles[k] == Some(Role::Episode)
+    {
+        reasons.push("episode:leading".into());
     }
     let mut out = ParsedName::default();
 
@@ -1040,6 +1081,12 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
             }
             Tag::Free | Tag::Group | Tag::Consumed => {}
         }
+    }
+    // `Pawn.Stars.S2014E18`: a season numbered by year is also the year.
+    if out.year.is_none()
+        && let Some(sn) = out.season.filter(|s| (1900..=2039).contains(s))
+    {
+        out.year = Some(sn as u16);
     }
     // `2160p 4K UHD 10bit BluRay`: a Blu-ray source written apart from its
     // UHD mark is a UHD Blu-ray.
