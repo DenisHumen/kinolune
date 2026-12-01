@@ -27,7 +27,6 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-    if (displayAndAudioFromPaPlayer) implementation(project(":pa_player"))
         classpath("com.android.tools.build:gradle:9.3.1")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
     }
@@ -156,6 +155,7 @@ kotlin {
 }
 
 dependencies {
+    if (displayAndAudioFromPaPlayer) implementation(project(":pa_player"))
     val media3 = "1.11.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
     // PlayerView: the native OSD fallback (variant A of ADR-0008).
