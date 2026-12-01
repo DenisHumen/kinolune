@@ -226,6 +226,7 @@ async fn the_app_client_reads_the_server_library() {
     // other source and shown with the same views (mode A).
     let a = address.clone();
     let app = tmp.path().join("app");
+    let dune_played = dune.clone();
     blocking(move || {
         use pa_catalog::{Catalog, SourcesConnector};
         use pa_secrets::{MemoryStore, SecretString};
@@ -274,11 +275,59 @@ async fn the_app_client_reads_the_server_library() {
         let tree = manager.kinolune(source.id).unwrap();
         let now = tree.client().profile().unwrap();
         assert_eq!(now.name, "Kira");
+
+        // Direct play (SRV-007): the player opens the app's loopback proxy,
+        // which reads the server file through a stream link, seeking with
+        // ranges like libmpv, Media3 and AVPlayer do.
+        let path = VfsPath::parse("/Films/Movies/Dune (2021)/Dune.2021.2160p.mkv").unwrap();
+        let opener = Arc::new(pa_catalog::SourceOpener::new(Arc::clone(&cat)));
+        let proxy = pa_proxy::Proxy::start(opener, pa_proxy::ProxyOptions::default()).unwrap();
+        let url = proxy.url(&pa_catalog::SourceOpener::resource(source.id, &path));
+        let size = dune_played.len() as u64;
+        for (start, end) in [
+            (0, 999),
+            (size / 2, size / 2 + 65_535),
+            (size - 10, size - 1),
+        ] {
+            let (status, body) = loopback_get(&url, &format!("bytes={start}-{end}"));
+            assert_eq!(status, 206, "{start}-{end}");
+            assert_eq!(
+                body,
+                &dune_played[usize::try_from(start).unwrap()..=usize::try_from(end).unwrap()]
+            );
+        }
+        // The link itself, for a player that pins the certificate.
+        let link = tree.stream_link(&path).unwrap();
+        assert_eq!(link.size, size);
+        assert_eq!(link.content_type, "video/x-matroska");
+        let full = tree.client().stream_url(&link);
+        assert!(full.starts_with(&format!("{a}/api/v1/stream/")), "{full}");
+        let bytes = tree.client().read_stream(&link, 1_000, 24).unwrap();
+        assert_eq!(bytes, &dune_played[1_000..1_024]);
     })
     .await;
 
     stop.send(()).unwrap();
     task.await.unwrap().unwrap();
+}
+
+/// `GET url` with a `Range` from the loopback proxy, as a player does.
+fn loopback_get(url: &str, range: &str) -> (u16, Vec<u8>) {
+    use std::io::{Read, Write};
+    let rest = url.trim_start_matches("http://");
+    let (host, path) = rest.split_at(rest.find('/').unwrap());
+    let mut s = std::net::TcpStream::connect(host).unwrap();
+    write!(
+        s,
+        "GET {path} HTTP/1.1\r\nHost: {host}\r\nRange: {range}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut raw = Vec::new();
+    s.read_to_end(&mut raw).unwrap();
+    let end = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8_lossy(&raw[..end]).into_owned();
+    let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+    (status, raw[end + 4..].to_vec())
 }
 
 /// The administrator from loopback, then a member.

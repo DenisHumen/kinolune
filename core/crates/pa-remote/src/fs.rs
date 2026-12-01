@@ -26,13 +26,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use pa_vfs::{ByteSource, DirEntry, EntryKind, ErrorKind, Metadata, Vfs, VfsError, VfsPath};
 
 use crate::client::{Client, MAX_IMAGE};
-use crate::model::{File, FileWork, Sidecar};
+use crate::model::{File, FileWork, Sidecar, StreamLink};
 use crate::{Error, vfs_error};
 
 /// Default read-ahead of a media file: one range request per 2 MiB.
@@ -341,6 +342,26 @@ impl ServerFs {
         *lock(&self.tree) = None;
     }
 
+    /// A stream link of the media file at `path` (direct play, SRV-007):
+    /// [`Client::stream_url`] gives the URL a player opens without the
+    /// access token, valid until [`StreamLink::expires_ms`] or until this
+    /// session signs out. The URL is HTTPS with the server's own
+    /// certificate: a player that cannot pin it plays through the app's
+    /// loopback proxy (which reads the same link, see [`Vfs::open`]).
+    pub fn stream_link(&self, path: &VfsPath) -> pa_vfs::Result<StreamLink> {
+        match self.node(path)?.1 {
+            Node::Media { id, .. } => self.client.stream_link(id).map_err(|e| vfs_error(&e)),
+            Node::Sidecar { id, .. } => self
+                .client
+                .sidecar_stream_link(id)
+                .map_err(|e| vfs_error(&e)),
+            _ => Err(VfsError::new(
+                ErrorKind::Unsupported,
+                format!("{path}: not a file of the server"),
+            )),
+        }
+    }
+
     fn tree(&self) -> pa_vfs::Result<Arc<Tree>> {
         let mut cached = lock(&self.tree);
         if let Some((at, tree)) = cached.as_ref()
@@ -449,6 +470,8 @@ impl Vfs for ServerFs {
                 size,
                 block: self.read_ahead as u64,
                 cache: Mutex::new(VecDeque::new()),
+                link: Mutex::new(None),
+                legacy: AtomicBool::new(false),
             })),
             Node::Sidecar { id, .. } => {
                 let bytes = self
@@ -481,7 +504,9 @@ impl ByteSource for Memory {
     }
 }
 
-/// A media file read with HTTP ranges, a block at a time.
+/// A media file read with HTTP ranges, a block at a time, through a
+/// stream link (SRV-007): playback does not depend on the access token,
+/// and the server counts the stream as playback while it runs.
 struct RemoteFile {
     client: Arc<Client>,
     id: i64,
@@ -489,6 +514,11 @@ struct RemoteFile {
     block: u64,
     /// (block index, bytes), most recent last.
     cache: Mutex<VecDeque<(u64, Arc<[u8]>)>>,
+    /// The current stream link.
+    link: Mutex<Option<StreamLink>>,
+    /// The server has no stream links (API before 1.3): read with the
+    /// access token.
+    legacy: AtomicBool,
 }
 
 impl fmt::Debug for RemoteFile {
@@ -513,11 +543,7 @@ impl RemoteFile {
         }
         let start = index * self.block;
         let len = self.block.min(self.size.saturating_sub(start));
-        let bytes: Arc<[u8]> = Arc::from(
-            self.client
-                .read_file(self.id, start, len)
-                .map_err(|e| vfs_error(&e))?,
-        );
+        let bytes: Arc<[u8]> = Arc::from(self.fetch(start, len).map_err(|e| vfs_error(&e))?);
         let mut cache = lock(&self.cache);
         cache.push_back((index, Arc::clone(&bytes)));
         while cache.len() > CACHE_BLOCKS {
@@ -525,6 +551,53 @@ impl RemoteFile {
         }
         Ok(bytes)
     }
+}
+
+impl RemoteFile {
+    /// A link valid for at least another minute (`fresh`: a new one).
+    fn link(&self, fresh: bool) -> Result<StreamLink, Error> {
+        let mut link = lock(&self.link);
+        if !fresh
+            && let Some(l) = link.as_ref()
+            && l.expires_ms > now_ms().saturating_add(LINK_MARGIN_MS)
+        {
+            return Ok(l.clone());
+        }
+        let new = self.client.stream_link(self.id)?;
+        *link = Some(new.clone());
+        Ok(new)
+    }
+
+    fn fetch(&self, start: u64, len: u64) -> Result<Vec<u8>, Error> {
+        if !self.legacy.load(Ordering::Relaxed) {
+            for fresh in [false, true] {
+                let link = match self.link(fresh) {
+                    Ok(l) => l,
+                    // An older server: no such route.
+                    Err(Error::NotFound(_) | Error::Status(405, _)) => {
+                        self.legacy.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                    Err(e) => return Err(e),
+                };
+                match self.client.read_stream(&link, start, len) {
+                    // Expired (a long pause) or restarted server: new link.
+                    Err(Error::Unauthorized(_)) if !fresh => {}
+                    other => return other,
+                }
+            }
+        }
+        self.client.read_file(self.id, start, len)
+    }
+}
+
+/// A link is renewed this long before it expires.
+const LINK_MARGIN_MS: i64 = 60_000;
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
 impl ByteSource for RemoteFile {

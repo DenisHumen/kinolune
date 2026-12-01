@@ -472,15 +472,24 @@ async fn fuzzed_paths_never_leave_the_library_root() {
     let root = tmp.path().join("media");
     let inside = media(&root, "Movies/Inside 2001.mkv", 7, 4096);
     std::fs::write(tmp.path().join("secret.txt"), b"outside the root").unwrap();
+    let server = start(&tmp.path().join("data"), &root).await;
+    // Links out of the root appear after the scan (the scanner does not
+    // follow them anyway); the fuzzed paths try to go through them.
     std::os::unix::fs::symlink("../secret.txt", root.join("link_out")).unwrap();
     std::os::unix::fs::symlink(tmp.path(), root.join("dir_out")).unwrap();
-    let server = start(&tmp.path().join("data"), &root).await;
     let (access, _) = admin(&server).await;
     let id = file_id(&server, &access, "Inside 2001.mkv").await;
     let url = link(&server, &access, id).await["url"]
         .as_str()
         .unwrap()
         .to_owned();
+    let original: String = server
+        .library
+        .with(move |conn| {
+            conn.query_row("SELECT path FROM files WHERE id = ?1", [id], |r| r.get(0))
+        })
+        .await
+        .unwrap();
     let data = std::fs::canonicalize(tmp.path().join("data")).unwrap();
     let data = data.to_str().unwrap().to_owned();
 
@@ -548,7 +557,7 @@ async fn fuzzed_paths_never_leave_the_library_root() {
         );
     }
     // Sanity: the generator does hit the real file sometimes.
-    let fixed = "/Movies/Inside 2001.mkv".to_owned();
+    let fixed = original;
     server
         .library
         .with(move |conn| {
