@@ -205,7 +205,8 @@ mod tests {
         d.set_enabled(true).unwrap();
         d.record_crash("dart", "first\nmore", "#0 main")
             .expect("saved");
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        // Windows clocks tick every ~15 ms; leave a clear gap.
+        std::thread::sleep(std::time::Duration::from_millis(40));
         d.record_crash(
             "rust-panic",
             "token=s3cr3tvalue at /home/alice/x",
