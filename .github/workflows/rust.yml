@@ -174,6 +174,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends gnome-keyring dbus
           XDG_DATA_HOME="$(mktemp -d)" dbus-run-session -- sh -c 'echo test | gnome-keyring-daemon --unlock --components=secrets >/dev/null && PA_SECRETS_NATIVE_TEST=1 cargo test --locked -p pa-secrets --test native'
+      # SRV-023: the desktop notice agent against a fake notification
+      # service (org.freedesktop.Notifications) on a private session bus.
+      - name: pa-server-notice with a session bus
+        run: dbus-run-session -- env PA_NOTICE_DBUS_TEST=1 cargo test --locked -p pa-server-notice --test desktop_agent
 
   # Crates whose behavior depends on the host OS (file systems, paths) also
   # run their tests on Windows and macOS. One `-p` per crate.
