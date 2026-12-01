@@ -26,11 +26,14 @@ FakeHapticsBackend _fakeHaptics() {
 void main() {
   testWidgets('play button: pause, then play', (t) async {
     final fake = _fakeHaptics();
-    final engine = FakePlayerEngine(loadedDuration: const Duration(minutes: 30));
+    final engine = FakePlayerEngine(
+      loadedDuration: const Duration(minutes: 30),
+    );
     await t.pumpWidget(
       MaterialApp(
         home: PlayerScreen(
           request: const PlayRequest(uri: '/media/movie.mkv', title: 'Movie'),
+          onProgress: (_, _) {},
           engineFactory: ({bool video = true}) => engine,
         ),
       ),
@@ -90,10 +93,10 @@ void main() {
       fake.events.where((e) => e == HapticEvent.scrubChapter),
       hasLength(1),
     );
-    expect(
-      fake.events.toSet(),
-      {HapticEvent.scrubTick, HapticEvent.scrubChapter},
-    );
+    expect(fake.events.toSet(), {
+      HapticEvent.scrubTick,
+      HapticEvent.scrubChapter,
+    });
   });
 
   testWidgets('a track swiped out of the queue is a swipe', (t) async {
@@ -113,9 +116,7 @@ void main() {
     await t.pumpAndSettle();
     fake.clear();
     final row = find.byWidgetPredicate(
-      (w) =>
-          w is Dismissible &&
-          '${w.key}'.contains('queue-entry-'),
+      (w) => w is Dismissible && '${w.key}'.contains('queue-entry-'),
     );
     expect(row, findsWidgets);
     await t.drag(row.first, const Offset(-600, 0));
@@ -129,11 +130,14 @@ void main() {
   testWidgets('nothing on desktops and TVs', (t) async {
     final fake = _fakeHaptics();
     Haptics.instance.supported = false;
-    final engine = FakePlayerEngine(loadedDuration: const Duration(minutes: 30));
+    final engine = FakePlayerEngine(
+      loadedDuration: const Duration(minutes: 30),
+    );
     await t.pumpWidget(
       MaterialApp(
         home: PlayerScreen(
           request: const PlayRequest(uri: '/media/movie.mkv', title: 'Movie'),
+          onProgress: (_, _) {},
           engineFactory: ({bool video = true}) => engine,
         ),
       ),

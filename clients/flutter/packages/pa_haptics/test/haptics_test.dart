@@ -12,11 +12,9 @@ void main() {
   late DateTime now;
   var reduceMotion = false;
 
-  Haptics make({bool supported = true}) => Haptics(
-    backend: fake,
-    reduceMotion: () => reduceMotion,
-    clock: () => now,
-  )..supported = supported;
+  Haptics make({bool supported = true}) =>
+      Haptics(backend: fake, reduceMotion: () => reduceMotion, clock: () => now)
+        ..supported = supported;
 
   setUp(() {
     fake = FakeHapticsBackend();
@@ -100,7 +98,9 @@ void main() {
   test('the method channel sends the event and intensity', () async {
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(MethodChannelHapticsBackend.channel, (c) async {
+        .setMockMethodCallHandler(MethodChannelHapticsBackend.channel, (
+          c,
+        ) async {
           calls.add(c);
           return true;
         });
