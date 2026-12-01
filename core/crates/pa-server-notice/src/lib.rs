@@ -24,7 +24,7 @@
 pub mod agent;
 pub mod launch;
 pub mod link;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod linux;
 pub mod relay;
 pub mod seen;

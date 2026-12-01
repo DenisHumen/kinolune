@@ -12,7 +12,7 @@
 //! | `scan.progress` | a library scan moved on (step, counts; at most every 250 ms) | administrators |
 //! | `library.updated` | a scan finished: lists, counts and search changed | every signed-in user |
 //! | `playback.now` | a device reported what it plays (`pb.update` of the sync hub) | administrators |
-//! | `server.discovered` | this server noticed another, not yet set up Kinolune server on the LAN (SRV-023; not emitted yet) | administrators |
+//! | `server.discovered` | this server noticed another, not yet set up Kinolune server on the LAN (SRV-023, `notice.rs`) | administrators |
 //! | `events.lagged` | the connection fell behind and missed events: reload the state over REST | everybody |
 //!
 //! "Administrators" means a session of an administrator (password or PIN),
@@ -331,8 +331,7 @@ impl Events {
     }
 
     /// Reports another Kinolune server on the LAN that is not set up yet
-    /// (SRV-023). The mDNS browser that calls it comes with SRV-021/023;
-    /// until then nothing does.
+    /// (SRV-023): the LAN watch of `notice.rs` calls it once per server.
     pub fn server_discovered(&self, server: ServerDiscovered) {
         self.publish(ServerEvent::ServerDiscovered(server));
     }

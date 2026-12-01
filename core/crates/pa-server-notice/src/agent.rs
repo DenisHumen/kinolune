@@ -204,14 +204,14 @@ pub fn system_notifier(
     launcher: Arc<dyn Launcher>,
     locale: &str,
 ) -> Result<Box<dyn Notifier>, NotifyError> {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", feature = "desktop"))]
     {
         Ok(Box::new(crate::linux::FreedesktopNotifier::connect(
             launcher,
             texts::set_up(locale),
         )?))
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(all(target_os = "linux", feature = "desktop")))]
     {
         let _ = (launcher, locale);
         Err(NotifyError::Unavailable(

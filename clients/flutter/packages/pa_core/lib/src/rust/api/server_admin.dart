@@ -124,7 +124,9 @@ class CoreServerAdminError implements FrbException {
 class CoreServerEvent {
   /// `connected` (the stream is open), `scan` (progress), `updated` (a
   /// scan ended or libraries changed: reload), `lagged` (reload),
-  /// `disconnected` (connecting again).
+  /// `disconnected` (connecting again), `server_found` (the server saw a
+  /// new, not yet set up server on the LAN: [`Self::server_id`],
+  /// [`Self::server_name`]; SRV-023).
   final String kind;
   final PlatformInt64? libraryId;
 
@@ -139,6 +141,12 @@ class CoreServerEvent {
   final double progress;
   final String? error;
 
+  /// `server_found`: TXT `id` of the new server.
+  final String? serverId;
+
+  /// `server_found`: its name.
+  final String? serverName;
+
   const CoreServerEvent({
     required this.kind,
     this.libraryId,
@@ -148,6 +156,8 @@ class CoreServerEvent {
     this.total,
     required this.progress,
     this.error,
+    this.serverId,
+    this.serverName,
   });
 
   @override
@@ -159,7 +169,9 @@ class CoreServerEvent {
       processed.hashCode ^
       total.hashCode ^
       progress.hashCode ^
-      error.hashCode;
+      error.hashCode ^
+      serverId.hashCode ^
+      serverName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -173,7 +185,9 @@ class CoreServerEvent {
           processed == other.processed &&
           total == other.total &&
           progress == other.progress &&
-          error == other.error;
+          error == other.error &&
+          serverId == other.serverId &&
+          serverName == other.serverName;
 }
 
 /// A folder on the server.

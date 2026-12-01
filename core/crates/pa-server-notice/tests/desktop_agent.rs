@@ -132,7 +132,7 @@ fn notifies_about_a_fresh_server_on_the_lan() {
     advertiser.shutdown();
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 mod freedesktop {
     use super::*;
     use pa_server_notice::linux::FreedesktopNotifier;

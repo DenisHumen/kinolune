@@ -3097,6 +3097,7 @@ dependencies = [
  "pa-runtime",
  "pa-scrobble",
  "pa-secrets",
+ "pa-server-notice",
  "pa-skip",
  "pa-sources",
  "pa-storage",
@@ -3434,6 +3435,7 @@ dependencies = [
  "pa-runtime",
  "pa-scanner",
  "pa-secrets",
+ "pa-server-notice",
  "pa-sources",
  "pa-sync",
  "pa-vfs",
@@ -3455,6 +3457,20 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "uuid",
+]
+
+[[package]]
+name = "pa-server-notice"
+version = "0.1.0"
+dependencies = [
+ "pa-discovery",
+ "pa-runtime",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "ureq",
+ "zbus",
 ]
 
 [[package]]

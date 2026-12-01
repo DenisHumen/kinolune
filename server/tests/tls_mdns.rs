@@ -109,6 +109,7 @@ async fn client_finds_server_and_rejects_substituted_certificate() {
         discovery: DiscoveryConfig {
             enabled: true,
             name: Some("Test server".to_owned()),
+            ..DiscoveryConfig::default()
         },
         ..Config::default()
     };

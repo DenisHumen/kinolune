@@ -32853,6 +32853,8 @@ impl SseDecode for crate::api::server_admin::CoreServerEvent {
         let mut var_total = <Option<u64>>::sse_decode(deserializer);
         let mut var_progress = <f64>::sse_decode(deserializer);
         let mut var_error = <Option<String>>::sse_decode(deserializer);
+        let mut var_serverId = <Option<String>>::sse_decode(deserializer);
+        let mut var_serverName = <Option<String>>::sse_decode(deserializer);
         return crate::api::server_admin::CoreServerEvent {
             kind: var_kind,
             library_id: var_libraryId,
@@ -32862,6 +32864,8 @@ impl SseDecode for crate::api::server_admin::CoreServerEvent {
             total: var_total,
             progress: var_progress,
             error: var_error,
+            server_id: var_serverId,
+            server_name: var_serverName,
         };
     }
 }
@@ -44816,6 +44820,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::server_admin::CoreServerEvent
             self.total.into_into_dart().into_dart(),
             self.progress.into_into_dart().into_dart(),
             self.error.into_into_dart().into_dart(),
+            self.server_id.into_into_dart().into_dart(),
+            self.server_name.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -50782,6 +50788,8 @@ impl SseEncode for crate::api::server_admin::CoreServerEvent {
         <Option<u64>>::sse_encode(self.total, serializer);
         <f64>::sse_encode(self.progress, serializer);
         <Option<String>>::sse_encode(self.error, serializer);
+        <Option<String>>::sse_encode(self.server_id, serializer);
+        <Option<String>>::sse_encode(self.server_name, serializer);
     }
 }
 

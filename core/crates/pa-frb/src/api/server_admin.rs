@@ -162,7 +162,9 @@ pub struct CoreServerStatus {
 pub struct CoreServerEvent {
     /// `connected` (the stream is open), `scan` (progress), `updated` (a
     /// scan ended or libraries changed: reload), `lagged` (reload),
-    /// `disconnected` (connecting again).
+    /// `disconnected` (connecting again), `server_found` (the server saw a
+    /// new, not yet set up server on the LAN: [`Self::server_id`],
+    /// [`Self::server_name`]; SRV-023).
     pub kind: String,
     pub library_id: Option<i64>,
     /// Step of a scan: `connecting`, `listing`, `probing`, `recognizing`,
@@ -174,6 +176,10 @@ pub struct CoreServerEvent {
     /// 0.0..=1.0 (an estimate).
     pub progress: f64,
     pub error: Option<String>,
+    /// `server_found`: TXT `id` of the new server.
+    pub server_id: Option<String>,
+    /// `server_found`: its name.
+    pub server_name: Option<String>,
 }
 
 impl CoreServerEvent {
@@ -187,6 +193,8 @@ impl CoreServerEvent {
             total: None,
             progress: 0.0,
             error: None,
+            server_id: None,
+            server_name: None,
         }
     }
 
@@ -211,6 +219,8 @@ impl CoreServerEvent {
                 total,
                 progress,
                 error,
+                server_id: None,
+                server_name: None,
             },
             Event::LibraryUpdated { library_ids, .. } => Self {
                 library_id: library_ids.first().copied(),
@@ -220,6 +230,15 @@ impl CoreServerEvent {
                 Self::plain("updated")
             }
             Event::Lagged { .. } => Self::plain("lagged"),
+            // SRV-023: only the id and the name; the app opens the setup
+            // with what the LAN announces, not with this address.
+            Event::ServerDiscovered {
+                server_id, name, ..
+            } => Self {
+                server_id: Some(server_id),
+                server_name: Some(name),
+                ..Self::plain("server_found")
+            },
             _ => return None,
         })
     }
@@ -532,6 +551,17 @@ mod tests {
         .unwrap();
         assert_eq!(ev.kind, "updated");
         assert!(CoreServerEvent::of(Event::JobRemoved { id: 1 }).is_none());
+        let ev = CoreServerEvent::of(Event::ServerDiscovered {
+            server_id: "new-1".into(),
+            name: "Дача".into(),
+            address: "https://192.168.1.9:8443".into(),
+            fingerprint: None,
+            api_major: 1,
+        })
+        .unwrap();
+        assert_eq!(ev.kind, "server_found");
+        assert_eq!(ev.server_id.as_deref(), Some("new-1"));
+        assert_eq!(ev.server_name.as_deref(), Some("Дача"));
     }
 
     #[test]

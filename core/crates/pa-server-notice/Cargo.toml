@@ -9,6 +9,12 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+default = ["desktop"]
+# The desktop agent's system notifications (freedesktop on Linux). The
+# media server needs only the watcher and the relay seam.
+desktop = ["dep:zbus"]
+
 [dependencies]
 pa-discovery = { path = "../pa-discovery" }
 # Entitlements and Notifier seams (ADR-0136).
@@ -17,11 +23,11 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 # Client of the push relay prototype (off by default, Kinolune+).
-ureq = { workspace = true, features = ["json"] }
+ureq.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # freedesktop Notifications on the session bus.
-zbus.workspace = true
+zbus = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -115,7 +115,11 @@ impl HttpRelay {
             req = req.header("authorization", format!("Bearer {account}"));
         }
         let res = match body {
-            Some(body) => req.send_json(body),
+            Some(body) => {
+                let json =
+                    serde_json::to_string(body).map_err(|e| RelayError::Transport(e.to_string()))?;
+                req.header("content-type", "application/json").send(json)
+            }
             None => req.send_empty(),
         }
         .map_err(|e| RelayError::Transport(e.to_string()))?;
