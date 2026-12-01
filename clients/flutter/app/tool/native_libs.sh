@@ -5,24 +5,30 @@
 # libmpv + FFmpeg (tools/mpv) and libsmb2 (tools/libsmb2), the same ones the
 # release ships. Without libmpv.so in the APK the app stops at start
 # (media_kit loads it in its plugin); without libsmb2 SMB sources fail.
+# Android also gets the Media3 FFmpeg audio extension (tools/media3-ffmpeg,
+# PLAY-AND-004) built on that FFmpeg: without it the Media3 player (beta)
+# plays TrueHD and DTS only by passthrough or a platform decoder.
 #
 #   native_libs.sh fetch [--any-branch]
 #       Download the newest unexpired CI artifacts (libmpv.yml, libsmb2.yml or
-#       release-app.yml runs; `main` only unless --any-branch) with the gh CLI
-#       into the cache, then `install`. Artifacts live 7 days; when none is
+#       release-app.yml runs; `main` only unless --any-branch; for Android also
+#       media3-ffmpeg-<target> of libmpv.yml) with the gh CLI into the cache,
+#       then `install`. Artifacts live 7 days; when none is
 #       left, run `gh workflow run libmpv.yml` and `gh workflow run
 #       libsmb2.yml` (on main) and fetch again after they finish, or `build`.
 #
 #   native_libs.sh build [<target>...]
 #       Build from the recipes: tools/libsmb2 (about a minute per target) and
 #       tools/mpv (FFmpeg + mpv, about an hour per target) in Docker, or with
-#       a local NDK for android-* when ANDROID_NDK_HOME is set. Default
-#       targets: android-arm64-v8a android-armeabi-v7a android-x86_64
-#       linux-x86_64. Then `install`.
+#       a local NDK for android-* when ANDROID_NDK_HOME is set (then also
+#       the Media3 FFmpeg extension). Default targets: android-arm64-v8a
+#       android-armeabi-v7a android-x86_64 linux-x86_64. Then `install`.
 #
 #   native_libs.sh install [--linux-bundle <flutter-linux-bundle>]
 #       Fill the APK jniLibs (packages/media_kit_libs_android_video) with every
-#       Android ABI found in the cache. With --linux-bundle, also put libmpv
+#       Android ABI found in the cache, and the Media3 FFmpeg extension of the
+#       ABIs whose FFmpeg matches into packages/pa_player_android/android/
+#       ffmpeg-ext (Gradle picks it up there). With --linux-bundle, also put libmpv
 #       and libsmb2 into a built Linux bundle (build/linux/x64/<mode>/bundle;
 #       needs patchelf), as packaging/app/linux/package.sh does.
 #
@@ -42,6 +48,8 @@ set -euo pipefail
 app="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo="$(cd "$app/../../.." && pwd)"
 jni="$repo/clients/flutter/packages/media_kit_libs_android_video/android/src/main/jniLibs"
+# PLAY-AND-004: the default -PpaFfmpegExtDir of pa_player_android (git-ignored).
+ffext="$repo/clients/flutter/packages/pa_player_android/android/ffmpeg-ext"
 cache="${PA_NATIVE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/kinolune-native}"
 ABIS=(arm64-v8a armeabi-v7a x86_64)
 DEFAULT_TARGETS=(android-arm64-v8a android-armeabi-v7a android-x86_64 linux-x86_64)
@@ -97,6 +105,8 @@ cmd_fetch() {
     for t in "${DEFAULT_TARGETS[@]}"; do
         fetch_one "$r" "libmpv-$t" "$any" || missing=1
         fetch_one "$r" "libsmb2-$t" "$any" || missing=1
+        # Optional: without it Media3 has no FFmpeg audio decoders.
+        if [[ $t == android-* ]]; then fetch_one "$r" "media3-ffmpeg-$t" "$any" || true; fi
     done
     if [ "$missing" = 1 ]; then
         log "some artifacts are missing: start the workflows on main and fetch again when they finish:"
@@ -131,6 +141,11 @@ cmd_build() {
             "$repo/tools/mpv/docker-build.sh" "$t"
         fi
         rm -rf "${cache:?}/libmpv-$t" && cp -a "$repo/tools/mpv/out/$t" "$cache/libmpv-$t"
+        if [[ $t == android-* ]] && [ -n "${ANDROID_NDK_HOME:-}" ]; then
+            log "Media3 FFmpeg extension $t"
+            "$repo/tools/media3-ffmpeg/build.sh" "$t" "$cache/libmpv-$t"
+            rm -rf "${cache:?}/media3-ffmpeg-$t" && cp -a "$repo/tools/media3-ffmpeg/out/$t" "$cache/media3-ffmpeg-$t"
+        fi
     done
     cmd_install
 }
@@ -138,13 +153,21 @@ cmd_build() {
 # --- install -----------------------------------------------------------------
 
 cmd_install() {
-    local bundle="" abi mpv=() smb=()
+    local bundle="" abi mpv=() smb=() ext=()
     if [ "${1:-}" = --linux-bundle ]; then
         bundle="${2:?--linux-bundle needs a directory}"
     fi
     for abi in "${ABIS[@]}"; do
         [ -d "$cache/libmpv-android-$abi/lib" ] && mpv+=("$cache/libmpv-android-$abi")
         [ -d "$cache/libsmb2-android-$abi/lib" ] && smb+=("$cache/libsmb2-android-$abi")
+        if [ -f "$cache/media3-ffmpeg-android-$abi/BUILDINFO.txt" ] && [ -d "$cache/libmpv-android-$abi/lib" ]; then
+            # The extension links the FFmpeg of libmpv by its unversioned SONAMEs: only the same FFmpeg will do.
+            if [ "$(ffmpeg_of "$cache/media3-ffmpeg-android-$abi")" = "$(ffmpeg_of "$cache/libmpv-android-$abi")" ]; then
+                ext+=("$cache/media3-ffmpeg-android-$abi")
+            else
+                log "media3-ffmpeg-android-$abi was built on another FFmpeg than libmpv-android-$abi: skipped (fetch or build both again)"
+            fi
+        fi
     done
     if [ "${#mpv[@]}" -gt 0 ]; then
         "$repo/tools/mpv/bundle.sh" android "$jni" "${mpv[@]}"
@@ -156,6 +179,12 @@ cmd_install() {
     else
         log "no Android libsmb2 in $cache: SMB sources will fail in APKs built now"
     fi
+    rm -rf "${ffext:?}"
+    if [ "${#ext[@]}" -gt 0 ]; then
+        "$repo/tools/media3-ffmpeg/build.sh" merge "$ffext" "${ext[@]}"
+    else
+        log "no Media3 FFmpeg extension in $cache: Media3 (beta) plays TrueHD and DTS only by passthrough"
+    fi
     if [ -n "$bundle" ]; then
         [ -d "$cache/libmpv-linux-x86_64" ] || die "no libmpv-linux-x86_64 in $cache"
         [ -d "$cache/libsmb2-linux-x86_64" ] || die "no libsmb2-linux-x86_64 in $cache"
@@ -163,6 +192,11 @@ cmd_install() {
         "$repo/tools/libsmb2/bundle.sh" linux "$cache/libsmb2-linux-x86_64" "$bundle"
     fi
     cmd_status
+}
+
+# "ffmpeg <version> (<licence>) sha256=<source tarball>" from a BUILDINFO.txt.
+ffmpeg_of() {
+    grep -m1 -E '^ *ffmpeg [0-9]' "$1/BUILDINFO.txt" 2>/dev/null | sed 's/^ *//'
 }
 
 cmd_env() {
@@ -182,6 +216,12 @@ cmd_status() {
         have="-"
         [ -d "$jni/$abi" ] && have="$(cd "$jni/$abi" && ls -- *.so 2>/dev/null | tr '\n' ' ')"
         printf '  %s: %s\n' "$abi" "${have:--}"
+    done
+    printf 'Media3 FFmpeg extension: %s\n' "$ffext"
+    for abi in "${ABIS[@]}"; do
+        have="-"
+        [ -f "$ffext/jniLibs/$abi/libffmpegJNI.so" ] && have=libffmpegJNI.so
+        printf '  %s: %s\n' "$abi" "$have"
     done
 }
 

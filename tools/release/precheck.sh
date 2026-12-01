@@ -47,7 +47,7 @@
 # Containers are named ${PA_PRECHECK_CONTAINER_PREFIX:-kinolune-precheck}-<stage>-<pid>.
 #
 # Exit status 0 means «можно выпускать» for Linux and Android.
-# shellcheck disable=SC2154 # LIBMPV_*/LIBSMB2_* come from $RUN/native.env (load_native)
+# shellcheck disable=SC2154 # LIBMPV_*/LIBSMB2_*/M3FF_* come from $RUN/native.env (load_native)
 set -euo pipefail
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
@@ -194,6 +194,18 @@ stage_native() {
         [[ $t == android-* ]] && { tools/libsmb2/bundle.sh check-android "$out/$t" || fail=1; }
         echo "LIBSMB2_${t//-/_}=$out/$t" >> "$RUN/native.env"
     done
+    # PLAY-AND-004: the Media3 FFmpeg audio extension on the FFmpeg of each Android libmpv (seconds, not cached;
+    # build.sh runs its licence gate), as libmpv.yml does.
+    local lm
+    export PA_M3FF_CACHE="$CACHE/native/media3-ffmpeg-src" PA_M3FF_OUT="$CACHE/native/media3-ffmpeg-out"
+    for t in "${ABIS[@]/#/android-}"; do
+        lm="LIBMPV_${t//-/_}"
+        lm="$(sed -n "s/^$lm=//p" "$RUN/native.env")"
+        [ -n "$lm" ] || continue
+        echo "Media3 FFmpeg $t: сборка из tools/media3-ffmpeg"
+        tools/media3-ffmpeg/build.sh "$t" "$lm" || { fail=1; continue; }
+        echo "M3FF_${t//-/_}=$PA_M3FF_OUT/$t" >> "$RUN/native.env"
+    done
     if [ ! -s "$CACHE/native/libsmb2-sources-$smb.tar.xz" ]; then
         tools/libsmb2/build.sh sources || fail=1
         cp "$out"/project_alpha-libsmb2-sources-*.tar.xz "$CACHE/native/libsmb2-sources-$smb.tar.xz" || fail=1
@@ -285,6 +297,9 @@ stage_android() {
     done
     tools/mpv/bundle.sh android "$jni" "${mpv[@]}"
     tools/libsmb2/bundle.sh android "$jni" "${smb[@]}"
+    local m3ff=()
+    for abi in "${ABIS[@]}"; do v="M3FF_android_${abi//-/_}"; m3ff+=("${!v}"); done
+    tools/media3-ffmpeg/build.sh merge clients/flutter/packages/pa_player_android/android/ffmpeg-ext "${m3ff[@]}"
     (cd core/crates/pa-frb && rustup toolchain install >/dev/null)
 
     for abi in "${ABIS[@]}"; do
@@ -327,9 +342,10 @@ stage_android() {
     echo "== Лицензии нативных библиотек (packaging/app/android/check-native-licences.sh)"
     mkdir -p "$RUN/notes"
     packaging/app/android/check-native-licences.sh "$RUN/notes/native-licences.md" "$dist"/*.apk > "$RUN/gate.out"
-    tail -n2 "$RUN/gate.out"
+    tail -n3 "$RUN/gate.out"
     grep -qx libmpv=yes "$RUN/gate.out" || { echo "ОШИБКА: в APK или ABI нет набора libmpv из tools/mpv"; return 1; }
     grep -qx libsmb2=yes "$RUN/gate.out" || { echo "ОШИБКА: в APK или ABI нет libsmb2.so"; return 1; }
+    grep -qx media3ffmpeg=yes "$RUN/gate.out" || { echo "ОШИБКА: в APK или ABI нет libffmpegJNI.so (tools/media3-ffmpeg)"; return 1; }
     ls -l "$dist"/*.apk
 }
 

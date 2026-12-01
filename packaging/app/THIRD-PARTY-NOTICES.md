@@ -45,8 +45,22 @@ Licence texts for these components are in `licenses/` (SPDX texts) and
 | `BSD-2-Clause.txt` | dav1d |
 | `ISC.txt` | libass |
 | `MIT.txt` | HarfBuzz, fast_float, glad, media_kit JNI helper, libdisplay-info (Linux) |
-| `Apache-2.0.txt` | Vulkan-Headers (declarations only), glad-generated loader |
+| `Apache-2.0.txt` | Vulkan-Headers (declarations only), glad-generated loader, AndroidX Media3 and its FFmpeg extension (Android) |
 | `FTL.txt` | FreeType |
+
+## Media3 player and its FFmpeg audio extension (Android)
+
+On Android the app can play video with [AndroidX Media3](https://github.com/androidx/media)
+(Apache-2.0, `licenses/Apache-2.0.txt`). Its FFmpeg audio extension decodes
+TrueHD, DTS and other formats the device has no decoder for. We build it from
+the pinned androidx/media sources with the recipe in
+[`tools/media3-ffmpeg`](https://github.com/DenisHumen/kinolune/tree/main/tools/media3-ffmpeg):
+
+- **Android** (APK): `lib/<abi>/libffmpegJNI.so` (Apache-2.0) and the
+  extension's Java classes. It links the LGPL FFmpeg libraries listed above
+  (`libavcodec.so`, `libswresample.so`, `libavutil.so`) dynamically and contains
+  no FFmpeg code of its own, so replacing those libraries also replaces what
+  the extension uses.
 
 ## SMB client (libsmb2)
 
