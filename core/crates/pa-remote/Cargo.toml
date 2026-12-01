@@ -2,7 +2,7 @@
 [package]
 name = "pa-remote"
 version = "0.1.0"
-description = "Client of the user's own Kinolune server (SRV-006): sign-in with rotating refresh tokens, the Media API (libraries, items, details, images, search, files, sidecars, progress, profile) over HTTPS with a pinned certificate, and the server's libraries as a read-only pa-vfs tree"
+description = "Client of the user's own Kinolune server (SRV-006): sign-in with rotating refresh tokens, the Media API (libraries, items, details, images, search, files, sidecars, progress, profile) over HTTPS with a pinned certificate, and the server's libraries as a read-only pa-vfs tree, server jobs and the live event stream over WebSocket"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -18,10 +18,15 @@ pa-vfs = { path = "../pa-vfs" }
 # provider, no OpenSSL and no aws-lc (deny.toml).
 reqwest = { workspace = true, features = ["blocking", "rustls-no-provider"] }
 rustls = { workspace = true, features = ["ring", "std", "tls12"] }
+# The platform's CA store for `Trust::System` on the event stream (reqwest
+# uses the same crate for HTTPS).
+rustls-platform-verifier = "0.7"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+# The live event stream (SRV-011): blocking WebSocket over our TLS stream.
+tungstenite.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

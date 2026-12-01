@@ -71,15 +71,9 @@ const PROFILE_PREFIX: &str = "srv-user-";
 pub struct Media {
     catalog: Arc<Catalog>,
     images: Arc<ImageCache>,
-    cancel: pa_catalog::CancelToken,
     /// Stable id of this server (the sync hub id, mDNS TXT `id`): the
     /// namespace of item ids across servers (SRV-022).
     server_id: Arc<str>,
-}
-
-/// Stops a running [`Media::scan_libraries`] (shutdown).
-pub(crate) fn cancel_scan(media: &Media) {
-    media.cancel.cancel();
 }
 
 impl Media {
@@ -101,7 +95,6 @@ impl Media {
         Ok(Self {
             catalog: Arc::new(catalog),
             images: Arc::new(images),
-            cancel: pa_catalog::CancelToken::new(),
             server_id: Arc::from(""),
         })
     }
@@ -128,11 +121,13 @@ impl Media {
     }
 
     /// Makes every folder of `libraries` a local source of the library
-    /// (by path; the name follows the config) and scans them. Blocks.
-    pub fn scan_libraries(
+    /// (by path; the name follows the config) and returns their ids, in
+    /// order. Blocks. The scans run as jobs (SRV-011,
+    /// [`crate::jobs::Jobs::scan_libraries`]).
+    pub fn add_libraries(
         &self,
         libraries: &[crate::config::LibraryConfig],
-    ) -> Result<(), pa_catalog::Error> {
+    ) -> Result<Vec<i64>, pa_catalog::Error> {
         let existing = self.catalog.sources()?;
         let mut ids = Vec::new();
         for lib in libraries {
@@ -151,17 +146,7 @@ impl Media {
                     .id,
             );
         }
-        for id in ids {
-            if self.cancel.is_cancelled() {
-                break;
-            }
-            self.catalog.scan(Some(id), &self.cancel, &mut |u| {
-                if let Some(e) = u.error {
-                    tracing::warn!(source = ?u.source_id, error = %e, "scan");
-                }
-            })?;
-        }
-        Ok(())
+        Ok(ids)
     }
 
     async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
@@ -186,7 +171,7 @@ fn catalog_error(e: pa_catalog::Error) -> AuthError {
 }
 
 /// The caller must be a signed-in user, not a bare device session.
-fn user(who: Option<Extension<Principal>>) -> Result<Principal, AuthError> {
+pub(crate) fn user(who: Option<Extension<Principal>>) -> Result<Principal, AuthError> {
     let Some(Extension(p)) = who else {
         return Err(AuthError::Unauthorized("sign-in required"));
     };
