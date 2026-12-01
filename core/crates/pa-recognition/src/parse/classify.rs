@@ -691,7 +691,7 @@ fn is_container_word(lower: &str) -> bool {
         lower,
         "mp4" | "mkv" | "avi" | "wmv" | "preair" | "hebsubs" | "nlsubs" | "esub" | "esubs"
             | "subs" | "dl" | "ws" | "fs" | "pal" | "ntsc" | "hc" | "dubbed" | "subbed" | "cz"
-            | "hun" | "nl" | "audio" | "mp2" | "avchd" | "448kbps" | "384kbps" | "640kbps"
+            | "hun" | "nl" | "audio" | "mp2" | "avchd" | "448kbps" | "384kbps" | "640kbps" | "dual"
     )
 }
 
@@ -807,7 +807,12 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                 out.push(Token {
                     text: t.text[a..b].to_string(),
                     span: s + a..s + b,
-                    dash_before: if k == 0 { t.dash_before } else { false },
+                    dash_before: if k == 0 {
+                        t.dash_before
+                    } else {
+                        // `03-Criminal`: the hyphen after a number reads as a dash.
+                        t.text[..a].trim_end_matches('-').bytes().all(|b| b.is_ascii_digit())
+                    },
                     slash_before: if k == 0 { t.slash_before } else { false },
                     glued_hyphen: false,
                     bracket: t.bracket,
@@ -842,6 +847,7 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                     && p + 1 < t.text.len()
                     && (is_tech(lexicon::lookup(&ll), &ll)
                         || is_source_codec(&ll)
+                        || parse_num(&ll).is_some_and(|n| n.range)
                         || is_container_word(&ll)
                         || matches!(ll.as_str(), "720" | "1080" | "2160" | "576" | "480")
                         || parse_sxxexx(&ll).is_some()
@@ -860,22 +866,17 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
         match split {
             Some(p) => {
                 let s = t.span.start;
-                out.push(Token {
-                    text: t.text[..p].to_string(),
-                    span: s..s + p,
-                    glued_hyphen: t.glued_hyphen,
-                    ..t.clone()
-                });
+                let base = out.len();
                 // Shift bracket token ranges after this point.
                 for b in brackets.iter_mut() {
-                    if b.tokens.start > out.len() - 1 {
+                    if b.tokens.start > base {
                         b.tokens.start += 1;
                     }
-                    if b.tokens.end > out.len() - 1 {
+                    if b.tokens.end > base {
                         b.tokens.end += 1;
                     }
                 }
-                // The rest may glue more (`1080-x264-GROUP`).
+                // Both parts may split more (`HDTVx264-GROUP`, `1080-x264-GROUP`).
                 queue.push_front(Token {
                     text: t.text[p + 1..].to_string(),
                     span: s + p + 1..t.span.end,
@@ -883,6 +884,12 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                     slash_before: false,
                     glued_hyphen: true,
                     bracket: t.bracket,
+                });
+                queue.push_front(Token {
+                    text: t.text[..p].to_string(),
+                    span: s..s + p,
+                    glued_hyphen: t.glued_hyphen,
+                    ..t.clone()
                 });
             }
             None => out.push(t),
@@ -930,6 +937,15 @@ fn split_at_marker(text: &str) -> Option<Vec<(usize, usize)>> {
     {
         return None;
     }
+    // `03-Criminal.Minds`: a padded episode number glued before the title.
+    if pieces.len() == 2
+        && lowers[0].len() == 2
+        && lowers[0].starts_with('0')
+        && lowers[0].bytes().all(|b| b.is_ascii_digit())
+        && lowers[1].chars().all(char::is_alphabetic)
+    {
+        return Some(pieces);
+    }
     // `Barbecue-2014-French-mHD-1080p`: release info joined with hyphens.
     let info = |l: &str| {
         lexicon::lookup(l).is_some_and(|e| !e.weak && e.lex != Lex::Group && e.lex != Lex::Dub)
@@ -961,8 +977,23 @@ fn is_episode_word_after(lower: &str) -> bool {
     )
 }
 
-/// Roman numerals I–XX (`Saison VII`).
+/// Roman numerals I–XX (`Saison VII`) and number words (`Saison sept`).
 fn roman(lower: &str) -> Option<u32> {
+    const WORDS: [&[&str]; 10] = [
+        &["one", "un", "une", "uno"],
+        &["two", "deux", "dos"],
+        &["three", "trois", "tres"],
+        &["four", "quatre", "cuatro"],
+        &["five", "cinq", "cinco"],
+        &["six", "seis"],
+        &["seven", "sept", "siete"],
+        &["eight", "huit", "ocho"],
+        &["nine", "neuf", "nueve"],
+        &["ten", "dix", "diez"],
+    ];
+    if let Some(p) = WORDS.iter().position(|w| w.contains(&lower)) {
+        return Some(p as u32 + 1);
+    }
     const R: [&str; 20] = [
         "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv",
         "xv", "xvi", "xvii", "xviii", "xix", "xx",

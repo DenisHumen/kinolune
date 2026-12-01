@@ -55,7 +55,7 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "ahdtv" | "uhdtv" | "hdts" | "webhd" | "web-hd" | "webdl-rip" | "dvdr" | "bd25"
         | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "ldrip" | "laserdisc"
         | "dmrip" | "bdmux" | "brmux" | "bdripmux" | "brripmux" | "dlmux" | "hdtvmux"
-        | "webdlmux" | "dvdmux" | "bluraymux" | "webcap" | "amzn" | "nf" | "dsnp"
+        | "webdlmux" | "dvdmux" | "bluraymux" | "webcap" | "webuhd" | "amzn" | "nf" | "dsnp"
         | "hmax" | "atvp" | "itunes" => {
             if matches!(lower, "amzn" | "nf" | "dsnp" | "hmax" | "atvp" | "itunes") {
                 // Streaming service tags: treated as release flags, not source.
@@ -68,7 +68,7 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "dsr" | "tv" | "vhs" | "dm" => weak(Source),
         // Video codecs and depth.
         "x264" | "x265" | "h264" | "h265" | "h.264" | "h.265" | "hevc" | "avc" | "xvid"
-        | "divx" | "av1" | "vp9" | "mpeg2" | "mpeg-2" | "10bit" | "10-bit" | "hi10p" | "hi10"
+        | "divx" | "av1" | "vp9" | "vp7" | "vp8" | "vp6" | "mpeg2" | "mpeg-2" | "10bit" | "10-bit" | "hi10p" | "hi10"
         | "8bit" | "8-bit" | "12bit" | "vc-1" | "vc1" | "x264-10bit" | "hevc-10bit" => {
             strong(VideoCodec)
         }
@@ -133,7 +133,7 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "dubbed-rus" | "integrale" | "intégrale" | "lintegrale" | "l'integrale"
         | "l'intégrale" | "coffret" | "dl" | "upscaled" | "prooffix" | "convert" | "stv"
         | "dxva" | "doku" | "hq" | "hybrid" | "creditless" | "reenc" | "re-enc" | "reencoded"
-        | "re-encoded" | "pal" | "ntsc" | "secam" | "fastsub" | "subtitulado" => {
+        | "re-encoded" | "pal" | "ntsc" | "secam" | "fastsub" | "subtitulado" | "netflixuhd" => {
             if matches!(lower, "hq" | "hybrid" | "convert" | "doku") {
                 return weak(Other);
             }
@@ -175,6 +175,13 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
 
 /// Audio tokens with channel layout glued on: `DD5.1`, `AAC2.0`, `DDP5.1`, `TrueHD7.1`.
 pub(crate) fn is_audio_with_channels(lower: &str) -> bool {
+    // `5.1Ch`, `2.0ch`.
+    if let Some(ch) = lower.strip_suffix("ch") {
+        let b = ch.as_bytes();
+        if b.len() == 3 && b[0].is_ascii_digit() && b[1] == b'.' && b[2].is_ascii_digit() {
+            return true;
+        }
+    }
     const PREFIXES: [&str; 12] = [
         "ddp", "dd+", "dd", "aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "lpcm", "atmos",
     ];

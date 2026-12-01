@@ -40,10 +40,21 @@ pub(crate) fn strip(name: &str) -> Cow<'_, str> {
         None if cut.len() == name.len() => Cow::Borrowed(name),
         None => Cow::Borrowed(cut),
     };
-    match drop_bracket_domains(&base) {
+    let base = match drop_bracket_domains(&base) {
         Some(s) => Cow::Owned(s),
         None => base,
+    };
+    // `[ Title S01E02 1080p WEB-DL x264-GRP ]`: the whole name in one bracket.
+    let t = base.trim();
+    if t.starts_with('[')
+        && t.ends_with(']')
+        && t.matches('[').count() == 1
+        && t.matches(']').count() == 1
+        && t.contains(' ')
+    {
+        return Cow::Owned(t[1..t.len() - 1].trim().to_string());
     }
+    base
 }
 
 /// `[tvu.org.ru]`, `[.www.site.com.]`, `[sharethefiles.com]` glued into a

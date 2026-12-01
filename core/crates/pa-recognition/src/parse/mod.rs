@@ -237,6 +237,12 @@ struct FolderContext {
     root: Option<RootKind>,
     /// The work folder looks like an anime release.
     anime: bool,
+    /// Release info of the work folder (`Show.S01.720p.HDTV-GRP/`).
+    source: Option<String>,
+    resolution: Option<String>,
+    /// Season and episodes written in the release folder of one episode.
+    folder_season: Option<u32>,
+    folder_episodes: Vec<EpisodeNumber>,
     /// The season comes from a folder that sorts a season (`Season 2/`,
     /// `Show season 2/`), not from the release folder of one episode.
     season_folder: bool,
@@ -359,6 +365,10 @@ fn folder_context(folders: &[String]) -> FolderContext {
             let p = &best.parsed;
             ctx.title = p.title.as_deref().map(drop_type_tag);
             ctx.year = p.year;
+            ctx.source = p.source.clone();
+            ctx.resolution = p.resolution.clone();
+            ctx.folder_season = p.season;
+            ctx.folder_episodes = p.episodes.clone();
             if ctx.season.is_none() && p.season.is_some() {
                 ctx.season = p.season;
                 // `Ворота season 2/` sorts a season; `Show.S02E03/` is the
@@ -410,6 +420,54 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
         }
         _ => false,
     };
+    // `Westworld.S02E03.720p/sample/Westworld.S01E01.sample.mkv`: a sample
+    // or proof inside a release folder belongs to that release.
+    let sample = p.extra == Some(ExtraKind::Sample)
+        || split.name.to_ascii_lowercase().split(['.', '-', '_', ' ']).any(|w| w == "proof");
+    if sample && !f.folder_episodes.is_empty() {
+        p.season = f.folder_season.or(p.season);
+        p.episodes = f.folder_episodes.clone();
+        reasons.push("episode:release_folder".into());
+    }
+    // `Show.S01.720p.HDTV-GRP/show.0106.720p-grp.mkv`: the release folder
+    // tells what the short file name leaves out.
+    if p.source.is_none() {
+        p.source = f.source.clone();
+    }
+    if p.resolution.is_none() {
+        p.resolution = f.resolution.clone();
+    }
+    // `The Wire/The Wire - Episode Name.mkv`: the folder's title, then the
+    // episode's name.
+    if let (Some(t), Some(ft)) = (&p.title, &f.title)
+        && p.episode_title.is_none()
+        && let Some(rest) = t.strip_prefix(ft.as_str()).and_then(|r| r.strip_prefix(" - "))
+        && !rest.is_empty()
+        && p.episodes.is_empty()
+        && p.year.is_none()
+    {
+        p.episode_title = Some(rest.to_owned());
+        p.title = Some(ft.clone());
+        p.season = p.season.or(f.season.filter(|_| f.season_folder));
+    }
+    // `Caprica (2008)/Season 1/Apotheosis.mp4`: in a season folder a name
+    // without numbers is the episode's name.
+    if f.season_folder
+        && f.season.is_some()
+        && p.episodes.is_empty()
+        && p.absolute.is_empty()
+        && p.season.is_none()
+        && p.year.is_none()
+        && p.extra.is_none()
+        && p.episode_title.is_none()
+        && let (Some(t), Some(ft)) = (&p.title, &f.title)
+        && norm(t) != norm(ft)
+    {
+        p.episode_title = Some(t.clone());
+        p.title = Some(ft.clone());
+        p.season = f.season;
+        reasons.push("title:folder".into());
+    }
     // `Show/01 - Pilot.mkv`: after a leading episode number the words name
     // the episode; the folder names the show.
     if reasons.iter().any(|r| r == "episode:leading")

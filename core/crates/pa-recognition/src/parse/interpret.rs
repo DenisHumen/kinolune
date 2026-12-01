@@ -154,7 +154,10 @@ pub(crate) fn analyze(
             let t = &toks[k];
             let prev = (0..k).rev().find(|&j| toks[j].tag != Tag::Consumed);
             let prev_info = prev.is_some_and(|j| {
-                plain(&toks[j]) && toks[j].tag.is_release_info() && toks[j].tag != Tag::Group
+                toks[j].tag.is_release_info()
+                    && toks[j].tag != Tag::Group
+                    // `[720p,HDTV,x264,DTS]-FlexGet`, `[MKV,AC3,5.1].Ehhhh`
+                    && (plain(&toks[j]) || t.tok.dash_before || k + 1 == toks.len())
             });
             let by = prev.is_some_and(|j| toks[j].tok.text.eq_ignore_ascii_case("by"));
             let name = strip_tail_junk(&t.display);
@@ -254,6 +257,7 @@ pub(crate) fn analyze(
     }
 
     let crc_or_fansub = group_bracket.is_some()
+        || toks.iter().any(|t| t.tok.text.to_lowercase().contains("fansub"))
         || toks.iter().any(|t| matches!(t.tag, Tag::Crc(_)))
         || group.as_deref().is_some_and(|g| {
             lexicon::lookup(&g.to_lowercase()).is_some_and(|e| e.lex == lexicon::Lex::Group)
@@ -413,7 +417,7 @@ pub(crate) fn analyze(
                     && toks[k].tok.text.starts_with('0')
                     && !toks[k].tok.dash_before
                     && (0..k).rev().find(|&j| toks[j].tag != Tag::Consumed).is_some_and(|j| {
-                        plain(&toks[j]) && toks[j].tag == Tag::Free
+                        toks[j].tag == Tag::Free
                     })
                     && next_real_tok(&toks, k).is_some_and(|j| {
                         plain(&toks[j]) && toks[j].tag == Tag::Free && !toks[j].tok.dash_before
