@@ -10,6 +10,8 @@
 // profiles with their PIN hashes) is tested in
 // core/crates/pa-catalog/tests/new_device_setup.rs.
 
+import 'package:flutter/rendering.dart'
+    show DebugSemanticsDumpOrder, SemanticsNode;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
@@ -289,5 +291,37 @@ void main() {
     expect(find.byKey(const ValueKey('send-setup-done')), findsOneWidget);
     expect((await received)!.sourcesAdded, 2);
     expect(tv.paired && phone.paired, isTrue);
+  });
+
+  // QA-009: a screen reader reads the welcome step top to bottom: the QR
+  // panel (shown once the offer is ready) before the language choice.
+  testWidgets('screen readers reach the QR panel before the language', (
+    t,
+  ) async {
+    final semantics = t.ensureSemantics();
+    final (:tv, phone: _) = _lan();
+    final services = await _fresh(tv);
+    setSurface(t, const Size(1280, 800));
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    expect(find.byKey(const ValueKey('new-device-qr')), findsOneWidget);
+    final labels = <String>[];
+    void walk(SemanticsNode n) {
+      if (n.label.isNotEmpty) labels.add(n.label);
+      for (final c in n.debugListChildrenInOrder(
+        DebugSemanticsDumpOrder.traversalOrder,
+      )) {
+        walk(c);
+      }
+    }
+
+    walk(t.getSemantics(find.byType(OnboardingScreen)));
+    final qr = labels.indexWhere((s) => s.contains(en.newDeviceQrTitle));
+    final language = labels.indexWhere(
+      (s) => s.contains(en.onboardingLanguageTitle),
+    );
+    expect(qr, greaterThanOrEqualTo(0), reason: '$labels');
+    expect(qr, lessThan(language), reason: '$labels');
+    semantics.dispose();
   });
 }

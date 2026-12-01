@@ -139,6 +139,48 @@ void main() {
       }
     });
 
+    // QA-009: gen-l10n maps `=1` and `one` to the same form, so the later
+    // one silently wins (an ICU syntax warning).
+    test('no plural has both =1 and one', () {
+      for (final locale in ['en', 'ru', 'uk']) {
+        final arb = _arb(locale);
+        for (final k in _keys(arb)) {
+          final m = arb[k] as String;
+          expect(
+            m.contains('=1{') && m.contains(' one{'),
+            isFalse,
+            reason: 'app_$locale.arb "$k": =1 is overridden by one',
+          );
+        }
+      }
+    });
+
+    // QA-009: "1 tracks" — a count shown before an English plural noun must
+    // be a `plural` message (or written as "tracks: {count}").
+    test('counts before English plural nouns use plural', () {
+      // Counts that are never 1 (a PIN of at least 4 digits, HDR brightness).
+      const neverOne = {'profilesPinTooShort', 'subtitlesHdrBrightnessValue'};
+      for (final k in _keys(en)) {
+        if (neverOne.contains(k)) continue;
+        final meta = en['@$k'] as Map<String, dynamic>?;
+        final placeholders =
+            (meta?['placeholders'] as Map<String, dynamic>?) ?? const {};
+        final message = en[k] as String;
+        for (final MapEntry(key: name, value: p) in placeholders.entries) {
+          final type = (p as Map<String, dynamic>)['type'];
+          if (type != 'int' && type != 'num' && type != 'double') continue;
+          if (message.contains('{$name, plural,')) continue;
+          // A year is not a count ("year {year} matches").
+          if (name.toLowerCase().contains('year')) continue;
+          expect(
+            RegExp('\\{$name\\} +[a-z]{2,}s\\b').hasMatch(message),
+            isFalse,
+            reason: '"$k": "{$name} …s" reads "1 …s"; use plural: $message',
+          );
+        }
+      }
+    });
+
     test('keys carry a feature prefix', () {
       const prefixes = [
         'common',

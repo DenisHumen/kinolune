@@ -23,6 +23,9 @@ dependencies:
     path: ../packages/pa_platform_secrets
   pa_player:
     path: ../packages/pa_player
+  # PLAY-AND-003: Media3 player (beta, Android) with the core's DataSource.
+  pa_player_android:
+    path: ../packages/pa_player_android
   pa_design:
     path: ../../../design/flutter/pa_design
   # NET-019: Wi-Fi or mobile data for "Wi-Fi only" downloads (BSD-3-Clause).
