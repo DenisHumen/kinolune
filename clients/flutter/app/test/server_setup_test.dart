@@ -1,0 +1,641 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SRV-021 in the app: a Kinolune server without an owner is found on the
+// network and set up without a browser — owner (with the server's setup
+// code; this device is signed in as a source at once), two folders picked
+// on the server with a type each, the scan with live progress, then the
+// library. On phone, desktop and TV, in ru, en and uk. Also: the home
+// notice, «Добавить этот сервер» for a server that is set up, and
+// «Настройки → Сервер» (folders, add, remove, rescan).
+
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/screens/server_manage_screen.dart';
+import 'package:kinolune/screens/server_setup_screen.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/image_cache_control.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/discovery.dart';
+import 'package:kinolune/sources/kinolune_link.dart';
+import 'package:kinolune/sources/server_admin.dart';
+import 'package:kinolune/sources/source_manager.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/testing.dart';
+
+import 'support/test_app.dart';
+
+const _fp =
+    'sha256:00aa000000000000000000000000000000000000000000000000000000000001';
+const _code = 'K7QM-2XPA-9RTD-4HWE';
+const _address = 'https://192.168.1.50:8487';
+
+const _newServer = DiscoveredServer(
+  name: 'Living room',
+  host: '192.168.1.50',
+  port: 8487,
+  id: 'srv-1',
+  fingerprint: _fp,
+  needsSetup: true,
+);
+
+class FakeSession implements ServerSession {
+  FakeSession(this.user);
+
+  @override
+  final String user;
+
+  @override
+  String get address => _address;
+
+  final calls = <String>[];
+  final libs = <ServerLibrary>[];
+  final _events = StreamController<ServerEvent>.broadcast();
+  int listeners = 0;
+  var _next = 1;
+
+  static const _tree = {
+    '/media': ['Movies', 'Music', 'Shows'],
+    '/media/Movies': <String>[],
+    '/media/Music': <String>[],
+    '/media/Shows': <String>[],
+  };
+
+  @override
+  Future<List<ServerFolder>> roots() async => const [
+    ServerFolder(name: 'media', path: '/media'),
+  ];
+
+  @override
+  Future<ServerFolderListing> folders(String path) async {
+    calls.add('folders $path');
+    final sub = _tree[path];
+    if (sub == null) {
+      throw const ServerAdminException(ServerErrorCode.forbidden, 'outside');
+    }
+    return ServerFolderListing(
+      path: path,
+      parent: path == '/media' ? null : '/media',
+      folders: [for (final n in sub) ServerFolder(name: n, path: '$path/$n')],
+    );
+  }
+
+  @override
+  Future<ServerStatus> status() async => ServerStatus(libraries: [...libs]);
+
+  @override
+  Future<ServerLibrary> addLibrary({
+    required String name,
+    required String path,
+    required ServerFolderKind kind,
+  }) async {
+    calls.add('add $name $path ${kind.content}');
+    final id = _next++;
+    final lib = ServerLibrary(
+      id: id,
+      name: name,
+      path: path,
+      content: kind.content,
+    );
+    libs.add(lib);
+    // The server scans at once: progress, then the end.
+    Timer(const Duration(milliseconds: 150), () {
+      _events.add(
+        ServerEvent(
+          ServerEventKind.scan,
+          libraryId: id,
+          step: 'probing',
+          filesFound: 2,
+          progress: .5,
+        ),
+      );
+    });
+    Timer(const Duration(milliseconds: 400), () {
+      libs[libs.indexWhere((l) => l.id == id)] = ServerLibrary(
+        id: id,
+        name: name,
+        path: path,
+        content: kind.content,
+        files: 3,
+        lastScanMs: 1,
+      );
+      _events.add(ServerEvent(ServerEventKind.updated, libraryId: id));
+    });
+    return lib;
+  }
+
+  @override
+  Future<void> removeLibrary(int id) async {
+    calls.add('remove $id');
+    libs.removeWhere((l) => l.id == id);
+  }
+
+  @override
+  Future<void> rescan([int? id]) async => calls.add('rescan ${id ?? 'all'}');
+
+  @override
+  Stream<ServerEvent> events() {
+    listeners++;
+    return _events.stream;
+  }
+
+  @override
+  Future<void> signOut() async => calls.add('signOut');
+}
+
+class FakeSetupLink implements ServerSetupLink {
+  final calls = <String>[];
+  bool setUp = false;
+  FakeSession? session;
+
+  @override
+  Future<ServerProbe> probe(String address, {String? fingerprint}) async {
+    calls.add('probe $address $fingerprint');
+    return ServerProbe(
+      address: _address,
+      version: '0.3.0',
+      fingerprint: _fp,
+      setupRequired: !setUp,
+    );
+  }
+
+  @override
+  Future<ServerSession> setup({
+    required String address,
+    String? fingerprint,
+    required String name,
+    required String password,
+    String? setupCode,
+  }) async {
+    calls.add('setup $address $fingerprint $name ${password.length}');
+    if (setupCode != _code) {
+      throw const ServerAdminException(ServerErrorCode.forbidden, 'code');
+    }
+    setUp = true;
+    return session = FakeSession(name);
+  }
+
+  @override
+  Future<ServerSession> signIn({
+    required String address,
+    String? fingerprint,
+    required String name,
+    required String password,
+  }) async {
+    calls.add('signIn $address $fingerprint $name');
+    if (password != 'a long home password') {
+      throw const ServerAdminException(ServerErrorCode.unauthorized);
+    }
+    return session = FakeSession(name);
+  }
+}
+
+/// Signs the server in as a source of the fake manager.
+class FakeLink implements KinoluneLink {
+  FakeLink(this.manager);
+
+  final FakeSourceManager manager;
+  final calls = <String>[];
+
+  @override
+  Future<KinoluneServerInfo> probe(String address) async {
+    calls.add('probe $address');
+    return const KinoluneServerInfo(
+      address: _address,
+      version: '0.3.0',
+      fingerprint: _fp,
+    );
+  }
+
+  @override
+  Future<ManagedSource> signIn({
+    required String address,
+    String? fingerprint,
+    required String username,
+    required String password,
+    String? name,
+  }) async {
+    calls.add('signIn $address $fingerprint $username');
+    return manager.create(
+      SourceDraft(
+        type: SourceType.kinolune,
+        name: name ?? 'Kinolune',
+        address: address,
+        username: username,
+        tlsPin: fingerprint,
+      ),
+    );
+  }
+
+  @override
+  Future<ManagedSource> signInAgain(
+    String id, {
+    required String address,
+    String? fingerprint,
+    required String username,
+    required String password,
+    String? name,
+  }) => throw UnimplementedError();
+}
+
+class _Env {
+  _Env(this.services, this.setup, this.link, this.manager);
+
+  final AppServices services;
+  final FakeSetupLink setup;
+  final FakeLink link;
+  final FakeSourceManager manager;
+}
+
+Future<_Env> _services({
+  List<DiscoveredServer> servers = const [_newServer],
+  bool onboarded = false,
+  Locale locale = const Locale('en'),
+}) async {
+  final lib = FakeLibrary(scanStepDelay: Duration.zero);
+  final manager = FakeSourceManager(lib);
+  final prefs = MemoryPreferences();
+  if (onboarded) await prefs.write(Preferences.onboardingDone, 'true');
+  final setup = FakeSetupLink();
+  final link = FakeLink(manager);
+  final s = AppServices(
+    library: lib,
+    secureStore: MemorySecureStore(),
+    preferences: prefs,
+    playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+    sourceManager: manager,
+    discovery: StaticSourceDiscovery(const [], servers: servers),
+    sync: FakeDeviceSync.demo(),
+    clock: () => demoNow,
+    imageCache: demoImageCache(),
+    kinolune: link,
+    serverSetup: setup,
+  );
+  await s.init();
+  await s.setLocale(locale);
+  return _Env(s, setup, link, manager);
+}
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  final f = find.byKey(ValueKey(key));
+  await tester.ensureVisible(f);
+  await settle(tester, 2);
+  await tester.tap(f);
+  await settle(tester, 6);
+}
+
+Future<void> _enter(WidgetTester tester, String key, String text) async {
+  final f = find.byKey(ValueKey(key));
+  await tester.ensureVisible(f);
+  await tester.enterText(f, text);
+  await tester.pump();
+}
+
+const _sizes = {
+  FormFactor.phone: Size(390, 844),
+  FormFactor.desktop: Size(1280, 900),
+  FormFactor.tv: Size(960, 540),
+};
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  for (final form in [FormFactor.phone, FormFactor.desktop, FormFactor.tv]) {
+    for (final lang in ['ru', 'en', 'uk']) {
+      testWidgets('first run on ${form.name} in $lang: found, owner, two '
+          'folders, live scan, library', (tester) async {
+        final l = lookupAppLocalizations(Locale(lang));
+        final env = await _services(locale: Locale(lang));
+        setSurface(
+          tester,
+          _sizes[form]!,
+          dpr: form == FormFactor.desktop ? 1 : 2,
+        );
+        await tester.pumpWidget(testApp(env.services, formFactor: form));
+        await settle(tester);
+        expect(find.byType(OnboardingScreen), findsOneWidget);
+        await _tap(tester, 'onboarding-next');
+
+        // 1. «Найден сервер Kinolune — настроить?» on the first run.
+        expect(find.text(l.serverSetupFoundTitle), findsOneWidget);
+        expect(
+          find.text(l.serverSetupFoundBody('Living room')),
+          findsOneWidget,
+        );
+        await _tap(tester, 'found-server-setup-srv-1');
+        expect(find.byType(ServerSetupScreen), findsOneWidget);
+        expect(env.setup.calls.first, 'probe 192.168.1.50:8487 $_fp');
+        expect(find.text(l.serverSetupStep(1, 3)), findsOneWidget);
+        if (form == FormFactor.tv) {
+          // The remote starts in the first field.
+          final focused = FocusManager.instance.primaryFocus?.context;
+          expect(
+            focused == null
+                ? null
+                : find
+                      .ancestor(
+                        of: find.byWidget(focused.widget),
+                        matching: find.byKey(
+                          const ValueKey('server-owner-name'),
+                        ),
+                      )
+                      .evaluate()
+                      .isNotEmpty,
+            isTrue,
+          );
+        }
+
+        // 2. The owner; a wrong code is said in words, a right one goes on.
+        await _enter(tester, 'server-owner-name', 'Denys');
+        await _enter(tester, 'server-owner-password', 'short');
+        await _enter(tester, 'server-owner-repeat', 'short');
+        await _tap(tester, 'server-owner-submit');
+        expect(find.text(l.serverSetupPasswordShort), findsWidgets);
+        await _enter(tester, 'server-owner-password', 'a long home password');
+        await _enter(tester, 'server-owner-repeat', 'a long home password');
+        await _enter(tester, 'server-owner-code', 'WRONG');
+        await _tap(tester, 'server-owner-submit');
+        expect(find.text(l.serverSetupErrorCode), findsOneWidget);
+        await _enter(tester, 'server-owner-code', _code);
+        await _tap(tester, 'server-owner-submit');
+        expect(find.text(l.serverSetupStep(2, 3)), findsOneWidget);
+        // This device is connected at once: the server is a source.
+        expect(env.link.calls, ['signIn $_address $_fp Denys']);
+        expect(
+          env.services.managedSources.where(
+            (s) => s.type == SourceType.kinolune,
+          ),
+          hasLength(1),
+        );
+
+        // 3. Two folders on the server, a type each.
+        final session = env.setup.session!;
+        await _tap(tester, 'server-folder-/media');
+        await _tap(tester, 'server-folder-/media/Movies');
+        expect(find.text('/media/Movies'), findsOneWidget);
+        await _tap(tester, 'server-folder-add');
+        await _tap(tester, 'server-kind-movies');
+        await _tap(tester, 'server-folder-up');
+        await _tap(tester, 'server-folder-/media/Music');
+        await _tap(tester, 'server-folder-add');
+        await _tap(tester, 'server-kind-music');
+        expect(
+          find.byKey(const ValueKey('server-chosen-/media/Movies')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('server-chosen-/media/Music')),
+          findsOneWidget,
+        );
+
+        // 4. The scan, live.
+        await _tap(tester, 'server-folders-next');
+        expect(find.text(l.serverSetupStep(3, 3)), findsOneWidget);
+        expect(session.listeners, greaterThan(0));
+        expect(session.calls.where((c) => c.startsWith('add ')), [
+          'add ${l.serverSetupKindMovies} /media/Movies video',
+          'add ${l.serverSetupKindMusic} /media/Music music',
+        ]);
+        await settle(tester, 8);
+        expect(find.text(l.serverSetupScanFiles(3)), findsNWidgets(2));
+        expect(find.text(l.serverSetupScanDone), findsNWidgets(2));
+        if (form == FormFactor.tv) {
+          final focused = FocusManager.instance.primaryFocus?.context;
+          expect(
+            focused != null &&
+                find
+                    .ancestor(
+                      of: find.byWidget(focused.widget),
+                      matching: find.byKey(
+                        const ValueKey('server-setup-open-library'),
+                      ),
+                    )
+                    .evaluate()
+                    .isNotEmpty,
+            isTrue,
+            reason: 'one OK opens the library',
+          );
+        }
+
+        // Then the library: the setup and the first run end.
+        await _tap(tester, 'server-setup-open-library');
+        await settle(tester, 6);
+        expect(find.byType(ServerSetupScreen), findsNothing);
+        expect(find.byType(OnboardingScreen), findsNothing);
+        expect(find.byType(AppShell), findsOneWidget);
+        expect(env.services.onboardingPending, isFalse);
+        expect(
+          env.services.serverSessions.of(_address),
+          same(session),
+          reason: 'Settings → Server goes on without a second sign-in',
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('home shows the notice while the app is open; «Не сейчас» '
+      'hides it', (tester) async {
+    final env = await _services(onboarded: true);
+    setSurface(tester, const Size(1280, 900));
+    await tester.pumpWidget(testApp(env.services));
+    await settle(tester);
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(find.byKey(const ValueKey('home-server-banner')), findsOneWidget);
+    expect(find.text(en.serverSetupBannerLine('Living room')), findsOneWidget);
+    await _tap(tester, 'home-server-banner-dismiss');
+    expect(find.byKey(const ValueKey('home-server-banner')), findsNothing);
+
+    // A server that is set up is no notice on home.
+    final other = await _services(
+      onboarded: true,
+      servers: const [
+        DiscoveredServer(name: 'NAS', host: '192.168.1.9', port: 8487),
+      ],
+    );
+    await tester.pumpWidget(testApp(other.services));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('home-server-banner')), findsNothing);
+  });
+
+  testWidgets('a server that is set up: «Добавить этот сервер» signs in '
+      'with the announced certificate', (tester) async {
+    final env = await _services(
+      servers: const [
+        DiscoveredServer(
+          name: 'NAS',
+          host: '192.168.1.50',
+          port: 8487,
+          id: 'srv-2',
+          fingerprint: _fp,
+        ),
+      ],
+    );
+    setSurface(tester, const Size(1280, 900));
+    await tester.pumpWidget(testApp(env.services));
+    await settle(tester);
+    await _tap(tester, 'onboarding-next');
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(en.serverSetupAddServerBody('NAS')), findsOneWidget);
+    await _tap(tester, 'found-server-add-srv-2');
+    expect(env.link.calls, ['probe 192.168.1.50:8487']);
+    await _enter(tester, 'kinolune-user', 'Denys');
+    await _enter(tester, 'kinolune-password', 'a long home password');
+    await _tap(tester, 'kinolune-submit');
+    expect(env.link.calls.last, 'signIn $_address $_fp Denys');
+    // Added: the row goes away.
+    expect(find.byKey(const ValueKey('found-server-add-srv-2')), findsNothing);
+  });
+
+  testWidgets('the setup of a server that got an owner meanwhile offers '
+      'the sign-in', (tester) async {
+    final env = await _services(onboarded: true);
+    env.setup.setUp = true;
+    setSurface(tester, const Size(1280, 900));
+    await tester.pumpWidget(testApp(env.services));
+    await settle(tester);
+    await _tap(tester, 'home-server-banner');
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(en.serverSetupErrorTaken), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('server-setup-add-instead')),
+      findsOneWidget,
+    );
+  });
+
+  for (final lang in ['ru', 'en', 'uk']) {
+    testWidgets('Settings → Server in $lang: sign in, folders, add, remove, '
+        'rescan', (tester) async {
+      final l = lookupAppLocalizations(Locale(lang));
+      final env = await _services(onboarded: true, locale: Locale(lang));
+      await env.link.signIn(
+        address: _address,
+        fingerprint: _fp,
+        username: 'Denys',
+        password: 'x',
+        name: 'Living room',
+      );
+      await env.services.refreshSources();
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services, section: Section.settings));
+      await settle(tester);
+      expect(find.text(l.settingsServerTitle), findsWidgets);
+      final source = env.services.managedSources.single;
+      await _tap(tester, 'settings-server-${source.id}');
+      expect(find.byType(ServerManageScreen), findsOneWidget);
+
+      // The owner's password once per run.
+      await _enter(tester, 'server-manage-password', 'wrong password');
+      await _tap(tester, 'server-manage-sign-in');
+      expect(find.text(l.serverSetupErrorSignIn), findsOneWidget);
+      await _enter(tester, 'server-manage-password', 'a long home password');
+      await _tap(tester, 'server-manage-sign-in');
+      expect(env.setup.calls.last, 'signIn $_address $_fp Denys');
+      final session = env.setup.session!;
+      expect(find.text(l.serverManageStatusIdle), findsOneWidget);
+
+      // Add a folder through the same picker.
+      await _tap(tester, 'server-manage-add');
+      await _tap(tester, 'server-folder-/media');
+      await _tap(tester, 'server-folder-/media/Shows');
+      await _tap(tester, 'server-folder-add');
+      await _tap(tester, 'server-kind-shows');
+      expect(
+        session.calls,
+        contains('add ${l.serverSetupKindShows} /media/Shows video'),
+      );
+      await settle(tester, 8);
+      expect(find.byKey(const ValueKey('server-library-1')), findsOneWidget);
+      expect(find.textContaining(l.serverSetupScanFiles(3)), findsWidgets);
+
+      await _tap(tester, 'server-library-rescan-1');
+      await _tap(tester, 'server-manage-rescan-all');
+      expect(session.calls, containsAll(['rescan 1', 'rescan all']));
+
+      await _tap(tester, 'server-library-remove-1');
+      expect(
+        find.text(l.serverManageRemoveConfirm(l.serverSetupKindShows)),
+        findsOneWidget,
+      );
+      await _tap(tester, 'server-remove-confirm');
+      expect(session.calls, contains('remove 1'));
+      expect(find.byKey(const ValueKey('server-library-1')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Settings → Server without a server says it is found by '
+      'itself', (tester) async {
+    final env = await _services(onboarded: true, servers: const []);
+    setSurface(tester, const Size(1280, 900));
+    await tester.pumpWidget(testApp(env.services, section: Section.settings));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('settings-server-none')), findsOneWidget);
+  });
+
+  test('the error words follow what the user did', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    const forbidden = ServerAdminException(ServerErrorCode.forbidden);
+    expect(
+      serverErrorText(en, forbidden, owner: true),
+      en.serverSetupErrorCode,
+    );
+    expect(
+      serverErrorText(en, forbidden, folders: true),
+      en.serverSetupErrorOutside,
+    );
+    expect(
+      serverErrorText(
+        en,
+        const ServerAdminException(ServerErrorCode.conflict),
+        owner: true,
+      ),
+      en.serverSetupErrorTaken,
+    );
+    expect(
+      serverErrorText(en, const ServerAdminException(ServerErrorCode.network)),
+      en.serverSetupErrorNetwork,
+    );
+    expect(ServerErrorCode.fromCore('not_found'), ServerErrorCode.notFound);
+    expect(ServerErrorCode.fromCore('new_code'), ServerErrorCode.other);
+  });
+
+  test('library names: the type, with the folder when a type repeats', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    const a = ChosenFolder(
+      folder: ServerFolder(name: 'Films', path: '/m/Films'),
+      kind: ServerFolderKind.movies,
+    );
+    const b = ChosenFolder(
+      folder: ServerFolder(name: 'Kids', path: '/m/Kids'),
+      kind: ServerFolderKind.movies,
+    );
+    const c = ChosenFolder(
+      folder: ServerFolder(name: 'Songs', path: '/m/Songs'),
+      kind: ServerFolderKind.music,
+    );
+    expect(chosenLibraryName(en, c, [a, c]), 'Music');
+    expect(chosenLibraryName(en, a, [a, b, c]), 'Movies — Films');
+    expect(ServerFolderKind.anime.content, 'video');
+  });
+
+  test('a found server: its address and sameness', () {
+    const v6 = DiscoveredServer(name: 'x', host: 'fd00::5', port: 8487);
+    expect(v6.address, '[fd00::5]:8487');
+    expect(_newServer.address, '192.168.1.50:8487');
+    expect(
+      _newServer.sameAs(
+        const DiscoveredServer(name: 'y', host: '10.0.0.1', id: 'srv-1'),
+      ),
+      isTrue,
+    );
+  });
+}

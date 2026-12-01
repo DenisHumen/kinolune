@@ -781,12 +781,14 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
           onTap: _busy ? null : () => _enter(f.path),
         ),
     ];
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: KColors.bgElevated,
+    // A Material, not a DecoratedBox: the rows' ink shows on it.
+    return Material(
+      color: KColors.bgElevated,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: KColors.stroke),
+        side: BorderSide(color: KColors.stroke),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
@@ -919,7 +921,9 @@ class _ScanStepState extends State<_ScanStep> {
     super.initState();
     // Listen first: no progress of the new libraries is missed.
     _events = widget.session.events().listen(_onEvent, onError: (Object _) {});
-    unawaited(_create());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_create());
+    });
     // The stream is the live view; a slow look at the status catches what
     // a broken connection lost.
     _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
