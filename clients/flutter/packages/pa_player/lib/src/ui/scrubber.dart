@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../trickplay.dart';
 import '../video/osd_model.dart';
@@ -115,8 +116,32 @@ class _ScrubberState extends State<Scrubber> {
   );
 
   void _update(Offset local, double width) {
-    setState(() => _drag = (local.dx / width).clamp(0.0, 1.0));
+    final from = _drag;
+    final to = (local.dx / width).clamp(0.0, 1.0);
+    setState(() => _drag = to);
+    _hapticBetween(from, to);
     _preview();
+  }
+
+  /// Felt steps of the bar while dragging (UI-062): every 1/20 of it.
+  static const _hapticSteps = 20;
+
+  /// UI-062: a chapter start passed while dragging is a firm click, any
+  /// other step a light tick.
+  void _hapticBetween(double? from, double to) {
+    final total = widget.duration.inMilliseconds;
+    if (from == null || total <= 0 || from == to) return;
+    final lo = from < to ? from : to, hi = from < to ? to : from;
+    for (final c in widget.chapters) {
+      final at = c.start.inMilliseconds / total;
+      if (at > 0 && at > lo && at <= hi) {
+        Haptics.play(HapticEvent.scrubChapter);
+        return;
+      }
+    }
+    if ((from * _hapticSteps).floor() != (to * _hapticSteps).floor()) {
+      Haptics.play(HapticEvent.scrubTick);
+    }
   }
 
   /// The preview bubble has something to show: a picture or a chapter.

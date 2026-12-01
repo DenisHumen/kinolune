@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../l10n/pa_player_strings.dart';
 import '../play_request.dart';
@@ -166,7 +167,10 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
         return Dismissible(
           key: ValueKey('queue-entry-${e.key}'),
           direction: DismissDirection.endToStart,
-          onDismissed: (_) => c.removeUpNext(index),
+          onDismissed: (_) {
+            Haptics.play(HapticEvent.swipe); // UI-062
+            c.removeUpNext(index);
+          },
           background: Container(
             color: const Color(0x55FF4D4D),
             alignment: Alignment.centerRight,

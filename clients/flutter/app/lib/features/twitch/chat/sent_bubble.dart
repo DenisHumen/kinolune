@@ -28,6 +28,7 @@ import 'dart:math' as math;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../platform/form_factor.dart';
@@ -763,8 +764,14 @@ class SentBubbleOverlay {
         Directionality.maybeOf(context) ?? TextDirection.ltr,
       ),
     );
-    if (f == FormFactor.phone && data.kind == SentBubbleKind.sent) {
-      unawaited(HapticFeedback.lightImpact());
+    // UI-062: sent is a success, not sent a warning (phones only: the
+    // haptics service plays nothing on desktops and TVs).
+    if (f == FormFactor.phone) {
+      Haptics.play(
+        data.kind == SentBubbleKind.sent
+            ? HapticEvent.success
+            : HapticEvent.warning,
+      );
     }
   }
 

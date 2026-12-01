@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io' show Directory, Platform;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 import 'package:path_provider/path_provider.dart'
     show getApplicationCacheDirectory, getApplicationDocumentsDirectory;
 import 'package:pa_player/pa_player.dart'
@@ -104,7 +105,9 @@ class AppServices extends ChangeNotifier {
     this.scrobbleBackend,
     this.network,
     this.liveUploadLink,
-  }) : personal =
+    Haptics? haptics,
+  }) : haptics = haptics ?? Haptics.instance,
+       personal =
            personal ??
            (library is RustLibrary ? RustPersonalMedia(library) : null),
        files =
@@ -675,6 +678,10 @@ class AppServices extends ChangeNotifier {
     }
   }
 
+  /// Haptic feedback on phones (UI-062): «Тактильная отдача» and «Сила
+  /// отдачи» are [Haptics.enabled] and [Haptics.intensity].
+  final Haptics haptics;
+
   /// Skip interval of the player (UI-013), seconds; one of
   /// [kSkipStepsSeconds]. 10 by default.
   final ValueNotifier<int> skipSeconds = ValueNotifier(10);
@@ -917,6 +924,11 @@ class AppServices extends ChangeNotifier {
     sourceManager.setSshRsaAllowed(sshRsaKeys.value);
     lyricsOnline.value =
         await preferences.read(Preferences.lyricsOnline) != 'false';
+    haptics.enabled.value =
+        await preferences.read(Preferences.hapticsEnabled) != 'false';
+    haptics.intensity.value = HapticIntensity.fromName(
+      await preferences.read(Preferences.hapticsIntensity),
+    );
     final skip = int.tryParse(
       await preferences.read(Preferences.skipSeconds) ?? '',
     );
@@ -1457,6 +1469,25 @@ class AppServices extends ChangeNotifier {
     await preferences.write(
       Preferences.continuousPlayback,
       value ? null : 'false',
+    );
+  }
+
+  /// «Тактильная отдача» (UI-062). The switch row plays its own click
+  /// before the change; turning haptics on plays the «on» click after it,
+  /// when it can be felt.
+  Future<void> setHapticsEnabled(bool value) async {
+    haptics.enabled.value = value;
+    if (value) haptics.fire(HapticEvent.toggleOn);
+    await preferences.write(Preferences.hapticsEnabled, value ? null : 'false');
+  }
+
+  /// «Сила отдачи» (UI-062); the new strength is felt at once.
+  Future<void> setHapticsIntensity(HapticIntensity value) async {
+    haptics.intensity.value = value;
+    if (haptics.enabled.value) haptics.preview(HapticEvent.toggleOn, value);
+    await preferences.write(
+      Preferences.hapticsIntensity,
+      value == HapticIntensity.medium ? null : value.name,
     );
   }
 

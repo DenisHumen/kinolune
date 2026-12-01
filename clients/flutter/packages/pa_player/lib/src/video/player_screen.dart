@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../engine/audio_processing.dart';
 import '../engine/media_kit_engine.dart';
@@ -1193,9 +1194,12 @@ class PlayerScreenState extends State<PlayerScreen>
   // ---- actions -------------------------------------------------------------
 
   void togglePlay() {
+    // UI-062: play rises into a click, pause clicks and falls away.
     if (engine.state.value.playing) {
+      Haptics.play(HapticEvent.pause);
       engine.pause();
     } else {
+      Haptics.play(HapticEvent.play);
       resume();
     }
     osd.show();
@@ -1407,7 +1411,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _rateBeforeHold = s.rate;
     holding.value = true;
     engine.setRate(2.0);
-    HapticFeedback.mediumImpact();
+    Haptics.play(HapticEvent.longPress);
   }
 
   void endHold() {

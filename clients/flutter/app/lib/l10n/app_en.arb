@@ -8962,5 +8962,19 @@
     }
   },
   "twitchArchiveNoMatches": "Nothing found",
-  "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder."
+  "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder.",
+  "settingsHapticsTitle": "Haptic feedback",
+  "@settingsHapticsTitle": {
+    "description": "UI-062: Settings section about vibration feedback on phones."
+  },
+  "settingsHapticsSubtitle": "A light touch under your finger on taps, switches and in the player.",
+  "settingsHapticsSwitch": "Haptic feedback",
+  "settingsHapticsSwitchSubtitle": "Off in the phone's settings means off here too.",
+  "settingsHapticsIntensity": "Strength",
+  "@settingsHapticsIntensity": {
+    "description": "UI-062: how strong the haptic feedback is."
+  },
+  "settingsHapticsLight": "Light",
+  "settingsHapticsMedium": "Medium",
+  "settingsHapticsStrong": "Strong"
 }

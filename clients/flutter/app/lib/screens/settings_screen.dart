@@ -50,6 +50,7 @@ import 'devices_screen.dart';
 import 'audio_output_settings.dart';
 import 'display_match_settings.dart';
 import 'downloads_screen.dart';
+import 'haptics_settings.dart';
 import 'onboarding_screen.dart';
 import 'show_detail_screen.dart' show orderLabel;
 import 'sources_screen.dart';
@@ -153,6 +154,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           l.tracksSubtitleLanguage,
         ],
       ),
+      // UI-062: haptic feedback, phones only.
+      if (FormFactorScope.of(context) == FormFactor.phone)
+        _Entry(
+          const HapticsSettingsSection(),
+          terms: [
+            l.settingsHapticsTitle,
+            l.settingsHapticsSubtitle,
+            l.settingsHapticsIntensity,
+          ],
+        ),
       _Entry(
         const _DevicesSection(),
         terms: [

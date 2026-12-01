@@ -17,6 +17,9 @@ dependencies:
     sdk: flutter
   pa_core:
     path: ../packages/pa_core
+  # UI-062: haptic feedback on phones.
+  pa_haptics:
+    path: ../packages/pa_haptics
   pa_library:
     path: ../packages/pa_library
   pa_platform_secrets:

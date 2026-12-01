@@ -2482,5 +2482,13 @@
   "twitchClipNotReady": "Twitch ещё не закончил клип. Он появится среди клипов канала позже.",
   "twitchClipRateLimited": "Слишком много клипов подряд. Попробуйте через {seconds} с.",
   "twitchClipFailed": "Не удалось сделать клип. Попробуйте ещё раз.",
-  "twitchSignInClipsNote": "Twitch также спросит разрешение создавать клипы из Kinolune."
+  "twitchSignInClipsNote": "Twitch также спросит разрешение создавать клипы из Kinolune.",
+  "settingsHapticsTitle": "Тактильная отдача",
+  "settingsHapticsSubtitle": "Лёгкий отклик под пальцем при нажатиях, переключениях и в плеере.",
+  "settingsHapticsSwitch": "Тактильная отдача",
+  "settingsHapticsSwitchSubtitle": "Если она выключена в настройках телефона, здесь её тоже не будет.",
+  "settingsHapticsIntensity": "Сила отдачи",
+  "settingsHapticsLight": "Слабая",
+  "settingsHapticsMedium": "Средняя",
+  "settingsHapticsStrong": "Сильная"
 }
