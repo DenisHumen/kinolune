@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use pa_catalog::Catalog;
 use pa_jobs::{JobContext, JobHandler, RunOutcome};
-use pa_library::rusqlite::{Connection, OptionalExtension, params};
+use pa_library::rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use pa_storage::{NewItem, StorageManager};
 use pa_vfs::{ByteSource, ErrorKind, Vfs, VfsError, VfsPath};
 use serde_json::json;
@@ -432,7 +432,12 @@ pub(crate) fn record(
     item: &pa_storage::Item,
     root: &Path,
 ) -> Result<i64, Error> {
-    let tx = conn.transaction()?;
+    // Immediate: it reads, then writes. A deferred transaction would fail
+    // at once with "database is locked" if another connection to the
+    // library (the job queue, the storage) wrote in between, instead of
+    // waiting for the busy timeout; the finished copy then went back to
+    // the queue for a second run (BUG-038).
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let existing: Option<i64> = tx
         .query_row(
             "SELECT id FROM offline_copies WHERE storage_item_id = ?1",
@@ -498,5 +503,70 @@ mod tests {
             part_path(Path::new("/t/c.mkv")),
             PathBuf::from("/t/c.mkv.part")
         );
+    }
+
+    /// BUG-038: another connection to the library writes while a finished
+    /// copy is recorded: `record` waits for it instead of failing with
+    /// "database is locked" (which sent the copy back to the queue).
+    #[test]
+    fn record_waits_for_another_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let mut conn = pa_library::open(&db).unwrap();
+        conn.execute_batch(
+            "INSERT INTO sources (id, kind, name, uri, created_at_ms) \
+                 VALUES (1, 'smb', 'NAS', 'smb://nas.test/media', 0);
+             INSERT INTO storage_targets (id, kind, path, created_at_ms, updated_at_ms) \
+                 VALUES ('offline', 'downloads', '/offline', 0, 0);
+             INSERT INTO storage_items (id, target_id, rel_path, size_bytes, created_at_ms) \
+                 VALUES (7, 'offline', 'Dune [m1-1]', 1, 0);",
+        )
+        .unwrap();
+        let item = pa_storage::Item {
+            id: 7,
+            target_id: "offline".into(),
+            rel_path: "Dune [m1-1]".into(),
+            group_key: None,
+            size_bytes: 1,
+            profile_id: None,
+            favorite: false,
+            watched_at_ms: None,
+            created_at_ms: 0,
+            trashed_at_ms: None,
+        };
+        let plan = CopyPlan {
+            item: "m1".into(),
+            title: "Dune".into(),
+            source_id: 1,
+            file_id: None,
+            version: None,
+            group: "m1".into(),
+            files: Vec::new(),
+        };
+        // The other writer holds the write lock across the read and the
+        // write of `record` and commits in between.
+        let (locked_tx, locked) = std::sync::mpsc::channel();
+        let other = thread::spawn(move || {
+            let mut other = pa_library::open(&db).unwrap();
+            let tx = other
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .unwrap();
+            tx.execute("UPDATE storage_items SET size_bytes = 2 WHERE id = 7", [])
+                .unwrap();
+            locked_tx.send(()).unwrap();
+            thread::sleep(Duration::from_millis(300));
+            tx.commit().unwrap();
+        });
+        locked.recv().unwrap();
+        let copy = record(&mut conn, &plan, 1, &item, dir.path()).unwrap();
+        other.join().unwrap();
+        let stored: i64 = conn
+            .query_row(
+                "SELECT storage_item_id FROM offline_copies WHERE id = ?1",
+                [copy],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, 7);
     }
 }
