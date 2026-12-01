@@ -242,7 +242,7 @@ get_from_file() {
 get_from_image() {
     command -v docker >/dev/null 2>&1 || die "--from-image needs docker" "для --from-image нужен docker" "для --from-image потрібен docker"
     step "Taking the binary from the image $from_image" "Беру бинарник из образа $from_image" "Беру бінарник з образу $from_image"
-    docker pull -q "$from_image" >/dev/null
+    docker image inspect "$from_image" >/dev/null 2>&1 || docker pull -q "$from_image" >/dev/null
     cid=$(docker create "$from_image")
     mkdir -p "$work/pkg"
     docker cp "$cid:/usr/local/bin/alpha-media" "$work/pkg/alpha-media" >/dev/null
