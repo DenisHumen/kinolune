@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 1;
+pub const API_MINOR: u32 = 2;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -46,6 +46,7 @@ pub fn api_version() -> String {
         (name = "sync", description = "Sync protocol over WebSocket (docs/api/sync-protocol.md)"),
         (name = "system", description = "The machine the server runs on: activity for OS updates (SRV-019)"),
         (name = "auth", description = "Accounts, sign-in and tokens (SRV-003)"),
+        (name = "media", description = "Libraries, items, images, search, files and progress (SRV-006)"),
     ),
     modifiers(&BearerScheme)
 )]

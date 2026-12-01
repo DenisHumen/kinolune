@@ -3322,6 +3322,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-remote"
+version = "0.1.0"
+dependencies = [
+ "pa-discovery",
+ "pa-vfs",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "pa-remote-config"
 version = "0.1.0"
 dependencies = [
@@ -3404,13 +3419,19 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "jsonschema",
+ "pa-catalog",
  "pa-discovery",
+ "pa-imagecache",
  "pa-library",
  "pa-model",
  "pa-pairing",
+ "pa-remote",
  "pa-runtime",
+ "pa-scanner",
  "pa-secrets",
+ "pa-sources",
  "pa-sync",
+ "pa-vfs",
  "rcgen",
  "rustls",
  "serde",
@@ -3462,6 +3483,7 @@ dependencies = [
  "pa-library",
  "pa-model",
  "pa-plex",
+ "pa-remote",
  "pa-runtime",
  "pa-secrets",
  "pa-subsonic",

@@ -51,6 +51,7 @@ import 'sources/core_discovery.dart';
 import 'sources/core_source_manager.dart';
 import 'sources/discovery.dart';
 import 'sources/jellyfin_link.dart';
+import 'sources/kinolune_link.dart';
 import 'sources/cloud_link.dart';
 import 'sources/plex_link.dart';
 import 'sources/subsonic_link.dart';
@@ -95,6 +96,7 @@ Future<void> main(List<String> args) async {
   JellyfinLink? jellyfin;
   PlexLink? plex;
   SubsonicLink? subsonic;
+  KinoluneLink? kinolune;
   TraktLink? trakt;
   CloudLink? cloud;
   DeviceSync sync = const NoDeviceSync();
@@ -185,6 +187,15 @@ Future<void> main(List<String> args) async {
         );
       } catch (e) {
         debugPrint('Plex unavailable: $e');
+      }
+      // SRV-006: the own Kinolune server.
+      try {
+        kinolune = await CoreKinoluneLink.open(
+          dbPath: '${dir.path}/$coreDbFileName',
+          dataDir: dir.path,
+        );
+      } catch (e) {
+        debugPrint('Kinolune server client unavailable: $e');
       }
       // NET-016: Subsonic server checks and scrobbles.
       try {
@@ -359,6 +370,7 @@ Future<void> main(List<String> args) async {
     jellyfin: jellyfin,
     plex: plex,
     subsonic: subsonic,
+    kinolune: kinolune,
     trakt: trakt,
     cloud: cloud,
     discovery: discovery,

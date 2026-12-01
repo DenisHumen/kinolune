@@ -2495,5 +2495,13 @@
   "settingsHapticsIntensity": "Сила отдачи",
   "settingsHapticsLight": "Слабая",
   "settingsHapticsMedium": "Средняя",
-  "settingsHapticsStrong": "Сильная"
+  "settingsHapticsStrong": "Сильная",
+  "sourcesTypeKinolune": "Свой сервер Kinolune",
+  "sourcesKinoluneAddressHint": "nas.local или 192.168.1.10",
+  "sourcesKinoluneConnect": "Подключиться",
+  "sourcesKinoluneFound": "Сервер Kinolune {version}",
+  "sourcesKinoluneFingerprint": "Отпечаток сертификата",
+  "sourcesKinoluneFingerprintHow": "Сверьте его с отпечатком в настройках сервера. Kinolune будет доверять только этому сертификату.",
+  "sourcesKinolunePlainHttp": "Сервер работает без шифрования (HTTP). Используйте его только дома.",
+  "sourcesKinoluneTokenNote": "Пароль нужен один раз для входа: Kinolune хранит только ключ, который сервер обновляет сам."
 }

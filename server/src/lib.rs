@@ -30,6 +30,7 @@ pub mod auth;
 pub mod config;
 mod http;
 pub mod logging;
+pub mod media;
 pub mod net;
 pub mod pairing;
 pub mod sync;
@@ -90,6 +91,9 @@ pub enum Error {
         /// Cause.
         source: pa_pairing::Error,
     },
+    /// The library views or the image cache could not be opened (SRV-006).
+    #[error("media: {0}")]
+    Media(String),
     /// The account database or the token key could not be opened.
     #[error("auth: {0}")]
     Auth(String),
@@ -138,6 +142,30 @@ impl Library {
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
     }
 
+    /// Runs `f` with the connection for writing, on the blocking thread pool.
+    pub async fn with_mut<T, F>(&self, f: F) -> Result<T, pa_library::Error>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Connection) -> Result<T, pa_library::Error> + Send + 'static,
+    {
+        let conn = Arc::clone(&self.conn);
+        tokio::task::spawn_blocking(move || {
+            let mut conn = conn.lock().unwrap_or_else(|e| e.into_inner());
+            f(&mut conn)
+        })
+        .await
+        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+    }
+
+    /// [`with`](Self::with) for the queries of `pa-library` modules.
+    pub async fn with_result<T, F>(&self, f: F) -> Result<T, pa_library::Error>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T, pa_library::Error> + Send + 'static,
+    {
+        self.with_mut(move |conn| f(conn)).await
+    }
+
     /// Newest applied schema version.
     pub async fn schema_version(&self) -> Result<i64, pa_library::rusqlite::Error> {
         self.with(|conn| {
@@ -165,6 +193,7 @@ impl Library {
 pub struct Server {
     listener: TcpListener,
     library: Library,
+    media: media::Media,
     hub: sync::Hub,
     activity: activity::Activity,
     auth: auth::Auth,
@@ -172,6 +201,7 @@ pub struct Server {
     discovery: config::DiscoveryConfig,
     clients: net::Clients,
     mdns: MdnsConfig,
+    libraries: Vec<config::LibraryConfig>,
 }
 
 impl Server {
@@ -193,7 +223,7 @@ impl Server {
             .ok()
             .filter(|a| !a.ip().is_unspecified())
             .map(|a| a.to_string());
-        let (library, hub, auth, tls) = {
+        let (library, media, hub, auth, tls) = {
             let path = path.clone();
             let sync_config = config.sync.clone();
             let auth_config = config.auth.clone();
@@ -201,6 +231,7 @@ impl Server {
             let data_dir = data_dir.to_owned();
             tokio::task::spawn_blocking(move || {
                 let library = Library::open(&path)?;
+                let media = media::Media::open(&path, &data_dir)?;
                 let hub =
                     sync::Hub::open(&journal, library.clone(), &sync_config, &data_dir, addr)?;
                 let auth = auth::Auth::open(&data_dir, hub.pairing().clone(), &auth_config)?;
@@ -221,7 +252,8 @@ impl Server {
                     hub.pairing()
                         .set_fingerprint(identity.fingerprint().to_string());
                 }
-                Ok::<_, Error>((library, hub, auth, tls))
+                let media = media.with_server_id(hub.hub_id());
+                Ok::<_, Error>((library, media, hub, auth, tls))
             })
             .await
             .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))?
@@ -243,6 +275,7 @@ impl Server {
         Ok(Self {
             listener,
             library,
+            media,
             hub,
             activity: activity::Activity::default(),
             auth,
@@ -250,6 +283,7 @@ impl Server {
             discovery: config.discovery.clone(),
             clients: config.clients,
             mdns: MdnsConfig::default(),
+            libraries: config.libraries.clone(),
         })
     }
 
@@ -282,6 +316,11 @@ impl Server {
     /// The library database.
     pub fn library(&self) -> &Library {
         &self.library
+    }
+
+    /// The library views and the image cache of the Media API (SRV-006).
+    pub fn media(&self) -> &media::Media {
+        &self.media
     }
 
     /// The sync hub.
@@ -353,6 +392,7 @@ impl Server {
         }
         let app = http::router(
             self.library.clone(),
+            self.media.clone(),
             self.hub.clone(),
             self.activity.clone(),
             self.auth.clone(),
@@ -376,6 +416,21 @@ impl Server {
                 }
             })
         };
+        // Library folders of the config: added as sources and scanned once
+        // (SRV-006). The scan holds an activity guard, so the OS does not
+        // reboot under it.
+        let scan = (!self.libraries.is_empty()).then(|| {
+            let media = self.media.clone();
+            let libraries = self.libraries.clone();
+            let guard = self.activity.begin(activity::ActivityKind::Scan);
+            tokio::task::spawn_blocking(move || {
+                let _guard = guard;
+                match media.scan_libraries(&libraries) {
+                    Ok(()) => tracing::info!(libraries = libraries.len(), "libraries scanned"),
+                    Err(e) => tracing::warn!(error = %e, "library scan failed"),
+                }
+            })
+        });
         let hub = self.hub.clone();
         let shutdown = async move {
             shutdown.await;
@@ -424,6 +479,10 @@ impl Server {
         })?;
         tracing::info!("stopped accepting connections");
         revocations.abort();
+        if let Some(scan) = scan {
+            media::cancel_scan(&self.media);
+            let _ = scan.await;
+        }
         self.hub.drain(Duration::from_secs(5)).await;
         self.auth.checkpoint().await;
         if let Err(e) = self.library.checkpoint().await {

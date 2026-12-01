@@ -8996,5 +8996,42 @@
   },
   "settingsHapticsLight": "Light",
   "settingsHapticsMedium": "Medium",
-  "settingsHapticsStrong": "Strong"
+  "settingsHapticsStrong": "Strong",
+  "sourcesTypeKinolune": "My Kinolune server",
+  "@sourcesTypeKinolune": {
+    "description": "Source kind: the user's own Kinolune media server at home (alpha-media)."
+  },
+  "sourcesKinoluneAddressHint": "nas.local or 192.168.1.10",
+  "@sourcesKinoluneAddressHint": {
+    "description": "Hint of the address field of the own Kinolune server; the port 8487 is added when missing."
+  },
+  "sourcesKinoluneConnect": "Connect",
+  "@sourcesKinoluneConnect": {
+    "description": "Button: ask the own Kinolune server who it is before signing in."
+  },
+  "sourcesKinoluneFound": "Kinolune server {version}",
+  "@sourcesKinoluneFound": {
+    "description": "Shown after the own server answered; version is the server program version.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "sourcesKinoluneFingerprint": "Certificate fingerprint",
+  "@sourcesKinoluneFingerprint": {
+    "description": "Label above the fingerprint (sha256:…) of the server's certificate."
+  },
+  "sourcesKinoluneFingerprintHow": "Check that it matches the fingerprint in the server's settings. Kinolune will trust only this certificate.",
+  "@sourcesKinoluneFingerprintHow": {
+    "description": "Under the certificate fingerprint: the user confirms it once (trust on first use)."
+  },
+  "sourcesKinolunePlainHttp": "The server works without encryption (HTTP). Use it only at home.",
+  "@sourcesKinolunePlainHttp": {
+    "description": "Warning when the own server answers over plain HTTP."
+  },
+  "sourcesKinoluneTokenNote": "The password is used once to sign in: Kinolune keeps only a key that the server renews.",
+  "@sourcesKinoluneTokenNote": {
+    "description": "Note under the sign-in fields of the own Kinolune server."
+  }
 }

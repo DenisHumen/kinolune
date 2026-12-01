@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.1"
+    "version": "1.2"
   },
   "paths": {
     "/api/v1/auth/challenge": {
@@ -700,6 +700,649 @@
         ]
       }
     },
+    "/api/v1/files/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The bytes of a file.",
+        "description": "By file id only, inside its library's root folder; supports one HTTP\n`Range` (`bytes=a-b`, `bytes=a-`, `bytes=-n`).",
+        "operationId": "getFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "One byte range",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "The requested range",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or it is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range is outside the file"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/items": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Lists movies or shows.",
+        "description": "Filtered by library, sorted and paged.",
+        "operationId": "listItems",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "`movie` (default) or `show`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which items to list.",
+              "enum": [
+                "movie",
+                "show"
+              ]
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "description": "Only this library.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`title` (default), `year` or `added`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort of an item list.",
+              "enum": [
+                "title",
+                "year",
+                "added"
+              ]
+            }
+          },
+          {
+            "name": "desc",
+            "in": "query",
+            "description": "Descending.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "First item, default 0.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaItemPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/items/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "One item with its details.",
+        "description": "For a show, its episodes too.",
+        "operationId": "getItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id (`m12`, `s3`, `e40`, `t7`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad item id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/items/{id}/images/{kind}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "An image of an item.",
+        "description": "From the server's image cache; `width` picks a smaller stored size.",
+        "operationId": "getItemImage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`poster`, `backdrop` or `logo`",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImageKind"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "description": "Physical pixels the image is shown at; the server picks the smallest\nstored size that covers it. Absent: the stored size.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image (JPEG, PNG, WebP, GIF or AVIF)",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "400": {
+            "description": "Bad item id or kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item or no such image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider could not be reached and nothing is cached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Lists the libraries.",
+        "operationId": "listLibraries",
+        "responses": {
+          "200": {
+            "description": "The libraries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaLibraries"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}/files": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Lists the files of a library.",
+        "description": "Every present media file with what the server recognized, by id, page\nby page. Subtitles, NFO and art next to them are\n`/api/v1/libraries/{id}/sidecars`.",
+        "operationId": "listLibraryFiles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Files with an id above this one (the `next` of the previous page).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFilePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}/sidecars": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Lists the sidecars of a library.",
+        "description": "Subtitles, NFO files and art next to the media that are not files of\nthe library themselves, by id, page by page.",
+        "operationId": "listLibrarySidecars",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Files with an id above this one (the `next` of the previous page).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of sidecars",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaSidecarPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/pair": {
       "get": {
         "tags": [
@@ -809,6 +1452,451 @@
         },
         "security": [
           {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The media profile of the signed-in user.",
+        "description": "Every account has its own profile in the server's library: progress and\n\"watched\" marks are kept per account.",
+        "operationId": "getMediaProfile",
+        "responses": {
+          "200": {
+            "description": "The profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/progress": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Playback history of the signed-in user.",
+        "description": "Every item with a position or a \"watched\" mark, latest change first.",
+        "operationId": "listProgress",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Changes older than this (Unix ms), for the next page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaProgressList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/progress/{key}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Playback state of one item.",
+        "operationId": "getProgress",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Media key (`tmdb:movie:603`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad media key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Never played",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Reports a position or sets \"watched\".",
+        "description": "`position_ms` stores a position (an item played to the end becomes\nwatched); `watched` marks or clears it. Returns the new state.",
+        "operationId": "putProgress",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Media key (`tmdb:movie:603`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad media key or body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing to store (no position and not watched)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/search": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Searches the library.",
+        "description": "Movies, shows, episodes and tracks, best first.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text to look for.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many items, default 30, at most 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaSearch"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sidecars/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The bytes of a sidecar.",
+        "description": "By sidecar id only, inside its library's root folder; supports one HTTP\n`Range` like `/api/v1/files/{id}`.",
+        "operationId": "getSidecar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Sidecar id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "One byte range",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "The requested range",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such sidecar, or it is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range is outside the file"
+          }
+        },
+        "security": [
           {
             "bearer": []
           }
@@ -1443,6 +2531,62 @@
           }
         }
       },
+      "FileEpisode": {
+        "type": "object",
+        "description": "An episode a file plays (several for a multi-episode file).",
+        "properties": {
+          "episode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Episode number."
+          },
+          "season": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Season number (0 = specials)."
+          }
+        }
+      },
+      "FileWork": {
+        "type": "object",
+        "description": "What a file is, as the server recognized it.",
+        "required": [
+          "kind",
+          "title",
+          "provider_ids"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`movie`, `show` or `anime`."
+          },
+          "provider_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderId"
+            },
+            "description": "Ids at providers."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Year."
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "description": "What `/health` returns.",
@@ -1566,6 +2710,641 @@
           }
         }
       },
+      "MediaDetails": {
+        "type": "object",
+        "description": "An item with its details.",
+        "required": [
+          "item",
+          "genres",
+          "has_logo",
+          "ratings",
+          "provider_ids",
+          "people",
+          "episodes"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaItem"
+            },
+            "description": "Shows: the episodes, in season and episode order."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Genres."
+          },
+          "has_logo": {
+            "type": "boolean",
+            "description": "`GET /api/v1/items/{id}/images/logo` has an image."
+          },
+          "item": {
+            "$ref": "#/components/schemas/MediaItem",
+            "description": "The item."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaPerson"
+            },
+            "description": "Cast first, then crew."
+          },
+          "provider_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderId"
+            },
+            "description": "Ids at providers."
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaRating"
+            },
+            "description": "Ratings."
+          },
+          "runtime_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Runtime from the provider, ms."
+          }
+        }
+      },
+      "MediaFile": {
+        "type": "object",
+        "description": "A file of a library.",
+        "required": [
+          "id",
+          "path",
+          "size"
+        ],
+        "properties": {
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms, when probed."
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileEpisode"
+            },
+            "description": "Episodes of the file, in order."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "File id (for `GET /api/v1/files/{id}`)."
+          },
+          "modified_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Modification time, Unix ms."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the library, `/`-separated, without a leading `/`."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size in bytes.",
+            "minimum": 0
+          },
+          "work": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileWork",
+                "description": "What the file is, when recognized."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MediaFilePage": {
+        "type": "object",
+        "description": "A page of files.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaFile"
+            },
+            "description": "Files by id."
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `after` for the next page; absent on the last page."
+          }
+        }
+      },
+      "MediaItem": {
+        "type": "object",
+        "description": "A movie, show, episode or track.",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "library_id",
+          "path",
+          "has_poster",
+          "has_backdrop",
+          "versions",
+          "uid",
+          "sources"
+        ],
+        "properties": {
+          "added_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was added, Unix ms."
+          },
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tracks: album."
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tracks: artist."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms."
+          },
+          "episode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Episodes: episode number."
+          },
+          "has_backdrop": {
+            "type": "boolean",
+            "description": "`GET /api/v1/items/{id}/images/backdrop` has an image."
+          },
+          "has_poster": {
+            "type": "boolean",
+            "description": "`GET /api/v1/items/{id}/images/poster` has an image."
+          },
+          "id": {
+            "type": "string",
+            "description": "Item id: `m<n>` movie, `s<n>` show, `e<n>` episode, `t<n>` track."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind",
+            "description": "Kind."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library of its file."
+          },
+          "original_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Original title."
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Plot."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path of its file inside the library (shows: the show folder)."
+          },
+          "season": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Episodes: season number (0 = specials)."
+          },
+          "show_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Episodes: id of the show."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaSource"
+            },
+            "description": "Where the item is stored. One entry today; a client that merges\nseveral servers joins the entries of one work and drops those of\nservers that are offline."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title in the library's language."
+          },
+          "tmdb_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "TMDB id, when recognized."
+          },
+          "uid": {
+            "type": "string",
+            "description": "Globally unique id: `<server_id>:<id>`. Clients that merge several\nservers key items by it (SRV-022)."
+          },
+          "versions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Versions of a movie or episode (4K, 1080p, …); 1 otherwise.",
+            "minimum": 0
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Release year."
+          }
+        }
+      },
+      "MediaItemPage": {
+        "type": "object",
+        "description": "A page of items.",
+        "required": [
+          "items",
+          "total",
+          "offset"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaItem"
+            },
+            "description": "Items of this page."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Offset of the first item of this page.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching items in total (all pages).",
+            "minimum": 0
+          }
+        }
+      },
+      "MediaKind": {
+        "type": "string",
+        "description": "Kind of an item.",
+        "enum": [
+          "movie",
+          "show",
+          "episode",
+          "track"
+        ]
+      },
+      "MediaLibraries": {
+        "type": "object",
+        "description": "The libraries of the server.",
+        "required": [
+          "server_id",
+          "libraries"
+        ],
+        "properties": {
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaLibrary"
+            },
+            "description": "Libraries in display order."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "Stable id of this server (the same as mDNS TXT `id`); never changes\nfor the life of its data folder."
+          }
+        }
+      },
+      "MediaLibrary": {
+        "type": "object",
+        "description": "A library of the server.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "movies",
+          "shows"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library id."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Where it is: `local` (a folder of the server) or another source\nkind; clients treat unknown values as `local`."
+          },
+          "movies": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Movies in it.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Name shown to people."
+          },
+          "shows": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shows in it.",
+            "minimum": 0
+          }
+        }
+      },
+      "MediaPerson": {
+        "type": "object",
+        "description": "A person of the cast or crew.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "character": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Actors: the character."
+          },
+          "job": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Crew: the job."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name."
+          }
+        }
+      },
+      "MediaProfile": {
+        "type": "object",
+        "description": "The media profile of the signed-in user.",
+        "required": [
+          "id",
+          "user_id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Id of the profile in the server's library."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name (the account's name)."
+          },
+          "user_id": {
+            "type": "string",
+            "description": "The account it belongs to."
+          }
+        }
+      },
+      "MediaProgress": {
+        "type": "object",
+        "description": "Playback state of one item for the signed-in user.",
+        "required": [
+          "media_key",
+          "kind",
+          "position_ms",
+          "watched",
+          "updated_ms",
+          "device_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "description": "Device of the last change."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "`movie`, `episode`, `track`, `video`, …"
+          },
+          "media_key": {
+            "type": "string",
+            "description": "Stable media key (`tmdb:movie:603`, `file:<hex>`, …)."
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Position, ms.",
+            "minimum": 0
+          },
+          "updated_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Last change, Unix ms."
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Watched to the end."
+          }
+        }
+      },
+      "MediaProgressList": {
+        "type": "object",
+        "description": "Playback history of the signed-in user.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaProgress"
+            },
+            "description": "Latest change first."
+          }
+        }
+      },
+      "MediaRating": {
+        "type": "object",
+        "description": "An average rating, 0–10.",
+        "required": [
+          "provider",
+          "value"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Provider (`tmdb`, …)."
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "Value, 0–10."
+          },
+          "votes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Number of votes."
+          }
+        }
+      },
+      "MediaSearch": {
+        "type": "object",
+        "description": "Search results.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaItem"
+            },
+            "description": "Best first."
+          }
+        }
+      },
+      "MediaSidecar": {
+        "type": "object",
+        "description": "A file next to the media: subtitles, NFO, art.",
+        "required": [
+          "id",
+          "path",
+          "role",
+          "size"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sidecar id (for `GET /api/v1/sidecars/{id}`)."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the library, `/`-separated, without a leading `/`."
+          },
+          "role": {
+            "type": "string",
+            "description": "`subtitle`, `nfo` or `art`; clients treat unknown values as files."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size in bytes when known at scan time, else 0.",
+            "minimum": 0
+          }
+        }
+      },
+      "MediaSidecarPage": {
+        "type": "object",
+        "description": "A page of sidecars.",
+        "required": [
+          "sidecars"
+        ],
+        "properties": {
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `after` for the next page; absent on the last page."
+          },
+          "sidecars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaSidecar"
+            },
+            "description": "Sidecars by id."
+          }
+        }
+      },
+      "MediaSource": {
+        "type": "object",
+        "description": "A copy of an item on a server.",
+        "required": [
+          "server_id",
+          "library_id",
+          "path"
+        ],
+        "properties": {
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library on that server."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the library (shows: the show folder)."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "The server that has it."
+          }
+        }
+      },
       "Method": {
         "type": "string",
         "description": "How a session was opened.",
@@ -1632,6 +3411,61 @@
           }
         },
         "additionalProperties": false
+      },
+      "ProgressUpdate": {
+        "type": "object",
+        "description": "A position report or a \"watched\" mark.",
+        "properties": {
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms; absent keeps the stored one.",
+            "minimum": 0
+          },
+          "position_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "New position, ms.",
+            "minimum": 0
+          },
+          "watched": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` marks watched, `false` clears the mark (and the position)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProviderId": {
+        "type": "object",
+        "description": "An id of a work at a provider.",
+        "required": [
+          "provider",
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Entity type at the provider (`movie`, `tv`); empty if none."
+          },
+          "provider": {
+            "type": "string",
+            "description": "`tmdb`, `imdb`, `tvdb`, `anidb`, …"
+          }
+        }
       },
       "RefreshRequest": {
         "type": "object",
@@ -1864,6 +3698,10 @@
     {
       "name": "auth",
       "description": "Accounts, sign-in and tokens (SRV-003)"
+    },
+    {
+      "name": "media",
+      "description": "Libraries, items, images, search, files and progress (SRV-006)"
     }
   ]
 }

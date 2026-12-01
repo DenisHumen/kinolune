@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `invalid`, `key_of`, `logged`, `smb_login`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `try_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `try_from`
 
 /// Whether SFTP sources accept RSA host and user keys (NET-006; the app's
 /// "RSA keys" setting, on by default). The `rsa` crate has an unfixed
@@ -30,6 +30,36 @@ abstract class CoreSources implements RustOpaqueInterface {
 
   /// One source.
   Future<CoreManagedSource> get_({required PlatformInt64 id});
+
+  /// Signs in to the own Kinolune server with a name and password and adds
+  /// it as a source named `name` (default "Kinolune"). `fingerprint` is
+  /// the certificate the user trusted ([`kinolune_probe`](Self::kinolune_probe)).
+  /// The password is used once: only the refresh token is stored.
+  Future<CoreManagedSource> kinoluneAdd({
+    required String address,
+    String? fingerprint,
+    required String user,
+    required String password,
+    String? name,
+  });
+
+  /// Asks the own Kinolune server at `address` (`host`, `host:port` or a
+  /// URL) who it is, sending nothing secret (SRV-006). The app shows
+  /// [`CoreKinoluneServer::fingerprint`] for the user to trust (or
+  /// compares it with the one the server announced on the network).
+  Future<CoreKinoluneServer> kinoluneProbe({required String address});
+
+  /// Signs Kinolune source `id` in again (a new password, address or
+  /// certificate, or after the server ended the session); `name`
+  /// renames it.
+  Future<CoreManagedSource> kinoluneUpdate({
+    required PlatformInt64 id,
+    required String address,
+    String? fingerprint,
+    required String user,
+    required String password,
+    String? name,
+  });
 
   /// All sources in display order.
   Future<List<CoreManagedSource>> list();
@@ -95,12 +125,52 @@ abstract class CoreSources implements RustOpaqueInterface {
   });
 }
 
+/// The own Kinolune server before signing in (SRV-006).
+class CoreKinoluneServer {
+  /// `https://host:port`, as the source stores it.
+  final String address;
+
+  /// Version of the server program.
+  final String version;
+
+  /// Major version of its API.
+  final int apiMajor;
+
+  /// `sha256:…` of its certificate; `None` over plain HTTP.
+  final String? fingerprint;
+
+  const CoreKinoluneServer({
+    required this.address,
+    required this.version,
+    required this.apiMajor,
+    this.fingerprint,
+  });
+
+  @override
+  int get hashCode =>
+      address.hashCode ^
+      version.hashCode ^
+      apiMajor.hashCode ^
+      fingerprint.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreKinoluneServer &&
+          runtimeType == other.runtimeType &&
+          address == other.address &&
+          version == other.version &&
+          apiMajor == other.apiMajor &&
+          fingerprint == other.fingerprint;
+}
+
 /// A stored source.
 class CoreManagedSource {
   final PlatformInt64 id;
 
   /// `local`, `smb`, `webdav`, `sftp`, `ftp`, `jellyfin`, `emby`,
-  /// `subsonic`, `dlna`, `playlist` or `plex`.
+  /// `subsonic`, `dlna`, `playlist`, `plex` or `kinolune` (the own
+  /// server, SRV-006).
   final String kind;
   final String name;
 

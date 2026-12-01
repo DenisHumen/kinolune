@@ -206,7 +206,8 @@ impl From<s::SourceStatus> for CoreSourceStatus {
 pub struct CoreManagedSource {
     pub id: i64,
     /// `local`, `smb`, `webdav`, `sftp`, `ftp`, `jellyfin`, `emby`,
-    /// `subsonic`, `dlna`, `playlist` or `plex`.
+    /// `subsonic`, `dlna`, `playlist`, `plex` or `kinolune` (the own
+    /// server, SRV-006).
     pub kind: String,
     pub name: String,
     /// Root URI without credentials.
@@ -629,6 +630,79 @@ impl CoreSources {
             bytes_per_sec: r.bytes_per_sec,
         })
     }
+
+    /// Asks the own Kinolune server at `address` (`host`, `host:port` or a
+    /// URL) who it is, sending nothing secret (SRV-006). The app shows
+    /// [`CoreKinoluneServer::fingerprint`] for the user to trust (or
+    /// compares it with the one the server announced on the network).
+    pub fn kinolune_probe(&self, address: String) -> SourcesResult<CoreKinoluneServer> {
+        let p = s::kinolune_probe(&address)?;
+        Ok(CoreKinoluneServer {
+            address: p.address,
+            version: p.health.version,
+            api_major: p.health.api.major,
+            fingerprint: p.fingerprint.map(|f| f.to_string()),
+        })
+    }
+
+    /// Signs in to the own Kinolune server with a name and password and adds
+    /// it as a source named `name` (default "Kinolune"). `fingerprint` is
+    /// the certificate the user trusted ([`kinolune_probe`](Self::kinolune_probe)).
+    /// The password is used once: only the refresh token is stored.
+    pub fn kinolune_add(
+        &self,
+        address: String,
+        fingerprint: Option<String>,
+        user: String,
+        password: String,
+        name: Option<String>,
+    ) -> SourcesResult<CoreManagedSource> {
+        let account = s::kinolune_sign_in(
+            &address,
+            fingerprint.as_deref(),
+            &user,
+            &SecretString::new(password),
+        )?;
+        let created = self.inner.create_kinolune(account, name.as_deref())?;
+        crate::shared::sources_changed(&self.db_path);
+        Ok(created.into())
+    }
+
+    /// Signs Kinolune source `id` in again (a new password, address or
+    /// certificate, or after the server ended the session); `name`
+    /// renames it.
+    pub fn kinolune_update(
+        &self,
+        id: i64,
+        address: String,
+        fingerprint: Option<String>,
+        user: String,
+        password: String,
+        name: Option<String>,
+    ) -> SourcesResult<CoreManagedSource> {
+        let account = s::kinolune_sign_in(
+            &address,
+            fingerprint.as_deref(),
+            &user,
+            &SecretString::new(password),
+        )?;
+        let saved = self.inner.update_kinolune(id, account, name.as_deref())?;
+        crate::shared::sources_changed(&self.db_path);
+        Ok(saved.into())
+    }
+}
+
+/// The own Kinolune server before signing in (SRV-006).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreKinoluneServer {
+    /// `https://host:port`, as the source stores it.
+    pub address: String,
+    /// Version of the server program.
+    pub version: String,
+    /// Major version of its API.
+    pub api_major: u32,
+    /// `sha256:…` of its certificate; `None` over plain HTTP.
+    pub fingerprint: Option<String>,
 }
 
 #[cfg(test)]
