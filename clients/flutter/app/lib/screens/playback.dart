@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../cast/cast_play.dart';
 import '../cast/cast_ui.dart';
 import '../features/music/music_handoff_ui.dart';
+import '../integration/android_player.dart';
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
@@ -19,6 +20,7 @@ import '../trakt/trakt_link.dart';
 import '../widgets/format.dart';
 import 'library_lists_ui.dart';
 import 'music/playlist_io.dart' show saveQueueAsPlaylist;
+import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
 
@@ -111,6 +113,28 @@ Future<void> playVideo(
   final reporter = JellyfinReporter(services.jellyfin);
   // SYNC-011: start/pause/stop of what plays reach Trakt.
   final trakt = TraktScrobbler(services.trakt);
+  // PLAY-AND-003: Media3 (beta) plays the file natively; the standard
+  // player opens when it cannot.
+  if (androidPlayerChoiceAvailable &&
+      services.androidPlayer.value == AndroidPlayer.media3 &&
+      media3Plays(request.uri)) {
+    handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
+    final saver = _saver(services, item, reporter, null, trakt);
+    final last = await playInMedia3(
+      request,
+      display: services.displayMatch.value,
+      audioOutput: services.audioOutputMode.value,
+    );
+    if (last != null) {
+      saver(last.positionMs, last.durationMs);
+      handoff.end();
+      reporter.close();
+      trakt.close();
+      if (musicInterrupted) offerMusicResume(services, messenger, l);
+      return;
+    }
+    if (!context.mounted) return;
+  }
   // PLAY-AND-005: the TV follows the video's frame rate while it plays.
   final display = DisplayMatcher(
     settings: services.displayMatch.value,
