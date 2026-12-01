@@ -5,6 +5,9 @@
 # TV-001: the tvOS app skeleton (job `tvapp`).
 # PLAY-APL-001: AlphaPlayerKit (MPVKit, LGPL only) on top of that xcframework:
 # PlayerEngine contract suite and QA-002 MKVs on iOS and tvOS simulators (job `player`).
+# PLAY-APL-004: Flutter plugin pa_player_apple (job `flutter-plugin`): its
+# example app on an iOS simulator and on macOS plays a sample under the
+# Flutter OSD (flutter drive), screenshots of the iOS player as an artifact.
 # May be folded into the Apple CI job by CI-007.
 name: Apple core (PACore)
 
@@ -20,6 +23,7 @@ on:
       - "tools/flavor/**"
       - "clients/apple/TVApp/**"
       - "clients/apple/AlphaPlayerKit/**"
+      - "clients/flutter/packages/pa_player_apple/**"
       - "tools/qa/media/**"
       - "design/icons/generated/apple/**"
       - "design/tokens/generated/apple/**"
@@ -247,3 +251,86 @@ jobs:
         run: PA_SPM_CACHE="$RUNNER_TEMP/spm" PA_DERIVED_DATA="$RUNNER_TEMP/dd-ios" "$PKG/scripts/test.sh" ios "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
       - name: XCTest on tvOS Simulator (+ licence check of the linked binary)
         run: PA_SPM_CACHE="$RUNNER_TEMP/spm" PA_DERIVED_DATA="$RUNNER_TEMP/dd-tvos" "$PKG/scripts/test.sh" tvos "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
+
+  flutter-plugin:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    name: pa_player_apple example on iOS simulator and macOS
+    needs: xcframework
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      FLUTTER_VERSION: "3.50.0"
+      EXAMPLE: clients/flutter/packages/pa_player_apple/example
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: PACore
+          path: ${{ runner.temp }}/pacore
+      - name: Install PACoreFFI.xcframework and PACore.swift from the xcframework job
+        run: |
+          zip="$(find "$RUNNER_TEMP/pacore" -name PACoreFFI.xcframework.zip | head -1)"
+          swift="$(find "$RUNNER_TEMP/pacore" -name PACore.swift | head -1)"
+          ditto -x -k "$zip" tools/bindings/PACore
+          cp "$swift" tools/bindings/PACore/Sources/PACore/PACore.swift
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Sample video (FFmpeg for test data only, never shipped)
+        run: brew install ffmpeg && "$EXAMPLE/tool/make_sample.sh"
+      - name: Build the example (Swift Package Manager)
+        working-directory: ${{ env.EXAMPLE }}
+        run: |
+          xcodebuild -version
+          flutter --version
+          flutter config --enable-swift-package-manager
+          flutter pub get
+          flutter build ios --simulator --debug
+          flutter build macos --debug
+      - name: Licence gate on the built apps (LGPL MPVKit only)
+        run: |
+          pkg=clients/apple/AlphaPlayerKit
+          "$pkg/scripts/check-license.sh" binary "$EXAMPLE/build/ios/iphonesimulator"
+          "$pkg/scripts/check-license.sh" binary "$EXAMPLE/build/macos/Build/Products/Debug"
+      - name: Pick and boot an iOS simulator
+        run: |
+          read -r udid name < <(xcrun simctl list devices available -j | jq -r '
+            [.devices | to_entries[]
+              | select(.key | test("SimRuntime\\.iOS-"))
+              | select(.value | length > 0)]
+            | sort_by(.key | capture("-(?<v>[0-9-]+)$").v | split("-") | map(tonumber))
+            | last | .value | (map(select(.name | test("iPhone"))) + .)[0] | "\(.udid) \(.name)"')
+          [ -n "$udid" ] && [ "$udid" != null ] || { echo "::error::no iOS simulator"; exit 1; }
+          echo "iOS simulator: $name ($udid)"
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" 2>/dev/null || true
+          xcrun simctl bootstatus "$udid" -b
+      - name: Plays under the Flutter OSD on the iOS simulator (flutter drive)
+        working-directory: ${{ env.EXAMPLE }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/screenshots"
+          # Screenshots while the player is on screen.
+          ( for i in $(seq -w 1 40); do
+              sleep 2
+              xcrun simctl io "$SIM_UDID" screenshot "$RUNNER_TEMP/screenshots/ios-$i.png" >/dev/null 2>&1 || true
+            done ) &
+          shots=$!
+          flutter drive -d "$SIM_UDID" --driver test_driver/integration_test.dart \
+            --target integration_test/player_test.dart
+          kill "$shots" 2>/dev/null || true
+      - name: Plays under the Flutter OSD on macOS (flutter drive)
+        working-directory: ${{ env.EXAMPLE }}
+        run: |
+          flutter drive -d macos --driver test_driver/integration_test.dart \
+            --target integration_test/player_test.dart
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pa-player-apple-ios-screenshots
+          path: ${{ runner.temp }}/screenshots
+          retention-days: 14
+          if-no-files-found: warn
