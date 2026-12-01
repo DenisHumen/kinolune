@@ -119,6 +119,12 @@ final class MPVHandle {
     }
 }
 
+/// Owns an mpv render context that must be freed before the core is
+/// destroyed (`mpv_render_context_free` before `mpv_terminate_destroy`).
+protocol MPVRenderContextOwner: AnyObject {
+    func releaseRenderContext()
+}
+
 /// Receiver of the mpv wakeup callback. Outlives the core it is attached to.
 final class WakeupTarget: @unchecked Sendable {
     private let action: () -> Void
