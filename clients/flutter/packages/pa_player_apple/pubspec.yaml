@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MPL-2.0
+name: pa_player_apple
+description: "Apple player (iOS, iPadOS, macOS): the AlphaPlayerKit engine of the core PlayerEngine contract in a native view controller with a Flutter OSD on top; PiP, AirPlay, Now Playing and remote commands (PLAY-APL-004, ADR-0003, ADR-0035)."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.9.0
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+# Swift Package Manager only (darwin/pa_player_apple/Package.swift): the
+# plugin links AlphaPlayerKit, a local SwiftPM package with SwiftPM-only
+# dependencies, so there is no podspec.
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: PaPlayerApplePlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: PaPlayerApplePlugin
+        sharedDarwinSource: true
