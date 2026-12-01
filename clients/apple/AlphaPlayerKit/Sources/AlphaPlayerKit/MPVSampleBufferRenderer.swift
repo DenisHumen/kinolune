@@ -8,6 +8,7 @@ import CoreMedia
 import CoreVideo
 import Foundation
 import Libmpv
+import PACore
 import QuartzCore
 
 /// Draws the video of an `MPVEngine` into an `AVSampleBufferDisplayLayer`
