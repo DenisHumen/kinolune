@@ -139,6 +139,32 @@ void main() {
       }
     });
 
+    // QA-009: "1 tracks" — a count shown before an English plural noun must
+    // be a `plural` message (or written as "tracks: {count}").
+    test('counts before English plural nouns use plural', () {
+      // Counts that are never 1 (a PIN of at least 4 digits, HDR brightness).
+      const neverOne = {'profilesPinTooShort', 'subtitlesHdrBrightnessValue'};
+      for (final k in _keys(en)) {
+        if (neverOne.contains(k)) continue;
+        final meta = en['@$k'] as Map<String, dynamic>?;
+        final placeholders =
+            (meta?['placeholders'] as Map<String, dynamic>?) ?? const {};
+        final message = en[k] as String;
+        for (final MapEntry(key: name, value: p) in placeholders.entries) {
+          final type = (p as Map<String, dynamic>)['type'];
+          if (type != 'int' && type != 'num' && type != 'double') continue;
+          if (message.contains('{$name, plural,')) continue;
+          // A year is not a count ("year {year} matches").
+          if (name.toLowerCase().contains('year')) continue;
+          expect(
+            RegExp('\\{$name\\} +[a-z]{2,}s\\b').hasMatch(message),
+            isFalse,
+            reason: '"$k": "{$name} …s" reads "1 …s"; use plural: $message',
+          );
+        }
+      }
+    });
+
     test('keys carry a feature prefix', () {
       const prefixes = [
         'common',
