@@ -49,6 +49,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use utoipa::{IntoParams, ToSchema};
 
+use crate::activity::{Activity, ActivityGuard, ActivityKind};
 use crate::api::ApiError;
 use crate::auth::{Auth, AuthError, Principal, Scope};
 use crate::{Error, Library};
@@ -74,6 +75,8 @@ pub struct Media {
     /// Stable id of this server (the sync hub id, mDNS TXT `id`): the
     /// namespace of item ids across servers (SRV-022).
     server_id: Arc<str>,
+    /// Signs and checks the short-lived stream links (SRV-007).
+    streams: crate::stream::Streams,
 }
 
 impl Media {
@@ -96,6 +99,7 @@ impl Media {
             catalog: Arc::new(catalog),
             images: Arc::new(images),
             server_id: Arc::from(""),
+            streams: crate::stream::Streams::new(),
         })
     }
 
@@ -109,6 +113,18 @@ impl Media {
     /// The stable id of this server.
     pub fn server_id(&self) -> &str {
         &self.server_id
+    }
+
+    /// How long a stream link stays valid (default
+    /// [`crate::stream::STREAM_TTL`]).
+    #[must_use]
+    pub fn with_stream_ttl(mut self, ttl: std::time::Duration) -> Self {
+        self.streams = self.streams.with_ttl(ttl);
+        self
+    }
+
+    pub(crate) fn streams(&self) -> &crate::stream::Streams {
+        &self.streams
     }
 
     fn item(&self, i: Item) -> MediaItem {
@@ -148,7 +164,7 @@ impl Media {
         Ok(ids)
     }
 
-    async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
+    pub(crate) async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
     where
         T: Send + 'static,
         F: FnOnce(&Catalog) -> Result<T, pa_catalog::Error> + Send + 'static,
@@ -182,7 +198,7 @@ pub(crate) fn user(who: Option<Extension<Principal>>) -> Result<Principal, AuthE
     Ok(p)
 }
 
-fn private(mut response: Response) -> Response {
+pub(crate) fn private(mut response: Response) -> Response {
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("private"));
@@ -1171,7 +1187,7 @@ fn files_page(
 
 /// `root/rel` if `rel` is a plain relative path that resolves (following
 /// links) to an existing file inside `root`.
-fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
+pub(crate) fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
     let rel = Path::new(rel.trim_start_matches('/'));
     if rel.as_os_str().is_empty() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
         return None;
@@ -1207,6 +1223,7 @@ fn inside(root: &Path, rel: &str) -> Option<PathBuf> {
 pub(crate) async fn file(
     State(library): State<Library>,
     State(media): State<Media>,
+    State(activity): State<Activity>,
     who: Option<Extension<Principal>>,
     UrlPath(id): UrlPath<i64>,
     headers: HeaderMap,
@@ -1225,7 +1242,8 @@ pub(crate) async fn file(
     let Some((source, rel)) = row else {
         return Err(AuthError::NotFound("no such file"));
     };
-    send(&media, source, rel, &headers).await
+    let guard = activity.begin(ActivityKind::Playback);
+    send(&media, source, rel, &headers, Some(guard)).await
 }
 
 /// Lists the sidecars of a library.
@@ -1349,16 +1367,19 @@ pub(crate) async fn sidecar(
     let Some((source, rel)) = row else {
         return Err(AuthError::NotFound("no such sidecar"));
     };
-    send(&media, source, rel, &headers).await
+    send(&media, source, rel, &headers, None).await
 }
 
-/// Streams `rel` of library `source`, with one `Range`.
-async fn send(
+/// Streams `rel` of library `source`, with one `Range`. `guard` (a
+/// playback activity, SRV-019) lives as long as the response body.
+pub(crate) async fn send(
     media: &Media,
     source: i64,
     rel: String,
     headers: &HeaderMap,
+    guard: Option<ActivityGuard>,
 ) -> Result<Response, AuthError> {
+    let content_type = crate::stream::content_type(&rel);
     let path = media
         .run(move |c| {
             Ok(c.sources()?
@@ -1397,7 +1418,7 @@ async fn send(
             .await
             .map_err(|e| AuthError::Internal(e.to_string()))?;
     }
-    let stream = futures_util::stream::unfold((f, len), |(mut f, left)| async move {
+    let stream = futures_util::stream::unfold((f, len, guard), |(mut f, left, guard)| async move {
         if left == 0 {
             return None;
         }
@@ -1409,18 +1430,15 @@ async fn send(
                 buf.truncate(n);
                 Some((
                     Ok::<_, std::io::Error>(Bytes::from(buf)),
-                    (f, left - n as u64),
+                    (f, left - n as u64, guard),
                 ))
             }
-            Err(e) => Some((Err(e), (f, 0))),
+            Err(e) => Some((Err(e), (f, 0, guard))),
         }
     });
     let mut response = (status, Body::from_stream(stream)).into_response();
     let h = response.headers_mut();
-    h.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/octet-stream"),
-    );
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private"));
     h.insert(header::CONTENT_LENGTH, HeaderValue::from(len));

@@ -1474,7 +1474,7 @@ project_alpha/
   - done when: Flutter-клиент показывает библиотеку сервера тем же UI, что и режим A.
   - Сделано 2026-12-01: Media API `/api/v1` (OpenAPI 1.2), крейт `pa-remote`, источник `kinolune` в `pa-sources`; e2e: настоящий сервер по HTTPS → pa-remote → скан в `pa-catalog` приложения — фильмы и сериалы в той же базе, что читают экраны режима A; задел под несколько серверов (`server_id`, `uid`, `sources`, `pa_remote::union`). Живая проверка в UI приложения — в SRV-021.
   - Сделано (UI): живая проверка SRV-021 2026-12-01 — настоящий `alpha-media` и Linux-приложение под Wayland (headless sway): после мастера фильмы и сериалы сервера — на главной, в «Фильмах» и «Сериалах» тем же UI (`tools/qa/srv021_live.sh`, скриншоты `docs/screenshots/progress/srv-021/`).
-- [ ] **SRV-007** Direct play
+- [x] **SRV-007** Direct play
   - Что: отдача файлов по HTTP Range, доступ только внутри корней библиотек (защита от path traversal), короткоживущие токены в URL.
   - deps: SRV-006 · size: S · parallel: yes · веха: M4 · ref: 04 §1.5 (транскодинг п.1), §5.3
   - done when: фаззинг путей не выходит за корень; seek в 4K-remux работает быстрее 1 с в LAN.

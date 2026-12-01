@@ -649,6 +649,24 @@ impl Auth {
         })
     }
 
+    /// Checks that session `session_id` is still open (not revoked, its
+    /// device still in the family): a stream link (SRV-007) lives no longer
+    /// than the sign-in that made it.
+    pub(crate) async fn session_live(&self, session_id: String) -> Result<(), AuthError> {
+        let this = self.clone();
+        blocking(move || {
+            let store = this.store();
+            let session = store
+                .session(&session_id)?
+                .ok_or(AuthError::Unauthorized("session ended"))?;
+            if session.revoked_ms.is_some() {
+                return Err(AuthError::Unauthorized("session revoked"));
+            }
+            this.check_device(&store, &session, now_ms())
+        })
+        .await
+    }
+
     /// A session bound to a device that left the family is revoked.
     fn check_device(&self, store: &Store, session: &Session, now: i64) -> Result<(), AuthError> {
         if let Some(device) = &session.device_id
