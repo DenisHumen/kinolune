@@ -73,6 +73,24 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
+/// Which side of a family connection signs a proof.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The hub that was connected to.
+    Hub,
+    /// The member that connected.
+    Node,
+}
+
+impl Side {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Hub => "hub",
+            Self::Node => "node",
+        }
+    }
+}
+
 /// The shared secret of a family.
 #[derive(Clone)]
 pub struct FamilyKey([u8; 32]);
@@ -105,11 +123,13 @@ impl FamilyKey {
         hex(&digest[..8])
     }
 
-    /// `auth.sig` of `signer` for `verifier`: HMAC over both ids, both
-    /// nonces (the signer's `hello` first) and the fingerprint of the hub's
-    /// certificate (empty without TLS).
+    /// `auth.sig` of `signer` for `verifier`: HMAC over the side of the
+    /// signer, both ids, both nonces (the signer's `hello` first) and the
+    /// fingerprint of the hub's certificate (empty without TLS). The side
+    /// keeps a hub's proof from being replayed as a connecting member's.
     pub fn proof(
         &self,
+        side: Side,
         signer: &str,
         verifier: &str,
         signer_nonce: &str,
@@ -117,7 +137,14 @@ impl FamilyKey {
         fingerprint: &str,
     ) -> String {
         let mut message = AUTH_DOMAIN.to_vec();
-        for part in [signer, verifier, signer_nonce, verifier_nonce, fingerprint] {
+        for part in [
+            side.label(),
+            signer,
+            verifier,
+            signer_nonce,
+            verifier_nonce,
+            fingerprint,
+        ] {
             message.extend_from_slice(&(part.len() as u64).to_be_bytes());
             message.extend_from_slice(part.as_bytes());
         }
@@ -125,16 +152,25 @@ impl FamilyKey {
     }
 
     /// Checks a [`FamilyKey::proof`] in constant time.
+    #[allow(clippy::too_many_arguments)]
     pub fn verify(
         &self,
         sig: &str,
+        side: Side,
         signer: &str,
         verifier: &str,
         signer_nonce: &str,
         verifier_nonce: &str,
         fingerprint: &str,
     ) -> bool {
-        let expected = self.proof(signer, verifier, signer_nonce, verifier_nonce, fingerprint);
+        let expected = self.proof(
+            side,
+            signer,
+            verifier,
+            signer_nonce,
+            verifier_nonce,
+            fingerprint,
+        );
         ct_eq(expected.as_bytes(), sig.as_bytes())
     }
 }
@@ -594,16 +630,21 @@ where
     .await
     .map_err(|_| LinkError::Protocol("no auth"))??;
     let peer_id = theirs.device_id.clone();
-    if !member
-        .key
-        .verify(&sig, &peer_id, &me, &hub_nonce, &nonce, fingerprint)
-    {
+    if !member.key.verify(
+        &sig,
+        Side::Hub,
+        &peer_id,
+        &me,
+        &hub_nonce,
+        &nonce,
+        fingerprint,
+    ) {
         let _ = ws.close(None).await;
         return Err(LinkError::Refused);
     }
     let sig = member
         .key
-        .proof(&me, &peer_id, &nonce, &hub_nonce, fingerprint);
+        .proof(Side::Node, &me, &peer_id, &nonce, &hub_nonce, fingerprint);
     send(&mut ws, &Message::Auth(AuthFrame { sig })).await?;
     tracing::info!(peer = %peer_id, "family: linked");
 
@@ -781,18 +822,20 @@ mod tests {
     #[test]
     fn proofs_bind_ids_nonces_and_the_certificate() {
         let key = FamilyKey::new("correct horse battery staple");
-        let sig = key.proof("a", "b", "n1", "n2", "sha256:00");
+        let h = Side::Hub;
+        let sig = key.proof(h, "a", "b", "n1", "n2", "sha256:00");
         assert_eq!(sig.len(), 64);
-        assert!(key.verify(&sig, "a", "b", "n1", "n2", "sha256:00"));
-        assert!(!key.verify(&sig, "b", "a", "n1", "n2", "sha256:00"));
-        assert!(!key.verify(&sig, "a", "b", "n2", "n1", "sha256:00"));
-        assert!(!key.verify(&sig, "a", "b", "n1", "n2", "sha256:01"));
+        assert!(key.verify(&sig, h, "a", "b", "n1", "n2", "sha256:00"));
+        assert!(!key.verify(&sig, Side::Node, "a", "b", "n1", "n2", "sha256:00"));
+        assert!(!key.verify(&sig, h, "b", "a", "n1", "n2", "sha256:00"));
+        assert!(!key.verify(&sig, h, "a", "b", "n2", "n1", "sha256:00"));
+        assert!(!key.verify(&sig, h, "a", "b", "n1", "n2", "sha256:01"));
         let other = FamilyKey::new("another family key");
-        assert!(!other.verify(&sig, "a", "b", "n1", "n2", "sha256:00"));
+        assert!(!other.verify(&sig, h, "a", "b", "n1", "n2", "sha256:00"));
         // Length prefixes: moving a character between parts changes it.
         assert_ne!(
-            key.proof("ab", "c", "", "", ""),
-            key.proof("a", "bc", "", "", "")
+            key.proof(h, "ab", "c", "", "", ""),
+            key.proof(h, "a", "bc", "", "", "")
         );
     }
 

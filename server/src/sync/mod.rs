@@ -519,6 +519,7 @@ impl Connection {
             // family key over both nonces and our certificate.
             let me = self.hub.hub_id().to_owned();
             let sig = member.key().proof(
+                family::Side::Hub,
                 &me,
                 &remote.device_id,
                 &nonce,
@@ -530,6 +531,7 @@ impl Connection {
                 Ok(Ok(Some(Message::Auth(auth))))
                     if member.key().verify(
                         &auth.sig,
+                        family::Side::Node,
                         &remote.device_id,
                         &me,
                         peer_nonce,
