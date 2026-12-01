@@ -35,11 +35,71 @@ const CUT_WORDS: &[&str] = &["смотреть", "скачать", "беспла
 pub(crate) fn strip(name: &str) -> Cow<'_, str> {
     let cut = cut_phrase(name);
     let dropped = drop_domains(cut);
-    match dropped {
+    let base: Cow<'_, str> = match dropped {
         Some(s) => Cow::Owned(s),
         None if cut.len() == name.len() => Cow::Borrowed(name),
         None => Cow::Borrowed(cut),
+    };
+    let base = match drop_bracket_domains(&base) {
+        Some(s) => Cow::Owned(s),
+        None => base,
+    };
+    // `[ Title S01E02 1080p WEB-DL x264-GRP ]`: the whole name in one bracket.
+    let t = base.trim();
+    if t.starts_with('[')
+        && t.ends_with(']')
+        && t.matches('[').count() == 1
+        && t.matches(']').count() == 1
+        && t.contains(' ')
+    {
+        return Cow::Owned(t[1..t.len() - 1].trim().to_string());
     }
+    base
+}
+
+/// `[tvu.org.ru]`, `[.www.site.com.]`, `[sharethefiles.com]` glued into a
+/// dotted name: a bracket that holds only a site address.
+fn is_bracket_site(inner: &str) -> bool {
+    let t = inner.trim_matches(|c: char| c == '.' || c.is_whitespace());
+    let t = t.to_lowercase();
+    let t = t.strip_prefix("www.").unwrap_or(&t);
+    let parts: Vec<&str> = t.split('.').collect();
+    parts.len() >= 2
+        && parts.len() <= 4
+        && parts.last().is_some_and(|tld| TLDS.contains(tld))
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '-'))
+        && parts[0].chars().any(char::is_alphabetic)
+        && !lexicon::is_dub_studio(t)
+}
+
+/// Removes `[site.tld]` brackets; `None` when there are none.
+fn drop_bracket_domains(name: &str) -> Option<String> {
+    let mut out = String::with_capacity(name.len());
+    let mut rest = name;
+    let mut changed = false;
+    while let Some(open) = rest.find(['[', '(']) {
+        let close_ch = if rest[open..].starts_with('[') {
+            ']'
+        } else {
+            ')'
+        };
+        let Some(len) = rest[open + 1..].find(close_ch) else {
+            break;
+        };
+        let inner = &rest[open + 1..open + 1 + len];
+        out.push_str(&rest[..open]);
+        if is_bracket_site(inner) {
+            changed = true;
+            out.push(' ');
+        } else {
+            out.push_str(&rest[open..open + len + 2]);
+        }
+        rest = &rest[open + len + 2..];
+    }
+    out.push_str(rest);
+    changed.then(|| out.trim().trim_end_matches(['.', '-', '_']).to_string())
 }
 
 /// Words of `s` (runs of letters and digits) with their byte ranges.
@@ -116,7 +176,9 @@ fn drop_domains(name: &str) -> Option<String> {
     for chunk in name.split(' ') {
         let bare = chunk.trim_matches(|c: char| matches!(c, '[' | ']' | '(' | ')' | '{' | '}'));
         let lower = bare.to_lowercase();
-        if !bare.is_empty() && is_domain(&lower) && !lexicon::is_dub_studio(&lower) {
+        // `www.Site.party - Title`: any `www.` address.
+        let www = lower.starts_with("www.") && lower.matches('.').count() >= 2;
+        if !bare.is_empty() && (is_domain(&lower) || www) && !lexicon::is_dub_studio(&lower) {
             changed = true;
             continue;
         }
@@ -133,6 +195,13 @@ fn drop_domains(name: &str) -> Option<String> {
     }
     changed.then(|| {
         kept.retain(|c| !c.is_empty());
+        // `www.site.tld - Title`: the dash that followed the address goes too.
+        while kept
+            .first()
+            .is_some_and(|c| matches!(c.as_str(), "-" | "–" | "—" | "|"))
+        {
+            kept.remove(0);
+        }
         kept.join(" ")
     })
 }

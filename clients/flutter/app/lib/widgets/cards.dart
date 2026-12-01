@@ -2,6 +2,7 @@
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../l10n/l10n.dart';
 import '../library/show_airing.dart' show AiringPosterLabel;
@@ -55,6 +56,7 @@ class PosterCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           KFocusable(
+            haptic: HapticEvent.cardTap,
             autofocus: autofocus,
             onActivate: onTap,
             onFocusChange: onFocus,
@@ -159,6 +161,7 @@ class LandscapeCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           KFocusable(
+            haptic: HapticEvent.cardTap,
             autofocus: autofocus,
             onActivate: onTap,
             onFocusChange: onFocus,
@@ -262,6 +265,7 @@ class AlbumCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           KFocusable(
+            haptic: HapticEvent.cardTap,
             onActivate: onTap,
             focusScale: d.focusScalePoster,
             semanticLabel: title,
@@ -418,6 +422,7 @@ class _SeeAllTile extends StatelessWidget {
       child: SizedBox(
         width: width,
         child: KFocusable(
+          haptic: HapticEvent.cardTap,
           key: const ValueKey('row-see-all-tile'),
           onActivate: onTap,
           semanticLabel: label,

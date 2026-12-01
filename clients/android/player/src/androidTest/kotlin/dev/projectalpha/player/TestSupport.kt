@@ -55,7 +55,8 @@ object Fixtures {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         File(target.cacheDir, "fixtures").apply {
             mkdirs()
-            for (name in listOf("h264.mkv", "hevc.mkv", "external.srt", "karaoke.mkv", "karaoke.ass", "pgs.mkv")) {
+            for (name in listOf("h264.mkv", "hevc.mkv", "external.srt", "karaoke.mkv", "karaoke.ass", "pgs.mkv",
+                "truehd.mkv", "dts.mkv")) {
                 context.assets.open(name).use { input -> File(this, name).outputStream().use { input.copyTo(it) } }
             }
         }

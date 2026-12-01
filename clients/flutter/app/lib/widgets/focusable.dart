@@ -10,6 +10,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../theme/kinolune_theme.dart';
@@ -29,6 +30,7 @@ class KFocusable extends StatefulWidget {
     this.onContextMenu,
     this.selected,
     this.focusable = true,
+    this.haptic = HapticEvent.tap,
   });
 
   final Widget Function(BuildContext context, bool focused) builder;
@@ -56,6 +58,12 @@ class KFocusable extends StatefulWidget {
   /// itself is then no Tab stop (UI-021: Shift+Tab got stuck on a row
   /// around its own buttons).
   final bool focusable;
+
+  /// What a tap on the touch screen feels like (UI-062): a button by
+  /// default, [HapticEvent.cardTap] on posters and cards; null when the
+  /// action plays its own (a switch). A long press with a context menu
+  /// plays [HapticEvent.longPress]. Keys and the remote play nothing.
+  final HapticEvent? haptic;
 
   @override
   State<KFocusable> createState() => _KFocusableState();
@@ -134,6 +142,12 @@ class _KFocusableState extends State<KFocusable>
     } else {
       _breath.stop();
     }
+  }
+
+  void _tap() {
+    final haptic = widget.haptic;
+    if (haptic != null) Haptics.play(haptic);
+    widget.onActivate?.call();
   }
 
   bool get _reduceMotion =>
@@ -260,11 +274,12 @@ class _KFocusableState extends State<KFocusable>
                 onTapCancel: d.isPhone
                     ? () => setState(() => _pressed = false)
                     : null,
-                onTap: widget.onActivate,
+                onTap: widget.onActivate == null ? null : _tap,
                 onLongPressStart: widget.onContextMenu == null
                     ? null
                     : (e) {
                         setState(() => _pressed = false);
+                        Haptics.play(HapticEvent.longPress);
                         widget.onContextMenu!(e.globalPosition);
                       },
                 onSecondaryTapUp: widget.onContextMenu == null

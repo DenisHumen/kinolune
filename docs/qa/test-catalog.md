@@ -559,7 +559,7 @@ python3 tools/roadmap/roadmap.py progress --platforms
 
 ### Сетевые файлы в плеере Media3 (Android)
 
-Плеер Media3 (`pa_player_android`, PLAY-AND-003, ADR-0127) читает файлы SMB, WebDAV и других источников ядра напрямую, без локального HTTP, а если это невозможно — через прокси ядра. В приложении Media3 включается в Настройки → Воспроизведение → «Плеер» → «Media3 (бета)» (ADR-NNNN; по умолчанию — стандартный плеер media_kit); строки ниже проверяются с этим выбором. Нужны: Samba-шара с 4K-ремуксом (HEVC или H.264, 60–100 Мбит/с, 20+ минут), WebDAV-источник, Wi-Fi 5 ГГц и Ethernet.
+Плеер Media3 (`pa_player_android`, PLAY-AND-003, ADR-0127) читает файлы SMB, WebDAV и других источников ядра напрямую, без локального HTTP, а если это невозможно — через прокси ядра. В приложении Media3 включается в Настройки → Воспроизведение → «Плеер» → «Media3 (бета)» (ADR-0181; по умолчанию — стандартный плеер media_kit); строки ниже проверяются с этим выбором. Нужны: Samba-шара с 4K-ремуксом (HEVC или H.264, 60–100 Мбит/с, 20+ минут), WebDAV-источник, Wi-Fi 5 ГГц и Ethernet.
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
 |---|---|---|---|---|---|---|---|---|---|
@@ -605,7 +605,7 @@ PLAY-AND-005, ADR-0147. Нужны: ТВ-приставка с HDMI (Chromecast 
 
 ### Звук: passthrough и декодирование (Android)
 
-PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chromecast with Google TV) с AV-ресивером или саундбаром по HDMI/eARC, который показывает формат на экране или дисплее; телефон или приставка без passthrough (встроенные динамики, обычный телевизор без ARC); файлы с дорожками Dolby TrueHD + Atmos, E-AC-3 + Atmos (JOC), AC-3 5.1, DTS, DTS-HD MA. Формат смотреть на дисплее ресивера и в статистике плеера («Путь звука»). Плеер приложения 0.x — media_kit (mpv `audio-spdif`), плеер Media3 — временное приложение с `pa_player_android` (как в разделах выше). Ручной порядок — [android-audio-passthrough-checklist.md](android-audio-passthrough-checklist.md).
+PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chromecast with Google TV) с AV-ресивером или саундбаром по HDMI/eARC, который показывает формат на экране или дисплее; телефон или приставка без passthrough (встроенные динамики, обычный телевизор без ARC); файлы с дорожками Dolby TrueHD + Atmos, E-AC-3 + Atmos (JOC), AC-3 5.1, DTS, DTS-HD MA. Формат смотреть на дисплее ресивера и в статистике плеера («Путь звука»). Плеер приложения 0.x — media_kit (mpv `audio-spdif`), плеер Media3 — «Настройки → Воспроизведение → Плеер: Media3 (бета)» (PLAY-AND-003), FFmpeg-расширение входит в APK. Ручной порядок — [android-audio-passthrough-checklist.md](android-audio-passthrough-checklist.md).
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
 |---|---|---|---|---|---|---|---|---|---|
@@ -613,9 +613,9 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | PLAY-171 | Устройство без passthrough (телефон, приставка с обычным телевизором): TrueHD, DTS-HD MA, E-AC-3 → звук есть (LPCM: многоканальный по HDMI или стерео на динамиках), статистика — «Декодируется в PCM»; не тишина и не ошибка | ⬜ | ⬜ | — | — | — | — | — | — |
 | PLAY-172 | «Звук: Всегда декодировать» на Shield с ресивером → ресивер показывает «PCM» / «Multi Ch PCM» для всех форматов, статистика — «Декодируется в PCM»; обратно «Авто» → снова битстрим со следующего видео | — | ⬜ | — | — | — | — | — | — |
 | PLAY-173 | Саундбар только с Dolby (без DTS): DTS → декодируется в PCM (звук есть); E-AC-3 + Atmos на ресивере без Atmos → играет как E-AC-3 5.1 (passthrough); DTS-HD на ресивере только с DTS → ядро DTS 5.1 | — | ⬜ | — | — | — | — | — | — |
-| PLAY-174 | Плеер Media3 (плагин pa_player_android) с FFmpeg-расширением, устройство без декодера TrueHD/DTS → TrueHD и DTS-HD играют (FFmpeg, LGPL), без расширения — дорожка недоступна, но passthrough на ресивер работает | ⬜ | ⬜ | — | — | — | — | — | — |
+| PLAY-174 | «Плеер: Media3 (бета)», устройство без декодера TrueHD/DTS (телефон, приставка без ресивера) → TrueHD и DTS-HD звучат (декодирует FFmpeg-расширение, LGPL FFmpeg), в «Авто» и «Всегда декодировать»; на Shield с ресивером в «Авто» — битстрим на ресивер, как PLAY-170 | 🤖 | ⬜ | — | — | — | — | — | — |
 
-Автотесты (только логика, без устройства; поэтому в ячейках `⬜`): решение passthrough/декодирование и `audio-spdif` для mpv — `clients/android/audio/src/test/kotlin/dev/projectalpha/audio/AudioPassthroughTest.kt` (идёт в `just android test`); передача в движок — `pa_player/test/audio_passthrough_test.dart`; запрос Media3 — `pa_player_android/test/pa_player_android_test.dart`. Сборка расширения и лицензионный гейт (LGPL, динамическая линковка, декодеры TrueHD/MLP/DTS/E-AC-3/AC-3) — CI `libmpv.yml`, шаги «Media3 FFmpeg audio extension».
+Автотесты (только логика, без устройства; поэтому в ячейках `⬜`): решение passthrough/декодирование и `audio-spdif` для mpv — `clients/android/audio/src/test/kotlin/dev/projectalpha/audio/AudioPassthroughTest.kt` (идёт в `just android test`); передача в движок — `pa_player/test/audio_passthrough_test.dart`; запрос Media3 — `pa_player_android/test/pa_player_android_test.dart`. Сборка расширения и лицензионный гейт (LGPL, динамическая линковка, декодеры TrueHD/MLP/DTS/E-AC-3/AC-3) — CI `libmpv.yml`, шаги «Media3 FFmpeg audio extension»; расширение в каждом APK и ABI — гейт `packaging/app/android/check-native-licences.sh` в `release-app.yml`. PLAY-174 (`🤖`, эмулятор Android 14 без декодеров TrueHD/DTS) — instrumented-тест `clients/android/player/src/androidTest/kotlin/dev/projectalpha/player/FfmpegAudioTest.kt` (`just android test-device`): TrueHD и DTS 5.1 играют через `FfmpegAudioRenderer`, «Путь звука» — PCM, в «Авто» и «Всегда декодировать».
 
 ## 8. Загрузки и офлайн
 
@@ -1820,6 +1820,22 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 
 Автотесты: нет.
 
+### Тактильная отдача (UI-062)
+
+Только телефоны (Android, iPhone); на компьютере и ТВ раздела нет и ничего не вибрирует. На iPad нет вибромотора. iPhone — после появления iOS-сборки (PLAY-APL-004).
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| SET-162 | Раздел «Тактильная отдача» (`settings-section-haptics`), переключатель «Тактильная отдача» (`settings-haptics`), по умолчанию вкл. → выкл.: лёгкий тик, дальше ни одного отклика ни в приложении, ни в плеере; вкл.: твёрдый щелчок; запоминается после перезапуска | 🤖 | — | ⬜ | — | — | — | — | — |
+| SET-163 | «Сила отдачи» (`settings-haptics-intensity`): «Слабая», «Средняя», «Сильная» → новая сила сразу ощущается щелчком и запоминается; при выключенной отдаче строки нет | 🤖 | — | ⬜ | — | — | — | — | — |
+| SET-164 | Рисунки на телефоне: кнопка — короткий щелчок; постер или карточка — мягче; переключатель вкл. — твёрдый щелчок, выкл. — лёгкий тик; другой вариант в списке — тик; буква на полосе A–Z — тик на каждую букву; другая нижняя вкладка — мягкое «оседание» (та же вкладка — ничего); трек, смахнутый из очереди, — «вжик» и тик; долгое нажатие на постер — глубокий удар; клавиатура и пульт — ничего | 🤖 | — | ⬜ | — | — | — | — | — |
+| SET-165 | «Скопировать ссылку» — два растущих щелчка (успех); удаление с «Отменить» — сильный и слабый (предупреждение); экран ошибки — три затухающих удара один раз (ошибка внутри карточки источника — без отклика); сообщение в чат Twitch отправлено — успех, отклонено — предупреждение | 🤖 | — | ⬜ | — | — | — | — | — |
+| SET-166 | Плеер: пуск — нарастание в щелчок, пауза — щелчок с затуханием; удержание (2×) — удар; перетаскивание полосы перемотки — тик каждые 5 %, начало главы — чёткий щелчок | 🤖 | — | ⬜ | — | — | — | — | — |
+| SET-167 | Системный «Виброотклик при касании» (Android) или «Системная тактильная отдача» (iOS) выкл. → в Kinolune тоже ничего; «Убрать анимацию» / «Уменьшить движение» вкл. → карточки, смена вкладки, свайп, тики A–Z и перемотки молчат, переключатели, долгое нажатие и ошибки остаются | ⬜ | — | ⬜ | — | — | — | — | — |
+| SET-168 | Компьютер и ТВ: раздела «Тактильная отдача» нет, нажатия ничего не вызывают | — | 🤖 | — | — | — | 🤖 | 🤖 | 🤖 |
+
+Автотесты: SET-162…SET-168 — `app/test/haptics_test.dart` (фейковый бэкенд, телефон ru/en/uk, компьютер, ТВ); SET-166 — `pa_player/test/haptics_test.dart`; правила сервиса (выключатель, сила, «Уменьшить движение», частота) — `pa_haptics/test/haptics_test.dart`. Android-часть проверена на эмуляторе (не на телефоне): вибрации идут через `Vibrator` и видны в `dumpsys vibrator_manager`, при выключенном системном виброотклике их нет — поэтому в SET-167 по-прежнему ⬜ до проверки на телефоне.
+
 ### Метаданные
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
@@ -2275,7 +2291,7 @@ Samba на NAS с Kinolune OS (ADR-0174). Проверки делаются с �
 Автотесты: VARSNAP-01…04 — `distro/updated/internal/varsnap/varsnap_test.go`, `distro/updated/internal/agent/agent_test.go` (`TestApplySnapshotsVarThenConfirms`, `TestSnapshotFailureBlocksReboot` и др.); VARSNAP-01, VARSNAP-03 — QEMU, шаг 7 `distro/tests/vm-install.sh` (установка с `@var`, применение через агент, откат `bootc rollback` вместо greenboot).
 ## 26. Сайт (SITE-001)
 
-Сайт проекта на GitHub Pages (denishumen.github.io/kinolune/, ADR-NNNN). Колонки — браузер на этой платформе (на ТВ-платформах сайта нет: «—»).
+Сайт проекта на GitHub Pages (denishumen.github.io/kinolune/, ADR-0181). Колонки — браузер на этой платформе (на ТВ-платформах сайта нет: «—»).
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
 |---|---|---|---|---|---|---|---|---|---|
@@ -2290,7 +2306,7 @@ Samba на NAS с Kinolune OS (ADR-0174). Проверки делаются с �
 Автотесты: SITE-01…SITE-06 частично — `docs/site/scripts/check.mjs` в CI (`site.yml`, `linux-repo.yml`): одинаковые ключи во всех языках, нет литералов цвета, все внутренние ссылки и якоря живые, нет сторонних скриптов и шрифтов, сайт не пишет в `/apt`, `/rpm`, `/kinolune.asc`.
 ## 26. Kinolune OS: веб-админка (DIST-014)
 
-Админка `alpha-admin` открывается в браузере по `https://<имя>.local` из локальной сети (ADR-NNNN «веб-интерфейс alpha-admin»). Колонки macOS, Windows и Linux — браузер на компьютере в той же сети; приложение Kinolune тут ни при чём, остальные платформы «—».
+Админка `alpha-admin` открывается в браузере по `https://<имя>.local` из локальной сети (ADR-0181 «веб-интерфейс alpha-admin»). Колонки macOS, Windows и Linux — браузер на компьютере в той же сети; приложение Kinolune тут ни при чём, остальные платформы «—».
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
 |---|---|---|---|---|---|---|---|---|---|

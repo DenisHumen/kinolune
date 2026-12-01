@@ -5,6 +5,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
@@ -82,6 +83,7 @@ class SettingsTile extends StatelessWidget {
     this.trailing,
     this.selected,
     this.toggled,
+    this.haptic = HapticEvent.tap,
   });
 
   final IconData icon;
@@ -96,6 +98,9 @@ class SettingsTile extends StatelessWidget {
 
   /// Switch-style tiles report on/off to screen readers.
   final bool? toggled;
+
+  /// What a tap feels like (UI-062).
+  final HapticEvent? haptic;
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +118,7 @@ class SettingsTile extends StatelessWidget {
         light: false,
         radius: 12,
         semanticLabel: title,
+        haptic: haptic,
         builder: (context, focused) => AnimatedContainer(
           duration: KMotion.focus,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -169,19 +175,26 @@ class SettingsSwitchTile extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
 
+  /// UI-062: a firm click on, a lighter tick off.
+  void _toggle(bool on) {
+    Haptics.play(on ? HapticEvent.toggleOn : HapticEvent.toggleOff);
+    onChanged(on);
+  }
+
   @override
   Widget build(BuildContext context) => SettingsTile(
     icon: icon,
     title: title,
     subtitle: subtitle,
     subtitleLines: 2,
-    onTap: () => onChanged(!value),
+    onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: Switch(value: value, onChanged: onChanged),
+        child: Switch(value: value, onChanged: _toggle),
       ),
     ),
     toggled: value,
+    haptic: null,
   );
 }
 
@@ -247,7 +260,10 @@ class SettingsChoiceTile<T> extends StatelessWidget {
       ),
     );
     // A record: null is a valid option (T may be nullable).
-    if (picked != null && picked.$1 != value) onChanged(picked.$1);
+    if (picked != null && picked.$1 != value) {
+      Haptics.play(HapticEvent.selection);
+      onChanged(picked.$1);
+    }
   }
 
   @override
@@ -300,5 +316,6 @@ Future<void> copyLink(BuildContext context, String url) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final copied = context.l10n.aboutLinkCopied;
   await Clipboard.setData(ClipboardData(text: url));
+  Haptics.play(HapticEvent.success);
   messenger?.showSnackBar(SnackBar(content: Text(copied)));
 }
