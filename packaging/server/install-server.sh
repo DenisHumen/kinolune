@@ -81,22 +81,18 @@ die() {
     exit 1
 }
 
-usage() { sed -n '4,36p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true; }
+usage() {
+    if [ -f "$0" ]; then
+        sed -n '4,36p' "$0" | sed 's/^# \{0,1\}//'
+    else
+        echo "Options: --version X.Y.Z, --from-file PATH, --from-image REF, --with-vaapi, --no-firewall, --uninstall [--purge] [--yes]."
+        echo "Details: https://github.com/$REPO/blob/main/packaging/server/install-server.sh"
+    fi
+}
 
 # ---------------------------------------------------------------- arguments
 
-case " $* " in *" -h "* | *" --help "*) usage; exit 0 ;; esac
-
-if [ "$(id -u)" -ne 0 ]; then
-    if [ -f "$0" ] && command -v sudo >/dev/null 2>&1; then
-        exec sudo -- sh "$0" "$@"
-    fi
-    die "run as root: curl -fsSL <url> | sudo sh" \
-        "запустите от root: curl -fsSL <адрес> | sudo sh" \
-        "запустіть від root: curl -fsSL <адреса> | sudo sh"
-fi
-
-
+parse_args() {
 while [ $# -gt 0 ]; do
     case $1 in
     --version) version=${2:?}; shift ;;
@@ -115,8 +111,20 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+}
+# In a function, so that "$@" stays intact for the sudo re-run below.
+parse_args "$@"
 version=${version#server-v}
 version=${version#v}
+
+if [ "$(id -u)" -ne 0 ]; then
+    if [ -f "$0" ] && command -v sudo >/dev/null 2>&1; then
+        exec sudo -- sh "$0" "$@"
+    fi
+    die "run as root: curl -fsSL <url> | sudo sh" \
+        "запустите от root: curl -fsSL <адрес> | sudo sh" \
+        "запустіть від root: curl -fsSL <адреса> | sudo sh"
+fi
 
 # ---------------------------------------------------------------- checks
 
