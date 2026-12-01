@@ -771,7 +771,7 @@ void main() {
       setSurface(tester, const Size(1280, 900));
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
-      expect(find.text(l.serverNoticeSwitch), findsOneWidget);
+      expect(find.text(l.serverManageNoticeSwitch), findsOneWidget);
       await _tap(tester, 'settings-server-notice');
       expect(background.applied, [false]);
       expect(

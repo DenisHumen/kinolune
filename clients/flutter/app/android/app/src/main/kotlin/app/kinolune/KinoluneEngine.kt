@@ -17,6 +17,7 @@ import android.view.WindowManager
 import app.kinolune.cast.CastBridge
 import app.kinolune.downloads.BackgroundDownloads
 import app.kinolune.player.media.MediaBridge
+import app.kinolune.servers.ServerNoticeWorker
 import app.kinolune.tv.TvBridge
 import app.kinolune.updates.UpdateBridge
 import io.flutter.embedding.engine.FlutterEngine
@@ -133,7 +134,7 @@ object KinoluneEngine {
                 // SRV-023: the LAN check for new servers while the app is closed.
                 "serverNotices" -> {
                     val args = call.arguments as? Map<*, *>
-                    app.kinolune.servers.ServerNoticeWorker.schedule(
+                    ServerNoticeWorker.schedule(
                         app,
                         args?.get("on") as? Boolean ?: false,
                         args?.get("dataDir") as? String,

@@ -100,8 +100,8 @@ class _NewServerNoticeSwitchState extends State<NewServerNoticeSwitch> {
     return SettingsSwitchTile(
       key: const ValueKey('settings-server-notice'),
       icon: Icons.notifications_outlined,
-      title: l.serverNoticeSwitch,
-      subtitle: l.serverNoticeSwitchSubtitle,
+      title: l.serverManageNoticeSwitch,
+      subtitle: l.serverManageNoticeSwitchSubtitle,
       value: _on,
       onChanged: (on) {
         setState(() => _on = on);

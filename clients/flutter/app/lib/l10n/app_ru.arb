@@ -2571,6 +2571,6 @@
   "serverManageStatusIdle": "Всё актуально",
   "serverManageStatusScanning": "Идёт сканирование…",
   "serverManageConfigLibrary": "Из файла настроек сервера",
-  "serverNoticeSwitch": "Сообщать о новых серверах в сети",
-  "serverNoticeSwitchSubtitle": "Уведомление, когда новый сервер Kinolune ждёт настройки, даже если приложение закрыто"
+  "serverManageNoticeSwitch": "Сообщать о новых серверах в сети",
+  "serverManageNoticeSwitchSubtitle": "Уведомление, когда новый сервер Kinolune ждёт настройки, даже если приложение закрыто"
 }
