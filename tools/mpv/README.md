@@ -55,7 +55,7 @@ FFmpeg и его зависимости (dav1d, libass, fribidi, harfbuzz, freet
 | `macos-arm64`, `macos-x86_64` | render API; Vulkan (MoltenVK) в `CAMetalLayer` | CoreAudio | VideoToolbox (`videotoolbox-pl`) |
 | `ios-arm64`, `ios-sim-arm64`, `tvos-arm64`, `tvos-sim-arm64` | Vulkan (MoltenVK) в `CAMetalLayer`, `gpu-context=moltenvk` | AudioUnit | VideoToolbox (`videotoolbox-pl`) |
 
-Apple-цели (PLAY-APL-013, [ADR-NNNN](../../docs/adr/NNNN-apple-lgpl21-libmpv-xcframeworks.md)) — для AlphaPlayerKit
+Apple-цели (PLAY-APL-013, [ADR-0183](../../docs/adr/0183-apple-lgpl21-libmpv-xcframeworks.md)) — для AlphaPlayerKit
 (`vo=gpu-next`, `gpu-api=vulkan`, `gpu-context=moltenvk`, `--wid` — указатель на `CAMetalLayer`). Контекст
 `moltenvk` — наш патч `patches/mpv/0004-…` (в апстриме только оконный контекст macOS на Swift). libplacebo
 собирается с Vulkan и glslang (16.6.0, из исходников через CMake, без SPIRV-Tools); Vulkan-драйвер —

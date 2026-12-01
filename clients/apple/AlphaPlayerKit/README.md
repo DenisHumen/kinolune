@@ -54,7 +54,7 @@ libmpv (`-Dgpl=false`) и FFmpeg (без `--enable-version3`, «LGPL version 2.1
 - `manifest [--store]` — зависимость от продукта `MPVLGPL` пакета `../MPVLGPL`, нигде в коде нет MPVKit и продуктов `-GPL` (в CI — канарейки: манифест с MPVKit и с `-GPL` обязаны не пройти);
 - `binary [--store] <dir>` — во всех Mach-O собранных продуктов есть `-Dgpl=false` и нет `-Dgpl=true`, `--enable-gpl`, `--enable-nonfree`, «GPL version» (кроме LGPL); в профиле `--store` ещё запрещены `--enable-version3` и «LGPL version 3», и FFmpeg обязан сообщать «LGPL version 2.1 or later».
 
-CI (`apple-core.yml`, jobs `player` и `flutter-plugin`) запускает оба профиля; профиль `--store` — тот, что нужен релизным сборкам ([ADR-NNNN](../../../docs/adr/NNNN-apple-lgpl21-libmpv-xcframeworks.md)).
+CI (`apple-core.yml`, jobs `player` и `flutter-plugin`) запускает оба профиля; профиль `--store` — тот, что нужен релизным сборкам ([ADR-0183](../../../docs/adr/0183-apple-lgpl21-libmpv-xcframeworks.md)).
 
 ## Тесты
 

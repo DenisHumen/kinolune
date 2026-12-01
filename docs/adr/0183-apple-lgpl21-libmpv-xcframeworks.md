@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# ADR-NNNN. Своя LGPL-2.1 сборка libmpv и FFmpeg для iOS, tvOS и macOS: xcframework из tools/mpv, Vulkan через MoltenVK
+# ADR-0183. Своя LGPL-2.1 сборка libmpv и FFmpeg для iOS, tvOS и macOS: xcframework из tools/mpv, Vulkan через MoltenVK
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-01
