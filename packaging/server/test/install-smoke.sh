@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+#
+# End-to-end test of packaging/server/install-server.sh (SRV-020) in a clean
+# distribution container that boots systemd:
+#   1. install from a release tarball (the script installs its own deps);
+#   2. the service is enabled and /health answers;
+#   3. the container reboots and the service comes back by itself;
+#   4. running the script again updates the server and keeps the data;
+#   5. --uninstall removes the service and keeps the data and the user;
+#   6. installing again brings the old data back.
+#
+#   packaging/server/test/install-smoke.sh <debian|ubuntu|fedora|arch> <kinolune-server-*.tar.gz> [name-prefix]
+#
+# Needs Docker (privileged containers for systemd). Everything it creates is
+# named <name-prefix>-<distro> (default kinolune-install-smoke) and removed at
+# the end; base images it pulls are left alone.
+set -euo pipefail
+
+distro=${1:?usage: install-smoke.sh <debian|ubuntu|fedora|arch> <tarball> [name-prefix]}
+tarball=${2:?missing kinolune-server-*.tar.gz}
+prefix=${3:-kinolune-install-smoke}
+here=$(cd "$(dirname "$0")/.." && pwd)
+image="$prefix-$distro:latest"
+ctr="$prefix-$distro"
+
+case $distro in
+debian) base=debian:trixie-slim
+    prep='apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends systemd systemd-sysv dbus >/dev/null && rm -rf /var/lib/apt/lists/*' ;;
+ubuntu) base=ubuntu:24.04
+    prep='apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends systemd systemd-sysv dbus >/dev/null && rm -rf /var/lib/apt/lists/*' ;;
+fedora) base=fedora:42
+    prep='dnf install -y -q systemd >/dev/null && dnf clean all >/dev/null' ;;
+arch) base=archlinux:base
+    prep='true' ;;
+*) echo "unknown distro $distro" >&2; exit 2 ;;
+esac
+
+work=$(mktemp -d)
+cleanup() {
+    [[ -n ${KEEP:-} ]] || docker rm -f "$ctr" >/dev/null 2>&1 || true
+    [[ -n ${KEEP:-} ]] || docker rmi "$image" >/dev/null 2>&1 || true
+    rm -rf "$work"
+}
+trap cleanup EXIT
+
+# Only systemd is added to the stock image: curl, CA certificates and the rest
+# are the installer's job.
+cat > "$work/Dockerfile" <<DOCKERFILE
+FROM $base
+RUN $prep
+STOPSIGNAL SIGRTMIN+3
+CMD ["/usr/lib/systemd/systemd"]
+DOCKERFILE
+docker build -q -t "$image" "$work" >/dev/null || docker build --progress=plain -t "$image" "$work"
+
+boot() {
+    for _ in $(seq 1 60); do
+        state=$(docker exec "$ctr" systemctl is-system-running 2>/dev/null || true)
+        [[ $state == running || $state == degraded ]] && return 0
+        sleep 1
+    done
+    echo "FAIL: systemd did not boot ($state)" >&2
+    return 1
+}
+in_ctr() { docker exec -e LANG=C.UTF-8 "$ctr" "$@"; }
+health() {
+    for _ in $(seq 1 60); do
+        if in_ctr sh -c 'curl -fsk --max-time 3 https://127.0.0.1:8487/health' 2>/dev/null | grep -q '"status":"ok"'; then
+            return 0
+        fi
+        sleep 1
+    done
+    in_ctr journalctl -u kinolune-server --no-pager -n 30 >&2 || true
+    echo "FAIL: /health did not answer" >&2
+    return 1
+}
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# Privileged with a private cgroup namespace: the inner systemd needs a
+# writable cgroup tree and applies the unit's sandboxing itself.
+docker run -d --name "$ctr" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock "$image" >/dev/null
+boot
+docker cp "$here/install-server.sh" "$ctr:/root/install-server.sh"
+docker cp "$tarball" "$ctr:/root/kinolune-server.tar.gz"
+
+echo "--- [$distro] 1. install"
+in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz | tee "$work/1.log"
+grep -q 'found automatically' "$work/1.log" || fail "no final message"
+grep -q 'Address:  https://' "$work/1.log" || fail "no address printed"
+
+echo "--- [$distro] 2. service"
+[[ $(in_ctr systemctl is-enabled kinolune-server) == enabled ]] || fail "service not enabled"
+[[ $(in_ctr systemctl is-active kinolune-server) == active ]] || fail "service not active"
+in_ctr sh -c 'pid=$(systemctl show -P MainPID kinolune-server); stat -c "%U" /proc/$pid' | grep -qx kinolune-server || fail "not running as kinolune-server"
+health
+in_ctr sh -c 'echo keep > /var/lib/kinolune-server/smoke-marker'
+
+echo "--- [$distro] 3. reboot"
+docker restart "$ctr" >/dev/null
+boot
+health
+echo "OK: the service came back after a reboot"
+
+echo "--- [$distro] 4. update"
+# Pretend an older server is installed: --version says 0.0.0-old.
+in_ctr sh -c 'mv /usr/local/bin/alpha-media /usr/local/bin/alpha-media.real && printf "%s\n" "#!/bin/sh" "[ \"\$1\" = --version ] && { echo alpha-media 0.0.0-old; exit 0; }" "exec /usr/local/bin/alpha-media.real \"\$@\"" > /usr/local/bin/alpha-media && chmod 0755 /usr/local/bin/alpha-media'
+in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz | tee "$work/4.log"
+grep -q 'updated: 0.0.0-old -> ' "$work/4.log" || fail "no update message"
+in_ctr sh -c 'head -c 2 /usr/local/bin/alpha-media' | grep -q '#!' && fail "binary was not replaced"
+in_ctr rm -f /usr/local/bin/alpha-media.real
+health
+in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data lost on update"
+echo "OK: running again updated the server and kept the data"
+
+echo "--- [$distro] 5. uninstall"
+in_ctr sh /root/install-server.sh --uninstall
+in_ctr test ! -e /usr/local/bin/alpha-media || fail "binary left"
+in_ctr test ! -e /etc/systemd/system/kinolune-server.service || fail "unit left"
+in_ctr systemctl is-active kinolune-server >/dev/null 2>&1 && fail "service still running"
+in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data removed by --uninstall"
+in_ctr getent passwd kinolune-server >/dev/null || fail "user removed by --uninstall"
+echo "OK: --uninstall removed the server and kept the data"
+
+echo "--- [$distro] 6. reinstall"
+in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz >/dev/null
+health
+in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data not back"
+in_ctr sh /root/install-server.sh --uninstall --purge --yes >/dev/null
+in_ctr test ! -e /var/lib/kinolune-server || fail "--purge left the data"
+echo "OK [$distro]: install, reboot, update, uninstall, reinstall, purge"
