@@ -77,6 +77,13 @@ pub(crate) struct AppState {
     jobs: Jobs,
     events: Events,
     libraries: Libraries,
+    transcoder: crate::transcode::Transcoder,
+}
+
+impl FromRef<AppState> for crate::transcode::Transcoder {
+    fn from_ref(state: &AppState) -> Self {
+        state.transcoder.clone()
+    }
 }
 
 impl FromRef<AppState> for Jobs {
@@ -173,6 +180,9 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::stream::file_stream))
         .routes(routes!(crate::stream::sidecar_stream))
         .routes(routes!(crate::stream::stream))
+        .routes(routes!(crate::transcode::api::playback))
+        .routes(routes!(crate::transcode::api::hls_part))
+        .routes(routes!(crate::transcode::api::hls_close))
         .routes(routes!(media::profile))
         .routes(routes!(media::progress_list))
         .routes(routes!(media::progress_get, media::progress_put))
@@ -195,6 +205,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             jobs: server.jobs().clone(),
             events: server.events().clone(),
             libraries: server.libraries().clone(),
+            transcoder: server.transcoder().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(log_request))
@@ -537,6 +548,11 @@ async fn log_request(request: Request, next: Next) -> Response {
     // A stream link is a credential: keep it out of the logs (SRV-007).
     if path.starts_with(crate::stream::STREAM_PREFIX) {
         path = format!("{}…", crate::stream::STREAM_PREFIX);
+    }
+    // So is a transcode link (SRV-008); the part name stays.
+    if let Some(rest) = path.strip_prefix(crate::transcode::api::HLS_PREFIX) {
+        let part = rest.split_once('/').map_or("", |(_, p)| p);
+        path = format!("{}…/{part}", crate::transcode::api::HLS_PREFIX);
     }
     let started = Instant::now();
     let response = next.run(request).await;

@@ -17,10 +17,11 @@ use rustls::{DigitallySignedStruct, SignatureScheme};
 use serde::de::DeserializeOwned;
 
 use crate::jobs::{EventStream, Job, JobAction, JobList, OpenError};
+use crate::model::ClientProfile;
 use crate::model::{
     Account, Accounts, Details, File, FilePage, Health, ImageKind, Item, ItemPage, ItemQuery,
-    Libraries, Library, Profile, Progress, ProgressList, ProgressUpdate, Search, Sidecar,
-    SidecarPage, StreamLink, Tokens,
+    Libraries, Library, Playback, PlaybackMethod, Profile, Progress, ProgressList, ProgressUpdate,
+    Search, Sidecar, SidecarPage, StreamLink, Tokens,
 };
 use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 
@@ -28,6 +29,8 @@ use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 const MAX_JSON: u64 = 32 * 1024 * 1024;
 /// Largest image the client reads.
 pub const MAX_IMAGE: u64 = 24 * 1024 * 1024;
+/// Largest HLS part read whole (a segment of a remuxed 4K film).
+const MAX_PART: u64 = 128 * 1024 * 1024;
 /// Page size for the "all files" calls.
 const PAGE: u64 = 500;
 
@@ -741,6 +744,91 @@ impl Client {
             .header(RANGE, &range)
             .send()
             .map_err(|e| network(&e))?;
+        ranged_body(response, offset, len)
+    }
+
+    /// How to play media file `id` with a player that can open `profile`
+    /// (SRV-008): a stream link when the file fits, otherwise an HLS
+    /// playlist of a transcode, started at `start_ms`. A server without
+    /// the playback API (before 1.5) gives a stream link.
+    pub fn playback(
+        &self,
+        id: i64,
+        profile: &ClientProfile,
+        audio_stream: Option<u32>,
+        start_ms: Option<u64>,
+    ) -> Result<Playback> {
+        let url = self.url(&format!("/api/v1/files/{id}/playback"));
+        let body = serde_json::json!({
+            "profile": profile,
+            "audio_stream": audio_stream,
+            "start_ms": start_ms,
+        })
+        .to_string();
+        let response = self.send(&|h| {
+            h.post(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?;
+        match read_json(response) {
+            Err(Error::NotFound(_) | Error::Status(405, _)) => {
+                // An older server, or the file is gone (then this fails too).
+                let link = self.stream_link(id)?;
+                Ok(Playback {
+                    method: PlaybackMethod::DirectPlay,
+                    url: link.url,
+                    expires_ms: link.expires_ms,
+                    content_type: link.content_type,
+                    reasons: Vec::new(),
+                    duration_ms: None,
+                })
+            }
+            other => other,
+        }
+    }
+
+    /// Tells the server the player is done with `playback`: a transcode
+    /// stops at once (otherwise after a minute without requests).
+    pub fn close_playback(&self, playback: &Playback) -> Result<()> {
+        let Some(base) = playback.url.strip_suffix("/index.m3u8") else {
+            return Ok(());
+        };
+        let response = self
+            .http
+            .delete(self.url(base))
+            .send()
+            .map_err(|e| network(&e))?;
+        match response.status() {
+            s if s.is_success() || s == StatusCode::NOT_FOUND => Ok(()),
+            _ => Err(status_error(response)),
+        }
+    }
+
+    /// Bytes `offset..offset + len` of a link path the server gave
+    /// (a stream link or a part of an HLS transcode), without the access
+    /// token.
+    pub fn read_stream_url(&self, path: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let range = format!("bytes={offset}-{}", offset + len - 1);
+        let response = self
+            .http
+            .get(self.url(path))
+            .header(RANGE, &range)
+            .send()
+            .map_err(|e| network(&e))?;
+        if response.status() == StatusCode::OK {
+            // Not ranged (a playlist or a segment): cut it here.
+            let body = read_body(response, MAX_PART)?;
+            let start = usize::try_from(offset)
+                .unwrap_or(usize::MAX)
+                .min(body.len());
+            let end = start
+                .saturating_add(usize::try_from(len).unwrap_or(usize::MAX))
+                .min(body.len());
+            return Ok(body[start..end].to_vec());
+        }
         ranged_body(response, offset, len)
     }
 

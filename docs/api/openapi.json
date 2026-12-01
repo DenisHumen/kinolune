@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.4"
+    "version": "1.5"
   },
   "paths": {
     "/api/v1/auth/challenge": {
@@ -829,6 +829,102 @@
         ]
       }
     },
+    "/api/v1/files/{id}/playback": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Decides how to play a media file.",
+        "description": "The client sends what its player can open; the server answers with a\ndirect-play stream link when the file fits, otherwise with an HLS\nplaylist of a transcode (H.264 + AAC in fMP4, 4-second segments; a\nseek anywhere restarts the transcoder there). A server without FFmpeg\nanswers with direct play when the file fits and 503 when it does not.",
+        "operationId": "createPlayback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The player's profile; none: transcode whatever needs it for an empty profile",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PlaybackRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How to play the file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Playback"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or it is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The file needs a transcode the server cannot make now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/files/{id}/stream": {
       "post": {
         "tags": [
@@ -1023,6 +1119,120 @@
             "bearer": []
           }
         ]
+      }
+    },
+    "/api/v1/hls/{token}": {
+      "delete": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Ends a transcode.",
+        "description": "The player is done: FFmpeg stops and the segments are removed. Asking\nfor playback again starts a new one.",
+        "operationId": "deleteHls",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Token of the transcode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ended"
+          },
+          "401": {
+            "description": "Invalid or expired link, or its session ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The transcode has already ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hls/{token}/{name}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Serves a part of a transcode.",
+        "description": "`index.m3u8` (the whole playlist, written in advance), `init.mp4` (fMP4\ninit segment) or `<n>.m4s` (segment `n`, 4 s from `n × 4` s of the\nfile). A segment far from the transcoder's position restarts it there;\nthe answer waits until the segment is ready. No other credentials: the\ntoken in the path is the permission.",
+        "operationId": "getHls",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Token of the transcode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "`index.m3u8`, `init.mp4` or `<n>.m4s`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The playlist or a segment",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Invalid or expired link, or its session ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such part, or the transcode ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every transcoder is busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/items": {
@@ -3594,6 +3804,69 @@
           }
         }
       },
+      "AudioPlan": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Kept as it is.",
+            "required": [
+              "stream",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "copy"
+                ]
+              },
+              "stream": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Position among the audio streams of the file.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Re-encoded to AAC.",
+            "required": [
+              "stream",
+              "channels",
+              "bitrate_kbps",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "aac"
+                ]
+              },
+              "bitrate_kbps": {
+                "type": "integer",
+                "format": "int32",
+                "description": "kbit/s.",
+                "minimum": 0
+              },
+              "channels": {
+                "type": "integer",
+                "format": "int32",
+                "description": "2 or 6.",
+                "minimum": 0
+              },
+              "stream": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Position among the audio streams of the file.",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "What happens to the audio."
+      },
       "Challenge": {
         "type": "object",
         "description": "A device challenge.",
@@ -3615,6 +3888,56 @@
           "server_id": {
             "type": "string",
             "description": "Id of the server: the verifier in the signed transcript."
+          }
+        }
+      },
+      "ClientProfile": {
+        "type": "object",
+        "description": "What a player can open directly. Codec and container names are FFmpeg's\n(`h264`, `hevc`, `av1`, `vp9`; `aac`, `ac3`, `eac3`, `dts`, `truehd`,\n`flac`, `opus`; `mkv`, `mp4`, `webm`, `ts`, `avi`, `mov`), compared\nwithout case. An empty list means \"nothing\": a profile that lists\nnothing gets everything transcoded.",
+        "properties": {
+          "audio_codecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Audio codecs the player decodes (or passes through).",
+            "default": []
+          },
+          "containers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Containers the player opens.",
+            "default": []
+          },
+          "max_bitrate_kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Highest bit rate the connection carries, kbit/s.",
+            "default": null,
+            "minimum": 0
+          },
+          "max_height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Tallest picture the device shows, pixels.",
+            "default": null,
+            "minimum": 0
+          },
+          "video_codecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Video codecs the player decodes.",
+            "default": []
           }
         }
       },
@@ -5166,11 +5489,11 @@
       },
       "Method": {
         "type": "string",
-        "description": "How a session was opened.",
+        "description": "How a file is played.",
         "enum": [
-          "password",
-          "pin",
-          "device"
+          "direct_play",
+          "remux",
+          "transcode"
         ]
       },
       "NewLibrary": {
@@ -5312,6 +5635,116 @@
         },
         "additionalProperties": false
       },
+      "Playback": {
+        "type": "object",
+        "description": "How to play a file.",
+        "required": [
+          "method",
+          "decided",
+          "reasons",
+          "url",
+          "expires_ms",
+          "content_type"
+        ],
+        "properties": {
+          "audio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AudioPlan",
+                "description": "What happens to the audio of a transcode."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content_type": {
+            "type": "string",
+            "description": "`Content-Type` of `url`."
+          },
+          "decided": {
+            "$ref": "#/components/schemas/Method",
+            "description": "What the profile decided before the server's limits: `remux` is\nserved as `transcode` until the server remuxes (SRV-010)."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms, when known.",
+            "minimum": 0
+          },
+          "expires_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When `url` stops working, Unix ms (or when the session signs out)."
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method",
+            "description": "`direct_play`: `url` is a stream link of the file (SRV-007);\n`transcode`: `url` is an HLS playlist (fMP4 segments)."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            },
+            "description": "Why the file is not played directly (empty for direct play)."
+          },
+          "url": {
+            "type": "string",
+            "description": "Path on this server to open without other credentials."
+          },
+          "video": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VideoPlan",
+                "description": "What happens to the video of a transcode."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PlaybackRequest": {
+        "type": "object",
+        "description": "What the client can play and where to start.",
+        "properties": {
+          "audio_stream": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Audio stream to play (position among the audio streams; default:\nthe file's default stream).",
+            "default": null,
+            "minimum": 0
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ClientProfile",
+            "description": "The player's capabilities.",
+            "default": {
+              "audio_codecs": [],
+              "containers": [],
+              "max_bitrate_kbps": null,
+              "max_height": null,
+              "video_codecs": []
+            }
+          },
+          "start_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Where playback starts, ms: a transcode starts there at once.",
+            "default": null,
+            "minimum": 0
+          }
+        }
+      },
       "ProgressUpdate": {
         "type": "object",
         "description": "A position report or a \"watched\" mark.",
@@ -5366,6 +5799,17 @@
             "description": "`tmdb`, `imdb`, `tvdb`, `anidb`, …"
           }
         }
+      },
+      "Reason": {
+        "type": "string",
+        "description": "Why a file is not played directly.",
+        "enum": [
+          "container",
+          "video_codec",
+          "audio_codec",
+          "resolution",
+          "bitrate"
+        ]
       },
       "RefreshRequest": {
         "type": "object",
@@ -5948,6 +6392,55 @@
             "description": "By name."
           }
         }
+      },
+      "VideoPlan": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Kept as it is.",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "copy"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Re-encoded to H.264.",
+            "required": [
+              "height",
+              "bitrate_kbps",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "h264"
+                ]
+              },
+              "bitrate_kbps": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Video bit rate, kbit/s.",
+                "minimum": 0
+              },
+              "height": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Picture height, pixels (width keeps the aspect ratio).",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "What happens to the video."
       }
     },
     "securitySchemes": {

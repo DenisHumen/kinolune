@@ -27,6 +27,8 @@ Environment (overrides the file):
   ALPHA_MEDIA_LOG_FORMAT  text or json
   ALPHA_MEDIA_TLS         on (default: HTTPS, self-signed) or off (plain HTTP)
   ALPHA_MEDIA_MDNS        on (default: announce _projectalpha._tcp) or off
+  ALPHA_MEDIA_FFMPEG      ffmpeg program for transcoding (ffprobe next to it)
+  ALPHA_MEDIA_TRANSCODE   on (default) or off: transcode for limited players
 ";
 
 enum Command {

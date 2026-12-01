@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Kinolune media server image (SRV-018, ADR-NNNN): a static musl build of
-# `alpha-media` on Alpine. Build from the repository root:
+# `alpha-media` on Alpine, with our LGPL FFmpeg for transcoding (SRV-008). Build from the repository root:
 #
 #   docker build -f packaging/server/Dockerfile -t kinolune-server .
 #
 # Multi-arch (linux/amd64, linux/arm64): CI builds each architecture natively
 # on its own runner (.github/workflows/server.yml) and merges the manifests,
-# so the build stage needs no QEMU. The runtime stage has no RUN steps: it
+# so the build stages need no QEMU. The runtime stage has no RUN steps: it
 # only copies files, so a cross-platform buildx build works without QEMU too
-# once the build stage runs natively.
+# once the build stages run natively.
 #
 # Runtime layout (same as the systemd unit, packaging/server/README.md):
 #   /var/lib/kinolune-server  data (library, settings, TLS, secrets) — volume
@@ -40,6 +40,23 @@ RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/regist
       > /out/passwd \
  && printf '%s\n' 'root:x:0:root' 'kinolune:x:10001:' > /out/group
 
+# FFmpeg for transcoding (SRV-008, ADR-NNNN): our LGPL-2.1+ `ffmpeg` and
+# `ffprobe` (tools/ffmpeg/server.sh), built on the runtime's Alpine against
+# its dav1d, openh264 (BSD), libva/libdrm (MIT) and zlib. Never Alpine's own
+# ffmpeg package: it is GPL (x264, x265). Everything lands in
+# /usr/lib/kinolune-server (programs, lib/ with the FFmpeg and system
+# libraries, licences); the server runs it with LD_LIBRARY_PATH=lib.
+FROM ${RUNTIME_IMAGE} AS ffmpeg
+ARG FFMPEG_JOBS=4
+RUN apk add --no-cache bash build-base curl xz nasm pkgconf patch \
+      zlib-dev dav1d-dev openh264-dev libva-dev libdrm-dev
+WORKDIR /src
+COPY tools/ffmpeg tools/ffmpeg
+RUN --mount=type=cache,id=kinolune-ffmpeg-src,target=/src/tools/ffmpeg/.cache \
+    PA_FF_JOBS=${FFMPEG_JOBS} tools/ffmpeg/server.sh /out/usr/lib/kinolune-server \
+ && LD_LIBRARY_PATH=/out/usr/lib/kinolune-server/lib \
+    /out/usr/lib/kinolune-server/ffmpeg -hide_banner -encoders | grep -q libopenh264
+
 FROM ${RUNTIME_IMAGE}
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Kinolune server" \
@@ -55,9 +72,11 @@ COPY --from=build /out/group /etc/group
 COPY --from=build /out/usr/local/bin/alpha-media /usr/local/bin/alpha-media
 COPY --from=build --chown=10001:10001 /out/var/lib/kinolune-server /var/lib/kinolune-server
 COPY --from=build /out/media /media
+COPY --from=ffmpeg /out/ /
 # NO_COLOR: plain log lines in `docker logs` (tracing-subscriber honours it).
 ENV ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server \
     ALPHA_MEDIA_LISTEN=0.0.0.0:8487 \
+    ALPHA_MEDIA_FFMPEG=/usr/lib/kinolune-server/ffmpeg \
     NO_COLOR=1
 USER 10001:10001
 WORKDIR /var/lib/kinolune-server
