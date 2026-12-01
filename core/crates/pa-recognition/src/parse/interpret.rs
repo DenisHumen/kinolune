@@ -1032,7 +1032,12 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                 }
                 out.version = out.version.or(*version);
             }
-            Tag::Season(s) => out.season = out.season.or(Some(*s)),
+            Tag::Season(s) => {
+                if out.season.is_none() && out.seasons.is_empty() {
+                    out.seasons = t.seasons.clone();
+                }
+                out.season = out.season.or(Some(*s));
+            }
             Tag::Kind(kind, n) => {
                 if out.episode_kind.is_none() {
                     out.episode_kind = Some(*kind);

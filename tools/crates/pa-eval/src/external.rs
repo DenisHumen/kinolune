@@ -549,6 +549,10 @@ fn field_ok(field: &str, expected: &Map<String, Value>, got: &Value) -> bool {
     if get(field).as_ref() == Some(&e) {
         return true;
     }
+    // A multi-season pack: `season` is the first, `seasons` all of them.
+    if field == "season" && get("seasons").as_ref() == Some(&e) {
+        return true;
+    }
     // guessit has no absolute numbering.
     field == "episodes"
         && !expected.contains_key("season")

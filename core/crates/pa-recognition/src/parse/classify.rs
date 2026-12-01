@@ -116,6 +116,8 @@ pub(crate) struct Classified {
     pub display: String,
     /// Index range of tokens this tag covers (itself plus consumed ones).
     pub covers: Range<usize>,
+    /// All seasons of a multi-season marker (`S01-S05`, `Season 1 - 4`).
+    pub seasons: Vec<u32>,
 }
 
 /// Trim punctuation that is not part of a release token.
@@ -942,6 +944,7 @@ fn split_at_marker(text: &str) -> Option<Vec<(usize, usize)>> {
         && lowers[0].len() == 2
         && lowers[0].starts_with('0')
         && lowers[0].bytes().all(|b| b.is_ascii_digit())
+        && lowers[1].chars().count() >= 3
         && lowers[1].chars().all(char::is_alphabetic)
     {
         return Some(pieces);
@@ -966,6 +969,87 @@ fn split_at_marker(text: &str) -> Option<Vec<(usize, usize)>> {
         .chars()
         .any(char::is_alphabetic)
         .then_some(pieces)
+}
+
+/// `1&3`, `1&2&4`: a list of seasons in one token.
+fn season_list(lower: &str) -> Option<Vec<u32>> {
+    let parts: Vec<&str> = lower.split('&').collect();
+    if parts.len() < 2 {
+        return None;
+    }
+    let v: Option<Vec<u32>> = parts
+        .iter()
+        .map(|p| ascii_digits_value(p).filter(|n| *n <= 99 && p.len() <= 2))
+        .collect();
+    v.filter(|v| v.windows(2).all(|w| w[0] < w[1]))
+}
+
+/// `s01-s10`, `s01-07`: a season range in one token.
+fn season_range(lower: &str) -> Option<Vec<u32>> {
+    let (a, b) = lower.split_once('-')?;
+    let a = ascii_digits_value(a.strip_prefix('s')?)?;
+    let b = ascii_digits_value(b.strip_prefix('s').unwrap_or(b))?;
+    (a < b && b <= 99).then(|| (a..=b).collect())
+}
+
+/// Multi-season packs: `S01-S10`, `[S01-07]`, `Season 1 - 4`,
+/// `Seasons 1 & 2`, `Seasons 1 to 5`, `Season 1-3`, `Season 1&3`.
+fn multi_seasons(out: &mut [Classified], lowers: &[String]) {
+    let next = |out: &[Classified], k: usize| (k + 1..out.len()).find(|&j| out[j].tag != Tag::Consumed);
+    for k in 0..out.len() {
+        let Tag::Season(first) = out[k].tag else { continue };
+        let last_tok = out[k].covers.end - 1;
+        let tok_lower = &lowers[last_tok];
+        if let Some(r) = season_range(&lowers[out[k].covers.start]) {
+            out[k].seasons = r;
+            continue;
+        }
+        if let Some(l) = season_list(tok_lower) {
+            out[k].seasons = l;
+            continue;
+        }
+        if let Some(n) = parse_num(core(&out[k].tok.text)).filter(|_| out[k].covers.len() == 1).or_else(|| parse_num(tok_lower)).filter(|n| n.range && n.values.len() <= 30) {
+            out[k].seasons = n.values.iter().map(|v| v.number).collect();
+            continue;
+        }
+        if out[k].covers.len() < 2 {
+            continue;
+        }
+        // `Season 1 - 4`, `Seasons 1 & 2`, `Seasons 1 to 5`.
+        let Some(j) = next(out, k) else { continue };
+        let joiner = matches!(lowers[out[j].covers.start].as_str(), "&" | "to" | "and" | "a" | "à")
+            && out[j].tok.bracket == out[k].tok.bracket;
+        let (num_at, consumed): (usize, Vec<usize>) = if joiner {
+            match next(out, j) {
+                Some(m) => (m, vec![j, m]),
+                None => continue,
+            }
+        } else if out[j].tok.dash_before
+            // Not `[Grp] Title Season 3 - 15 (1080p)` (an episode) or
+            // `Season 2 - 05`: a pack is written without fansub brackets,
+            // the last season unpadded and followed by release info.
+            && out.first().is_none_or(|f| f.tok.bracket.is_none())
+            && !out[j].tok.text.starts_with('0')
+            && next(out, j).is_some_and(|m| {
+                out[m].tok.bracket.is_none()
+                    && (out[m].tag.is_release_info()
+                        || matches!(lowers[out[m].covers.start].as_str(), "complete" | "integrale"))
+            })
+        {
+            (j, vec![j])
+        } else {
+            continue;
+        };
+        let Tag::Num(n) = &out[num_at].tag else { continue };
+        let last = n.values[0].number;
+        if n.range || n.year_like.is_some() || last <= first || last > 99 || last - first > 30 {
+            continue;
+        }
+        out[k].seasons = (first..=last).collect();
+        for c in consumed {
+            out[c].tag = Tag::Consumed;
+        }
+    }
 }
 
 /// Episode words written after the number (`7 Bolum`, `5. rész`).
@@ -1071,6 +1155,7 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                 "season" | "saison" | "сезон" | "temporada" | "staffel" | "stagione"
                 | "seizoen" | "sezon" | "sezonul" | "seasons" | "säsong" | "sæson" | "sesong"
                 | "kausi" | "sezona" | "temp" | "tem" => small(&next_num, 99)
+                    .or_else(|| season_list(b).map(|l| l[0]))
                     .or_else(|| roman(b).filter(|_| tokens[i + 1].text.len() <= 4))
                     .map(Tag::Season),
                 "episode" | "ep" | "e" if parse_nxnn(b).is_some() => parse_nxnn(b),
@@ -1209,6 +1294,7 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
             tag,
             display,
             covers: covers.clone(),
+            seasons: Vec::new(),
         });
         for (k, tok) in tokens
             .iter()
@@ -1221,10 +1307,13 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                 tag: Tag::Consumed,
                 display: String::new(),
                 covers: k..k + 1,
+                seasons: Vec::new(),
             });
         }
         i = end;
     }
+
+    multi_seasons(&mut out, &lowers);
 
     // Two adjacent markers `S01` `E02` → one SeasonEp.
     for k in 0..out.len().saturating_sub(1) {

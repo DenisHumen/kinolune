@@ -424,7 +424,7 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
     // or proof inside a release folder belongs to that release.
     let sample = p.extra == Some(ExtraKind::Sample)
         || split.name.to_ascii_lowercase().split(['.', '-', '_', ' ']).any(|w| w == "proof");
-    if sample && !f.folder_episodes.is_empty() {
+    if sample && f.folder_episodes.len() == 1 {
         p.season = f.folder_season.or(p.season);
         p.episodes = f.folder_episodes.clone();
         reasons.push("episode:release_folder".into());
