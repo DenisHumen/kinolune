@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Сборки сервера — статический musl-бинарь, образ на Alpine, keyless cosign (SRV-018)
+# ADR-0184: Сборки сервера — статический musl-бинарь, образ на Alpine, keyless cosign (SRV-018)
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-01
