@@ -29,6 +29,7 @@ import '../features/updates/update_controller.dart';
 import '../files/files_controller.dart';
 import '../flavor.dart';
 import '../integration/library.dart';
+import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/library_queries.dart';
@@ -719,6 +720,12 @@ class AppServices extends ChangeNotifier {
     AudioOutputMode.auto,
   );
 
+  /// Player of videos on Android (PLAY-AND-003): the standard one
+  /// (media_kit) by default, Media3 as a beta.
+  final ValueNotifier<AndroidPlayer> androidPlayer = ValueNotifier(
+    AndroidPlayer.standard,
+  );
+
   /// Daily update of the anime databases from GitHub (META-030): the
   /// anime-offline-database release and the Anime-Lists list. On by default.
   final ValueNotifier<bool> animeDataUpdates = ValueNotifier(true);
@@ -951,6 +958,11 @@ class AppServices extends ChangeNotifier {
     audioOutputMode.value = AudioOutputMode.fromName(
       await preferences.read(Preferences.audioOutputMode),
     );
+    androidPlayer.value = AndroidPlayer.fromName(
+      await preferences.read(Preferences.androidPlayer),
+    );
+    // PLAY-AND-003: a Media3 playback cut off with the app keeps its place.
+    unawaited(restoreMedia3Progress(library));
     await _initAnimeDb(
       await preferences.read(Preferences.animeDataUpdates) != 'false',
     );
@@ -1535,6 +1547,14 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  Future<void> setAndroidPlayer(AndroidPlayer value) async {
+    androidPlayer.value = value;
+    await preferences.write(
+      Preferences.androidPlayer,
+      value == AndroidPlayer.standard ? null : value.name,
+    );
+  }
+
   Future<void> setTrickplayGenerate(bool value) async {
     _applyTrickplay(value);
     await preferences.write(
@@ -1848,6 +1868,7 @@ class AppServices extends ChangeNotifier {
     trickplayGenerate.dispose();
     displayMatch.dispose();
     audioOutputMode.dispose();
+    androidPlayer.dispose();
     animeDataUpdates.dispose();
     animeFrameSearch.dispose();
     animeDbStatus.dispose();

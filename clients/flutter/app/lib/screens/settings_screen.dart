@@ -48,6 +48,7 @@ import 'connection_status_screen.dart';
 import 'anime_db_settings.dart';
 import 'devices_screen.dart';
 import 'audio_output_settings.dart';
+import 'playback_media3.dart';
 import 'display_match_settings.dart';
 import 'downloads_screen.dart';
 import 'haptics_settings.dart';
@@ -899,6 +900,8 @@ class _PlaybackSection extends StatelessWidget {
           ...displayMatchTiles(context),
         // PLAY-AND-004: passthrough over HDMI or always PCM (Android).
         ...audioOutputTiles(context),
+        // PLAY-AND-003: Media3 (beta) in place of the standard player.
+        ...androidPlayerTiles(context),
         ValueListenableBuilder<int>(
           valueListenable: services.skipSeconds,
           builder: (context, seconds, _) => SettingsChoiceTile<int>(

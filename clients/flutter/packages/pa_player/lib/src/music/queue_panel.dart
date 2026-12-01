@@ -45,19 +45,29 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
         children: [
           Row(
             children: [
-              _Tab(
-                key: const ValueKey('np-tab-queue'),
-                label: l.queueTab,
-                selected: !_history,
-                onPressed: () => setState(() => _history = false),
+              // The tabs scroll sideways when large text makes them wider
+              // than the panel (QA-009).
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _Tab(
+                        key: const ValueKey('np-tab-queue'),
+                        label: l.queueTab,
+                        selected: !_history,
+                        onPressed: () => setState(() => _history = false),
+                      ),
+                      _Tab(
+                        key: const ValueKey('np-tab-history'),
+                        label: l.historyTab,
+                        selected: _history,
+                        onPressed: () => setState(() => _history = true),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              _Tab(
-                key: const ValueKey('np-tab-history'),
-                label: l.historyTab,
-                selected: _history,
-                onPressed: () => setState(() => _history = true),
-              ),
-              const Spacer(),
               if (!_history && save != null)
                 FocusIconButton(
                   key: const ValueKey('np-save'),

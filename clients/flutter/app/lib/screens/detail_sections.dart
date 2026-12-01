@@ -577,7 +577,12 @@ class CreditsRow extends StatelessWidget {
     final size = d.isTv ? 96.0 : (d.isPhone ? 76.0 : 92.0);
     final width = size + 28;
     return SizedBox(
-      height: size + (d.isTv ? 20 : 14) + d.type.caption * 3.2 + 8,
+      // Two caption lines grow with the system text size (QA-009).
+      height:
+          size +
+          (d.isTv ? 20 : 14) +
+          MediaQuery.textScalerOf(context).scale(d.type.caption) * 3.2 +
+          8,
       child: FocusTraversalGroup(
         child: ListView.separated(
           key: const ValueKey('detail-credits'),
@@ -690,7 +695,10 @@ class ExtrasRow extends StatelessWidget {
     final width = d.landscapeWidth;
     return SizedBox(
       key: const ValueKey('detail-extras'),
-      height: width * 9 / 16 + cardCaptionHeight(d) + (d.isTv ? 14 : 8),
+      height:
+          width * 9 / 16 +
+          cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+          (d.isTv ? 14 : 8),
       child: FocusTraversalGroup(
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
@@ -768,7 +776,10 @@ class CollectionRow extends StatelessWidget {
     final width = d.posterWidth;
     return SizedBox(
       key: const ValueKey('detail-collection'),
-      height: width * 3 / 2 + cardCaptionHeight(d) + (d.isTv ? 14 : 8),
+      height:
+          width * 3 / 2 +
+          cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+          (d.isTv ? 14 : 8),
       child: FocusTraversalGroup(
         child: ListView.separated(
           scrollDirection: Axis.horizontal,

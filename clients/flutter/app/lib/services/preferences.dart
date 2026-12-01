@@ -101,6 +101,10 @@ abstract class Preferences {
   /// (passthrough to a receiver that takes the format).
   static const audioOutputMode = 'playback_audio_output';
 
+  /// Player of videos on Android (PLAY-AND-003): 'media3' plays them in
+  /// Media3; absent = the standard player (media_kit).
+  static const androidPlayer = 'playback_android_player';
+
   /// 'false' stops the daily update of the anime databases from GitHub
   /// (META-030); absent = on.
   static const animeDataUpdates = 'metadata_anime_data_updates';

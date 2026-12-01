@@ -133,7 +133,9 @@ class SettingsTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: theme.textTheme.titleMedium),
+                    ExcludeSemantics(
+                      child: Text(title, style: theme.textTheme.titleMedium),
+                    ),
                     if (subtitle != null)
                       Text(
                         subtitle!,

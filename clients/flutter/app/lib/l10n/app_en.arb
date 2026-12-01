@@ -392,7 +392,7 @@
       }
     }
   },
-  "musicM3uImportedMissing": "{missing, plural, one{Playlist “{name}”: {count} tracks, {missing} file not found} other{Playlist “{name}”: {count} tracks, {missing} files not found}}",
+  "musicM3uImportedMissing": "{missing, plural, one{Playlist “{name}”: tracks: {count}, {missing} file not found} other{Playlist “{name}”: tracks: {count}, {missing} files not found}}",
   "@musicM3uImportedMissing": {
     "placeholders": {
       "name": {
@@ -7072,7 +7072,7 @@
   "@traktSyncNow": {
     "description": "Trakt (SYNC-011)."
   },
-  "traktSyncDone": "Synced: {imported} marked watched here, {exported} sent to Trakt, {ratings} ratings",
+  "traktSyncDone": "Synced: {imported} marked watched here, {exported} sent to Trakt, ratings: {ratings}",
   "@traktSyncDone": {
     "description": "Trakt (SYNC-011).",
     "placeholders": {
@@ -7883,6 +7883,22 @@
   "settingsAudioOutputDecode": "Always decode",
   "@settingsAudioOutputDecode": {
     "description": "Sound choice: decode everything to PCM on the device (PLAY-AND-004)."
+  },
+  "settingsAndroidPlayer": "Player",
+  "@settingsAndroidPlayer": {
+    "description": "Playback settings on Android: which player plays videos (PLAY-AND-003), a choice of two."
+  },
+  "settingsAndroidPlayerHint": "Standard is the usual Kinolune player. Media3 (beta) is the Android system player: it reads files from the NAS directly, without a go-between, but for now with its own simple controls (no previews, intro skipping or Up Next). If a file does not open in Media3, the standard player takes over.",
+  "@settingsAndroidPlayerHint": {
+    "description": "Playback settings on Android: explanation of the player choice (PLAY-AND-003)."
+  },
+  "settingsAndroidPlayerStandard": "Standard",
+  "@settingsAndroidPlayerStandard": {
+    "description": "Player choice: the usual player of the app (media_kit) (PLAY-AND-003)."
+  },
+  "settingsAndroidPlayerMedia3": "Media3 (beta)",
+  "@settingsAndroidPlayerMedia3": {
+    "description": "Player choice: the Android system player Media3, a beta (PLAY-AND-003). Keep the name Media3."
   },
   "sourcesStatusNoAccess": "No access",
   "@sourcesStatusNoAccess": {
@@ -8963,6 +8979,10 @@
   },
   "twitchArchiveNoMatches": "Nothing found",
   "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder.",
+  "commonQrCode": "QR code",
+  "@commonQrCode": {
+    "description": "QA-009: screen reader name of a QR code image."
+  },
   "settingsHapticsTitle": "Haptic feedback",
   "@settingsHapticsTitle": {
     "description": "UI-062: Settings section about vibration feedback on phones."

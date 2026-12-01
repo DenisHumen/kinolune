@@ -296,6 +296,87 @@ void main() {
     });
   });
 
+  // QA-009: the dialogs and sub-pages the UI-021 list left to manual checks.
+  // Tab goes round without a trap, every stop is on screen and named.
+  group('Tab order in dialogs and sub-pages', () {
+    Future<void> openSetting(WidgetTester t, String text) async {
+      await t.ensureVisible(find.text(text).last);
+      await settle(t, 4);
+      await t.tap(find.text(text).last);
+      await settle(t, 10);
+    }
+
+    final pages = <String, (Section, _Step)>{
+      'add source': (
+        Section.settings,
+        (t, l) => openSetting(t, l.addSourceTitle),
+      ),
+      'SMB form': (
+        Section.settings,
+        (t, l) async {
+          await openSetting(t, l.addSourceTitle);
+          await _tap(t, find.text(l.sourcesTypeSmb));
+        },
+      ),
+      'devices': (Section.settings, (t, l) => openSetting(t, l.devicesTitle)),
+      'about': (
+        Section.settings,
+        (t, l) => openSetting(t, l.settingsAboutApp('Kinolune')),
+      ),
+      'subtitle style': (
+        Section.settings,
+        (t, l) async {
+          await openAdvancedSettings(t);
+          await openSetting(t, l.subtitlesStyleTitle);
+        },
+      ),
+      'fix match': (
+        Section.movies,
+        (t, l) async {
+          await _tap(t, find.text('The Quiet Orbit'));
+          await _tap(t, find.text(l.commonFixMatch));
+        },
+      ),
+      'twitch channel': (
+        Section.twitch,
+        (t, _) =>
+            _tap(t, find.byKey(const ValueKey('twitch-favorite-pixelheron'))),
+      ),
+    };
+
+    for (final MapEntry(key: name, value: (section, step)) in pages.entries) {
+      testWidgets(name, (t) async {
+        final semantics = t.ensureSemantics();
+        setSurface(t, const Size(1280, 800));
+        final services = await _services(section);
+        await t.pumpWidget(testApp(services, section: section));
+        await settle(t, 10);
+        await step(t, l);
+        await settle(t, 6);
+        // A round ends back at the start or, for long lazily built pages
+        // (their first items are dropped once scrolled away), when focus
+        // comes back into the page from the sidebar.
+        final stops = await _cycle(t, inNav: (s) => s.rect.center.dx < 232);
+        expect(stops.length, greaterThan(1), reason: '$stops');
+        final screen = Offset.zero & const Size(1280, 800);
+        expect(
+          stops.where((s) => !screen.overlaps(s.rect)),
+          isEmpty,
+          reason: 'focus outside the window: $stops',
+        );
+        expect(
+          stops.where((s) => s.name.isEmpty),
+          isEmpty,
+          reason: 'focusable without a label: $stops',
+        );
+        services.music.pause();
+        await t.pumpWidget(const SizedBox());
+        await settle(t, 2);
+        semantics.dispose();
+      });
+    }
+  });
+
   testWidgets('TV: the D-pad enters the page, Back returns to the menu', (
     t,
   ) async {

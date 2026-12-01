@@ -25,17 +25,26 @@ class KinoluneLogo extends StatelessWidget {
       width: size,
       height: size,
       semanticsLabel: showName ? null : kAppName,
+      // With the name the row below is one node «Kinolune», not two
+      // unnamed images (QA-009).
+      excludeFromSemantics: showName,
     );
     if (!showName) return mark;
     return Semantics(
+      container: true,
       label: kAppName,
+      image: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           mark,
           SizedBox(width: size * .28),
           // Wordmark viewBox is 764x150; cap height ≈ 0.97 of the box.
-          SvgPicture.asset(_wordmarkAsset, height: size * .62),
+          SvgPicture.asset(
+            _wordmarkAsset,
+            height: size * .62,
+            excludeFromSemantics: true,
+          ),
         ],
       ),
     );
