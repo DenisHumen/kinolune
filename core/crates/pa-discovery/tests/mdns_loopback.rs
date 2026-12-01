@@ -61,6 +61,7 @@ fn server_and_share_found_and_lost_on_loopback() {
         api_version: 1,
         name: Some("Home server".into()),
         fingerprint: Some("sha256:00ff".into()),
+        needs_setup: true,
     };
     let server = advertiser
         .announce(&Announcement::server("Home server", 8096, &server_txt))
@@ -117,6 +118,24 @@ fn server_and_share_found_and_lost_on_loopback() {
             kind: ServiceKind::Smb,
             instance: "Living room NAS".into()
         }
+    );
+
+    // SRV-021: the server got an owner — the same instance, new TXT.
+    let set_up = ServerTxt {
+        needs_setup: false,
+        ..server_txt.clone()
+    };
+    server
+        .update(&Announcement::server("Home server", 8096, &set_up))
+        .unwrap();
+    wait_for(&rx, |e| {
+        matches!(e, DiscoveryEvent::Updated(s)
+            if s.server_txt().is_ok_and(|t| !t.needs_setup))
+    });
+    assert!(
+        server
+            .update(&Announcement::server("Other name", 8096, &set_up))
+            .is_err()
     );
     drop(server);
     advertiser.shutdown();

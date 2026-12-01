@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// [ServerSetupLink] and [ServerSession] on the Rust core (SRV-021):
+// `CoreServerAdmin` of pa_core over `pa-remote`, with the server's
+// certificate pinned.
+
+import 'dart:async';
+
+import '../integration/server_admin.dart';
+import 'server_admin.dart';
+
+Future<T> _guard<T>(Future<T> Function() call) async {
+  try {
+    return await call();
+  } on CoreServerAdminError catch (e) {
+    throw ServerAdminException(ServerErrorCode.fromCore(e.code), e.message);
+  }
+}
+
+class CoreServerSetupLink implements ServerSetupLink {
+  const CoreServerSetupLink();
+
+  @override
+  Future<ServerProbe> probe(String address, {String? fingerprint}) =>
+      _guard(() async {
+        final p = await serverProbe(
+          address: address,
+          expectedFingerprint: fingerprint,
+        );
+        return ServerProbe(
+          address: p.address,
+          version: p.version,
+          fingerprint: p.fingerprint,
+          setupRequired: p.setupRequired,
+        );
+      });
+
+  @override
+  Future<ServerSession> setup({
+    required String address,
+    String? fingerprint,
+    required String name,
+    required String password,
+    String? setupCode,
+  }) => _guard(
+    () async => _CoreSession(
+      await CoreServerAdmin.setup(
+        address: address,
+        fingerprint: fingerprint,
+        name: name,
+        password: password,
+        setupCode: setupCode,
+      ),
+    ),
+  );
+
+  @override
+  Future<ServerSession> signIn({
+    required String address,
+    String? fingerprint,
+    required String name,
+    required String password,
+  }) => _guard(
+    () async => _CoreSession(
+      await CoreServerAdmin.signIn(
+        address: address,
+        fingerprint: fingerprint,
+        name: name,
+        password: password,
+      ),
+    ),
+  );
+}
+
+class _CoreSession implements ServerSession {
+  _CoreSession(this._core);
+
+  final CoreServerAdmin _core;
+
+  @override
+  String get address => _core.address();
+
+  @override
+  String get user => _core.user();
+
+  static ServerFolder _folder(CoreServerFolder f) =>
+      ServerFolder(name: f.name, path: f.path);
+
+  static ServerLibrary _library(CoreServerLibrary l) => ServerLibrary(
+    id: l.id,
+    name: l.name,
+    path: l.path,
+    content: l.content,
+    editable: l.editable,
+    files: l.files.toInt(),
+    lastScanMs: l.lastScanFinishedMs,
+    lastError: l.lastError,
+  );
+
+  @override
+  Future<List<ServerFolder>> roots() =>
+      _guard(() async => [for (final f in await _core.roots()) _folder(f)]);
+
+  @override
+  Future<ServerFolderListing> folders(String path) => _guard(() async {
+    final l = await _core.folders(path: path);
+    return ServerFolderListing(
+      path: l.path,
+      parent: l.parent,
+      folders: [for (final f in l.folders) _folder(f)],
+      truncated: l.truncated,
+    );
+  });
+
+  @override
+  Future<ServerStatus> status() => _guard(() async {
+    final s = await _core.status();
+    return ServerStatus(
+      libraries: [for (final l in s.libraries) _library(l)],
+      scanRunning: s.scanRunning,
+      scanningLibrary: s.scanning,
+      filesFound: s.filesFound.toInt(),
+      queuedScans: s.queuedScans.toInt(),
+    );
+  });
+
+  @override
+  Future<ServerLibrary> addLibrary({
+    required String name,
+    required String path,
+    required ServerFolderKind kind,
+  }) => _guard(
+    () async => _library(
+      await _core.addLibrary(name: name, path: path, contentKind: kind.content),
+    ),
+  );
+
+  @override
+  Future<void> removeLibrary(int id) =>
+      _guard(() => _core.removeLibrary(id: id));
+
+  @override
+  Future<void> rescan([int? id]) => _guard(() => _core.rescan(id: id));
+
+  @override
+  Stream<ServerEvent> events() => _core.events().map(
+    (e) => ServerEvent(
+      switch (e.kind) {
+        'connected' => ServerEventKind.connected,
+        'scan' => ServerEventKind.scan,
+        'updated' => ServerEventKind.updated,
+        'lagged' => ServerEventKind.lagged,
+        'disconnected' => ServerEventKind.disconnected,
+        _ => ServerEventKind.other,
+      },
+      libraryId: e.libraryId,
+      step: e.step,
+      filesFound: e.filesFound.toInt(),
+      processed: e.processed.toInt(),
+      total: e.total?.toInt(),
+      progress: e.progress,
+      error: e.error,
+    ),
+  );
+
+  @override
+  Future<void> signOut() => _guard(() => _core.signOut());
+}

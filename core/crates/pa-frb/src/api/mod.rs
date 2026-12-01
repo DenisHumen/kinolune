@@ -37,6 +37,7 @@ pub mod remote_config;
 pub mod review;
 pub mod scrobble;
 pub mod secrets;
+pub mod server_admin;
 pub mod skip;
 pub mod sources;
 pub mod storage;

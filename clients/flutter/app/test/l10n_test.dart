@@ -236,6 +236,9 @@ void main() {
         'status',
         // UI-047: the "just watch" mode of a profile.
         'justWatch',
+        // SRV-021: setting up the own server from the app.
+        'serverSetup',
+        'serverManage',
         // PLAY-012: Google Cast and AirPlay.
         'cast',
         // LIB-027: uploading files into the library.

@@ -104,10 +104,18 @@ echo "--- [$distro] 1. install"
 in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz | tee "$work/1.log"
 grep -q 'found automatically' "$work/1.log" || fail "no final message"
 grep -q 'Address:  https://' "$work/1.log" || fail "no address printed"
+# A fresh server has no owner: /health says so and the installer prints the
+# one-time setup code the app asks for (ADR-0162, ADR-0188).
+in_ctr sh -c 'curl -fsk --max-time 3 https://127.0.0.1:8487/health' | grep -q '"setup_required":true' || fail "/health: setup_required is not true on a fresh server"
+code=$(in_ctr cat /var/lib/kinolune-server/setup-code.txt | tr -d '[:space:]')
+[[ -n $code ]] || fail "no setup code file"
+grep -qF "Setup code: $code" "$work/1.log" || fail "the setup code was not printed"
+echo "OK: setup_required on /health and the setup code printed"
 
 echo "--- [$distro] 2. service"
 [[ $(in_ctr systemctl is-enabled kinolune-server) == enabled ]] || fail "service not enabled"
 [[ $(in_ctr systemctl is-active kinolune-server) == active ]] || fail "service not active"
+# shellcheck disable=SC2016 # expands inside the container
 in_ctr sh -c 'pid=$(systemctl show -P MainPID kinolune-server); stat -c "%U" /proc/$pid' | grep -qx kinolune-server || fail "not running as kinolune-server"
 health
 if [[ -n $firewall ]]; then
@@ -126,9 +134,11 @@ echo "OK: the service came back after a reboot"
 
 echo "--- [$distro] 4. update"
 # Pretend an older server is installed: --version says 0.0.0-old.
+# shellcheck disable=SC2016 # expands inside the container
 in_ctr sh -c 'mv /usr/local/bin/alpha-media /usr/local/bin/alpha-media.real && printf "%s\n" "#!/bin/sh" "[ \"\$1\" = --version ] && { echo alpha-media 0.0.0-old; exit 0; }" "exec /usr/local/bin/alpha-media.real \"\$@\"" > /usr/local/bin/alpha-media && chmod 0755 /usr/local/bin/alpha-media'
 in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz | tee "$work/4.log"
 grep -q 'updated: 0.0.0-old -> ' "$work/4.log" || fail "no update message"
+grep -q 'Setup code: ' "$work/4.log" || fail "the setup code was not printed again while the server is unclaimed"
 in_ctr sh -c 'head -c 2 /usr/local/bin/alpha-media' | grep -q '#!' && fail "binary was not replaced"
 in_ctr rm -f /usr/local/bin/alpha-media.real
 health

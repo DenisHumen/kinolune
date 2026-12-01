@@ -65,6 +65,7 @@ pub mod availability;
 mod cloud;
 mod connect;
 mod jellyfin;
+mod kinolune;
 mod manager;
 mod model;
 mod playlists;
@@ -88,6 +89,7 @@ pub fn normalize_address(kind: SourceKind, address: &str) -> Result<String> {
 pub use cloud::{CloudEndpoints, CloudSecret, CloudSignIn};
 pub use connect::{SpeedReport, SpeedTestOptions};
 pub use jellyfin::{JellyfinAccount, JellyfinPlayback, QuickConnect, ReportEvent};
+pub use kinolune::{KinoluneAccount, kinolune_probe, kinolune_sign_in};
 pub use manager::SourceManager;
 pub use model::{
     CloudOptions, JellyfinOptions, NewSource, PasswordChange, PlexOptions, SmbEncryption,
@@ -103,6 +105,7 @@ pub use pa_dlna;
 pub use pa_jellyfin;
 /// The Plex client (NET-012), for callers of the Plex helpers.
 pub use pa_plex;
+pub use pa_remote;
 /// The Subsonic client (NET-016), for callers of the music server helpers.
 pub use pa_subsonic;
 /// HTTP links, playlists and `.strm` files (NET-018).

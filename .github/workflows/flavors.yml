@@ -144,10 +144,16 @@ jobs:
         run: |
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           # A check build: libmpv and libsmb2 are third-party and the same in both flavors.
-          flutter build appbundle --release \
-            --target-platform android-arm,android-arm64,android-x64 \
-            --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" \
-            -Pkinolune.allowMissingLibmpv=true
+          # sqlite3's build hook downloads a prebuilt library from GitHub
+          # releases, which sometimes answers 618 jwt:expired: retry.
+          for try in 1 2 3; do
+            flutter build appbundle --release \
+              --target-platform android-arm,android-arm64,android-x64 \
+              --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" \
+              -Pkinolune.allowMissingLibmpv=true && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::flutter build failed, retry $try"; sleep 30
+          done
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp build/app/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/out/kinolune-store-android.aab"
       - name: Store bundle has no full-only code

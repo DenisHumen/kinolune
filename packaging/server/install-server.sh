@@ -192,7 +192,14 @@ deps() {
     fi
 }
 
-fetch() { curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$2" "$1"; }
+# GitHub release downloads sometimes answer an error such as 618 jwt:expired
+# that plain --retry does not repeat: retry every error where curl (7.71+) can.
+fetch() {
+    retry_all=
+    curl --help all 2>/dev/null | grep -q -- '--retry-all-errors' && retry_all=--retry-all-errors
+    # shellcheck disable=SC2086 # $retry_all is one option or nothing
+    curl -fsSL --proto '=https' --tlsv1.2 --retry 3 --retry-delay 5 $retry_all -o "$2" "$1"
+}
 
 latest_version() {
     curl -fsSL --proto '=https' --retry 3 "https://api.github.com/repos/$REPO/releases?per_page=100" 2>/dev/null |
@@ -440,9 +447,11 @@ firewall_open
 port=$(listen_port)
 step "Waiting for the server to answer" "Жду, пока сервер ответит" "Чекаю, поки сервер відповість"
 ok=
+health=
 i=0
 while [ $i -lt "${KINOLUNE_HEALTH_TIMEOUT:-60}" ]; do
-    if curl -fsk --max-time 3 "https://127.0.0.1:$port/health" 2>/dev/null | grep -q '"status":"ok"'; then
+    health=$(curl -fsk --max-time 3 "https://127.0.0.1:$port/health" 2>/dev/null) || health=
+    if printf '%s' "$health" | grep -q '"status":"ok"'; then
         ok=1
         break
     fi
@@ -471,8 +480,25 @@ say "  Log:      journalctl -u $SERVICE -f" "  Журнал:   journalctl -u $SE
 say "  Media:    give the server read access, e.g. sudo setfacl -R -m u:$SVC_USER:rX /srv/media" \
     "  Медиа:    дайте серверу доступ на чтение, например sudo setfacl -R -m u:$SVC_USER:rX /srv/media" \
     "  Медіа:    дайте серверу доступ на читання, наприклад sudo setfacl -R -m u:$SVC_USER:rX /srv/media"
-if [ -z "$old_version" ] && [ -r "$DATA_DIR/setup-code.txt" ]; then
-    say "  Setup code: $(cat "$DATA_DIR/setup-code.txt")" "  Код настройки: $(cat "$DATA_DIR/setup-code.txt")" "  Код налаштування: $(cat "$DATA_DIR/setup-code.txt")"
+# No owner yet (/health "setup_required": true, SRV-021): the app asks for
+# the one-time setup code when it claims the server (ADR-0162, ADR-0188).
+# Printed on every run until somebody claims the server.
+if printf '%s' "$health" | grep -q '"setup_required":true'; then
+    code_file=$DATA_DIR/setup-code.txt
+    code=
+    [ -r "$code_file" ] && code=$(tr -d '[:space:]' < "$code_file")
+    echo
+    if [ -n "$code" ]; then
+        say "  Setup code: $code" "  Код настройки: $code" "  Код налаштування: $code"
+    else
+        say "  Setup code: sudo cat $code_file" "  Код настройки: sudo cat $code_file" "  Код налаштування: sudo cat $code_file"
+    fi
+    say "  The app asks for it when you add this server; the first account becomes the owner." \
+        "  Приложение спросит его при добавлении сервера; первая учётная запись станет владельцем." \
+        "  Застосунок спитає його під час додавання сервера; перший обліковий запис стане власником."
+    say "  To show it again: sudo cat $code_file" \
+        "  Показать снова: sudo cat $code_file" \
+        "  Показати знову: sudo cat $code_file"
 fi
 echo
 say "Open Kinolune on your phone or TV: the server will be found automatically." \

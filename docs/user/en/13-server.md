@@ -14,8 +14,9 @@ For Debian, Ubuntu, Fedora, Arch and related systems with systemd, on x86_64 and
 curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh
 ```
 
-The script installs what it needs and creates the system user `kinolune-server`, the data folder `/var/lib/kinolune-server` and a service that starts when the computer boots. At the end it prints the server address and "Open Kinolune on your phone or TV: the server will be found automatically."
+The script installs what it needs and creates the system user `kinolune-server`, the data folder `/var/lib/kinolune-server` and a service that starts when the computer boots. At the end it prints the server address, the setup code and "Open Kinolune on your phone or TV: the server will be found automatically."
 
+- **Setup code.** While the server has no owner, the script prints a one-time code like `ABCD-EFGH-JKLM-NPQR`. The app asks for it when you add the server; the first account becomes the owner. To show it again: `sudo cat /var/lib/kinolune-server/setup-code.txt`.
 - **Access to your films.** The server needs to read your media folders, for example: `sudo setfacl -R -m u:kinolune-server:rX /srv/media`.
 - **Home network only.** The server accepts connections only from your home network (addresses like 192.168.x.x or 10.x.x.x). If firewalld or ufw is on, the script opens port 8487 and mDNS for the home network only. The server cannot be reached from the internet.
 - **Update:** run the same command again. Your library and settings are kept.
@@ -37,12 +38,13 @@ KINOLUNE_MEDIA=/path/to/media docker compose up -d
 
 - You can also set the media folder in a `.env` file next to `compose.yaml`: `KINOLUNE_MEDIA=/volume1/video`.
 - The server uses the host network (`network_mode: host`) so that the apps can find it by themselves.
-- **Update:** `docker compose pull && docker compose up -d`. **Log and setup code:** `docker compose logs -f`.
+- **Update:** `docker compose pull && docker compose up -d`. **Log:** `docker compose logs -f`.
+- **Setup code.** On the first start the server writes to the log (`docker compose logs kinolune-server`) that the code is in `/var/lib/kinolune-server/setup-code.txt`. To show it: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. The app asks for it when you add the server.
 - Hardware video (`/dev/dri`) is off by default. To turn it on, uncomment the `devices` block in `compose.yaml`.
 
 ## Connecting
 
-Open Kinolune on a phone, computer or TV on the same network. The app finds the server by itself over mDNS. If it does not, enter the address the script printed (`https://192.168.1.10:8487`).
+Open Kinolune on a phone, computer or TV on the same network. The app finds the server by itself over mDNS. If it does not, enter the address the script printed (`https://192.168.1.10:8487`). The app offers to set up a new server: enter the setup code and create the owner account.
 
 ## Windows and macOS
 

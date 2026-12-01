@@ -53,13 +53,18 @@ for _ in $(seq 1 30); do
 import ssl, urllib.request, sys
 ctx = ssl._create_unverified_context()
 body = urllib.request.urlopen('https://$prefix-server:8487/health', context=ctx, timeout=3).read().decode()
-print(body); sys.exit(0 if '\"status\":\"ok\"' in body else 1)" 2>/dev/null; then
+print(body); sys.exit(0 if '\"status\":\"ok\"' in body and '\"setup_required\":true' in body else 1)" 2>/dev/null; then
         ok=1; break
     fi
     sleep 1
 done
 [[ -n $ok ]] || { compose logs >&2; echo "FAIL: /health did not answer" >&2; exit 1; }
-echo "OK: docker compose up -d brought the server up"
+echo "OK: docker compose up -d brought the server up, waiting to be set up"
+# Where the compose docs send people for the setup code.
+compose exec -T kinolune-server cat /var/lib/kinolune-server/setup-code.txt | grep -qE '^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$' \
+    || { compose logs >&2; echo "FAIL: no setup code in the data volume" >&2; exit 1; }
+compose logs kinolune-server 2>&1 | grep -q 'setup-code.txt' || { compose logs >&2; echo "FAIL: the log does not say where the setup code is" >&2; exit 1; }
+echo "OK: the setup code is in the data volume and the log points to it"
 
 probe python3 -I /probe/mdns-probe.py _projectalpha._tcp.local 20 || { compose logs >&2; exit 1; }
 echo "OK: the mDNS announcement is visible from a neighbour container"

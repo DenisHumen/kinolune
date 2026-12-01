@@ -28,6 +28,7 @@ import 'onboarding_screen.dart' show FindSourcesButton;
 import 'own_videos.dart';
 import 'playback.dart';
 import 'routes.dart';
+import 'server_setup_screen.dart' show ServerFoundBanner;
 import 'sources_screen.dart';
 import 'twitch/twitch_play.dart' show playTwitch;
 
@@ -110,8 +111,15 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: Icons.video_library_outlined,
           title: l.homeEmptyTitle,
           message: l.homeEmptyMessage,
-          // UI-042: back to what was found on the network.
-          action: const FindSourcesButton(key: ValueKey('home-find-sources')),
+          // UI-042: back to what was found on the network; SRV-021: a
+          // Kinolune server without an owner, to set up.
+          action: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ServerFoundBanner(),
+              FindSourcesButton(key: ValueKey('home-find-sources')),
+            ],
+          ),
         ),
       );
     }
@@ -134,6 +142,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const HandoffBanner(),
         // META-034: unsure recognitions, one tap from home.
         const HomeReviewBanner(),
+        // SRV-021: a Kinolune server without an owner on the network.
+        const ServerFoundBanner(),
         _Watch<List<ContinueEntry>>(
           key: const ValueKey('home-continue'),
           identity: feed,
@@ -573,6 +583,11 @@ class _Hero extends StatelessWidget {
           Positioned.fill(
             child: AnimatedSwitcher(
               duration: KMotion.crossfadeArt,
+              // UI-060: no key on the fade, so a title featured again while
+              // its old backdrop still fades out (Tab or D-pad A → B → A)
+              // gets its own entry instead of a duplicate key.
+              transitionBuilder: (child, animation) =>
+                  FadeTransition(opacity: animation, child: child),
               child: Artwork(
                 key: ValueKey(item.id),
                 url: item.backdropUrl,

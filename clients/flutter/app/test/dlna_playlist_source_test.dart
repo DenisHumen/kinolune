@@ -142,6 +142,7 @@ void main() {
         port: 445,
         addresses: const ['192.168.1.20'],
         url: 'smb://192.168.1.20/',
+        needsSetup: false,
       ),
     ]);
     await Future<void>.delayed(const Duration(milliseconds: 120));

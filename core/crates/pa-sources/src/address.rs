@@ -55,6 +55,9 @@ pub(crate) fn normalize(kind: SourceKind, address: &str) -> Result<String> {
             }
             pa_jellyfin::normalize_address(address).map_err(|e| Error::Invalid(e.to_string()))
         }
+        SourceKind::Kinolune => {
+            pa_remote::normalize_address(address).map_err(|e| Error::Invalid(e.to_string()))
+        }
         SourceKind::Plex => {
             if address.contains('@') {
                 return Err(Error::Invalid(CREDENTIALS_IN_ADDRESS.into()));

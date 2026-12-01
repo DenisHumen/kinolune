@@ -4,7 +4,11 @@
 #
 #   curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
 #   docker compose up -d
-#   docker compose logs -f kinolune-server   # first-start setup code is in the log
+#   docker compose logs -f kinolune-server   # the log says where the setup code is
+#   docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
+#
+# The app asks for that one-time setup code when it claims the new server
+# (the first account becomes the owner).
 #
 # Then open the Kinolune app on the same network: it finds the server by mDNS.
 # Your media folder: KINOLUNE_MEDIA=/path/to/media docker compose up -d (or a
