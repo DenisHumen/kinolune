@@ -6,7 +6,8 @@
 //   clients/android/player/src/main/kotlin     Media3Engine (PlayerEngine contract), CoreDataSource
 //   clients/android/display/src/main/kotlin    display modes (AFR), HDR, Dolby Vision (PLAY-AND-005)
 //   clients/android/audio/src/main/kotlin      passthrough decisions, HDMI audio capabilities (PLAY-AND-004)
-//   <paFfmpegExtDir>/java + jniLibs            optional Media3 FFmpeg audio extension (tools/media3-ffmpeg)
+//   <paFfmpegExtDir>/java + jniLibs            optional Media3 FFmpeg audio extension (tools/media3-ffmpeg);
+//                                              default android/ffmpeg-ext (native_libs.sh, the release)
 //   clients/android/player/src/main/res        loopback network security config (PLAY-AND-003)
 //   <paGenDir>/kotlin + jniLibs                UniFFI bindings and libpa_ffi.so of the core
 //                                              (tools/bindings/build-aar.sh, CORE-004)
@@ -98,8 +99,10 @@ val uniffiBindings = if (genDir != null) null else tasks.register<UniffiKotlinBi
     outputDir.set(layout.buildDirectory.dir("generated/uniffi/kotlin"))
     outputs.upToDateWhen { false }
 }
-// PLAY-AND-004: the Media3 FFmpeg audio extension (tools/media3-ffmpeg, our LGPL FFmpeg); optional.
+// PLAY-AND-004: the Media3 FFmpeg audio extension (tools/media3-ffmpeg, our LGPL FFmpeg); optional. Without the
+// property: android/ffmpeg-ext, where native_libs.sh and the release put it next to the libmpv jniLibs.
 val ffmpegExtDir: File? = (findProperty("paFfmpegExtDir") as String?)?.let { file(it) }
+    ?: file("ffmpeg-ext").takeIf { it.resolve("BUILDINFO.txt").isFile }
 
 android {
     namespace = "dev.projectalpha.player.flutter"
