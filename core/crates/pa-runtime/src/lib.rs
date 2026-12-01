@@ -29,19 +29,23 @@
 //! to a plain JSON file.
 
 pub mod availability;
+pub mod entitlements;
 mod error;
 mod error_code;
 pub mod events;
 pub mod global;
 mod host;
+pub mod notifier;
 mod paths;
 mod runtime;
 mod settings;
 
+pub use entitlements::{Entitlements, Feature, LocalFree};
 pub use error::{RuntimeError, SettingsError};
 pub use error_code::{ErrorCode, MAX_CODE_LEN, common as error_codes, is_valid_code};
 pub use events::{EventBus, SubscriptionId};
 pub use host::{LifecycleState, PlatformHost};
+pub use notifier::{NoNotifier, Notice, Notifier, NotifyError};
 pub use paths::{DEFAULT_APP_DIR_NAME, Platform, PlatformDirs};
 pub use runtime::{Runtime, RuntimeConfig};
 pub use settings::{

@@ -185,6 +185,14 @@ jobs:
           # Without mallopt(M_ARENA_MAX) glibc keeps the freed buffers of every closed player.
           bin=build/linux/x64/release/bundle/kinolune
           nm -D --undefined-only "$bin" | grep -qw mallopt || { echo "::error::$bin does not call mallopt (linux/runner/main.cc)"; exit 1; }
+      - name: the notice agent starts without Flutter (SRV-023)
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          # `--notice-agent` loads lib/libpa_frb.so and runs the agent in the
+          # core; switched off it quits at once with 0 (no display needed).
+          d=$(mktemp -d)
+          echo '{"server_notice_agent":"false"}' > "$d/preferences.json"
+          timeout 20 build/linux/x64/release/bundle/kinolune --notice-agent --data-dir "$d"
       - name: Package (tar.gz + AppImage)
         run: packaging/app/linux/package.sh "$APP_DIR/build/linux/x64/release/bundle" 0.0.0-ci dist
 

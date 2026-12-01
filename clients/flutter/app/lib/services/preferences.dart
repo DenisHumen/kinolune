@@ -203,6 +203,13 @@ abstract class Preferences {
   /// "X is live" notifications (TWI-009): `false` = off; on by default.
   static const twitchLiveNotifications = 'twitch_live_notifications';
 
+  /// «Сообщать о новых серверах в сети» (SRV-023): `false` = off; on by
+  /// default. The desktop agent reads it from `preferences.json` too.
+  static const serverNoticeAgent = 'server_notice_agent';
+
+  /// Android: notifications were asked for once for new servers (SRV-023).
+  static const serverNoticePermissionAsked = 'server_notice_permission_asked';
+
   /// Native Twitch player (TWI-014): the quality picked last (`source`,
   /// `audio_only` or a height like `720`) and the live latency mode
   /// (`low` or `stable`).

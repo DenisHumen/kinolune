@@ -286,6 +286,14 @@ pub struct DiscoveryConfig {
     pub enabled: bool,
     /// Display name (TXT `name` and instance name); the host name if absent.
     pub name: Option<String>,
+    /// Watch the LAN for other, not yet set up Kinolune servers and tell
+    /// the administrators' apps (`server.discovered`, SRV-023). On by
+    /// default; works only while the announcement is on.
+    pub watch_new_servers: bool,
+    /// Push relay to tell "a new server appeared" while not set up
+    /// (Kinolune+, SRV-023). Empty: off (the default); the prototype relay
+    /// exists only in a test container.
+    pub push_relay: Option<String>,
 }
 
 impl Default for DiscoveryConfig {
@@ -293,6 +301,8 @@ impl Default for DiscoveryConfig {
         Self {
             enabled: true,
             name: None,
+            watch_new_servers: true,
+            push_relay: None,
         }
     }
 }
@@ -518,6 +528,18 @@ mod tests {
         assert_eq!(config.tls.cert, Some(PathBuf::from("/c.pem")));
         assert_eq!(config.discovery.name.as_deref(), Some("Den"));
         assert!(config.discovery.enabled);
+        // SRV-023: watching on, the relay off unless configured.
+        assert!(config.discovery.watch_new_servers);
+        assert_eq!(config.discovery.push_relay, None);
+        let config = Config::from_toml(
+            "[discovery]\nwatch_new_servers = false\npush_relay = \"https://relay.test\"\n",
+        )
+        .unwrap();
+        assert!(!config.discovery.watch_new_servers);
+        assert_eq!(
+            config.discovery.push_relay.as_deref(),
+            Some("https://relay.test")
+        );
 
         let mut config = Config::default();
         config

@@ -24,11 +24,13 @@ import 'profiles/just_watch_screen.dart';
 import 'profiles/profile_locks.dart';
 import 'profiles/profile_picker.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
 import 'services/app_services.dart';
 import 'services/notification_taps.dart';
 import 'services/smoke_play.dart';
 import 'shell/app_shell.dart';
+import 'sources/server_notice.dart' show serverIdOfSetupLink;
 import 'sync/family_join.dart';
 import 'sync/remote_input.dart';
 import 'sync/remote_input_platform.dart';
@@ -103,7 +105,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
   /// opens that channel's page over whatever is on screen.
   void _onNotificationTap(String payload) {
     final login = twitchChannelOfPayload(payload);
-    if (login == null || !mounted) return;
+    // SRV-023: «Найден новый сервер» shown by the app itself (a push).
+    final serverId = serverIdOfSetupLink(payload);
+    if ((login == null && serverId == null) || !mounted) return;
     final nav = _navigatorKey.currentState;
     if (nav == null) {
       // A tap that started the app comes before the first frame.
@@ -112,6 +116,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
       });
       return;
     }
+    if (serverId != null) {
+      openNewServer(nav.context, serverId).ignore();
+      return;
+    }
+    if (login == null) return;
     final favorite = _services.twitch.favorites
         .where((f) => f.login == login)
         .firstOrNull;

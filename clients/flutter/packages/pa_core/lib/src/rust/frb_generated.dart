@@ -28596,8 +28596,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreServerEvent dco_decode_core_server_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return CoreServerEvent(
       kind: dco_decode_String(arr[0]),
       libraryId: dco_decode_opt_box_autoadd_i_64(arr[1]),
@@ -28607,6 +28607,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       total: dco_decode_opt_box_autoadd_u_64(arr[5]),
       progress: dco_decode_f_64(arr[6]),
       error: dco_decode_opt_String(arr[7]),
+      serverId: dco_decode_opt_String(arr[8]),
+      serverName: dco_decode_opt_String(arr[9]),
     );
   }
 
@@ -36330,6 +36332,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_total = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_progress = sse_decode_f_64(deserializer);
     var var_error = sse_decode_opt_String(deserializer);
+    var var_serverId = sse_decode_opt_String(deserializer);
+    var var_serverName = sse_decode_opt_String(deserializer);
     return CoreServerEvent(
       kind: var_kind,
       libraryId: var_libraryId,
@@ -36339,6 +36343,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       total: var_total,
       progress: var_progress,
       error: var_error,
+      serverId: var_serverId,
+      serverName: var_serverName,
     );
   }
 
@@ -45220,6 +45226,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_64(self.total, serializer);
     sse_encode_f_64(self.progress, serializer);
     sse_encode_opt_String(self.error, serializer);
+    sse_encode_opt_String(self.serverId, serializer);
+    sse_encode_opt_String(self.serverName, serializer);
   }
 
   @protected

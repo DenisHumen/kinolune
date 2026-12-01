@@ -10,7 +10,9 @@
 //   opens the player without a Twitch sign-in, as the VOD link does);
 // * `kinolune://search?q=<text>` — Search with the query;
 // * `kinolune://oauth?code=…&state=…` — a cloud sign-in coming back
-//   (NET-017), handed to the form waiting for it.
+//   (NET-017), handed to the form waiting for it;
+// * `kinolune://setup?server=<id>` — set up a new server found on the LAN
+//   (SRV-023): opened only if the server is on this device's LAN.
 // A media file path (or `file://` URI) among the arguments plays that file
 // ("Open with Kinolune" in the file manager).
 //
@@ -36,11 +38,13 @@ import '../screens/library_item_menu.dart' show playLibraryItem;
 import '../screens/playback.dart' show playLooseFile;
 import '../screens/routes.dart';
 import '../screens/search_screen.dart';
+import '../screens/server_setup_screen.dart' show openNewServer;
 import '../screens/twitch/twitch_channel_screen.dart';
 import '../screens/twitch/twitch_play.dart' show playTwitch;
 import '../services/app_services.dart';
 import '../shell/app_shell.dart';
 import '../sources/cloud_link.dart' show CloudRedirects;
+import '../sources/server_notice.dart' show serverIdOfSetupLink;
 import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
 
@@ -86,6 +90,11 @@ sealed class AppLink {
       // NET-017: a cloud sign-in coming back to the app.
       case 'oauth':
         return OAuthLink(link.trim());
+      // SRV-023: «Найден новый сервер» (the device-setup QR of the sync
+      // family, `setup?v=1&c=…`, has no `server` and is not a link here).
+      case 'setup':
+        final id = serverIdOfSetupLink(link);
+        return id == null ? null : NewServerLink(id);
     }
     return null;
   }
@@ -188,6 +197,13 @@ class OAuthLink extends AppLink {
   final String link;
 }
 
+/// `kinolune://setup?server=<id>`: set up the new server [id] (SRV-023).
+/// Only the id: the app finds the server on its LAN before anything.
+class NewServerLink extends AppLink {
+  const NewServerLink(this.id);
+  final String id;
+}
+
 /// A media file to play as it is (outside the library).
 class FileLink extends AppLink {
   const FileLink(this.path);
@@ -218,6 +234,11 @@ Future<void> openAppLink(AppShellState shell, AppLink link) async {
   switch (link) {
     case OAuthLink(link: final redirect):
       CloudRedirects.deliver(redirect);
+    case NewServerLink(:final id):
+      final nav = homeNav();
+      final ctx = nav?.context;
+      if (ctx == null || !ctx.mounted) return;
+      await openNewServer(ctx, id);
     case SearchLink(:final query):
       shell.select(Section.search);
       final nav = shell.navigatorOf(Section.search);

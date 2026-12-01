@@ -2363,6 +2363,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kinolune-push-relay"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "getrandom 0.4.3",
+ "pa-server-notice",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "ureq",
+]
+
+[[package]]
 name = "kqueue"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3097,6 +3111,7 @@ dependencies = [
  "pa-runtime",
  "pa-scrobble",
  "pa-secrets",
+ "pa-server-notice",
  "pa-skip",
  "pa-sources",
  "pa-storage",
@@ -3435,6 +3450,7 @@ dependencies = [
  "pa-runtime",
  "pa-scanner",
  "pa-secrets",
+ "pa-server-notice",
  "pa-sources",
  "pa-sync",
  "pa-vfs",
@@ -3456,6 +3472,20 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "uuid",
+]
+
+[[package]]
+name = "pa-server-notice"
+version = "0.1.0"
+dependencies = [
+ "pa-discovery",
+ "pa-runtime",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "ureq",
+ "zbus",
 ]
 
 [[package]]

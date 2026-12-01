@@ -19,3 +19,12 @@ mod streams;
 // Generated and formatted by the codegen; `cargo fmt` would reorder imports.
 #[rustfmt::skip]
 mod frb_generated;
+
+/// The desktop notice agent (SRV-023): the runners of Linux (and later
+/// Windows and macOS) call it for `<app> --notice-agent --data-dir <dir>`
+/// before Flutter starts, so the agent runs without the engine. Returns
+/// the process exit code.
+#[unsafe(no_mangle)]
+pub extern "C" fn kinolune_notice_agent_main() -> i32 {
+    pa_server_notice::agent::main()
+}

@@ -35,6 +35,7 @@ pub mod libraries;
 pub mod logging;
 pub mod media;
 pub mod net;
+pub mod notice;
 pub mod pairing;
 pub mod stream;
 pub mod sync;
@@ -460,6 +461,37 @@ impl Server {
                     }
                 })
             });
+        // SRV-023: tell the administrators about other new servers on the
+        // LAN; a fresh server may tell the push relay (Kinolune+, off).
+        let new_servers = if announcer.is_some() && self.discovery.watch_new_servers {
+            let mdns = self.mdns.clone();
+            let id = self.server_id().to_owned();
+            let events = self.events.clone();
+            let auth = self.auth.clone();
+            match tokio::task::spawn_blocking(move || {
+                notice::NewServers::start(&mdns, &id, events, auth)
+            })
+            .await
+            .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+            {
+                Ok(watch) => Some(watch),
+                Err(e) => {
+                    tracing::warn!(error = %e, "cannot watch the LAN for new servers");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        if let Some(url) = self
+            .discovery
+            .push_relay
+            .clone()
+            .filter(|u| !u.trim().is_empty())
+            && !self.auth.has_admin()
+        {
+            tokio::task::spawn_blocking(move || notice::announce_to_relay(&url));
+        }
         let scheme = if self.tls.is_some() { "https" } else { "http" };
         tracing::info!(%addr, scheme, clients = ?self.clients, version = VERSION, "listening");
         if self.clients == net::Clients::Any {
@@ -544,6 +576,9 @@ impl Server {
         if let Some(watch) = setup_watch {
             watch.abort();
             let _ = watch.await;
+        }
+        if let Some(new_servers) = new_servers {
+            let _ = tokio::task::spawn_blocking(move || new_servers.stop()).await;
         }
         if let Some(announcer) = announcer.and_then(|a| std::sync::Arc::try_unwrap(a).ok()) {
             tokio::task::spawn_blocking(move || announcer.stop())

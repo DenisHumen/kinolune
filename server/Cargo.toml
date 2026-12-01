@@ -36,6 +36,8 @@ pa-model = { path = "../core/crates/pa-model" }
 pa-pairing = { path = "../core/crates/pa-pairing" }
 pa-runtime = { path = "../core/crates/pa-runtime" }
 pa-secrets = { path = "../core/crates/pa-secrets" }
+# SRV-023: new servers on the LAN, the push relay seam (no desktop parts).
+pa-server-notice = { path = "../core/crates/pa-server-notice", default-features = false }
 pa-sync = { path = "../core/crates/pa-sync" }
 rcgen = { workspace = true, features = ["crypto", "pem", "ring"] }
 rustls = { workspace = true, features = ["ring", "std", "tls12"] }

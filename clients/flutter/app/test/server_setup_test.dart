@@ -9,13 +9,16 @@
 // «Настройки → Сервер» (folders, add, remove, rescan).
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/app_links.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/notice_agent.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/server_manage_screen.dart';
 import 'package:kinolune/screens/server_setup_screen.dart';
@@ -27,6 +30,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/kinolune_link.dart';
 import 'package:kinolune/sources/server_admin.dart';
+import 'package:kinolune/sources/server_notice.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
@@ -638,4 +642,159 @@ void main() {
       isTrue,
     );
   });
+
+  // SRV-023: «Найден новый сервер — нажмите, чтобы настроить».
+  group('new-server link', () {
+    testWidgets('kinolune://setup?server=<id> opens the setup of the server '
+        'the LAN announces', (tester) async {
+      final env = await _services(onboarded: true);
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services));
+      await settle(tester);
+      final link = AppLink.parse('kinolune://setup?server=srv-1')!;
+      expect(link, isA<NewServerLink>());
+      final shell = tester.state<AppShellState>(find.byType(AppShell));
+      Object? failed;
+      openAppLink(shell, link).catchError((Object e) => failed = e).ignore();
+      await settle(tester, 8);
+      expect(failed, isNull);
+      expect(
+        find.byType(ServerSetupScreen, skipOffstage: false),
+        findsOneWidget,
+      );
+      // The address and certificate are the announced ones.
+      final screen = tester.widget<ServerSetupScreen>(
+        find.byType(ServerSetupScreen),
+      );
+      expect(screen.server.fingerprint, _fp);
+      expect(screen.server.address, '192.168.1.50:8487');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a server that is not on this LAN (a push to a CGNAT '
+        'neighbour, set up meanwhile) opens nothing', (tester) async {
+      final env = await _services(
+        onboarded: true,
+        servers: const [
+          // Set up meanwhile: same id, no `setup=1`.
+          DiscoveredServer(
+            name: 'Living room',
+            host: '192.168.1.50',
+            port: 8487,
+            id: 'srv-1',
+          ),
+        ],
+      );
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services));
+      await settle(tester);
+      final shell = tester.state<AppShellState>(find.byType(AppShell));
+      unawaited(
+        openAppLink(shell, AppLink.parse('kinolune://setup?server=srv-1')!),
+      );
+      unawaited(
+        openAppLink(shell, AppLink.parse('kinolune://setup?server=other')!),
+      );
+      // The link waits for a frame, then looks for the server for 15 s.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 16));
+      await settle(tester);
+      expect(find.byType(ServerSetupScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Settings → Server: the event «new server» of the server '
+        'itself offers its setup', (tester) async {
+      final en = lookupAppLocalizations(const Locale('en'));
+      final env = await _services(onboarded: true);
+      await env.link.signIn(
+        address: _address,
+        fingerprint: _fp,
+        username: 'Denys',
+        password: 'x',
+        name: 'Home',
+      );
+      await env.services.refreshSources();
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services, section: Section.settings));
+      await settle(tester);
+      final source = env.services.managedSources.single;
+      await _tap(tester, 'settings-server-${source.id}');
+      await _enter(tester, 'server-manage-password', 'a long home password');
+      await _tap(tester, 'server-manage-sign-in');
+      final session = env.setup.session!;
+      session._events.add(
+        const ServerEvent(
+          ServerEventKind.serverFound,
+          serverId: 'srv-1',
+          serverName: 'Living room',
+        ),
+      );
+      await settle(tester);
+      expect(
+        find.byKey(const ValueKey('server-manage-new-srv-1')),
+        findsOneWidget,
+      );
+      expect(find.text(en.serverSetupBannerLine('Living room')), findsWidgets);
+      await _tap(tester, 'server-manage-new-srv-1');
+      await settle(tester, 8);
+      expect(find.byType(ServerSetupScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the switch «Сообщать о новых серверах в сети» turns the '
+        'background notice off and on', (tester) async {
+      final l = lookupAppLocalizations(const Locale('ru'));
+      final env = await _services(onboarded: true, locale: const Locale('ru'));
+      final background = _RecordingBackground();
+      final notices = ServerNotices(
+        seen: ServerNoticeSeen(File('/nonexistent/$kServerNoticesFile')),
+        preferences: env.services.preferences,
+        background: background,
+      );
+      final services = AppServices(
+        library: env.services.library,
+        secureStore: MemorySecureStore(),
+        preferences: env.services.preferences,
+        playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+        sourceManager: env.manager,
+        discovery: StaticSourceDiscovery(const [], servers: const []),
+        sync: FakeDeviceSync.demo(),
+        clock: () => demoNow,
+        imageCache: demoImageCache(),
+        kinolune: env.link,
+        serverSetup: env.setup,
+        serverNotices: notices,
+      );
+      await services.init();
+      await services.setLocale(const Locale('ru'));
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(services, section: Section.settings));
+      await settle(tester);
+      expect(find.text(l.serverManageNoticeSwitch), findsOneWidget);
+      await _tap(tester, 'settings-server-notice');
+      expect(background.applied, [false]);
+      expect(
+        await services.preferences.read(Preferences.serverNoticeAgent),
+        'false',
+      );
+      await _tap(tester, 'settings-server-notice');
+      expect(background.applied, [false, true]);
+      expect(
+        await services.preferences.read(Preferences.serverNoticeAgent),
+        isNull,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
+
+class _RecordingBackground implements NoticeBackground {
+  final applied = <bool>[];
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<void> apply({required bool on}) async => applied.add(on);
 }
