@@ -128,17 +128,44 @@ pub(crate) fn analyze(
     });
     if group.is_none() {
         // `x264-GROUP` glued after a release token: the last plain token,
-        // not counting trailing `CD1`/`Part 2` markers. The position decides,
-        // so a flag word there (`-iNTERNAL`) is the group too.
-        let last_plain = toks
-            .iter()
-            .rposition(|t| plain(t) && !matches!(t.tag, Tag::Part(_) | Tag::Consumed));
-        if let Some(k) = last_plain
-            && toks[k].tok.glued_hyphen
-            && matches!(toks[k].tag, Tag::Free | Tag::Group | Tag::Other)
-        {
-            group = Some(toks[k].display.clone());
-            toks[k].tag = Tag::Group;
+        // not counting trailing `CD1`/`Part 2` markers and repost tails
+        // (`.eng`, `-sample`, `.nzb`). The position decides, so a flag word
+        // there (`-iNTERNAL`) is the group too.
+        let last_plain = toks.iter().rposition(|t| {
+            plain(t)
+                && !matches!(t.tag, Tag::Part(_) | Tag::Consumed)
+                && !is_tail_junk(&t.tok.text)
+                && !(matches!(t.tag, Tag::Lang(_) | Tag::Extra(ExtraKind::Sample))
+                    && !t.tok.glued_hyphen
+                    && !t.tok.dash_before)
+        });
+        let after_info = |k: usize| first_marker.is_some_and(|f| k > f);
+        if let Some(k) = last_plain {
+            let t = &toks[k];
+            let prev = (0..k).rev().find(|&j| toks[j].tag != Tag::Consumed);
+            let prev_info = prev.is_some_and(|j| {
+                plain(&toks[j]) && toks[j].tag.is_release_info() && toks[j].tag != Tag::Group
+            });
+            let by = prev.is_some_and(|j| toks[j].tok.text.eq_ignore_ascii_case("by"));
+            let name = strip_tail_junk(&t.display);
+            let take = if t.tok.glued_hyphen
+                && matches!(t.tag, Tag::Free | Tag::Group | Tag::Other)
+            {
+                true
+            } else if t.tag == Tag::Free && after_info(k) && !name.is_empty() {
+                // `Etc-Group` after release info; `- Group` or a lone
+                // word right after the last release token (`x264 Group`);
+                // `DLMux by Group`.
+                (t.tok.text.contains('-') && prev_info)
+                    || (prev_info && t.tok.text.chars().any(char::is_alphabetic))
+                    || by
+            } else {
+                false
+            };
+            if take && !name.is_empty() {
+                group = Some(name);
+                toks[k].tag = Tag::Group;
+            }
         }
     }
     if group.is_none() {
@@ -355,6 +382,46 @@ pub(crate) fn analyze(
         group,
         crc_or_fansub,
     }
+}
+
+/// Repost and indexer tails after a release group (`-xpost`, `.sample`,
+/// `.nzb`), never part of it.
+const TAIL_JUNK: &[&str] = &[
+    "xpost",
+    "postbot",
+    "asrequested",
+    "obfuscated",
+    "scrambled",
+    "sample",
+    "proof",
+    "repost",
+    "rp",
+    "nzb",
+    "rar",
+    "zip",
+    "7z",
+    "par2",
+    "sfv",
+    "nfo",
+    "eng",
+    "hebsubs",
+];
+
+fn is_tail_junk(text: &str) -> bool {
+    let l = text.to_ascii_lowercase();
+    TAIL_JUNK.contains(&l.as_str())
+}
+
+/// `PLUTONiUM-AsRequested` → `PLUTONiUM`, `edhd-sample` → `edhd`.
+fn strip_tail_junk(name: &str) -> String {
+    let mut s = name;
+    while let Some((head, tail)) = s.rsplit_once('-') {
+        if head.is_empty() || !is_tail_junk(tail) {
+            break;
+        }
+        s = head;
+    }
+    s.to_owned()
 }
 
 /// A title piece: text and whether a dash delimiter precedes it.

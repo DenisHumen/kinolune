@@ -271,8 +271,9 @@ fn episode_tail(
             version = Some(c.num(2)?);
             return c.done().then_some(version);
         }
-        let range = c.eat(b'-');
-        let sep = c.eat(b'e') || (x_style && c.eat(b'x'));
+        let plus = c.eat(b'+');
+        let range = !plus && c.eat(b'-');
+        let sep = c.eat(b'e') || (x_style && c.eat(b'x')) || plus;
         if !range && !sep {
             return None;
         }
@@ -299,7 +300,8 @@ fn parse_sxxexx(lower: &str) -> Option<Tag> {
         c.num(4)?;
         return c.done().then_some(Tag::Season(season));
     }
-    c.eat(b'.');
+    // `s01.e02`, `S06xE01`, `s03-e01`.
+    let _ = c.eat(b'.') || c.eat(b'x') || c.eat(b'-');
     if !c.eat(b'e') {
         return None;
     }
@@ -588,6 +590,16 @@ fn is_tech(entry: Option<Entry>, lower: &str) -> bool {
     }
 }
 
+/// Container and flag words glued before a group (`MP4-GROUP`,
+/// `PREAiR-GROUP`, `HebSubs-GROUP`).
+fn is_container_word(lower: &str) -> bool {
+    matches!(
+        lower,
+        "mp4" | "mkv" | "avi" | "wmv" | "preair" | "hebsubs" | "nlsubs" | "esub" | "esubs"
+            | "subs" | "dl" | "ws" | "fs" | "pal" | "ntsc" | "hc" | "dubbed" | "subbed"
+    )
+}
+
 fn extra_suffix(lower: &str) -> Option<ExtraKind> {
     Some(match lower {
         "trailer" => ExtraKind::Trailer,
@@ -610,6 +622,33 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
     let mut out = Vec::with_capacity(tokens.len());
     for t in tokens {
         let lower = core(&t.text).to_lowercase();
+        // `Recreation-s03-e01`, `Brothers-e01-Currahee`, `M-5x9`,
+        // `S.H.I.E.L.D-S01E06`: an episode marker glued to words with
+        // hyphens. Every hyphen of such a token separates.
+        if let Some(pieces) = split_at_marker(&t.text) {
+            let added = pieces.len() - 1;
+            let base = out.len();
+            let s = t.span.start;
+            for (k, (a, b)) in pieces.into_iter().enumerate() {
+                out.push(Token {
+                    text: t.text[a..b].to_string(),
+                    span: s + a..s + b,
+                    dash_before: if k == 0 { t.dash_before } else { false },
+                    slash_before: if k == 0 { t.slash_before } else { false },
+                    glued_hyphen: false,
+                    bracket: t.bracket,
+                });
+            }
+            for b in brackets.iter_mut() {
+                if b.tokens.start > base {
+                    b.tokens.start += added;
+                }
+                if b.tokens.end > base {
+                    b.tokens.end += added;
+                }
+            }
+            continue;
+        }
         let whole_known = lexicon::lookup(&lower).is_some()
             || parse_date(&lower).is_some()
             || parse_num(core(&t.text)).is_some()
@@ -628,15 +667,18 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                 !l.is_empty()
                     && p + 1 < t.text.len()
                     && (is_tech(lexicon::lookup(&ll), &ll)
+                        || is_container_word(&ll)
                         || parse_sxxexx(&ll).is_some()
                         || parse_nxnn(&ll).is_some())
             };
             let right_extra =
                 |p: usize| p > 0 && extra_suffix(&core(&t.text[p + 1..]).to_lowercase()).is_some();
+            // The longest release-token prefix: `WEB-DL-GROUP` → `GROUP`.
             t.text
                 .match_indices('-')
                 .map(|(p, _)| p)
-                .find(|&p| left_tech(p))
+                .filter(|&p| left_tech(p))
+                .last()
                 .or_else(|| t.text.rfind('-').filter(|&p| right_extra(p)))
         };
         match split {
@@ -670,6 +712,67 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
         }
     }
     out
+}
+
+/// Whether a hyphen-free piece is an episode marker on its own.
+fn is_marker_piece(lower: &str) -> bool {
+    let ep_glued = (lower.starts_with('e') || lower.starts_with("ep"))
+        && parse_episode_glued(lower).is_some();
+    matches!(parse_sxxexx(lower), Some(Tag::SeasonEp { .. }))
+        || parse_nxnn(lower).is_some()
+        || ep_glued
+}
+
+/// Byte ranges of the hyphen-separated pieces of `text` when a piece after
+/// the first is an episode marker (`Name-s03-e01` → `Name`, `s03`, `e01`;
+/// `s03` `e01` merge later). `None` otherwise.
+fn split_at_marker(text: &str) -> Option<Vec<(usize, usize)>> {
+    if !text.contains('-') || text.starts_with('-') || text.ends_with('-') {
+        return None;
+    }
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    for (i, _) in text.match_indices('-') {
+        pieces.push((start, i));
+        start = i + 1;
+    }
+    pieces.push((start, text.len()));
+    if pieces.iter().any(|&(a, b)| a == b) {
+        return None;
+    }
+    let lowers: Vec<String> = pieces
+        .iter()
+        .map(|&(a, b)| text[a..b].to_lowercase())
+        .collect();
+    // `s03-e01` alone is one marker already.
+    let whole = text.to_lowercase();
+    if parse_sxxexx(&whole).is_some()
+        || parse_nxnn(&whole).is_some()
+        || parse_episode_glued(&whole).is_some()
+        || is_marker_piece(&lowers[0])
+    {
+        return None;
+    }
+    let marker_at = (1..pieces.len()).find(|&k| {
+        is_marker_piece(&lowers[k])
+            || (lowers[k].starts_with('s')
+                && matches!(parse_sxxexx(&lowers[k]), Some(Tag::Season(_)))
+                && lowers.get(k + 1).is_some_and(|n| is_marker_piece(n)))
+    })?;
+    // The piece before the marker must be a word, not a number range.
+    lowers[marker_at - 1]
+        .chars()
+        .any(char::is_alphabetic)
+        .then_some(pieces)
+}
+
+/// Roman numerals I–XX (`Saison VII`).
+fn roman(lower: &str) -> Option<u32> {
+    const R: [&str; 20] = [
+        "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv",
+        "xv", "xvi", "xvii", "xviii", "xix", "xx",
+    ];
+    R.iter().position(|r| *r == lower).map(|p| p as u32 + 1)
 }
 
 fn ordinal(lower: &str) -> Option<u32> {
@@ -733,11 +836,14 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                     .map(|n| n.values[0].number)
             };
             tag = match a {
-                "season" | "saison" | "сезон" | "temporada" | "staffel" => {
-                    small(&next_num, 99).map(Tag::Season)
-                }
+                "season" | "saison" | "сезон" | "temporada" | "staffel" | "stagione"
+                | "seizoen" | "sezon" | "sezonul" | "seasons" => small(&next_num, 99)
+                    .or_else(|| roman(b).filter(|_| tokens[i + 1].text.len() <= 4))
+                    .map(Tag::Season),
                 "episode" | "ep" | "e" | "серия" | "серии" | "эпизод" | "session" | "folge"
-                | "seriya" | "serii" | "seriia" | "serija" => next_num
+                | "seriya" | "serii" | "seriia" | "serija" | "episodio" | "capitulo"
+                | "capítulo" | "cap" | "aflevering" | "episodul" | "épisode" | "odcinek"
+                | "afsnit" | "jakso" => next_num
                     .as_ref()
                     .filter(|n| n.year_like.is_none())
                     .map(|n| Tag::SeasonEp {
@@ -748,7 +854,7 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                 // `Kill Bill - Volume 2` is a title; only the short forms are release info.
                 "vol" | "том" => small(&next_num, 99).map(|_| Tag::Other),
                 // `серии 1-8 из 10`, `[11 из 11]`: the total after a number is dropped.
-                "из" | "of"
+                "из" | "of" | "de" | "di" | "van" | "din" | "von" | "от"
                     if out
                         .iter()
                         .rev()

@@ -51,7 +51,9 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "web-dl" | "webdl" | "webrip" | "web-rip" | "webdlrip" | "web-dlrip" | "hdtv"
         | "hdtvrip" | "dvdrip" | "dvd-rip" | "dvdscr" | "hdrip" | "tvrip" | "satrip" | "camrip"
         | "hdcam" | "telesync" | "telecine" | "uhdrip" | "iptvrip" | "dvd5" | "dvd9" | "hddvd"
-        | "hd-dvd" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "amzn" | "nf" | "dsnp"
+        | "hd-dvd" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "dvb" | "dvbrip"
+        | "ahdtv" | "uhdtv" | "hdts" | "webhd" | "web-hd" | "webdl-rip" | "dvdr" | "bd25"
+        | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "amzn" | "nf" | "dsnp"
         | "hmax" | "atvp" | "itunes" => {
             if matches!(lower, "amzn" | "nf" | "dsnp" | "hmax" | "atvp" | "itunes") {
                 // Streaming service tags: treated as release flags, not source.
