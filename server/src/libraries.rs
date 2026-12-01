@@ -570,7 +570,8 @@ impl Libraries {
     }
 
     fn metadata_run(&self) {
-        let guard = self.inner.activity.begin(ActivityKind::Scan);
+        // No activity guard: with provider rate limits a first run can take
+        // hours, and it resumes where it stopped after a reboot.
         let mut summary = MetadataSummary::default();
         match self.providers() {
             Err(e) => summary.error = Some(e),
@@ -629,9 +630,8 @@ impl Libraries {
             s.last_metadata = Some(summary.clone());
         }
         self.emit(LibraryEvent::MetadataDone(summary));
-        drop(guard);
         // ed2k (AniDB) reads whole files: in the background, without the
-        // activity guard (it resumes where it stopped).
+        // activity guard too (it resumes where it stopped).
         if self.inner.metadata.ed2k && !self.inner.cancel.is_cancelled() {
             match self.inner.catalog.hash_ed2k(
                 &Ed2kOptions::default(),
