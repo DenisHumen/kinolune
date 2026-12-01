@@ -23,7 +23,7 @@
 
 ## Проект за минуту
 
-Свободный медиаплеер для всех платформ (MPL-2.0): Rust-ядро (`core/`), Flutter-приложение (`clients/flutter/`), нативные плееры (`clients/{android,apple,desktop}/`), медиасервер (`server/`), NAS-ОС (`distro/`). Своих серверов и облака у проекта нет: всё работает у пользователя локально. Решения — [docs/STRATEGY.md](docs/STRATEGY.md) и [docs/adr/](docs/adr/), backlog — [docs/ROADMAP.md](docs/ROADMAP.md).
+Свободный медиаплеер для всех платформ (MPL-2.0): Rust-ядро (`core/`), Flutter-приложение (`clients/flutter/`), нативные плееры (`clients/{android,apple,desktop}/`), медиасервер (`server/`), NAS-ОС (`distro/`). Всё основное работает у пользователя локально и бесплатно; функции нашего бэкенда (пуши, доступ вне дома, облако) — только в подписке Kinolune+ (решение владельца 2026-12-01). Решения — [docs/STRATEGY.md](docs/STRATEGY.md) и [docs/adr/](docs/adr/), backlog — [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Как взять задачу
 
