@@ -4,7 +4,7 @@
 - **Статус:** Предложен
 - **Дата:** 2026-12-02
 - **Задача:** SRV-023
-- **Связано:** [ADR-0188 Настройка сервера из приложения](0188-in-app-server-setup.md) (SRV-021), [ADR-0186 Задачи и события](0186-server-jobs-and-events.md) (SRV-011, схема `server.discovered`), [ADR-0136 Подписка и швы](0136-subscription-seams.md) (`Entitlements`, `Notifier`), ADR-0019 (mDNS), ADR-0117 (ссылки `kinolune://`), TWI-009 (фоновая проверка на Android)
+- **Связано:** [ADR-0188 Настройка сервера из приложения](0188-in-app-server-setup.md) (SRV-021), [ADR-0186 Задачи и события](0186-server-jobs-and-events.md) (SRV-011, схема `server.discovered`), [ADR-0136 Подписка и швы](0136-subscription-ready-architecture.md) (`Entitlements`, `Notifier`), ADR-0019 (mDNS), ADR-0117 (ссылки `kinolune://`), TWI-009 (фоновая проверка на Android)
 
 ## Контекст
 
