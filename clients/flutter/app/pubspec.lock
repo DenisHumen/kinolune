@@ -819,6 +819,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  pa_player_android:
+    dependency: "direct main"
+    description:
+      path: "../packages/pa_player_android"
+      relative: true
+    source: path
+    version: "0.1.0"
   package_config:
     dependency: transitive
     description:

@@ -107,10 +107,7 @@ void main() {
 
     await s.setAndroidPlayer(AndroidPlayer.media3);
     expect(prefs.values[Preferences.androidPlayer], 'media3');
-    expect(
-      (await _services(prefs)).androidPlayer.value,
-      AndroidPlayer.media3,
-    );
+    expect((await _services(prefs)).androidPlayer.value, AndroidPlayer.media3);
 
     await s.setAndroidPlayer(AndroidPlayer.standard);
     expect(prefs.values[Preferences.androidPlayer], isNull);
@@ -149,7 +146,11 @@ void main() {
 
   test('a finished video is saved at its end', () async {
     final result = await _play(
-      _Open({'position_ms': 8999000, 'duration_ms': 9000000, 'completed': true}),
+      _Open({
+        'position_ms': 8999000,
+        'duration_ms': 9000000,
+        'completed': true,
+      }),
     );
     expect(result, (positionMs: 9000000, durationMs: 9000000));
   });
@@ -174,10 +175,7 @@ void main() {
       await _play(_Open(null, error: PlatformException(code: 'busy'))),
       isNull,
     );
-    expect(
-      await _play(_Open(null, error: MissingPluginException())),
-      isNull,
-    );
+    expect(await _play(_Open(null, error: MissingPluginException())), isNull);
   });
 
   testWidgets(
