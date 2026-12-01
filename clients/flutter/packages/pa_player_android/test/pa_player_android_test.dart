@@ -159,4 +159,38 @@ void main() {
       await osd.dispose();
     });
   });
+
+  group('last playback (PLAY-AND-003)', () {
+    tearDown(() => messenger.setMockMethodCallHandler(PaPlayerAndroid.channel, null));
+
+    test('open sends the tag', () async {
+      MethodCall? sent;
+      messenger.setMockMethodCallHandler(PaPlayerAndroid.channel, (call) async {
+        sent = call;
+        return null;
+      });
+      await PaPlayerAndroid.open(const [PlayerItem('file:///m/a.mkv')], tag: 'm1');
+      expect((sent!.arguments as Map)['tag'], 'm1');
+      await PaPlayerAndroid.open(const [PlayerItem('file:///m/a.mkv')]);
+      expect((sent!.arguments as Map).containsKey('tag'), isFalse);
+    });
+
+    test('takeLastPlayback gives the tag and the state, or null', () async {
+      String? answer = jsonEncode({
+        'tag': 'm1',
+        'state': {'position_ms': 61000, 'duration_ms': 90000},
+      });
+      messenger.setMockMethodCallHandler(PaPlayerAndroid.channel, (call) async {
+        expect(call.method, 'takeLastPlayback');
+        return answer;
+      });
+      final last = await PaPlayerAndroid.takeLastPlayback();
+      expect(last?.tag, 'm1');
+      expect(last?.state['position_ms'], 61000);
+      answer = null;
+      expect(await PaPlayerAndroid.takeLastPlayback(), isNull);
+      answer = jsonEncode({'state': {}});
+      expect(await PaPlayerAndroid.takeLastPlayback(), isNull);
+    });
+  });
 }

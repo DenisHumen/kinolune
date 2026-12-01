@@ -13,7 +13,8 @@ import io.flutter.plugin.common.PluginRegistry
 
 /**
  * `pa_player_android` channel of the app engine: `open` starts [PlayerActivity] and answers with the final engine
- * state (JSON) when it closes; `prewarmOsd` starts the OSD engine in advance.
+ * state (JSON) when it closes; `prewarmOsd` starts the OSD engine in advance; `takeLastPlayback` gives the state of a
+ * playback whose answer was lost with the app's engine ([LastPlayback]).
  */
 class PaPlayerAndroidPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler, PluginRegistry.ActivityResultListener {
     private var channel: MethodChannel? = null
@@ -41,6 +42,7 @@ class PaPlayerAndroidPlugin : FlutterPlugin, ActivityAware, MethodChannel.Method
                 val request = call.argument<String>("request")
                 if (PlayerActivity.parseRequest(request) == null) return result.error("invalid_argument", "bad request", null)
                 pending = result
+                LastPlayback.begin(activity, call.argument<String>("tag"))
                 activity.startActivityForResult(
                     PlayerActivity.intent(
                         activity,
@@ -50,6 +52,10 @@ class PaPlayerAndroidPlugin : FlutterPlugin, ActivityAware, MethodChannel.Method
                     ),
                     REQUEST_CODE,
                 )
+            }
+            "takeLastPlayback" -> {
+                val context = activity ?: return result.error("no_activity", "needs an Activity", null)
+                result.success(LastPlayback.take(context))
             }
             "prewarmOsd" -> {
                 val context = activity ?: return result.error("no_activity", "needs an Activity", null)
@@ -62,7 +68,15 @@ class PaPlayerAndroidPlugin : FlutterPlugin, ActivityAware, MethodChannel.Method
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != REQUEST_CODE) return false
-        pending?.success(data?.getStringExtra(PlayerActivity.EXTRA_STATE).takeIf { resultCode == Activity.RESULT_OK })
+        val state = data?.getStringExtra(PlayerActivity.EXTRA_STATE).takeIf { resultCode == Activity.RESULT_OK }
+        val answer = pending
+        if (answer != null) {
+            answer.success(state)
+            binding?.activity?.let { LastPlayback.clear(it) }
+        } else {
+            // The engine that called `open` is gone (the activity was recreated): keep the state for the app.
+            binding?.activity?.let { a -> state?.let { LastPlayback.save(a, it) } }
+        }
         pending = null
         return true
     }

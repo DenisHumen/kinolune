@@ -949,6 +949,8 @@ class AppServices extends ChangeNotifier {
     androidPlayer.value = AndroidPlayer.fromName(
       await preferences.read(Preferences.androidPlayer),
     );
+    // PLAY-AND-003: a Media3 playback cut off with the app keeps its place.
+    unawaited(restoreMedia3Progress(library));
     await _initAnimeDb(
       await preferences.read(Preferences.animeDataUpdates) != 'false',
     );

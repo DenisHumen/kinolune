@@ -32,14 +32,14 @@ bool media3Plays(String uri) {
   return const {'file', 'content', 'http', 'https'}.contains(scheme);
 }
 
-/// A finished Media3 playback: where it stopped, for the progress.
-typedef Media3Result = ({int positionMs, int durationMs});
-
 /// Plays [request] in Media3 and returns where it stopped, or null when the
 /// player could not start (the caller then opens the standard player).
-/// [open] is replaceable in tests.
+/// [itemId] comes back after a restart if the system closes the app while
+/// the player is in front ([restoreMedia3Progress]). [open] is replaceable
+/// in tests.
 Future<Media3Result?> playInMedia3(
   PlayRequest request, {
+  required String itemId,
   required DisplayMatchSettings display,
   required AudioOutputMode audioOutput,
   Future<Map<String, Object?>?> Function(
@@ -48,6 +48,7 @@ Future<Media3Result?> playInMedia3(
     bool nativeOsd,
     Map<String, Object?>? display,
     String? audioOutput,
+    String? tag,
   })?
   open,
 }) async {
@@ -59,6 +60,7 @@ Future<Media3Result?> playInMedia3(
       nativeOsd: true,
       display: display.toJson(),
       audioOutput: audioOutput.name,
+      tag: itemId,
     );
   } on PlatformException catch (e) {
     debugPrint('Media3 did not start: $e');
@@ -79,12 +81,11 @@ Future<Media3Result?> playInMedia3(
     debugPrint('Media3 did not open ${request.title}: ${last['error']}');
     return null;
   }
-  final duration = _int(last['duration_ms']) ?? request.durationMs ?? 0;
-  final completed = last['completed'] == true;
-  final position = completed && duration > 0
-      ? duration
-      : _int(last['position_ms']) ?? request.startPositionMs;
-  return (positionMs: position, durationMs: duration);
+  return media3Position(
+    last,
+    startMs: request.startPositionMs,
+    durationMs: request.durationMs,
+  );
 }
 
 Future<Map<String, Object?>?> _open(
@@ -93,15 +94,15 @@ Future<Map<String, Object?>?> _open(
   bool nativeOsd = false,
   Map<String, Object?>? display,
   String? audioOutput,
+  String? tag,
 }) => PaPlayerAndroid.open(
   items,
   startPositionMs: startPositionMs,
   nativeOsd: nativeOsd,
   display: display,
   audioOutput: audioOutput,
+  tag: tag,
 );
-
-int? _int(Object? v) => v is num ? v.toInt() : null;
 
 /// The «Плеер» tile of the playback section, on Android.
 List<Widget> androidPlayerTiles(BuildContext context) {

@@ -122,6 +122,7 @@ Future<void> playVideo(
     final saver = _saver(services, item, reporter, null, trakt);
     final last = await playInMedia3(
       request,
+      itemId: item.id,
       display: services.displayMatch.value,
       audioOutput: services.audioOutputMode.value,
     );

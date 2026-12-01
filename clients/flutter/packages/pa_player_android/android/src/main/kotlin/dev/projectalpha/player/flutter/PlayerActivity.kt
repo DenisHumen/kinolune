@@ -123,9 +123,17 @@ class PlayerActivity : FragmentActivity() {
 
     override fun finish() {
         if (::engine.isInitialized) {
-            setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_STATE, engineStateToJson(engine.state())))
+            val state = engineStateToJson(engine.state())
+            LastPlayback.save(this, state)
+            setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_STATE, state))
         }
         super.finish()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // PLAY-AND-003: the position survives the app's engine or process being killed meanwhile.
+        if (::engine.isInitialized && !isFinishing) LastPlayback.save(this, engineStateToJson(engine.state()))
     }
 
     override fun onDestroy() {

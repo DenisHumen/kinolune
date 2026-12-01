@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/android_player.dart';
+import 'package:kinolune/integration/library.dart' show Progress;
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/screens/playback_media3.dart';
 import 'package:kinolune/screens/settings_screen.dart';
@@ -73,6 +74,7 @@ class _Open {
   bool? nativeOsd;
   Map<String, Object?>? display;
   String? audioOutput;
+  String? tag;
 
   Future<Map<String, Object?>?> call(
     List<PlayerItem> items, {
@@ -80,7 +82,9 @@ class _Open {
     bool nativeOsd = false,
     Map<String, Object?>? display,
     String? audioOutput,
+    String? tag,
   }) async {
+    this.tag = tag;
     this.items = items;
     start = startPositionMs;
     this.nativeOsd = nativeOsd;
@@ -93,6 +97,7 @@ class _Open {
 
 Future<Media3Result?> _play(_Open open) => playInMedia3(
   _request,
+  itemId: 'm1',
   display: const DisplayMatchSettings(),
   audioOutput: AudioOutputMode.decode,
   open: open.call,
@@ -141,6 +146,7 @@ void main() {
     expect(open.nativeOsd, isTrue);
     expect(open.display, const DisplayMatchSettings().toJson());
     expect(open.audioOutput, 'decode');
+    expect(open.tag, 'm1');
     expect(result, (positionMs: 120000, durationMs: 9000000));
   });
 
@@ -216,4 +222,57 @@ void main() {
       await settle(t, 2);
     },
   );
+
+  group('a playback lost with the app (low memory, process death)', () {
+    Future<Progress?> restore(
+      ({String tag, Map<String, Object?> state})? last,
+    ) async {
+      final library = FakeLibrary.demo(scanStepDelay: Duration.zero);
+      await restoreMedia3Progress(
+        library,
+        take: () async => last,
+        clock: () => demoNow,
+      );
+      return library.progress('m1');
+    }
+
+    test('its position is saved on the next start', () async {
+      final p = await restore((
+        tag: 'm1',
+        state: {'position_ms': 61000, 'duration_ms': 9000000},
+      ));
+      expect(p?.positionMs, 61000);
+      expect(p?.durationMs, 9000000);
+    });
+
+    test('a finished one is saved at its end', () async {
+      final p = await restore((
+        tag: 'm1',
+        state: {
+          'position_ms': 8990000,
+          'duration_ms': 9000000,
+          'completed': true,
+        },
+      ));
+      expect(p?.positionMs, 9000000);
+    });
+
+    test('nothing to restore, or a state without a position', () async {
+      final before = await restore(null);
+      final library = FakeLibrary.demo(scanStepDelay: Duration.zero);
+      await restoreMedia3Progress(
+        library,
+        take: () async => (tag: 'm1', state: <String, Object?>{}),
+      );
+      expect(await library.progress('m1'), before);
+    });
+
+    test('no plugin: nothing happens', () async {
+      final library = FakeLibrary.demo(scanStepDelay: Duration.zero);
+      await restoreMedia3Progress(
+        library,
+        take: () async => throw MissingPluginException(),
+      );
+    });
+  });
 }

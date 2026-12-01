@@ -22,6 +22,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:kinolune/integration/android_player.dart';
+import 'package:kinolune/integration/library.dart' show Progress;
 import 'package:kinolune/main.dart' as app;
 import 'package:kinolune/screens/playback.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -48,6 +49,27 @@ void main() {
     }
     final context = t.element(root.first);
     final services = Services.read(context);
+
+    // The system may destroy the app's screen while the player is in front
+    // (low memory): then the app starts again and the position comes from
+    // the plugin's last playback (restoreMedia3Progress).
+    final known = await services.library.sources();
+    if (known.any((s) => s.name == 'Media3 e2e')) {
+      final item = (await services.library.search(_title)).first;
+      Progress? progress;
+      for (var i = 0; i < 20 && progress == null; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+        progress = await services.library.progress(item.id);
+      }
+      // ignore: avoid_print
+      print(
+        'E2E restored after restart: position ${progress?.positionMs} '
+        'of ${progress?.durationMs} ms',
+      );
+      expect(progress, isNotNull);
+      expect(progress!.positionMs, greaterThan(5000));
+      return;
+    }
 
     await services.setAndroidPlayer(AndroidPlayer.media3);
     final source = await services.createSource(
