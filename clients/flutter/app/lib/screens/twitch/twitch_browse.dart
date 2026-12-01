@@ -291,7 +291,10 @@ Widget twitchGrid(
           crossSpacing: d.gap,
           mainSpacing: d.gap,
           artAspect: artAspect,
-          extraHeight: cardCaptionHeight(d) + 8 + extra,
+          extraHeight:
+              cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+              8 +
+              extra,
         ),
         itemCount: count,
         itemBuilder: (_, i) => item(i),

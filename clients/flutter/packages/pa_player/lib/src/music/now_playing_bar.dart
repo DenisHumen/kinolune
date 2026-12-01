@@ -98,30 +98,38 @@ class _Titles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = controller.current!;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          t.title,
-          key: const ValueKey('bar-title'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: PaTokens.text,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        if (t.artist != null)
+    // The mini player keeps its height: its lines grow up to 1.3x with the
+    // system text size, the full size is on Now Playing (QA-009).
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Text(
-            t.artist!,
+            t.title,
+            key: const ValueKey('bar-title'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: PaTokens.textSecondary, fontSize: 13),
+            style: const TextStyle(
+              color: PaTokens.text,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-      ],
+          if (t.artist != null)
+            Text(
+              t.artist!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: PaTokens.textSecondary,
+                fontSize: 13,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

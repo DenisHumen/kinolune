@@ -473,14 +473,18 @@ class PageTitle extends StatelessWidget {
         d.pageInsets.right,
         d.isTv ? 12 : 16,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.headlineLarge),
-          ),
-          ?trailing,
-        ],
-      ),
+      // The actions move under the title when both do not fit in a line
+      // (large text, QA-009).
+      child: trailing == null
+          ? Text(text, style: Theme.of(context).textTheme.headlineLarge)
+          : OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              overflowSpacing: 8,
+              children: [
+                Text(text, style: Theme.of(context).textTheme.headlineLarge),
+                trailing!,
+              ],
+            ),
     );
   }
 }
@@ -502,8 +506,9 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Scrolls when large text (QA-009) makes it taller than its space.
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -531,9 +536,22 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// Height of the two caption lines under a card.
-double cardCaptionHeight(KDensity d) =>
-    (d.isTv ? 10 : 8) + d.type.caption * 1.45 + d.type.caption2 * 1.5 + 6;
+/// Height of the two caption lines under a card, grown with the system text
+/// size ([scaler], `MediaQuery.textScalerOf`) so large text (QA-009) makes
+/// the rows taller instead of overflowing them.
+double cardCaptionHeight(
+  KDensity d, [
+  TextScaler scaler = TextScaler.noScaling,
+]) =>
+    (d.isTv ? 10 : 8) +
+    scaler.scale(d.type.caption) * 1.45 +
+    scaler.scale(d.type.caption2) * 1.5 +
+    6;
+
+/// How much taller two caption lines get with the system text size: added
+/// to fixed-height tiles with a title and a subtitle line (QA-009).
+double captionGrowth(KDensity d, TextScaler scaler) =>
+    cardCaptionHeight(d, scaler) - cardCaptionHeight(d);
 
 /// Grid with columns computed from a minimum item width; each tile is
 /// `width * artAspect + extraHeight` tall, so captions never overflow.

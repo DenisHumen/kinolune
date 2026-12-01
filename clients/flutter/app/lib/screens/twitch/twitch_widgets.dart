@@ -203,9 +203,9 @@ class _Pill extends StatelessWidget {
 }
 
 /// Height of a 16:9 card row with two caption lines.
-double twitchRowHeight(KDensity d, {double extra = 0}) =>
+double twitchRowHeight(KDensity d, TextScaler scaler, {double extra = 0}) =>
     d.landscapeWidth * 9 / 16 +
-    cardCaptionHeight(d) +
+    cardCaptionHeight(d, scaler) +
     (d.isTv ? 12 : 6) +
     extra;
 

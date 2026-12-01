@@ -240,8 +240,8 @@ class ArtistCard extends StatelessWidget {
 }
 
 /// Height of a [MediaRow] of square cards.
-double albumRowHeight(KDensity d) =>
-    d.albumWidth + cardCaptionHeight(d) + (d.isTv ? 12 : 6);
+double albumRowHeight(KDensity d, TextScaler scaler) =>
+    d.albumWidth + cardCaptionHeight(d, scaler) + (d.isTv ? 12 : 6);
 
 /// A row of albums.
 class AlbumRow extends StatelessWidget {
@@ -263,7 +263,7 @@ class AlbumRow extends StatelessWidget {
     return MediaRow(
       title: title,
       itemCount: albums.length,
-      height: albumRowHeight(d),
+      height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
       itemBuilder: (context, i) => AlbumCard(
         width: d.albumWidth,
         seed: albums[i].artSeed,
@@ -293,7 +293,7 @@ class AlbumGrid extends StatelessWidget {
         mainSpacing: 18,
         crossSpacing: d.gap,
         artAspect: 1,
-        extraHeight: cardCaptionHeight(d),
+        extraHeight: cardCaptionHeight(d, MediaQuery.textScalerOf(context)),
       ),
       delegate: SliverChildBuilderDelegate(
         (context, i) => LayoutBuilder(

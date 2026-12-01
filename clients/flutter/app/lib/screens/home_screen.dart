@@ -217,7 +217,10 @@ class _HomeScreenState extends State<HomeScreen> {
           MediaRow(
             title: l.navMusic,
             itemCount: albums.length,
-            height: d.albumWidth + cardCaptionHeight(d) + (d.isTv ? 12 : 6),
+            height:
+                d.albumWidth +
+                cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+                (d.isTv ? 12 : 6),
             onSeeAll: () => widget.onOpenSection?.call(3),
             itemBuilder: (context, i) => AlbumCard(
               width: d.albumWidth,
@@ -270,8 +273,10 @@ class _WatchState<T> extends State<_Watch<T>> {
   );
 }
 
-double _landscapeRowHeight(KDensity d) =>
-    d.landscapeWidth * 9 / 16 + cardCaptionHeight(d) + (d.isTv ? 12 : 6);
+double _landscapeRowHeight(KDensity d, TextScaler scaler) =>
+    d.landscapeWidth * 9 / 16 +
+    cardCaptionHeight(d, scaler) +
+    (d.isTv ? 12 : 6);
 
 String _kindBadge(AppLocalizations l, ContinueKind k) => switch (k) {
   ContinueKind.movie => l.homeBadgeMovie,
@@ -297,7 +302,7 @@ class _ContinueRow extends StatelessWidget {
       child: MediaRow(
         title: l.homeContinueWatching,
         itemCount: entries.length,
-        height: _landscapeRowHeight(d),
+        height: _landscapeRowHeight(d, MediaQuery.textScalerOf(context)),
         itemBuilder: (context, i) {
           final e = entries[i];
           final item = e.item;
@@ -368,7 +373,7 @@ class _UpNextRow extends StatelessWidget {
       child: MediaRow(
         title: l.homeUpNext,
         itemCount: entries.length,
-        height: _landscapeRowHeight(d),
+        height: _landscapeRowHeight(d, MediaQuery.textScalerOf(context)),
         itemBuilder: (context, i) {
           final e = entries[i];
           return LandscapeCard(
@@ -413,7 +418,10 @@ class _PosterShelf extends StatelessWidget {
       child: MediaRow(
         title: title,
         itemCount: items.length,
-        height: d.posterWidth * 1.5 + cardCaptionHeight(d) + (d.isTv ? 12 : 6),
+        height:
+            d.posterWidth * 1.5 +
+            cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
+            (d.isTv ? 12 : 6),
         onSeeAll: onSeeAll,
         itemBuilder: (context, i) => PosterCard(
           item: items[i],
@@ -553,41 +561,53 @@ class _Hero extends StatelessWidget {
       else
         formatRuntime(l, item.durationMs),
     ].where((s) => s.isNotEmpty).join('  ·  ');
-    return SizedBox(
-      height: height,
+    // At least [height]; taller when large text (QA-009) needs more room,
+    // the text staying at the bottom over the backdrop.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: height),
       child: Stack(
-        fit: StackFit.expand,
+        alignment: AlignmentDirectional.bottomStart,
         children: [
-          AnimatedSwitcher(
-            duration: KMotion.crossfadeArt,
-            child: Artwork(
-              key: ValueKey(item.id),
-              url: item.backdropUrl,
-              seed: item.id,
-              style: ArtStyle.backdrop,
-            ),
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color(0xE60B0B0F),
-                  Color(0x660B0B0F),
-                  Color(0x000B0B0F),
-                ],
-                stops: [0, .45, .8],
+          Positioned.fill(
+            child: AnimatedSwitcher(
+              duration: KMotion.crossfadeArt,
+              child: Artwork(
+                key: ValueKey(item.id),
+                url: item.backdropUrl,
+                seed: item.id,
+                style: ArtStyle.backdrop,
               ),
             ),
           ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0x000B0B0F), Color(0x000B0B0F), KColors.bgBase],
-                stops: [0, .55, 1],
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0xE60B0B0F),
+                    Color(0x660B0B0F),
+                    Color(0x000B0B0F),
+                  ],
+                  stops: [0, .45, .8],
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0x000B0B0F),
+                    Color(0x000B0B0F),
+                    KColors.bgBase,
+                  ],
+                  stops: [0, .55, 1],
+                ),
               ),
             ),
           ),
@@ -599,7 +619,7 @@ class _Hero extends StatelessWidget {
               d.isTv ? 14 : 24,
             ),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ConstrainedBox(

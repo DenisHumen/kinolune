@@ -230,7 +230,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     mainSpacing: d.isTv ? 22 : 18,
     crossSpacing: d.gap,
     artAspect: 1.5,
-    extraHeight: cardCaptionHeight(d),
+    extraHeight: cardCaptionHeight(d, MediaQuery.textScalerOf(context)),
   );
 
   double _rowExtent(KDensity d) => d.isTv ? 104 : 88;
