@@ -96,7 +96,9 @@ abstract final class KColors {
 
   /// The tertiary text colour of [c] (see [_tertiaryAlpha]).
   static Color tertiaryOf(PaColorScheme c) => c.textPrimary.withValues(
-    alpha: c.textTertiary.a > _tertiaryAlpha ? c.textTertiary.a : _tertiaryAlpha,
+    alpha: c.textTertiary.a > _tertiaryAlpha
+        ? c.textTertiary.a
+        : _tertiaryAlpha,
   );
 }
 

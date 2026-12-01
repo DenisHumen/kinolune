@@ -425,9 +425,7 @@ class _SeeAllTile extends StatelessWidget {
           builder: (context, focused) => AspectRatio(
             aspectRatio: 16 / 9,
             child: ColoredBox(
-              color: focused
-                  ? KColors.focusFill
-                  : KColors.hover,
+              color: focused ? KColors.focusFill : KColors.hover,
               child: Center(
                 child: ExcludeSemantics(
                   child: Row(
@@ -447,7 +445,9 @@ class _SeeAllTile extends StatelessWidget {
                       const SizedBox(width: 8),
                       Icon(
                         Icons.arrow_forward_rounded,
-                        color: focused ? KColors.focusLabel : KColors.textPrimary,
+                        color: focused
+                            ? KColors.focusLabel
+                            : KColors.textPrimary,
                       ),
                     ],
                   ),

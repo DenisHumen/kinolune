@@ -119,7 +119,11 @@ void main() {
           'Use a colour role from KColors or Theme.of(context) (tokens from '
           'design/tokens) instead of a literal colour.',
     );
-    expect(stale, isEmpty, reason: 'The list of legacy literals only goes down.');
+    expect(
+      stale,
+      isEmpty,
+      reason: 'The list of legacy literals only goes down.',
+    );
   });
 
   test('the counter sees literals and skips comments and markers', () {

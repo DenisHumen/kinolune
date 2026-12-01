@@ -144,7 +144,7 @@ Future<void> _pumpWithoutErrors(WidgetTester t, Widget app) async {
   FlutterError.onError = (d) => errors.add(d.exceptionAsString());
   try {
     await t.pumpWidget(app);
-    await settle(t, 6);
+    await settle(t);
   } finally {
     FlutterError.onError = previous;
   }
@@ -218,6 +218,8 @@ void main() {
           find.byKey(_galleryKey),
           matchesGoldenFile('goldens/theme_cards_${b.name}_$pct.png'),
         );
+        await t.pumpWidget(const SizedBox());
+        await settle(t, 2);
       });
     }
     // No card breaks at 200 % (TV: its largest system size, 130 %).
@@ -231,6 +233,8 @@ void main() {
         KColors.use(b);
         setSurface(t, size);
         await _pumpWithoutErrors(t, _gallery(ff, b, scale));
+        await t.pumpWidget(const SizedBox());
+        await settle(t, 2);
       });
     }
   }
