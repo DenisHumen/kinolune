@@ -69,6 +69,13 @@ abstract class Preferences {
   /// (UI-016); absent = on.
   static const continuousPlayback = 'playback_continuous';
 
+  /// 'false' turns off haptic feedback on phones (UI-062); absent = on.
+  static const hapticsEnabled = 'haptics_enabled';
+
+  /// Strength of the haptic feedback (UI-062), a `HapticIntensity` name;
+  /// absent = medium.
+  static const hapticsIntensity = 'haptics_intensity';
+
   /// Seconds the player's skip buttons, arrow keys and double tap jump
   /// (UI-013); absent = 10.
   static const skipSeconds = 'playback_skip_seconds';
@@ -188,7 +195,7 @@ abstract class Preferences {
   /// once, a later choice of the user stays.
   static const offlineCleanupDefault = 'offline_cleanup_default';
 
-  /// Background downloads (NET-019, ADR-NNNN): job ids Battery Saver
+  /// Background downloads (NET-019, ADR-0181): job ids Battery Saver
   /// paused while the app had no visible UI (a JSON list), resumed when it
   /// ends — also after the process was restarted.
   static const offlineHeldJobs = 'offline_held_jobs';

@@ -2,6 +2,7 @@
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../l10n/l10n.dart';
 import '../library/show_airing.dart' show AiringPosterLabel;
@@ -55,6 +56,7 @@ class PosterCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           KFocusable(
+            haptic: HapticEvent.cardTap,
             autofocus: autofocus,
             onActivate: onTap,
             onFocusChange: onFocus,
@@ -159,6 +161,7 @@ class LandscapeCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           KFocusable(
+            haptic: HapticEvent.cardTap,
             autofocus: autofocus,
             onActivate: onTap,
             onFocusChange: onFocus,
@@ -193,10 +196,13 @@ class LandscapeCard extends StatelessWidget {
                       child: Text(
                         badge!,
                         style: theme.textTheme.labelMedium?.copyWith(
-                          color: Colors.white,
+                          color: KColors.onArt,
                           fontWeight: FontWeight.w700,
-                          shadows: const [
-                            Shadow(blurRadius: 6, color: Colors.black54),
+                          shadows: [
+                            Shadow(
+                              blurRadius: 6,
+                              color: KColors.sunken.withValues(alpha: .54),
+                            ),
                           ],
                         ),
                       ),
@@ -259,6 +265,7 @@ class AlbumCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           KFocusable(
+            haptic: HapticEvent.cardTap,
             onActivate: onTap,
             focusScale: d.focusScalePoster,
             semanticLabel: title,
@@ -306,11 +313,11 @@ class KProgressBar extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            ColoredBox(color: Colors.white.withValues(alpha: .28)),
+            ColoredBox(color: KColors.onArt.withValues(alpha: .28)),
             FractionallySizedBox(
               alignment: Alignment.centerLeft,
               widthFactor: value.clamp(0, 1),
-              child: const ColoredBox(color: Colors.white),
+              child: const ColoredBox(color: KColors.onArt),
             ),
           ],
         ),
@@ -415,6 +422,7 @@ class _SeeAllTile extends StatelessWidget {
       child: SizedBox(
         width: width,
         child: KFocusable(
+          haptic: HapticEvent.cardTap,
           key: const ValueKey('row-see-all-tile'),
           onActivate: onTap,
           semanticLabel: label,
@@ -422,9 +430,7 @@ class _SeeAllTile extends StatelessWidget {
           builder: (context, focused) => AspectRatio(
             aspectRatio: 16 / 9,
             child: ColoredBox(
-              color: focused
-                  ? KColors.focusFill
-                  : Colors.white.withValues(alpha: .08),
+              color: focused ? KColors.focusFill : KColors.hover,
               child: Center(
                 child: ExcludeSemantics(
                   child: Row(
@@ -437,14 +443,16 @@ class _SeeAllTile extends StatelessWidget {
                               ?.copyWith(
                                 color: focused
                                     ? KColors.focusLabel
-                                    : Colors.white,
+                                    : KColors.textPrimary,
                               ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Icon(
                         Icons.arrow_forward_rounded,
-                        color: focused ? KColors.focusLabel : Colors.white,
+                        color: focused
+                            ? KColors.focusLabel
+                            : KColors.textPrimary,
                       ),
                     ],
                   ),

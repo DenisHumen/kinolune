@@ -20,14 +20,19 @@
 #     FFmpeg build also installs); other FFmpeg/mpv libraries are rejected;
 #   - LGPL libsmb2 (tools/libsmb2, LIB-019) is only the shared libsmb2.so that
 #     exports smb2_init_context; no other library may define smb2_* functions
-#     (a static copy, e.g. inside the Rust core).
+#     (a static copy, e.g. inside the Rust core);
+#   - the Media3 FFmpeg audio extension libffmpegJNI.so (tools/media3-ffmpeg,
+#     PLAY-AND-004, Apache-2.0) uses FFmpeg only dynamically: it needs
+#     libavcodec.so, libswresample.so and libavutil.so of the set next to it
+#     and carries no FFmpeg of its own (no FFmpeg licence string, see above).
 # Anything else fails the release. A Markdown summary goes to <report.md>
-# (every native library per APK and ABI); the last two lines on stdout are
-# "libmpv=yes" when every APK and ABI carries the set (otherwise "libmpv=no")
-# and "libsmb2=yes" / "libsmb2=no" for libsmb2.so the same way. Needs readelf.
+# (every native library per APK and ABI); the last three lines on stdout are
+# "libmpv=yes" when every APK and ABI carries the set (otherwise "libmpv=no"),
+# "libsmb2=yes" / "libsmb2=no" for libsmb2.so and "media3ffmpeg=yes" /
+# "media3ffmpeg=no" for libffmpegJNI.so the same way. Needs readelf.
 set -euo pipefail
 
-[ $# -ge 2 ] || { sed -n '4,27p' "$0" >&2; exit 2; }
+[ $# -ge 2 ] || { sed -n '4,32p' "$0" >&2; exit 2; }
 command -v readelf >/dev/null || { echo "licence gate: readelf is required" >&2; exit 2; }
 report="$1"; shift
 
@@ -44,6 +49,7 @@ trap 'rm -rf "$work"' EXIT
 fail=0
 all_mpv=yes
 all_smb2=yes
+all_m3ff=yes
 bad() { printf 'licence gate: FAIL: %s\n' "$*" >&2; fail=1; }
 
 {
@@ -65,7 +71,7 @@ with zipfile.ZipFile(apk) as z:
             z.extract(n, dest)
 PY
     if [ ! -d "$a/lib" ]; then
-        bad "$apk has no native libraries"; all_mpv=no; all_smb2=no; continue
+        bad "$apk has no native libraries"; all_mpv=no; all_smb2=no; all_m3ff=no; continue
     fi
     for abidir in "$a"/lib/*/; do
         abi="$(basename "$abidir")"
@@ -79,6 +85,13 @@ PY
             all_mpv=no
         fi
         [ -f "$abidir/libsmb2.so" ] || all_smb2=no
+        if [ -f "$abidir/libffmpegJNI.so" ]; then
+            for want in libavcodec.so libswresample.so libavutil.so; do
+                [ -f "$abidir/$want" ] || bad "$apk:lib/$abi/libffmpegJNI.so without $want next to it"
+            done
+        else
+            all_m3ff=no
+        fi
         for lib in $libs; do
             if printf '%s\n' "$lib" | grep -Eq "$MPV_SET_RE"; then
                 case " $MPV_SET $MPV_OPTIONAL " in
@@ -121,6 +134,15 @@ PY
         elif [ -n "$smb2defs" ]; then
             bad "$apk:$rel defines libsmb2 functions ($(printf '%s' "$smb2defs" | head -n3 | paste -sd, -)): a static copy"
         fi
+        if [ "$lib" = libffmpegJNI.so ]; then
+            comp="Media3 FFmpeg extension (Apache-2.0), FFmpeg linked dynamically"
+            lic="Apache-2.0 (tools/media3-ffmpeg)"
+            needed="$(readelf -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')"
+            for want in libavcodec.so libswresample.so libavutil.so; do
+                printf '%s\n' "$needed" | grep -qx "$want" \
+                    || bad "$apk:$rel does not link $want dynamically (static FFmpeg?)"
+            done
+        fi
         key="$lib|$comp|$lic"
         if [ -n "$comp" ] && [ -z "${seen[$key]:-}" ]; then
             seen[$key]=1
@@ -142,3 +164,4 @@ done
 printf 'licence gate: ok\n' >&2
 echo "libmpv=$all_mpv"
 echo "libsmb2=$all_smb2"
+echo "media3ffmpeg=$all_m3ff"

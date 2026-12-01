@@ -17,6 +17,9 @@
 //! pa-eval episodes --report CUR.json [--baseline BASE.json] [--categories A1,A2,A3,A4,A16]
 //!             [--schemes anidb,tmdb] [--target-pct 97] [--md OUT.md]
 //! pa-eval parse [--json OUT.json] [--md OUT.md] CORPUS.jsonl...
+//! pa-eval external [--guessit SUITE.yml]... [--anitomy DATA.json] [--source TEXT]...
+//!             [--min-case-pct 85] [--json OUT.json] [--md OUT.md]
+//!             [--cases OUT.jsonl] [--misses OUT.jsonl]
 //! ```
 //! Exit code: 0 ok, 1 regression (compare) or target missed (errors), 2
 //! usage, I/O or invalid input.
@@ -63,7 +66,10 @@ const USAGE: &str = "usage:
               [--target-pct 30] [--md OUT.md]
   pa-eval episodes --report CUR.json [--baseline BASE.json] [--categories A1,A2,A3,A4,A16]
               [--schemes anidb,tmdb] [--target-pct 97] [--md OUT.md]
-  pa-eval parse [--json OUT.json] [--md OUT.md] CORPUS.jsonl...";
+  pa-eval parse [--json OUT.json] [--md OUT.md] CORPUS.jsonl...
+  pa-eval external [--guessit SUITE.yml]... [--anitomy DATA.json] [--source TEXT]...
+              [--min-case-pct 85] [--json OUT.json] [--md OUT.md]
+              [--cases OUT.jsonl] [--misses OUT.jsonl]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -74,6 +80,7 @@ fn main() -> ExitCode {
         Some("errors") => cmd_errors(&args[1..]),
         Some("episodes") => cmd_episodes(&args[1..]),
         Some("parse") => cmd_parse(&args[1..]),
+        Some("external") => cmd_external(&args[1..]),
         Some("-h" | "--help") => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -433,6 +440,96 @@ fn cmd_parse(args: &[String]) -> Result<ExitCode, String> {
     match opt(&opts, "--md") {
         Some(path) => write(path, &report.to_markdown())?,
         None => print!("{}", report.to_markdown()),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Parser accuracy on guessit/anitomy test cases (META-023). `--cases` and
+/// `--misses` hold upstream test text: write them only into the git-ignored
+/// cache.
+fn cmd_external(args: &[String]) -> Result<ExitCode, String> {
+    use pa_eval::external;
+    let (opts, rest) = parse(
+        args,
+        &[
+            "--guessit",
+            "--anitomy",
+            "--source",
+            "--min-case-pct",
+            "--json",
+            "--md",
+            "--cases",
+            "--misses",
+        ],
+        &[],
+    )?;
+    if !rest.is_empty() {
+        return Err(USAGE.to_owned());
+    }
+    let all = |name: &str| -> Vec<&str> {
+        opts.iter()
+            .filter(|(k, _)| k == name)
+            .map(|(_, v)| v.as_str())
+            .collect()
+    };
+    let mut suites = Vec::new();
+    for path in all("--guessit") {
+        let stem = path
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(path)
+            .trim_end_matches(".yml")
+            .trim_end_matches(".yaml");
+        let stem = stem.strip_prefix("guessit-").unwrap_or(stem);
+        let name = format!("guessit/{stem}");
+        suites.push((name.clone(), external::guessit_suite(&name, &read(path)?)));
+    }
+    if let Some(path) = opt(&opts, "--anitomy") {
+        suites.push(("anitomy".to_owned(), external::anitomy_suite(&read(path)?)?));
+    }
+    if suites.is_empty() {
+        return Err(format!("give --guessit and/or --anitomy\n{USAGE}"));
+    }
+    let sources = all("--source").into_iter().map(str::to_owned).collect();
+    let report = external::score(&suites, sources);
+    let jsonl = |items: Vec<String>| {
+        let mut s = items.join("\n");
+        s.push('\n');
+        s
+    };
+    if let Some(path) = opt(&opts, "--cases") {
+        let lines = suites
+            .iter()
+            .flat_map(|(_, s)| s.cases.iter())
+            .map(|c| serde_json::to_string(c).unwrap_or_default())
+            .collect();
+        write(path, &jsonl(lines))?;
+    }
+    if let Some(path) = opt(&opts, "--misses") {
+        let lines = report
+            .misses
+            .iter()
+            .map(|m| serde_json::to_string(m).unwrap_or_default())
+            .collect();
+        write(path, &jsonl(lines))?;
+    }
+    if let Some(path) = opt(&opts, "--json") {
+        write(path, &report.to_json())?;
+    }
+    match opt(&opts, "--md") {
+        Some(path) => write(path, &report.to_markdown())?,
+        None => print!("{}", report.to_markdown()),
+    }
+    if let Some(min) = opt(&opts, "--min-case-pct") {
+        let min = min
+            .parse::<f64>()
+            .map_err(|_| "--min-case-pct must be a number")?;
+        let got = report.guessit_case_pct();
+        if got + 1e-9 < min {
+            eprintln!("guessit case accuracy {got:.2} % is below the threshold {min} %");
+            return Ok(ExitCode::from(1));
+        }
+        eprintln!("guessit case accuracy {got:.2} % (threshold {min} %)");
     }
     Ok(ExitCode::SUCCESS)
 }

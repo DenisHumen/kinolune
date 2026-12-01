@@ -38,6 +38,9 @@
   `tools/mpv/bundle.sh android <jniLibs> <libmpv-android-*>`. Release-сборка без набора падает.
   Гейт `check-native-licences.sh` проверяет каждый APK и ABI: только наш набор, FFmpeg — «LGPL
   version 2.1 or later» отдельными библиотеками, `libmpv.so` — `-Dgpl=false` без вшитого FFmpeg.
+  FFmpeg-расширение Media3 (`libffmpegJNI.so`, Apache-2.0, PLAY-AND-004, ADR-0163) кладётся из артефактов
+  `media3-ffmpeg-android-*` того же запуска в `pa_player_android/android/ffmpeg-ext`; гейт требует его в каждом
+  APK и ABI и проверяет, что FFmpeg оно берёт только из `libavcodec.so`, `libswresample.so`, `libavutil.so`.
 - **Linux.** `flutter build linux` идёт с `PKG_CONFIG_PATH=<libmpv-linux-x86_64>/lib/pkgconfig`
   (без `libmpv-dev`), `package.sh` с `PA_LIBMPV_DIR=<libmpv-linux-x86_64>` вызывает
   `tools/mpv/bundle.sh linux`: `libmpv.so.2` и FFmpeg — в `lib/`, лицензии и `BUILDINFO.txt` —

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../library/library_queries.dart';
 import '../theme/kinolune_theme.dart';
@@ -36,6 +37,8 @@ class _AlphabetScrubberState extends State<AlphabetScrubber> {
     final e = widget.entries[i];
     if (e.letter != _active) {
       setState(() => _active = e.letter);
+      // UI-062: one detent per letter.
+      Haptics.play(HapticEvent.pickerTick);
       widget.onSelected(e);
     }
   }
