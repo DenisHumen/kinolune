@@ -326,7 +326,10 @@ write_mpv_link_file() { # <file>
         # built with (PLAY-APL-013), so name it here; -undefined,error makes a
         # missing symbol fail the link instead of a NULL call at run time.
         darwin) args="$args -L$DEPS_PREFIX/lib -lglslang -lSPIRV -lglslang-default-resource-limits \
--lc++ -Wl,-undefined,error" ;;
+-lc++ -Wl,-undefined,error"
+            # ao_audiounit (iOS/tvOS) uses AVAudioSession, but mpv's meson
+            # only links AudioToolbox and Foundation for it.
+            case "$TARGET" in ios-*|tvos-*) args="$args -Wl,-framework,AVFoundation" ;; esac ;;
         # Unresolved symbols must fail the link, not the dlopen() on a phone.
         # libplacebo has C++ parts: link the NDK's static libc++ into libmpv.
         android) args="$args -Wl,--no-undefined -lc++_static -lc++abi" ;;
