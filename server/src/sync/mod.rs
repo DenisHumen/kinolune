@@ -511,12 +511,12 @@ impl Connection {
         };
         self.device = Some(remote.device_id.clone());
         self.version = version;
-        let family = self
+        let in_family = self
             .hub
             .family()
             .cloned()
             .filter(|_| remote.nonce.as_deref().is_some_and(family::is_family_nonce));
-        if let (Some(member), Some(peer_nonce)) = (family, &remote.nonce) {
+        if let (Some(member), Some(peer_nonce)) = (in_family, &remote.nonce) {
             // SRV-022: another server of the family. Both sides prove the
             // family key over both nonces and our certificate.
             let me = self.hub.hub_id().to_owned();

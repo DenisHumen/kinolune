@@ -33,7 +33,7 @@ use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use pa_discovery::Fingerprint;
-use pa_sync::proto::{self, Auth as AuthFrame, Hello, Message, ProtoRange, Role, Vv};
+use pa_sync::proto::{self, Auth as AuthFrame, Hello, Message, ProtoRange, Role, VvFrame};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -330,7 +330,7 @@ impl Links {
                         ));
                         links.insert(key, task);
                     }
-                    _ = stopped_rx.wait_for(|s| *s) => break,
+                    () = async { let _ = stopped_rx.wait_for(|s| *s).await; } => break,
                 }
             }
             for (_, task) in links {
@@ -368,7 +368,7 @@ async fn link(hub: Hub, member: Arc<Member>, peer: Peer, mut stop: watch::Receiv
         let started = std::time::Instant::now();
         let result = tokio::select! {
             r = session(&hub, &member, &peer, stop.clone()) => r,
-            _ = stop.wait_for(|s| *s) => return,
+            () = async { let _ = stop.wait_for(|s| *s).await; } => return,
         };
         match result {
             Ok(()) => tracing::info!(peer = %peer.address, "family: link closed"),
@@ -383,7 +383,7 @@ async fn link(hub: Hub, member: Arc<Member>, peer: Peer, mut stop: watch::Receiv
         }
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
-            _ = stop.wait_for(|s| *s) => return,
+            () = async { let _ = stop.wait_for(|s| *s).await; } => return,
         }
         wait = (wait * 2).min(MAX_RETRY);
     }
@@ -643,12 +643,12 @@ where
                 Err(broadcast::error::RecvError::Closed) => return Ok(()),
             },
             _ = anti_entropy.tick() => {
-                send(&mut ws, &Message::Vv(Vv { vv: hub.vector() })).await?;
+                send(&mut ws, &Message::Vv(VvFrame { vv: hub.vector() })).await?;
                 for gap in hub.gaps() {
                     send(&mut ws, &Message::Want(gap)).await?;
                 }
             }
-            _ = stop.wait_for(|s| *s) => {
+            () = async { let _ = stop.wait_for(|s| *s).await; } => {
                 let _ = ws.close(None).await;
                 return Ok(());
             }
