@@ -21,6 +21,8 @@ pub(crate) enum Role {
     Episode,
     Absolute,
     Year,
+    /// `117` → season 1, episode 17 (scene releases without a marker).
+    SeasonEpisode,
 }
 
 impl Role {
@@ -30,6 +32,7 @@ impl Role {
             Role::Episode => "episode",
             Role::Absolute => "absolute",
             Role::Year => "year",
+            Role::SeasonEpisode => "season_episode",
         }
     }
 }
@@ -58,6 +61,8 @@ pub(crate) struct Analysis {
     pub group_bracket: Option<usize>,
     pub group: Option<String>,
     pub crc_or_fansub: bool,
+    /// A leading number that is the episode (`01 - Title`): the title starts after it.
+    pub leading_episode: Option<usize>,
 }
 
 fn num(t: &Classified) -> Option<&NumTok> {
@@ -279,6 +284,22 @@ pub(crate) fn analyze(
         }
     }
 
+    let next_real = |k: usize| (k + 1..toks.len()).find(|&j| toks[j].tag != Tag::Consumed);
+    // The next token is release info (`Show.13.HDTV`), not the end.
+    let followed_by_info = |k: usize| {
+        next_real(k).is_some_and(|j| {
+            plain(&toks[j]) && toks[j].tag.is_release_info() && toks[j].tag != Tag::Group
+        }) || next_real(k).is_some_and(|j| !plain(&toks[j]) && toks[j].tag.is_release_info())
+    };
+    let tv_source = toks.iter().any(|t| {
+        t.tag == Tag::Source
+            && matches!(
+                t.tok.text.to_ascii_lowercase().as_str(),
+                "hdtv" | "pdtv" | "sdtv" | "dsr" | "dsrip" | "hdtvrip" | "tvrip" | "dvb" | "ahdtv"
+            )
+    });
+    let mut leading_episode = None;
+
     // Episode number.
     if !explicit_ep {
         let candidate = |k: usize| {
@@ -307,9 +328,21 @@ pub(crate) fn analyze(
             && plain_idx
                 .iter()
                 .all(|&j| !candidate(j) || Some(j) == first_plain);
-        let (cand, style) = match after_dash {
-            Some(k) => (Some(k), 0),
-            None => match in_bracket() {
+        // `14 of 21`, `5 de 12`: a number with its total is the episode.
+        let of_total = plain_idx.iter().copied().find(|&k| {
+            candidate(k)
+                && toks.get(k + 1).is_some_and(|t| {
+                    t.tag == Tag::Consumed
+                        && matches!(
+                            t.tok.text.to_lowercase().as_str(),
+                            "of" | "из" | "de" | "di" | "van" | "din" | "von"
+                        )
+                })
+        });
+        let (cand, style) = match (of_total, after_dash) {
+            (Some(k), _) => (Some(k), 3),
+            (None, Some(k)) => (Some(k), 0),
+            (None, None) => match in_bracket() {
                 Some(k)
                     if plain_idx.is_empty()
                         || !plain_idx.iter().any(|&j| candidate(j))
@@ -320,6 +353,35 @@ pub(crate) fn analyze(
                 _ => (at_title_end(), 2),
             },
         };
+        // `01 - Title`, `003. Title - Name`, `[Group] 06 Title`: a leading
+        // number before the words is the episode when nothing else is.
+        let leading = first_plain.filter(|&k| {
+            cand.is_none_or(|c| c == k)
+                && num(&toks[k]).is_some_and(|n| {
+                    n.year_like.is_none()
+                        && n.digits <= 3
+                        && n.version.is_none()
+                        && n.values[0].fraction.is_none()
+                })
+                && plain_idx.iter().any(|&j| j > k && toks[j].tag == Tag::Free)
+                && {
+                    let text = &toks[k].tok.text;
+                    let padded = text.starts_with('0');
+                    let dotted = text.ends_with('.');
+                    let dash_next = next_real(k).is_some_and(|j| toks[j].tok.dash_before);
+                    (dotted && padded)
+                        || (dash_next && (padded || group_bracket.is_some()))
+                        || (group_bracket.is_some() && padded)
+                }
+        });
+        if let Some(k) = leading {
+            leading_episode = Some(k);
+            points.push(Point {
+                token: k,
+                options: vec![(Role::Episode, 0.75), (Role::Title, 0.25)],
+            });
+        }
+        let cand = if leading.is_some() { None } else { cand };
         if let Some(k) = cand {
             let n = num(&toks[k]).expect("candidate is a number");
             let big = n.digits >= 3 || n.values[0].number >= 100;
@@ -336,8 +398,52 @@ pub(crate) fn analyze(
                     });
             // `Blade Runner 2049`: a 4-digit number ending a title without
             // fansub signs is part of the title.
-            let title_number = style == 2 && n.digits == 4 && !crc_or_fansub && !n.range;
-            let mut w = if before_dash_marker {
+            let padded = toks[k].tok.text.starts_with('0');
+            let title_number =
+                style == 2 && n.digits == 4 && !crc_or_fansub && !n.range && !padded;
+            // `Show.Name.117.HDTV`, `FooBar.0307.PDTV`: scene releases write
+            // season and episode as one number.
+            let see = style == 2
+                && !crc_or_fansub
+                && !toks[k].tok.dash_before
+                && !n.range
+                && n.version.is_none()
+                && n.values[0].fraction.is_none()
+                && ((n.digits == 3 && !padded) || (n.digits == 4 && padded))
+                && (1..=30).contains(&(n.values[0].number / 100))
+                && Some(k) != first_plain
+                // `Agent 327 (2017)`: a number before the year is the title.
+                && !toks[k + 1..]
+                    .iter()
+                    .any(|t| matches!(t.tag, Tag::Year(_)) || num(t).is_some_and(|n| n.year_like.is_some()));
+            if see && !has_season && !has_kind {
+                let w = if followed_by_info(k) {
+                    [0.62, 0.20, 0.08, 0.10]
+                } else {
+                    [0.45, 0.35, 0.08, 0.12]
+                };
+                points.push(Point {
+                    token: k,
+                    options: vec![
+                        (Role::SeasonEpisode, w[0]),
+                        (Role::Absolute, w[1]),
+                        (Role::Episode, w[2]),
+                        (Role::Title, w[3]),
+                    ],
+                });
+                return Analysis {
+                    toks,
+                    brackets,
+                    points,
+                    group_bracket,
+                    group,
+                    crc_or_fansub,
+                    leading_episode,
+                };
+            }
+            let mut w = if style == 3 {
+                [0.90, 0.05, 0.05]
+            } else if before_dash_marker {
                 [0.08, 0.02, 0.90]
             } else if title_number && !has_season && !has_kind {
                 [0.10, 0.10, 0.80]
@@ -353,6 +459,15 @@ pub(crate) fn analyze(
                 [0.60, 0.15, 0.25]
             } else if strong_year || year_tok.is_some() {
                 [0.12, 0.03, 0.85]
+            } else if followed_by_info(k)
+                && (padded || n.values[0].number >= 10 || tv_source)
+                && Some(k) != first_plain
+            {
+                // `Test.13.HDTV`, `FooBar.07.PDTV`: a sequel number is a
+                // single digit without a zero.
+                [0.62, 0.08, 0.30]
+            } else if padded && n.digits == 2 && Some(k) != first_plain {
+                [0.55, 0.10, 0.35]
             } else {
                 [0.40, 0.15, 0.45]
             };
@@ -381,6 +496,7 @@ pub(crate) fn analyze(
         group_bracket,
         group,
         crc_or_fansub,
+        leading_episode,
     }
 }
 
@@ -598,7 +714,10 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
     };
     let marker = |k: usize| -> bool {
         toks[k].tag.is_episode_marker()
-            || matches!(roles[k], Some(Role::Episode | Role::Absolute))
+            || matches!(
+                roles[k],
+                Some(Role::Episode | Role::Absolute | Role::SeasonEpisode)
+            )
             || matches!(toks[k].tag, Tag::Season(_) | Tag::Kind(..))
     };
 
@@ -643,6 +762,13 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                     state = 1;
                     titles.push(vec![piece(t)]);
                 }
+                1 if a.leading_episode.is_some() && t.tok.dash_before => {
+                    // `003. Title - Episode Name`.
+                    state = 2;
+                    after_marker = true;
+                    in_ep_title = true;
+                    episode_title.push(piece(t));
+                }
                 1 => {
                     if t.tok.slash_before {
                         titles.push(vec![piece(t)]);
@@ -658,7 +784,7 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                 }
             }
         } else {
-            if state == 0 && marker(k) {
+            if state == 0 && marker(k) && a.leading_episode != Some(k) {
                 seen_marker_before_title = true;
             }
             if state == 1 {
@@ -713,6 +839,8 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
     // Tags.
     let mut langs: Vec<String> = Vec::new();
     let mut dub_seen = false;
+    // Episodes came with their season in one marker (`S01E101`).
+    let mut eps_with_season = false;
     for (k, t) in toks.iter().enumerate() {
         let first = |slot: &mut Option<String>| {
             if slot.is_none() {
@@ -730,6 +858,11 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                     out.version = out.version.or(n.version);
                 }
                 Some(Role::Year) => out.year = out.year.or(n.year_like),
+                Some(Role::SeasonEpisode) => {
+                    let v = n.values[0].number;
+                    out.season = out.season.or(Some(v / 100));
+                    out.episodes.push(EpisodeNumber::whole(v % 100));
+                }
                 _ => {}
             },
             Tag::Year(y) => out.year = out.year.or(Some(*y)),
@@ -743,6 +876,18 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                 }
                 if out.episodes.is_empty() {
                     out.episodes.extend(episodes.iter().copied());
+                    eps_with_season |= season.is_some();
+                } else if (season.is_none()
+                    && t.covers.len() == 1
+                    && t.tok.text.to_ascii_lowercase().starts_with('e'))
+                    || (season.is_some() && *season == out.season)
+                {
+                    // `S01E02.S01E03`, `1x02 - 1x03`, `S01E00 & S01E01`.
+                    for e in episodes {
+                        if !out.episodes.contains(e) {
+                            out.episodes.push(*e);
+                        }
+                    }
                 }
                 out.version = out.version.or(*version);
             }
@@ -800,6 +945,21 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
             Tag::Free | Tag::Group | Tag::Consumed => {}
         }
     }
+    // `Temporada 4 … Cap.408`: an episode number that starts with the
+    // season written elsewhere is season × 100 + episode.
+    if let Some(s) = out.season
+        && s > 0
+        && !eps_with_season
+        && !out.episodes.is_empty()
+        && out
+            .episodes
+            .iter()
+            .all(|e| e.fraction.is_none() && e.number >= 100 && e.number / 100 == s && e.number % 100 > 0)
+    {
+        for e in &mut out.episodes {
+            e.number %= 100;
+        }
+    }
     if dub_seen {
         push_unique(&mut langs, "rus".into());
     }
@@ -810,6 +970,7 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
         || roles
             .iter()
             .any(|r| matches!(r, Some(Role::Episode | Role::Absolute)))
+            && a.leading_episode.is_none()
             && a.toks.iter().any(|t| t.tok.dash_before)
         || matches!(
             out.episode_kind,

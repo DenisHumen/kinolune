@@ -288,11 +288,19 @@ fn parse_sxxexx(lower: &str) -> Option<Tag> {
         b: lower.as_bytes(),
         i: 0,
     };
-    if !c.eat(b's') {
+    // `T02E22`: Spanish `temporada`, only with an episode.
+    let t_prefix = !c.eat(b's') && c.eat(b't');
+    if c.i == 0 {
         return None;
     }
     let season = c.num(4)?;
     if c.done() {
+        return (!t_prefix).then_some(Tag::Season(season));
+    }
+    // `S07D1`, `S01D01`: a disc of the season.
+    if !t_prefix && c.eat(b'd') {
+        c.num(2)?;
+        let _ = c.eat(b'-');
         return Some(Tag::Season(season));
     }
     if c.eat(b'-') && c.eat(b's') {
@@ -315,8 +323,15 @@ fn parse_sxxexx(lower: &str) -> Option<Tag> {
     })
 }
 
-/// `1x02`, `1x01-02`, `1x01x02`.
+/// `1x02`, `1x01-02`, `1x01x02`, `2×7`.
 fn parse_nxnn(lower: &str) -> Option<Tag> {
+    let owned;
+    let lower = if lower.contains('×') {
+        owned = lower.replace('×', "x");
+        owned.as_str()
+    } else {
+        lower
+    };
     let mut c = Cur {
         b: lower.as_bytes(),
         i: 0,
@@ -766,6 +781,15 @@ fn split_at_marker(text: &str) -> Option<Vec<(usize, usize)>> {
         .then_some(pieces)
 }
 
+/// Episode words written after the number (`7 Bolum`, `5. rész`).
+fn is_episode_word_after(lower: &str) -> bool {
+    matches!(
+        lower,
+        "серия" | "серии" | "эпизод" | "seriya" | "serii" | "seriia" | "serija" | "rész"
+            | "bolum" | "bölüm" | "folge"
+    )
+}
+
 /// Roman numerals I–XX (`Saison VII`).
 fn roman(lower: &str) -> Option<u32> {
     const R: [&str; 20] = [
@@ -786,7 +810,13 @@ fn ordinal(lower: &str) -> Option<u32> {
     }
     let digits_end = lower.find(|c: char| !c.is_ascii_digit())?;
     let n = ascii_digits_value(&lower[..digits_end])?;
-    matches!(&lower[digits_end..], "st" | "nd" | "rd" | "th").then_some(n)
+    // `2nd`; Spanish/Portuguese `1a`, `04ª`, `2º`; Russian `5-й`, `09-я`.
+    matches!(
+        &lower[digits_end..],
+        "st" | "nd" | "rd" | "th" | "a" | "ª" | "º" | "o" | "e" | "-й" | "-я" | "-го" | "-ый"
+            | "-ой" | "-th"
+    )
+    .then_some(n)
 }
 
 /// Classifies all tokens of a name.
@@ -837,13 +867,14 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
             };
             tag = match a {
                 "season" | "saison" | "сезон" | "temporada" | "staffel" | "stagione"
-                | "seizoen" | "sezon" | "sezonul" | "seasons" => small(&next_num, 99)
+                | "seizoen" | "sezon" | "sezonul" | "seasons" | "säsong" | "sæson" | "sesong"
+                | "kausi" | "sezona" | "temp" | "tem" => small(&next_num, 99)
                     .or_else(|| roman(b).filter(|_| tokens[i + 1].text.len() <= 4))
                     .map(Tag::Season),
                 "episode" | "ep" | "e" | "серия" | "серии" | "эпизод" | "session" | "folge"
                 | "seriya" | "serii" | "seriia" | "serija" | "episodio" | "capitulo"
                 | "capítulo" | "cap" | "aflevering" | "episodul" | "épisode" | "odcinek"
-                | "afsnit" | "jakso" => next_num
+                | "afsnit" | "jakso" | "avsnitt" => next_num
                     .as_ref()
                     .filter(|n| n.year_like.is_none())
                     .map(|n| Tag::SeasonEp {
@@ -882,19 +913,50 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                 _ => None,
             };
             if tag.is_none() {
+                // `Studio 60 Сезон 5`: the number after the word wins.
+                let number_after = same_run(i + 1, i + 2)
+                    && small(&parse_num(core(&tokens[i + 2].text)), 99).is_some()
+                    && !(same_run(i + 2, i + 3) && is_episode_word_after(&lowers[i + 3]));
                 tag = match b {
-                    "season" | "сезон" if !t.text.contains(['-', '.']) => {
-                        ordinal(a).or_else(|| small(&prev_num, 99)).map(Tag::Season)
+                    "season" | "сезон" | "temporada" | "staffel" | "évad" | "sezon"
+                    | "sezonul" | "stagione" | "saison"
+                        if !number_after =>
+                    {
+                        ordinal(a)
+                            .or_else(|| small(&prev_num, 99))
+                            .filter(|_| !t.text.contains(['.']) || core(&t.text) != t.text)
+                            .map(Tag::Season)
                     }
-                    "серия" | "серии" | "эпизод" | "seriya" | "serii" | "seriia" | "serija" => {
-                        prev_num.as_ref().map(|n| Tag::SeasonEp {
+                    "серия" | "серии" | "эпизод" | "seriya" | "serii" | "seriia" | "serija"
+                    | "rész" | "bolum" | "bölüm" | "folge" | "episode" | "episodio" => prev_num
+                        .as_ref()
+                        .filter(|n| n.year_like.is_none())
+                        .map(|n| n.values.clone())
+                        .or_else(|| ordinal(a).map(|n| vec![EpisodeNumber::whole(n)]))
+                        .filter(|_| b != "episode" && b != "episodio" || ordinal(a).is_some())
+                        .map(|episodes| Tag::SeasonEp {
                             season: None,
-                            episodes: n.values.clone(),
-                            version: n.version,
-                        })
-                    }
+                            episodes,
+                            version: None,
+                        }),
                     _ => None,
                 };
+            }
+            // `1 x 03`.
+            if tag.is_none()
+                && b == "x"
+                && same_run(i, i + 2)
+                && let (Some(se), Some(ep)) = (
+                    small(&prev_num, 99),
+                    small(&parse_num(core(&tokens[i + 2].text)), 999),
+                )
+            {
+                tag = Some(Tag::SeasonEp {
+                    season: Some(se),
+                    episodes: vec![EpisodeNumber::whole(ep)],
+                    version: None,
+                });
+                covers = i..i + 3;
             }
             // `14.03 2025` → date (dd.mm yyyy).
             if tag.is_none()
@@ -904,7 +966,7 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
             {
                 tag = valid_date(y, m, d).map(Tag::Date);
             }
-            if tag.is_some() {
+            if tag.is_some() && covers.len() == 1 {
                 covers = i..i + 2;
             }
         }
