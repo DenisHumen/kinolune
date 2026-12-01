@@ -81,7 +81,10 @@ class AudiobooksScreen extends StatelessWidget {
                       key: const ValueKey('audiobooks-continue'),
                       title: l.audiobookContinue,
                       itemCount: started.length,
-                      height: albumRowHeight(d),
+                      height: albumRowHeight(
+                        d,
+                        MediaQuery.textScalerOf(context),
+                      ),
                       itemBuilder: (context, i) => BookCard(
                         book: started[i],
                         width: d.albumWidth,
@@ -105,7 +108,10 @@ class AudiobooksScreen extends StatelessWidget {
                     mainSpacing: 18,
                     crossSpacing: d.gap,
                     artAspect: 1,
-                    extraHeight: cardCaptionHeight(d),
+                    extraHeight: cardCaptionHeight(
+                      d,
+                      MediaQuery.textScalerOf(context),
+                    ),
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, i) => LayoutBuilder(

@@ -247,6 +247,53 @@ void main() {
     }
   });
 
+  // QA-009 (found with Orca's AT-SPI tree on Linux): a control must not say
+  // the same line twice — «Главная, Главная» on navigation items, a card's title
+  // once as its name and again from its caption.
+  group('no doubled names', () {
+    for (final MapEntry(key: surface, value: (ff, size, dpr))
+        in _surfaces.entries) {
+      for (final MapEntry(key: name, value: (section, step))
+          in _screens.entries) {
+        testWidgets('$surface $name', (t) async {
+          final semantics = t.ensureSemantics();
+          setSurface(t, size, dpr: dpr);
+          final services = await _services(section);
+          await t.pumpWidget(
+            testApp(services, formFactor: ff, section: section),
+          );
+          await settle(t, 10);
+          await step?.call(t, l);
+          await settle(t, 6);
+          final doubled = <String>[];
+          void walk(SemanticsNode n) {
+            final lines = n.label
+                .split('\n')
+                .map((s) => s.trim())
+                .where((s) => s.length > 2)
+                .toList();
+            // Buttons and other controls: one stop, one name.
+            final control = n.getSemanticsData().hasAction(SemanticsAction.tap);
+            if (control && lines.toSet().length != lines.length) {
+              doubled.add(n.label);
+            }
+            n.visitChildren((c) {
+              walk(c);
+              return true;
+            });
+          }
+
+          walk(t.getSemantics(find.byType(MaterialApp)));
+          expect(doubled, isEmpty, reason: doubled.join('\n---\n'));
+          services.music.pause();
+          await t.pumpWidget(const SizedBox());
+          await settle(t, 2);
+          semantics.dispose();
+        });
+      }
+    }
+  });
+
   // The colour tokens used for text, on every background they sit on: the
   // pixel audit above only sees what the demo screens show.
   group('text colour tokens', () {

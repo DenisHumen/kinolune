@@ -57,11 +57,23 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
     private var seeking = false
     private var closed = false
     private var timer: DispatchSourceTimer?
+    /// mpv `vo` of the configuration (`null` or `gpu-next`).
+    private let configuredVideoDriver: String
+    /// `vo` currently set in mpv.
+    private var appliedVideoDriver: String
+    /// PLAY-APL-004: frames go to an `MPVSampleBufferRenderer` (`vo=libmpv`).
+    private var sampleBufferOutput = false
+    /// PLAY-APL-004: no drawing at all (`vo=null`), e.g. in the background.
+    private var videoSuspended = false
+    /// Owner of an mpv render context; released before mpv is destroyed.
+    private weak var renderContextOwner: MPVRenderContextOwner?
 
     /// Creates and starts an mpv core. Throws `EngineError.Internal` if mpv
     /// cannot start with the configuration.
     public init(configuration: MPVEngineConfiguration = MPVEngineConfiguration()) throws {
         self.configuration = configuration
+        configuredVideoDriver = Self.videoDriver(configuration.videoOutput)
+        appliedVideoDriver = configuredVideoDriver
         queue.setSpecific(key: onQueue, value: true)
         guard let mpv = MPVHandle() else {
             throw EngineError.Internal(details: "mpv_create failed")
@@ -85,7 +97,19 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
 
     deinit {
         timer?.cancel()
+        renderContextOwner?.releaseRenderContext()
         mpv?.destroy()
+    }
+
+    private static func videoDriver(_ output: MPVEngineConfiguration.VideoOutput) -> String {
+        switch output {
+        case .none:
+            return "null"
+        #if canImport(QuartzCore)
+        case .metal:
+            return "gpu-next"
+        #endif
+        }
     }
 
     private static func configure(_ mpv: MPVHandle, _ config: MPVEngineConfiguration) throws {
@@ -116,7 +140,7 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         try required("hwdec", config.hardwareDecoding ? "auto-safe" : "no")
         switch config.videoOutput {
         case .none:
-            try required("vo", "null")
+            try required("vo", videoDriver(.none))
         #if canImport(QuartzCore)
         case let .metal(layer):
             let pointer = Int64(Int(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
@@ -124,7 +148,7 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
             if code < 0 {
                 throw EngineError.Internal(details: "mpv option wid: \(MPVHandle.describe(code))")
             }
-            try required("vo", "gpu-next")
+            try required("vo", videoDriver(config.videoOutput))
             try required("gpu-api", "vulkan")
             try required("gpu-context", "moltenvk")
         #endif
@@ -682,9 +706,63 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
             emit(.closed)
             closed = true
             listener = nil
+            renderContextOwner?.releaseRenderContext()
+            renderContextOwner = nil
             mpv?.destroy()
             mpv = nil
         }
+    }
+
+    // MARK: - Video output (PLAY-APL-004)
+
+    /// Stops or resumes drawing video while audio keeps playing (`vo=null`).
+    /// iOS forbids GPU work in the background, so the player suspends video
+    /// when the app leaves the foreground without picture in picture.
+    /// Ignored while an `MPVSampleBufferRenderer` takes the frames.
+    public func setVideoSuspended(_ suspended: Bool) {
+        sync {
+            videoSuspended = suspended
+            applyVideoDriver()
+        }
+    }
+
+    /// Video goes to a render context (`vo=libmpv`) or back to the
+    /// configured output. Engine queue or any thread.
+    @discardableResult
+    func setSampleBufferOutput(_ enabled: Bool) -> Int32 {
+        sync {
+            sampleBufferOutput = enabled
+            return applyVideoDriver()
+        }
+    }
+
+    /// Runs `body` with the mpv core and registers `owner`, whose render
+    /// context is released before the core is destroyed. `nil` after close.
+    func attachRenderContext<T>(_ owner: MPVRenderContextOwner, _ body: (MPVHandle) -> T) -> T? {
+        sync {
+            guard !closed, let mpv else { return nil }
+            renderContextOwner = owner
+            return body(mpv)
+        }
+    }
+
+    func detachRenderContext(_ owner: MPVRenderContextOwner) {
+        sync {
+            if renderContextOwner === owner { renderContextOwner = nil }
+        }
+    }
+
+    /// Engine queue.
+    @discardableResult
+    private func applyVideoDriver() -> Int32 {
+        guard !closed, let mpv else { return 0 }
+        let driver = sampleBufferOutput ? "libmpv" : (videoSuspended ? "null" : configuredVideoDriver)
+        guard driver != appliedVideoDriver else { return 0 }
+        // mpv re-creates the video output on a runtime `vo` change and keeps
+        // the selected track and position.
+        let code = mpv.set("vo", driver)
+        if code >= 0 { appliedVideoDriver = driver }
+        return code
     }
 
     // MARK: - Test and integration hooks

@@ -392,7 +392,7 @@
       }
     }
   },
-  "musicM3uImportedMissing": "{missing, plural, one{Playlist “{name}”: {count} tracks, {missing} file not found} other{Playlist “{name}”: {count} tracks, {missing} files not found}}",
+  "musicM3uImportedMissing": "{missing, plural, one{Playlist “{name}”: tracks: {count}, {missing} file not found} other{Playlist “{name}”: tracks: {count}, {missing} files not found}}",
   "@musicM3uImportedMissing": {
     "placeholders": {
       "name": {
@@ -7072,7 +7072,7 @@
   "@traktSyncNow": {
     "description": "Trakt (SYNC-011)."
   },
-  "traktSyncDone": "Synced: {imported} marked watched here, {exported} sent to Trakt, {ratings} ratings",
+  "traktSyncDone": "Synced: {imported} marked watched here, {exported} sent to Trakt, ratings: {ratings}",
   "@traktSyncDone": {
     "description": "Trakt (SYNC-011).",
     "placeholders": {
@@ -8978,5 +8978,9 @@
     }
   },
   "twitchArchiveNoMatches": "Nothing found",
-  "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder."
+  "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder.",
+  "commonQrCode": "QR code",
+  "@commonQrCode": {
+    "description": "QA-009: screen reader name of a QR code image."
+  }
 }

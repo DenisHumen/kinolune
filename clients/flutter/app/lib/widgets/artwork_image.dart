@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart' show ArtworkCache;
+import '../twitch/twitch_models.dart' show isTwitchLivePreview;
 
 /// Artwork cache of the running app; set in `main()`. `null` in the demo
 /// mode and in widget tests: remote art then loads with [NetworkImage].
@@ -49,6 +50,11 @@ ImageProvider artworkSource(String url, {int? width, ArtworkCache? cache}) {
     // Local art of a network source through the core's stream proxy
     // (LIB-019): already on this device, and its URL carries a per-process
     // token, so the disk cache would only fill up with copies.
+    base = NetworkImage(url);
+  } else if (remote && isTwitchLivePreview(url)) {
+    // A live frame (TWI-043): the same URL shows a new picture every few
+    // minutes, so it never goes to the disk cache; its URL carries the
+    // fetch version for Flutter's memory cache.
     base = NetworkImage(url);
   } else if (remote && c != null) {
     base = CachedArtworkImage(c, url, width: width);
