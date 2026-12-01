@@ -14,6 +14,7 @@
 // leaves no tracks. Settings of a restricted profile and Search with Search
 // Lock show a PIN pad instead of their pages (profile_locks.dart).
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -445,6 +446,52 @@ class AppShellState extends State<AppShell> {
   }
 
   bool get _nestedCanPop => _navKeys[_section]!.currentState?.canPop() ?? false;
+
+  /// UI-060: on TV, Up from the top row of a page goes to the section's
+  /// tab in the top menu (tvOS tab bar) and shows the page from its top.
+  /// Anything focusable above keeps Up inside the page (a row above is
+  /// always built: lists build ahead of the visible part).
+  KeyEventResult _tvUp(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.arrowUp) {
+      return KeyEventResult.ignored;
+    }
+    final node = FocusManager.instance.primaryFocus;
+    final ctx = node?.context;
+    if (node == null || ctx == null || !ctx.mounted) {
+      return KeyEventResult.ignored;
+    }
+    // The page's route: the scope right under the section's navigator.
+    final nav = _navKeys[_section]!.currentState?.focusNode;
+    var scope = node.nearestScope;
+    while (scope != null && !identical(scope.enclosingScope, nav)) {
+      scope = scope.enclosingScope;
+    }
+    final top = node.rect.top;
+    final above = scope?.traversalDescendants.any(
+      (n) => !identical(n, node) && n.context != null && n.rect.bottom <= top,
+    );
+    if (above ?? true) return KeyEventResult.ignored;
+    for (
+      var list = Scrollable.maybeOf(ctx);
+      list != null;
+      list = Scrollable.maybeOf(list.context)
+    ) {
+      final p = list.position;
+      if (p.axis == Axis.vertical &&
+          p.hasContentDimensions &&
+          p.pixels > p.minScrollExtent) {
+        unawaited(
+          p.animateTo(
+            p.minScrollExtent,
+            duration: KMotion.focus,
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    }
+    _menuFocus[_section]!.requestFocus();
+    return KeyEventResult.handled;
+  }
 
   /// Back, as Esc does (the macOS View menu, UI-022).
   void back() => _handleBack();
@@ -1363,7 +1410,14 @@ class _TvLayout extends StatelessWidget {
           Expanded(
             child: Stack(
               children: [
-                Positioned.fill(child: content),
+                Positioned.fill(
+                  child: Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: shell._tvUp,
+                    child: content,
+                  ),
+                ),
                 const Positioned(
                   right: 40,
                   bottom: 24,
