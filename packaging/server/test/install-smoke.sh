@@ -24,13 +24,14 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 image="$prefix-$distro:latest"
 ctr="$prefix-$distro"
 
+firewall=
 case $distro in
 debian) base=debian:trixie-slim
     prep='apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends systemd systemd-sysv dbus >/dev/null && rm -rf /var/lib/apt/lists/*' ;;
-ubuntu) base=ubuntu:24.04
-    prep='apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends systemd systemd-sysv dbus >/dev/null && rm -rf /var/lib/apt/lists/*' ;;
-fedora) base=fedora:42
-    prep='dnf install -y -q systemd >/dev/null && dnf clean all >/dev/null' ;;
+ubuntu) base=ubuntu:24.04 firewall=ufw
+    prep='apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends systemd systemd-sysv dbus ufw >/dev/null && rm -rf /var/lib/apt/lists/*' ;;
+fedora) base=fedora:42 firewall=firewalld
+    prep='dnf install -y -q systemd firewalld >/dev/null && dnf clean all >/dev/null' ;;
 arch) base=archlinux:base
     # The image enables systemd-networkd-wait-online, but nothing configures
     # networkd in a container: network-online.target (the unit wants it)
@@ -84,6 +85,18 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # writable cgroup tree and applies the unit's sandboxing itself.
 docker run -d --name "$ctr" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock "$image" >/dev/null
 boot
+# Ubuntu runs ufw and Fedora firewalld (in the container's own network
+# namespace): the installer must open the port for private networks only.
+case $firewall in
+ufw) docker exec "$ctr" ufw --force enable >/dev/null ;;
+firewalld) docker exec "$ctr" systemctl enable --now firewalld >/dev/null 2>&1; docker exec "$ctr" firewall-cmd --state ;;
+esac
+fw_rules() {
+    case $firewall in
+    ufw) docker exec "$ctr" ufw status | grep -E '(8487|5353)' || true ;;
+    firewalld) docker exec "$ctr" firewall-cmd --list-rich-rules | grep -E 'port="(8487|5353)"' || true ;;
+    esac
+}
 docker cp "$here/install-server.sh" "$ctr:/root/install-server.sh"
 docker cp "$tarball" "$ctr:/root/kinolune-server.tar.gz"
 
@@ -97,6 +110,12 @@ echo "--- [$distro] 2. service"
 [[ $(in_ctr systemctl is-active kinolune-server) == active ]] || fail "service not active"
 in_ctr sh -c 'pid=$(systemctl show -P MainPID kinolune-server); stat -c "%U" /proc/$pid' | grep -qx kinolune-server || fail "not running as kinolune-server"
 health
+if [[ -n $firewall ]]; then
+    fw_rules | tee "$work/fw.txt"
+    [[ $(wc -l < "$work/fw.txt") -ge 12 ]] || fail "$firewall: expected 12 rules (6 private ranges x 2 ports)"
+    grep -qiE 'anywhere|0\.0\.0\.0/0' "$work/fw.txt" && fail "$firewall: port opened to everybody"
+    echo "OK: $firewall opens 8487/tcp and 5353/udp for private networks only"
+fi
 in_ctr sh -c 'echo keep > /var/lib/kinolune-server/smoke-marker'
 
 echo "--- [$distro] 3. reboot"
@@ -123,6 +142,7 @@ in_ctr test ! -e /etc/systemd/system/kinolune-server.service || fail "unit left"
 in_ctr systemctl is-active kinolune-server >/dev/null 2>&1 && fail "service still running"
 in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data removed by --uninstall"
 in_ctr getent passwd kinolune-server >/dev/null || fail "user removed by --uninstall"
+[[ -z $firewall || -z $(fw_rules) ]] || fail "$firewall rules left after --uninstall"
 echo "OK: --uninstall removed the server and kept the data"
 
 echo "--- [$distro] 6. reinstall"
