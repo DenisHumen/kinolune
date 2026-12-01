@@ -32,7 +32,10 @@ ubuntu) base=ubuntu:24.04
 fedora) base=fedora:42
     prep='dnf install -y -q systemd >/dev/null && dnf clean all >/dev/null' ;;
 arch) base=archlinux:base
-    prep='true' ;;
+    # The image enables systemd-networkd-wait-online, but nothing configures
+    # networkd in a container: network-online.target (the unit wants it)
+    # would hang every boot for two minutes. Not a problem on a real host.
+    prep='systemctl mask systemd-networkd-wait-online.service' ;;
 *) echo "unknown distro $distro" >&2; exit 2 ;;
 esac
 
