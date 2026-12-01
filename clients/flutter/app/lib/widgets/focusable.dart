@@ -364,6 +364,14 @@ const _activateShortcuts = <ShortcutActivator, Intent>{
 /// not when focus enters a page from the sidebar: the page's scope restores
 /// a child that may be scrolled far away. Only for keyboard focus (not
 /// touch) and not on TV, whose rows scroll focus themselves.
+///
+/// UI-060: Tab follows the reading order in lazily built lists too. Tab
+/// only sees the elements that are built, so a list or row scrolled away
+/// from its start used to be entered mid-way (a row of episodes at the
+/// visible card, a long sub-page below its «Back» button). When Tab moves
+/// focus into a scrolled list from outside it, the list jumps to its start
+/// (Shift+Tab: to its end) and the move is made again, now with the first
+/// (last) elements built.
 class KeepFocusVisible extends StatefulWidget {
   const KeepFocusVisible({super.key, this.enabled = true, required this.child});
 
@@ -374,8 +382,18 @@ class KeepFocusVisible extends StatefulWidget {
   State<KeepFocusVisible> createState() => _KeepFocusVisibleState();
 }
 
+/// A Tab (or Shift+Tab) move in progress: where it started.
+class _TabMove {
+  const _TabMove(this.from, {required this.forward, this.tries = 0});
+
+  final FocusNode from;
+  final bool forward;
+  final int tries;
+}
+
 class _KeepFocusVisibleState extends State<KeepFocusVisible> {
   FocusNode? _last;
+  _TabMove? _move;
 
   @override
   void initState() {
@@ -389,13 +407,33 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
     super.dispose();
   }
 
+  /// Notes a Tab move before the traversal makes it (the focus change
+  /// arrives later, in [_changed]).
+  void _tabbed({required bool forward}) {
+    final from = FocusManager.instance.primaryFocus;
+    if (!widget.enabled || from == null) return;
+    _move = _TabMove(from, forward: forward);
+    _forgetMoveAfterFrame();
+  }
+
+  void _forgetMoveAfterFrame() {
+    final move = _move;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (identical(_move, move)) _move = null;
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   void _changed() {
     final node = FocusManager.instance.primaryFocus;
     if (!widget.enabled || identical(node, _last)) return;
     _last = node;
+    final move = _move;
+    _move = null;
     if (FocusManager.instance.highlightMode != FocusHighlightMode.traditional) {
       return;
     }
+    if (move != null && node != null && _toListStart(move, node)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = node?.context;
       if (!identical(FocusManager.instance.primaryFocus, node) ||
@@ -414,8 +452,141 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
     });
   }
 
+  /// When [move] took focus into lists it did not start in, scrolls the
+  /// outermost of them that is not at its start in reading order
+  /// (Shift+Tab: its end) there and, on the next frame, focuses its first
+  /// (last) element. Returns whether it did. Rows inside are then entered
+  /// the same way, one level at a time.
+  bool _toListStart(_TabMove move, FocusNode node) {
+    final ctx = node.context;
+    final from = move.from.context;
+    if (ctx == null || !ctx.mounted || from == null || !from.mounted) {
+      return false;
+    }
+    if (move.tries >= 4) return false;
+    ScrollableState? outer;
+    for (
+      var list = Scrollable.maybeOf(ctx);
+      list != null && !_within(from, list);
+      list = Scrollable.maybeOf(list.context)
+    ) {
+      final p = list.position;
+      if (!p.hasContentDimensions) continue;
+      final atMin = _readingStartIsMin(list) == move.forward;
+      final target = atMin ? p.minScrollExtent : p.maxScrollExtent;
+      if ((p.pixels - target).abs() >= .5) outer = list;
+    }
+    if (outer == null) return false;
+    final p = outer.position;
+    final atMin = _readingStartIsMin(outer) == move.forward;
+    p.jumpTo(atMin ? p.minScrollExtent : p.maxScrollExtent);
+    final list = outer;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !list.mounted) return;
+      final edge = _edgeOf(list, first: move.forward);
+      if (edge == null) return;
+      _move = _TabMove(move.from, forward: move.forward, tries: move.tries + 1);
+      _forgetMoveAfterFrame();
+      edge.requestFocus();
+    });
+    return true;
+  }
+
+  /// The first (or last) element of [list] in reading order among those in
+  /// view: Tab's next stop when it enters the list from before (after) it.
+  static FocusNode? _edgeOf(ScrollableState list, {required bool first}) {
+    final box = list.context.findRenderObject();
+    final scope = Focus.maybeOf(list.context, scopeOk: true)?.nearestScope;
+    if (box is! RenderBox || !box.hasSize || scope == null) return null;
+    final view = box.localToGlobal(Offset.zero) & box.size;
+    final nodes = [
+      for (final n in scope.traversalDescendants)
+        if (n is! FocusScopeNode &&
+            (n.context?.mounted ?? false) &&
+            _within(n.context!, list) &&
+            !n.rect.isEmpty &&
+            view.overlaps(n.rect))
+          n,
+    ];
+    if (nodes.isEmpty) return null;
+    final ltr =
+        (Directionality.maybeOf(list.context) ?? TextDirection.ltr) ==
+        TextDirection.ltr;
+    // The top (bottom) line: everything level with the topmost (bottommost)
+    // element; in it, the one at the start (end) of the line.
+    final edge = nodes.reduce(
+      (a, b) =>
+          (first ? b.rect.top < a.rect.top : b.rect.bottom > a.rect.bottom)
+          ? b
+          : a,
+    );
+    final line = nodes.where(
+      (n) =>
+          first ? n.rect.top < edge.rect.bottom : n.rect.bottom > edge.rect.top,
+    );
+    final startLeft = first == ltr;
+    return line.reduce(
+      (a, b) =>
+          (startLeft ? b.rect.left < a.rect.left : b.rect.right > a.rect.right)
+          ? b
+          : a,
+    );
+  }
+
+  static bool _within(BuildContext context, ScrollableState list) {
+    for (
+      var s = Scrollable.maybeOf(context);
+      s != null;
+      s = Scrollable.maybeOf(s.context)
+    ) {
+      if (identical(s, list)) return true;
+    }
+    return false;
+  }
+
+  /// Whether the first element in reading order is at the list's minimum
+  /// scroll offset (not so for reversed lists and right-to-left rows).
+  static bool _readingStartIsMin(ScrollableState list) {
+    final dir = list.position.axisDirection;
+    if (axisDirectionToAxis(dir) == Axis.vertical) {
+      return dir == AxisDirection.down;
+    }
+    final text = Directionality.maybeOf(list.context) ?? TextDirection.ltr;
+    return dir == textDirectionToAxisDirection(text);
+  }
+
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => Actions(
+    actions: <Type, Action<Intent>>{
+      NextFocusIntent: _TabAction<NextFocusIntent>(
+        NextFocusAction(),
+        () => _tabbed(forward: true),
+      ),
+      PreviousFocusIntent: _TabAction<PreviousFocusIntent>(
+        PreviousFocusAction(),
+        () => _tabbed(forward: false),
+      ),
+    },
+    child: widget.child,
+  );
+}
+
+/// Flutter's own Tab action, after a note of the move (UI-060).
+class _TabAction<T extends Intent> extends Action<T> {
+  _TabAction(this.inner, this.before);
+
+  final Action<T> inner;
+  final VoidCallback before;
+
+  @override
+  bool invoke(T intent) {
+    before();
+    return inner.invoke(intent) as bool;
+  }
+
+  @override
+  KeyEventResult toKeyEventResult(T intent, covariant Object? invokeResult) =>
+      inner.toKeyEventResult(intent, invokeResult);
 }
 
 class _ContextMenuIntent extends Intent {

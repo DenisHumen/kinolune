@@ -2147,8 +2147,9 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | TV-11 | Текстовое поле на ТВ без сопряжённого телефона → OK открывает системную экранную клавиатуру, ввод и «Готово» работают | — | ⬜ | — | — | — | — | — | — |
 | TV-12 | Мастер первой настройки на ТВ: фокус на «Начать», карточки режимов, кружки цветов и кнопки доступны с крестовины, OK выбирает | — | ⬜ | — | — | — | — | — | — |
 | TV-13 | Страница фильма или сериала на ТВ: фокус на «Смотреть», крестовина проходит по рядам кнопок, сезонам, сериям и рядам ниже, «Назад» возвращает на предыдущий экран | — | 🤖 | — | — | — | — | — | — |
+| TV-14 | Крестовина ↑ на первом ряду страницы → фокус на вкладку этого раздела в верхнем меню, страница видна с начала; с нижних рядов ↑ переходит на ряд выше | — | 🤖 | — | — | — | — | — | — |
 
-Автотесты: TV-01…TV-04 — `test/app_test.dart`, `test/a11y_focus_test.dart`, `test/navigation_test.dart`; TV-05 — `test/search_test.dart` (Enter на десктопе); TV-09 — `test/in_app_notices_test.dart`; TV-10 — `test/remote_input_test.dart`; TV-13 — `test/movie_detail_test.dart`, `test/show_detail_test.dart`, `test/trailers_test.dart`. TV-08 — `test/catalog_fixes_test.dart` (tv).
+Автотесты: TV-01…TV-04 — `test/app_test.dart`, `test/a11y_focus_test.dart`, `test/navigation_test.dart`; TV-14 — `test/a11y_focus_test.dart`; TV-05 — `test/search_test.dart` (Enter на десктопе); TV-09 — `test/in_app_notices_test.dart`; TV-10 — `test/remote_input_test.dart`; TV-13 — `test/movie_detail_test.dart`, `test/show_detail_test.dart`, `test/trailers_test.dart`. TV-08 — `test/catalog_fixes_test.dart` (tv).
 
 ## 21. Особенности Android TV
 
@@ -2191,8 +2192,9 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | DESK-14 | Второй запуск со ссылкой (kinolune "kinolune://search?q=…" в терминале) → в уже открытом окне открывается «Поиск» с запросом; то же при холодном старте | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 | DESK-15 | «Открыть с помощью → Kinolune» на видео- или аудиофайле в файловом менеджере (Проводник, Nautilus, Dolphin) → видео играет в плеере, аудио — в музыкальном плеере; приложение уже запущено → файл открывается в нём | — | — | — | — | — | — | ⬜ | ⬜ |
 | DESK-16 | Ссылки kinolune:// зарегистрированы: Windows — установщиком (portable-zip — нет), Linux — app.kinolune.desktop (x-scheme-handler/kinolune), macOS — Info.plist; ссылка из браузера открывает Kinolune | — | — | — | — | — | ⬜ | ⬜ | ⬜ |
+| DESK-17 | Длинные списки и Tab: после круга по длинной подстранице («Стиль субтитров») и боковой панели Tab снова доходит до «Назад» вверху; ряд, прокрученный к последней карточке (серии сезона), Tab входит с первой карточки, Shift+Tab из ряда ниже — с последней | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: DESK-02 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`.
+Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`.
 
 ### Меню-бар macOS
 

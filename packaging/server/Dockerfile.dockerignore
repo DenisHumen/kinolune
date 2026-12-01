@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+# Build context of packaging/server/Dockerfile (BuildKit reads
+# <Dockerfile>.dockerignore): only the Cargo workspace goes in.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!core/
+!server/
+!tools/
+**/target/
+tools/recognition-eval/external/
