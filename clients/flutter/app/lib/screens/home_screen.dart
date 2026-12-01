@@ -583,6 +583,11 @@ class _Hero extends StatelessWidget {
           Positioned.fill(
             child: AnimatedSwitcher(
               duration: KMotion.crossfadeArt,
+              // UI-060: no key on the fade, so a title featured again while
+              // its old backdrop still fades out (Tab or D-pad A → B → A)
+              // gets its own entry instead of a duplicate key.
+              transitionBuilder: (child, animation) =>
+                  FadeTransition(opacity: animation, child: child),
               child: Artwork(
                 key: ValueKey(item.id),
                 url: item.backdropUrl,

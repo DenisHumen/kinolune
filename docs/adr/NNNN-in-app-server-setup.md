@@ -4,7 +4,7 @@
 - **Статус:** Предложен
 - **Дата:** 2026-12-01
 - **Задача:** SRV-021
-- **Связано:** [ADR-0162](0162-server-auth.md) (аккаунты, код настройки), [ADR-0118](0118-openapi-contract.md) (OpenAPI и версии), ADR-0019 (mDNS), [ADR-NNNN Media API](NNNN-own-server-media-api.md) (SRV-006), [ADR-NNNN Задачи и события](NNNN-server-jobs-and-events.md) (SRV-011), [ADR-NNNN Библиотеки на сервере](NNNN-server-libraries.md) (SRV-005), ADR-0099 (тип содержимого определяется сам)
+- **Связано:** [ADR-0162](0162-server-auth.md) (аккаунты, код настройки), [ADR-0118](0118-openapi-contract.md) (OpenAPI и версии), ADR-0019 (mDNS), [ADR-0185 Media API](0185-own-server-media-api.md) (SRV-006), [ADR-NNNN Задачи и события](NNNN-server-jobs-and-events.md) (SRV-011), [ADR-NNNN Библиотеки на сервере](NNNN-server-libraries.md) (SRV-005), ADR-0099 (тип содержимого определяется сам)
 
 ## Контекст
 

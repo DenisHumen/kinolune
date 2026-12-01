@@ -1,0 +1,31 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!--
+  Kinolune media server as a Windows service (SRV-018) through WinSW
+  (https://github.com/winsw/winsw, MIT): alpha-media.exe is a console program,
+  WinSW is the service wrapper. Put next to each other in
+  C:\Program Files\Kinolune Server\:
+    alpha-media.exe
+    kinolune-server.exe   (WinSW-x64.exe, renamed)
+    kinolune-server.xml   (this file)
+  Then in an administrator PowerShell:
+    & "C:\Program Files\Kinolune Server\kinolune-server.exe" install
+    & "C:\Program Files\Kinolune Server\kinolune-server.exe" start
+  Allow TCP 8487 and UDP 5353 for the private network profile in the firewall.
+-->
+<service>
+  <id>kinolune-server</id>
+  <name>Kinolune Server</name>
+  <description>Kinolune media server: your library over the home network.</description>
+  <executable>%BASE%\alpha-media.exe</executable>
+  <env name="ALPHA_MEDIA_DATA_DIR" value="%ProgramData%\Kinolune\server"/>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <depend>Tcpip</depend>
+  <onfailure action="restart" delay="10 sec"/>
+  <stoptimeout>30 sec</stoptimeout>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+  <logpath>%ProgramData%\Kinolune\server\logs</logpath>
+</service>
