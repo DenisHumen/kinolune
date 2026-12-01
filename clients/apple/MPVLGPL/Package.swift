@@ -17,9 +17,11 @@ let package = Package(
     platforms: [.iOS(.v15), .tvOS(.v15), .macOS(.v12)],
     products: [
         // `import Libmpv` (mpv/client.h, render.h, render_gl.h, stream_cb.h).
-        .library(name: "MPVLGPL", targets: ["Libmpv"] + ffmpeg),
+        // A source target in front of the binaries: see Sources/MPVLGPL.
+        .library(name: "MPVLGPL", targets: ["MPVLGPL"]),
     ],
     targets: [
+        .target(name: "MPVLGPL", dependencies: (["Libmpv"] + ffmpeg).map { Target.Dependency.target(name: $0) }),
         .binaryTarget(name: "Libmpv", path: "Frameworks/Libmpv.xcframework"),
     ] + ffmpeg.map { .binaryTarget(name: $0, path: "Frameworks/\($0).xcframework") }
 )
