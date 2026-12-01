@@ -1507,6 +1507,15 @@ Direct play (SRV-007): плеер открывает файл сервера п�
 
 Автотесты: SRC-169 — `server/tests/remote_client.rs` (прокси приложения над `ServerFs` с перемоткой), `server/tests/stream.rs` (ссылки, `Range`, фаззинг путей); замер перемотки в LAN — в PR SRV-007. SRC-182 — `server/tests/stream.rs` (`logout` закрывает ссылки).
 
+Транскодирование (SRV-008): сервер перекодирует фильм для плеера, который его не откроет (браузер, Chromecast, AVPlayer, слабая сеть), в HLS; остальным отдаёт файл как есть. Нужен сервер в Docker-образе с FFmpeg и 4K HEVC remux.
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| SRC-190 | Фильм своего сервера 4K HEVC + TrueHD/DTS на устройстве, которое его не играет напрямую (Chromecast, AVPlayer, браузер) → идёт картинка 1080p и звук; перемотка в любую точку — кадр быстрее 3 с; закрыли плеер — через минуту на сервере нет процессов ffmpeg (docker exec kinolune-server ps) | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+| SRC-191 | Тот же фильм в приложении Kinolune (libmpv) → играет оригинал без перекодирования (в логе сервера нет «transcode started») | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ |
+
+Автотесты: SRC-190 — `server/tests/transcode.rs` (настоящий FFmpeg: плейлист заранее, перемотка с абсолютным `tfdt` быстрее 3 с, остановка по простою; заглушка FFmpeg: лимит слотов, `DELETE`), whitelist аргументов — proptest в `server/src/transcode/args.rs`; замер 4K HEVC — в PR SRV-008. SRC-191 — `server/tests/transcode.rs` (`direct_play` для подходящего профиля, `pa-remote` с профилем `libmpv`).
+
 ### Настройка своего сервера из приложения (SRV-021)
 
 Нужен свой сервер `alpha-media` в той же сети, ещё без владельца (свежая установка: SRV-020 печатает код настройки; он же в `setup-code.txt` в папке данных и в журнале сервера), с папками фильмов и сериалов внутри разрешённых корней (`/media`, `/mnt`, `/srv`, `/data`, домашняя папка или `[folders] roots`).

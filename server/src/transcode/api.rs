@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: MPL-2.0
+//! HTTP API of the transcode manager (SRV-008).
+//!
+//! - `POST /api/v1/files/{id}/playback` with the client's capability
+//!   profile → how to play the file: a direct-play stream link (SRV-007)
+//!   or an HLS playlist of a transcode.
+//! - `GET /api/v1/hls/{token}/{name}`: `index.m3u8`, `init.mp4`, `<n>.m4s`.
+//!   The token is a stream token of the session (no other credentials,
+//!   checked like stream links: mac, expiry, live session); URIs in the
+//!   playlist are relative, so players follow them with the same token.
+//! - `DELETE /api/v1/hls/{token}`: the player is done; FFmpeg stops.
+
+use axum::Extension;
+use axum::extract::{Path as UrlPath, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Json, Response};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::decide::{self, AudioPlan, ClientProfile, Method, Reason, VideoPlan};
+use super::hls::{self, Part};
+use super::{TranscodeError, Transcoder};
+use crate::Library;
+use crate::api::ApiError;
+use crate::auth::{Auth, AuthError, Principal};
+use crate::media::{Media, private, user};
+use crate::stream::{self, Target, now_ms};
+
+/// Path prefix of transcode URLs (kept out of request logs).
+pub const HLS_PREFIX: &str = "/api/v1/hls/";
+/// `Content-Type` of the playlist.
+pub const PLAYLIST_TYPE: &str = "application/vnd.apple.mpegurl";
+
+/// What the client can play and where to start.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, ToSchema)]
+#[serde(default)]
+pub struct PlaybackRequest {
+    /// The player's capabilities.
+    pub profile: ClientProfile,
+    /// Audio stream to play (position among the audio streams; default:
+    /// the file's default stream).
+    pub audio_stream: Option<u32>,
+    /// Where playback starts, ms: a transcode starts there at once.
+    pub start_ms: Option<u64>,
+}
+
+/// How to play a file.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct Playback {
+    /// `direct_play`: `url` is a stream link of the file (SRV-007);
+    /// `transcode`: `url` is an HLS playlist (fMP4 segments).
+    pub method: Method,
+    /// What the profile decided before the server's limits: `remux` is
+    /// served as `transcode` until the server remuxes (SRV-010).
+    pub decided: Method,
+    /// Why the file is not played directly (empty for direct play).
+    pub reasons: Vec<Reason>,
+    /// Path on this server to open without other credentials.
+    pub url: String,
+    /// When `url` stops working, Unix ms (or when the session signs out).
+    pub expires_ms: i64,
+    /// `Content-Type` of `url`.
+    pub content_type: String,
+    /// Duration, ms, when known.
+    pub duration_ms: Option<u64>,
+    /// What happens to the video of a transcode.
+    pub video: Option<VideoPlan>,
+    /// What happens to the audio of a transcode.
+    pub audio: Option<AudioPlan>,
+}
+
+fn transcode_error(e: TranscodeError) -> Response {
+    let status = match e {
+        TranscodeError::Unavailable | TranscodeError::Busy => StatusCode::SERVICE_UNAVAILABLE,
+        TranscodeError::NotFound => StatusCode::NOT_FOUND,
+        TranscodeError::Failed(ref m) => {
+            tracing::warn!(error = %m, "transcode failed");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    };
+    let mut response = (status, Json(ApiError::new(e.to_string()))).into_response();
+    if e == TranscodeError::Busy {
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+    }
+    response
+}
+
+/// Decides how to play a media file.
+///
+/// The client sends what its player can open; the server answers with a
+/// direct-play stream link when the file fits, otherwise with an HLS
+/// playlist of a transcode (H.264 + AAC in fMP4, 4-second segments; a
+/// seek anywhere restarts the transcoder there). A server without FFmpeg
+/// answers with direct play when the file fits and 503 when it does not.
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/{id}/playback",
+    tag = "media",
+    operation_id = "createPlayback",
+    params(("id" = i64, Path, description = "File id")),
+    request_body(content = Option<PlaybackRequest>, description = "The player's profile; none: transcode whatever needs it for an empty profile"),
+    security(("bearer" = [])),
+    responses(
+        (status = 200, description = "How to play the file", body = Playback),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "A device session without a profile", body = ApiError),
+        (status = 404, description = "No such file, or it is not reachable", body = ApiError),
+        (status = 503, description = "The file needs a transcode the server cannot make now", body = ApiError),
+    )
+)]
+pub(crate) async fn playback(
+    State(library): State<Library>,
+    State(media): State<Media>,
+    State(transcoder): State<Transcoder>,
+    who: Option<Extension<Principal>>,
+    UrlPath(id): UrlPath<i64>,
+    request: Option<Json<PlaybackRequest>>,
+) -> Result<Response, AuthError> {
+    let principal = user(who)?;
+    let request = request.map(|Json(r)| r).unwrap_or_default();
+    let (path, _rel) = stream::file_path(&library, &media, id).await?;
+    let direct = |reasons: Vec<Reason>, duration_ms: Option<u64>| {
+        let library = library.clone();
+        let media = media.clone();
+        let principal = principal.clone();
+        async move {
+            let link = stream::make_link(&library, &media, &principal, Target::File(id)).await?;
+            Ok::<_, AuthError>(private(
+                Json(Playback {
+                    method: Method::DirectPlay,
+                    decided: Method::DirectPlay,
+                    reasons,
+                    url: link.url,
+                    expires_ms: link.expires_ms,
+                    content_type: link.content_type,
+                    duration_ms,
+                    video: None,
+                    audio: None,
+                })
+                .into_response(),
+            ))
+        }
+    };
+    // Without FFmpeg (or with transcoding off) nothing can be checked or
+    // changed: the file as it is.
+    let info = match transcoder.probe(&path).await {
+        Ok(info) => info,
+        Err(TranscodeError::Unavailable) => return direct(Vec::new(), None).await,
+        Err(e) => return Ok(transcode_error(e)),
+    };
+    let duration_ms = (info.duration_s > 0.0).then(|| (info.duration_s * 1000.0).round() as u64);
+    let decision = decide::decide(&info, &request.profile, request.audio_stream);
+    if decision.method == Method::DirectPlay {
+        return direct(Vec::new(), duration_ms).await;
+    }
+    let decided = decision.method;
+    let decision = decide::executable(decision, &info);
+    let session = match transcoder
+        .open(
+            &principal.session_id,
+            id,
+            path,
+            &info,
+            decision,
+            request.start_ms.unwrap_or(0),
+        )
+        .await
+    {
+        Ok(s) => s,
+        Err(e) => return Ok(transcode_error(e)),
+    };
+    let streams = media.streams();
+    let ttl = i64::try_from(streams.ttl().as_millis()).unwrap_or(i64::MAX);
+    let expires_ms = now_ms().saturating_add(ttl);
+    let token = streams.sign(Target::Hls(session.id), expires_ms, &principal.session_id);
+    Ok(private(
+        Json(Playback {
+            method: session.decision.method,
+            decided,
+            reasons: session.decision.reasons.clone(),
+            url: format!("{HLS_PREFIX}{token}/index.m3u8"),
+            expires_ms,
+            content_type: PLAYLIST_TYPE.to_owned(),
+            duration_ms,
+            video: session.decision.video,
+            audio: session.decision.audio,
+        })
+        .into_response(),
+    ))
+}
+
+/// The session of an HLS token, if it is valid and its session is live.
+async fn session_of(
+    media: &Media,
+    auth: &Auth,
+    transcoder: &Transcoder,
+    token: &str,
+) -> Result<std::sync::Arc<super::Session>, AuthError> {
+    let claims = media.streams().check(token, now_ms())?;
+    let Target::Hls(id) = claims.target else {
+        return Err(AuthError::Unauthorized("invalid stream link"));
+    };
+    auth.session_live(claims.session_id.clone()).await?;
+    match transcoder.session(id) {
+        Some(s) if s.owner == claims.session_id => Ok(s),
+        _ => Err(AuthError::NotFound(
+            "the transcode has ended: ask for playback again",
+        )),
+    }
+}
+
+fn bytes(content_type: &'static str, body: Vec<u8>) -> Response {
+    let mut r = (StatusCode::OK, body).into_response();
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-cache"),
+    );
+    r
+}
+
+/// Serves a part of a transcode.
+///
+/// `index.m3u8` (the whole playlist, written in advance), `init.mp4` (fMP4
+/// init segment) or `<n>.m4s` (segment `n`, 4 s from `n × 4` s of the
+/// file). A segment far from the transcoder's position restarts it there;
+/// the answer waits until the segment is ready. No other credentials: the
+/// token in the path is the permission.
+#[utoipa::path(
+    get,
+    path = "/api/v1/hls/{token}/{name}",
+    tag = "media",
+    operation_id = "getHls",
+    params(
+        ("token" = String, Path, description = "Token of the transcode"),
+        ("name" = String, Path, description = "`index.m3u8`, `init.mp4` or `<n>.m4s`"),
+    ),
+    responses(
+        (status = 200, description = "The playlist or a segment", content_type = "application/octet-stream"),
+        (status = 401, description = "Invalid or expired link, or its session ended", body = ApiError),
+        (status = 404, description = "No such part, or the transcode ended", body = ApiError),
+        (status = 503, description = "Every transcoder is busy", body = ApiError),
+    )
+)]
+pub(crate) async fn hls_part(
+    State(media): State<Media>,
+    State(auth): State<Auth>,
+    State(transcoder): State<Transcoder>,
+    UrlPath((token, name)): UrlPath<(String, String)>,
+) -> Result<Response, AuthError> {
+    let Some(part) = hls::part(&name) else {
+        return Err(AuthError::NotFound("no such part"));
+    };
+    let session = session_of(&media, &auth, &transcoder, &token).await?;
+    let file = match part {
+        Part::Playlist => {
+            transcoder.touch(&session);
+            return Ok(bytes(PLAYLIST_TYPE, session.playlist().into_bytes()));
+        }
+        Part::Init => transcoder.init(&session).await,
+        Part::Segment(n) => transcoder.segment(&session, n).await,
+    };
+    let file = match file {
+        Ok(f) => f,
+        Err(e) => return Ok(transcode_error(e)),
+    };
+    let body = tokio::fs::read(&file)
+        .await
+        .map_err(|e| AuthError::Internal(format!("{}: {e}", file.display())))?;
+    let content_type = match part {
+        Part::Init => "video/mp4",
+        _ => "video/iso.segment",
+    };
+    Ok(bytes(content_type, body))
+}
+
+/// Ends a transcode.
+///
+/// The player is done: FFmpeg stops and the segments are removed. Asking
+/// for playback again starts a new one.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/hls/{token}",
+    tag = "media",
+    operation_id = "deleteHls",
+    params(("token" = String, Path, description = "Token of the transcode")),
+    responses(
+        (status = 204, description = "Ended"),
+        (status = 401, description = "Invalid or expired link, or its session ended", body = ApiError),
+        (status = 404, description = "The transcode has already ended", body = ApiError),
+    )
+)]
+pub(crate) async fn hls_close(
+    State(media): State<Media>,
+    State(auth): State<Auth>,
+    State(transcoder): State<Transcoder>,
+    UrlPath(token): UrlPath<String>,
+) -> Result<Response, AuthError> {
+    let session = session_of(&media, &auth, &transcoder, &token).await?;
+    transcoder.close(session.id).await;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}

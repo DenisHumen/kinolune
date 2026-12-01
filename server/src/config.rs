@@ -95,6 +95,10 @@ pub const ENV_ROOTS: &str = "ALPHA_MEDIA_ROOTS";
 pub const ENV_METADATA: &str = "ALPHA_MEDIA_METADATA";
 /// See [`ENV_LISTEN`]: [`MetadataConfig::tmdb_api_key`].
 pub const ENV_TMDB_KEY: &str = "ALPHA_MEDIA_TMDB_KEY";
+/// See [`ENV_LISTEN`]: [`TranscodeConfig::ffmpeg`].
+pub const ENV_FFMPEG: &str = "ALPHA_MEDIA_FFMPEG";
+/// See [`ENV_LISTEN`]: [`TranscodeConfig::enabled`] (`on` or `off`).
+pub const ENV_TRANSCODE: &str = "ALPHA_MEDIA_TRANSCODE";
 
 /// Server configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -125,6 +129,40 @@ pub struct Config {
     pub folders: FoldersConfig,
     /// Recognition and provider metadata on the server (SRV-005).
     pub metadata: MetadataConfig,
+    /// FFmpeg transcoding (SRV-008).
+    pub transcode: TranscodeConfig,
+}
+
+/// FFmpeg transcoding (`[transcode]`, SRV-008).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TranscodeConfig {
+    /// Transcode for clients that cannot play a file directly. Off: every
+    /// client gets the file as it is (direct play).
+    pub enabled: bool,
+    /// The `ffmpeg` program. Unset: next to the server binary, then
+    /// `/usr/lib/kinolune-server/ffmpeg` (our LGPL build, Docker image),
+    /// then `ffmpeg` on `PATH`. A `lib/` folder next to it is put on
+    /// `LD_LIBRARY_PATH`.
+    pub ffmpeg: Option<PathBuf>,
+    /// The `ffprobe` program. Unset: next to `ffmpeg`.
+    pub ffprobe: Option<PathBuf>,
+    /// FFmpeg processes running at once; more viewers wait for a free one.
+    pub max_transcodes: usize,
+    /// Seconds without requests after which a transcode stops.
+    pub idle_secs: u64,
+}
+
+impl Default for TranscodeConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            ffmpeg: None,
+            ffprobe: None,
+            max_transcodes: 2,
+            idle_secs: 60,
+        }
+    }
 }
 
 /// Folders the API may reach (`[folders]`, SRV-005).
@@ -283,6 +321,7 @@ impl Default for Config {
             libraries: Vec::new(),
             folders: FoldersConfig::default(),
             metadata: MetadataConfig::default(),
+            transcode: TranscodeConfig::default(),
         }
     }
 }
@@ -411,6 +450,12 @@ impl Config {
         }
         if let Some(key) = var(ENV_TMDB_KEY).filter(|k| !k.trim().is_empty()) {
             self.metadata.tmdb_api_key = Some(key);
+        }
+        if let Some(path) = var(ENV_FFMPEG).filter(|p| !p.trim().is_empty()) {
+            self.transcode.ffmpeg = Some(PathBuf::from(path));
+        }
+        if let Some(value) = var(ENV_TRANSCODE) {
+            self.transcode.enabled = parse_switch(ENV_TRANSCODE, &value)?;
         }
         Ok(())
     }

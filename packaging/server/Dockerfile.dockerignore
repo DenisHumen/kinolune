@@ -10,3 +10,6 @@
 !tools/
 **/target/
 tools/recognition-eval/external/
+tools/ffmpeg/.cache/
+tools/ffmpeg/build/
+tools/ffmpeg/out/

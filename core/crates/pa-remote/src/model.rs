@@ -442,3 +442,120 @@ pub struct Account {
 pub(crate) struct Accounts {
     pub(crate) users: Vec<Account>,
 }
+
+// --- playback (SRV-008) -------------------------------------------------------------
+
+/// What a player can open, for `POST /api/v1/files/{id}/playback`.
+/// Names are FFmpeg's: containers `mkv`, `mp4`, `webm`, `ts`, `avi`,
+/// `mov`; video `h264`, `hevc`, `av1`, `vp9`; audio `aac`, `ac3`, `eac3`,
+/// `dts`, `truehd`, `flac`, `opus`, `mp3`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ClientProfile {
+    pub containers: Vec<String>,
+    pub video_codecs: Vec<String>,
+    pub audio_codecs: Vec<String>,
+    /// Tallest picture the device shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<u32>,
+    /// Highest bit rate the connection carries, kbit/s.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_bitrate_kbps: Option<u32>,
+}
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| (*s).to_owned()).collect()
+}
+
+impl ClientProfile {
+    /// The app's own players (libmpv, FFmpeg): every common format.
+    #[must_use]
+    pub fn libmpv() -> Self {
+        Self {
+            containers: names(&[
+                "mkv", "mp4", "mov", "webm", "ts", "avi", "mpeg", "flv", "ogg",
+            ]),
+            video_codecs: names(&[
+                "h264",
+                "hevc",
+                "av1",
+                "vp9",
+                "vp8",
+                "mpeg2video",
+                "mpeg4",
+                "vc1",
+            ]),
+            audio_codecs: names(&[
+                "aac",
+                "ac3",
+                "eac3",
+                "dts",
+                "truehd",
+                "flac",
+                "opus",
+                "mp3",
+                "vorbis",
+                "pcm_s16le",
+                "pcm_s24le",
+                "alac",
+            ]),
+            max_height: None,
+            max_bitrate_kbps: None,
+        }
+    }
+
+    /// AVPlayer (Apple TV, iPhone): MP4 or MOV with H.264 or HEVC, AAC,
+    /// AC-3 or E-AC-3.
+    #[must_use]
+    pub fn avplayer() -> Self {
+        Self {
+            containers: names(&["mp4", "mov"]),
+            video_codecs: names(&["h264", "hevc"]),
+            audio_codecs: names(&["aac", "ac3", "eac3", "alac", "mp3"]),
+            max_height: None,
+            max_bitrate_kbps: None,
+        }
+    }
+
+    /// A browser or a Chromecast: MP4, H.264, AAC, up to 1080p.
+    #[must_use]
+    pub fn browser() -> Self {
+        Self {
+            containers: names(&["mp4"]),
+            video_codecs: names(&["h264"]),
+            audio_codecs: names(&["aac", "mp3"]),
+            max_height: Some(1080),
+            max_bitrate_kbps: None,
+        }
+    }
+}
+
+/// How the server serves a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaybackMethod {
+    /// The file itself (a stream link, SRV-007).
+    DirectPlay,
+    /// The same streams in HLS.
+    Remux,
+    /// HLS with re-encoded video or audio.
+    Transcode,
+    /// A method of a newer server.
+    #[serde(other)]
+    Other,
+}
+
+/// How to play a file: `url` is a stream link or an HLS playlist.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Playback {
+    pub method: PlaybackMethod,
+    /// Path on the server (see [`Client::stream_url`](crate::Client::stream_url)).
+    pub url: String,
+    /// When `url` stops working, Unix ms.
+    pub expires_ms: i64,
+    pub content_type: String,
+    /// Why the file is not played directly (`container`, `video_codec`, …).
+    #[serde(default)]
+    pub reasons: Vec<String>,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+}

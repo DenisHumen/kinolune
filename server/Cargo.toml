@@ -23,6 +23,8 @@ axum = { workspace = true, features = ["http1", "json", "query", "tokio", "ws"] 
 base64.workspace = true
 ed25519-dalek.workspace = true
 getrandom.workspace = true
+# Pausing FFmpeg that runs ahead of the player (SIGSTOP/SIGCONT, SRV-008).
+libc.workspace = true
 futures-util.workspace = true
 pa-catalog = { path = "../core/crates/pa-catalog" }
 pa-discovery = { path = "../core/crates/pa-discovery", features = ["mdns", "tls"] }
@@ -43,7 +45,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "signal", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
 toml.workspace = true
 tracing.workspace = true

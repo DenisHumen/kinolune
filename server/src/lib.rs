@@ -40,6 +40,7 @@ pub mod pairing;
 pub mod stream;
 pub mod sync;
 pub mod tls;
+pub mod transcode;
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -210,6 +211,7 @@ pub struct Server {
     mdns: MdnsConfig,
     config_libraries: Vec<config::LibraryConfig>,
     libraries: libraries::Libraries,
+    transcoder: transcode::Transcoder,
 }
 
 impl Server {
@@ -293,7 +295,14 @@ impl Server {
             config,
             &data_dir.join("cache"),
         );
+        // Transcoding (SRV-008): working files in the cache, emptied now.
+        let transcoder = transcode::Transcoder::new(
+            config.transcode.clone(),
+            data_dir.join("cache").join("transcode"),
+            activity.clone(),
+        );
         Ok(Self {
+            transcoder,
             listener,
             library,
             media,
@@ -376,6 +385,11 @@ impl Server {
     /// The live event bus behind `/api/v1/events` (SRV-011).
     pub fn events(&self) -> &events::Events {
         &self.events
+    }
+
+    /// The transcode manager (SRV-008).
+    pub fn transcoder(&self) -> &transcode::Transcoder {
+        &self.transcoder
     }
 
     /// Starts the mDNS announcement unless it is off or pointless (loopback
@@ -484,6 +498,8 @@ impl Server {
             tracing::warn!("clients = \"any\": connections from the internet are accepted too");
         }
         let app = http::router(&self);
+        // Transcodes: pause the ones far ahead, stop idle ones (SRV-008).
+        let housekeeping = self.transcoder.start_housekeeping();
         // Jobs run from now on; `playback.now` follows the sync hub.
         let driver = self.jobs.start();
         let playback = self.events.forward_playback(&self.hub);
@@ -574,6 +590,8 @@ impl Server {
             source,
         })?;
         tracing::info!("stopped accepting connections");
+        housekeeping.abort();
+        self.transcoder.shutdown().await;
         revocations.abort();
         playback.abort();
         library_events.abort();

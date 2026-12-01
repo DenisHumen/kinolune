@@ -1478,10 +1478,11 @@ project_alpha/
   - Что: отдача файлов по HTTP Range, доступ только внутри корней библиотек (защита от path traversal), короткоживущие токены в URL.
   - deps: SRV-006 · size: S · parallel: yes · веха: M4 · ref: 04 §1.5 (транскодинг п.1), §5.3
   - done when: фаззинг путей не выходит за корень; seek в 4K-remux работает быстрее 1 с в LAN.
-- [ ] **SRV-008** Транскод-менеджер
+- [x] **SRV-008** Транскод-менеджер
   - Что: FFmpeg — внешний процесс (своя сборка), аргументы только из whitelist; решение direct play / remux / transcode по профилю возможностей клиента; HLS fMP4 с сегментами 4–6 с, плейлист заранее, перезапуск с `-ss` при seek, остановка при простое, лимит параллельности.
   - deps: SRV-007, DEC-005 · size: L · parallel: no · веха: M4 · ref: 04 §1.5, §5.3
   - done when: seek в любую точку транскодируемого потока быстрее 3 с; простаивающие процессы завершаются.
+  - Сделано (ADR-NNNN): `server/src/transcode/`, API 1.5 `POST /api/v1/files/{id}/playback` и `/api/v1/hls/…`, LGPL `ffmpeg`/`ffprobe` в образе (`tools/ffmpeg/server.sh`, +36 МБ), `pa_remote::Client::playback`. Замер в образе на сервере сборки (16 потоков): 4K HEVC Main10 → 1080p H.264, 40 перемоток — 1,5–2,9 с, медиана ≈ 1,9 с; после простоя процессов FFmpeg нет. Remux копией — SRV-010, аппаратное ускорение и тонмаппинг — SRV-009.
 - [ ] **SRV-009** HW-ускорение и тон-маппинг
   - Что: VAAPI и QSV (Intel), NVENC (NVIDIA), AMF (AMD, Windows), VideoToolbox (macOS), V4L2 и RKMPP (ARM); автодетект и тестовый прогон из админки; HDR → SDR (tonemap_opencl, tonemap_vaapi или libplacebo).
   - deps: SRV-008 · size: L · parallel: yes · веха: M4 · ref: 04 §1.5, 05 §4.3
