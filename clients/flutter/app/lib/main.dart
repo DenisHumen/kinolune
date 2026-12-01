@@ -5,6 +5,7 @@ import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
+import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_platform_secrets/pa_platform_secrets.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -84,6 +85,8 @@ Future<void> main(List<String> args) async {
   installErrorBoundaries();
 
   final formFactor = await detectFormFactor();
+  // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
+  Haptics.instance.supported = formFactor == FormFactor.phone;
   final dir = await getApplicationSupportDirectory();
   // CORE-008: opt-in logs and crash reports (nothing is written without it).
   if (!AppConfig.demo) await startDiagnostics(dir.path);

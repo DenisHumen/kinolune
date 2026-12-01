@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MPL-2.0
+name: pa_haptics
+description: "Kinolune haptic feedback (UI-062): one service with semantic events, tuned patterns on Android (VibrationEffect primitives) and iPhone (Core Haptics, UIFeedbackGenerator); nothing on desktops and TVs."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.9.0
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: app.kinolune.haptics
+        pluginClass: PaHapticsPlugin
+      # The app has no iOS runner yet (PLAY-APL-004 adds the Apple side):
+      # this part registers itself once there is one.
+      ios:
+        pluginClass: PaHapticsPlugin

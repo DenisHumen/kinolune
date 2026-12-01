@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../cast/cast_controller.dart';
 import '../cast/cast_ui.dart';
@@ -1210,9 +1211,13 @@ class _PhoneLayout extends StatelessWidget {
     Widget bar = NavigationBar(
       selectedIndex: none ? 0 : idx,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      onDestinationSelected: (i) => tabs[i] == Section.movies
-          ? shell.selectLibrary()
-          : shell.select(tabs[i]),
+      onDestinationSelected: (i) {
+        // UI-062: another section is a soft «page settles» touch.
+        if (i != idx) Haptics.play(HapticEvent.pageChange);
+        tabs[i] == Section.movies
+            ? shell.selectLibrary()
+            : shell.select(tabs[i]);
+      },
       destinations: [
         for (final s in tabs)
           if (s == Section.movies)

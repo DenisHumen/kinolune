@@ -2487,5 +2487,13 @@
   "twitchArchiveUnknownGame": "[Çáţéĝóŕý···· {id}]",
   "twitchArchiveNoMatches": "[Ñóţĥíñĝ ƒóúñð······]",
   "twitchArchiveEmptyLibrary": "[Šáṽéð šţŕéáɱš ŵíļļ ƀé ĥéŕé: šţŕéáɱéŕ → ĝáɱé → þáŕţš. Ŕéçóŕð á šţŕéáɱ, ðóŵñļóáð á ṼÓÐ óŕ íɱþóŕţ á ƒóļðéŕ.··········································]",
-  "commonQrCode": "[ǪŔ çóðé···]"
+  "commonQrCode": "[ǪŔ çóðé···]",
+  "settingsHapticsTitle": "[Ĥáþţíç ƒééðƀáçķ······]",
+  "settingsHapticsSubtitle": "[Å ļíĝĥţ ţóúçĥ úñðéŕ ýóúŕ ƒíñĝéŕ óñ ţáþš, šŵíţçĥéš áñð íñ ţĥé þļáýéŕ.····························]",
+  "settingsHapticsSwitch": "[Ĥáþţíç ƒééðƀáçķ······]",
+  "settingsHapticsSwitchSubtitle": "[Óƒƒ íñ ţĥé þĥóñé'š šéţţíñĝš ɱéáñš óƒƒ ĥéŕé ţóó.···················]",
+  "settingsHapticsIntensity": "[Šţŕéñĝţĥ····]",
+  "settingsHapticsLight": "[Ļíĝĥţ··]",
+  "settingsHapticsMedium": "[Ṁéðíúɱ···]",
+  "settingsHapticsStrong": "[Šţŕóñĝ···]"
 }

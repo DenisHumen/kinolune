@@ -7,6 +7,7 @@
 // download list.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 /// How long the snack bar offers «Отменить».
 const kUndoSnackDuration = Duration(seconds: 8);
@@ -21,6 +22,8 @@ Future<bool> showUndoSnack(
   required String undoLabel,
 }) async {
   if (messenger == null) return false;
+  // UI-062: something went away; «Отменить» is there.
+  Haptics.play(HapticEvent.warning);
   messenger.hideCurrentSnackBar();
   final reason = await messenger
       .showSnackBar(
