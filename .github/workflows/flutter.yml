@@ -225,7 +225,12 @@ jobs:
         working-directory: ${{ env.APP_DIR }}
         run: |
           flutter pub get
-          flutter build apk --debug --target-platform android-arm64
+          # GitHub release downloads in build hooks can fail with 618: retry.
+          for try in 1 2 3; do
+            flutter build apk --debug --target-platform android-arm64 && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::flutter build failed, retry $try"; sleep 30
+          done
 
   flutter-green:
     name: flutter-green
