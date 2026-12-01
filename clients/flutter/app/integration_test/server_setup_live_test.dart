@@ -96,6 +96,10 @@ void main() {
       await idle(150);
     }
 
+    // main() puts in its own error widget; the test binding checks that
+    // it is back afterwards.
+    final errorBuilder = ErrorWidget.builder;
+    addTearDown(() => ErrorWidget.builder = errorBuilder);
     unawaited(app.main(const []));
     await waitFor(find.byType(OnboardingScreen), 'onboarding', secs: 90);
     await shot('first-run');

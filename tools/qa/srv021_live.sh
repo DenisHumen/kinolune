@@ -66,7 +66,7 @@ docker run --rm --name pa-test-srv021-app --network "$net" \
         export PATH=$HOME/opt/flutter/bin:$HOME/.cargo/bin:$PATH
         export XDG_RUNTIME_DIR=/tmp/pa-srv021 && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
         printf "output HEADLESS-1 resolution 1600x1000 position 0 0\ndefault_border none\nfor_window [app_id=\".*\"] fullscreen enable\n" >/tmp/sway.conf
-        WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /tmp/sway.conf >/tmp/sway.log 2>&1 &
+        WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway --unsupported-gpu -c /tmp/sway.conf >/tmp/sway.log 2>&1 &
         for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break; sleep 0.2; done
         export WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland
         flutter pub get >/dev/null
