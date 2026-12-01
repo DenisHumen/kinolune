@@ -55,6 +55,9 @@ pa-remote = { path = "../core/crates/pa-remote" }
 pa-scanner = { path = "../core/crates/pa-scanner" }
 pa-sources = { path = "../core/crates/pa-sources" }
 pa-vfs = { path = "../core/crates/pa-vfs" }
+pa-proxy = { path = "../core/crates/pa-proxy" }
+# Path traversal fuzzing of file serving (SRV-007).
+proptest.workspace = true
 # Validates live responses against the spec (JSON Schema 2020-12, SRV-002).
 jsonschema = { version = "0.61.2", default-features = false }
 tempfile.workspace = true

@@ -233,6 +233,20 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "GET /api/v1/sidecars/{id}",
             vec![call("GET", "/api/v1/sidecars/1", 401)],
         ),
+        // Direct play (SRV-007): stream links need a signed-in user; the
+        // link itself needs no credentials but a valid token.
+        (
+            "POST /api/v1/files/{id}/stream",
+            vec![call("POST", "/api/v1/files/1/stream", 401)],
+        ),
+        (
+            "POST /api/v1/sidecars/{id}/stream",
+            vec![call("POST", "/api/v1/sidecars/1/stream", 401)],
+        ),
+        (
+            "GET /api/v1/stream/{token}/{name}",
+            vec![call("GET", "/api/v1/stream/bm90LWEtdG9rZW4/movie.mkv", 401)],
+        ),
         (
             "GET /api/v1/profile",
             vec![call("GET", "/api/v1/profile", 401)],
