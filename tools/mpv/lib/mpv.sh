@@ -245,14 +245,14 @@ build_glslang() {
     rm -rf "$bdir"
     log "cmake: glslang"
     # Target, SDK and minimum OS come from T_CFLAGS (-target ... -isysroot);
-    # CMake must not add the host's -arch or deployment target.
+    # CMake would add the host -arch: name the target one (same as -target).
     SDKROOT="$sysroot" cmake -S "$src" -B "$bdir" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$DEPS_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
         -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
         -DCMAKE_AR="$AR" -DCMAKE_RANLIB="$RANLIB" \
         -DCMAKE_C_FLAGS="$T_CFLAGS" -DCMAKE_CXX_FLAGS="$T_CFLAGS" \
         -DCMAKE_EXE_LINKER_FLAGS="$T_LDFLAGS" \
-        -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="" -DCMAKE_OSX_DEPLOYMENT_TARGET="" \
+        -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$T_CPU" -DCMAKE_OSX_DEPLOYMENT_TARGET="" \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF \
         -DENABLE_OPT=OFF -DENABLE_HLSL=OFF -DENABLE_GLSLANG_BINARIES=OFF -DENABLE_PCH=OFF \
         -DGLSLANG_TESTS=OFF -DBUILD_EXTERNAL=OFF -DGLSLANG_ENABLE_INSTALL=ON >&2 \
