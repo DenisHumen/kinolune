@@ -25,7 +25,8 @@ pub struct Announcer {
 
 impl Announcer {
     /// Starts announcing server `id` on `port`. `needs_setup`: no owner
-    /// yet, TXT `setup=1` (SRV-021).
+    /// yet, TXT `setup=1` (SRV-021). `family`: the id of the server family
+    /// this server is in, TXT `fam` (SRV-022).
     pub fn start(
         mdns: &MdnsConfig,
         name: &str,
@@ -33,6 +34,7 @@ impl Announcer {
         port: u16,
         fingerprint: Option<Fingerprint>,
         needs_setup: bool,
+        family: Option<String>,
     ) -> Result<Self, DiscoveryError> {
         let txt = ServerTxt {
             id: id.to_owned(),
@@ -40,6 +42,7 @@ impl Announcer {
             name: Some(name.to_owned()),
             fingerprint: fingerprint.map(|fp| fp.to_string()),
             needs_setup,
+            family,
         };
         let instance = instance_name(name);
         let advertiser = Advertiser::with_config(mdns)?;

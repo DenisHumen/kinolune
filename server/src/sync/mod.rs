@@ -39,7 +39,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::extract::ws::{Message as WsMessage, Utf8Bytes, WebSocket};
-use pa_sync::nodelog::{Inserted, Range};
+use pa_sync::hlc::HlcClock;
+use pa_sync::nodelog::{Entry, Inserted, Range, VersionVector};
+use pa_sync::op::Op;
 use pa_sync::proto::{
     self, Ack, Auth, Change, DigestFrame, ErrorFrame, Family, Hello, Message, OpFrame, ProtoRange,
     Role, code,
@@ -47,6 +49,7 @@ use pa_sync::proto::{
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast, watch};
 
 pub use crate::config::SyncConfig;
+use crate::family::{self, AccountsFrame, Member};
 use crate::pairing::{FamilyEvent, Pairing};
 use crate::{Error, Library};
 use journal::{JournalError, SqliteJournal};
@@ -70,11 +73,14 @@ const FANOUT_CAPACITY: usize = 4096;
 
 /// One frame to fan out, already encoded once for every receiver.
 #[derive(Clone)]
-struct Event {
+pub(crate) struct Event {
     /// Connection that sent it (it does not get its own frame back).
-    from: u64,
-    frame: Utf8Bytes,
+    pub(crate) from: u64,
+    pub(crate) frame: Utf8Bytes,
 }
+
+/// `from` of the ops this server makes itself (no connection has it).
+const OWN: u64 = 0;
 
 struct Inner {
     journal: Mutex<SqliteJournal>,
@@ -91,6 +97,10 @@ struct Inner {
     next_conn: std::sync::atomic::AtomicU64,
     pairing: Pairing,
     require_pairing: bool,
+    /// The server family this server is in (SRV-022).
+    family: std::sync::OnceLock<Arc<Member>>,
+    /// Clock of the ops this server makes itself (Media API progress).
+    clock: Mutex<HlcClock>,
 }
 
 /// The sync hub; cheap to clone.
@@ -110,10 +120,12 @@ impl Hub {
         data_dir: &std::path::Path,
         addr: Option<String>,
     ) -> Result<Self, Error> {
+        let journal_path = journal.to_owned();
         let journal = SqliteJournal::open(journal).map_err(|source| Error::Sync {
             path: journal.to_owned(),
             source,
         })?;
+        let hub_id = journal.hub_id().to_owned();
         let pairing = Pairing::open(data_dir, journal.hub_id(), addr)?;
         let (events, _) = broadcast::channel(FANOUT_CAPACITY);
         let max_connections = config.max_connections.max(1);
@@ -134,8 +146,125 @@ impl Hub {
                 next_conn: std::sync::atomic::AtomicU64::new(1),
                 pairing,
                 require_pairing: config.require_pairing,
+                family: std::sync::OnceLock::new(),
+                clock: Mutex::new(
+                    HlcClock::new(hub_id.clone()).map_err(|_| Error::Sync {
+                        path: journal_path.clone(),
+                        source: JournalError::Corrupt("hub id"),
+                    })?,
+                ),
             }),
         })
+    }
+
+    // --- server family (SRV-022) ----------------------------------------------
+
+    /// Puts this hub into a server family: members are let in with the
+    /// family proof and get the accounts. Once.
+    pub fn join_family(&self, member: Arc<Member>) {
+        let _ = self.inner.family.set(member);
+    }
+
+    /// The family of this server, if it is in one.
+    pub fn family(&self) -> Option<&Arc<Member>> {
+        self.inner.family.get()
+    }
+
+    /// Every frame fanned out from now on.
+    pub(crate) fn frames(&self) -> broadcast::Receiver<Event> {
+        self.inner.events.subscribe()
+    }
+
+    /// A connection id no connection has.
+    pub(crate) fn next_conn_id(&self) -> u64 {
+        self.inner
+            .next_conn
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Version vector of the journal.
+    pub fn vector(&self) -> VersionVector {
+        self.journal().vector()
+    }
+
+    /// Entries that `theirs` lacks.
+    pub(crate) fn missing_for(&self, theirs: &VersionVector) -> Vec<Entry> {
+        self.journal().missing_for(theirs)
+    }
+
+    /// Entries of `range` that the journal holds.
+    pub(crate) fn range(&self, range: &Range) -> Vec<Entry> {
+        self.journal().range(range)
+    }
+
+    /// Holes the journal would like filled.
+    pub(crate) fn gaps(&self) -> Vec<Range> {
+        self.journal().gaps()
+    }
+
+    /// Journals an op that came over connection `from`, writes it into the
+    /// library and fans it out if it is new.
+    pub(crate) async fn ingest(&self, frame: OpFrame, from: u64) -> Result<Stored, JournalError> {
+        let library = self.inner.library.clone();
+        let now = now_ms();
+        let stored = self
+            .blocking(move |j| store_frame(j, &library, frame, now))
+            .await?;
+        if let Stored::Kept {
+            frame,
+            seq,
+            fan_out: true,
+            ..
+        } = &stored
+        {
+            let frame = OpFrame {
+                seq: Some(*seq),
+                ..frame.clone()
+            };
+            self.publish(from, encode(&Message::Op(frame)));
+        }
+        Ok(stored)
+    }
+
+    /// A stamp of the server's own clock for an op made now. Blocking-safe.
+    pub(crate) fn tick(&self) -> pa_sync::hlc::Hlc {
+        let now = u64::try_from(now_ms()).unwrap_or(0);
+        self.inner
+            .clock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .tick(now)
+    }
+
+    /// Journals ops this server made itself (progress through the Media
+    /// API, already in the library) into its own log and sends them to
+    /// devices and family members.
+    pub async fn originate(&self, ops: Vec<Op>) {
+        for op in ops {
+            let frame = match OpFrame::plain(&op) {
+                Ok(frame) => frame,
+                Err(e) => {
+                    tracing::warn!(error = %e, "sync: own op not encoded");
+                    continue;
+                }
+            };
+            let now = now_ms();
+            let stored = self
+                .blocking(move |j| {
+                    let mut frame = frame;
+                    frame.log = j.vouch(&frame)?.frame().log;
+                    let (seq, _) = j.append(&frame, now)?;
+                    Ok(OpFrame {
+                        seq: Some(seq),
+                        ..frame
+                    })
+                })
+                .await;
+            match stored {
+                Ok(frame) => self.publish(OWN, encode(&Message::Op(frame))),
+                Err(e) => tracing::error!(error = %e, "sync: own op not journaled"),
+            }
+        }
     }
 
     /// Titles that devices are watching right now: their last `pb.update`
@@ -247,6 +376,7 @@ impl Hub {
             authenticated: false,
             last_seen: Instant::now(),
             version: 1,
+            peer: false,
         };
         match conn.run().await {
             Ok(()) => tracing::debug!(conn = id, device = conn.device(), "sync: closed"),
@@ -298,6 +428,8 @@ struct Connection {
     last_seen: Instant,
     /// Protocol version agreed with the device.
     version: u16,
+    /// Another server of the family (SRV-022).
+    peer: bool,
 }
 
 impl Connection {
@@ -379,7 +511,44 @@ impl Connection {
         };
         self.device = Some(remote.device_id.clone());
         self.version = version;
-        if let Some(device_nonce) = &remote.nonce {
+        let family = self
+            .hub
+            .family()
+            .cloned()
+            .filter(|_| remote.nonce.as_deref().is_some_and(family::is_family_nonce));
+        if let (Some(member), Some(peer_nonce)) = (family, &remote.nonce) {
+            // SRV-022: another server of the family. Both sides prove the
+            // family key over both nonces and our certificate.
+            let me = self.hub.hub_id().to_owned();
+            let sig = member.key().proof(
+                &me,
+                &remote.device_id,
+                &nonce,
+                peer_nonce,
+                member.fingerprint(),
+            );
+            self.send(&Message::Auth(Auth { sig })).await?;
+            match tokio::time::timeout(HANDSHAKE_TIMEOUT, self.next_message()).await {
+                Ok(Ok(Some(Message::Auth(auth))))
+                    if member.key().verify(
+                        &auth.sig,
+                        &remote.device_id,
+                        &me,
+                        peer_nonce,
+                        &nonce,
+                        member.fingerprint(),
+                    ) =>
+                {
+                    self.peer = true;
+                }
+                Ok(Ok(None)) => return Ok(()),
+                Ok(Err(e)) => return Err(e),
+                Ok(Ok(Some(_))) | Err(_) => {
+                    tracing::info!(conn = self.id, device = %remote.device_id, "sync: not a member of our server family");
+                    return self.fail(code::UNAUTHORIZED, "not in the server family").await;
+                }
+            }
+        } else if let Some(device_nonce) = &remote.nonce {
             // Prove the hub to the device, then check the device.
             let sig = self
                 .hub
@@ -414,10 +583,18 @@ impl Connection {
         } else if self.hub.inner.require_pairing {
             return self.fail(code::UNAUTHORIZED, "pairing required").await;
         }
-        tracing::info!(conn = self.id, device = %remote.device_id, version, paired = self.authenticated, "sync: connected");
+        tracing::info!(conn = self.id, device = %remote.device_id, version, paired = self.authenticated, family = self.peer, "sync: connected");
         if self.authenticated {
             self.send_family().await?;
         }
+        let mut accounts = match self.hub.family() {
+            Some(member) if self.peer => {
+                let rx = member.auth().account_changes();
+                self.send_accounts().await?;
+                Some(rx)
+            }
+            _ => None,
+        };
 
         // Instant resume: what is playing right now on other devices.
         for frame in recent {
@@ -480,6 +657,15 @@ impl Connection {
                     Ok(FamilyEvent::Revoked(_)) => {}
                     Err(broadcast::error::RecvError::Closed) => return Ok(()),
                 },
+                changed = async {
+                    match accounts.as_mut() {
+                        Some(rx) => rx.recv().await,
+                        None => std::future::pending().await,
+                    }
+                } => match changed {
+                    Ok(()) | Err(broadcast::error::RecvError::Lagged(_)) => self.send_accounts().await?,
+                    Err(broadcast::error::RecvError::Closed) => accounts = None,
+                },
                 _ = ping.tick() => {
                     if self.last_seen.elapsed() > IDLE_TIMEOUT {
                         return Err(ConnError::Protocol("idle"));
@@ -491,6 +677,20 @@ impl Connection {
                     return Ok(());
                 }
             }
+        }
+    }
+
+    /// Sends a member of the server family our accounts (SRV-022).
+    async fn send_accounts(&mut self) -> Result<(), ConnError> {
+        let Some(member) = self.hub.family().cloned() else {
+            return Ok(());
+        };
+        let frame = tokio::task::spawn_blocking(move || member.accounts_frame())
+            .await
+            .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+        match frame {
+            Some(frame) => self.send_raw(frame.into()).await,
+            None => Ok(()),
         }
     }
 
@@ -637,8 +837,17 @@ impl Connection {
             | Message::Family(_)
             | Message::Ack(_)
             | Message::Change(_)
-            | Message::PullEnd(_)
-            | Message::Unknown => {}
+            | Message::PullEnd(_) => {}
+            Message::Unknown => {
+                if self.peer
+                    && let Some(member) = self.hub.family().cloned()
+                    && let Some(frame) = AccountsFrame::parse(text.as_str())
+                {
+                    tokio::task::spawn_blocking(move || member.merge_frame(&frame))
+                        .await
+                        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+                }
+            }
             Message::Error(e) => {
                 tracing::debug!(conn = self.id, code = %e.code, "sync: device reported an error");
             }
@@ -649,50 +858,11 @@ impl Connection {
     /// Journals an op, acks it and fans it out if it is new. A log entry
     /// that does not match its hash is not acked and is asked for again.
     async fn store(&mut self, frame: OpFrame) -> Result<(), ConnError> {
-        let now = now_ms();
-        let stored = {
-            let library = self.hub.inner.library.clone();
-            self.hub
-                .blocking(move |j| {
-                    let mut frame = OpFrame { seq: None, ..frame };
-                    let mut entry_new = false;
-                    let mut gap = None;
-                    match j.insert_entry(&frame)? {
-                        None | Some(Inserted::Duplicate) => {}
-                        Some(Inserted::New { .. }) => entry_new = true,
-                        Some(Inserted::Gap { missing }) => {
-                            entry_new = true;
-                            gap = Some(missing);
-                        }
-                        Some(Inserted::Corrupt { want }) => return Ok(Stored::Refused(want)),
-                        // The op is fine; only its claimed place is not.
-                        Some(Inserted::Conflict { .. } | Inserted::Dropped) => frame.log = None,
-                    }
-                    if frame.log.is_none() && !j.contains(frame.op_id)? {
-                        // A device of protocol 1: the hub vouches for its op.
-                        frame.log = j.vouch(&frame)?.frame().log;
-                        entry_new = true;
-                    }
-                    let (seq, new) = j.append(&frame, now)?;
-                    if new {
-                        apply_to_library(&library, &frame);
-                    }
-                    Ok(Stored::Kept {
-                        frame,
-                        seq,
-                        fan_out: new || entry_new,
-                        gap,
-                    })
-                })
-                .await
-        };
-        let (frame, seq, fan_out, gap) = match stored {
+        let stored = self.hub.ingest(frame, self.id).await;
+        let (frame, seq, gap) = match stored {
             Ok(Stored::Kept {
-                frame,
-                seq,
-                fan_out,
-                gap,
-            }) => (frame, seq, fan_out, gap),
+                frame, seq, gap, ..
+            }) => (frame, seq, gap),
             Ok(Stored::Refused(want)) => {
                 tracing::info!(conn = self.id, origin = %want.origin, seq = want.from, "sync: damaged log entry");
                 return self.send(&Message::Want(want)).await;
@@ -713,19 +883,50 @@ impl Connection {
         {
             self.send(&Message::Want(gap)).await?;
         }
-        if fan_out {
-            let frame = OpFrame {
-                seq: Some(seq),
-                ..frame
-            };
-            self.hub.publish(self.id, encode(&Message::Op(frame)));
-        }
         Ok(())
     }
 }
 
-/// What [`Connection::store`] did.
-enum Stored {
+/// Journals `frame` and, if it is new, writes it into the library.
+fn store_frame(
+    j: &mut SqliteJournal,
+    library: &Library,
+    frame: OpFrame,
+    now: i64,
+) -> Result<Stored, JournalError> {
+    let mut frame = OpFrame { seq: None, ..frame };
+    let mut entry_new = false;
+    let mut gap = None;
+    match j.insert_entry(&frame)? {
+        None | Some(Inserted::Duplicate) => {}
+        Some(Inserted::New { .. }) => entry_new = true,
+        Some(Inserted::Gap { missing }) => {
+            entry_new = true;
+            gap = Some(missing);
+        }
+        Some(Inserted::Corrupt { want }) => return Ok(Stored::Refused(want)),
+        // The op is fine; only its claimed place is not.
+        Some(Inserted::Conflict { .. } | Inserted::Dropped) => frame.log = None,
+    }
+    if frame.log.is_none() && !j.contains(frame.op_id)? {
+        // A device of protocol 1: the hub vouches for its op.
+        frame.log = j.vouch(&frame)?.frame().log;
+        entry_new = true;
+    }
+    let (seq, new) = j.append(&frame, now)?;
+    if new {
+        apply_to_library(library, &frame);
+    }
+    Ok(Stored::Kept {
+        frame,
+        seq,
+        fan_out: new || entry_new,
+        gap,
+    })
+}
+
+/// What [`Hub::ingest`] did.
+pub(crate) enum Stored {
     Kept {
         frame: OpFrame,
         seq: u64,
@@ -753,6 +954,23 @@ fn apply_to_library(library: &Library, frame: &OpFrame) {
         return;
     };
     let conn = library.conn.lock().unwrap_or_else(|e| e.into_inner());
+    // SRV-022: progress of an account of the server family reaches this
+    // server before the person ever signed in here; keep it.
+    let profile = match &change {
+        pa_library::progress::ProgressChange::Position { profile, .. }
+        | pa_library::progress::ProgressChange::Watched { profile, .. }
+        | pa_library::progress::ProgressChange::Unwatched { profile, .. } => profile,
+    };
+    if profile.starts_with(crate::media::PROFILE_PREFIX)
+        && let Err(e) = conn.execute(
+            "INSERT INTO profiles (sync_id, name, position, created_at_ms, updated_at_ms)
+             VALUES (?1, ?1, (SELECT coalesce(max(position), -1) + 1 FROM profiles), ?2, ?2)
+             ON CONFLICT (sync_id) DO NOTHING",
+            pa_library::rusqlite::params![profile, at_ms],
+        )
+    {
+        tracing::warn!(error = %e, "sync: profile of a family account not created");
+    }
     if let Err(e) = pa_library::progress::apply_remote(&conn, &change, at_ms, &op.hlc.device) {
         tracing::warn!(error = %e, "sync: progress not written to the library");
     }

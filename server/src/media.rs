@@ -42,7 +42,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use pa_catalog::{Catalog, Item, ItemKind, ItemRef, LibraryQuery, SortField};
 use pa_imagecache::{CacheOptions, ImageCache};
-use pa_library::progress::{self, LocalOnly, PositionReport, Thresholds};
+use pa_library::progress::{self, PositionReport, ProgressChange, ProgressSink, SinkError, Thresholds};
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_model::{MediaKey, PlaybackItem};
 use serde::{Deserialize, Serialize};
@@ -52,6 +52,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::activity::{Activity, ActivityGuard, ActivityKind};
 use crate::api::ApiError;
 use crate::auth::{Auth, AuthError, Principal, Scope};
+use crate::sync::Hub;
 use crate::{Error, Library};
 
 /// Image cache directory inside the data directory.
@@ -65,7 +66,7 @@ pub const MAX_SEARCH: usize = 100;
 /// Read size of a file stream.
 const CHUNK: usize = 256 * 1024;
 /// Prefix of the library profile of an account (`profiles.sync_id`).
-const PROFILE_PREFIX: &str = "srv-user-";
+pub(crate) const PROFILE_PREFIX: &str = "srv-user-";
 
 /// The media side of the server: the library views and the image cache.
 #[derive(Clone)]
@@ -1510,7 +1511,8 @@ pub(crate) fn profile_of(
     conn.execute(
         "INSERT INTO profiles (sync_id, name, position, created_at_ms, updated_at_ms)
          VALUES (?1, ?2, (SELECT ifnull(max(position), -1) + 1 FROM profiles), ?3, ?3)
-         ON CONFLICT (sync_id) DO NOTHING",
+         ON CONFLICT (sync_id) DO UPDATE SET name = excluded.name
+         WHERE profiles.name <> excluded.name",
         params![sync_id, name, now_ms],
     )?;
     conn.query_row(
@@ -1683,6 +1685,7 @@ pub(crate) async fn progress_get(
 pub(crate) async fn progress_put(
     State(library): State<Library>,
     State(auth): State<Auth>,
+    State(hub): State<Hub>,
     who: Option<Extension<Principal>>,
     UrlPath(key): UrlPath<String>,
     body: Bytes,
@@ -1694,9 +1697,14 @@ pub(crate) async fn progress_put(
     let device = p
         .device_id
         .unwrap_or_else(|| format!("session:{}", p.session_id));
-    let item = library
+    let sink_hub = hub.clone();
+    let (item, ops) = library
         .with_mut(move |conn| {
-            let mut sink = LocalOnly::new(device);
+            let mut sink = HubSink {
+                hub: &sink_hub,
+                device,
+                ops: Vec::new(),
+            };
             let now = now_ms();
             if let Some(position_ms) = update.position_ms {
                 progress::report_position(
@@ -1722,12 +1730,46 @@ pub(crate) async fn progress_put(
                 }
                 None => {}
             }
-            progress::get(conn, profile, &key)
+            Ok((progress::get(conn, profile, &key)?, sink.ops))
         })
         .await
-        .map_err(library_error)?
-        .ok_or(AuthError::NotFound("nothing stored"))?;
+        .map_err(library_error)?;
+    // SRV-022: the change goes to devices and to the server family.
+    hub.originate(ops).await;
+    let item = item.ok_or(AuthError::NotFound("nothing stored"))?;
     Ok(private(Json(MediaProgress::from(item)).into_response()))
+}
+
+/// Progress changes made through the Media API become ops of this server
+/// (its own clock and log), sent to devices and the server family once the
+/// library transaction is done (SRV-022; was `LocalOnly`).
+struct HubSink<'a> {
+    hub: &'a Hub,
+    device: String,
+    ops: Vec<pa_sync::op::Op>,
+}
+
+impl ProgressSink for HubSink<'_> {
+    fn device_id(&self) -> &str {
+        &self.device
+    }
+
+    fn record_change(
+        &mut self,
+        _: &Connection,
+        change: ProgressChange,
+        _: i64,
+    ) -> Result<(), SinkError> {
+        let body = pa_sync::library::op_body(change);
+        body.validate()?;
+        self.ops.push(pa_sync::op::Op {
+            op_id: pa_sync::OpId::new_v7(),
+            hlc: self.hub.tick(),
+            aliases: Vec::new(),
+            body,
+        });
+        Ok(())
+    }
 }
 
 #[cfg(test)]

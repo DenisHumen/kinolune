@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Groundwork for several equal servers in one library (SRV-022, ADR-NNNN
-//! «Несколько серверов»): the catalogs of the servers are united on the
-//! client. Not wired into the app yet; the app has one server per source.
+//! Several equal servers in one library (SRV-022, ADR-NNNN «Семья
+//! серверов»): the catalogs of the servers are united on the client
+//! ([`crate::family::Family`] reads them and calls [`unite`]).
 //!
 //! Rules: a work with the same provider id (TMDB today) on several servers
 //! is one entry with several [`ItemSource`]s; anything without a provider

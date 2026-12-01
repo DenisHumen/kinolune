@@ -29,6 +29,7 @@ pub mod api;
 pub mod auth;
 pub mod config;
 pub mod events;
+pub mod family;
 mod http;
 pub mod jobs;
 pub mod libraries;
@@ -209,6 +210,10 @@ pub struct Server {
     mdns: MdnsConfig,
     config_libraries: Vec<config::LibraryConfig>,
     libraries: libraries::Libraries,
+    /// Other members of the server family to connect to (SRV-022).
+    family_peers: Vec<family::Peer>,
+    /// Find family members by mDNS.
+    family_discover: bool,
 }
 
 impl Server {
@@ -237,6 +242,7 @@ impl Server {
             let sync_config = config.sync.clone();
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
+            let family_key = config.family.key.clone();
             let data_dir = data_dir.to_owned();
             let activity = activity.clone();
             let events = events.clone();
@@ -262,6 +268,16 @@ impl Server {
                     // Pairing QR codes carry the fingerprint to pin.
                     hub.pairing()
                         .set_fingerprint(identity.fingerprint().to_string());
+                }
+                if let Some(secret) = &family_key {
+                    // SRV-022: the owner put this server into a family.
+                    let key = family::FamilyKey::new(secret);
+                    tracing::info!(family = %key.id(), "in a server family");
+                    hub.join_family(std::sync::Arc::new(family::Member::new(
+                        key,
+                        tls.as_ref().map(tls::TlsIdentity::fingerprint),
+                        auth.clone(),
+                    )));
                 }
                 let media = media.with_server_id(hub.hub_id());
                 let jobs = jobs::Jobs::open(&path, &media, &activity, &events)?;
@@ -307,6 +323,19 @@ impl Server {
             mdns: MdnsConfig::default(),
             config_libraries: config.libraries.clone(),
             libraries,
+            family_peers: config
+                .family
+                .peers
+                .iter()
+                .filter_map(|p| {
+                    let peer = family::Peer::parse(p, config.tls.enabled);
+                    if peer.is_none() {
+                        tracing::warn!(peer = %p, "family: peer address not understood");
+                    }
+                    peer
+                })
+                .collect(),
+            family_discover: config.family.discover,
         })
     }
 
@@ -398,8 +427,17 @@ impl Server {
         let fingerprint = self.fingerprint();
         let mdns = self.mdns.clone();
         let needs_setup = !self.auth.has_admin();
+        let family = self.hub.family().map(|m| m.key().id());
         let started = tokio::task::spawn_blocking(move || {
-            announce::Announcer::start(&mdns, &name, &id, addr.port(), fingerprint, needs_setup)
+            announce::Announcer::start(
+                &mdns,
+                &name,
+                &id,
+                addr.port(),
+                fingerprint,
+                needs_setup,
+                family,
+            )
         })
         .await
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
@@ -486,6 +524,33 @@ impl Server {
             let media = self.media.clone();
             tokio::task::spawn_blocking(move || libraries.start(&config, &media));
         }
+        // SRV-022: links to the other members of the server family.
+        let (family_links, family_stop) = match self.hub.family() {
+            Some(member) => {
+                let links = family::Links::start(
+                    self.hub.clone(),
+                    std::sync::Arc::clone(member),
+                    self.family_peers.clone(),
+                );
+                let (stop, stopped) = tokio::sync::watch::channel(false);
+                if self.family_discover && announcer.is_some() {
+                    let mdns = self.mdns.clone();
+                    let id = self.server_id().to_owned();
+                    let family_id = member.key().id();
+                    let adder = links.adder();
+                    let started = tokio::task::spawn_blocking(move || {
+                        family::discover(&mdns, &id, family_id, adder, stopped)
+                    })
+                    .await
+                    .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+                    if let Err(e) = started {
+                        tracing::warn!(error = %e, "family: mDNS search failed");
+                    }
+                }
+                (Some(links), Some(stop))
+            }
+            None => (None, None),
+        };
         let hub = self.hub.clone();
         let events = self.events.clone();
         let shutdown = async move {
@@ -539,6 +604,12 @@ impl Server {
             source,
         })?;
         tracing::info!("stopped accepting connections");
+        if let Some(stop) = family_stop {
+            stop.send_replace(true);
+        }
+        if let Some(links) = family_links {
+            links.stop().await;
+        }
         revocations.abort();
         playback.abort();
         library_events.abort();
