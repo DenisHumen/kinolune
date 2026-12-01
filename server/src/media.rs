@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Media API (SRV-006, ADR-NNNN): the server's libraries for the household's
+//! Media API (SRV-006, ADR-0185): the server's libraries for the household's
 //! signed-in devices.
 //!
 //! - **Libraries** are the sources of the server's library database
