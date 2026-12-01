@@ -71,8 +71,7 @@ String? twitchLivePreview(
     return url;
   }
   final v =
-      fetchedAt.millisecondsSinceEpoch ~/
-      twitchPreviewBucket.inMilliseconds;
+      fetchedAt.millisecondsSinceEpoch ~/ twitchPreviewBucket.inMilliseconds;
   return '$url${url.contains('?') ? '&' : '?'}v=$v';
 }
 
