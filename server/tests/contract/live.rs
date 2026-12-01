@@ -186,6 +186,74 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "DELETE /api/v1/users/{id}",
             vec![call("DELETE", "/api/v1/users/nobody", 404)],
         ),
+        // Media API (SRV-006): a signed-in user only; the fresh server has
+        // none, so every call gets 401. `server/tests/media.rs` covers the
+        // successful answers.
+        (
+            "GET /api/v1/libraries",
+            vec![call("GET", "/api/v1/libraries", 401)],
+        ),
+        (
+            "GET /api/v1/libraries/{id}/files",
+            vec![call(
+                "GET",
+                "/api/v1/libraries/1/files?after=0&limit=10",
+                401,
+            )],
+        ),
+        (
+            "GET /api/v1/libraries/{id}/sidecars",
+            vec![call("GET", "/api/v1/libraries/1/sidecars", 401)],
+        ),
+        (
+            "GET /api/v1/items",
+            vec![call(
+                "GET",
+                "/api/v1/items?kind=show&sort=added&desc=true",
+                401,
+            )],
+        ),
+        (
+            "GET /api/v1/items/{id}",
+            vec![call("GET", "/api/v1/items/m1", 401)],
+        ),
+        (
+            "GET /api/v1/items/{id}/images/{kind}",
+            vec![call("GET", "/api/v1/items/m1/images/poster?width=300", 401)],
+        ),
+        (
+            "GET /api/v1/search",
+            vec![call("GET", "/api/v1/search?q=dune", 401)],
+        ),
+        (
+            "GET /api/v1/files/{id}",
+            vec![call("GET", "/api/v1/files/1", 401)],
+        ),
+        (
+            "GET /api/v1/sidecars/{id}",
+            vec![call("GET", "/api/v1/sidecars/1", 401)],
+        ),
+        (
+            "GET /api/v1/profile",
+            vec![call("GET", "/api/v1/profile", 401)],
+        ),
+        (
+            "GET /api/v1/progress",
+            vec![call("GET", "/api/v1/progress", 401)],
+        ),
+        (
+            "GET /api/v1/progress/{key}",
+            vec![call("GET", "/api/v1/progress/tmdb:movie:603", 401)],
+        ),
+        (
+            "PUT /api/v1/progress/{key}",
+            vec![json(
+                "PUT",
+                "/api/v1/progress/tmdb:movie:603",
+                r#"{"position_ms":1000}"#,
+                401,
+            )],
+        ),
     ]
 }
 

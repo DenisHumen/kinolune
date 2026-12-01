@@ -36,6 +36,7 @@ use crate::activity::Activity;
 use crate::api::{
     ApiDoc, ApiError, ApiVersion, DbHealth, DeviceInfo, Devices, Health, InviteResponse, Status,
 };
+use crate::media::{self, Media};
 use crate::pairing::Pairing;
 use crate::sync::Hub;
 use crate::{Library, SERVICE, VERSION};
@@ -66,6 +67,7 @@ impl Connected<IncomingStream<'_, TlsListener>> for PeerAddr {
 #[derive(Clone)]
 pub(crate) struct AppState {
     library: Library,
+    media: Media,
     hub: Hub,
     activity: Activity,
     auth: Auth,
@@ -80,6 +82,12 @@ impl FromRef<AppState> for Activity {
 impl FromRef<AppState> for Auth {
     fn from_ref(state: &AppState) -> Self {
         state.auth.clone()
+    }
+}
+
+impl FromRef<AppState> for Media {
+    fn from_ref(state: &AppState) -> Self {
+        state.media.clone()
     }
 }
 
@@ -123,13 +131,32 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_api::profiles))
         .routes(routes!(auth_api::list_users, auth_api::create_user))
         .routes(routes!(auth_api::update_user, auth_api::delete_user))
+        .routes(routes!(media::libraries))
+        .routes(routes!(media::library_files))
+        .routes(routes!(media::items))
+        .routes(routes!(media::item))
+        .routes(routes!(media::image))
+        .routes(routes!(media::search))
+        .routes(routes!(media::file))
+        .routes(routes!(media::library_sidecars))
+        .routes(routes!(media::sidecar))
+        .routes(routes!(media::profile))
+        .routes(routes!(media::progress_list))
+        .routes(routes!(media::progress_get, media::progress_put))
 }
 
-pub(crate) fn router(library: Library, hub: Hub, activity: Activity, auth: Auth) -> Router {
+pub(crate) fn router(
+    library: Library,
+    media: Media,
+    hub: Hub,
+    activity: Activity,
+    auth: Auth,
+) -> Router {
     let (router, _spec) = api_router().split_for_parts();
     router
         .with_state(AppState {
             library,
+            media,
             hub,
             activity,
             auth: auth.clone(),
@@ -524,6 +551,7 @@ mod tests {
         let server = crate::Server::bind(&config, tmp.path()).await.unwrap();
         let app = router(
             server.library().clone(),
+            server.media().clone(),
             server.hub().clone(),
             server.activity().clone(),
             server.auth().clone(),
