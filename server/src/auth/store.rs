@@ -524,9 +524,9 @@ impl Store {
                     )?;
                 }
             }
-            let credentials_changed = mine.as_ref().is_some_and(|m| {
-                m.password_hash != a.password_hash || m.pin_hash != a.pin_hash
-            });
+            let credentials_changed = mine
+                .as_ref()
+                .is_some_and(|m| m.password_hash != a.password_hash || m.pin_hash != a.pin_hash);
             tx.execute(
                 "INSERT INTO users (id, name, role, password_hash, pin_hash, created_ms, updated_ms)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -714,6 +714,128 @@ mod tests {
             pin_hash: None,
             created_ms: 1,
         }
+    }
+
+    fn account(id: &str, name: &str, created: i64, updated: i64) -> Account {
+        Account {
+            id: id.into(),
+            name: name.into(),
+            role: "member".into(),
+            password_hash: Some(format!("hash-{updated}")),
+            pin_hash: None,
+            created_ms: created,
+            updated_ms: updated,
+        }
+    }
+
+    fn names(store: &Store) -> Vec<(String, String)> {
+        store
+            .accounts()
+            .unwrap()
+            .users
+            .into_iter()
+            .map(|a| (a.id, a.name))
+            .collect()
+    }
+
+    #[test]
+    fn merge_takes_the_newer_change_and_keeps_tombstones() {
+        let mut s = Store::memory().unwrap();
+        let theirs = Accounts {
+            users: vec![account("a1", "Kira", 1, 5)],
+            deleted: Vec::new(),
+        };
+        let m = s.merge_accounts(&theirs).unwrap();
+        assert!(m.changed);
+        assert_eq!(m.added, ["a1"]);
+        // The same again changes nothing: members stop echoing.
+        assert!(!s.merge_accounts(&theirs).unwrap().changed);
+        // An older change loses, a newer one wins and is a credentials change.
+        let older = Accounts {
+            users: vec![account("a1", "Kira", 1, 4)],
+            deleted: Vec::new(),
+        };
+        assert!(!s.merge_accounts(&older).unwrap().changed);
+        let newer = Accounts {
+            users: vec![account("a1", "Kira", 1, 9)],
+            deleted: Vec::new(),
+        };
+        assert_eq!(s.merge_accounts(&newer).unwrap().credentials, ["a1"]);
+        assert_eq!(
+            s.accounts().unwrap().users[0].password_hash.as_deref(),
+            Some("hash-9")
+        );
+        // A tombstone after the last change removes it for good.
+        let gone = Accounts {
+            users: vec![account("a1", "Kira", 1, 9)],
+            deleted: vec![Tombstone {
+                id: "a1".into(),
+                deleted_ms: 10,
+            }],
+        };
+        let m = s.merge_accounts(&gone).unwrap();
+        assert_eq!(m.removed, ["a1"]);
+        assert!(s.user("a1").unwrap().is_none());
+        assert!(!s.merge_accounts(&newer).unwrap().changed);
+        assert_eq!(s.accounts().unwrap().deleted.len(), 1);
+    }
+
+    #[test]
+    fn local_changes_move_the_change_time_and_leave_tombstones() {
+        let s = Store::memory().unwrap();
+        s.insert_user(&user("u1", "Ann", Role::Member)).unwrap();
+        let before = s.accounts().unwrap().users[0].updated_ms;
+        s.set_credentials("u1", Some(Some("new")), None).unwrap();
+        assert!(s.accounts().unwrap().users[0].updated_ms > before);
+        assert!(s.delete_user("u1").unwrap());
+        assert_eq!(s.accounts().unwrap().deleted[0].id, "u1");
+    }
+
+    #[test]
+    fn one_name_on_two_accounts_ends_the_same_in_any_order() {
+        let older = account("aaaa1111", "Anna", 1, 1);
+        let younger = account("bbbb2222", "anna", 2, 2);
+        let mut x = Store::memory().unwrap();
+        let mut y = Store::memory().unwrap();
+        for (store, first, second) in [(&mut x, &older, &younger), (&mut y, &younger, &older)] {
+            store
+                .merge_accounts(&Accounts {
+                    users: vec![first.clone()],
+                    deleted: Vec::new(),
+                })
+                .unwrap();
+            store
+                .merge_accounts(&Accounts {
+                    users: vec![second.clone()],
+                    deleted: Vec::new(),
+                })
+                .unwrap();
+        }
+        let expected = vec![
+            ("aaaa1111".to_owned(), "Anna".to_owned()),
+            ("bbbb2222".to_owned(), "anna (bbbb)".to_owned()),
+        ];
+        assert_eq!(names(&x), expected);
+        assert_eq!(names(&y), expected);
+        // Exchanging the results changes nothing more.
+        let from_y = y.accounts().unwrap();
+        assert!(!x.merge_accounts(&from_y).unwrap().changed);
+    }
+
+    #[test]
+    fn bad_records_are_skipped() {
+        let mut s = Store::memory().unwrap();
+        let mut bad = account("../x", "X", 1, 1);
+        let mut root = account("r1", "Root", 1, 1);
+        root.role = "root".into();
+        bad.role = "member".into();
+        let m = s
+            .merge_accounts(&Accounts {
+                users: vec![bad, root],
+                deleted: Vec::new(),
+            })
+            .unwrap();
+        assert!(!m.changed);
     }
 
     fn session(id: &str, user: Option<&str>, device: Option<&str>) -> Session {

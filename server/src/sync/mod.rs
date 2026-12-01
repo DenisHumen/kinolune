@@ -147,12 +147,10 @@ impl Hub {
                 pairing,
                 require_pairing: config.require_pairing,
                 family: std::sync::OnceLock::new(),
-                clock: Mutex::new(
-                    HlcClock::new(hub_id.clone()).map_err(|_| Error::Sync {
-                        path: journal_path.clone(),
-                        source: JournalError::Corrupt("hub id"),
-                    })?,
-                ),
+                clock: Mutex::new(HlcClock::new(hub_id.clone()).map_err(|_| Error::Sync {
+                    path: journal_path.clone(),
+                    source: JournalError::Corrupt("hub id"),
+                })?),
             }),
         })
     }
@@ -545,7 +543,9 @@ impl Connection {
                 Ok(Err(e)) => return Err(e),
                 Ok(Ok(Some(_))) | Err(_) => {
                     tracing::info!(conn = self.id, device = %remote.device_id, "sync: not a member of our server family");
-                    return self.fail(code::UNAUTHORIZED, "not in the server family").await;
+                    return self
+                        .fail(code::UNAUTHORIZED, "not in the server family")
+                        .await;
                 }
             }
         } else if let Some(device_nonce) = &remote.nonce {

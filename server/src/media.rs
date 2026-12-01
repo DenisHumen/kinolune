@@ -42,7 +42,9 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use pa_catalog::{Catalog, Item, ItemKind, ItemRef, LibraryQuery, SortField};
 use pa_imagecache::{CacheOptions, ImageCache};
-use pa_library::progress::{self, PositionReport, ProgressChange, ProgressSink, SinkError, Thresholds};
+use pa_library::progress::{
+    self, PositionReport, ProgressChange, ProgressSink, SinkError, Thresholds,
+};
 use pa_library::rusqlite::{Connection, OptionalExtension, params};
 use pa_model::{MediaKey, PlaybackItem};
 use serde::{Deserialize, Serialize};

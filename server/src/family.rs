@@ -472,7 +472,9 @@ async fn session(
     if peer.tls {
         let config = client_config().map_err(|e| LinkError::Connect(e.to_string()))?;
         let name = rustls::pki_types::ServerName::try_from(
-            host.trim_start_matches('[').trim_end_matches(']').to_owned(),
+            host.trim_start_matches('[')
+                .trim_end_matches(']')
+                .to_owned(),
         )
         .unwrap_or_else(|_| {
             rustls::pki_types::ServerName::try_from("localhost").expect("a valid name")
@@ -662,8 +664,8 @@ where
 {
     let auth = member.auth.clone();
     let frame = tokio::task::spawn_blocking(move || accounts_frame(&auth))
-    .await
-    .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+        .await
+        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
     if let Some(frame) = frame {
         ws.send(WsMessage::Text(frame.into())).await?;
     }
@@ -830,7 +832,10 @@ mod tests {
                 tls: false
             })
         );
-        assert_eq!(p("https://[fd00::1]:8487").unwrap().address, "[fd00::1]:8487");
+        assert_eq!(
+            p("https://[fd00::1]:8487").unwrap().address,
+            "[fd00::1]:8487"
+        );
         assert_eq!(p("[fd00::1]").unwrap().address, "[fd00::1]:8487");
         assert!(!Peer::parse("nas:1", false).unwrap().tls);
         assert_eq!(p(""), None);

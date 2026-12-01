@@ -74,7 +74,10 @@ impl Family {
                 .collect();
             tasks
                 .into_iter()
-                .map(|t| t.join().unwrap_or_else(|_| Err(Error::Network("panicked".into()))))
+                .map(|t| {
+                    t.join()
+                        .unwrap_or_else(|_| Err(Error::Network("panicked".into())))
+                })
                 .collect()
         });
         let mut out = FamilyCatalog::default();
@@ -129,10 +132,15 @@ mod tests {
     fn a_server_that_does_not_answer_is_left_out_silently() {
         // Nothing listens on port 9 of loopback (discard is never served).
         let client = Client::new(
-            &Config::new("https://127.0.0.1:9", Trust::Pinned(crate::Fingerprint::of_der(b"x")))
-                .unwrap(),
+            &Config::new(
+                "https://127.0.0.1:9",
+                Trust::Pinned(crate::Fingerprint::of_der(b"x")),
+            )
+            .unwrap(),
         )
-        .unwrap();
+        .unwrap()
+        // Signed in earlier: the call goes to the network.
+        .with_refresh_token("an old refresh token", None);
         let family = Family::new(vec![Arc::new(client)]);
         let catalog = family.catalog(ListKind::Movies);
         assert!(catalog.items.is_empty());
@@ -142,6 +150,9 @@ mod tests {
 
     #[test]
     fn an_empty_family_has_an_empty_catalog() {
-        assert_eq!(Family::default().catalog(ListKind::Shows), FamilyCatalog::default());
+        assert_eq!(
+            Family::default().catalog(ListKind::Shows),
+            FamilyCatalog::default()
+        );
     }
 }

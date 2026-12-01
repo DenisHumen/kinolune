@@ -59,6 +59,12 @@ fn film(root: &Path, folder: &str, file: &str, title: &str, tmdb: Option<i64>) {
     }
 }
 
+/// A running server: how to stop it and its task.
+type Running = (
+    oneshot::Sender<()>,
+    JoinHandle<Result<(), pa_server::Error>>,
+);
+
 /// One member: its folders and its address, running or not.
 struct Member {
     data: PathBuf,
@@ -68,7 +74,7 @@ struct Member {
     key: String,
     pin: Option<Fingerprint>,
     id: String,
-    running: Option<(oneshot::Sender<()>, JoinHandle<Result<(), pa_server::Error>>)>,
+    running: Option<Running>,
     auth: Option<pa_server::auth::Auth>,
 }
 
@@ -217,8 +223,20 @@ async fn three_equal_servers_are_one_library() {
     // Dune is on A and on B (another file); each server has one of its own.
     film(&a.media, "Dune (2021)", "Dune.2021.mkv", "Dune", Some(DUNE));
     film(&a.media, "Home", "Birthday.mkv", "Birthday", None);
-    film(&b.media, "Dune 4K", "Dune.2021.2160p.mkv", "Dune", Some(DUNE));
-    film(&c.media, "Arrival (2016)", "Arrival.2016.mkv", "Arrival", Some(ARRIVAL));
+    film(
+        &b.media,
+        "Dune 4K",
+        "Dune.2021.2160p.mkv",
+        "Dune",
+        Some(DUNE),
+    );
+    film(
+        &c.media,
+        "Arrival (2016)",
+        "Arrival.2016.mkv",
+        "Arrival",
+        Some(ARRIVAL),
+    );
     a.start().await;
     b.start().await;
     c.start().await;
@@ -226,7 +244,12 @@ async fn three_equal_servers_are_one_library() {
     // The owner sets up A only; the accounts reach B and C by themselves.
     let loopback = "127.0.0.1".parse().unwrap();
     a.auth()
-        .setup("Owner".into(), "the owner's password".into(), None, loopback)
+        .setup(
+            "Owner".into(),
+            "the owner's password".into(),
+            None,
+            loopback,
+        )
         .await
         .unwrap();
     a.auth()
@@ -293,10 +316,7 @@ async fn three_equal_servers_are_one_library() {
     let f = family.clone();
     let (all, offline) = blocking(move || titles(&f)).await;
     assert_eq!(offline, 1);
-    assert_eq!(
-        all,
-        [("Arrival".to_owned(), 1), ("Dune".to_owned(), 1)]
-    );
+    assert_eq!(all, [("Arrival".to_owned(), 1), ("Dune".to_owned(), 1)]);
     // No leader: B and C go on without A.
     let k = Arc::clone(&kb);
     blocking(move || {
