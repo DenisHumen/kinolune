@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Сервер одной командой — install-server.sh и compose.yaml (SRV-020)
+# ADR-0190: Сервер одной командой — install-server.sh и compose.yaml (SRV-020)
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-01
