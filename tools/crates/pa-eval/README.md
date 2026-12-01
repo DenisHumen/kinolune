@@ -31,6 +31,16 @@ cargo run -p pa-eval -- candidates --anime tools/anime-mappings/dist/anime-offli
 
 Опции `candidates`: `--anime FILE` (встроенная база anime-offline-database — бандл `anime-offline-ids.jsonl` или исходный JSONL), `--catalog FILE` (можно несколько; JSONL записей `pa_recognition::title::TitleRecord`, например кэш TMDB), `--k 1,3,5,10`, `--no-validate`. Элемент — размеченный файл, у работы которого есть внешние ID; найден на `k`, если в топ-k есть запись с той же работой (то же правило совпадения ID, что у метрик идентификации). Отчёт: recall@k и MRR в целом, по сплитам, категориям, типам работ и ролям файлов, плюс список промахов.
 
+## Тест-кейсы guessit и anitomy (META-023)
+
+```bash
+tools/recognition-eval/external/run.sh --md report.md      # = fetch.sh + pa-eval external
+cargo run -p pa-eval -- external --guessit episodes.yml --guessit movies.yml \
+    --anitomy data.json --min-case-pct 85 --md report.md --misses misses.jsonl
+```
+
+`external` переводит ожидания guessit (YAML-наборы `episodes.yml`, `movies.yml`, `various.yml`) и anitomy (`test/data.json`) в поля `parse`-блока корпуса и считает точность парсера `pa-recognition` по полям `title`, `year`, `season`, `episodes`, `absolute`, `release_group`, `resolution`, `source`: по каждому набору, по полям и долю кейсов, где совпали все поля (top-1 и N-best). Опции: `--guessit FILE` (можно несколько), `--anitomy FILE`, `--source TEXT` (подпись источника в отчёте), `--min-case-pct X` (код выхода 1, если доля кейсов guessit ниже), `--cases FILE` и `--misses FILE` (JSONL сконвертированных кейсов и промахов — содержат чужие данные, только в игнорируемый кэш). Сами кейсы в репозиторий не попадают, правила сравнения и итог — в [`tools/recognition-eval/external/`](../../recognition-eval/external/README.md).
+
 ## Как подключить распознаватель
 
 Раннер вызывает трейт `pa_eval::Recognizer`:

@@ -246,6 +246,10 @@ pub struct ParsedName {
     /// Season number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub season: Option<u32>,
+    /// All seasons of a multi-season pack (`S01-S05`, `Seasons 1 & 2`);
+    /// `season` is the first of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub seasons: Vec<u32>,
     /// Episode numbers within the season (several for multi-episode files).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub episodes: Vec<EpisodeNumber>,
