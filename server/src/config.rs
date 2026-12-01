@@ -94,6 +94,19 @@ pub struct Config {
     pub discovery: DiscoveryConfig,
     /// Accounts and sign-in.
     pub auth: AuthConfig,
+    /// Library folders of this machine (`[[libraries]]`), scanned at start
+    /// (SRV-006; the watcher and the metadata worker are SRV-005).
+    pub libraries: Vec<LibraryConfig>,
+}
+
+/// A library folder of the server (`[[libraries]]`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryConfig {
+    /// Name shown in the apps.
+    pub name: String,
+    /// Absolute path of the folder.
+    pub path: PathBuf,
 }
 
 /// Accounts and sign-in (SRV-003).
@@ -160,6 +173,7 @@ impl Default for Config {
             tls: TlsConfig::default(),
             discovery: DiscoveryConfig::default(),
             auth: AuthConfig::default(),
+            libraries: Vec::new(),
         }
     }
 }
@@ -393,6 +407,19 @@ mod tests {
         assert_eq!(config.listen, "[::1]:9001".parse().unwrap());
         assert_eq!(config.log.filter, "debug");
         assert_eq!(config.data_dir, Some(PathBuf::from("/srv/media")));
+    }
+
+    #[test]
+    fn library_folders() {
+        let config = Config::from_toml(
+            "[[libraries]]\nname = \"Фильмы\"\npath = \"/srv/media/movies\"\n\
+             [[libraries]]\nname = \"Сериалы\"\npath = \"/srv/media/tv\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.libraries.len(), 2);
+        assert_eq!(config.libraries[0].name, "Фильмы");
+        assert_eq!(config.libraries[1].path, PathBuf::from("/srv/media/tv"));
+        assert!(Config::from_toml("[[libraries]]\nname = \"x\"\n").is_err());
     }
 
     #[test]

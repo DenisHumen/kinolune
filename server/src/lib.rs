@@ -201,6 +201,7 @@ pub struct Server {
     discovery: config::DiscoveryConfig,
     clients: net::Clients,
     mdns: MdnsConfig,
+    libraries: Vec<config::LibraryConfig>,
 }
 
 impl Server {
@@ -281,6 +282,7 @@ impl Server {
             discovery: config.discovery.clone(),
             clients: config.clients,
             mdns: MdnsConfig::default(),
+            libraries: config.libraries.clone(),
         })
     }
 
@@ -413,6 +415,21 @@ impl Server {
                 }
             })
         };
+        // Library folders of the config: added as sources and scanned once
+        // (SRV-006). The scan holds an activity guard, so the OS does not
+        // reboot under it.
+        let scan = (!self.libraries.is_empty()).then(|| {
+            let media = self.media.clone();
+            let libraries = self.libraries.clone();
+            let guard = self.activity.begin(activity::ActivityKind::Scan);
+            tokio::task::spawn_blocking(move || {
+                let _guard = guard;
+                match media.scan_libraries(&libraries) {
+                    Ok(()) => tracing::info!(libraries = libraries.len(), "libraries scanned"),
+                    Err(e) => tracing::warn!(error = %e, "library scan failed"),
+                }
+            })
+        });
         let hub = self.hub.clone();
         let shutdown = async move {
             shutdown.await;
@@ -461,6 +478,10 @@ impl Server {
         })?;
         tracing::info!("stopped accepting connections");
         revocations.abort();
+        if let Some(scan) = scan {
+            media::cancel_scan(&self.media);
+            let _ = scan.await;
+        }
         self.hub.drain(Duration::from_secs(5)).await;
         self.auth.checkpoint().await;
         if let Err(e) = self.library.checkpoint().await {

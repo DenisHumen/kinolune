@@ -534,3 +534,55 @@ async fn media_api_serves_the_library() {
 
     server.stop().await;
 }
+
+/// `[[libraries]]` of the config are added and scanned at start; a second
+/// start with a renamed library keeps one source.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn config_libraries_are_scanned_at_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("movies");
+    media(&root, "Arrival (2016)/Arrival.2016.mkv", 9);
+    let data = tmp.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    for name in ["Кино", "Фильмы"] {
+        let config = Config {
+            listen: "127.0.0.1:0".parse().unwrap(),
+            tls: pa_server::config::TlsConfig {
+                enabled: false,
+                ..Default::default()
+            },
+            libraries: vec![pa_server::config::LibraryConfig {
+                name: name.to_owned(),
+                path: root.clone(),
+            }],
+            ..Config::default()
+        };
+        let server = Server::bind(&config, &data).await.unwrap();
+        let catalog = server.media().catalog().clone();
+        let (stop, stopped) = oneshot::channel::<()>();
+        let task = tokio::spawn(server.run(async {
+            let _ = stopped.await;
+        }));
+        let mut movies = Vec::new();
+        for _ in 0..100 {
+            let c = catalog.clone();
+            movies = tokio::task::spawn_blocking(move || c.movies().unwrap())
+                .await
+                .unwrap();
+            if !movies.is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(movies.len(), 1, "scanned at start");
+        assert_eq!(movies[0].title, "Arrival");
+        let c = catalog.clone();
+        let sources = tokio::task::spawn_blocking(move || c.sources().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].name, name);
+        stop.send(()).unwrap();
+        task.await.unwrap().unwrap();
+    }
+}

@@ -71,6 +71,12 @@ const PROFILE_PREFIX: &str = "srv-user-";
 pub struct Media {
     catalog: Arc<Catalog>,
     images: Arc<ImageCache>,
+    cancel: pa_catalog::CancelToken,
+}
+
+/// Stops a running [`Media::scan_libraries`] (shutdown).
+pub(crate) fn cancel_scan(media: &Media) {
+    media.cancel.cancel();
 }
 
 impl Media {
@@ -92,12 +98,46 @@ impl Media {
         Ok(Self {
             catalog: Arc::new(catalog),
             images: Arc::new(images),
+            cancel: pa_catalog::CancelToken::new(),
         })
     }
 
     /// The library views (scans and tests add sources through it).
     pub fn catalog(&self) -> &Arc<Catalog> {
         &self.catalog
+    }
+
+    /// Makes every folder of `libraries` a local source of the library
+    /// (by path; the name follows the config) and scans them. Blocks.
+    pub fn scan_libraries(
+        &self,
+        libraries: &[crate::config::LibraryConfig],
+    ) -> Result<(), pa_catalog::Error> {
+        let existing = self.catalog.sources()?;
+        let mut ids = Vec::new();
+        for lib in libraries {
+            let path = lib.path.to_string_lossy();
+            let found = existing
+                .iter()
+                .find(|s| s.kind == "local" && s.local_root.as_deref() == Some(lib.path.as_path()));
+            let id = found.map(|s| s.id);
+            if found.is_some_and(|s| s.name == lib.name) {
+                ids.extend(id);
+                continue;
+            }
+            ids.push(self.catalog.add_source(id, "local", &lib.name, &path, None)?.id);
+        }
+        for id in ids {
+            if self.cancel.is_cancelled() {
+                break;
+            }
+            self.catalog.scan(Some(id), &self.cancel, &mut |u| {
+                if let Some(e) = u.error {
+                    tracing::warn!(source = ?u.source_id, error = %e, "scan");
+                }
+            })?;
+        }
+        Ok(())
     }
 
     async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
