@@ -27,6 +27,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
+    if (displayAndAudioFromPaPlayer) implementation(project(":pa_player"))
         classpath("com.android.tools.build:gradle:9.3.1")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20")
     }
@@ -87,6 +88,10 @@ abstract class UniffiKotlinBindings @Inject constructor(
 }
 
 val workspaceRoot: File = projectDir.resolve("../../../../..").canonicalFile
+// In the Kinolune app the pa_player plugin already compiles the display and audio sources (PLAY-AND-004/005):
+// use its classes instead of a second copy (duplicate classes fail the dex merge).
+val displayAndAudioFromPaPlayer = rootProject.findProject(":pa_player") != null
+
 // A prepared core (bindings and libpa_ffi.so, tools/bindings/build-aar.sh), or null: generate the bindings.
 val genDir: File? = (findProperty("paGenDir") as String?)?.let { file(it) }
 val uniffiBindings = if (genDir != null) null else tasks.register<UniffiKotlinBindings>("paUniffiKotlinBindings") {
@@ -110,10 +115,12 @@ android {
         getByName("main") {
             kotlin.srcDir("src/main/kotlin")
             kotlin.srcDir(workspaceRoot.resolve("clients/android/player/src/main/kotlin"))
-            // PLAY-AND-005: display modes (AFR), HDR and Dolby Vision decisions.
-            kotlin.srcDir(workspaceRoot.resolve("clients/android/display/src/main/kotlin"))
-            // PLAY-AND-004: passthrough and «всегда декодировать».
-            kotlin.srcDir(workspaceRoot.resolve("clients/android/audio/src/main/kotlin"))
+            if (!displayAndAudioFromPaPlayer) {
+                // PLAY-AND-005: display modes (AFR), HDR and Dolby Vision decisions.
+                kotlin.srcDir(workspaceRoot.resolve("clients/android/display/src/main/kotlin"))
+                // PLAY-AND-004: passthrough and «всегда декодировать».
+                kotlin.srcDir(workspaceRoot.resolve("clients/android/audio/src/main/kotlin"))
+            }
             genDir?.let {
                 kotlin.srcDir(it.resolve("kotlin"))
                 jniLibs.srcDir(it.resolve("jniLibs"))
