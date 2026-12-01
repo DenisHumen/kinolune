@@ -23,6 +23,7 @@ CoreDiscoveredService _svc(
   addresses: const ['192.168.1.20'],
   path: path,
   url: url,
+  needsSetup: false,
 );
 
 class _FakeCore implements DiscoveryCore {

@@ -55,6 +55,8 @@ class DiscoveredServer {
     required this.host,
     this.port,
     this.id,
+    this.fingerprint,
+    this.needsSetup = false,
   });
 
   /// Service instance name ("Home server").
@@ -66,6 +68,23 @@ class DiscoveredServer {
 
   /// TXT `id`: the server's UUID.
   final String? id;
+
+  /// TXT `fp`: the certificate the server announced, to pin (SRV-004).
+  final String? fingerprint;
+
+  /// TXT `setup=1`: the server has no owner yet (SRV-021).
+  final bool needsSetup;
+
+  /// `host:port` for the server client (IPv6 in brackets).
+  String get address {
+    final h = host.contains(':') && !host.startsWith('[') ? '[$host]' : host;
+    return port == null ? h : '$h:$port';
+  }
+
+  /// Same server: the id when both have one, else the address.
+  bool sameAs(DiscoveredServer other) => id != null && other.id != null
+      ? id == other.id
+      : address == other.address;
 }
 
 /// LAN discovery of shares (SMB, WebDAV, NFS) for the add flow.

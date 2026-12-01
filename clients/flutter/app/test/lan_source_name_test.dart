@@ -83,6 +83,7 @@ void main() {
         port: 445,
         addresses: const ['192.168.1.10'],
         url: 'smb://192.168.1.10/',
+        needsSetup: false,
       );
       expect(
         discoveredSourceFromCore(mdns('nas.local'))!.stableName,

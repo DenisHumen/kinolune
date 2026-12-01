@@ -9033,5 +9033,316 @@
   "sourcesKinoluneTokenNote": "The password is used once to sign in: Kinolune keeps only a key that the server renews.",
   "@sourcesKinoluneTokenNote": {
     "description": "Note under the sign-in fields of the own Kinolune server."
+  },
+  "serverSetupFoundTitle": "Kinolune server found",
+  "@serverSetupFoundTitle": {
+    "description": "Title when a Kinolune server without an owner is on the network (SRV-021)."
+  },
+  "serverSetupFoundBody": "“{name}” is new and not set up yet. Set it up now — it takes a minute.",
+  "@serverSetupFoundBody": {
+    "description": "Body of the server setup offer; name is the server's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSetupFoundAction": "Set up",
+  "@serverSetupFoundAction": {
+    "description": "Button that starts the server setup."
+  },
+  "serverSetupBannerLine": "Kinolune server “{name}” found — set it up?",
+  "@serverSetupBannerLine": {
+    "description": "Home banner when a server without an owner is on the network.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSetupDismiss": "Not now",
+  "@serverSetupDismiss": {
+    "description": "Closes the server setup offer for this run."
+  },
+  "serverSetupAddServer": "Add this server",
+  "@serverSetupAddServer": {
+    "description": "Button for a Kinolune server that is set up but not added yet."
+  },
+  "serverSetupAddServerBody": "Kinolune server “{name}” is on your network. Sign in to watch its library.",
+  "@serverSetupAddServerBody": {
+    "description": "Row text for a set-up Kinolune server that is not added yet.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSetupTitle": "Server setup",
+  "@serverSetupTitle": {
+    "description": "Title of the server setup screen."
+  },
+  "serverSetupStep": "Step {step} of {total}",
+  "@serverSetupStep": {
+    "description": "Progress of the server setup.",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "serverSetupChecking": "Checking the server…",
+  "@serverSetupChecking": {
+    "description": "While the app asks the server who it is."
+  },
+  "serverSetupOwnerTitle": "Create the owner",
+  "@serverSetupOwnerTitle": {
+    "description": "Server setup step: the owner account."
+  },
+  "serverSetupOwnerBody": "The owner manages the server: folders, users and devices. This device is connected at once.",
+  "@serverSetupOwnerBody": {
+    "description": "Explains the owner step."
+  },
+  "serverSetupOwnerName": "Your name",
+  "@serverSetupOwnerName": {
+    "description": "Field: owner name."
+  },
+  "serverSetupPassword": "Password",
+  "@serverSetupPassword": {
+    "description": "Field: owner password."
+  },
+  "serverSetupPasswordRepeat": "Repeat the password",
+  "@serverSetupPasswordRepeat": {
+    "description": "Field: owner password again."
+  },
+  "serverSetupPasswordShort": "At least 8 characters",
+  "@serverSetupPasswordShort": {
+    "description": "Password rule and error."
+  },
+  "serverSetupPasswordMismatch": "The passwords differ",
+  "@serverSetupPasswordMismatch": {
+    "description": "Error when the two passwords differ."
+  },
+  "serverSetupCode": "Setup code",
+  "@serverSetupCode": {
+    "description": "Field: one-time setup code of the server."
+  },
+  "serverSetupCodeHint": "The server showed it when it was installed. It is also in the file setup-code.txt in the server's data folder and in its log.",
+  "@serverSetupCodeHint": {
+    "description": "Where the setup code is."
+  },
+  "serverSetupCreateOwner": "Create and connect",
+  "@serverSetupCreateOwner": {
+    "description": "Button: create the owner and connect this device."
+  },
+  "serverSetupFoldersTitle": "Choose folders",
+  "@serverSetupFoldersTitle": {
+    "description": "Server setup step: folders."
+  },
+  "serverSetupFoldersBody": "Pick the folders on the server with your movies, shows, anime and music. Kinolune sees nothing outside the folders the server allows.",
+  "@serverSetupFoldersBody": {
+    "description": "Explains the folder step."
+  },
+  "serverSetupFoldersUp": "Up",
+  "@serverSetupFoldersUp": {
+    "description": "Goes to the parent folder."
+  },
+  "serverSetupFoldersRoots": "Server folders",
+  "@serverSetupFoldersRoots": {
+    "description": "Goes back to the list of allowed root folders."
+  },
+  "serverSetupFoldersEmpty": "No folders here",
+  "@serverSetupFoldersEmpty": {
+    "description": "Empty folder listing."
+  },
+  "serverSetupFoldersAddThis": "Add this folder",
+  "@serverSetupFoldersAddThis": {
+    "description": "Adds the open folder as a library."
+  },
+  "serverSetupFoldersChosen": "Chosen",
+  "@serverSetupFoldersChosen": {
+    "description": "Heading of the chosen folders."
+  },
+  "serverSetupFoldersNone": "No folders chosen yet",
+  "@serverSetupFoldersNone": {
+    "description": "No folder chosen."
+  },
+  "serverSetupFoldersRemove": "Remove",
+  "@serverSetupFoldersRemove": {
+    "description": "Removes a chosen folder from the list."
+  },
+  "serverSetupKindTitle": "What is in “{name}”?",
+  "@serverSetupKindTitle": {
+    "description": "Asks the type of a folder.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSetupKindMovies": "Movies",
+  "@serverSetupKindMovies": {
+    "description": "Folder type."
+  },
+  "serverSetupKindShows": "Shows",
+  "@serverSetupKindShows": {
+    "description": "Folder type."
+  },
+  "serverSetupKindAnime": "Anime",
+  "@serverSetupKindAnime": {
+    "description": "Folder type."
+  },
+  "serverSetupKindMusic": "Music",
+  "@serverSetupKindMusic": {
+    "description": "Folder type."
+  },
+  "serverSetupKindPersonal": "Own videos",
+  "@serverSetupKindPersonal": {
+    "description": "Folder type: personal videos, never sent to providers."
+  },
+  "serverSetupStartScan": "Scan",
+  "@serverSetupStartScan": {
+    "description": "Starts the scan of the chosen folders."
+  },
+  "serverSetupScanTitle": "Scanning",
+  "@serverSetupScanTitle": {
+    "description": "Server setup step: scan."
+  },
+  "serverSetupScanBody": "The server is reading the folders. The library is ready to open — it fills while the scan runs.",
+  "@serverSetupScanBody": {
+    "description": "Explains the scan step."
+  },
+  "serverSetupScanFiles": "{count, plural, =0{No files yet} =1{1 file found} other{{count} files found}}",
+  "@serverSetupScanFiles": {
+    "description": "Files the server found in a folder.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverSetupScanWaiting": "Waiting",
+  "@serverSetupScanWaiting": {
+    "description": "A folder waits for its scan."
+  },
+  "serverSetupScanDone": "Done",
+  "@serverSetupScanDone": {
+    "description": "A folder is scanned."
+  },
+  "serverSetupOpenLibrary": "Open the library",
+  "@serverSetupOpenLibrary": {
+    "description": "Ends the setup and opens the library."
+  },
+  "serverSetupErrorCode": "The setup code is wrong. Check it and try again.",
+  "@serverSetupErrorCode": {
+    "description": "Wrong setup code."
+  },
+  "serverSetupErrorTaken": "This server already has an owner. Sign in to it instead.",
+  "@serverSetupErrorTaken": {
+    "description": "The server got an owner meanwhile."
+  },
+  "serverSetupErrorNetwork": "The server does not answer. Check that it is on and in the same network.",
+  "@serverSetupErrorNetwork": {
+    "description": "Server unreachable."
+  },
+  "serverSetupErrorUntrusted": "The server's certificate is not the one it announced. Stopped for safety.",
+  "@serverSetupErrorUntrusted": {
+    "description": "Certificate mismatch."
+  },
+  "serverSetupErrorLocked": "Too many attempts. Wait a few minutes and try again.",
+  "@serverSetupErrorLocked": {
+    "description": "Rate limit."
+  },
+  "serverSetupErrorSignIn": "Wrong name or password",
+  "@serverSetupErrorSignIn": {
+    "description": "Owner sign-in failed."
+  },
+  "serverSetupErrorOutside": "This folder is outside what the server allows",
+  "@serverSetupErrorOutside": {
+    "description": "Folder outside the roots."
+  },
+  "serverSetupErrorFolderTaken": "This folder is already in a library",
+  "@serverSetupErrorFolderTaken": {
+    "description": "Folder already added."
+  },
+  "serverSetupErrorOther": "Something went wrong: {detail}",
+  "@serverSetupErrorOther": {
+    "description": "Any other error.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSetupErrorUpdate": "The server and the app versions do not match. Update the older one.",
+  "@serverSetupErrorUpdate": {
+    "description": "Incompatible API."
+  },
+  "settingsServerTitle": "Server",
+  "@settingsServerTitle": {
+    "description": "Settings section of the own Kinolune server."
+  },
+  "settingsServerSubtitle": "Your own Kinolune server: folders, scans, status",
+  "@settingsServerSubtitle": {
+    "description": "Subtitle of Settings → Server."
+  },
+  "settingsServerNone": "No server yet. Kinolune finds one on your network by itself.",
+  "@settingsServerNone": {
+    "description": "Settings → Server with no server."
+  },
+  "serverManageSignInTitle": "Sign in as the owner",
+  "@serverManageSignInTitle": {
+    "description": "Owner sign-in to manage the server."
+  },
+  "serverManageSignInBody": "Managing the server needs the owner's password.",
+  "@serverManageSignInBody": {
+    "description": "Why the owner signs in."
+  },
+  "serverManageSignIn": "Sign in",
+  "@serverManageSignIn": {
+    "description": "Button: owner sign-in."
+  },
+  "serverManageLibraries": "Folders on the server",
+  "@serverManageLibraries": {
+    "description": "Heading of the server's libraries."
+  },
+  "serverManageAddFolder": "Add a folder",
+  "@serverManageAddFolder": {
+    "description": "Adds a folder to the server."
+  },
+  "serverManageRescanAll": "Rescan everything",
+  "@serverManageRescanAll": {
+    "description": "Rescans every library of the server."
+  },
+  "serverManageRescan": "Rescan",
+  "@serverManageRescan": {
+    "description": "Rescans one library."
+  },
+  "serverManageRemove": "Remove from server",
+  "@serverManageRemove": {
+    "description": "Removes one library from the server."
+  },
+  "serverManageRemoveConfirm": "Remove “{name}” from the server? The files stay on its disk.",
+  "@serverManageRemoveConfirm": {
+    "description": "Confirms removing a library.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverManageStatusIdle": "Everything is up to date",
+  "@serverManageStatusIdle": {
+    "description": "Server status: nothing runs."
+  },
+  "serverManageStatusScanning": "Scanning…",
+  "@serverManageStatusScanning": {
+    "description": "Server status: a scan runs."
+  },
+  "serverManageConfigLibrary": "From the server's config file",
+  "@serverManageConfigLibrary": {
+    "description": "A library that only the server's config changes."
   }
 }
