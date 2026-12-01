@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Client of the user's own Kinolune server (mode B, SRV-006, ADR-NNNN).
+//! Client of the user's own Kinolune server (mode B, SRV-006, ADR-0185).
 //!
 //! The server (`alpha-media`) runs at home; the app talks to it over HTTPS
 //! with the server's self-signed certificate pinned (SRV-004:

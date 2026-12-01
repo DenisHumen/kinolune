@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Live events of the server over WebSocket (SRV-011, ADR-NNNN).
+//! Live events of the server over WebSocket (SRV-011, ADR-0186).
 //!
 //! `GET /api/v1/events` upgrades to a one-way stream of JSON text frames,
 //! one [`ServerEvent`] per frame, tagged by `type`:

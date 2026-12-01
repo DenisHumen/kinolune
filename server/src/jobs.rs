@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Server jobs over the core job queue (SRV-011, ADR-NNNN).
+//! Server jobs over the core job queue (SRV-011, ADR-0186).
 //!
 //! The server runs long work — library scans now; transcodes, downloads,
 //! cleanup later (SRV-012, SRV-015) — as jobs of [`pa_jobs::JobQueue`]
