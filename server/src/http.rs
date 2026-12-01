@@ -36,6 +36,7 @@ use crate::activity::Activity;
 use crate::api::{
     ApiDoc, ApiError, ApiVersion, DbHealth, DeviceInfo, Devices, Health, InviteResponse, Status,
 };
+use crate::libraries::{self, Libraries};
 use crate::media::{self, Media};
 use crate::pairing::Pairing;
 use crate::sync::Hub;
@@ -71,6 +72,13 @@ pub(crate) struct AppState {
     hub: Hub,
     activity: Activity,
     auth: Auth,
+    libraries: Libraries,
+}
+
+impl FromRef<AppState> for Libraries {
+    fn from_ref(state: &AppState) -> Self {
+        state.libraries.clone()
+    }
 }
 
 impl FromRef<AppState> for Activity {
@@ -131,7 +139,13 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_api::profiles))
         .routes(routes!(auth_api::list_users, auth_api::create_user))
         .routes(routes!(auth_api::update_user, auth_api::delete_user))
-        .routes(routes!(media::libraries))
+        .routes(routes!(media::libraries, libraries::create))
+        .routes(routes!(libraries::update, libraries::delete))
+        .routes(routes!(libraries::status))
+        .routes(routes!(libraries::scan))
+        .routes(routes!(libraries::scan_all))
+        .routes(routes!(libraries::roots))
+        .routes(routes!(libraries::folders))
         .routes(routes!(media::library_files))
         .routes(routes!(media::items))
         .routes(routes!(media::item))
@@ -151,6 +165,7 @@ pub(crate) fn router(
     hub: Hub,
     activity: Activity,
     auth: Auth,
+    libraries: Libraries,
 ) -> Router {
     let (router, _spec) = api_router().split_for_parts();
     router
@@ -160,6 +175,7 @@ pub(crate) fn router(
             hub,
             activity,
             auth: auth.clone(),
+            libraries,
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(log_request))
@@ -555,6 +571,7 @@ mod tests {
             server.hub().clone(),
             server.activity().clone(),
             server.auth().clone(),
+            server.libraries().clone(),
         );
         const LOCAL: &str = "127.0.0.1:40000";
         const MAPPED: &str = "[::ffff:127.0.0.1]:40000";

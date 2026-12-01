@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 2;
+pub const API_MINOR: u32 = 3;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -47,6 +47,7 @@ pub fn api_version() -> String {
         (name = "system", description = "The machine the server runs on: activity for OS updates (SRV-019)"),
         (name = "auth", description = "Accounts, sign-in and tokens (SRV-003)"),
         (name = "media", description = "Libraries, items, images, search, files and progress (SRV-006)"),
+        (name = "libraries", description = "Library folders, scans and folder browsing for administrators (SRV-005)"),
     ),
     modifiers(&BearerScheme)
 )]

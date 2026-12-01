@@ -193,6 +193,52 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "GET /api/v1/libraries",
             vec![call("GET", "/api/v1/libraries", 401)],
         ),
+        // Library administration (SRV-005): the fresh server has no
+        // administrator, so loopback administers. `server/tests/libraries.rs`
+        // covers creating, changing and removing libraries.
+        (
+            "POST /api/v1/libraries",
+            vec![
+                json(
+                    "POST",
+                    "/api/v1/libraries",
+                    r#"{"name":"Films","path":"relative"}"#,
+                    400,
+                ),
+                json("POST", "/api/v1/libraries", "{}", 400),
+            ],
+        ),
+        (
+            "PATCH /api/v1/libraries/{id}",
+            vec![json("PATCH", "/api/v1/libraries/999", "{}", 404)],
+        ),
+        (
+            "DELETE /api/v1/libraries/{id}",
+            vec![call("DELETE", "/api/v1/libraries/999", 404)],
+        ),
+        (
+            "GET /api/v1/libraries/status",
+            vec![call("GET", "/api/v1/libraries/status", 200)],
+        ),
+        (
+            "POST /api/v1/libraries/{id}/scan",
+            vec![call("POST", "/api/v1/libraries/999/scan", 404)],
+        ),
+        (
+            "POST /api/v1/libraries/scan",
+            vec![call("POST", "/api/v1/libraries/scan", 202)],
+        ),
+        (
+            "GET /api/v1/folders/roots",
+            vec![call("GET", "/api/v1/folders/roots", 200)],
+        ),
+        (
+            "GET /api/v1/folders",
+            vec![
+                call("GET", "/api/v1/folders?path=relative", 400),
+                call("GET", "/api/v1/folders?path=/", 403),
+            ],
+        ),
         (
             "GET /api/v1/libraries/{id}/files",
             vec![call(

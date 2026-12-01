@@ -29,6 +29,7 @@ pub mod api;
 pub mod auth;
 pub mod config;
 mod http;
+pub mod libraries;
 pub mod logging;
 pub mod media;
 pub mod net;
@@ -201,7 +202,8 @@ pub struct Server {
     discovery: config::DiscoveryConfig,
     clients: net::Clients,
     mdns: MdnsConfig,
-    libraries: Vec<config::LibraryConfig>,
+    config_libraries: Vec<config::LibraryConfig>,
+    libraries: libraries::Libraries,
 }
 
 impl Server {
@@ -272,18 +274,27 @@ impl Server {
             ),
             None => tracing::warn!("TLS is off: serving plain HTTP"),
         }
+        let activity = activity::Activity::default();
+        let libraries = libraries::Libraries::new(
+            &media,
+            library.clone(),
+            activity.clone(),
+            config,
+            &data_dir.join("cache"),
+        );
         Ok(Self {
             listener,
             library,
             media,
             hub,
-            activity: activity::Activity::default(),
+            activity,
             auth,
             tls,
             discovery: config.discovery.clone(),
             clients: config.clients,
             mdns: MdnsConfig::default(),
-            libraries: config.libraries.clone(),
+            config_libraries: config.libraries.clone(),
+            libraries,
         })
     }
 
@@ -321,6 +332,11 @@ impl Server {
     /// The library views and the image cache of the Media API (SRV-006).
     pub fn media(&self) -> &media::Media {
         &self.media
+    }
+
+    /// Libraries: scans, watcher, metadata worker (SRV-005).
+    pub fn libraries(&self) -> &libraries::Libraries {
+        &self.libraries
     }
 
     /// The sync hub.
@@ -396,6 +412,7 @@ impl Server {
             self.hub.clone(),
             self.activity.clone(),
             self.auth.clone(),
+            self.libraries.clone(),
         );
         // A device revoked by another family member loses its sessions too.
         let revocations = {
@@ -416,21 +433,15 @@ impl Server {
                 }
             })
         };
-        // Library folders of the config: added as sources and scanned once
-        // (SRV-006). The scan holds an activity guard, so the OS does not
-        // reboot under it.
-        let scan = (!self.libraries.is_empty()).then(|| {
-            let media = self.media.clone();
+        // Libraries (SRV-005): the config folders become sources, one
+        // incremental scan runs in the background (holding an activity
+        // guard), then the watcher and the metadata worker follow them.
+        {
             let libraries = self.libraries.clone();
-            let guard = self.activity.begin(activity::ActivityKind::Scan);
-            tokio::task::spawn_blocking(move || {
-                let _guard = guard;
-                match media.scan_libraries(&libraries) {
-                    Ok(()) => tracing::info!(libraries = libraries.len(), "libraries scanned"),
-                    Err(e) => tracing::warn!(error = %e, "library scan failed"),
-                }
-            })
-        });
+            let config = self.config_libraries.clone();
+            let media = self.media.clone();
+            tokio::task::spawn_blocking(move || libraries.start(&config, &media));
+        }
         let hub = self.hub.clone();
         let shutdown = async move {
             shutdown.await;
@@ -479,9 +490,9 @@ impl Server {
         })?;
         tracing::info!("stopped accepting connections");
         revocations.abort();
-        if let Some(scan) = scan {
-            media::cancel_scan(&self.media);
-            let _ = scan.await;
+        {
+            let libraries = self.libraries.clone();
+            let _ = tokio::task::spawn_blocking(move || libraries.stop()).await;
         }
         self.hub.drain(Duration::from_secs(5)).await;
         self.auth.checkpoint().await;

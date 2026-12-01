@@ -29,6 +29,23 @@
 //! [auth]
 //! trust_loopback = false    # true: the server itself may administer
 //!                           # without signing in (SRV-003)
+//!
+//! [folders]                 # SRV-005: where libraries may be created and
+//! roots = ["/media", "/srv/media"]  # browsed through the API; default:
+//!                           # the existing ones of /media, /mnt, /srv,
+//!                           # /data, /Volumes and the home folder
+//!
+//! [metadata]                # SRV-005: recognition and provider metadata
+//! enabled = true            # false: scan only, no provider requests
+//! language = "ru-RU"        # TMDB language
+//! tmdb_api_key = "…"        # optional: own key instead of the build's
+//! anime_data_updates = true # anime-offline-database and Anime-Lists updates
+//! ed2k = true               # background ed2k hashes of local files
+//! refresh_hours = 6         # how often stale/failed works are retried
+//!
+//! [[libraries]]             # read-only through the API; more libraries
+//! name = "Фильмы"           # can be added in the app (stored in the
+//! path = "/media/movies"    # library database)
 //! ```
 
 use std::net::SocketAddr;
@@ -71,6 +88,13 @@ pub const ENV_TLS: &str = "ALPHA_MEDIA_TLS";
 pub const ENV_CLIENTS: &str = "ALPHA_MEDIA_CLIENTS";
 /// See [`ENV_LISTEN`]: `on`/`off` for [`DiscoveryConfig::enabled`].
 pub const ENV_MDNS: &str = "ALPHA_MEDIA_MDNS";
+/// See [`ENV_LISTEN`]: folder roots for [`FoldersConfig::roots`], separated
+/// like `PATH` (`:` on Unix, `;` on Windows).
+pub const ENV_ROOTS: &str = "ALPHA_MEDIA_ROOTS";
+/// See [`ENV_LISTEN`]: `on`/`off` for [`MetadataConfig::enabled`].
+pub const ENV_METADATA: &str = "ALPHA_MEDIA_METADATA";
+/// See [`ENV_LISTEN`]: [`MetadataConfig::tmdb_api_key`].
+pub const ENV_TMDB_KEY: &str = "ALPHA_MEDIA_TMDB_KEY";
 
 /// Server configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -97,6 +121,79 @@ pub struct Config {
     /// Library folders of this machine (`[[libraries]]`), scanned at start
     /// (SRV-006; the watcher and the metadata worker are SRV-005).
     pub libraries: Vec<LibraryConfig>,
+    /// Folders the API may create libraries in and browse (SRV-005).
+    pub folders: FoldersConfig,
+    /// Recognition and provider metadata on the server (SRV-005).
+    pub metadata: MetadataConfig,
+}
+
+/// Folders the API may reach (`[folders]`, SRV-005).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FoldersConfig {
+    /// Absolute folders under which libraries may be created and folders
+    /// listed (`GET /api/v1/folders`). Empty: the existing ones of
+    /// [`DEFAULT_ROOTS`](crate::libraries::DEFAULT_ROOTS) and the home
+    /// folder. The folders of `[[libraries]]` are always allowed too.
+    pub roots: Vec<PathBuf>,
+}
+
+/// Recognition and provider metadata (`[metadata]`, SRV-005).
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MetadataConfig {
+    /// Ask providers (TMDB, AniList, Shikimori, TVmaze, …) for the works the
+    /// scans recognize. Off: files are still scanned and grouped by name.
+    pub enabled: bool,
+    /// Metadata language (TMDB `language`).
+    pub language: String,
+    /// The administrator's TMDB key instead of the build's.
+    pub tmdb_api_key: Option<String>,
+    /// TheTVDB key and PIN.
+    pub tvdb_api_key: Option<String>,
+    /// See [`tvdb_api_key`](Self::tvdb_api_key).
+    pub tvdb_pin: Option<String>,
+    /// Personal Fanart.tv key.
+    pub fanart_api_key: Option<String>,
+    /// Download updates of the anime databases (anime-offline-database,
+    /// Anime-Lists) at most once a day.
+    pub anime_data_updates: bool,
+    /// Compute ed2k hashes of local files in the background (AniDB).
+    pub ed2k: bool,
+    /// Hours between background metadata runs (stale and failed works).
+    pub refresh_hours: u64,
+}
+
+impl Default for MetadataConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            language: "ru-RU".to_owned(),
+            tmdb_api_key: None,
+            tvdb_api_key: None,
+            tvdb_pin: None,
+            fanart_api_key: None,
+            anime_data_updates: true,
+            ed2k: true,
+            refresh_hours: 6,
+        }
+    }
+}
+
+impl std::fmt::Debug for MetadataConfig {
+    // Keys stay out of logs.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MetadataConfig")
+            .field("enabled", &self.enabled)
+            .field("language", &self.language)
+            .field("tmdb_api_key", &self.tmdb_api_key.as_ref().map(|_| "…"))
+            .field("tvdb_api_key", &self.tvdb_api_key.as_ref().map(|_| "…"))
+            .field("fanart_api_key", &self.fanart_api_key.as_ref().map(|_| "…"))
+            .field("anime_data_updates", &self.anime_data_updates)
+            .field("ed2k", &self.ed2k)
+            .field("refresh_hours", &self.refresh_hours)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A library folder of the server (`[[libraries]]`).
@@ -174,6 +271,8 @@ impl Default for Config {
             discovery: DiscoveryConfig::default(),
             auth: AuthConfig::default(),
             libraries: Vec::new(),
+            folders: FoldersConfig::default(),
+            metadata: MetadataConfig::default(),
         }
     }
 }
@@ -291,6 +390,17 @@ impl Config {
         }
         if let Some(value) = var(ENV_MDNS) {
             self.discovery.enabled = parse_switch(ENV_MDNS, &value)?;
+        }
+        if let Some(value) = var(ENV_ROOTS) {
+            self.folders.roots = std::env::split_paths(&value)
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect();
+        }
+        if let Some(value) = var(ENV_METADATA) {
+            self.metadata.enabled = parse_switch(ENV_METADATA, &value)?;
+        }
+        if let Some(key) = var(ENV_TMDB_KEY).filter(|k| !k.trim().is_empty()) {
+            self.metadata.tmdb_api_key = Some(key);
         }
         Ok(())
     }
@@ -420,6 +530,39 @@ mod tests {
         assert_eq!(config.libraries[0].name, "Фильмы");
         assert_eq!(config.libraries[1].path, PathBuf::from("/srv/media/tv"));
         assert!(Config::from_toml("[[libraries]]\nname = \"x\"\n").is_err());
+    }
+
+    #[test]
+    fn folders_and_metadata() {
+        let config = Config::from_toml(
+            "[folders]\nroots = [\"/media\"]\n[metadata]\nenabled = false\nlanguage = \"uk-UA\"\n",
+        )
+        .unwrap();
+        assert_eq!(config.folders.roots, vec![PathBuf::from("/media")]);
+        assert!(!config.metadata.enabled);
+        assert_eq!(config.metadata.language, "uk-UA");
+        assert!(config.metadata.ed2k, "defaults for the rest");
+        let mut config = Config::default();
+        assert!(config.metadata.enabled);
+        let sep = if cfg!(windows) { ";" } else { ":" };
+        config
+            .apply_env(|name| match name {
+                ENV_ROOTS => Some(format!("/a{sep}/b")),
+                ENV_METADATA => Some("off".to_owned()),
+                ENV_TMDB_KEY => Some("k".to_owned()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            config.folders.roots,
+            vec![PathBuf::from("/a"), PathBuf::from("/b")]
+        );
+        assert!(!config.metadata.enabled);
+        assert_eq!(config.metadata.tmdb_api_key.as_deref(), Some("k"));
+        assert!(
+            !format!("{config:?}").contains("\"k\""),
+            "keys stay out of logs"
+        );
     }
 
     #[test]
