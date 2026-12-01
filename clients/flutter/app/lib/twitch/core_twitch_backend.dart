@@ -425,6 +425,7 @@ class CoreTwitchBackend implements TwitchBackend {
     startedAt: _time(s.startedAtMs),
     thumbnailUrl: s.thumbnailUrl,
     language: s.language,
+    fetchedAt: DateTime.now(),
   );
 
   static TwitchChannel _channel(core.CoreTwitchUser u) => TwitchChannel(

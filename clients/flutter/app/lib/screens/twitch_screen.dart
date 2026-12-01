@@ -25,6 +25,7 @@ import '../flavor.dart';
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
+import '../shell/section_active.dart';
 import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart';
@@ -42,9 +43,20 @@ import 'twitch/twitch_widgets.dart';
 enum TwitchTab { home, browse, channels, search }
 
 class TwitchScreen extends StatefulWidget {
-  const TwitchScreen({super.key, this.initialTab = TwitchTab.home});
+  const TwitchScreen({
+    super.key,
+    this.initialTab = TwitchTab.home,
+    this.liveRefresh = liveRefreshEvery,
+  });
 
   final TwitchTab initialTab;
+
+  /// How often the live list reloads while Home is on screen (TWI-043).
+  final Duration liveRefresh;
+
+  /// Default of [liveRefresh]: Twitch renders a new preview frame every
+  /// few minutes.
+  static const liveRefreshEvery = Duration(minutes: 2);
 
   @override
   State<TwitchScreen> createState() => _TwitchScreenState();
@@ -60,23 +72,77 @@ class _TwitchScreenState extends State<TwitchScreen> {
   /// Infinite scroll of Browse (TWI-034).
   final _scrollEnd = TwitchScrollEnd();
 
+  /// The section is the shown one (TWI-043): coming back to it reloads the
+  /// live list, so previews are fresh on every open.
+  bool _active = true;
+
+  /// Bumped on every reopen: Browse starts again with fresh streams.
+  int _visit = 0;
+
+  /// Reloads Home every [TwitchScreen.liveRefresh] while it is on screen.
+  Timer? _refresh;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
+    _refresh = Timer.periodic(widget.liveRefresh, (_) => _onTick());
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final active = SectionActive.of(context);
+    final reopened = active && !_active;
+    _active = active;
     final twitch = Services.of(context).twitch;
     if (!identical(twitch, _twitch)) {
       _twitch?.removeListener(_onChange);
       _twitch = twitch..addListener(_onChange);
       _signature = _signatureOf(twitch);
       _reload(inBuild: true);
+    } else if (reopened) {
+      _visit++;
+      _reload(inBuild: true);
     }
   }
 
   @override
   void dispose() {
+    _refresh?.cancel();
+    _lifecycle.dispose();
     _twitch?.removeListener(_onChange);
     _scrollEnd.dispose();
     super.dispose();
+  }
+
+  /// Home is what the user sees: the section is shown, no page covers it
+  /// and its tab is Home.
+  bool get _homeOnScreen =>
+      mounted &&
+      _active &&
+      _tab == TwitchTab.home &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _onTick() {
+    if (_homeOnScreen &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused &&
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden) {
+      _reload();
+    }
+  }
+
+  void _onResume() {
+    if (_homeOnScreen) _reload();
+  }
+
+  void _select(TwitchTab tab) {
+    if (tab == _tab) return;
+    setState(() => _tab = tab);
+    // TWI-043: back on Home, the live list (and its previews) is fetched
+    // again.
+    if (tab == TwitchTab.home) _reload();
   }
 
   /// What the Home rows depend on: favourites and the account. Live status
@@ -175,7 +241,7 @@ class _TwitchScreenState extends State<TwitchScreen> {
                   key: ValueKey('twitch-tab-${tab.name}'),
                   label: label,
                   selected: _tab == tab,
-                  onTap: () => setState(() => _tab = tab),
+                  onTap: () => _select(tab),
                 ),
             ],
           ),
@@ -203,7 +269,11 @@ class _TwitchScreenState extends State<TwitchScreen> {
           ],
           TwitchTab.browse => [
             SliverToBoxAdapter(
-              child: TwitchBrowseTab(twitch: twitch, scrollEnd: _scrollEnd),
+              child: TwitchBrowseTab(
+                key: ValueKey('twitch-browse-$_visit'),
+                twitch: twitch,
+                scrollEnd: _scrollEnd,
+              ),
             ),
           ],
           TwitchTab.channels => [
