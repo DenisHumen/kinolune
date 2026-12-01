@@ -20,7 +20,7 @@ use crate::jobs::{EventStream, Job, JobAction, JobList, OpenError};
 use crate::model::{
     Account, Accounts, Details, File, FilePage, Health, ImageKind, Item, ItemPage, ItemQuery,
     Libraries, Library, Profile, Progress, ProgressList, ProgressUpdate, Search, Sidecar,
-    SidecarPage, Tokens,
+    SidecarPage, StreamLink, Tokens,
 };
 use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 
@@ -313,6 +313,26 @@ pub(crate) fn status_error(response: Response) -> Error {
         StatusCode::NOT_FOUND => Error::NotFound(message),
         StatusCode::TOO_MANY_REQUESTS => Error::Locked(message),
         s => Error::Status(s.as_u16(), message),
+    }
+}
+
+/// The body of an answer to a `Range` request of `len` bytes at `offset`.
+fn ranged_body(response: Response, offset: u64, len: u64) -> Result<Vec<u8>> {
+    match response.status() {
+        StatusCode::PARTIAL_CONTENT => read_body(response, len),
+        // The whole file: a server that ignored the range.
+        StatusCode::OK if offset == 0 => {
+            use std::io::Read as _;
+            let mut body = Vec::new();
+            response
+                .take(len)
+                .read_to_end(&mut body)
+                .map_err(|e| Error::Network(e.to_string()))?;
+            Ok(body)
+        }
+        StatusCode::RANGE_NOT_SATISFIABLE => Ok(Vec::new()),
+        StatusCode::OK => Err(Error::Decode("the server ignored the byte range".into())),
+        _ => Err(status_error(response)),
     }
 }
 
@@ -681,22 +701,47 @@ impl Client {
         let url = self.url(path);
         let range = format!("bytes={offset}-{}", offset + len - 1);
         let response = self.send(&|h| h.request(Method::GET, &url).header(RANGE, &range))?;
-        match response.status() {
-            StatusCode::PARTIAL_CONTENT => read_body(response, len),
-            // The whole file: a server that ignored the range.
-            StatusCode::OK if offset == 0 => {
-                use std::io::Read as _;
-                let mut body = Vec::new();
-                response
-                    .take(len)
-                    .read_to_end(&mut body)
-                    .map_err(|e| Error::Network(e.to_string()))?;
-                Ok(body)
-            }
-            StatusCode::RANGE_NOT_SATISFIABLE => Ok(Vec::new()),
-            StatusCode::OK => Err(Error::Decode("the server ignored the byte range".into())),
-            _ => Err(status_error(response)),
+        ranged_body(response, offset, len)
+    }
+
+    /// Makes a stream link of media file `id` (direct play, SRV-007): a
+    /// URL valid until [`StreamLink::expires_ms`] or until this session
+    /// signs out, that a player opens without the access token.
+    pub fn stream_link(&self, id: i64) -> Result<StreamLink> {
+        let url = self.url(&format!("/api/v1/files/{id}/stream"));
+        read_json(self.send(&|h| h.post(&url))?)
+    }
+
+    /// Makes a stream link of sidecar `id` (subtitles for a player).
+    pub fn sidecar_stream_link(&self, id: i64) -> Result<StreamLink> {
+        let url = self.url(&format!("/api/v1/sidecars/{id}/stream"));
+        read_json(self.send(&|h| h.post(&url))?)
+    }
+
+    /// The full URL of a stream link (`https://host:port/api/v1/stream/…`).
+    /// A player that cannot pin the server's certificate opens it through
+    /// the app's loopback proxy ([`ServerFs`](crate::ServerFs) reads with
+    /// [`read_stream`](Self::read_stream)).
+    #[must_use]
+    pub fn stream_url(&self, link: &StreamLink) -> String {
+        self.url(&link.url)
+    }
+
+    /// Bytes `offset..offset + len` through a stream link, without the
+    /// access token (fewer at the end). An expired link or an ended
+    /// session gives [`Error::Unauthorized`]: make a new link.
+    pub fn read_stream(&self, link: &StreamLink, offset: u64, len: u64) -> Result<Vec<u8>> {
+        if len == 0 {
+            return Ok(Vec::new());
         }
+        let range = format!("bytes={offset}-{}", offset + len - 1);
+        let response = self
+            .http
+            .get(self.stream_url(link))
+            .header(RANGE, &range)
+            .send()
+            .map_err(|e| network(&e))?;
+        ranged_body(response, offset, len)
     }
 
     /// Bytes `offset..offset + len` of media file `id` (fewer at the end).

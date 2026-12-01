@@ -36,6 +36,7 @@ pub mod logging;
 pub mod media;
 pub mod net;
 pub mod pairing;
+pub mod stream;
 pub mod sync;
 pub mod tls;
 

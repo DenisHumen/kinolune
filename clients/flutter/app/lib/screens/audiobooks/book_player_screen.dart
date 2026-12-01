@@ -121,7 +121,12 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
                           ),
                         ),
                         const SizedBox(width: 48),
-                        Expanded(child: controls),
+                        // UI-061: a phone held sideways at 200 % scrolls.
+                        Expanded(
+                          child: Center(
+                            child: SingleChildScrollView(child: controls),
+                          ),
+                        ),
                       ],
                     ),
                   );
@@ -216,14 +221,20 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
           child: Row(
             children: [
               Text(formatTimecode(shown), style: theme.textTheme.labelSmall),
-              const Spacer(),
-              if (left > 0)
-                Text(
-                  l.audiobookLeft(formatTimecode(left)),
-                  key: const ValueKey('book-left'),
-                  style: theme.textTheme.labelSmall,
-                ),
-              const Spacer(),
+              // UI-061: at 200 % the time left wraps between the timecodes.
+              Expanded(
+                child: left > 0
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          l.audiobookLeft(formatTimecode(left)),
+                          key: const ValueKey('book-left'),
+                          style: theme.textTheme.labelSmall,
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               Text(
                 '-${formatTimecode(length - shown)}',
                 style: theme.textTheme.labelSmall,

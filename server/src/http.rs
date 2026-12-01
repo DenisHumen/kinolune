@@ -170,6 +170,9 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::file))
         .routes(routes!(media::library_sidecars))
         .routes(routes!(media::sidecar))
+        .routes(routes!(crate::stream::file_stream))
+        .routes(routes!(crate::stream::sidecar_stream))
+        .routes(routes!(crate::stream::stream))
         .routes(routes!(media::profile))
         .routes(routes!(media::progress_list))
         .routes(routes!(media::progress_get, media::progress_put))
@@ -530,7 +533,11 @@ async fn health_response(library: &Library, auth: &Auth) -> Response {
 /// endpoints may carry tokens there.
 async fn log_request(request: Request, next: Next) -> Response {
     let method = request.method().clone();
-    let path = request.uri().path().to_owned();
+    let mut path = request.uri().path().to_owned();
+    // A stream link is a credential: keep it out of the logs (SRV-007).
+    if path.starts_with(crate::stream::STREAM_PREFIX) {
+        path = format!("{}…", crate::stream::STREAM_PREFIX);
+    }
     let started = Instant::now();
     let response = next.run(request).await;
     tracing::info!(

@@ -349,6 +349,19 @@ pub struct File {
     pub episodes: Vec<FileEpisode>,
 }
 
+/// A stream link of a file (SRV-007): a short-lived URL a player opens
+/// without other credentials.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct StreamLink {
+    /// Path on the server (`/api/v1/stream/<token>/<name>`); see
+    /// [`Client::stream_url`](crate::Client::stream_url) for the full URL.
+    pub url: String,
+    /// When it stops working, Unix ms.
+    pub expires_ms: i64,
+    pub size: u64,
+    pub content_type: String,
+}
+
 /// A page of files.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct FilePage {
