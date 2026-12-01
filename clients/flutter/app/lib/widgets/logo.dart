@@ -31,6 +31,7 @@ class KinoluneLogo extends StatelessWidget {
     );
     if (!showName) return mark;
     return Semantics(
+      container: true,
       label: kAppName,
       image: true,
       child: Row(

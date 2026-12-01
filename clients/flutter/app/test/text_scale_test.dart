@@ -3,7 +3,8 @@
 // Large text (QA-009): the key screens with the system text size at 200 %
 // (WCAG 1.4.4, Android «Font size» at the maximum, iOS Larger Text) in
 // Russian — the longest of the interface languages — and in English, on a
-// phone, a tablet and the desktop. A RenderFlex overflow or any other
+// phone, a tablet and the desktop; Android TV at its largest font size
+// (130 %). A RenderFlex overflow or any other
 // framework error fails the test. With KINOLUNE_SCREENSHOTS_DIR set the
 // frames are written as PNGs too.
 
@@ -87,10 +88,12 @@ final _screens = <String, (Section, _Step?)>{
   ),
 };
 
-const _surfaces = <String, (FormFactor, Size, double)>{
-  'phone': (FormFactor.phone, Size(390, 844), 2),
-  'tablet': (FormFactor.phone, Size(820, 1180), 2),
-  'desktop': (FormFactor.desktop, Size(1280, 800), 1),
+/// Surface, window, pixel ratio and the largest system text size there.
+const _surfaces = <String, (FormFactor, Size, double, double)>{
+  'phone': (FormFactor.phone, Size(390, 844), 2, 2),
+  'tablet': (FormFactor.phone, Size(820, 1180), 2, 2),
+  'desktop': (FormFactor.desktop, Size(1280, 800), 1, 2),
+  'tv': (FormFactor.tv, Size(960, 540), 2, 1.3),
 };
 
 Future<AppServices> _services(
@@ -140,14 +143,14 @@ void main() {
   for (final locale in const [Locale('ru'), Locale('en')]) {
     final tag = localeTag(locale);
     final l = lookupAppLocalizations(locale);
-    for (final MapEntry(key: surface, value: (ff, size, dpr))
+    for (final MapEntry(key: surface, value: (ff, size, dpr, scale))
         in _surfaces.entries) {
-      group('200% $tag $surface', () {
+      group('${(scale * 100).round()}% $tag $surface', () {
         for (final MapEntry(key: name, value: (section, step))
             in _screens.entries) {
           testWidgets(name, (t) async {
             setSurface(t, size, dpr: dpr);
-            t.platformDispatcher.textScaleFactorTestValue = 2;
+            t.platformDispatcher.textScaleFactorTestValue = scale;
             addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
             final services = await _services(locale, section);
             await _expectNoErrors(t, () async {
@@ -159,7 +162,7 @@ void main() {
               expect(
                 MediaQuery.textScalerOf(t.element(find.byType(Scaffold).first))
                     .scale(10),
-                20,
+                10 * scale,
               );
               await step?.call(t, l);
               await settle(t, 6);
@@ -173,7 +176,7 @@ void main() {
 
         testWidgets('onboarding', (t) async {
           setSurface(t, size, dpr: dpr);
-          t.platformDispatcher.textScaleFactorTestValue = 2;
+          t.platformDispatcher.textScaleFactorTestValue = scale;
           addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
           final services = await _services(locale, Section.home, empty: true);
           await _expectNoErrors(t, () async {

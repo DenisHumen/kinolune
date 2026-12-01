@@ -423,7 +423,8 @@ class _TvPlateState extends State<_TvPlate> {
               child: AnimatedContainer(
                 key: const ValueKey('mini-player-tv'),
                 duration: const Duration(milliseconds: 150),
-                height: 72,
+                // Taller with the TV's large font size (QA-009).
+                constraints: const BoxConstraints(minHeight: 72),
                 padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
                 decoration: BoxDecoration(
                   color: _focused ? PaTokens.focusRing : PaTokens.glassStrong,

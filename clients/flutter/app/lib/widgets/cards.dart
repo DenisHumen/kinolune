@@ -430,14 +430,16 @@ class _SeeAllTile extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        label,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              color: focused
-                                  ? KColors.focusLabel
-                                  : Colors.white,
-                            ),
+                      ExcludeSemantics(
+                        child: Text(
+                          label,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: focused
+                                    ? KColors.focusLabel
+                                    : Colors.white,
+                              ),
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Icon(
@@ -611,7 +613,12 @@ class _Caption extends StatelessWidget {
         width: double.infinity,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: children,
+          children: [
+            // The first line is the title the card is already named with:
+            // screen readers read it twice (QA-009).
+            if (children.isNotEmpty) ExcludeSemantics(child: children.first),
+            ...children.skip(1),
+          ],
         ),
       ),
     ),

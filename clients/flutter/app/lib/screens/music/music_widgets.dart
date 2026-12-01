@@ -105,12 +105,14 @@ class TrackTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: playing ? KColors.accentSoft : null,
+                      ExcludeSemantics(
+                        child: Text(
+                          track.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: playing ? KColors.accentSoft : null,
+                          ),
                         ),
                       ),
                       Text(
@@ -220,12 +222,14 @@ class ArtistCard extends StatelessWidget {
             ),
           ),
           SizedBox(height: d.isTv ? 10 : 8),
-          Text(
-            artist.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleSmall,
+          ExcludeSemantics(
+            child: Text(
+              artist.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall,
+            ),
           ),
           Text(
             context.l10n.musicAlbumCount(artist.albums.length),
