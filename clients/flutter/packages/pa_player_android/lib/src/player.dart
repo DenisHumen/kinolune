@@ -74,8 +74,7 @@ class PaPlayerAndroid {
   /// The last playback whose [open] call was lost with the app's engine
   /// (low memory, process death): its tag and last engine state, once; or
   /// null. Call it when the app starts.
-  static Future<({String tag, Map<String, Object?> state})?>
-  takeLastPlayback() async {
+  static Future<({String tag, Map<String, Object?> state})?> takeLastPlayback() async {
     final json = await channel.invokeMethod<String>('takeLastPlayback');
     if (json == null) return null;
     final m = (jsonDecode(json) as Map).cast<String, Object?>();

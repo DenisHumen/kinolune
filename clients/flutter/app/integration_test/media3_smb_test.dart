@@ -17,8 +17,6 @@
 //
 // Lines starting with `E2E ` are for the runner.
 
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:kinolune/integration/android_player.dart';
@@ -58,7 +56,9 @@ void main() {
       final item = (await services.library.search(_title)).first;
       Progress? progress;
       for (var i = 0; i < 20 && progress == null; i++) {
-        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 500)),
+        );
         progress = await services.library.progress(item.id);
       }
       // ignore: avoid_print
