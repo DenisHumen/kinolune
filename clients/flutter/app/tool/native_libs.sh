@@ -210,7 +210,7 @@ cmd_env() {
 cmd_status() {
     local abi f have
     printf 'cache: %s\n' "$cache"
-    for f in "$cache"/lib*-*; do [ -d "$f" ] && printf '  %s\n' "$(basename "$f")"; done
+    for f in "$cache"/lib*-* "$cache"/media3-ffmpeg-*; do [ -d "$f" ] && printf '  %s\n' "$(basename "$f")"; done
     printf 'jniLibs: %s\n' "$jni"
     for abi in "${ABIS[@]}"; do
         have="-"
