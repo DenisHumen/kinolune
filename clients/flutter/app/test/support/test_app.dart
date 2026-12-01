@@ -16,6 +16,7 @@ import 'package:kinolune/integration/library.dart'
     show Library, LibraryProfiles, PersonalMedia, ReviewInbox, SourceFiles;
 import 'package:kinolune/library/live_uploads.dart' show LiveUploadLink;
 import 'package:kinolune/network/network_controller.dart';
+import 'package:kinolune/offline/offline_downloads.dart' show OfflineController;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -145,6 +146,8 @@ Future<AppServices> demoServices({
   LiveNotifier? liveNotifier,
   // LIB-028: live cards of uploads, when a test plays the other devices.
   LiveUploadLink? liveUploadLink,
+  // UI-061: offline copies (Downloads), when a test gives them.
+  OfflineController? offline,
 }) async {
   library ??= empty
       ? FakeLibrary(scanStepDelay: Duration.zero)
@@ -199,6 +202,7 @@ Future<AppServices> demoServices({
     network: network,
     liveNotifier: liveNotifier ?? const NoLiveNotifier(),
     liveUploadLink: liveUploadLink,
+    offline: offline,
   );
   await s.init();
   if (advancedSettings) await s.setShowAdvancedSettings(true);
