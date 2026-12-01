@@ -451,7 +451,8 @@ pub fn canonical_source(s: &str) -> String {
         matches!(
             r,
             "bluray" | "bd" | "bdrip" | "brrip" | "bdremux" | "bdmv" | "bd25" | "bd50" | "bdr"
-                | "blurayrip" | "bluray1080p" | "brip" | "remux" | "blurayremux"
+                | "blurayrip" | "bluray1080p" | "brip" | "remux" | "blurayremux" | "bluraymux"
+                | "bdmux" | "brmux" | "bdripmux" | "brripmux"
         )
     };
     if uhd && blu(rest) {
@@ -464,10 +465,11 @@ pub fn canonical_source(s: &str) -> String {
         return "blu-ray".into();
     }
     let v = match k {
-        "web" | "webdl" | "webrip" | "webhd" | "webdlrip" | "webhdrip" | "webcap" | "webmux" | "webuhd" => {
+        "web" | "webdl" | "webrip" | "webhd" | "webdlrip" | "webhdrip" | "webcap" | "webmux" | "webuhd"
+        | "dlmux" | "webdlmux" => {
             "web"
         }
-        "hdtv" | "hdtvrip" | "hdrip" => "hdtv",
+        "hdtv" | "hdtvrip" | "hdrip" | "hdtvmux" => "hdtv",
         "ahdtv" | "analoghdtv" => "analog hdtv",
         "pdtv" | "dvb" | "dvbrip" | "dtv" | "digitaltv" | "pdtvrip" | "dtvrip" | "hdtvdvb" => {
             "digital tv"
@@ -488,7 +490,7 @@ pub fn canonical_source(s: &str) -> String {
         "wp" | "workprint" => "workprint",
         "ppv" | "payperview" | "ppvrip" => "pay-per-view",
         "vod" | "vodrip" | "videoondemand" => "video on demand",
-        "dm" | "digitalmaster" => "digital master",
+        "dm" | "digitalmaster" | "dmrip" => "digital master",
         _ => return squash(s),
     };
     v.into()
@@ -503,7 +505,14 @@ pub fn canonical_resolution(s: &str) -> String {
         "2k" => return "1440p".into(),
         _ => {}
     }
-    if let Some((w, h)) = k.split_once(['x', '×']) {
+    // `1080p25`: the frame rate is not part of the size.
+    if let Some((h, fps)) = k.split_once('p')
+        && h.parse::<u32>().is_ok()
+        && fps.parse::<u32>().is_ok()
+    {
+        return format!("{h}p");
+    }
+    if let Some((w, h)) = k.split_once(['x', '×', '*']) {
         if let (Ok(_w), Ok(h)) = (w.trim().parse::<u32>(), h.trim().trim_end_matches('p').parse::<u32>()) {
             if matches!(h, 360 | 480 | 540 | 576 | 720 | 1080 | 1440 | 2160 | 4320) {
                 return format!("{h}p");

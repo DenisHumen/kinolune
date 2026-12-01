@@ -418,6 +418,17 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
     let episodic = !p.episodes.is_empty() || p.episode_kind.is_some();
     if p.season.is_none() && episodic && p.absolute.is_empty() {
         p.season = f.season;
+        // `Season 1/show.name.0106.720p.mkv`: the bare number starts with
+        // the folder's season.
+        if let Some(s) = p.season.filter(|s| *s > 0)
+            && reasons.iter().any(|r| r.starts_with("number ") && r.ends_with(":episode"))
+            && p.episodes.len() == 1
+            && p.episodes[0].number >= 100
+            && p.episodes[0].number / 100 == s
+            && p.episodes[0].number % 100 > 0
+        {
+            p.episodes[0].number %= 100;
+        }
     }
     // `Show season 2/Show s1e05.mp4`: sites number every season `s1`; the
     // folder the owner sorted it into knows better (META-032).

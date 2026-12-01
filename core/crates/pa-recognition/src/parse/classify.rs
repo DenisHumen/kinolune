@@ -337,7 +337,8 @@ fn parse_nxnn(lower: &str) -> Option<Tag> {
         i: 0,
     };
     let season = c.num(2)?;
-    if !c.eat(b'x') {
+    // `0x539` is hex, not season 0.
+    if !c.eat(b'x') || lower.starts_with("0x") {
         return None;
     }
     let first = c.num(4)?;
@@ -384,6 +385,11 @@ fn parse_episode_glued(lower: &str) -> Option<Tag> {
 fn parse_part_glued(lower: &str) -> Option<u32> {
     for p in ["part", "pt", "cd", "disc", "disk"] {
         if let Some(rest) = lower.strip_prefix(p) {
+            // `cd1of2`.
+            let rest = match rest.split_once("of") {
+                Some((n, total)) if ascii_digits_value(total).is_some() => n,
+                _ => rest,
+            };
             let rest = rest.strip_prefix(['.', '-']).unwrap_or(rest);
             if let Some(n) = ascii_digits_value(rest)
                 && rest.len() <= 2
@@ -507,7 +513,7 @@ fn is_resolution(lower: &str) -> bool {
             && (240..=4320).contains(&n)
             && matches!(f, 23 | 24 | 25 | 30 | 48 | 50 | 60 | 120);
     }
-    if let Some((w, h)) = lower.split_once('x')
+    if let Some((w, h)) = lower.split_once(['x', '*', '×'])
         && let (Some(w), Some(_)) = (ascii_digits_value(w), ascii_digits_value(h))
     {
         return (3..=4).contains(&h.len()) && w >= 320;
@@ -530,6 +536,11 @@ fn parse_kind_glued(lower: &str) -> Option<Tag> {
         return None;
     }
     let (word, num) = (&lower[..split], &lower[split..]);
+    // `OP4a`: a variant letter after the number.
+    let num = match num.strip_suffix(|c: char| c.is_ascii_lowercase() && c != 'v') {
+        Some(n) if matches!(word, "op" | "ed" | "ncop" | "nced") => n,
+        _ => num,
+    };
     let (num, _version) = match num.split_once('v') {
         Some((n, v)) => (n, Some(ascii_digits_value(v)?)),
         None => (num, None),
@@ -669,7 +680,8 @@ fn is_container_word(lower: &str) -> bool {
     matches!(
         lower,
         "mp4" | "mkv" | "avi" | "wmv" | "preair" | "hebsubs" | "nlsubs" | "esub" | "esubs"
-            | "subs" | "dl" | "ws" | "fs" | "pal" | "ntsc" | "hc" | "dubbed" | "subbed"
+            | "subs" | "dl" | "ws" | "fs" | "pal" | "ntsc" | "hc" | "dubbed" | "subbed" | "cz"
+            | "hun" | "nl" | "audio" | "mp2" | "avchd" | "448kbps" | "384kbps" | "640kbps"
     )
 }
 
@@ -699,6 +711,41 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
         // `Recreation-s03-e01`, `Brothers-e01-Currahee`, `M-5x9`,
         // `S.H.I.E.L.D-S01E06`: an episode marker glued to words with
         // hyphens. Every hyphen of such a token separates.
+        // `S01E10.24`, `S03E21.22`: the decimal rule kept a marker and a
+        // number together.
+        let dot_split = t.text.find('.').filter(|&p| {
+            let head = t.text[..p].to_lowercase();
+            p > 0
+                && p + 1 < t.text.len()
+                && (matches!(parse_sxxexx(&head), Some(Tag::SeasonEp { .. }))
+                    || parse_nxnn(&head).is_some())
+        });
+        if let Some(p) = dot_split {
+            let base = out.len();
+            let s0 = t.span.start;
+            out.push(Token {
+                text: t.text[..p].to_string(),
+                span: s0..s0 + p,
+                ..t.clone()
+            });
+            for b in brackets.iter_mut() {
+                if b.tokens.start > base {
+                    b.tokens.start += 1;
+                }
+                if b.tokens.end > base {
+                    b.tokens.end += 1;
+                }
+            }
+            queue.push_front(Token {
+                text: t.text[p + 1..].to_string(),
+                span: s0 + p + 1..t.span.end,
+                dash_before: false,
+                slash_before: false,
+                glued_hyphen: false,
+                bracket: t.bracket,
+            });
+            continue;
+        }
         let cjk_split = t
             .text
             .char_indices()
@@ -946,6 +993,7 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                 | "kausi" | "sezona" | "temp" | "tem" => small(&next_num, 99)
                     .or_else(|| roman(b).filter(|_| tokens[i + 1].text.len() <= 4))
                     .map(Tag::Season),
+                "episode" | "ep" | "e" if parse_nxnn(b).is_some() => parse_nxnn(b),
                 "episode" | "ep" | "e" | "серия" | "серии" | "эпизод" | "session" | "folge"
                 | "seriya" | "serii" | "seriia" | "serija" | "episodio" | "capitulo"
                 | "capítulo" | "cap" | "aflevering" | "episodul" | "épisode" | "odcinek"
@@ -1046,6 +1094,17 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
             }
         }
 
+        // `Title - OP`, `Title - ED`: an opening or ending after a dash.
+        if tag.is_none()
+            && t.dash_before
+            && matches!(t.text.as_str(), "OP" | "ED")
+        {
+            tag = Some(Tag::Extra(if t.text.ends_with("OP") {
+                ExtraKind::Opening
+            } else {
+                ExtraKind::Ending
+            }));
+        }
         let tag = match tag {
             Some(tag) => tag,
             None => {

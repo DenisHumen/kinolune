@@ -53,9 +53,9 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "hdcam" | "telesync" | "telecine" | "uhdrip" | "iptvrip" | "dvd5" | "dvd9" | "hddvd"
         | "hd-dvd" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "dvb" | "dvbrip"
         | "ahdtv" | "uhdtv" | "hdts" | "webhd" | "web-hd" | "webdl-rip" | "dvdr" | "bd25"
-        | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "vhs" | "ldrip" | "laserdisc"
+        | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "ldrip" | "laserdisc"
         | "dmrip" | "bdmux" | "brmux" | "bdripmux" | "brripmux" | "dlmux" | "hdtvmux"
-        | "webdlmux" | "dvdmux" | "amzn" | "nf" | "dsnp"
+        | "webdlmux" | "dvdmux" | "bluraymux" | "webcap" | "amzn" | "nf" | "dsnp"
         | "hmax" | "atvp" | "itunes" => {
             if matches!(lower, "amzn" | "nf" | "dsnp" | "hmax" | "atvp" | "itunes") {
                 // Streaming service tags: treated as release flags, not source.
@@ -65,7 +65,7 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
             }
         }
         "web" | "bd" | "dvd" | "uhd" | "ts" | "tc" | "cam" | "scr" | "r5" | "hdtc" | "sdtv"
-        | "dsr" | "tv" => weak(Source),
+        | "dsr" | "tv" | "vhs" | "dm" => weak(Source),
         // Video codecs and depth.
         "x264" | "x265" | "h264" | "h265" | "h.264" | "h.265" | "hevc" | "avc" | "xvid"
         | "divx" | "av1" | "vp9" | "mpeg2" | "mpeg-2" | "10bit" | "10-bit" | "hi10p" | "hi10"
@@ -130,7 +130,7 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "60fps" | "uncensored" | "sbs" | "hsbs" | "3d" | "complete" | "limited"
         | "dubbed-rus" | "integrale" | "intégrale" | "lintegrale" | "l'integrale"
         | "l'intégrale" | "coffret" | "dl" | "upscaled" | "prooffix" | "convert" | "stv"
-        | "dxva" | "doku" | "hq" | "hybrid" => {
+        | "dxva" | "doku" | "hq" | "hybrid" | "creditless" => {
             if matches!(lower, "hq" | "hybrid" | "convert" | "doku") {
                 return weak(Other);
             }
@@ -374,6 +374,26 @@ pub(crate) fn is_known_extension(ext: &str) -> bool {
             | "ifo"
             | "bup"
             | "strm"
+            // Archives, sidecar images and posts that carry a release name.
+            | "rar"
+            | "zip"
+            | "7z"
+            | "tar"
+            | "gz"
+            | "bz2"
+            | "tgz"
+            | "ace"
+            | "arj"
+            | "cbr"
+            | "cbz"
+            | "cb7"
+            | "gif"
+            | "bmp"
+            | "tbn"
+            | "webp"
+            | "nzb"
+            | "torrent"
+            | "mk3d"
     )
 }
 
