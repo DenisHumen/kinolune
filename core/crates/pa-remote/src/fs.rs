@@ -516,7 +516,7 @@ struct RemoteFile {
     cache: Mutex<VecDeque<(u64, Arc<[u8]>)>>,
     /// The current stream link.
     link: Mutex<Option<StreamLink>>,
-    /// The server has no stream links (API before 1.3): read with the
+    /// The server has no stream links (API before 1.4): read with the
     /// access token.
     legacy: AtomicBool,
 }

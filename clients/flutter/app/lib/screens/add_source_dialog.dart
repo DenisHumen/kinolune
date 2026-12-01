@@ -168,6 +168,30 @@ Future<ManagedSource?> showEditSourceDialog(
   ),
 );
 
+/// «Добавить этот сервер» for a Kinolune server on the network that is set
+/// up already (SRV-021): the sign-in form with its address and the
+/// certificate it announced, then the scan.
+Future<MediaSource?> addFoundKinoluneServer(
+  BuildContext context,
+  DiscoveredServer server, {
+  String? username,
+  String? password,
+}) async {
+  final services = Services.read(context);
+  final added = await showDialog<ManagedSource>(
+    context: context,
+    builder: (_) => _FormDialog(
+      child: KinoluneSourceForm(
+        found: server,
+        username: username,
+        password: password,
+      ),
+    ),
+  );
+  if (added == null) return null;
+  return _afterAdd(services, added);
+}
+
 class _FormDialog extends StatelessWidget {
   const _FormDialog({required this.child});
 

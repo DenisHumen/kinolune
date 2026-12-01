@@ -39,6 +39,7 @@ import 'api/remote_config.dart';
 import 'api/review.dart';
 import 'api/scrobble.dart';
 import 'api/secrets.dart';
+import 'api/server_admin.dart';
 import 'api/skip.dart';
 import 'api/sources.dart';
 import 'api/storage.dart';
@@ -118,6 +119,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreScrobblerPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreScrobblerPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_CoreServerAdminPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdminPtr;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreSkipPtr => wire
@@ -243,6 +248,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreScrobbler
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreScrobbler(
+    dynamic raw,
+  );
+
+  @protected
+  CoreServerAdmin
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
     dynamic raw,
   );
 
@@ -393,6 +404,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreScrobbler
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreScrobbler(
+    dynamic raw,
+  );
+
+  @protected
+  CoreServerAdmin
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
     dynamic raw,
   );
 
@@ -563,6 +580,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerAdmin
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+    dynamic raw,
+  );
+
+  @protected
   CoreSkip
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreSkip(
     dynamic raw,
@@ -667,6 +690,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<CoreScanUpdate> dco_decode_StreamSink_core_scan_update_Sse(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<CoreServerEvent> dco_decode_StreamSink_core_server_event_Sse(
     dynamic raw,
   );
 
@@ -1490,6 +1518,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSecretStoreInfo dco_decode_core_secret_store_info(dynamic raw);
 
   @protected
+  CoreServerAdminError dco_decode_core_server_admin_error(dynamic raw);
+
+  @protected
+  CoreServerEvent dco_decode_core_server_event(dynamic raw);
+
+  @protected
+  CoreServerFolder dco_decode_core_server_folder(dynamic raw);
+
+  @protected
+  CoreServerFolderListing dco_decode_core_server_folder_listing(dynamic raw);
+
+  @protected
+  CoreServerLibrary dco_decode_core_server_library(dynamic raw);
+
+  @protected
+  CoreServerProbe dco_decode_core_server_probe(dynamic raw);
+
+  @protected
+  CoreServerStatus dco_decode_core_server_status(dynamic raw);
+
+  @protected
   CoreServiceKind dco_decode_core_service_kind(dynamic raw);
 
   @protected
@@ -2043,6 +2092,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreSeasonRuntime> dco_decode_list_core_season_runtime(dynamic raw);
 
   @protected
+  List<CoreServerFolder> dco_decode_list_core_server_folder(dynamic raw);
+
+  @protected
+  List<CoreServerLibrary> dco_decode_list_core_server_library(dynamic raw);
+
+  @protected
   List<CoreServiceKind> dco_decode_list_core_service_kind(dynamic raw);
 
   @protected
@@ -2568,6 +2623,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerAdmin
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreSkip
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreSkip(
     SseDeserializer deserializer,
@@ -2714,6 +2775,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreScrobbler
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreScrobbler(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerAdmin
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
     SseDeserializer deserializer,
   );
 
@@ -2876,6 +2943,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerAdmin
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreSkip
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreSkip(
     SseDeserializer deserializer,
@@ -2986,6 +3059,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<CoreScanUpdate> sse_decode_StreamSink_core_scan_update_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<CoreServerEvent> sse_decode_StreamSink_core_server_event_Sse(
     SseDeserializer deserializer,
   );
 
@@ -4043,6 +4121,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerAdminError sse_decode_core_server_admin_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerEvent sse_decode_core_server_event(SseDeserializer deserializer);
+
+  @protected
+  CoreServerFolder sse_decode_core_server_folder(SseDeserializer deserializer);
+
+  @protected
+  CoreServerFolderListing sse_decode_core_server_folder_listing(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerLibrary sse_decode_core_server_library(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerProbe sse_decode_core_server_probe(SseDeserializer deserializer);
+
+  @protected
+  CoreServerStatus sse_decode_core_server_status(SseDeserializer deserializer);
+
+  @protected
   CoreServiceKind sse_decode_core_service_kind(SseDeserializer deserializer);
 
   @protected
@@ -4804,6 +4909,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreServerFolder> sse_decode_list_core_server_folder(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreServerLibrary> sse_decode_list_core_server_library(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreServiceKind> sse_decode_list_core_service_kind(
     SseDeserializer deserializer,
   );
@@ -5509,6 +5624,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+    CoreServerAdmin self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreSkip(
     CoreSkip self,
     SseSerializer serializer,
@@ -5679,6 +5801,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreScrobbler(
     CoreScrobbler self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+    CoreServerAdmin self,
     SseSerializer serializer,
   );
 
@@ -5881,6 +6010,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+    CoreServerAdmin self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreSkip(
     CoreSkip self,
     SseSerializer serializer,
@@ -6009,6 +6145,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_core_scan_update_Sse(
     RustStreamSink<CoreScanUpdate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_core_server_event_Sse(
+    RustStreamSink<CoreServerEvent> self,
     SseSerializer serializer,
   );
 
@@ -7417,6 +7559,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_server_admin_error(
+    CoreServerAdminError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_event(
+    CoreServerEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_folder(
+    CoreServerFolder self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_folder_listing(
+    CoreServerFolderListing self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_library(
+    CoreServerLibrary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_probe(
+    CoreServerProbe self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_status(
+    CoreServerStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_service_kind(
     CoreServiceKind self,
     SseSerializer serializer,
@@ -8406,6 +8590,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_season_runtime(
     List<CoreSeasonRuntime> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_server_folder(
+    List<CoreServerFolder> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_server_library(
+    List<CoreServerLibrary> self,
     SseSerializer serializer,
   );
 
@@ -9583,6 +9779,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreScrobbler =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreScrobblerPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdminPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdminPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdminPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdmin =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreServerAdminPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

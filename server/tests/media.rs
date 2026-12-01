@@ -151,6 +151,10 @@ async fn start(data: &Path, media_root: &Path) -> Running {
             enabled: false,
             ..Default::default()
         },
+        metadata: pa_server::config::MetadataConfig {
+            enabled: false,
+            ..Default::default()
+        },
         ..Config::default()
     };
     std::fs::create_dir_all(data).unwrap();
@@ -569,6 +573,10 @@ async fn config_libraries_are_scanned_at_start() {
                 name: name.to_owned(),
                 path: root.clone(),
             }],
+            metadata: pa_server::config::MetadataConfig {
+                enabled: false,
+                ..Default::default()
+            },
             ..Config::default()
         };
         let server = Server::bind(&config, &data).await.unwrap();

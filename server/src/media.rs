@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Media API (SRV-006, ADR-NNNN): the server's libraries for the household's
+//! Media API (SRV-006, ADR-0185): the server's libraries for the household's
 //! signed-in devices.
 //!
 //! - **Libraries** are the sources of the server's library database
@@ -72,17 +72,11 @@ const PROFILE_PREFIX: &str = "srv-user-";
 pub struct Media {
     catalog: Arc<Catalog>,
     images: Arc<ImageCache>,
-    cancel: pa_catalog::CancelToken,
     /// Stable id of this server (the sync hub id, mDNS TXT `id`): the
     /// namespace of item ids across servers (SRV-022).
     server_id: Arc<str>,
     /// Signs and checks the short-lived stream links (SRV-007).
     streams: crate::stream::Streams,
-}
-
-/// Stops a running [`Media::scan_libraries`] (shutdown).
-pub(crate) fn cancel_scan(media: &Media) {
-    media.cancel.cancel();
 }
 
 impl Media {
@@ -104,7 +98,6 @@ impl Media {
         Ok(Self {
             catalog: Arc::new(catalog),
             images: Arc::new(images),
-            cancel: pa_catalog::CancelToken::new(),
             server_id: Arc::from(""),
             streams: crate::stream::Streams::new(),
         })
@@ -144,11 +137,12 @@ impl Media {
     }
 
     /// Makes every folder of `libraries` a local source of the library
-    /// (by path; the name follows the config) and scans them. Blocks.
-    pub fn scan_libraries(
+    /// (by path; the name follows the config) and returns their ids. The
+    /// scans are [`crate::libraries`] (SRV-005). Blocks.
+    pub fn add_config_libraries(
         &self,
         libraries: &[crate::config::LibraryConfig],
-    ) -> Result<(), pa_catalog::Error> {
+    ) -> Result<Vec<i64>, pa_catalog::Error> {
         let existing = self.catalog.sources()?;
         let mut ids = Vec::new();
         for lib in libraries {
@@ -167,17 +161,7 @@ impl Media {
                     .id,
             );
         }
-        for id in ids {
-            if self.cancel.is_cancelled() {
-                break;
-            }
-            self.catalog.scan(Some(id), &self.cancel, &mut |u| {
-                if let Some(e) = u.error {
-                    tracing::warn!(source = ?u.source_id, error = %e, "scan");
-                }
-            })?;
-        }
-        Ok(())
+        Ok(ids)
     }
 
     pub(crate) async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
@@ -193,7 +177,7 @@ impl Media {
     }
 }
 
-fn catalog_error(e: pa_catalog::Error) -> AuthError {
+pub(crate) fn catalog_error(e: pa_catalog::Error) -> AuthError {
     match e {
         pa_catalog::Error::Invalid(_) => AuthError::Invalid(e.to_string()),
         pa_catalog::Error::NotFound(_) => AuthError::NotFound("no such item"),

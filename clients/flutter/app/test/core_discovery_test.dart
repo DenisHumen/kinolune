@@ -23,6 +23,7 @@ CoreDiscoveredService _svc(
   addresses: const ['192.168.1.20'],
   path: path,
   url: url,
+  needsSetup: false,
 );
 
 class _FakeCore implements DiscoveryCore {
@@ -126,5 +127,25 @@ void main() {
     await c.cancel();
     await discovery.close();
     expect(core.log.skip(3), ['stop', 'close']);
+  });
+
+  test('our server: the IP, the announced certificate and «not set up» '
+      '(SRV-021)', () {
+    final s = discoveredServerFromCore(
+      CoreDiscoveredService(
+        kind: CoreServiceKind.server,
+        instance: 'Living room',
+        host: 'kinolune-1.local',
+        port: 8487,
+        addresses: const ['192.168.1.50'],
+        id: 'srv-1',
+        fingerprint: 'sha256:00',
+        needsSetup: true,
+      ),
+    )!;
+    expect(s.address, '192.168.1.50:8487');
+    expect(s.fingerprint, 'sha256:00');
+    expect(s.needsSetup, isTrue);
+    expect(s.id, 'srv-1');
   });
 }

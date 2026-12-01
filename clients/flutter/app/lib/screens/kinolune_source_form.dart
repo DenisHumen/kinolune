@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../sources/discovery.dart';
 import '../sources/kinolune_link.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
@@ -18,10 +19,25 @@ import 'add_source_dialog.dart' show SourceErrorView;
 
 /// The add or edit form of the own Kinolune server; pops the saved source.
 class KinoluneSourceForm extends StatefulWidget {
-  const KinoluneSourceForm({super.key, this.initial, this.onBack});
+  const KinoluneSourceForm({
+    super.key,
+    this.initial,
+    this.onBack,
+    this.found,
+    this.username,
+    this.password,
+  });
 
   final ManagedSource? initial;
   final VoidCallback? onBack;
+
+  /// A server found on the network (SRV-021): its address is filled in and
+  /// checked at once against the certificate it announced.
+  final DiscoveredServer? found;
+
+  /// Prefilled sign-in (the owner right after the setup).
+  final String? username;
+  final String? password;
 
   @override
   State<KinoluneSourceForm> createState() => _KinoluneSourceFormState();
@@ -46,6 +62,16 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
       _address.text = s.address;
       _user.text = s.username ?? '';
       _name.text = s.name;
+    }
+    final found = widget.found;
+    if (found != null) {
+      _address.text = found.address;
+      _name.text = found.name;
+      _user.text = widget.username ?? '';
+      _password.text = widget.password ?? '';
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _connect();
+      });
     }
   }
 
@@ -83,6 +109,15 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     });
     try {
       final server = await link.probe(_address.text.trim());
+      // The certificate must be the one the server announced (SRV-004).
+      final announced = widget.found?.fingerprint;
+      if (announced != null &&
+          server.fingerprint?.toLowerCase() != announced.toLowerCase()) {
+        throw const SourceException(
+          SourceErrorCode.hostKeyChanged,
+          'the certificate is not the announced one',
+        );
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;

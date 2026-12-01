@@ -27,6 +27,8 @@ futures-util.workspace = true
 pa-catalog = { path = "../core/crates/pa-catalog" }
 pa-discovery = { path = "../core/crates/pa-discovery", features = ["mdns", "tls"] }
 pa-imagecache = { path = "../core/crates/pa-imagecache" }
+# Server jobs (SRV-011): the persistent queue of the core (CORE-011).
+pa-jobs = { path = "../core/crates/pa-jobs" }
 pa-library = { path = "../core/crates/pa-library" }
 pa-model = { path = "../core/crates/pa-model" }
 pa-pairing = { path = "../core/crates/pa-pairing" }

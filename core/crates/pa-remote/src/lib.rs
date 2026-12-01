@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Client of the user's own Kinolune server (mode B, SRV-006, ADR-NNNN).
+//! Client of the user's own Kinolune server (mode B, SRV-006, ADR-0185).
 //!
 //! The server (`alpha-media`) runs at home; the app talks to it over HTTPS
 //! with the server's self-signed certificate pinned (SRV-004:
@@ -18,16 +18,28 @@
 //!   the app scans, recognizes and plays it with the same code and shows it
 //!   with the same UI as its own sources (mode A).
 //!
+//! - [`jobs`] — server jobs (create a library scan, list, pause, resume,
+//!   cancel, retry) and the live event stream ([`Client::events`]):
+//!   job and scan progress, library changes, what devices play, new
+//!   servers on the LAN (SRV-011).
+//!
+//! - [`admin`] — setting the server up from the app (SRV-021): the owner
+//!   ([`Client::setup`]), folders inside the server's roots, libraries and
+//!   rescans.
+//!
 //! Every call blocks on the network (ADR-0013); call it from worker
 //! threads.
 
+pub mod admin;
 mod client;
 pub mod fs;
+pub mod jobs;
 pub mod model;
 pub mod union;
 
 pub use client::{Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe};
 pub use fs::ServerFs;
+pub use jobs::{Event, EventStream, Job, JobAction};
 pub use pa_discovery::Fingerprint;
 
 use pa_vfs::{ErrorKind, VfsError};

@@ -43,6 +43,10 @@ async fn the_app_client_reads_the_server_library() {
     // HTTPS with the server's own certificate (the default).
     let config = Config {
         listen: "127.0.0.1:0".parse().unwrap(),
+        metadata: pa_server::config::MetadataConfig {
+            enabled: false,
+            ..Default::default()
+        },
         ..Config::default()
     };
     let server = Server::bind(&config, &data).await.unwrap();

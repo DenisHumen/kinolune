@@ -144,10 +144,18 @@ pub struct CoreDiscoveredService {
     pub url: Option<String>,
     /// TXT `id` of our server or another app.
     pub id: Option<String>,
+    /// TXT `fp` of our server: the certificate to pin (SRV-004).
+    pub fingerprint: Option<String>,
+    /// TXT `setup=1` of our server: no owner yet, offer the setup
+    /// (SRV-021).
+    pub needs_setup: bool,
 }
 
 impl From<&DiscoveredService> for CoreDiscoveredService {
     fn from(s: &DiscoveredService) -> Self {
+        let server = (s.kind == ServiceKind::Server)
+            .then(|| s.server_txt().ok())
+            .flatten();
         Self {
             kind: s.kind.into(),
             instance: s.instance.clone(),
@@ -161,6 +169,8 @@ impl From<&DiscoveredService> for CoreDiscoveredService {
             .then(|| s.path()),
             url: s.share_url(),
             id: s.id().map(str::to_owned),
+            fingerprint: server.as_ref().and_then(|t| t.fingerprint.clone()),
+            needs_setup: server.is_some_and(|t| t.needs_setup),
         }
     }
 }

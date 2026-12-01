@@ -16,6 +16,7 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use serde::de::DeserializeOwned;
 
+use crate::jobs::{EventStream, Job, JobAction, JobList, OpenError};
 use crate::model::{
     Account, Accounts, Details, File, FilePage, Health, ImageKind, Item, ItemPage, ItemQuery,
     Libraries, Library, Profile, Progress, ProgressList, ProgressUpdate, Search, Sidecar,
@@ -289,7 +290,7 @@ fn read_body(response: Response, max: u64) -> Result<Vec<u8>> {
     Ok(body)
 }
 
-fn read_json<T: DeserializeOwned>(response: Response) -> Result<T> {
+pub(crate) fn read_json<T: DeserializeOwned>(response: Response) -> Result<T> {
     let status = response.status();
     if !status.is_success() {
         return Err(status_error(response));
@@ -299,7 +300,7 @@ fn read_json<T: DeserializeOwned>(response: Response) -> Result<T> {
 }
 
 /// The error of a non-success response, with the server's `error` text.
-fn status_error(response: Response) -> Error {
+pub(crate) fn status_error(response: Response) -> Error {
     let status = response.status();
     let message = read_body(response, 64 * 1024)
         .ok()
@@ -349,6 +350,9 @@ struct Session {
 pub struct Client {
     base: String,
     http: Http,
+    /// TLS of the event stream (`None` for `http://`).
+    ws_tls: Option<Arc<rustls::ClientConfig>>,
+    connect_timeout: Duration,
     session: Mutex<Session>,
     sink: Option<TokenSink>,
 }
@@ -372,23 +376,45 @@ impl Client {
             .connect_timeout(config.connect_timeout)
             .timeout(config.timeout)
             .user_agent(user_agent());
-        let builder = match config.trust {
-            Trust::Pinned(fp) => builder.tls_backend_preconfigured(
-                PinnedVerifier::client_config(fp)
-                    .map_err(|e| Error::Network(format!("TLS config: {e}")))?,
-            ),
+        let tls_error = |e: rustls::Error| Error::Network(format!("TLS config: {e}"));
+        let (builder, ws_tls) = match config.trust {
+            Trust::Pinned(fp) => {
+                let tls = PinnedVerifier::client_config(fp).map_err(tls_error)?;
+                (builder.tls_backend_preconfigured(tls.clone()), Some(tls))
+            }
             Trust::System => {
                 // Fails only if a provider is installed already: fine.
                 let _ = rustls::crypto::ring::default_provider().install_default();
-                builder
+                let tls = if address.starts_with("https://") {
+                    use rustls_platform_verifier::BuilderVerifierExt as _;
+                    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+                        rustls::crypto::ring::default_provider(),
+                    ))
+                    .with_safe_default_protocol_versions()
+                    .map_err(tls_error)?
+                    .with_platform_verifier()
+                    .map_err(tls_error)?
+                    .with_no_client_auth();
+                    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+                    Some(tls)
+                } else {
+                    None
+                };
+                (builder, tls)
             }
         };
+        // Plain `http://` never gets TLS, whatever the trust.
+        let ws_tls = ws_tls
+            .filter(|_| address.starts_with("https://"))
+            .map(Arc::new);
         let http = builder
             .build()
             .map_err(|e| Error::Network(format!("HTTP client: {e}")))?;
         Ok(Self {
             base: address,
             http,
+            ws_tls,
+            connect_timeout: config.connect_timeout,
             session: Mutex::new(Session::default()),
             sink: None,
         })
@@ -407,7 +433,7 @@ impl Client {
         &self.base
     }
 
-    fn url(&self, path: &str) -> String {
+    pub(crate) fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
     }
 
@@ -423,7 +449,7 @@ impl Client {
         Ok(health)
     }
 
-    fn adopt(&self, tokens: Tokens) -> String {
+    pub(crate) fn adopt(&self, tokens: Tokens) -> String {
         let refresh = tokens.refresh_token.clone();
         {
             let mut s = lock(&self.session);
@@ -455,6 +481,35 @@ impl Client {
             .map_err(|e| network(&e))?;
         let tokens: Tokens = read_json(response)?;
         Ok(self.adopt(tokens))
+    }
+
+    /// Creates the owner of a server that is not set up yet
+    /// ([`Health::setup_required`]) and signs in as them (SRV-021).
+    /// `setup_code` is the one-time code of the server (its install prints
+    /// it; `setup-code.txt` in its data folder); only the server itself
+    /// may leave it out. Returns the refresh token to store.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Forbidden`] for a wrong or missing code,
+    /// [`Error::Status`] 409 when the server has an owner already,
+    /// [`Error::Status`] 400 for a name or password the server refuses
+    /// (password: 8–256 characters), [`Error::Locked`] after too many
+    /// wrong codes.
+    pub fn setup(&self, name: &str, password: &str, setup_code: Option<&str>) -> Result<String> {
+        let mut body = serde_json::json!({"name": name, "password": password});
+        if let Some(code) = setup_code.map(str::trim).filter(|c| !c.is_empty()) {
+            body["setup_code"] = serde_json::Value::String(code.to_owned());
+        }
+        let response = self
+            .http
+            .post(self.url("/api/v1/auth/setup"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(body.to_string())
+            .send()
+            .map_err(|e| network(&e))?;
+        let created: crate::model::SetupResponse = read_json(response)?;
+        Ok(self.adopt(created.tokens))
     }
 
     /// Ends the session on the server (best effort) and forgets the tokens.
@@ -516,7 +571,7 @@ impl Client {
     }
 
     /// Sends an authorized request; on 401 refreshes once and retries.
-    fn send(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<Response> {
+    pub(crate) fn send(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<Response> {
         let (access, generation) = {
             let s = lock(&self.session);
             (s.access.clone(), s.generation)
@@ -539,7 +594,7 @@ impl Client {
             .map_err(|e| network(&e))
     }
 
-    fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+    pub(crate) fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let url = self.url(path);
         read_json(self.send(&|h| h.get(&url))?)
     }
@@ -739,6 +794,100 @@ impl Client {
                 .header(CONTENT_TYPE, "application/json")
                 .body(body.clone())
         })?)
+    }
+}
+
+impl Client {
+    // --- jobs and events (SRV-011) ---------------------------------------------
+
+    /// Queues a job of `kind` with `params` (an object). Returns the job and
+    /// whether it is new: the server returns a pending job of the same type
+    /// and parameters instead of a second one. Needs an administrator
+    /// signed in with a password.
+    pub fn create_job(&self, kind: &str, params: serde_json::Value) -> Result<(Job, bool)> {
+        let url = self.url("/api/v1/jobs");
+        let body = serde_json::json!({"type": kind, "params": params}).to_string();
+        let response = self.send(&|h| {
+            h.post(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?;
+        let new = response.status() == StatusCode::CREATED;
+        Ok((read_json(response)?, new))
+    }
+
+    /// Scans library `library` of the server (`None`: all of them).
+    pub fn scan_library(&self, library: Option<i64>) -> Result<Job> {
+        let params = match library {
+            Some(id) => serde_json::json!({"library_id": id}),
+            None => serde_json::json!({}),
+        };
+        Ok(self.create_job(crate::jobs::LIBRARY_SCAN, params)?.0)
+    }
+
+    /// Jobs in any of `states` (all if empty), in scheduling order.
+    pub fn jobs(&self, states: &[&str]) -> Result<Vec<Job>> {
+        let mut path = "/api/v1/jobs".to_owned();
+        if !states.is_empty() {
+            path.push_str(&format!("?state={}", encode(&states.join(","))));
+        }
+        Ok(self.get_json::<JobList>(&path)?.jobs)
+    }
+
+    /// One job.
+    pub fn job(&self, id: i64) -> Result<Job> {
+        self.get_json(&format!("/api/v1/jobs/{id}"))
+    }
+
+    /// Pauses, resumes, cancels or retries a job; returns it after the step.
+    pub fn control_job(&self, id: i64, action: JobAction) -> Result<Job> {
+        let url = self.url(&format!("/api/v1/jobs/{id}/{}", action.as_str()));
+        read_json(self.send(&|h| h.post(&url))?)
+    }
+
+    /// Deletes a finished job.
+    pub fn delete_job(&self, id: i64) -> Result<()> {
+        let url = self.url(&format!("/api/v1/jobs/{id}"));
+        let response = self.send(&|h| h.delete(&url))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(status_error(response))
+        }
+    }
+
+    /// Opens the live event stream (`/api/v1/events`). Blocks until the
+    /// server accepted it; the first event is [`Event::Hello`].
+    ///
+    /// [`Event::Hello`]: crate::Event::Hello
+    pub fn events(&self) -> Result<EventStream> {
+        let (access, generation) = {
+            let s = lock(&self.session);
+            (s.access.clone(), s.generation)
+        };
+        let access = match access {
+            Some(a) => a,
+            None => self.refresh(generation)?,
+        };
+        let open = |access: &str| {
+            crate::jobs::open(
+                &self.base,
+                self.ws_tls.clone(),
+                access,
+                self.connect_timeout,
+            )
+        };
+        match open(&access) {
+            Ok(stream) => Ok(stream),
+            Err(OpenError::Other(e)) => Err(e),
+            Err(OpenError::Unauthorized(_)) => {
+                let access = self.refresh(generation)?;
+                open(&access).map_err(|e| match e {
+                    OpenError::Unauthorized(m) => Error::Unauthorized(m),
+                    OpenError::Other(e) => e,
+                })
+            }
+        }
     }
 }
 

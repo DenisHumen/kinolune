@@ -57,6 +57,7 @@ import 'show_detail_screen.dart' show orderLabel;
 import 'sources_screen.dart';
 import 'subtitle_settings_screen.dart';
 import 'track_settings_screen.dart';
+import 'server_manage_screen.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
@@ -145,6 +146,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           for (final s in services.sources) s.name,
         ],
       ),
+      // SRV-021: the own Kinolune server — folders, scans, status.
+      if (services.serverSetup != null)
+        _Entry(
+          const ServerSettingsSection(),
+          terms: [
+            l.settingsServerTitle,
+            l.settingsServerSubtitle,
+            'Kinolune',
+            l.serverManageAddFolder,
+            l.serverManageRescanAll,
+            for (final s in services.managedSources)
+              if (s.type.ownServer) s.name,
+          ],
+        ),
       _Entry(
         const _LanguageSection(),
         terms: [

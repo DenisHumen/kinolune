@@ -82,6 +82,9 @@ struct Inner {
     library: Library,
     playback: Mutex<PlaybackCache>,
     events: broadcast::Sender<Event>,
+    /// Every accepted `pb.update`, for the event stream (`playback.now`,
+    /// SRV-011).
+    now_playing: broadcast::Sender<proto::PlaybackUpdate>,
     slots: Arc<Semaphore>,
     max_connections: u32,
     shutdown: watch::Sender<bool>,
@@ -124,6 +127,7 @@ impl Hub {
                     config.playback_max_entries,
                 )),
                 events,
+                now_playing: broadcast::channel(256).0,
                 slots: Arc::new(Semaphore::new(max_connections as usize)),
                 max_connections,
                 shutdown: watch::channel(false).0,
@@ -142,6 +146,12 @@ impl Hub {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .watching(Instant::now())
+    }
+
+    /// Every `pb.update` a device sends from now on (SRV-011: the
+    /// `playback.now` event).
+    pub fn now_playing(&self) -> broadcast::Receiver<proto::PlaybackUpdate> {
+        self.inner.now_playing.subscribe()
     }
 
     /// `device_id` of the hub.
@@ -553,6 +563,7 @@ impl Connection {
                         .lock()
                         .unwrap_or_else(|e| e.into_inner());
                     cache.put(&update, text.clone(), Instant::now());
+                    let _ = self.hub.inner.now_playing.send(update);
                     // Still under the lock: see the subscription in `run`.
                     // The original frame: unknown fields of newer clients
                     // survive.

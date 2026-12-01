@@ -3092,6 +3092,7 @@ dependencies = [
  "pa-probe",
  "pa-proxy",
  "pa-recognition",
+ "pa-remote",
  "pa-remote-config",
  "pa-runtime",
  "pa-scrobble",
@@ -3329,11 +3330,13 @@ dependencies = [
  "pa-vfs",
  "reqwest",
  "rustls",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "thiserror",
+ "tungstenite",
 ]
 
 [[package]]
@@ -3422,6 +3425,7 @@ dependencies = [
  "pa-catalog",
  "pa-discovery",
  "pa-imagecache",
+ "pa-jobs",
  "pa-library",
  "pa-model",
  "pa-pairing",

@@ -28,7 +28,10 @@ pub mod announce;
 pub mod api;
 pub mod auth;
 pub mod config;
+pub mod events;
 mod http;
+pub mod jobs;
+pub mod libraries;
 pub mod logging;
 pub mod media;
 pub mod net;
@@ -198,11 +201,14 @@ pub struct Server {
     hub: sync::Hub,
     activity: activity::Activity,
     auth: auth::Auth,
+    jobs: jobs::Jobs,
+    events: events::Events,
     tls: Option<tls::TlsIdentity>,
     discovery: config::DiscoveryConfig,
     clients: net::Clients,
     mdns: MdnsConfig,
-    libraries: Vec<config::LibraryConfig>,
+    config_libraries: Vec<config::LibraryConfig>,
+    libraries: libraries::Libraries,
 }
 
 impl Server {
@@ -224,12 +230,16 @@ impl Server {
             .ok()
             .filter(|a| !a.ip().is_unspecified())
             .map(|a| a.to_string());
-        let (library, media, hub, auth, tls) = {
+        let activity = activity::Activity::default();
+        let events = events::Events::default();
+        let (library, media, hub, auth, jobs, tls) = {
             let path = path.clone();
             let sync_config = config.sync.clone();
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
             let data_dir = data_dir.to_owned();
+            let activity = activity.clone();
+            let events = events.clone();
             tokio::task::spawn_blocking(move || {
                 let library = Library::open(&path)?;
                 let media = media::Media::open(&path, &data_dir)?;
@@ -254,7 +264,8 @@ impl Server {
                         .set_fingerprint(identity.fingerprint().to_string());
                 }
                 let media = media.with_server_id(hub.hub_id());
-                Ok::<_, Error>((library, media, hub, auth, tls))
+                let jobs = jobs::Jobs::open(&path, &media, &activity, &events)?;
+                Ok::<_, Error>((library, media, hub, auth, jobs, tls))
             })
             .await
             .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))?
@@ -273,18 +284,29 @@ impl Server {
             ),
             None => tracing::warn!("TLS is off: serving plain HTTP"),
         }
+        let activity = activity::Activity::default();
+        let libraries = libraries::Libraries::new(
+            &media,
+            library.clone(),
+            activity.clone(),
+            config,
+            &data_dir.join("cache"),
+        );
         Ok(Self {
             listener,
             library,
             media,
             hub,
-            activity: activity::Activity::default(),
+            activity,
             auth,
+            jobs,
+            events,
             tls,
             discovery: config.discovery.clone(),
             clients: config.clients,
             mdns: MdnsConfig::default(),
-            libraries: config.libraries.clone(),
+            config_libraries: config.libraries.clone(),
+            libraries,
         })
     }
 
@@ -324,6 +346,11 @@ impl Server {
         &self.media
     }
 
+    /// Libraries: scans, watcher, metadata worker (SRV-005).
+    pub fn libraries(&self) -> &libraries::Libraries {
+        &self.libraries
+    }
+
     /// The sync hub.
     pub fn hub(&self) -> &sync::Hub {
         &self.hub
@@ -338,6 +365,16 @@ impl Server {
     /// Accounts and tokens.
     pub fn auth(&self) -> &auth::Auth {
         &self.auth
+    }
+
+    /// The job queue (SRV-011).
+    pub fn jobs(&self) -> &jobs::Jobs {
+        &self.jobs
+    }
+
+    /// The live event bus behind `/api/v1/events` (SRV-011).
+    pub fn events(&self) -> &events::Events {
+        &self.events
     }
 
     /// Starts the mDNS announcement unless it is off or pointless (loopback
@@ -360,8 +397,9 @@ impl Server {
         let id = self.server_id().to_owned();
         let fingerprint = self.fingerprint();
         let mdns = self.mdns.clone();
+        let needs_setup = !self.auth.has_admin();
         let started = tokio::task::spawn_blocking(move || {
-            announce::Announcer::start(&mdns, &name, &id, addr.port(), fingerprint)
+            announce::Announcer::start(&mdns, &name, &id, addr.port(), fingerprint, needs_setup)
         })
         .await
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
@@ -385,19 +423,41 @@ impl Server {
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> Result<(), Error> {
         let addr = self.local_addr()?;
-        let announcer = self.announce(addr).await;
+        let announcer = self.announce(addr).await.map(std::sync::Arc::new);
+        // SRV-021: once the first administrator exists, the announcement
+        // stops saying "not set up" (apps offer "add" instead of "set up").
+        let setup_watch = announcer
+            .as_ref()
+            .filter(|a| a.needs_setup())
+            .map(|announcer| {
+                let announcer = std::sync::Arc::clone(announcer);
+                let auth = self.auth.clone();
+                tokio::spawn(async move {
+                    let mut tick = tokio::time::interval(Duration::from_millis(500));
+                    while !auth.has_admin() {
+                        tick.tick().await;
+                    }
+                    let updated =
+                        tokio::task::spawn_blocking(move || announcer.set_needs_setup(false)).await;
+                    match updated {
+                        Ok(Ok(())) => tracing::info!("mDNS: announced as set up"),
+                        Ok(Err(e)) => tracing::warn!(error = %e, "mDNS update failed"),
+                        Err(e) => tracing::warn!(error = %e, "mDNS update panicked"),
+                    }
+                })
+            });
         let scheme = if self.tls.is_some() { "https" } else { "http" };
         tracing::info!(%addr, scheme, clients = ?self.clients, version = VERSION, "listening");
         if self.clients == net::Clients::Any {
             tracing::warn!("clients = \"any\": connections from the internet are accepted too");
         }
-        let app = http::router(
-            self.library.clone(),
-            self.media.clone(),
-            self.hub.clone(),
-            self.activity.clone(),
-            self.auth.clone(),
-        );
+        let app = http::router(&self);
+        // Jobs run from now on; `playback.now` follows the sync hub.
+        let driver = self.jobs.start();
+        let playback = self.events.forward_playback(&self.hub);
+        // Scans of the libraries manager (SRV-005) show on the event
+        // stream as `scan.progress` and `library.updated` (SRV-011).
+        let library_events = self.events.forward_libraries(&self.libraries);
         // A device revoked by another family member loses its sessions too.
         let revocations = {
             let auth = self.auth.clone();
@@ -417,27 +477,23 @@ impl Server {
                 }
             })
         };
-        // Library folders of the config: added as sources and scanned once
-        // (SRV-006). The scan holds an activity guard, so the OS does not
-        // reboot under it.
-        let scan = (!self.libraries.is_empty()).then(|| {
-            let media = self.media.clone();
+        // Libraries (SRV-005): the config folders become sources, one
+        // incremental scan runs in the background (holding an activity
+        // guard), then the watcher and the metadata worker follow them.
+        {
             let libraries = self.libraries.clone();
-            let guard = self.activity.begin(activity::ActivityKind::Scan);
-            tokio::task::spawn_blocking(move || {
-                let _guard = guard;
-                match media.scan_libraries(&libraries) {
-                    Ok(()) => tracing::info!(libraries = libraries.len(), "libraries scanned"),
-                    Err(e) => tracing::warn!(error = %e, "library scan failed"),
-                }
-            })
-        });
+            let config = self.config_libraries.clone();
+            let media = self.media.clone();
+            tokio::task::spawn_blocking(move || libraries.start(&config, &media));
+        }
         let hub = self.hub.clone();
+        let events = self.events.clone();
         let shutdown = async move {
             shutdown.await;
             // WebSocket connections are not tracked by the graceful
             // shutdown of axum: close them ourselves.
             hub.close();
+            events.close();
         };
         let served = match &self.tls {
             Some(identity) => {
@@ -469,7 +525,11 @@ impl Server {
                 .await
             }
         };
-        if let Some(announcer) = announcer {
+        if let Some(watch) = setup_watch {
+            watch.abort();
+            let _ = watch.await;
+        }
+        if let Some(announcer) = announcer.and_then(|a| std::sync::Arc::try_unwrap(a).ok()) {
             tokio::task::spawn_blocking(move || announcer.stop())
                 .await
                 .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
@@ -480,10 +540,20 @@ impl Server {
         })?;
         tracing::info!("stopped accepting connections");
         revocations.abort();
-        if let Some(scan) = scan {
-            media::cancel_scan(&self.media);
-            let _ = scan.await;
+        playback.abort();
+        library_events.abort();
+        {
+            let libraries = self.libraries.clone();
+            let _ = tokio::task::spawn_blocking(move || libraries.stop()).await;
         }
+        // Running jobs stop at a checkpoint and resume on the next start.
+        let jobs = self.jobs.clone();
+        tokio::task::spawn_blocking(move || {
+            jobs.shutdown(Duration::from_secs(10));
+            drop(driver);
+        })
+        .await
+        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
         self.hub.drain(Duration::from_secs(5)).await;
         self.auth.checkpoint().await;
         if let Err(e) = self.library.checkpoint().await {

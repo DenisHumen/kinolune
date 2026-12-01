@@ -36,6 +36,9 @@ use crate::activity::Activity;
 use crate::api::{
     ApiDoc, ApiError, ApiVersion, DbHealth, DeviceInfo, Devices, Health, InviteResponse, Status,
 };
+use crate::events::{self, Events};
+use crate::jobs::{self, Jobs};
+use crate::libraries::{self, Libraries};
 use crate::media::{self, Media};
 use crate::pairing::Pairing;
 use crate::sync::Hub;
@@ -71,6 +74,27 @@ pub(crate) struct AppState {
     hub: Hub,
     activity: Activity,
     auth: Auth,
+    jobs: Jobs,
+    events: Events,
+    libraries: Libraries,
+}
+
+impl FromRef<AppState> for Jobs {
+    fn from_ref(state: &AppState) -> Self {
+        state.jobs.clone()
+    }
+}
+
+impl FromRef<AppState> for Events {
+    fn from_ref(state: &AppState) -> Self {
+        state.events.clone()
+    }
+}
+
+impl FromRef<AppState> for Libraries {
+    fn from_ref(state: &AppState) -> Self {
+        state.libraries.clone()
+    }
 }
 
 impl FromRef<AppState> for Activity {
@@ -131,7 +155,13 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth_api::profiles))
         .routes(routes!(auth_api::list_users, auth_api::create_user))
         .routes(routes!(auth_api::update_user, auth_api::delete_user))
-        .routes(routes!(media::libraries))
+        .routes(routes!(media::libraries, libraries::create))
+        .routes(routes!(libraries::update, libraries::delete))
+        .routes(routes!(libraries::status))
+        .routes(routes!(libraries::scan))
+        .routes(routes!(libraries::scan_all))
+        .routes(routes!(libraries::roots))
+        .routes(routes!(libraries::folders))
         .routes(routes!(media::library_files))
         .routes(routes!(media::items))
         .routes(routes!(media::item))
@@ -146,23 +176,25 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(media::profile))
         .routes(routes!(media::progress_list))
         .routes(routes!(media::progress_get, media::progress_put))
+        .routes(routes!(jobs::list_jobs, jobs::create_job))
+        .routes(routes!(jobs::get_job, jobs::delete_job))
+        .routes(routes!(jobs::control_job))
+        .routes(routes!(events::event_socket))
 }
 
-pub(crate) fn router(
-    library: Library,
-    media: Media,
-    hub: Hub,
-    activity: Activity,
-    auth: Auth,
-) -> Router {
+pub(crate) fn router(server: &crate::Server) -> Router {
     let (router, _spec) = api_router().split_for_parts();
+    let auth = server.auth().clone();
     router
         .with_state(AppState {
-            library,
-            media,
-            hub,
-            activity,
+            library: server.library().clone(),
+            media: server.media().clone(),
+            hub: server.hub().clone(),
+            activity: server.activity().clone(),
             auth: auth.clone(),
+            jobs: server.jobs().clone(),
+            events: server.events().clone(),
+            libraries: server.libraries().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(log_request))
@@ -445,8 +477,8 @@ async fn sync_socket(State(hub): State<Hub>, upgrade: WebSocketUpgrade) -> Respo
         (status = 503, description = "The library database does not answer", body = Health),
     )
 )]
-async fn health(State(library): State<Library>) -> Response {
-    health_response(&library).await
+async fn health(State(library): State<Library>, State(auth): State<Auth>) -> Response {
+    health_response(&library, &auth).await
 }
 
 /// Same as `/health`.
@@ -462,11 +494,11 @@ async fn health(State(library): State<Library>) -> Response {
         (status = 503, description = "The library database does not answer", body = Health),
     )
 )]
-async fn healthz(State(library): State<Library>) -> Response {
-    health_response(&library).await
+async fn healthz(State(library): State<Library>, State(auth): State<Auth>) -> Response {
+    health_response(&library, &auth).await
 }
 
-async fn health_response(library: &Library) -> Response {
+async fn health_response(library: &Library, auth: &Auth) -> Response {
     let (status, db) = match library.schema_version().await {
         Ok(schema) => (
             StatusCode::OK,
@@ -492,6 +524,7 @@ async fn health_response(library: &Library) -> Response {
         version: VERSION.to_owned(),
         api: ApiVersion::current(),
         db,
+        setup_required: !auth.has_admin(),
     };
     (status, Json(health)).into_response()
 }
@@ -556,13 +589,7 @@ mod tests {
             ..crate::Config::default()
         };
         let server = crate::Server::bind(&config, tmp.path()).await.unwrap();
-        let app = router(
-            server.library().clone(),
-            server.media().clone(),
-            server.hub().clone(),
-            server.activity().clone(),
-            server.auth().clone(),
-        );
+        let app = router(&server);
         const LOCAL: &str = "127.0.0.1:40000";
         const MAPPED: &str = "[::ffff:127.0.0.1]:40000";
         const LAN: &str = "192.168.1.5:40000";
@@ -588,6 +615,9 @@ mod tests {
                 ("GET", "/api/v1/pair"),
                 ("GET", "/api/v1/sync"),
                 ("POST", "/api/v1/auth/challenge"),
+                ("GET", "/api/v1/jobs"),
+                ("POST", "/api/v1/jobs"),
+                ("GET", "/api/v1/events"),
             ] {
                 assert_eq!(
                     call(&app, method, path, peer, None).await,
