@@ -182,7 +182,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       d.pageInsets.right,
                       d.isTv ? d.pageInsets.bottom : 16,
                     ),
-                    child: Row(
+                    // «Далее» goes above «Назад» when both do not fit in a
+                    // line (large text, QA-009).
+                    child: OverflowBar(
+                      alignment: _step.index > 0
+                          ? MainAxisAlignment.spaceBetween
+                          : MainAxisAlignment.end,
+                      overflowAlignment: OverflowBarAlignment.end,
+                      overflowDirection: VerticalDirection.up,
+                      overflowSpacing: 8,
                       children: [
                         if (_step.index > 0)
                           KButton(
@@ -191,7 +199,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             label: l.onboardingBack,
                             onPressed: _back,
                           ),
-                        const Spacer(),
                         KButton(
                           key: const ValueKey('onboarding-next'),
                           autofocus: !d.isPhone,

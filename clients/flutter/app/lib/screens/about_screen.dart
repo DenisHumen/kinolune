@@ -258,7 +258,6 @@ class _LicencesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final d = KDensity.of(context);
     final l = context.l10n;
     final theme = Theme.of(context);
     return SettingsSection(
@@ -269,8 +268,10 @@ class _LicencesSection extends StatelessWidget {
       children: [
         Align(
           alignment: Alignment.centerLeft,
+          // No autofocus: the button is below the fold, and focus starting
+          // there skipped the page for keyboard, remote and screen reader
+          // users (QA-009).
           child: KButton(
-            autofocus: !d.isPhone,
             label: l.aboutLicenses,
             icon: Icons.description_outlined,
             onPressed: () => showLicensePage(

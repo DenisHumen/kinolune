@@ -992,16 +992,22 @@ class _SidebarItem extends StatelessWidget {
               const SizedBox(width: 14),
               // A long label («Налаштування» in Ukrainian) shrinks a little
               // instead of running past the sidebar.
+              // The item is already named: screen readers said «Главная,
+              // Главная» (QA-009).
               Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    section.label(context.l10n),
-                    maxLines: 1,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? Colors.white : KColors.textSecondary,
+                child: ExcludeSemantics(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      section.label(context.l10n),
+                      maxLines: 1,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selected ? Colors.white : KColors.textSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -1149,14 +1155,17 @@ class _RailItem extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? Colors.white : KColors.textSecondary,
+              // The item is already named (QA-009).
+              ExcludeSemantics(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? Colors.white : KColors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -1415,13 +1424,16 @@ class _TvTab extends StatelessWidget {
                   size: 20,
                   color: fg,
                 )
-              : Text(
-                  section.label(context.l10n),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: fg,
-                    fontWeight: selected || focused
-                        ? FontWeight.w700
-                        : FontWeight.w500,
+              // The item is already named (QA-009).
+              : ExcludeSemantics(
+                  child: Text(
+                    section.label(context.l10n),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: fg,
+                      fontWeight: selected || focused
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
                   ),
                 ),
         );

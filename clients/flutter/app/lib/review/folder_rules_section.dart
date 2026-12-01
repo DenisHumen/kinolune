@@ -448,9 +448,11 @@ class _Choice extends StatelessWidget {
                   Icon(Icons.check, size: 16, color: fg),
                   const SizedBox(width: 6),
                 ],
-                Text(
-                  label,
-                  style: theme.textTheme.labelLarge?.copyWith(color: fg),
+                ExcludeSemantics(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelLarge?.copyWith(color: fg),
+                  ),
                 ),
               ],
             ),

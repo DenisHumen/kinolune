@@ -697,17 +697,19 @@ class ShowChip extends StatelessWidget {
           ),
           child: ExcludeSemantics(
             excluding: semanticLabel != null,
-            child: Text(
-              label,
-              style:
-                  (compact
-                          ? theme.textTheme.labelMedium
-                          : theme.textTheme.labelLarge)
-                      ?.copyWith(
-                        color: focused
-                            ? Colors.black
-                            : (on ? Colors.white : KColors.textSecondary),
-                      ),
+            child: ExcludeSemantics(
+              child: Text(
+                label,
+                style:
+                    (compact
+                            ? theme.textTheme.labelMedium
+                            : theme.textTheme.labelLarge)
+                        ?.copyWith(
+                          color: focused
+                              ? Colors.black
+                              : (on ? Colors.white : KColors.textSecondary),
+                        ),
+              ),
             ),
           ),
         );

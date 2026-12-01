@@ -230,7 +230,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     mainSpacing: d.isTv ? 22 : 18,
     crossSpacing: d.gap,
     artAspect: 1.5,
-    extraHeight: cardCaptionHeight(d),
+    extraHeight: cardCaptionHeight(d, MediaQuery.textScalerOf(context)),
   );
 
   double _rowExtent(KDensity d) => d.isTv ? 104 : 88;
@@ -923,11 +923,13 @@ class _ListRow extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
+                    ExcludeSemantics(
+                      child: Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
                     ),
                     if (meta.isNotEmpty)
                       Text(
@@ -1051,13 +1053,15 @@ class FilterPill extends StatelessWidget {
               ),
               const SizedBox(width: 6),
             ],
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                fontSize: d.type.caption + 1,
-                color: focused
-                    ? Colors.black
-                    : (selected ? Colors.white : KColors.textSecondary),
+            ExcludeSemantics(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  fontSize: d.type.caption + 1,
+                  color: focused
+                      ? Colors.black
+                      : (selected ? Colors.white : KColors.textSecondary),
+                ),
               ),
             ),
           ],
