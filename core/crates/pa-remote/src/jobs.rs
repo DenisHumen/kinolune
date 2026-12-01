@@ -294,7 +294,9 @@ impl EventStream {
                         .map_err(|e| Error::Decode(e.to_string()));
                 }
                 // Pings are answered by tungstenite on the next read/write.
-                Ok(Message::Ping(_) | Message::Pong(_) | Message::Binary(_) | Message::Frame(_)) => {
+                Ok(
+                    Message::Ping(_) | Message::Pong(_) | Message::Binary(_) | Message::Frame(_),
+                ) => {
                     let _ = self.socket.flush();
                 }
                 Ok(Message::Close(_))
@@ -381,8 +383,8 @@ pub(crate) fn open(
                 .map_or(authority, |(h, _)| h)
                 .trim_start_matches('[')
                 .trim_end_matches(']');
-            let name = ServerName::try_from(host.to_owned())
-                .map_err(|e| Error::Address(e.to_string()))?;
+            let name =
+                ServerName::try_from(host.to_owned()).map_err(|e| Error::Address(e.to_string()))?;
             let conn = rustls::ClientConnection::new(config, name)
                 .map_err(|e| Error::Network(format!("TLS: {e}")))?;
             Transport::Tls(Box::new(rustls::StreamOwned::new(conn, tcp)))
@@ -401,8 +403,9 @@ pub(crate) fn open(
             return Err(match status {
                 401 => OpenError::Unauthorized(message),
                 403 => Error::Forbidden(message).into(),
-                404 => Error::Incompatible("the server has no event stream (API < 1.3)".into())
-                    .into(),
+                404 => {
+                    Error::Incompatible("the server has no event stream (API < 1.3)".into()).into()
+                }
                 s => Error::Status(s, message).into(),
             });
         }
@@ -422,7 +425,10 @@ fn io_error(e: &io::Error) -> Error {
     {
         return Error::Untrusted(r.to_string());
     }
-    if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
+    if matches!(
+        e.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+    ) {
         return Error::Network("the server did not answer in time".into());
     }
     Error::Network(e.to_string())

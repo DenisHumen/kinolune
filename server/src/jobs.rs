@@ -43,8 +43,7 @@ use crate::activity::{Activity, ActivityKind};
 use crate::api::ApiError;
 use crate::auth::{Auth, AuthError, Principal};
 use crate::events::{
-    Events, JobChanged, JobInfo, JobProgress, JobRemoved, LibraryUpdated, ScanProgress,
-    ServerEvent,
+    Events, JobChanged, JobInfo, JobProgress, JobRemoved, LibraryUpdated, ScanProgress, ServerEvent,
 };
 use crate::http::PeerAddr;
 use crate::media::Media;
@@ -144,8 +143,7 @@ impl Jobs {
     /// Scans `library_ids` as jobs (the libraries of the config at start).
     pub(crate) fn scan_libraries(&self, library_ids: &[i64]) {
         for &id in library_ids {
-            let job =
-                NewJob::new(kinds::LIBRARY_SCAN, json!({"library_id": id})).max_attempts(3);
+            let job = NewJob::new(kinds::LIBRARY_SCAN, json!({"library_id": id})).max_attempts(3);
             if let Err(e) = self.submit(&job) {
                 tracing::warn!(library = id, error = %e, "cannot queue the library scan");
             }
@@ -286,6 +284,7 @@ impl ScanHandler {
         let mut files = 0u64;
         let mut last_sent: Option<(Instant, ScanStep, Option<i64>)> = None;
         let mut errors = Vec::new();
+        let mut shown = 0.0f64;
         for (index, &id) in ids.iter().enumerate() {
             if ctx.stop_requested() {
                 break;
@@ -296,7 +295,10 @@ impl ScanHandler {
                     cancel.cancel();
                 }
                 files = base + u.files_found;
-                let progress = estimate(&u, index, ids.len());
+                // A progress bar never goes back (an error update of an
+                // earlier step may come late).
+                let progress = estimate(&u, index, ids.len()).max(shown);
+                shown = progress;
                 ctx.report_progress(progress.min(0.999));
                 if let Some(e) = &u.error {
                     errors.push(e.clone());
@@ -429,7 +431,11 @@ fn job_error(e: JobError) -> AuthError {
 }
 
 /// Reading jobs: an administrator's session, or the machine before setup.
-fn may_read(auth: &Auth, who: Option<&Extension<Principal>>, peer: SocketAddr) -> Result<(), AuthError> {
+fn may_read(
+    auth: &Auth,
+    who: Option<&Extension<Principal>>,
+    peer: SocketAddr,
+) -> Result<(), AuthError> {
     let principal = who.map(|Extension(p)| p);
     if crate::events::sees_admin_events(auth, principal, peer) {
         return Ok(());
@@ -530,7 +536,11 @@ pub(crate) async fn create_job(
         job = job.created_by_device(device.clone());
     }
     let (job, new) = blocking(move || jobs.submit(&job)).await?;
-    let status = if new { StatusCode::CREATED } else { StatusCode::OK };
+    let status = if new {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
     Ok((status, Json(JobInfo::from(job))).into_response())
 }
 

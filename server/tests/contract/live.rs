@@ -254,6 +254,61 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
                 401,
             )],
         ),
+        // Jobs and events (SRV-011): loopback administers the fresh server.
+        // `server/tests/jobs_events.rs` covers the flows.
+        (
+            "POST /api/v1/jobs",
+            vec![
+                json("POST", "/api/v1/jobs", r#"{"type":"library_scan"}"#, 201),
+                json("POST", "/api/v1/jobs", r#"{"type":"bogus"}"#, 400),
+                json(
+                    "POST",
+                    "/api/v1/jobs",
+                    r#"{"type":"library_scan","params":{"library_id":999}}"#,
+                    404,
+                ),
+                json(
+                    "POST",
+                    "/api/v1/jobs",
+                    r#"{"type":"library_scan","params":{"path":"/"}}"#,
+                    400,
+                ),
+            ],
+        ),
+        (
+            "GET /api/v1/jobs",
+            vec![
+                call("GET", "/api/v1/jobs", 200),
+                call(
+                    "GET",
+                    "/api/v1/jobs?state=running,queued&type=library_scan",
+                    200,
+                ),
+                call("GET", "/api/v1/jobs?state=bogus", 400),
+            ],
+        ),
+        (
+            "GET /api/v1/jobs/{id}",
+            vec![call("GET", "/api/v1/jobs/999999", 404)],
+        ),
+        (
+            "DELETE /api/v1/jobs/{id}",
+            vec![call("DELETE", "/api/v1/jobs/999999", 404)],
+        ),
+        (
+            "POST /api/v1/jobs/{id}/{action}",
+            vec![
+                call("POST", "/api/v1/jobs/999999/pause", 404),
+                call("POST", "/api/v1/jobs/1/bogus", 400),
+            ],
+        ),
+        (
+            "GET /api/v1/events",
+            vec![
+                upgrade("/api/v1/events"),
+                call("GET", "/api/v1/events", 400),
+            ],
+        ),
     ]
 }
 

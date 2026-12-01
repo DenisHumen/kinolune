@@ -406,7 +406,7 @@ impl Events {
                         return;
                     }
                 }
-                _ = shutdown.wait_for(|stop| *stop) => break,
+                () = async { let _ = shutdown.wait_for(|stop| *stop).await; } => break,
             }
         }
         let _ = socket.send(Message::Close(None)).await;
@@ -442,7 +442,7 @@ pub(crate) fn sees_admin_events(auth: &Auth, who: Option<&Principal>, peer: Sock
     operation_id = "eventSocket",
     security(("bearer" = [])),
     responses(
-        (status = 101, description = "WebSocket: ServerEvent frames follow", body = ServerEvent),
+        (status = 101, description = "WebSocket: JSON text frames follow, each a `ServerEvent` (components/schemas/ServerEvent)"),
         (status = 400, description = "Not a WebSocket upgrade"),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "A device session without a profile", body = ApiError),
@@ -495,11 +495,13 @@ mod tests {
 
     #[test]
     fn members_see_only_library_events() {
-        assert!(!ServerEvent::LibraryUpdated(LibraryUpdated {
-            library_ids: vec![],
-            reason: "scan".into()
-        })
-        .admin_only());
+        assert!(
+            !ServerEvent::LibraryUpdated(LibraryUpdated {
+                library_ids: vec![],
+                reason: "scan".into()
+            })
+            .admin_only()
+        );
         assert!(ServerEvent::JobRemoved(JobRemoved { id: 1 }).admin_only());
         assert!(
             ServerEvent::ServerDiscovered(ServerDiscovered {

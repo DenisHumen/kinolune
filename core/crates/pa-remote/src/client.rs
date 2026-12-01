@@ -16,12 +16,12 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use serde::de::DeserializeOwned;
 
+use crate::jobs::{EventStream, Job, JobAction, JobList, OpenError};
 use crate::model::{
     Account, Accounts, Details, File, FilePage, Health, ImageKind, Item, ItemPage, ItemQuery,
     Libraries, Library, Profile, Progress, ProgressList, ProgressUpdate, Search, Sidecar,
     SidecarPage, Tokens,
 };
-use crate::jobs::{EventStream, Job, JobAction, JobList, OpenError};
 use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 
 /// Largest JSON body the client reads.
@@ -796,7 +796,12 @@ impl Client {
             None => self.refresh(generation)?,
         };
         let open = |access: &str| {
-            crate::jobs::open(&self.base, self.ws_tls.clone(), access, self.connect_timeout)
+            crate::jobs::open(
+                &self.base,
+                self.ws_tls.clone(),
+                access,
+                self.connect_timeout,
+            )
         };
         match open(&access) {
             Ok(stream) => Ok(stream),
