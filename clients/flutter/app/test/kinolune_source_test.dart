@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SRV-006 in the app: adding the own Kinolune server — the server's
+// version and certificate fingerprint first, then the sign-in; editing
+// signs in again.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/screens/add_source_dialog.dart';
+import 'package:kinolune/screens/kinolune_source_form.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/kinolune_link.dart';
+import 'package:kinolune/sources/source_manager.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/test_app.dart';
+
+final en = lookupAppLocalizations(const Locale('en'));
+
+const _fp =
+    'sha256:5f1e0000000000000000000000000000000000000000000000000000000000aa';
+
+class FakeKinoluneLink implements KinoluneLink {
+  final calls = <String>[];
+  bool plainHttp = false;
+
+  ManagedSource _source(String id, String? name) => ManagedSource(
+    id: id,
+    type: SourceType.kinolune,
+    name: name ?? 'Kinolune',
+    address: 'https://nas.local:8487',
+    username: 'kira',
+    hasPassword: true,
+  );
+
+  @override
+  Future<KinoluneServerInfo> probe(String address) async {
+    calls.add('probe $address');
+    if (address == 'nowhere') {
+      throw const SourceException(SourceErrorCode.unreachable, 'no answer');
+    }
+    return KinoluneServerInfo(
+      address: 'https://$address:8487',
+      version: '0.2.0',
+      fingerprint: plainHttp ? null : _fp,
+    );
+  }
+
+  @override
+  Future<ManagedSource> signIn({
+    required String address,
+    String? fingerprint,
+    required String username,
+    required String password,
+    String? name,
+  }) async {
+    calls.add('signIn $address $fingerprint $username ${password.length}');
+    if (password != 'secret') {
+      throw const SourceException(SourceErrorCode.authFailed, 'wrong');
+    }
+    return _source('77', name);
+  }
+
+  @override
+  Future<ManagedSource> signInAgain(
+    String id, {
+    required String address,
+    String? fingerprint,
+    required String username,
+    required String password,
+    String? name,
+  }) async {
+    calls.add('again $id $address $username');
+    return _source(id, name);
+  }
+}
+
+Future<void> _enter(WidgetTester tester, String key, String text) async {
+  await tester.ensureVisible(find.byKey(ValueKey(key)));
+  await tester.enterText(find.byKey(ValueKey(key)), text);
+  await tester.pump();
+}
+
+Future<void> _submit(WidgetTester tester) async {
+  await tester.ensureVisible(find.byKey(const ValueKey('kinolune-submit')));
+  await tester.tap(find.byKey(const ValueKey('kinolune-submit')));
+  await settle(tester, 8);
+}
+
+Future<void> _openForm(WidgetTester tester, FakeKinoluneLink link) async {
+  setSurface(tester, const Size(1280, 900));
+  final services = await demoServices(kinolune: link);
+  await tester.pumpWidget(testApp(services, section: Section.settings));
+  await settle(tester);
+  await tester.tap(find.text(en.addSourceTitle).first);
+  await settle(tester, 4);
+  await tester.ensureVisible(find.text(en.sourcesTypeKinolune));
+  await tester.tap(find.text(en.sourcesTypeKinolune));
+  await settle(tester, 4);
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  testWidgets('the server shows its fingerprint, then the sign-in adds it', (
+    tester,
+  ) async {
+    final link = FakeKinoluneLink();
+    await _openForm(tester, link);
+    expect(find.byType(KinoluneSourceForm), findsOneWidget);
+    expect(find.byKey(const ValueKey('kinolune-password')), findsNothing);
+
+    // A server that does not answer: an error, no sign-in fields.
+    await _enter(tester, 'kinolune-address', 'nowhere');
+    await _submit(tester);
+    expect(find.byKey(const ValueKey('kinolune-password')), findsNothing);
+    expect(find.text(en.sourcesErrorUnreachable), findsOneWidget);
+
+    await _enter(tester, 'kinolune-address', 'nas.local');
+    await _submit(tester);
+    expect(find.text(en.sourcesKinoluneFound('0.2.0')), findsOneWidget);
+    expect(find.text(_fp), findsOneWidget);
+    expect(find.text(en.sourcesKinoluneFingerprintHow), findsOneWidget);
+
+    await _enter(tester, 'kinolune-user', 'kira');
+    await _enter(tester, 'kinolune-password', 'wrong');
+    await _submit(tester);
+    expect(find.byType(KinoluneSourceForm), findsOneWidget);
+    expect(find.text(en.sourcesErrorAuth), findsOneWidget);
+
+    await _enter(tester, 'kinolune-password', 'secret');
+    await _enter(tester, 'kinolune-name', 'Home server');
+    await _submit(tester);
+    expect(find.byType(KinoluneSourceForm), findsNothing);
+    expect(link.calls, [
+      'probe nowhere',
+      'probe nas.local',
+      'signIn https://nas.local:8487 $_fp kira 5',
+      'signIn https://nas.local:8487 $_fp kira 6',
+    ]);
+  });
+
+  testWidgets('plain HTTP is said out loud', (tester) async {
+    final link = FakeKinoluneLink()..plainHttp = true;
+    await _openForm(tester, link);
+    await _enter(tester, 'kinolune-address', 'nas.local');
+    await _submit(tester);
+    expect(find.text(en.sourcesKinolunePlainHttp), findsOneWidget);
+    expect(find.byKey(const ValueKey('kinolune-fingerprint')), findsNothing);
+  });
+
+  testWidgets('without the core client the kind is marked unavailable', (
+    tester,
+  ) async {
+    final services = await demoServices();
+    expect(
+      sourceKindBadge(en, services, SourceType.kinolune),
+      en.sourcesUnavailableReduced,
+    );
+    final withLink = await demoServices(kinolune: FakeKinoluneLink());
+    expect(sourceKindBadge(en, withLink, SourceType.kinolune), isNull);
+  });
+
+  test('the core kind maps both ways', () {
+    expect(SourceType.fromCoreKind('kinolune'), SourceType.kinolune);
+    expect(SourceType.kinolune.coreKind, 'kinolune');
+    expect(SourceType.kinolune.ownServer, isTrue);
+    expect(SourceType.available, contains(SourceType.kinolune));
+  });
+}
