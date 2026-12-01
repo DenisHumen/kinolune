@@ -12,6 +12,7 @@
 | `src/` | крейт `pa-recognition-eval`: библиотека валидации и CLI `corpus-validate` |
 | [`corpus/`](corpus/README.md) | корпус v0: 2 035 групп файлов, генератор и сверка ID (META-002) |
 | [`baselines/v0/`](baselines/v0/README.md) | отчёты бейзлайнов `pa-eval` по корпусу v0 |
+| [`external/`](external/README.md) | META-023: парсер на тест-кейсах guessit и anitomy — скачиваются при замере, в репозиторий не попадают; отчёт и порог CI |
 
 ## Формат в двух словах
 
@@ -45,7 +46,7 @@ cargo test
 
 `examples/examples.jsonl` — иллюстрации формата, написанные вручную, `status: draft`. **Внешние ID и номера эпизодов в них не сверены с провайдерами** и не являются эталоном: часть ID оставлена пустой намеренно (валидатор выдаёт предупреждения). Перед переносом в корпус каждый пример проверяется по §9 гайда.
 
-Тест-кейсы guessit (LGPL), Sonarr (GPL), Jellyfin (GPL) сюда не копируются.
+Тест-кейсы guessit (LGPL), Sonarr (GPL), Jellyfin (GPL) сюда не копируются; guessit и anitomy скачиваются только на время замера ([`external/`](external/README.md), ADR-NNNN).
 
 ## Где живёт корпус
 

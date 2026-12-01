@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# META-023: regression threshold of the filename parser (pa-recognition) on
+# the test cases of guessit (LGPL-3.0) and anitomy (MPL-2.0). The upstream
+# files are fetched at pinned commits with SHA-256 checks and never stored in
+# the repository (ADR NNNN); the job fails when the guessit case accuracy
+# drops below 85 %. Fork-safe: `pull_request` only, read-only token, no
+# secrets, every action pinned to a full commit SHA.
+name: Parser external cases
+
+on:
+  pull_request:
+    # CI on PRs runs once when the PR is opened or marked ready (not on every
+    # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
+    types: [opened, reopened, ready_for_review]
+    paths:
+      - core/crates/pa-recognition/**
+      - tools/crates/pa-eval/**
+      - tools/recognition-eval/external/**
+      - .github/workflows/parser-external.yml
+  push:
+    branches: [main]
+    paths:
+      - core/crates/pa-recognition/**
+      - tools/crates/pa-eval/**
+      - tools/recognition-eval/external/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  guessit-anitomy:
+    name: guessit and anitomy cases
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Parser on the upstream cases (threshold 85 %)
+        run: |
+          tools/recognition-eval/external/run.sh --md "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"

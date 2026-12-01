@@ -699,10 +699,10 @@ project_alpha/
   - Что: формат и экспорт подтверждённых пользователем матчей (oshash/ed2k → ID и маппинг) в виде PR в публичный датасет, только по opt-in; k-анонимность; импорт датасета в индекс; без серверов.
   - deps: META-017 · size: M · parallel: yes · веха: M10 · ref: S §10, 03 §4.8
   - done when: экспорт не содержит путей и имён файлов (тест); импорт ускоряет матч известных релизов.
-- [ ] **META-023** Парсер: замер на тест-кейсах guessit и anitomy в eval-репо и доводка до ≥ 85 %
+- [x] **META-023** Парсер: замер на тест-кейсах guessit и anitomy в eval-репо и доводка до ≥ 85 %
   - Что: выделено из META-005 (первый срез парсера — крейт `pa-recognition::parse`). Конвертер тест-кейсов guessit (LGPL) и anitomy (MPL) в `parse`-блоки корпуса — только в eval-репо, в продукт не попадают; отчёт по полям (title, year, season, episodes, absolute, release_group, resolution, source); доводка правил без копирования кода. После закрытия отметить и META-005.
   - deps: META-002, META-005 · size: M · parallel: yes · веха: M2 · ref: 03 §2.2, §6.1
-  - done when: ≥ 85 % кейсов guessit по сравниваемым полям, отчёт лежит в eval-репо; регрессионный порог добавлен в CI eval-репо.
+  - done when: ≥ 85 % кейсов guessit по сравниваемым полям, отчёт лежит в eval-репо; регрессионный порог добавлен в CI eval-репо. Сделано: `pa-eval external` (конвертер ожиданий guessit/anitomy в поля `parse`-блока и метрика), кейсы скачиваются по закреплённым коммитам с SHA-256 и в репозиторий не попадают (ADR-NNNN: роль eval-репо — `tools/recognition-eval/`); парсер 0.4.0: кейсы guessit целиком 49,2 % → 85,4 % (поля 78,1 % → 94,6 %), anitomy 49,0 % → 55,4 %; отчёт `tools/recognition-eval/external/report.md`, порог 85 % — workflow `parser-external.yml`; бейзлайн `parser` корпуса v0 только вырос (title 98,13 → 98,22 %, number 99,22 → 99,79 %), новых тихих ошибок у `scorer`/`tmdb` нет.
 - [x] **META-024** Адаптер парсера для `pa-eval`: метрики разбора имён
   - Что: `Recognizer`-адаптер и/или отдельная метрика «Парсинг» (03 §6.2) в `pa-eval` поверх `pa_recognition::parse`: точность по полям `parse`-блоков корпуса для top-1 и N-best, разрез по категориям, отчёт в Markdown и JSON.
   - deps: META-003, META-005 · size: S · parallel: yes · веха: M2 · ref: 03 §6.2

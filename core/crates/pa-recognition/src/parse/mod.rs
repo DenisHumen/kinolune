@@ -486,6 +486,9 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
         && p.episode_title.is_none()
         && let (Some(t), Some(ft)) = (&p.title, &f.title)
         && norm(t) != norm(ft)
+        // `Season 1/01 The Lesson Begins.m4v`: numbered names are left to
+        // the library, which sees the whole folder.
+        && !t.starts_with(|c: char| c.is_ascii_digit())
     {
         p.episode_title = Some(t.clone());
         p.title = Some(ft.clone());

@@ -480,6 +480,7 @@ fn cmd_external(args: &[String]) -> Result<ExitCode, String> {
             .unwrap_or(path)
             .trim_end_matches(".yml")
             .trim_end_matches(".yaml");
+        let stem = stem.strip_prefix("guessit-").unwrap_or(stem);
         let name = format!("guessit/{stem}");
         suites.push((name.clone(), external::guessit_suite(&name, &read(path)?)));
     }
