@@ -39,6 +39,10 @@ void main() {
     t,
   ) async {
     expect(_smb, isNotEmpty, reason: 'pass --dart-define=PA_E2E_SMB=…');
+    // The app installs its own error screens (BUG-026); the test binding
+    // wants its builder back at the end.
+    final errorBuilder = ErrorWidget.builder;
+    addTearDown(() => ErrorWidget.builder = errorBuilder);
     await app.main(const []);
     // The first run shows the setup; Services are above it.
     final root = find.byType(Navigator);
