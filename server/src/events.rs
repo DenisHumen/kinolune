@@ -371,6 +371,83 @@ impl Events {
         })
     }
 
+    /// Republishes the scans of the libraries manager (SRV-005: library
+    /// API, watcher, config libraries at start) as `scan.progress` (with
+    /// `job_id` 0: not a job of the queue) and `library.updated`.
+    pub(crate) fn forward_libraries(
+        &self,
+        libraries: &crate::libraries::Libraries,
+    ) -> tokio::task::JoinHandle<()> {
+        use crate::libraries::{LibraryEvent, ScanStage};
+        let mut updates = libraries.subscribe();
+        let events = self.clone();
+        tokio::spawn(async move {
+            loop {
+                match updates.recv().await {
+                    Ok(LibraryEvent::ScanProgress(p)) => {
+                        let (step, from, to) = match p.stage {
+                            ScanStage::Connecting => ("connecting", 0.0, 0.05),
+                            ScanStage::Listing => ("listing", 0.05, 0.2),
+                            ScanStage::Analyzing => ("probing", 0.2, 0.8),
+                            ScanStage::Recognizing => ("recognizing", 0.8, 0.95),
+                            ScanStage::Finishing => ("finishing", 0.95, 1.0),
+                        };
+                        #[allow(clippy::cast_precision_loss)]
+                        let part = match p.total {
+                            Some(t) if t > 0 => (p.processed as f64 / t as f64).min(1.0),
+                            _ => 0.0,
+                        };
+                        events.publish(ServerEvent::ScanProgress(ScanProgress {
+                            job_id: 0,
+                            library_id: p.library_id,
+                            step: step.to_owned(),
+                            files_found: p.files_found,
+                            processed: p.processed,
+                            total: p.total,
+                            progress: from + (to - from) * part,
+                            error: None,
+                        }));
+                    }
+                    Ok(LibraryEvent::ScanDone {
+                        library_id, error, ..
+                    }) => {
+                        if let Some(error) = error {
+                            events.publish(ServerEvent::ScanProgress(ScanProgress {
+                                job_id: 0,
+                                library_id,
+                                step: "done".to_owned(),
+                                files_found: 0,
+                                processed: 0,
+                                total: None,
+                                progress: 1.0,
+                                error: Some(error),
+                            }));
+                        }
+                        events.publish(ServerEvent::LibraryUpdated(LibraryUpdated {
+                            library_ids: library_id.into_iter().collect(),
+                            reason: "scan".to_owned(),
+                        }));
+                    }
+                    Ok(LibraryEvent::LibrariesChanged) => {
+                        events.publish(ServerEvent::LibraryUpdated(LibraryUpdated {
+                            library_ids: Vec::new(),
+                            reason: "libraries".to_owned(),
+                        }));
+                    }
+                    Ok(LibraryEvent::MetadataDone(_)) => {
+                        events.publish(ServerEvent::LibraryUpdated(LibraryUpdated {
+                            library_ids: Vec::new(),
+                            reason: "metadata".to_owned(),
+                        }));
+                    }
+                    Ok(LibraryEvent::MetadataProgress(_))
+                    | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        })
+    }
+
     async fn serve(self, mut socket: WebSocket, hello: HelloEvent) {
         let admin = hello.admin;
         let mut events = self.tx.subscribe();

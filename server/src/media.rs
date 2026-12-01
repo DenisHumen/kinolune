@@ -121,10 +121,9 @@ impl Media {
     }
 
     /// Makes every folder of `libraries` a local source of the library
-    /// (by path; the name follows the config) and returns their ids, in
-    /// order. Blocks. The scans run as jobs (SRV-011,
-    /// [`crate::jobs::Jobs::scan_libraries`]).
-    pub fn add_libraries(
+    /// (by path; the name follows the config) and returns their ids. The
+    /// scans are [`crate::libraries`] (SRV-005). Blocks.
+    pub fn add_config_libraries(
         &self,
         libraries: &[crate::config::LibraryConfig],
     ) -> Result<Vec<i64>, pa_catalog::Error> {
@@ -162,7 +161,7 @@ impl Media {
     }
 }
 
-fn catalog_error(e: pa_catalog::Error) -> AuthError {
+pub(crate) fn catalog_error(e: pa_catalog::Error) -> AuthError {
     match e {
         pa_catalog::Error::Invalid(_) => AuthError::Invalid(e.to_string()),
         pa_catalog::Error::NotFound(_) => AuthError::NotFound("no such item"),

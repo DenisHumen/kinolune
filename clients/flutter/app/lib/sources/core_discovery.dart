@@ -73,18 +73,20 @@ DiscoveredSource? discoveredSourceFromCore(CoreDiscoveredService s) {
   );
 }
 
-/// Our server (`_projectalpha._tcp`) for the first-run setup (UI-004); null
-/// for every other kind.
+/// Our server (`_projectalpha._tcp`) for the first-run setup (UI-004) and
+/// the server setup (SRV-021); null for every other kind. The address is
+/// the best IP the core found (a `.local` name needs mDNS name resolution,
+/// which not every system has), else the host name.
 DiscoveredServer? discoveredServerFromCore(CoreDiscoveredService s) {
   if (s.kind != CoreServiceKind.server) return null;
-  final host = s.host.isNotEmpty
-      ? s.host
-      : (s.addresses.isEmpty ? '' : s.addresses.first);
+  final host = s.addresses.isNotEmpty ? s.addresses.first : s.host;
   return DiscoveredServer(
     name: s.instance,
     host: host,
     port: s.port == 0 ? null : s.port,
     id: s.id,
+    fingerprint: s.fingerprint,
+    needsSetup: s.needsSetup,
   );
 }
 

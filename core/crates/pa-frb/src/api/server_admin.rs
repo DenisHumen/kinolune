@@ -1,0 +1,544 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Setting up the own Kinolune server from the app (SRV-021): the app finds
+//! a server that is not set up yet (mDNS TXT `setup=1`, `/health`
+//! `setup_required`), creates its owner, picks folders on the server inside
+//! its allowed roots, creates libraries and follows the scan over the live
+//! event stream (SRV-011). "Settings → Server" uses the same session.
+//!
+//! The session lives only in memory: the app signs the server in as a
+//! source separately (`CoreSources::kinolune_add`), which keeps only its
+//! own refresh token. Every call blocks on the network.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use flutter_rust_bridge::frb;
+use pa_remote::admin::{Content, NewLibrary};
+use pa_remote::{Client, Config, Event, Fingerprint, Trust};
+
+use crate::frb_generated::StreamSink;
+
+/// How long a probe waits for the server.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+/// Pause before the event stream connects again after a break.
+const RECONNECT: Duration = Duration::from_secs(2);
+
+/// Error of a server call; Dart receives it as an exception.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerAdminError {
+    /// `address`, `network`, `untrusted` (the certificate changed),
+    /// `incompatible`, `unauthorized` (wrong name or password, session
+    /// ended), `forbidden` (wrong setup code, not the owner, outside the
+    /// roots), `not_found`, `locked` (too many attempts), `conflict` (the
+    /// server has an owner already, the folder is in a library), `invalid`
+    /// (the server refused a value: a short password), `other`.
+    pub code: String,
+    /// What the server or the network said (no secrets).
+    pub message: String,
+}
+
+impl From<pa_remote::Error> for CoreServerAdminError {
+    fn from(e: pa_remote::Error) -> Self {
+        use pa_remote::Error as E;
+        let code = match &e {
+            E::Address(_) => "address",
+            E::Network(_) => "network",
+            E::Untrusted(_) => "untrusted",
+            E::Incompatible(_) => "incompatible",
+            E::Unauthorized(_) => "unauthorized",
+            E::Forbidden(_) => "forbidden",
+            E::NotFound(_) => "not_found",
+            E::Locked(_) => "locked",
+            E::Status(409, _) => "conflict",
+            E::Status(400 | 422, _) => "invalid",
+            _ => "other",
+        };
+        Self {
+            code: code.into(),
+            message: e.to_string(),
+        }
+    }
+}
+
+type AdminResult<T> = Result<T, CoreServerAdminError>;
+
+fn invalid(message: impl Into<String>) -> CoreServerAdminError {
+    CoreServerAdminError {
+        code: "address".into(),
+        message: message.into(),
+    }
+}
+
+/// What a server says about itself before anybody signs in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerProbe {
+    /// `https://host:port`.
+    pub address: String,
+    /// Version of the server program.
+    pub version: String,
+    /// `sha256:…` of its certificate; `None` over plain HTTP.
+    pub fingerprint: Option<String>,
+    /// No owner yet: offer the setup.
+    pub setup_required: bool,
+}
+
+/// Asks the server at `address` who it is and whether it is set up, sending
+/// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
+/// certificate must be this one, otherwise `untrusted`.
+pub fn server_probe(
+    address: String,
+    expected_fingerprint: Option<String>,
+) -> AdminResult<CoreServerProbe> {
+    let p = pa_remote::probe(&address, PROBE_TIMEOUT)?;
+    let seen = p.fingerprint.map(|f| f.to_string());
+    if let Some(expected) = expected_fingerprint
+        .as_deref()
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        && seen.as_deref().map(str::to_ascii_lowercase) != Some(expected.to_ascii_lowercase())
+    {
+        return Err(CoreServerAdminError {
+            code: "untrusted".into(),
+            message: "the server presents another certificate than it announced".into(),
+        });
+    }
+    Ok(CoreServerProbe {
+        address: p.address,
+        version: p.health.version,
+        fingerprint: seen,
+        setup_required: p.health.setup_required,
+    })
+}
+
+/// A folder on the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerFolder {
+    pub name: String,
+    /// Absolute path on the server.
+    pub path: String,
+}
+
+/// The folders inside a folder of the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerFolderListing {
+    pub path: String,
+    /// Its parent while still inside a root; `None` at a root.
+    pub parent: Option<String>,
+    pub folders: Vec<CoreServerFolder>,
+    /// More folders than the listing holds.
+    pub truncated: bool,
+}
+
+/// A library on the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerLibrary {
+    pub id: i64,
+    pub name: String,
+    pub path: Option<String>,
+    /// `video`, `music`, `personal` or `other`.
+    pub content: String,
+    /// Created from an app: can be removed there (not from the config file).
+    pub editable: bool,
+    pub files: u64,
+    pub last_scan_finished_ms: Option<i64>,
+    pub last_error: Option<String>,
+}
+
+/// The libraries and what the server does now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerStatus {
+    pub libraries: Vec<CoreServerLibrary>,
+    /// The library being scanned now, if any.
+    pub scanning: Option<i64>,
+    /// A scan runs (also one of every library).
+    pub scan_running: bool,
+    pub files_found: u64,
+    pub queued_scans: u64,
+}
+
+/// One live event of the server, as the setup and the server screen need
+/// it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoreServerEvent {
+    /// `connected` (the stream is open), `scan` (progress), `updated` (a
+    /// scan ended or libraries changed: reload), `lagged` (reload),
+    /// `disconnected` (connecting again).
+    pub kind: String,
+    pub library_id: Option<i64>,
+    /// Step of a scan: `connecting`, `listing`, `probing`, `recognizing`,
+    /// `finishing`, `done`… (new steps may come).
+    pub step: String,
+    pub files_found: u64,
+    pub processed: u64,
+    pub total: Option<u64>,
+    /// 0.0..=1.0 (an estimate).
+    pub progress: f64,
+    pub error: Option<String>,
+}
+
+impl CoreServerEvent {
+    fn plain(kind: &str) -> Self {
+        Self {
+            kind: kind.into(),
+            library_id: None,
+            step: String::new(),
+            files_found: 0,
+            processed: 0,
+            total: None,
+            progress: 0.0,
+            error: None,
+        }
+    }
+
+    fn of(event: Event) -> Option<Self> {
+        Some(match event {
+            Event::Hello { .. } => Self::plain("connected"),
+            Event::ScanProgress {
+                library_id,
+                step,
+                files_found,
+                processed,
+                total,
+                progress,
+                error,
+                ..
+            } => Self {
+                kind: "scan".into(),
+                library_id,
+                step,
+                files_found,
+                processed,
+                total,
+                progress,
+                error,
+            },
+            Event::LibraryUpdated { library_ids, .. } => Self {
+                library_id: library_ids.first().copied(),
+                ..Self::plain("updated")
+            },
+            Event::JobDone { job, .. } if job.kind == pa_remote::jobs::LIBRARY_SCAN => {
+                Self::plain("updated")
+            }
+            Event::Lagged { .. } => Self::plain("lagged"),
+            _ => return None,
+        })
+    }
+}
+
+fn content(kind: &str) -> AdminResult<Content> {
+    match kind {
+        "video" => Ok(Content::Video),
+        "music" => Ok(Content::Music),
+        "personal" => Ok(Content::Personal),
+        other => Err(CoreServerAdminError {
+            code: "invalid".into(),
+            message: format!("unknown library content {other:?}"),
+        }),
+    }
+}
+
+fn content_name(c: Content) -> String {
+    match c {
+        Content::Video => "video",
+        Content::Music => "music",
+        Content::Personal => "personal",
+        _ => "other",
+    }
+    .into()
+}
+
+impl From<pa_remote::admin::LibraryInfo> for CoreServerLibrary {
+    fn from(l: pa_remote::admin::LibraryInfo) -> Self {
+        Self {
+            editable: l.editable(),
+            id: l.id,
+            name: l.name,
+            path: l.path,
+            content: content_name(l.content),
+            files: l.files,
+            last_scan_finished_ms: l.last_scan_finished_ms,
+            last_error: l.last_error,
+        }
+    }
+}
+
+fn client(address: &str, fingerprint: Option<&str>) -> AdminResult<Client> {
+    let address = pa_remote::normalize_address(address)?;
+    let trust = match fingerprint.map(str::trim).filter(|f| !f.is_empty()) {
+        Some(f) => Trust::Pinned(
+            f.parse::<Fingerprint>()
+                .map_err(|e| invalid(format!("fingerprint: {e}")))?,
+        ),
+        None => Trust::System,
+    };
+    Ok(Client::new(&Config::new(&address, trust)?)?)
+}
+
+/// The owner's session on one server, in memory only.
+#[frb(opaque)]
+pub struct CoreServerAdmin {
+    client: Arc<Client>,
+    user: String,
+}
+
+impl CoreServerAdmin {
+    /// Creates the owner of a server that is not set up yet and signs in as
+    /// them. `setup_code`: the one-time code the server's install printed
+    /// (`setup-code.txt` in its data folder). `fingerprint`: the
+    /// certificate to pin (TXT `fp` or the probe).
+    pub fn setup(
+        address: String,
+        fingerprint: Option<String>,
+        name: String,
+        password: String,
+        setup_code: Option<String>,
+    ) -> AdminResult<CoreServerAdmin> {
+        let client = client(&address, fingerprint.as_deref())?;
+        client.setup(name.trim(), &password, setup_code.as_deref())?;
+        Ok(Self {
+            client: Arc::new(client),
+            user: name.trim().to_owned(),
+        })
+    }
+
+    /// Signs in as the owner of a server that is set up (Settings → Server).
+    pub fn sign_in(
+        address: String,
+        fingerprint: Option<String>,
+        name: String,
+        password: String,
+    ) -> AdminResult<CoreServerAdmin> {
+        let client = client(&address, fingerprint.as_deref())?;
+        client.login(name.trim(), &password)?;
+        Ok(Self {
+            client: Arc::new(client),
+            user: name.trim().to_owned(),
+        })
+    }
+
+    /// `https://host:port`.
+    #[frb(sync)]
+    pub fn address(&self) -> String {
+        self.client.address().to_owned()
+    }
+
+    /// The signed-in owner's name.
+    #[frb(sync)]
+    pub fn user(&self) -> String {
+        self.user.clone()
+    }
+
+    /// The folders libraries may be created in.
+    pub fn roots(&self) -> AdminResult<Vec<CoreServerFolder>> {
+        Ok(self
+            .client
+            .folder_roots()?
+            .into_iter()
+            .map(|f| CoreServerFolder {
+                name: f.name,
+                path: f.path,
+            })
+            .collect())
+    }
+
+    /// The folders inside `path` (inside a root; the server refuses
+    /// anything outside).
+    pub fn folders(&self, path: String) -> AdminResult<CoreServerFolderListing> {
+        let l = self.client.folders(&path)?;
+        Ok(CoreServerFolderListing {
+            path: l.path,
+            parent: l.parent,
+            folders: l
+                .folders
+                .into_iter()
+                .map(|f| CoreServerFolder {
+                    name: f.name,
+                    path: f.path,
+                })
+                .collect(),
+            truncated: l.truncated,
+        })
+    }
+
+    /// The libraries with the state of scans.
+    pub fn status(&self) -> AdminResult<CoreServerStatus> {
+        let s = self.client.libraries_status()?;
+        Ok(CoreServerStatus {
+            scan_running: s.scan.is_some(),
+            scanning: s.scan.as_ref().and_then(|x| x.library_id),
+            files_found: s.scan.as_ref().map_or(0, |x| x.files_found),
+            queued_scans: s.queued_scans,
+            libraries: s.libraries.into_iter().map(Into::into).collect(),
+        })
+    }
+
+    /// Creates a library of folder `path`; `content` is `video`, `music`
+    /// or `personal`. The server scans it at once.
+    pub fn add_library(
+        &self,
+        name: String,
+        path: String,
+        content_kind: String,
+    ) -> AdminResult<CoreServerLibrary> {
+        let library = NewLibrary {
+            name: name.trim().to_owned(),
+            path,
+            content: content(&content_kind)?,
+        };
+        Ok(self.client.create_library(&library)?.into())
+    }
+
+    /// Removes library `id` from the server (the files stay on its disk).
+    pub fn remove_library(&self, id: i64) -> AdminResult<()> {
+        Ok(self.client.delete_library(id)?)
+    }
+
+    /// Scans library `id` again (`None`: every library).
+    pub fn rescan(&self, id: Option<i64>) -> AdminResult<()> {
+        Ok(self.client.rescan(id)?)
+    }
+
+    /// Ends the session on the server (best effort).
+    pub fn sign_out(&self) {
+        self.client.logout();
+    }
+
+    /// The live events of the server until the stream `id` is closed
+    /// (`core_stream_close`). A broken connection is opened again; the
+    /// stream says `disconnected` and `connected` around it.
+    pub fn events_listen(&self, id: i64, sink: StreamSink<CoreServerEvent>) -> AdminResult<()> {
+        let sink = Arc::new(crate::streams::Closable::open(id, sink));
+        let client = Arc::clone(&self.client);
+        std::thread::Builder::new()
+            .name("server-events".into())
+            .spawn(move || follow(&client, &sink))
+            .map_err(|e| CoreServerAdminError {
+                code: "other".into(),
+                message: e.to_string(),
+            })?;
+        Ok(())
+    }
+}
+
+/// Feeds `sink` from the server's event stream until it is closed.
+fn follow(client: &Client, sink: &crate::streams::Closable<StreamSink<CoreServerEvent>>) {
+    let send = |e: CoreServerEvent| sink.send(|s| s.add(e).is_ok());
+    while sink.is_open() {
+        let mut stream = match client.events() {
+            Ok(s) => s,
+            Err(e) => {
+                let mut ev = CoreServerEvent::plain("disconnected");
+                ev.error = Some(e.to_string());
+                if !send(ev) {
+                    return;
+                }
+                wait(sink, RECONNECT);
+                continue;
+            }
+        };
+        // Short reads: a close from Dart is noticed within `POLL`.
+        let _ = stream.set_read_timeout(Some(crate::streams::POLL));
+        let mut quiet = Duration::ZERO;
+        loop {
+            if !sink.is_open() {
+                stream.close();
+                return;
+            }
+            match stream.next_event() {
+                Ok(Some(event)) => {
+                    quiet = Duration::ZERO;
+                    if let Some(ev) = CoreServerEvent::of(event)
+                        && !send(ev)
+                    {
+                        stream.close();
+                        return;
+                    }
+                }
+                Ok(None) => {
+                    // The server closed the stream (it stops).
+                    break;
+                }
+                Err(pa_remote::Error::Network(m)) if is_timeout(&m) => {
+                    quiet += crate::streams::POLL;
+                    if quiet >= pa_remote::jobs::IDLE_TIMEOUT {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        if !send(CoreServerEvent::plain("disconnected")) {
+            return;
+        }
+        wait(sink, RECONNECT);
+    }
+}
+
+fn is_timeout(message: &str) -> bool {
+    let m = message.to_ascii_lowercase();
+    m.contains("in time") || m.contains("timed out") || m.contains("would block")
+}
+
+fn wait(sink: &crate::streams::Closable<StreamSink<CoreServerEvent>>, d: Duration) {
+    let step = crate::streams::POLL;
+    let mut left = d;
+    while sink.is_open() && !left.is_zero() {
+        std::thread::sleep(step.min(left));
+        left = left.saturating_sub(step);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_have_codes() {
+        let code = |e| CoreServerAdminError::from(e).code;
+        assert_eq!(
+            code(pa_remote::Error::Forbidden("code".into())),
+            "forbidden"
+        );
+        assert_eq!(code(pa_remote::Error::Status(409, "x".into())), "conflict");
+        assert_eq!(code(pa_remote::Error::Status(400, "x".into())), "invalid");
+        assert_eq!(code(pa_remote::Error::Network("x".into())), "network");
+    }
+
+    #[test]
+    fn contents() {
+        assert_eq!(content("music").unwrap(), Content::Music);
+        assert!(content("films").is_err());
+        assert_eq!(content_name(Content::Personal), "personal");
+    }
+
+    #[test]
+    fn scan_events_map() {
+        let ev = CoreServerEvent::of(Event::ScanProgress {
+            job_id: 0,
+            library_id: Some(3),
+            step: "listing".into(),
+            files_found: 4,
+            processed: 1,
+            total: Some(2),
+            progress: 0.1,
+            error: None,
+        })
+        .unwrap();
+        assert_eq!((ev.kind.as_str(), ev.library_id), ("scan", Some(3)));
+        let ev = CoreServerEvent::of(Event::LibraryUpdated {
+            library_ids: vec![],
+            reason: "scan".into(),
+        })
+        .unwrap();
+        assert_eq!(ev.kind, "updated");
+        assert!(CoreServerEvent::of(Event::JobRemoved { id: 1 }).is_none());
+    }
+
+    #[test]
+    fn bad_fingerprint_is_refused() {
+        assert_eq!(
+            client("nas.local", Some("md5:00")).err().unwrap().code,
+            "address"
+        );
+    }
+}

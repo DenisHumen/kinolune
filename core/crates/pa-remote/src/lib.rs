@@ -23,9 +23,14 @@
 //!   job and scan progress, library changes, what devices play, new
 //!   servers on the LAN (SRV-011).
 //!
+//! - [`admin`] — setting the server up from the app (SRV-021): the owner
+//!   ([`Client::setup`]), folders inside the server's roots, libraries and
+//!   rescans.
+//!
 //! Every call blocks on the network (ADR-0013); call it from worker
 //! threads.
 
+pub mod admin;
 mod client;
 pub mod fs;
 pub mod jobs;

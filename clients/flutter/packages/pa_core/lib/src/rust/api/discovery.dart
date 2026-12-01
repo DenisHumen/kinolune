@@ -90,6 +90,13 @@ class CoreDiscoveredService {
   /// TXT `id` of our server or another app.
   final String? id;
 
+  /// TXT `fp` of our server: the certificate to pin (SRV-004).
+  final String? fingerprint;
+
+  /// TXT `setup=1` of our server: no owner yet, offer the setup
+  /// (SRV-021).
+  final bool needsSetup;
+
   const CoreDiscoveredService({
     required this.kind,
     required this.instance,
@@ -99,6 +106,8 @@ class CoreDiscoveredService {
     this.path,
     this.url,
     this.id,
+    this.fingerprint,
+    required this.needsSetup,
   });
 
   @override
@@ -110,7 +119,9 @@ class CoreDiscoveredService {
       addresses.hashCode ^
       path.hashCode ^
       url.hashCode ^
-      id.hashCode;
+      id.hashCode ^
+      fingerprint.hashCode ^
+      needsSetup.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -124,7 +135,9 @@ class CoreDiscoveredService {
           addresses == other.addresses &&
           path == other.path &&
           url == other.url &&
-          id == other.id;
+          id == other.id &&
+          fingerprint == other.fingerprint &&
+          needsSetup == other.needsSetup;
 }
 
 /// Settings of [`CoreDiscovery::open`].

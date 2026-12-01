@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Setting up the user's own Kinolune server from the app (SRV-021): the
+// app finds a server that has no owner yet on the network, creates the
+// owner, picks folders on the server (only inside the folders the server
+// allows) with a type each, and follows the scan live. "Settings → Server"
+// manages the same things later. Tests fake [ServerSetupLink] and
+// [ServerSession]; the app uses the core (core_server_admin.dart).
+//
+// The owner's session lives only in memory; the server is added as a
+// source with its own sign-in (SRV-006), which keeps only a refresh token.
+// The user's own server on the LAN is free: nothing here goes through our
+// cloud.
+
+import 'dart:async';
+
+/// What a library on the server holds, as the user picks it. Movies, shows
+/// and anime are all `video` on the server (it recognizes each file,
+/// ADR-0099); the type names the library.
+enum ServerFolderKind {
+  movies('video'),
+  shows('video'),
+  anime('video'),
+  music('music'),
+  personal('personal');
+
+  const ServerFolderKind(this.content);
+
+  /// `content` of the server API.
+  final String content;
+}
+
+/// Why a server call failed.
+enum ServerErrorCode {
+  network,
+  untrusted,
+  incompatible,
+  unauthorized,
+  forbidden,
+  notFound,
+  locked,
+  conflict,
+  invalid,
+  other;
+
+  static ServerErrorCode fromCore(String code) => switch (code) {
+    'network' || 'address' => network,
+    'untrusted' => untrusted,
+    'incompatible' => incompatible,
+    'unauthorized' => unauthorized,
+    'forbidden' => forbidden,
+    'not_found' => notFound,
+    'locked' => locked,
+    'conflict' => conflict,
+    'invalid' => invalid,
+    _ => other,
+  };
+}
+
+class ServerAdminException implements Exception {
+  const ServerAdminException(this.code, [this.message = '']);
+
+  final ServerErrorCode code;
+  final String message;
+
+  @override
+  String toString() => 'ServerAdminException(${code.name}): $message';
+}
+
+/// What the server says about itself before anybody signs in.
+class ServerProbe {
+  const ServerProbe({
+    required this.address,
+    required this.version,
+    required this.setupRequired,
+    this.fingerprint,
+  });
+
+  /// `https://host:port`.
+  final String address;
+  final String version;
+
+  /// `sha256:…` of its certificate; null over plain HTTP.
+  final String? fingerprint;
+
+  /// No owner yet.
+  final bool setupRequired;
+}
+
+class ServerFolder {
+  const ServerFolder({required this.name, required this.path});
+
+  final String name;
+
+  /// Absolute path on the server.
+  final String path;
+}
+
+class ServerFolderListing {
+  const ServerFolderListing({
+    required this.path,
+    required this.folders,
+    this.parent,
+    this.truncated = false,
+  });
+
+  final String path;
+
+  /// Null at a root: nothing above it is shown.
+  final String? parent;
+  final List<ServerFolder> folders;
+  final bool truncated;
+}
+
+class ServerLibrary {
+  const ServerLibrary({
+    required this.id,
+    required this.name,
+    required this.content,
+    this.path,
+    this.editable = true,
+    this.files = 0,
+    this.lastScanMs,
+    this.lastError,
+  });
+
+  final int id;
+  final String name;
+  final String? path;
+
+  /// `video`, `music`, `personal` or `other`.
+  final String content;
+
+  /// Created from an app (not the server's config file).
+  final bool editable;
+  final int files;
+  final int? lastScanMs;
+  final String? lastError;
+}
+
+class ServerStatus {
+  const ServerStatus({
+    required this.libraries,
+    this.scanRunning = false,
+    this.scanningLibrary,
+    this.filesFound = 0,
+    this.queuedScans = 0,
+  });
+
+  final List<ServerLibrary> libraries;
+  final bool scanRunning;
+  final int? scanningLibrary;
+  final int filesFound;
+  final int queuedScans;
+}
+
+enum ServerEventKind { connected, scan, updated, lagged, disconnected, other }
+
+/// A live event of the server.
+class ServerEvent {
+  const ServerEvent(
+    this.kind, {
+    this.libraryId,
+    this.step = '',
+    this.filesFound = 0,
+    this.processed = 0,
+    this.total,
+    this.progress = 0,
+    this.error,
+  });
+
+  final ServerEventKind kind;
+  final int? libraryId;
+
+  /// `connecting`, `listing`, `probing`, `recognizing`, `finishing`,
+  /// `done`; new steps may come.
+  final String step;
+  final int filesFound;
+  final int processed;
+  final int? total;
+
+  /// 0..1, an estimate.
+  final double progress;
+  final String? error;
+}
+
+/// The owner's session on one server.
+abstract class ServerSession {
+  /// `https://host:port`.
+  String get address;
+
+  /// The owner's name.
+  String get user;
+
+  Future<List<ServerFolder>> roots();
+  Future<ServerFolderListing> folders(String path);
+  Future<ServerStatus> status();
+  Future<ServerLibrary> addLibrary({
+    required String name,
+    required String path,
+    required ServerFolderKind kind,
+  });
+  Future<void> removeLibrary(int id);
+
+  /// Scans library [id] again; null: every library.
+  Future<void> rescan([int? id]);
+
+  /// Live events while listened to.
+  Stream<ServerEvent> events();
+
+  Future<void> signOut();
+}
+
+/// Talks to servers before a session exists.
+abstract class ServerSetupLink {
+  /// Who the server at [address] is; with [fingerprint] (mDNS TXT `fp`)
+  /// its certificate must be that one.
+  Future<ServerProbe> probe(String address, {String? fingerprint});
+
+  /// Creates the owner of a server that is not set up and signs in.
+  Future<ServerSession> setup({
+    required String address,
+    String? fingerprint,
+    required String name,
+    required String password,
+    String? setupCode,
+  });
+
+  /// Signs in as the owner of a server that is set up.
+  Future<ServerSession> signIn({
+    required String address,
+    String? fingerprint,
+    required String name,
+    required String password,
+  });
+}
+
+/// Owner sessions opened in this run of the app, by server address: the
+/// setup hands its session to "Settings → Server" without a second
+/// sign-in. Never stored.
+class ServerSessions {
+  final _byAddress = <String, ServerSession>{};
+
+  ServerSession? of(String address) => _byAddress[address];
+
+  void keep(ServerSession session) => _byAddress[session.address] = session;
+
+  Future<void> forget(String address) async {
+    final s = _byAddress.remove(address);
+    if (s != null) await s.signOut();
+  }
+}

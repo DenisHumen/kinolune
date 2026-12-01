@@ -44,6 +44,7 @@ import '../sources/cloud_link.dart';
 import '../sources/discovery.dart';
 import '../sources/jellyfin_link.dart';
 import '../sources/kinolune_link.dart';
+import '../sources/server_admin.dart';
 import '../sources/plex_link.dart';
 import '../sources/subsonic_link.dart';
 import '../sources/library_source_manager.dart';
@@ -79,6 +80,7 @@ class AppServices extends ChangeNotifier {
     this.plex,
     this.subsonic,
     this.kinolune,
+    this.serverSetup,
     this.trakt,
     this.cloud,
     this.discovery = const NoSourceDiscovery(),
@@ -473,6 +475,16 @@ class AppServices extends ChangeNotifier {
   /// The own Kinolune server (SRV-006): checking it and signing in; null
   /// without the Rust core.
   final KinoluneLink? kinolune;
+
+  /// Setting up the own server from the app (SRV-021): owner, folders,
+  /// scans; null without the Rust core.
+  final ServerSetupLink? serverSetup;
+
+  /// Owner sessions of this run (SRV-021), in memory only.
+  final serverSessions = ServerSessions();
+
+  /// Servers whose «set up?» notice the user closed in this run (SRV-021).
+  final dismissedServerNotices = <String>{};
 
   /// Cloud storages (NET-017): MEGA and the browser sign-in of Google
   /// Drive, OneDrive and Dropbox; null without the Rust core.

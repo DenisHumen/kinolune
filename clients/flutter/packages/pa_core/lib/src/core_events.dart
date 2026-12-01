@@ -11,6 +11,7 @@ import 'rust/api/availability.dart';
 import 'rust/api/discovery.dart';
 import 'rust/api/events.dart';
 import 'rust/api/offline.dart';
+import 'rust/api/server_admin.dart';
 import 'rust/api/sync.dart';
 
 /// A long stream of the core that [listen] opens under an id and a cancel
@@ -97,4 +98,13 @@ extension CoreAvailabilityStreams on CoreAvailability {
   /// cancelled, which ends the stream at once ([closableStream]).
   Stream<CoreAvailabilityEvent> watch() =>
       closableStream((id) => watchListen(id: id));
+}
+
+/// Long streams of [CoreServerAdmin] (SRV-021).
+extension CoreServerAdminStreams on CoreServerAdmin {
+  /// The live events of the own server (scan progress, library changes)
+  /// until the subscription is cancelled, which ends the stream at once
+  /// ([closableStream]). A broken connection is opened again by the core.
+  Stream<CoreServerEvent> events() =>
+      closableStream((id) => eventsListen(id: id));
 }

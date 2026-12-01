@@ -49,6 +49,7 @@ pub fn api_version() -> String {
         (name = "media", description = "Libraries, items, images, search, files and progress (SRV-006)"),
         (name = "jobs", description = "Server jobs: library scans now, more types later (SRV-011)"),
         (name = "events", description = "Live events over WebSocket: jobs, scans, library, playback, new servers (SRV-011)"),
+        (name = "libraries", description = "Library folders, scans and folder browsing for administrators (SRV-005)"),
     ),
     // Frames of the event stream: no operation returns them as a body.
     components(schemas(crate::events::ServerEvent)),
@@ -177,6 +178,9 @@ pub struct Health {
     pub api: ApiVersion,
     /// The library database.
     pub db: DbHealth,
+    /// No owner yet: the server waits to be set up from an app (SRV-021,
+    /// `POST /api/v1/auth/setup`). Also announced as mDNS TXT `setup=1`.
+    pub setup_required: bool,
 }
 
 /// A new pairing invitation.

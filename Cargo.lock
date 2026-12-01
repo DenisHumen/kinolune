@@ -3092,6 +3092,7 @@ dependencies = [
  "pa-probe",
  "pa-proxy",
  "pa-recognition",
+ "pa-remote",
  "pa-remote-config",
  "pa-runtime",
  "pa-scrobble",

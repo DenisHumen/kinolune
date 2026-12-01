@@ -18,26 +18,33 @@ const FALLBACK_NAME: &str = "Kinolune";
 pub struct Announcer {
     advertiser: Advertiser,
     registration: Registration,
+    instance: String,
+    port: u16,
+    txt: std::sync::Mutex<ServerTxt>,
 }
 
 impl Announcer {
-    /// Starts announcing server `id` on `port`.
+    /// Starts announcing server `id` on `port`. `needs_setup`: no owner
+    /// yet, TXT `setup=1` (SRV-021).
     pub fn start(
         mdns: &MdnsConfig,
         name: &str,
         id: &str,
         port: u16,
         fingerprint: Option<Fingerprint>,
+        needs_setup: bool,
     ) -> Result<Self, DiscoveryError> {
         let txt = ServerTxt {
             id: id.to_owned(),
             api_version: API_VERSION,
             name: Some(name.to_owned()),
             fingerprint: fingerprint.map(|fp| fp.to_string()),
+            needs_setup,
         };
+        let instance = instance_name(name);
         let advertiser = Advertiser::with_config(mdns)?;
         let registration =
-            match advertiser.announce(&Announcement::server(instance_name(name), port, &txt)) {
+            match advertiser.announce(&Announcement::server(instance.clone(), port, &txt)) {
                 Ok(registration) => registration,
                 Err(e) => {
                     advertiser.shutdown();
@@ -47,7 +54,41 @@ impl Announcer {
         Ok(Self {
             advertiser,
             registration,
+            instance,
+            port,
+            txt: std::sync::Mutex::new(txt),
         })
+    }
+
+    /// Whether the announcement says "not set up yet" (TXT `setup=1`).
+    pub fn needs_setup(&self) -> bool {
+        self.txt
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .needs_setup
+    }
+
+    /// Announces the server as set up or not (SRV-021): the apps on the
+    /// LAN see the same service with the new TXT. Blocking.
+    pub fn set_needs_setup(&self, needs_setup: bool) -> Result<(), DiscoveryError> {
+        let mut txt = self
+            .txt
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if txt.needs_setup == needs_setup {
+            return Ok(());
+        }
+        let next = ServerTxt {
+            needs_setup,
+            ..txt.clone()
+        };
+        self.registration.update(&Announcement::server(
+            self.instance.clone(),
+            self.port,
+            &next,
+        ))?;
+        *txt = next;
+        Ok(())
     }
 
     /// DNS-SD full name as announced.
