@@ -130,6 +130,16 @@ object KinoluneEngine {
                     val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
                     result.success(power.isPowerSaveMode)
                 }
+                // SRV-023: the LAN check for new servers while the app is closed.
+                "serverNotices" -> {
+                    val args = call.arguments as? Map<*, *>
+                    app.kinolune.servers.ServerNoticeWorker.schedule(
+                        app,
+                        args?.get("on") as? Boolean ?: false,
+                        args?.get("dataDir") as? String,
+                    )
+                    result.success(null)
+                }
                 "multicastLock" -> {
                     setMulticastLock(app, call.arguments as? Boolean ?: false)
                     result.success(null)

@@ -34,6 +34,7 @@ import 'offline/background_downloads.dart';
 import 'offline/network_watch.dart';
 import 'offline/offline_downloads.dart';
 import 'platform/app_links.dart';
+import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
 import 'platform/libmpv_check.dart';
 import 'screens/twitch/twitch_embed_screen.dart';
@@ -48,6 +49,7 @@ import 'services/secure_store.dart';
 import 'services/startup_probe.dart';
 import 'sources/availability.dart';
 import 'sources/core_discovery.dart';
+import 'sources/server_notice.dart' show ServerNoticeSeen;
 import 'sources/core_source_manager.dart';
 import 'sources/discovery.dart';
 import 'sources/jellyfin_link.dart';
@@ -377,6 +379,18 @@ Future<void> main(List<String> args) async {
     subsonic: subsonic,
     kinolune: kinolune,
     serverSetup: serverSetup,
+    // SRV-023: «Найден новый сервер» with the app closed (desktop agent on
+    // Linux, LAN check on Android); not for demo data.
+    serverNotices: serverSetup == null || AppConfig.demo
+        ? null
+        : ServerNotices(
+            seen: ServerNoticeSeen.inDir(dir.path),
+            preferences: preferences,
+            background: noticeBackgroundFor(dir.path),
+            askPermission: Platform.isAndroid && formFactor != FormFactor.tv
+                ? requestNotificationPermission
+                : null,
+          ),
     trakt: trakt,
     cloud: cloud,
     discovery: discovery,
@@ -428,6 +442,7 @@ Future<void> main(List<String> args) async {
     collectAndroidExitReasons(Diagnostics.instance, services.preferences),
   );
   _watchLiveNotifications(services);
+  unawaited(services.serverNotices?.start());
   // LIB-024: sources are checked when the app comes back and when the
   // network returns; no manual rescan.
   if (!AppConfig.demo) LibraryAutoCheck.attach(services.checkLibraryNow);

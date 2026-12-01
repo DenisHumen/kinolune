@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/notice_agent.dart';
 import '../services/app_services.dart';
 import '../sources/server_admin.dart';
 import '../sources/source_manager.dart';
@@ -62,7 +63,50 @@ class ServerSettingsSection extends StatelessWidget {
           ),
         // Servers on the network that wait for a setup or are not added.
         const FoundKinoluneServers(),
+        // SRV-023: tell about new servers while the app is closed.
+        if (services.serverNotices case final notices?
+            when notices.backgroundSupported)
+          NewServerNoticeSwitch(notices: notices),
       ],
+    );
+  }
+}
+
+/// «Сообщать о новых серверах в сети» (SRV-023): the desktop agent or the
+/// Android LAN check; on by default.
+class NewServerNoticeSwitch extends StatefulWidget {
+  const NewServerNoticeSwitch({super.key, required this.notices});
+
+  final ServerNotices notices;
+
+  @override
+  State<NewServerNoticeSwitch> createState() => _NewServerNoticeSwitchState();
+}
+
+class _NewServerNoticeSwitchState extends State<NewServerNoticeSwitch> {
+  bool _on = true;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.notices.enabled().then((on) {
+      if (mounted) setState(() => _on = on);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return SettingsSwitchTile(
+      key: const ValueKey('settings-server-notice'),
+      icon: Icons.notifications_outlined,
+      title: l.serverNoticeSwitch,
+      subtitle: l.serverNoticeSwitchSubtitle,
+      value: _on,
+      onChanged: (on) {
+        setState(() => _on = on);
+        unawaited(widget.notices.setEnabled(on));
+      },
     );
   }
 }
@@ -84,6 +128,9 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
   ServerEvent? _scan;
   String? _error;
   bool _busy = false;
+
+  /// SRV-023: new servers this server saw on the LAN (id → name).
+  final _newServers = <String, String>{};
 
   final _user = TextEditingController();
   final _password = TextEditingController();
@@ -127,6 +174,11 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             ServerEventKind.lagged ||
             ServerEventKind.connected:
           unawaited(_reload());
+        case ServerEventKind.serverFound:
+          final id = e.serverId;
+          if (id != null) {
+            setState(() => _newServers[id] = e.serverName ?? id);
+          }
         case ServerEventKind.disconnected || ServerEventKind.other:
           break;
       }
@@ -307,7 +359,21 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     } else {
       final scan = _scan;
       final running = status?.scanRunning ?? false;
+      final services = Services.of(context);
       children.addAll([
+        // SRV-023: «Найден новый сервер» from this server's event.
+        for (final e in _newServers.entries)
+          if (!services.dismissedServerNotices.contains(e.key))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: KButton(
+                key: ValueKey('server-manage-new-${e.key}'),
+                primary: true,
+                icon: Icons.dns_outlined,
+                label: l.serverSetupBannerLine(e.value),
+                onPressed: () => openNewServer(context, e.key),
+              ),
+            ),
         Row(
           children: [
             Icon(running ? Icons.sync : Icons.check_circle_outline),

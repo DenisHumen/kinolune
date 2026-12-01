@@ -2570,5 +2570,7 @@
   "serverManageRemoveConfirm": "Убрать «{name}» с сервера? Файлы останутся на его диске.",
   "serverManageStatusIdle": "Всё актуально",
   "serverManageStatusScanning": "Идёт сканирование…",
-  "serverManageConfigLibrary": "Из файла настроек сервера"
+  "serverManageConfigLibrary": "Из файла настроек сервера",
+  "serverNoticeSwitch": "Сообщать о новых серверах в сети",
+  "serverNoticeSwitchSubtitle": "Уведомление, когда новый сервер Kinolune ждёт настройки, даже если приложение закрыто"
 }

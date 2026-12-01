@@ -22,6 +22,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/discovery.dart';
 import '../sources/server_admin.dart';
+import '../sources/server_notice.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
@@ -38,6 +39,33 @@ Future<bool> openServerSetup(BuildContext context, DiscoveredServer server) =>
           MaterialPageRoute(builder: (_) => ServerSetupScreen(server: server)),
         )
         .then((v) => v ?? false);
+
+/// SRV-023: the setup of new server [id] from a notification, a push or
+/// another server's event (`kinolune://setup?server=<id>`). Opens only
+/// when this device's LAN announces the server and it still waits to be
+/// set up — the address and certificate come from the announcement, never
+/// from the link; otherwise nothing happens. True when the user went on to
+/// the library at the end.
+Future<bool> openNewServer(
+  BuildContext context,
+  String id, {
+  Duration timeout = kServerLookup,
+}) async {
+  final services = Services.read(context);
+  if (services.serverSetup == null) return false;
+  final server = await findNewServerOnLan(
+    services.discovery,
+    id,
+    timeout: timeout,
+  );
+  if (server == null) {
+    debugPrint('New server not found on this LAN');
+    return false;
+  }
+  unawaited(services.serverNotices?.seen.mark(id));
+  if (!context.mounted) return false;
+  return openServerSetup(context, server);
+}
 
 /// The words for a failed server call; [owner] and [folders] tell what
 /// the user was doing.
@@ -964,7 +992,9 @@ class _ScanStepState extends State<_ScanStep> {
         unawaited(_refresh());
       case ServerEventKind.lagged || ServerEventKind.connected:
         unawaited(_refresh());
-      case ServerEventKind.disconnected || ServerEventKind.other:
+      case ServerEventKind.disconnected ||
+          ServerEventKind.serverFound ||
+          ServerEventKind.other:
         break;
     }
   }
@@ -1255,6 +1285,7 @@ class _ServerFoundBannerState extends State<ServerFoundBanner> {
   StreamSubscription<List<DiscoveredServer>>? _sub;
   Timer? _stop;
   List<DiscoveredServer> _found = const [];
+  final _marked = <String>{};
 
   @override
   void didChangeDependencies() {
@@ -1268,6 +1299,14 @@ class _ServerFoundBannerState extends State<ServerFoundBanner> {
         for (final s in list)
           if (s.needsSetup) s,
       ];
+      // SRV-023: seen here, so the agent or the Android check does not
+      // show it again.
+      for (final s in waiting) {
+        final id = s.id;
+        if (id != null && _marked.add(id)) {
+          unawaited(services.serverNotices?.seen.mark(id));
+        }
+      }
       setState(() => _found = waiting);
       // Keep watching while one is shown: it disappears once set up.
       if (waiting.isNotEmpty) _stop?.cancel();

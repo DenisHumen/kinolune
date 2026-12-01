@@ -58,6 +58,7 @@ import '../twitch/twitch_backend.dart';
 import '../twitch/twitch_downloads.dart';
 import '../twitch/twitch_models.dart' show TwitchAccountProfile;
 import '../twitch/twitch_service.dart';
+import '../platform/notice_agent.dart';
 import 'anime_db_asset.dart';
 import 'image_cache_control.dart';
 import 'local_profile.dart';
@@ -81,6 +82,7 @@ class AppServices extends ChangeNotifier {
     this.subsonic,
     this.kinolune,
     this.serverSetup,
+    this.serverNotices,
     this.trakt,
     this.cloud,
     this.discovery = const NoSourceDiscovery(),
@@ -485,6 +487,11 @@ class AppServices extends ChangeNotifier {
 
   /// Servers whose «set up?» notice the user closed in this run (SRV-021).
   final dismissedServerNotices = <String>{};
+
+  /// «Найден новый сервер» while the app is closed (SRV-023): the switch,
+  /// the servers already shown, the desktop agent or the Android check;
+  /// null without the Rust core.
+  final ServerNotices? serverNotices;
 
   /// Cloud storages (NET-017): MEGA and the browser sign-in of Google
   /// Drive, OneDrive and Dropbox; null without the Rust core.

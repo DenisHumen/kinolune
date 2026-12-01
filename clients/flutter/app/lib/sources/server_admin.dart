@@ -154,7 +154,18 @@ class ServerStatus {
   final int queuedScans;
 }
 
-enum ServerEventKind { connected, scan, updated, lagged, disconnected, other }
+enum ServerEventKind {
+  connected,
+  scan,
+  updated,
+  lagged,
+  disconnected,
+
+  /// The server saw a new, not yet set up server on the LAN (SRV-023):
+  /// [ServerEvent.serverId], [ServerEvent.serverName].
+  serverFound,
+  other,
+}
 
 /// A live event of the server.
 class ServerEvent {
@@ -167,9 +178,15 @@ class ServerEvent {
     this.total,
     this.progress = 0,
     this.error,
+    this.serverId,
+    this.serverName,
   });
 
   final ServerEventKind kind;
+
+  /// [ServerEventKind.serverFound]: TXT `id` and name of the new server.
+  final String? serverId;
+  final String? serverName;
   final int? libraryId;
 
   /// `connecting`, `listing`, `probing`, `recognizing`, `finishing`,
