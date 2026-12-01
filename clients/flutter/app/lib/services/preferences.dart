@@ -195,7 +195,7 @@ abstract class Preferences {
   /// once, a later choice of the user stays.
   static const offlineCleanupDefault = 'offline_cleanup_default';
 
-  /// Background downloads (NET-019, ADR-NNNN): job ids Battery Saver
+  /// Background downloads (NET-019, ADR-0181): job ids Battery Saver
   /// paused while the app had no visible UI (a JSON list), resumed when it
   /// ends — also after the process was restarted.
   static const offlineHeldJobs = 'offline_held_jobs';

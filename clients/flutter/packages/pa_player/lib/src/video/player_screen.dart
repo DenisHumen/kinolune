@@ -97,7 +97,7 @@ import 'up_next.dart';
 /// during playback; in the PiP window only the picture and subtitles are
 /// drawn, and closing the window pauses the video. Without a PiP window
 /// (PiP off or unsupported, Android TV) the video pauses when the app goes
-/// to the background ([pauseInBackground], ADR-NNNN): only music plays on
+/// to the background ([pauseInBackground], ADR-0181): only music plays on
 /// without the UI.
 ///
 /// Sleep timer (PLAY-022): the OSD's moon button opens the [sleepTimer]

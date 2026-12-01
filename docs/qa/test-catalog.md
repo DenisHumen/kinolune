@@ -559,7 +559,7 @@ python3 tools/roadmap/roadmap.py progress --platforms
 
 ### Сетевые файлы в плеере Media3 (Android)
 
-Плеер Media3 (`pa_player_android`, PLAY-AND-003, ADR-0127) читает файлы SMB, WebDAV и других источников ядра напрямую, без локального HTTP, а если это невозможно — через прокси ядра. В приложении Media3 включается в Настройки → Воспроизведение → «Плеер» → «Media3 (бета)» (ADR-NNNN; по умолчанию — стандартный плеер media_kit); строки ниже проверяются с этим выбором. Нужны: Samba-шара с 4K-ремуксом (HEVC или H.264, 60–100 Мбит/с, 20+ минут), WebDAV-источник, Wi-Fi 5 ГГц и Ethernet.
+Плеер Media3 (`pa_player_android`, PLAY-AND-003, ADR-0127) читает файлы SMB, WebDAV и других источников ядра напрямую, без локального HTTP, а если это невозможно — через прокси ядра. В приложении Media3 включается в Настройки → Воспроизведение → «Плеер» → «Media3 (бета)» (ADR-0181; по умолчанию — стандартный плеер media_kit); строки ниже проверяются с этим выбором. Нужны: Samba-шара с 4K-ремуксом (HEVC или H.264, 60–100 Мбит/с, 20+ минут), WebDAV-источник, Wi-Fi 5 ГГц и Ethernet.
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
 |---|---|---|---|---|---|---|---|---|---|
@@ -2291,7 +2291,7 @@ Samba на NAS с Kinolune OS (ADR-0174). Проверки делаются с �
 Автотесты: VARSNAP-01…04 — `distro/updated/internal/varsnap/varsnap_test.go`, `distro/updated/internal/agent/agent_test.go` (`TestApplySnapshotsVarThenConfirms`, `TestSnapshotFailureBlocksReboot` и др.); VARSNAP-01, VARSNAP-03 — QEMU, шаг 7 `distro/tests/vm-install.sh` (установка с `@var`, применение через агент, откат `bootc rollback` вместо greenboot).
 ## 26. Сайт (SITE-001)
 
-Сайт проекта на GitHub Pages (denishumen.github.io/kinolune/, ADR-NNNN). Колонки — браузер на этой платформе (на ТВ-платформах сайта нет: «—»).
+Сайт проекта на GitHub Pages (denishumen.github.io/kinolune/, ADR-0181). Колонки — браузер на этой платформе (на ТВ-платформах сайта нет: «—»).
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
 |---|---|---|---|---|---|---|---|---|---|
@@ -2306,7 +2306,7 @@ Samba на NAS с Kinolune OS (ADR-0174). Проверки делаются с �
 Автотесты: SITE-01…SITE-06 частично — `docs/site/scripts/check.mjs` в CI (`site.yml`, `linux-repo.yml`): одинаковые ключи во всех языках, нет литералов цвета, все внутренние ссылки и якоря живые, нет сторонних скриптов и шрифтов, сайт не пишет в `/apt`, `/rpm`, `/kinolune.asc`.
 ## 26. Kinolune OS: веб-админка (DIST-014)
 
-Админка `alpha-admin` открывается в браузере по `https://<имя>.local` из локальной сети (ADR-NNNN «веб-интерфейс alpha-admin»). Колонки macOS, Windows и Linux — браузер на компьютере в той же сети; приложение Kinolune тут ни при чём, остальные платформы «—».
+Админка `alpha-admin` открывается в браузере по `https://<имя>.local` из локальной сети (ADR-0181 «веб-интерфейс alpha-admin»). Колонки macOS, Windows и Linux — браузер на компьютере в той же сети; приложение Kinolune тут ни при чём, остальные платформы «—».
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
 |---|---|---|---|---|---|---|---|---|---|
