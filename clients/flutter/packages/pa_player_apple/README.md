@@ -2,7 +2,7 @@
 
 # pa_player_apple
 
-Flutter-плагин плеера iOS, iPadOS и macOS (PLAY-APL-004, [ADR-NNNN](../../../../docs/adr/NNNN-apple-flutter-player-plugin.md)): видео играет `MPVEngine` из [AlphaPlayerKit](../../../apple/AlphaPlayerKit/README.md) (libmpv из MPVKit, Metal) в нативном контроллере, а OSD — второй Flutter-движок, прозрачный `FlutterViewController` поверх видео. Модель и протокол каналов — как у [`pa_player_android`](../pa_player_android/README.md), поэтому один Flutter-OSD работает на обеих платформах.
+Flutter-плагин плеера iOS, iPadOS и macOS (PLAY-APL-004, [ADR-0180](../../../../docs/adr/0180-apple-flutter-player-plugin.md)): видео играет `MPVEngine` из [AlphaPlayerKit](../../../apple/AlphaPlayerKit/README.md) (libmpv из MPVKit, Metal) в нативном контроллере, а OSD — второй Flutter-движок, прозрачный `FlutterViewController` поверх видео. Модель и протокол каналов — как у [`pa_player_android`](../pa_player_android/README.md), поэтому один Flutter-OSD работает на обеих платформах.
 
 Что делает плагин, кроме воспроизведения:
 
