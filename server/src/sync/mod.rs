@@ -345,7 +345,10 @@ impl Connection {
                 .playback
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            (self.hub.inner.events.subscribe(), cache.fresh(Instant::now()))
+            (
+                self.hub.inner.events.subscribe(),
+                cache.fresh(Instant::now()),
+            )
         };
         let mut family = self.hub.inner.pairing.events();
         let mut shutdown = self.hub.inner.shutdown.subscribe();
