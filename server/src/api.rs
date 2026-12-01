@@ -178,6 +178,9 @@ pub struct Health {
     pub api: ApiVersion,
     /// The library database.
     pub db: DbHealth,
+    /// No owner yet: the server waits to be set up from an app (SRV-021,
+    /// `POST /api/v1/auth/setup`). Also announced as mDNS TXT `setup=1`.
+    pub setup_required: bool,
 }
 
 /// A new pairing invitation.

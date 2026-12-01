@@ -396,8 +396,9 @@ impl Server {
         let id = self.server_id().to_owned();
         let fingerprint = self.fingerprint();
         let mdns = self.mdns.clone();
+        let needs_setup = !self.auth.has_admin();
         let started = tokio::task::spawn_blocking(move || {
-            announce::Announcer::start(&mdns, &name, &id, addr.port(), fingerprint)
+            announce::Announcer::start(&mdns, &name, &id, addr.port(), fingerprint, needs_setup)
         })
         .await
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
@@ -421,7 +422,29 @@ impl Server {
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> Result<(), Error> {
         let addr = self.local_addr()?;
-        let announcer = self.announce(addr).await;
+        let announcer = self.announce(addr).await.map(std::sync::Arc::new);
+        // SRV-021: once the first administrator exists, the announcement
+        // stops saying "not set up" (apps offer "add" instead of "set up").
+        let setup_watch = announcer
+            .as_ref()
+            .filter(|a| a.needs_setup())
+            .map(|announcer| {
+                let announcer = std::sync::Arc::clone(announcer);
+                let auth = self.auth.clone();
+                tokio::spawn(async move {
+                    let mut tick = tokio::time::interval(Duration::from_millis(500));
+                    while !auth.has_admin() {
+                        tick.tick().await;
+                    }
+                    let updated =
+                        tokio::task::spawn_blocking(move || announcer.set_needs_setup(false)).await;
+                    match updated {
+                        Ok(Ok(())) => tracing::info!("mDNS: announced as set up"),
+                        Ok(Err(e)) => tracing::warn!(error = %e, "mDNS update failed"),
+                        Err(e) => tracing::warn!(error = %e, "mDNS update panicked"),
+                    }
+                })
+            });
         let scheme = if self.tls.is_some() { "https" } else { "http" };
         tracing::info!(%addr, scheme, clients = ?self.clients, version = VERSION, "listening");
         if self.clients == net::Clients::Any {
@@ -501,7 +524,11 @@ impl Server {
                 .await
             }
         };
-        if let Some(announcer) = announcer {
+        if let Some(watch) = setup_watch {
+            watch.abort();
+            let _ = watch.await;
+        }
+        if let Some(announcer) = announcer.and_then(|a| std::sync::Arc::try_unwrap(a).ok()) {
             tokio::task::spawn_blocking(move || announcer.stop())
                 .await
                 .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));

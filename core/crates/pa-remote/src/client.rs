@@ -290,7 +290,7 @@ fn read_body(response: Response, max: u64) -> Result<Vec<u8>> {
     Ok(body)
 }
 
-fn read_json<T: DeserializeOwned>(response: Response) -> Result<T> {
+pub(crate) fn read_json<T: DeserializeOwned>(response: Response) -> Result<T> {
     let status = response.status();
     if !status.is_success() {
         return Err(status_error(response));
@@ -300,7 +300,7 @@ fn read_json<T: DeserializeOwned>(response: Response) -> Result<T> {
 }
 
 /// The error of a non-success response, with the server's `error` text.
-fn status_error(response: Response) -> Error {
+pub(crate) fn status_error(response: Response) -> Error {
     let status = response.status();
     let message = read_body(response, 64 * 1024)
         .ok()
@@ -413,7 +413,7 @@ impl Client {
         &self.base
     }
 
-    fn url(&self, path: &str) -> String {
+    pub(crate) fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
     }
 
@@ -429,7 +429,7 @@ impl Client {
         Ok(health)
     }
 
-    fn adopt(&self, tokens: Tokens) -> String {
+    pub(crate) fn adopt(&self, tokens: Tokens) -> String {
         let refresh = tokens.refresh_token.clone();
         {
             let mut s = lock(&self.session);
@@ -461,6 +461,35 @@ impl Client {
             .map_err(|e| network(&e))?;
         let tokens: Tokens = read_json(response)?;
         Ok(self.adopt(tokens))
+    }
+
+    /// Creates the owner of a server that is not set up yet
+    /// ([`Health::setup_required`]) and signs in as them (SRV-021).
+    /// `setup_code` is the one-time code of the server (its install prints
+    /// it; `setup-code.txt` in its data folder); only the server itself
+    /// may leave it out. Returns the refresh token to store.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Forbidden`] for a wrong or missing code,
+    /// [`Error::Status`] 409 when the server has an owner already,
+    /// [`Error::Status`] 400 for a name or password the server refuses
+    /// (password: 8–256 characters), [`Error::Locked`] after too many
+    /// wrong codes.
+    pub fn setup(&self, name: &str, password: &str, setup_code: Option<&str>) -> Result<String> {
+        let mut body = serde_json::json!({"name": name, "password": password});
+        if let Some(code) = setup_code.map(str::trim).filter(|c| !c.is_empty()) {
+            body["setup_code"] = serde_json::Value::String(code.to_owned());
+        }
+        let response = self
+            .http
+            .post(self.url("/api/v1/auth/setup"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(body.to_string())
+            .send()
+            .map_err(|e| network(&e))?;
+        let created: crate::model::SetupResponse = read_json(response)?;
+        Ok(self.adopt(created.tokens))
     }
 
     /// Ends the session on the server (best effort) and forgets the tokens.
@@ -522,7 +551,7 @@ impl Client {
     }
 
     /// Sends an authorized request; on 401 refreshes once and retries.
-    fn send(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<Response> {
+    pub(crate) fn send(&self, build: &dyn Fn(&Http) -> RequestBuilder) -> Result<Response> {
         let (access, generation) = {
             let s = lock(&self.session);
             (s.access.clone(), s.generation)
@@ -545,7 +574,7 @@ impl Client {
             .map_err(|e| network(&e))
     }
 
-    fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
+    pub(crate) fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let url = self.url(path);
         read_json(self.send(&|h| h.get(&url))?)
     }

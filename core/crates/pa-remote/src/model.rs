@@ -20,6 +20,16 @@ pub struct Health {
     /// Version of the server program.
     pub version: String,
     pub api: ApiVersion,
+    /// No owner yet: the server waits to be set up (SRV-021). Older
+    /// servers do not say; they count as set up.
+    #[serde(default)]
+    pub setup_required: bool,
+}
+
+/// `POST /api/v1/auth/setup`: the new owner, signed in.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+pub(crate) struct SetupResponse {
+    pub tokens: Tokens,
 }
 
 /// Access and refresh tokens of a session.

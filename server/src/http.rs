@@ -474,8 +474,8 @@ async fn sync_socket(State(hub): State<Hub>, upgrade: WebSocketUpgrade) -> Respo
         (status = 503, description = "The library database does not answer", body = Health),
     )
 )]
-async fn health(State(library): State<Library>) -> Response {
-    health_response(&library).await
+async fn health(State(library): State<Library>, State(auth): State<Auth>) -> Response {
+    health_response(&library, &auth).await
 }
 
 /// Same as `/health`.
@@ -491,11 +491,11 @@ async fn health(State(library): State<Library>) -> Response {
         (status = 503, description = "The library database does not answer", body = Health),
     )
 )]
-async fn healthz(State(library): State<Library>) -> Response {
-    health_response(&library).await
+async fn healthz(State(library): State<Library>, State(auth): State<Auth>) -> Response {
+    health_response(&library, &auth).await
 }
 
-async fn health_response(library: &Library) -> Response {
+async fn health_response(library: &Library, auth: &Auth) -> Response {
     let (status, db) = match library.schema_version().await {
         Ok(schema) => (
             StatusCode::OK,
@@ -521,6 +521,7 @@ async fn health_response(library: &Library) -> Response {
         version: VERSION.to_owned(),
         api: ApiVersion::current(),
         db,
+        setup_required: !auth.has_admin(),
     };
     (status, Json(health)).into_response()
 }
