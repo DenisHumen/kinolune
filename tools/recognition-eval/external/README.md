@@ -8,7 +8,7 @@
 | [guessit](https://github.com/guessit-io/guessit) | LGPL-3.0 | `guessit/test/episodes.yml`, `movies.yml`, `various.yml` | `6eb95dc39931` |
 | [anitomy](https://github.com/erengy/anitomy) | MPL-2.0 | `test/data.json` | `8498b538f5dd` |
 
-**Кейсы в репозиторий не попадают** ([ADR-NNNN](../../../docs/adr/NNNN-external-parser-test-cases-fetched.md)): `fetch.sh` скачивает их по закреплённым коммитам с проверкой SHA-256 в `.cache/` (в `.gitignore`). Здесь лежат только скрипты и отчёт с агрегатами ([`report.md`](report.md)). Код guessit и anitomy в парсере не используется: правила написаны заново по наблюдаемым соглашениям имён.
+**Кейсы в репозиторий не попадают** ([ADR-0182](../../../docs/adr/0182-external-parser-test-cases-fetched.md)): `fetch.sh` скачивает их по закреплённым коммитам с проверкой SHA-256 в `.cache/` (в `.gitignore`). Здесь лежат только скрипты и отчёт с агрегатами ([`report.md`](report.md)). Код guessit и anitomy в парсере не используется: правила написаны заново по наблюдаемым соглашениям имён.
 
 ## Запуск
 
