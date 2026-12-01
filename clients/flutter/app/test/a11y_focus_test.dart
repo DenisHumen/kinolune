@@ -269,6 +269,44 @@ void main() {
       semantics.dispose();
     });
 
+    // UI-060: a row of episodes scrolled to its last card is entered at
+    // the first one again, and Shift+Tab from the next row comes back to
+    // the last one.
+    testWidgets('a scrolled lazy row is entered at its start', (t) async {
+      final semantics = t.ensureSemantics();
+      setSurface(t, const Size(1280, 800));
+      final services = await _services(Section.shows);
+      await t.pumpWidget(testApp(services, section: Section.shows));
+      await settle(t, 10);
+      await _tap(t, find.text('Moonlit Bureau'));
+      String label() => _current(t)?.node.debugLabel ?? '';
+      Future<void> tabTo(bool Function() done, {bool back = false}) async {
+        for (var i = 0; i < 60 && !done(); i++) {
+          await _tab(t, back: back);
+        }
+        expect(done(), isTrue, reason: 'focus at ${_current(t)}');
+      }
+
+      await tabTo(() => label() == 'episode-7');
+      final row = Scrollable.of(
+        _current(t)!.node.context!,
+        axis: Axis.horizontal,
+      );
+      expect(row.position.pixels, greaterThan(0), reason: 'row not scrolled');
+      await _tab(t);
+      expect(label(), isNot(startsWith('episode-')));
+      // Shift+Tab: back into the row at its last card.
+      await _tab(t, back: true);
+      expect(label(), 'episode-7');
+      await _tab(t);
+      // Round the sidebar and the page top: in at the first episode.
+      await tabTo(() => label().startsWith('episode-'));
+      expect(label(), 'episode-0');
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+      semantics.dispose();
+    });
+
     testWidgets('player controls are reachable with Tab', (t) async {
       final semantics = t.ensureSemantics();
       setSurface(t, const Size(1280, 800));

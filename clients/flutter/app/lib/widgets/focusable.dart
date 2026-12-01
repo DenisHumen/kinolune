@@ -515,18 +515,19 @@ class _KeepFocusVisibleState extends State<KeepFocusVisible> {
     // The top (bottom) line: everything level with the topmost (bottommost)
     // element; in it, the one at the start (end) of the line.
     final edge = nodes.reduce(
-      (a, b) => (first ? b.rect.top < a.rect.top : b.rect.bottom > a.rect.bottom)
+      (a, b) =>
+          (first ? b.rect.top < a.rect.top : b.rect.bottom > a.rect.bottom)
           ? b
           : a,
     );
     final line = nodes.where(
-      (n) => first
-          ? n.rect.top < edge.rect.bottom
-          : n.rect.bottom > edge.rect.top,
+      (n) =>
+          first ? n.rect.top < edge.rect.bottom : n.rect.bottom > edge.rect.top,
     );
     final startLeft = first == ltr;
     return line.reduce(
-      (a, b) => (startLeft ? b.rect.left < a.rect.left : b.rect.right > a.rect.right)
+      (a, b) =>
+          (startLeft ? b.rect.left < a.rect.left : b.rect.right > a.rect.right)
           ? b
           : a,
     );
