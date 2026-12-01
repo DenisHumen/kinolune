@@ -35,6 +35,8 @@ just server run          # состояние в target/alpha-media
 curl -sk https://localhost:8487/health
 ```
 
+Сборки для пользователей (SRV-018): Docker-образ `ghcr.io/denishumen/kinolune-server`, бинарники Linux gnu/musl, юниты systemd/launchd/WinSW — `packaging/server/` (README там), CI — `.github/workflows/server.yml`.
+
 ## Правила области
 
 - В каждом `.rs` первой строкой `// SPDX-License-Identifier: MPL-2.0`.

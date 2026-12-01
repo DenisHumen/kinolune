@@ -1,0 +1,126 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+
+# Сервер Kinolune: Docker и службы ОС (SRV-018)
+
+Медиасервер Kinolune (бинарь `alpha-media`) отдаёт вашу медиатеку приложениям Kinolune в домашней сети. Работает у вас, без облака. Порт **8487/tcp** (HTTPS с самоподписанным сертификатом, приложения пиннят его отпечаток), приложения находят сервер сами по mDNS (`_projectalpha._tcp`, UDP 5353).
+
+Решения и устройство — [ADR-0184](../../docs/adr/0184-server-builds-and-image.md). Установщик одной командой и мастер в приложении появятся позже (SRV-020, SRV-021).
+
+| Способ | Файлы |
+|---|---|
+| Docker / Docker Compose (Linux amd64, arm64) | `Dockerfile`, `docker/compose.yaml` |
+| systemd (Linux) | `systemd/kinolune-server.service`, `systemd/kinolune-server.sysusers` |
+| launchd (macOS) | `launchd/org.kinolune.server.plist` |
+| Служба Windows | `windows/kinolune-server.xml` (WinSW) |
+
+## Docker
+
+Образ: `ghcr.io/denishumen/kinolune-server` (linux/amd64 и linux/arm64, подписан cosign).
+
+| Тег | Что это |
+|---|---|
+| `:latest`, `:<версия>` | выпуски сервера (тег `server-v<версия>`) |
+| `:edge`, `:sha-<коммит>` | последняя сборка `main` |
+
+### Compose (рекомендуется)
+
+```bash
+mkdir kinolune-server && cd kinolune-server
+curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
+# поправьте путь к медиа (/srv/media) в compose.yaml
+docker compose up -d
+docker compose logs -f
+```
+
+Пока нет первого выпуска сервера, используйте `:edge`: `sed -i 's/:latest/:edge/' compose.yaml`.
+
+### docker run
+
+```bash
+docker run -d --name kinolune-server --restart unless-stopped \
+  --network host \
+  -v kinolune-data:/var/lib/kinolune-server \
+  -v /srv/media:/media:ro \
+  --device /dev/dri --group-add "$(stat -c %g /dev/dri/renderD128)" \
+  ghcr.io/denishumen/kinolune-server:latest
+curl -k https://localhost:8487/health
+```
+
+- **`--network host`** нужен для mDNS: multicast не проходит через bridge-сеть Docker. Без него сервер работает (`-p 8487:8487`), но приложения не найдут его сами — адрес придётся ввести вручную.
+- **Данные** (медиатека, настройки, сертификат TLS, секреты) — в томе `/var/lib/kinolune-server`. Если вместо тома монтируете папку, отдайте её пользователю образа: `sudo chown -R 10001:10001 /путь/к/данным`.
+- **Медиа** монтируйте только на чтение (`:ro`) в `/media` (можно несколько папок: `/media/films`, `/media/series`).
+- **Аппаратное видео Intel/AMD (VA-API):** `--device /dev/dri` и группа-владелец `/dev/dri/renderD128` (`--group-add`; в compose — `RENDER_GID`/`VIDEO_GID`, узнать: `ls -ln /dev/dri`).
+- **NVIDIA:** через CDI — поставьте `nvidia-container-toolkit`, выполните `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, затем `docker run --device nvidia.com/gpu=all …` или блок `deploy` в compose (закомментирован в примере).
+- **Первый запуск:** сервер создаёт код настройки администратора в `/var/lib/kinolune-server/setup-code.txt` и пишет об этом в лог (`docker logs kinolune-server`).
+- **Обновление:** `docker compose pull && docker compose up -d`.
+
+### Проверка подписи
+
+```bash
+cosign verify ghcr.io/denishumen/kinolune-server:latest \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github.com/DenisHumen/kinolune/\.github/workflows/server\.yml@'
+```
+
+### Собрать образ самому
+
+```bash
+docker build -f packaging/server/Dockerfile -t kinolune-server .   # из корня репозитория
+```
+
+## Бинарники
+
+В GitHub Releases (`server-v<версия>`) и артефактах CI (`.github/workflows/server.yml`):
+
+| Архив | Для чего |
+|---|---|
+| `kinolune-server-<версия>-x86_64-unknown-linux-musl.tar.gz` | любой Linux x86_64 (статический, без зависимостей) |
+| `kinolune-server-<версия>-aarch64-unknown-linux-musl.tar.gz` | любой Linux arm64: Raspberry Pi 4/5, NAS |
+| `kinolune-server-<версия>-x86_64-unknown-linux-gnu.tar.gz` | Linux x86_64 с glibc ≥ 2.39 (Ubuntu 24.04, Fedora 40, Debian 13) |
+| `kinolune-server-<версия>-aarch64-unknown-linux-gnu.tar.gz` | то же для arm64 |
+
+Контрольные суммы — `SHA256SUMS`. Если сомневаетесь — берите musl.
+
+## systemd (Linux)
+
+```bash
+tar -xzf kinolune-server-*-x86_64-unknown-linux-musl.tar.gz && cd kinolune-server-*/
+sudo install -m 0755 alpha-media /usr/local/bin/alpha-media
+sudo install -m 0644 systemd/kinolune-server.service /etc/systemd/system/
+sudo install -D -m 0644 systemd/kinolune-server.sysusers /etc/sysusers.d/kinolune-server.conf
+sudo systemd-sysusers
+sudo systemctl daemon-reload
+sudo systemctl enable --now kinolune-server
+systemctl status kinolune-server
+curl -k https://localhost:8487/health
+```
+
+- Служба работает от отдельного пользователя `kinolune-server` (группы `video` и `render` для `/dev/dri`), данные — в `/var/lib/kinolune-server`.
+- Дайте пользователю доступ на чтение к медиа: например, `sudo setfacl -R -m u:kinolune-server:rX /srv/media` (или общая группа).
+- Настройки: переменные `ALPHA_MEDIA_*` в `/etc/kinolune-server/env` (например `ALPHA_MEDIA_LOG=debug`), файл конфигурации — `ExecStart=/usr/local/bin/alpha-media --config /etc/kinolune-server/server.toml` через `systemctl edit kinolune-server`. Все параметры: `alpha-media --help`.
+- Логи: `journalctl -u kinolune-server -f`.
+- Откройте в firewall 8487/tcp и 5353/udp для домашней сети (например `sudo firewall-cmd --add-service=mdns --add-port=8487/tcp --permanent`).
+
+## launchd (macOS)
+
+Бинарь для macOS пока собирается из исходников (`cargo build --release -p pa-server`); готовые сборки macOS и Windows — позже.
+
+```bash
+sudo install -m 0755 target/release/alpha-media /usr/local/bin/alpha-media
+cp packaging/server/launchd/org.kinolune.server.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.kinolune.server.plist
+```
+
+Работает, пока вы вошли в систему; данные — в `~/Library/Application Support/kinolune-server`, лог — `/tmp/kinolune-server.log`. Остановить: `launchctl bootout gui/$(id -u)/org.kinolune.server`.
+
+## Служба Windows
+
+`alpha-media.exe` — консольная программа, службой её делает [WinSW](https://github.com/winsw/winsw) (MIT). Инструкция — в комментарии `windows/kinolune-server.xml`. Данные — в `%ProgramData%\Kinolune\server`.
+
+## Проверки (для разработчиков)
+
+```bash
+packaging/server/test/binary-smoke.sh bin target/release/alpha-media   # /health у бинаря
+packaging/server/test/binary-smoke.sh image kinolune-server             # /health у образа
+packaging/server/test/systemd-smoke.sh target/release/alpha-media       # systemctl start в контейнере с systemd
+```

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!--
+  Kinolune media server as a macOS launchd agent (SRV-018). Runs as your user
+  while you are logged in, data in ~/Library/Application Support/kinolune-server
+  (the server's default on macOS). Install:
+
+    mkdir -p /usr/local/bin && cp alpha-media /usr/local/bin/
+    cp org.kinolune.server.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.kinolune.server.plist
+
+  Stop: launchctl bootout gui/$(id -u)/org.kinolune.server
+  macOS asks once to allow incoming connections and local network access.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.kinolune.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/alpha-media</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>/tmp/kinolune-server.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/kinolune-server.log</string>
+</dict>
+</plist>
