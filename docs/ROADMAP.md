@@ -1483,7 +1483,7 @@ project_alpha/
   - Что: MKV → HLS fMP4 (`-c copy`) для AVPlayer; TrueHD и DTS → E-AC-3 или AAC для мобильных устройств.
   - deps: SRV-008 · size: M · parallel: yes · веха: M4 · ref: 04 §1.5 (транскодинг п.2–3), 02 §2.2
   - done when: Apple TV через AVPlayer играет remux с DV (вместе с PLAY-APL-002).
-- [ ] **SRV-011** API задач и события WebSocket
+- [x] **SRV-011** API задач и события WebSocket
   - Что: `POST /api/v1/jobs` и управление задачами; события job.progress, job.done, scan.progress, now playing, library updated.
   - deps: SRV-006, CORE-011 · size: M · parallel: yes · веха: M4 · ref: 04 §1.10
   - done when: клиент ставит задачу на сервер и видит прогресс в реальном времени.
