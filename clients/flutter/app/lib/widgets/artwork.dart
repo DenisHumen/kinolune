@@ -38,8 +38,11 @@ class BrandPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Artwork is decorative: the card or page names the title (QA-009:
+    // screen readers announced an unnamed "image" under every card).
     final image = Image.asset(
       placeholderAsset(style),
+      excludeFromSemantics: true,
       fit: BoxFit.cover,
       gaplessPlayback: true,
     );
@@ -134,6 +137,7 @@ class Artwork extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, c) => Image(
         image: artworkProvider(u, width: decodeWidth(context, c.maxWidth)),
+        excludeFromSemantics: true,
         fit: BoxFit.cover,
         errorBuilder: err,
         gaplessPlayback: true,

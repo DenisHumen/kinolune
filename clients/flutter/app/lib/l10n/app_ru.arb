@@ -919,7 +919,7 @@
   "profilesPinMismatch": "PIN не совпали. Попробуйте ещё раз.",
   "profilesPinTooShort": "Не меньше {count} цифр",
   "profilesPinWrong": "Неверный PIN",
-  "profilesPinWrongLeft": "{count, plural, =1{Неверный PIN. Ещё 1 попытка до паузы} one{Неверный PIN. Ещё {count} попытка до паузы} few{Неверный PIN. Ещё {count} попытки до паузы} many{Неверный PIN. Ещё {count} попыток до паузы} other{Неверный PIN. Ещё {count} попытки до паузы}}",
+  "profilesPinWrongLeft": "{count, plural, one{Неверный PIN. Ещё {count} попытка до паузы} few{Неверный PIN. Ещё {count} попытки до паузы} many{Неверный PIN. Ещё {count} попыток до паузы} other{Неверный PIN. Ещё {count} попытки до паузы}}",
   "profilesPinLockedOut": "Слишком много неверных PIN. Повторите через {time}",
   "profilesPinErase": "Стереть",
   "profilesPinOk": "OK",
@@ -2482,5 +2482,6 @@
   "twitchClipNotReady": "Twitch ещё не закончил клип. Он появится среди клипов канала позже.",
   "twitchClipRateLimited": "Слишком много клипов подряд. Попробуйте через {seconds} с.",
   "twitchClipFailed": "Не удалось сделать клип. Попробуйте ещё раз.",
-  "twitchSignInClipsNote": "Twitch также спросит разрешение создавать клипы из Kinolune."
+  "twitchSignInClipsNote": "Twitch также спросит разрешение создавать клипы из Kinolune.",
+  "commonQrCode": "QR-код"
 }

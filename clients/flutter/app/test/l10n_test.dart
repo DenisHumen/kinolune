@@ -139,6 +139,22 @@ void main() {
       }
     });
 
+    // QA-009: gen-l10n maps `=1` and `one` to the same form, so the later
+    // one silently wins (an ICU syntax warning).
+    test('no plural has both =1 and one', () {
+      for (final locale in ['en', 'ru', 'uk']) {
+        final arb = _arb(locale);
+        for (final k in _keys(arb)) {
+          final m = arb[k] as String;
+          expect(
+            m.contains('=1{') && m.contains(' one{'),
+            isFalse,
+            reason: 'app_$locale.arb "$k": =1 is overridden by one',
+          );
+        }
+      }
+    });
+
     // QA-009: "1 tracks" — a count shown before an English plural noun must
     // be a `plural` message (or written as "tracks: {count}").
     test('counts before English plural nouns use plural', () {

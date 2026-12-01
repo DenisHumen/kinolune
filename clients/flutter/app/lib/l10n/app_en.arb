@@ -8962,5 +8962,9 @@
     }
   },
   "twitchArchiveNoMatches": "Nothing found",
-  "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder."
+  "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder.",
+  "commonQrCode": "QR code",
+  "@commonQrCode": {
+    "description": "QA-009: screen reader name of a QR code image."
+  }
 }
