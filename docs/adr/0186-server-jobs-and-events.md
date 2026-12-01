@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# ADR-NNNN. Задачи сервера поверх `pa-jobs` и поток событий по WebSocket
+# ADR-0186. Задачи сервера поверх `pa-jobs` и поток событий по WebSocket
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-01
 - **Задача:** SRV-011
+- **Связано:** [ADR-0186 Media API](0186-own-server-media-api.md) (SRV-006), [ADR-0118](0118-openapi-contract.md) (OpenAPI и версии), [ADR-0162](0162-server-auth.md) (аккаунты и токены), CORE-011 (`pa-jobs`), SRV-019 (активность), исследование [04 §1.10](../research/04-architecture-backend-billing.md)
 - **Связано:** [ADR-0185 Media API](0185-own-server-media-api.md) (SRV-006), [ADR-0118](0118-openapi-contract.md) (OpenAPI и версии), [ADR-0162](0162-server-auth.md) (аккаунты и токены), CORE-011 (`pa-jobs`), SRV-019 (активность), исследование [04 §1.10](../research/04-architecture-backend-billing.md)
 
 ## Контекст
