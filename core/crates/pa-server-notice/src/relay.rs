@@ -116,8 +116,8 @@ impl HttpRelay {
         }
         let res = match body {
             Some(body) => {
-                let json =
-                    serde_json::to_string(body).map_err(|e| RelayError::Transport(e.to_string()))?;
+                let json = serde_json::to_string(body)
+                    .map_err(|e| RelayError::Transport(e.to_string()))?;
                 req.header("content-type", "application/json").send(json)
             }
             None => req.send_empty(),

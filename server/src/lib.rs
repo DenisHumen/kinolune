@@ -469,7 +469,11 @@ impl Server {
         } else {
             None
         };
-        if let Some(url) = self.discovery.push_relay.clone().filter(|u| !u.trim().is_empty())
+        if let Some(url) = self
+            .discovery
+            .push_relay
+            .clone()
+            .filter(|u| !u.trim().is_empty())
             && !self.auth.has_admin()
         {
             tokio::task::spawn_blocking(move || notice::announce_to_relay(&url));

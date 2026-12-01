@@ -140,7 +140,10 @@ pub(crate) mod tests {
             .unwrap();
         assert_eq!(found.id, "new-1");
         assert_eq!(found.name, "Den");
-        assert_eq!(found.address().as_deref(), Some("https://192.168.1.20:8443"));
+        assert_eq!(
+            found.address().as_deref(),
+            Some("https://192.168.1.20:8443")
+        );
         // Re-announced (TTL refresh): not again.
         assert!(
             w.on_event(&DiscoveryEvent::Updated(server("Den", "new-1", true)))

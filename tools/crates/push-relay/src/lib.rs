@@ -161,7 +161,11 @@ pub struct Relay {
 impl Relay {
     /// A relay delivering through `sender`. `trust_forwarded`: take the
     /// client address from `X-Forwarded-For` (behind our own proxy only).
-    pub fn new(sender: Arc<dyn Sender>, accounts: Arc<dyn Accounts>, trust_forwarded: bool) -> Self {
+    pub fn new(
+        sender: Arc<dyn Sender>,
+        accounts: Arc<dyn Accounts>,
+        trust_forwarded: bool,
+    ) -> Self {
         Self {
             inner: Arc::new(Mutex::new(Inner {
                 keys: HashMap::new(),
@@ -280,9 +284,10 @@ impl Relay {
             .announced
             .retain(|_, at| now.saturating_sub(*at) < ANNOUNCE_EVERY.as_secs());
         inner.announced.insert(current, now);
-        let previous = inner.keys.contains_key(&(epoch.wrapping_sub(1))).then(|| {
-            Self::fingerprint(&mut inner, epoch.wrapping_sub(1), ip)
-        });
+        let previous = inner
+            .keys
+            .contains_key(&(epoch.wrapping_sub(1)))
+            .then(|| Self::fingerprint(&mut inner, epoch.wrapping_sub(1), ip));
         inner
             .devices
             .iter()

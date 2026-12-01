@@ -60,9 +60,17 @@ async fn pushes_only_to_the_same_network() {
 
     tokio::task::spawn_blocking(move || {
         // No account, or not a subscriber: refused.
-        assert_eq!(register(relay, None, None, r#"{"platform":"fcm","token":"x"}"#), 401);
         assert_eq!(
-            register(relay, Some("someone"), None, r#"{"platform":"fcm","token":"x"}"#),
+            register(relay, None, None, r#"{"platform":"fcm","token":"x"}"#),
+            401
+        );
+        assert_eq!(
+            register(
+                relay,
+                Some("someone"),
+                None,
+                r#"{"platform":"fcm","token":"x"}"#
+            ),
             401
         );
         // A phone at home (127.0.0.1 here) through the app's client, an
@@ -74,7 +82,12 @@ async fn pushes_only_to_the_same_network() {
         })
         .unwrap();
         assert_eq!(
-            register(relay, Some("subscriber"), None, r#"{"platform":"apns","token":"home-iphone"}"#),
+            register(
+                relay,
+                Some("subscriber"),
+                None,
+                r#"{"platform":"apns","token":"home-iphone"}"#
+            ),
             204
         );
         assert_eq!(
@@ -88,7 +101,12 @@ async fn pushes_only_to_the_same_network() {
         );
         // An unsubscribed token is removed.
         assert_eq!(
-            register(relay, Some("subscriber"), None, r#"{"platform":"fcm","token":"gone"}"#),
+            register(
+                relay,
+                Some("subscriber"),
+                None,
+                r#"{"platform":"fcm","token":"gone"}"#
+            ),
             204
         );
         app.unregister(&pa_server_notice::relay::DeviceToken {

@@ -59,10 +59,7 @@ pub struct FreedesktopNotifier {
 impl FreedesktopNotifier {
     /// Connects to the session bus. `action_label`: the button text
     /// ("Set up").
-    pub fn connect(
-        launcher: Arc<dyn Launcher>,
-        action_label: &str,
-    ) -> Result<Self, NotifyError> {
+    pub fn connect(launcher: Arc<dyn Launcher>, action_label: &str) -> Result<Self, NotifyError> {
         let conn = Connection::session().map_err(unavailable)?;
         Self::with_connection(&conn, launcher, action_label)
     }

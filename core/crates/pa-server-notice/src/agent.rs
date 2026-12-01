@@ -441,7 +441,12 @@ mod tests {
             ..AgentConfig::new(dir.path())
         };
         let agent = std::thread::spawn(move || {
-            run(&config, &discovery, &pa_runtime::NoNotifier, &AtomicBool::new(false))
+            run(
+                &config,
+                &discovery,
+                &pa_runtime::NoNotifier,
+                &AtomicBool::new(false),
+            )
         });
         wait(|| lan.started());
         std::fs::write(
@@ -458,7 +463,9 @@ mod tests {
             .map(String::from)
             .to_vec();
         assert_eq!(arg_value(&args, "--data-dir"), Some(PathBuf::from("/d")));
-        let args: Vec<String> = ["kinolune", SWITCH, "--data-dir=/e"].map(String::from).to_vec();
+        let args: Vec<String> = ["kinolune", SWITCH, "--data-dir=/e"]
+            .map(String::from)
+            .to_vec();
         assert_eq!(arg_value(&args, "--data-dir"), Some(PathBuf::from("/e")));
         assert_eq!(arg_value(&args[..2], "--data-dir"), None);
     }

@@ -64,7 +64,9 @@ async fn a_set_up_server_tells_its_admin_about_a_new_server() {
     tokio::task::spawn_blocking(move || {
         let address = format!("https://127.0.0.1:{}", addr.port());
         let owner = Client::new(&ClientConfig::new(&address, Trust::Pinned(pin)).unwrap()).unwrap();
-        owner.setup("Owner", "a long home password", Some(&setup_code)).unwrap();
+        owner
+            .setup("Owner", "a long home password", Some(&setup_code))
+            .unwrap();
         let mut events = owner.events().unwrap();
         events
             .set_read_timeout(Some(Duration::from_secs(20)))
@@ -90,15 +92,15 @@ async fn a_set_up_server_tells_its_admin_about_a_new_server() {
         let deadline = Instant::now() + Duration::from_secs(20);
         let (id, name, address, fingerprint) = loop {
             assert!(Instant::now() < deadline, "server.discovered in time");
-            match events.next_event().unwrap().expect("stream open") {
-                Event::ServerDiscovered {
-                    server_id,
-                    name,
-                    address,
-                    fingerprint,
-                    ..
-                } => break (server_id, name, address, fingerprint),
-                _ => {}
+            if let Event::ServerDiscovered {
+                server_id,
+                name,
+                address,
+                fingerprint,
+                ..
+            } = events.next_event().unwrap().expect("stream open")
+            {
+                break (server_id, name, address, fingerprint);
             }
         };
         assert_eq!(id, NEW_ID);
