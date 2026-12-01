@@ -10,8 +10,9 @@
 #   Without them the media tests are skipped, unless PA_REQUIRE_MEDIA=1
 #   (CI), which turns a missing directory into a failure.
 # PA_LICENSE_PROFILE=store runs the licence gate in the release profile
-# (LGPL-2.1 only); with MPVKit that fails by design until PLAY-APL-013.
-# Needs PACoreFFI.xcframework: tools/bindings/build-xcframework.sh first.
+# (LGPL-2.1 only), as release builds must (PLAY-APL-013).
+# Needs PACoreFFI.xcframework (tools/bindings/build-xcframework.sh) and the
+# MPVLGPL xcframeworks (clients/apple/MPVLGPL/scripts/make-xcframeworks.sh).
 
 set -euo pipefail
 

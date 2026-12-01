@@ -48,10 +48,17 @@ mpv_target_flags() {
             echo "-Dwin32-threads=enabled -Dgl-win32=enabled -Dgl-dxinterop=enabled \
 -Dd3d-hwaccel=enabled -Dwasapi=enabled -Diconv=disabled" ;;
         darwin)
-            # No Swift (cocoa-cb) and no Cocoa window: the render API is enough
-            # for libmpv clients; the native window is PLAY-APL/PLAY-DSK work.
-            # VideoToolbox decodes through FFmpeg (hwdec=videotoolbox-copy).
-            echo "-Dswift-build=disabled -Dcoreaudio=enabled" ;;
+            # No Swift (cocoa-cb) and no Cocoa window: the render API serves
+            # media_kit (macOS), and vo=gpu-next draws over Vulkan (MoltenVK)
+            # into the embedder's CAMetalLayer (gpu-context=moltenvk, our
+            # patch; AlphaPlayerKit, PLAY-APL-013). VideoToolbox frames go
+            # to libplacebo without a copy (videotoolbox-pl).
+            local vk="-Dvulkan=enabled -Dvideotoolbox-pl=enabled"
+            case "$TARGET" in
+                macos-*) echo "-Dswift-build=disabled -Dcoreaudio=enabled $vk" ;;
+                # iOS/tvOS have no CoreAudio HAL: AudioUnit (RemoteIO) output.
+                *) echo "-Dswift-build=disabled -Daudiounit=enabled $vk" ;;
+            esac ;;
         *) die "no mpv flags for os $T_OS" ;;
     esac
 }
@@ -136,12 +143,122 @@ build_libplacebo() {
         MPV_MACHINE_EXTRA="$BUILD_DIR/libplacebo-tools.ini"
         printf "[binaries]\ndlltool = '%s'\n" "${WINDRES%windres}dlltool" >"$MPV_MACHINE_EXTRA"
     fi
+    # Apple (PLAY-APL-013): Vulkan too, over MoltenVK linked directly
+    # (vk-proc-addr), with glslang for SPIR-V; both found in DEPS_PREFIX
+    # (static glslang through vulkan-sdk, patches/libplacebo/0001).
+    local vk="-Dvulkan=disabled -Dglslang=disabled"
+    if [ "$T_OS" = darwin ]; then
+        vk="-Dvulkan=enabled -Dvk-proc-addr=enabled -Dglslang=enabled -Dvulkan-sdk=$DEPS_PREFIX"
+        MPV_MACHINE_EXTRA="$BUILD_DIR/libplacebo-deps.ini"
+        write_deps_search_file "$MPV_MACHINE_EXTRA"
+    fi
+    # shellcheck disable=SC2086 # $vk is a flag list
     _mpv_meson libplacebo "$src" static "$DEPS_PREFIX" \
-        -Dvulkan=disabled -Dopengl=enabled -Dgl-proc-addr=enabled -Dd3d11=disabled \
-        -Dglslang=disabled -Dshaderc=disabled -Dlcms=disabled \
+        $vk -Dopengl=enabled -Dgl-proc-addr=enabled -Dd3d11=disabled \
+        -Dshaderc=disabled -Dlcms=disabled \
         -Ddovi=enabled -Dlibdovi=disabled -Dunwind=disabled -Dxxhash=disabled \
         -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false
     MPV_MACHINE_EXTRA=""
+}
+
+# The SDK path from T_CFLAGS (-isysroot <path>) of an Apple target.
+apple_sysroot() {
+    local prev="" w
+    for w in $T_CFLAGS; do
+        [ "$prev" = -isysroot ] && { printf '%s' "$w"; return; }
+        prev="$w"
+    done
+    die "no -isysroot in T_CFLAGS"
+}
+
+# Built-in options that add DEPS_PREFIX to the compiler and linker search
+# paths (libplacebo finds glslang with find_library, not pkg-config).
+write_deps_search_file() { # <file>
+    local w c="" l=""
+    for w in $T_CFLAGS "-I$DEPS_PREFIX/include"; do c="$c'$w', "; done
+    for w in $T_LDFLAGS "-L$DEPS_PREFIX/lib"; do l="$l'$w', "; done
+    {
+        echo "[built-in options]"
+        echo "c_args = [${c%, }]"
+        echo "cpp_args = [${c%, }]"
+        echo "c_link_args = [${l%, }]"
+        echo "cpp_link_args = [${l%, }]"
+    } > "$1"
+}
+
+# Apple: what Vulkan rendering needs before libplacebo (PLAY-APL-013).
+#  - Vulkan-Headers (the copy pinned for libplacebo) into DEPS_PREFIX/include;
+#  - libMoltenVK.a (Khronos release, Apache-2.0) for this platform and a
+#    vulkan.pc standing in for the Vulkan loader: libplacebo and mpv call
+#    vkGetInstanceProcAddr of MoltenVK directly, linked statically into libmpv;
+#  - glslang (static, without the SPIRV-Tools optimizer) for libplacebo's shaders.
+build_apple_vulkan() {
+    [ "$T_OS" = darwin ] || return 0
+    local hdr mvk xcf slice ver ui=UIKit
+    hdr="$(mpv_unpack vulkan_headers "$SRC_DIR")"
+    mkdir -p "$DEPS_PREFIX/include" "$DEPS_PREFIX/lib/pkgconfig"
+    cp -R "$hdr/include/." "$DEPS_PREFIX/include/"
+    ver="$(sed -n 's/^#define VK_HEADER_VERSION \([0-9][0-9]*\)$/\1/p' "$hdr/include/vulkan/vulkan_core.h")"
+    [ -n "$ver" ] || die "no VK_HEADER_VERSION in Vulkan-Headers"
+
+    mvk="$(mpv_unpack moltenvk "$SRC_DIR")"
+    xcf="$mvk/MoltenVK/static/MoltenVK.xcframework"
+    # Slice directory of the static xcframework for this target.
+    local d want
+    case "$TARGET" in
+        macos-*) want=macos ;; ios-sim-*) want=ios-sim ;; ios-*) want=ios ;;
+        tvos-sim-*) want=tvos-sim ;; tvos-*) want=tvos ;; *) die "no MoltenVK slice for $TARGET" ;;
+    esac
+    slice=""
+    for d in "$xcf"/*/; do
+        d="$(basename "$d")"
+        case "$d" in *maccatalyst*) continue ;; esac
+        case "$want:$d" in
+            macos:macos-*|ios-sim:ios-*-simulator|tvos-sim:tvos-*-simulator) slice="$d" ;;
+            ios:ios-*|tvos:tvos-*) case "$d" in *simulator*) ;; *) slice="$d" ;; esac ;;
+        esac
+    done
+    [ -f "$xcf/$slice/libMoltenVK.a" ] || die "no libMoltenVK.a for $TARGET in $xcf"
+    cp "$xcf/$slice/libMoltenVK.a" "$DEPS_PREFIX/lib/"
+    log "MoltenVK $MOLTENVK_VERSION: $slice"
+    case "$TARGET" in macos-*) ui="AppKit -Wl,-framework,IOKit" ;; esac
+    # shellcheck disable=SC2016 # ${prefix} and friends are pkg-config variables
+    {
+        echo "prefix=$DEPS_PREFIX"
+        echo 'libdir=${prefix}/lib'
+        echo 'includedir=${prefix}/include'
+        echo
+        echo "Name: Vulkan-Loader"
+        echo "Description: Vulkan over Metal: static MoltenVK $MOLTENVK_VERSION, no loader"
+        echo "Version: 1.4.$ver"
+        echo "Libs: -L\${libdir} -lMoltenVK -lc++ -Wl,-framework,Metal -Wl,-framework,IOSurface \
+-Wl,-framework,QuartzCore -Wl,-framework,CoreGraphics -Wl,-framework,Foundation -Wl,-framework,$ui"
+        echo 'Cflags: -I${includedir}'
+    } > "$DEPS_PREFIX/lib/pkgconfig/vulkan.pc"
+    build_glslang
+}
+
+build_glslang() {
+    local src bdir="$BUILD_DIR/glslang" sysroot
+    src="$(mpv_unpack glslang "$SRC_DIR")"
+    sysroot="$(apple_sysroot)"
+    rm -rf "$bdir"
+    log "cmake: glslang"
+    # Target, SDK and minimum OS come from T_CFLAGS (-target ... -isysroot);
+    # CMake would add the host -arch: name the target one (same as -target).
+    SDKROOT="$sysroot" cmake -S "$src" -B "$bdir" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$DEPS_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+        -DCMAKE_AR="$AR" -DCMAKE_RANLIB="$RANLIB" \
+        -DCMAKE_C_FLAGS="$T_CFLAGS" -DCMAKE_CXX_FLAGS="$T_CFLAGS" \
+        -DCMAKE_EXE_LINKER_FLAGS="$T_LDFLAGS" \
+        -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$T_CPU" -DCMAKE_OSX_DEPLOYMENT_TARGET="" \
+        -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF \
+        -DENABLE_OPT=OFF -DENABLE_HLSL=OFF -DENABLE_GLSLANG_BINARIES=OFF -DENABLE_PCH=OFF \
+        -DGLSLANG_TESTS=OFF -DBUILD_EXTERNAL=OFF -DGLSLANG_ENABLE_INSTALL=ON >&2 \
+        || die "cmake configure failed for glslang"
+    cmake --build "$bdir" -j "$(jobs)" >&2 || die "build failed for glslang"
+    cmake --install "$bdir" >&2 || die "install failed for glslang"
 }
 
 build_libdisplay_info() {
@@ -160,7 +277,19 @@ build_mpv() {
     MPV_FLAGS="${flags[*]}"
     MPV_MACHINE_EXTRA="$BUILD_DIR/mpv-link.ini"
     write_mpv_link_file "$MPV_MACHINE_EXTRA"
-    _mpv_meson mpv "$src" shared "$OUT_DIR" "${flags[@]}"
+    # mpv asks TOOLS/macos-sdk-version.py for "the macOS SDK" and links its
+    # Objective-C with -isysroot <that SDK>: give it the target's SDK, so
+    # iOS/tvOS builds never link against macOS (same path on macOS).
+    # mpv defaults to b_lundef=false, which on Apple appends -undefined
+    # dynamic_lookup after our flags: unresolved symbols (glslang,
+    # PLAY-APL-013) linked "fine" and were NULL at run time.
+    local lundef=()
+    if [ "$T_OS" = darwin ]; then
+        MACOS_SDK="$(apple_sysroot)"
+        export MACOS_SDK
+        lundef=(-Db_lundef=true)
+    fi
+    _mpv_meson mpv "$src" shared "$OUT_DIR" "${flags[@]}" ${lundef[@]+"${lundef[@]}"}
     MPV_MACHINE_EXTRA=""
     # Fail on the configured tree too (config.h), not only on our flag list.
     "$PA_MPV_ROOT/check-license.sh" --config "$BUILD_DIR/mpv" || die "licence check failed on configured mpv"
@@ -193,7 +322,14 @@ write_mpv_link_file() { # <file>
         # copies used by GTK, pango and fontconfig in the same process (PLAY-006).
         linux) args="$args -Wl,-rpath,\$ORIGIN -Wl,--no-undefined -Wl,--exclude-libs,ALL -lstdc++" ;;
         windows) args="$args -Wl,-Bstatic -lstdc++ -Wl,-Bdynamic" ;;
-        darwin) args="$args -lc++" ;;
+        # Apple: libplacebo's .pc does not carry the static glslang it was
+        # built with (PLAY-APL-013), so name it here; -undefined,error makes a
+        # missing symbol fail the link instead of a NULL call at run time.
+        darwin) args="$args -L$DEPS_PREFIX/lib -lglslang -lSPIRV -lglslang-default-resource-limits \
+-lc++ -Wl,-undefined,error"
+            # ao_audiounit (iOS/tvOS) uses AVAudioSession, but mpv's meson
+            # only links AudioToolbox and Foundation for it.
+            case "$TARGET" in ios-*|tvos-*) args="$args -Wl,-framework,AVFoundation" ;; esac ;;
         # Unresolved symbols must fail the link, not the dlopen() on a phone.
         # libplacebo has C++ parts: link the NDK's static libc++ into libmpv.
         android) args="$args -Wl,--no-undefined -lc++_static -lc++abi" ;;
@@ -210,6 +346,7 @@ write_mpv_link_file() { # <file>
         printf '[built-in options]\nc_link_args = [%s]\n' "${out%, }"
         if [ "$T_OS" = darwin ]; then
             printf 'objc_args = [%s]\nobjc_link_args = [%s]\n' "${cflags%, }" "${out%, }"
+            printf 'cpp_link_args = [%s]\n' "${out%, }"
         fi
     } > "$1"
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Versions and licence of the linked libmpv, for the licences screen and the
-// LGPL check in CI (MPVKit only in its LGPL build, CLAUDE.md).
+// LGPL check in CI (our LGPL-2.1 libmpv and FFmpeg only, CLAUDE.md, PLAY-APL-013).
 
 import Foundation
 import Libmpv

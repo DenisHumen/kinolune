@@ -52,7 +52,16 @@ FFmpeg и его зависимости (dav1d, libass, fribidi, harfbuzz, freet
 | `linux-x86_64` | EGL + render API | PulseAudio, ALSA | VA-API (libva, libdrm) |
 | `android-*` (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | EGL (Android Surface) | AudioTrack, AAudio, OpenSL ES | MediaCodec |
 | `windows-x86_64` | WGL + render API | WASAPI | D3D11VA, DXVA2 |
-| `macos-arm64`, `macos-x86_64` | render API | CoreAudio | VideoToolbox (copy) |
+| `macos-arm64`, `macos-x86_64` | render API; Vulkan (MoltenVK) в `CAMetalLayer` | CoreAudio | VideoToolbox (`videotoolbox-pl`) |
+| `ios-arm64`, `ios-sim-arm64`, `tvos-arm64`, `tvos-sim-arm64` | Vulkan (MoltenVK) в `CAMetalLayer`, `gpu-context=moltenvk` | AudioUnit | VideoToolbox (`videotoolbox-pl`) |
+
+Apple-цели (PLAY-APL-013, [ADR-0183](../../docs/adr/0183-apple-lgpl21-libmpv-xcframeworks.md)) — для AlphaPlayerKit
+(`vo=gpu-next`, `gpu-api=vulkan`, `gpu-context=moltenvk`, `--wid` — указатель на `CAMetalLayer`). Контекст
+`moltenvk` — наш патч `patches/mpv/0004-…` (в апстриме только оконный контекст macOS на Swift). libplacebo
+собирается с Vulkan и glslang (16.6.0, из исходников через CMake, без SPIRV-Tools); Vulkan-драйвер —
+статическая `libMoltenVK.a` из релиза Khronos (Apache-2.0, закреплён по SHA-256, без Vulkan-loader:
+`vulkan.pc` указывает прямо на неё). Всё это вшито в `libmpv.2.dylib`; FFmpeg — отдельные dylib, как
+везде. xcframework из этих артефактов собирает [`clients/apple/MPVLGPL`](../../clients/apple/MPVLGPL/README.md).
 
 libplacebo собирается статически и вшивается в libmpv: только OpenGL, без Vulkan, D3D11 и
 shaderc/glslang; Dolby Vision (reshaping RPU) — встроенной реализацией libplacebo (`-Ddovi`).
@@ -63,6 +72,8 @@ GPL-части mpv (`x11`, `dvdnav`, `cdda`, `dvbin`, `jack`, `oss-audio`, `caca
 (PLAY-DSK-003) потребует Wayland (MIT) и Vulkan — это отдельная задача.
 
 Лицензии компонентов: mpv, libplacebo, FFmpeg, fribidi — LGPL-2.1+; libass — ISC; dav1d — BSD-2;
+MoltenVK — Apache-2.0 и glslang — BSD/MIT/Apache-2.0 плюс сгенерированный Bison парсер под GPL-3.0 с
+исключением Bison (только Apple-цели);
 harfbuzz — MIT; freetype — FTL; fast_float — MIT/Apache-2.0/BSL-1.0; Vulkan-Headers — Apache-2.0 или MIT (только объявления для заглушек Vulkan); glad — MIT (генератор),
 сгенерированный загрузчик — CC0/Apache-2.0; JNI-хелпер media_kit — MIT. jinja2 и markupsafe
 нужны только во время сборки. Системные библиотеки Linux (libva, libdrm, libEGL, libpulse,
@@ -91,7 +102,8 @@ ANDROID_NDK_VERSION=r28c tools/mpv/docker-build.sh android-arm64-v8a
 ```bash
 tools/mpv/build.sh linux-x86_64
 ANDROID_NDK_HOME=/path/to/ndk tools/mpv/build.sh android-arm64-v8a
-tools/mpv/build.sh macos-arm64          # только на macOS с Xcode
+tools/mpv/build.sh macos-arm64          # только на macOS с Xcode (ещё ios-arm64, ios-sim-arm64,
+                                         # tvos-arm64, tvos-sim-arm64; нужен cmake для glslang)
 ```
 
 Результат — `tools/mpv/out/<target>/`: `lib/` (`libmpv.so.2` или `libmpv.so` на Android,

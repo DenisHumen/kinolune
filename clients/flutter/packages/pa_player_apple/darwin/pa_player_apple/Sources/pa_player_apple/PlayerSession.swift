@@ -13,7 +13,7 @@ import AlphaPlayerKit
 import Foundation
 import PACore
 
-/// One open player: the MPVKit engine drawing into a Metal view, the Flutter
+/// One open player: the libmpv engine drawing into a Metal view, the Flutter
 /// OSD above it, picture in picture, Now Playing with remote commands and
 /// (iOS) the audio session. Main thread.
 final class PlayerSession {

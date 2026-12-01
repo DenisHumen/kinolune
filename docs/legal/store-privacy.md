@@ -38,7 +38,7 @@
 Остальные поля: **Tracking — No** (App Tracking Transparency не нужен), **Privacy Policy URL** — ссылка на опубликованную `privacy-policy` (сайт или GitHub), **Account deletion** — не применимо (аккаунтов нет).
 
 Дополнительно для App Store:
-- **Privacy manifest** (`PrivacyInfo.xcprivacy`): `NSPrivacyTracking = false`, `NSPrivacyTrackingDomains` пусто, `NSPrivacyCollectedDataTypes` пусто (или как в консервативном варианте). Причины использования **Required Reason API** (UserDefaults, file timestamp, disk space, system boot time) указать по факту кода, включая зависимости (Flutter-плагины, MPVKit). Это задача сборки iOS/tvOS/macOS **[проверить при первой сборке]**.
+- **Privacy manifest** (`PrivacyInfo.xcprivacy`): `NSPrivacyTracking = false`, `NSPrivacyTrackingDomains` пусто, `NSPrivacyCollectedDataTypes` пусто (или как в консервативном варианте). Причины использования **Required Reason API** (UserDefaults, file timestamp, disk space, system boot time) указать по факту кода, включая зависимости (Flutter-плагины, libmpv/MoltenVK). Это задача сборки iOS/tvOS/macOS **[проверить при первой сборке]**.
 - Строки разрешений: `NSLocalNetworkUsageDescription` и `NSBonjourServices` (mDNS, SMB, наш сервер) — объяснить, что приложение ищет медиасерверы и устройства в домашней сети.
 
 ## 2. Google Play — Data safety

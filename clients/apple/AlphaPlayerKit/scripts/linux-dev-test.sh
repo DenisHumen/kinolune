@@ -3,7 +3,7 @@
 #
 # PLAY-APL-001: run the AlphaPlayerKit tests on Linux against the distro
 # libmpv, for contributors without a Mac. Not a substitute for the Apple CI
-# (scripts/test.sh): different mpv version, no MPVKit, no LGPL check.
+# (scripts/test.sh): different mpv version, not our LGPL build, no LGPL check.
 #
 # Usage (repo root, Docker):
 #   scripts/linux-dev-test.sh docker [swift test args]

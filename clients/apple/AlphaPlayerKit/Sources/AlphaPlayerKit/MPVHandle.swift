@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Thin wrapper over the libmpv client API (MPVKit, LGPL build).
+// Thin wrapper over the libmpv client API (our LGPL-2.1 build, MPVLGPL).
 
 import Foundation
 import Libmpv

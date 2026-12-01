@@ -96,7 +96,7 @@ flowchart TB
     TV["tvOS-приложение (SwiftUI)<br/>clients/apple/TVApp"]
     subgraph Players["Нативные плееры"]
       PA["Android: Media3 + libass<br/>clients/android"]
-      PApl["Apple: AVPlayer · MPVKit → свой FFmpeg + VideoToolbox<br/>clients/apple/AlphaPlayerKit"]
+      PApl["Apple: AVPlayer · libmpv (своя LGPL-2.1) → свой FFmpeg + VideoToolbox<br/>clients/apple/AlphaPlayerKit"]
       PD["Десктоп: libmpv gpu-next<br/>clients/desktop"]
     end
   end
@@ -314,7 +314,7 @@ flowchart TB
   Sess --> Contract
   Contract --> And["Android / Android TV<br/>PlayerActivity + SurfaceView, Media3<br/>OSD — Flutter поверх (ADR-0008)<br/>запасной: libmpv"]
   Contract --> Dsk["Windows · Linux · macOS<br/>libmpv: Texture для SDR и окна,<br/>нативная поверхность для HDR (ADR-0009)"]
-  Contract --> Apl["iOS · iPadOS · macOS · tvOS<br/>этап 1: AVPlayer + MPVKit<br/>этап 2: FFmpeg → VideoToolbox → AVSampleBufferDisplayLayer"]
+  Contract --> Apl["iOS · iPadOS · macOS · tvOS<br/>этап 1: AVPlayer + libmpv<br/>этап 2: FFmpeg → VideoToolbox → AVSampleBufferDisplayLayer"]
 ```
 
 - Выбор движка «Auto»: основной движок, если он может сыграть файл с учётом HDR/DV; иначе запасной; пользователь может выбрать вручную ([ADR-0003](../adr/0003-native-player-surfaces-engines.md), [02 §2.8](../research/02-client-stack-playback.md)).

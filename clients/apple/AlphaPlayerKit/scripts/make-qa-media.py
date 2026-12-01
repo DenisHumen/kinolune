@@ -22,7 +22,7 @@ sys.path.insert(0, str(REPO / "tools" / "qa" / "media"))
 
 import generate  # noqa: E402
 
-# MKV samples with the containers, codecs and tracks MPVKit plays in phase 1.
+# MKV samples with the containers, codecs and tracks MPVEngine plays in phase 1.
 DEFAULT = [
     "v-h264-hi10p-mkv",
     "v-hevc-main10-mkv",

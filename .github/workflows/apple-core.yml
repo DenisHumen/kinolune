@@ -3,8 +3,12 @@
 # tvOS Simulator, macOS universal) + SwiftPM package PACore; XCTest calls
 # coreVersion() on macOS and on iOS and tvOS simulators.
 # TV-001: the tvOS app skeleton (job `tvapp`).
-# PLAY-APL-001: AlphaPlayerKit (MPVKit, LGPL only) on top of that xcframework:
-# PlayerEngine contract suite and QA-002 MKVs on iOS and tvOS simulators (job `player`).
+# PLAY-APL-001: AlphaPlayerKit on top of that xcframework: PlayerEngine
+# contract suite and QA-002 MKVs on iOS and tvOS simulators (job `player`).
+# PLAY-APL-013: AlphaPlayerKit links our LGPL-2.1 libmpv + FFmpeg (package
+# MPVLGPL): libmpv.yml builds the Apple targets (job `libmpv`, cached by
+# recipe), job `mpv-xcframeworks` wraps them into xcframeworks; the licence
+# gate runs in the store profile (release builds).
 # PLAY-APL-004: Flutter plugin pa_player_apple (job `flutter-plugin`): its
 # example app on an iOS simulator and on macOS plays a sample under the
 # Flutter OSD (flutter drive), screenshots of the iOS player as an artifact.
@@ -23,6 +27,11 @@ on:
       - "tools/flavor/**"
       - "clients/apple/TVApp/**"
       - "clients/apple/AlphaPlayerKit/**"
+      - "clients/apple/MPVLGPL/**"
+      - "tools/mpv/**"
+      - "tools/ffmpeg/**"
+      - "tools/ci/prebuilt.sh"
+      - ".github/workflows/libmpv.yml"
       - "clients/flutter/packages/pa_player_apple/**"
       - "tools/qa/media/**"
       - "design/icons/generated/apple/**"
@@ -197,10 +206,59 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # PLAY-APL-013: LGPL-2.1 libmpv + FFmpeg for macOS, iOS, tvOS and the
+  # simulators (tools/mpv); prebuilt/cached by recipe hash (ADR-0119).
+  libmpv:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    uses: ./.github/workflows/libmpv.yml
+    with:
+      apple_only: true
+
+  mpv-xcframeworks:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    name: MPVLGPL xcframeworks
+    needs: libmpv
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: libmpv-*os*
+          path: ${{ runner.temp }}/libmpv
+      - name: Wrap libmpv and FFmpeg into xcframeworks
+        run: |
+          d="$RUNNER_TEMP/libmpv"
+          clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Frameworks \
+            "$d"/libmpv-macos-arm64 "$d"/libmpv-macos-x86_64 "$d"/libmpv-ios-arm64 \
+            "$d"/libmpv-ios-sim-arm64 "$d"/libmpv-tvos-arm64 "$d"/libmpv-tvos-sim-arm64
+          for x in clients/apple/MPVLGPL/Frameworks/*.xcframework; do
+            echo "== $x"; plutil -p "$x/Info.plist" | grep -E 'LibraryIdentifier|SupportedPlatformVariant' || true
+          done
+          lipo -info clients/apple/MPVLGPL/Frameworks/Libmpv.xcframework/macos-*/Libmpv.framework/Libmpv
+          otool -L clients/apple/MPVLGPL/Frameworks/Libmpv.xcframework/ios-arm64/Libmpv.framework/Libmpv
+      - name: Store licence gate on the frameworks (and a LGPL-3.0 canary)
+        run: |
+          pkg=clients/apple/AlphaPlayerKit
+          "$pkg/scripts/check-license.sh" binary --store clients/apple/MPVLGPL/Frameworks
+          c="$RUNNER_TEMP/canary"; mkdir -p "$c"
+          printf 'const char *a = "-Dgpl=false"; const char *b = "--enable-version3";\n' | clang -x c -c - -o "$c/canary.o"
+          if "$pkg/scripts/check-license.sh" binary --store "$c"; then echo "::error::LGPL-3.0 canary passed"; exit 1; fi
+      - name: Pack xcframeworks
+        run: cd clients/apple/MPVLGPL && ditto -c -k --keepParent Frameworks "$RUNNER_TEMP/MPVLGPL-Frameworks.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MPVLGPL-xcframeworks
+          path: ${{ runner.temp }}/MPVLGPL-Frameworks.zip
+          retention-days: 7
+          if-no-files-found: error
+
   player:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    name: AlphaPlayerKit (MPVKit) on iOS and tvOS simulators
-    needs: xcframework
+    name: AlphaPlayerKit (LGPL-2.1 libmpv) on iOS and tvOS simulators
+    needs: [xcframework, mpv-xcframeworks]
     runs-on: macos-15
     timeout-minutes: 90
     env:
@@ -211,20 +269,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Licence gate on the manifest (and a GPL canary that must fail)
+      - name: Licence gate on the manifest, store profile (and canaries that must fail)
         run: |
           "$PKG/scripts/check-license.sh" manifest "$PKG/Package.swift"
+          "$PKG/scripts/check-license.sh" manifest --store "$PKG/Package.swift"
           canary="$RUNNER_TEMP/Package.swift"
-          sed 's/name: "MPVKit", package/name: "MPVKit-GPL", package/' "$PKG/Package.swift" > "$canary"
+          # MPVKit (FFmpeg LGPL-3.0) is not allowed back in, nor a -GPL product.
+          sed 's#\.package(path: "\.\./MPVLGPL")#.package(url: "https://github.com/mpvkit/MPVKit.git", exact: "1.1.0-n9.0.2")#' \
+            "$PKG/Package.swift" > "$canary"
+          if "$PKG/scripts/check-license.sh" manifest --store "$canary"; then echo "::error::MPVKit canary passed"; exit 1; fi
+          sed 's/name: "MPVLGPL", package/name: "MPVLGPL-GPL", package/' "$PKG/Package.swift" > "$canary"
           if "$PKG/scripts/check-license.sh" manifest "$canary"; then echo "::error::GPL canary passed"; exit 1; fi
-      - name: Store profile rejects MPVKit (LGPL-3.0 FFmpeg) — this is a non-release build
-        run: |
-          # Release builds are LGPL-2.1 only (ADR-0005). MPVKit's FFmpeg is
-          # --enable-version3, so the store gate must fail until PLAY-APL-013.
-          if "$PKG/scripts/check-license.sh" manifest --store "$PKG/Package.swift"; then
-            echo "::error::store licence gate accepted MPVKit"; exit 1
-          fi
-          echo "::notice::AlphaPlayerKit uses MPVKit (LGPL-3.0 FFmpeg): development/CI build only, not for the App Store (PLAY-APL-013)"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MPVLGPL-xcframeworks
+          path: ${{ runner.temp }}/mpvlgpl
+      - name: Install MPVLGPL xcframeworks
+        run: ditto -x -k "$RUNNER_TEMP/mpvlgpl/MPVLGPL-Frameworks.zip" clients/apple/MPVLGPL && ls clients/apple/MPVLGPL/Frameworks
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: PACore
@@ -242,20 +303,15 @@ jobs:
         run: |
           "$PKG/scripts/make-fixtures.sh" "$RUNNER_TEMP/fixtures"
           python3 "$PKG/scripts/make-qa-media.py" "$RUNNER_TEMP/qa-media"
-      - name: Cache MPVKit binaries
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/spm
-          key: mpvkit-${{ hashFiles('clients/apple/AlphaPlayerKit/Package.swift') }}
-      - name: XCTest on iOS Simulator (+ licence check of the linked binary)
-        run: PA_SPM_CACHE="$RUNNER_TEMP/spm" PA_DERIVED_DATA="$RUNNER_TEMP/dd-ios" "$PKG/scripts/test.sh" ios "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
-      - name: XCTest on tvOS Simulator (+ licence check of the linked binary)
-        run: PA_SPM_CACHE="$RUNNER_TEMP/spm" PA_DERIVED_DATA="$RUNNER_TEMP/dd-tvos" "$PKG/scripts/test.sh" tvos "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
+      - name: XCTest on iOS Simulator (+ store licence check of the linked binary)
+        run: PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-ios" "$PKG/scripts/test.sh" ios "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
+      - name: XCTest on tvOS Simulator (+ store licence check of the linked binary)
+        run: PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-tvos" "$PKG/scripts/test.sh" tvos "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
 
   flutter-plugin:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: pa_player_apple example on iOS simulator and macOS
-    needs: xcframework
+    needs: [xcframework, mpv-xcframeworks]
     runs-on: macos-15
     timeout-minutes: 90
     env:
@@ -275,6 +331,12 @@ jobs:
           swift="$(find "$RUNNER_TEMP/pacore" -name PACore.swift | head -1)"
           ditto -x -k "$zip" tools/bindings/PACore
           cp "$swift" tools/bindings/PACore/Sources/PACore/PACore.swift
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MPVLGPL-xcframeworks
+          path: ${{ runner.temp }}/mpvlgpl
+      - name: Install MPVLGPL xcframeworks
+        run: ditto -x -k "$RUNNER_TEMP/mpvlgpl/MPVLGPL-Frameworks.zip" clients/apple/MPVLGPL && ls clients/apple/MPVLGPL/Frameworks
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
@@ -291,11 +353,11 @@ jobs:
           flutter pub get
           flutter build ios --simulator --debug
           flutter build macos --debug
-      - name: Licence gate on the built apps (LGPL MPVKit only)
+      - name: Licence gate on the built apps (store profile, LGPL-2.1 only)
         run: |
           pkg=clients/apple/AlphaPlayerKit
-          "$pkg/scripts/check-license.sh" binary "$EXAMPLE/build/ios/iphonesimulator"
-          "$pkg/scripts/check-license.sh" binary "$EXAMPLE/build/macos/Build/Products/Debug"
+          "$pkg/scripts/check-license.sh" binary --store "$EXAMPLE/build/ios/iphonesimulator"
+          "$pkg/scripts/check-license.sh" binary --store "$EXAMPLE/build/macos/Build/Products/Debug"
       - name: Pick and boot an iOS simulator
         run: |
           read -r udid name < <(xcrun simctl list devices available -j | jq -r '

@@ -13,7 +13,7 @@ final class MPVMediaTests: XCTestCase {
         print("mpv-configuration: \(report.mpvConfiguration ?? "?")")
         XCTAssertNotNil(report.mpvVersion, "mpv starts")
         #if canImport(Darwin)
-        // Apple builds link MPVKit: the LGPL product only, no opt-out.
+        // Apple builds link our LGPL-2.1 libmpv (MPVLGPL), no opt-out.
         // (Only the Linux dev run, which uses the distro libmpv, is exempt.)
         XCTAssertTrue(report.isLGPL, "libmpv must be built with -Dgpl=false")
         #endif

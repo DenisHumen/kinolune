@@ -1,0 +1,232 @@
+From: Kinolune contributors
+Subject: [PATCH] vo_gpu/vulkan: MoltenVK context for an embedder's CAMetalLayer
+
+libmpv embedders on iOS and tvOS (and macOS without the Cocoa/Swift
+window) draw with vo=gpu-next, gpu-api=vulkan, gpu-context=moltenvk into
+a CAMetalLayer whose pointer they pass as --wid (PLAY-APL-013). Upstream
+mpv only has the Cocoa window context (context_mac.m), which needs Swift
+and AppKit. The layer's drawableSize is the output size; a change is
+noticed on VOCTRL_CHECK_EVENTS.
+
+The Vulkan hwdec (hwdec_vulkan.c) needs FFmpeg's Vulkan hwcontext
+(av_vkfmt_from_pixfmt), which an FFmpeg built without Vulkan lacks; it is
+now built only when that symbol links (feature vulkan-hwdec). Apple builds
+decode with VideoToolbox (videotoolbox-pl). Not sent upstream yet.
+
+--- a/meson.build
++++ b/meson.build
+@@ -1357,10 +1357,21 @@
+                        cc.has_header_symbol('vulkan/vulkan_core.h',
+                                             'VK_VERSION_1_3',
+                                             dependencies: vulkan))}
++# FFmpeg's Vulkan hwcontext exists only in an FFmpeg built with Vulkan; the
++# Apple builds render with Vulkan (MoltenVK) but decode with VideoToolbox.
++vulkan_hwdec = false
++if features['vulkan']
++    vulkan_hwdec = cc.has_function('av_vkfmt_from_pixfmt',
++                                   prefix: '#include <libavutil/hwcontext_vulkan.h>',
++                                   dependencies: [libavutil, vulkan])
++endif
++features += {'vulkan-hwdec': vulkan_hwdec}
++if features['vulkan-hwdec']
++    sources += files('video/out/hwdec/hwdec_vulkan.c')
++endif
+ if features['vulkan']
+     dependencies += vulkan
+-    sources += files('video/out/hwdec/hwdec_vulkan.c',
+-                     'video/out/vulkan/context.c',
++    sources += files('video/out/vulkan/context.c',
+                      'video/out/vulkan/utils.c',
+                      'video/filter/vf_gpu_vulkan.c')
+ endif
+@@ -1701,6 +1712,14 @@
+                            'video/out/cocoa_cb_common.swift',
+                            'video/out/mac/gl_layer.swift')
+ endif
++# Vulkan through MoltenVK into a CAMetalLayer passed as --wid (iOS, tvOS,
++# macOS; for embedding applications without the Cocoa/Swift window).
++features += {'moltenvk': darwin and features['vulkan']}
++if features['moltenvk']
++    dependencies += dependency('appleframeworks', modules: ['QuartzCore'])
++    sources += files('video/out/vulkan/context_moltenvk.m')
++endif
++
+ if features['cocoa'] and features['vulkan'] and features['swift']
+     swift_sources += files('video/out/mac_common.swift',
+                            'video/out/mac/metal_layer.swift')
+--- a/video/out/gpu/context.c
++++ b/video/out/gpu/context.c
+@@ -50,6 +50,7 @@
+ extern const struct ra_ctx_fns ra_ctx_vulkan_android;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_display;
+ extern const struct ra_ctx_fns ra_ctx_vulkan_mac;
++extern const struct ra_ctx_fns ra_ctx_vulkan_moltenvk;
+ 
+ /* Direct3D 11 */
+ extern const struct ra_ctx_fns ra_ctx_d3d11;
+@@ -96,6 +97,9 @@
+ #if HAVE_COCOA && HAVE_SWIFT
+     &ra_ctx_vulkan_mac,
+ #endif
++#if HAVE_MOLTENVK
++    &ra_ctx_vulkan_moltenvk,
++#endif
+ #endif
+ 
+ // OpenGL contexts:
+--- a/video/out/gpu/hwdec.c
++++ b/video/out/gpu/hwdec.c
+@@ -76,7 +76,7 @@
+ #if HAVE_ANDROID_MEDIA_NDK
+     &ra_hwdec_aimagereader,
+ #endif
+-#if HAVE_VULKAN
++#if HAVE_VULKAN_HWDEC
+     &ra_hwdec_vulkan,
+ #endif
+ 
+--- a/video/out/vulkan/context_moltenvk.m
++++ b/video/out/vulkan/context_moltenvk.m
+@@ -0,0 +1,142 @@
++/*
++ * This file is part of mpv.
++ *
++ * mpv is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * mpv is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with mpv.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++// Vulkan (MoltenVK) output into a CAMetalLayer owned by the embedding
++// application: --wid is the layer pointer. No window, no Cocoa or UIKit
++// dependency, so it works on iOS, tvOS and macOS alike.
++
++#import <QuartzCore/CAMetalLayer.h>
++
++#include <vulkan/vulkan.h>
++#include <vulkan/vulkan_metal.h>
++
++#include "options/m_config.h"
++#include "video/out/gpu/context.h"
++#include "video/out/vo.h"
++
++#include "common.h"
++#include "context.h"
++#include "utils.h"
++
++struct priv {
++    struct mpvk_ctx vk;
++    // Retained CAMetalLayer (CFRetain), kept as a plain pointer so the
++    // talloc-allocated struct needs no ARC ownership.
++    void *layer;
++};
++
++static void moltenvk_uninit(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    ra_vk_ctx_uninit(ctx);
++    mpvk_uninit(&p->vk);
++    if (p->layer) {
++        CFRelease(p->layer);
++        p->layer = NULL;
++    }
++}
++
++static bool moltenvk_init(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv = talloc_zero(ctx, struct priv);
++    struct mpvk_ctx *vk = &p->vk;
++    int msgl = ctx->opts.probing ? MSGL_V : MSGL_ERR;
++
++    int64_t wid = ctx->vo->opts->WinID;
++    if (wid == 0 || wid == -1) {
++        MP_MSG(ctx, msgl, "moltenvk: --wid must be a CAMetalLayer pointer\n");
++        goto fail;
++    }
++    id obj = (__bridge id)(void *)(intptr_t)wid;
++    if (![obj isKindOfClass:[CAMetalLayer class]]) {
++        MP_MSG(ctx, msgl, "moltenvk: --wid is not a CAMetalLayer\n");
++        goto fail;
++    }
++    // Keep the layer alive while the context uses it.
++    p->layer = (void *)CFRetain((__bridge CFTypeRef)obj);
++
++    if (!mpvk_init(vk, ctx, VK_EXT_METAL_SURFACE_EXTENSION_NAME))
++        goto fail;
++
++    VkMetalSurfaceCreateInfoEXT info = {
++        .sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT,
++        .pLayer = (__bridge CAMetalLayer *)p->layer,
++    };
++
++    struct ra_ctx_params params = {0};
++
++    VkInstance inst = vk->vkinst->instance;
++    VkResult res = vkCreateMetalSurfaceEXT(inst, &info, NULL, &vk->surface);
++    if (res != VK_SUCCESS) {
++        MP_MSG(ctx, msgl, "moltenvk: failed creating Metal surface\n");
++        goto fail;
++    }
++
++    if (!ra_vk_ctx_init(ctx, vk, params, VK_PRESENT_MODE_FIFO_KHR))
++        goto fail;
++
++    return true;
++fail:
++    moltenvk_uninit(ctx);
++    return false;
++}
++
++static bool layer_size(struct priv *p, int *w, int *h)
++{
++    CGSize size = ((__bridge CAMetalLayer *)p->layer).drawableSize;
++    *w = (int)size.width;
++    *h = (int)size.height;
++    return *w > 0 && *h > 0;
++}
++
++static bool moltenvk_reconfig(struct ra_ctx *ctx)
++{
++    struct priv *p = ctx->priv;
++    int w, h;
++    if (!layer_size(p, &w, &h))
++        return false;
++    ctx->vo->dwidth = w;
++    ctx->vo->dheight = h;
++    return ra_vk_ctx_resize(ctx, w, h);
++}
++
++static int moltenvk_control(struct ra_ctx *ctx, int *events, int request, void *arg)
++{
++    struct priv *p = ctx->priv;
++    if (request != VOCTRL_CHECK_EVENTS)
++        return VO_NOTIMPL;
++    // The application resizes the layer; pick the new drawable size up on
++    // the next VO iteration.
++    int w, h;
++    if (layer_size(p, &w, &h) && (w != ctx->vo->dwidth || h != ctx->vo->dheight)) {
++        ctx->vo->dwidth = w;
++        ctx->vo->dheight = h;
++        ra_vk_ctx_resize(ctx, w, h);
++        *events |= VO_EVENT_RESIZE;
++    }
++    return VO_TRUE;
++}
++
++const struct ra_ctx_fns ra_ctx_vulkan_moltenvk = {
++    .type           = "vulkan",
++    .name           = "moltenvk",
++    .description    = "MoltenVK/Vulkan into a CAMetalLayer (--wid)",
++    .reconfig       = moltenvk_reconfig,
++    .control        = moltenvk_control,
++    .init           = moltenvk_init,
++    .uninit         = moltenvk_uninit,
++};

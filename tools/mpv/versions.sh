@@ -69,5 +69,25 @@ MEDIAKIT_HELPER_URL="https://github.com/media-kit/media-kit-android-helper/archi
 MEDIAKIT_HELPER_SHA256=53ea71476d1cbc9a5d63d4898c6b027af4ccb6525800c7b42e267e6128652423
 MEDIAKIT_HELPER_LICENSE="MIT"
 
+# PLAY-APL-013: Apple targets render with vo=gpu-next over Vulkan (MoltenVK).
+# glslang compiles libplacebo's shaders to SPIR-V; linked statically into
+# libmpv. Licence: BSD-3/BSD-2/MIT/Apache-2.0 plus the Bison parser skeleton
+# under GPL-3.0 *with the Bison exception* (the generated parser may be
+# distributed under any terms), see its LICENSE.txt and docs/adr.
+GLSLANG_VERSION=16.6.0
+GLSLANG_URL="https://github.com/KhronosGroup/glslang/archive/${GLSLANG_VERSION}/glslang-${GLSLANG_VERSION}.tar.gz"
+GLSLANG_SHA256=9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2
+GLSLANG_LICENSE="BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2"
+
+# MoltenVK (Vulkan on Metal), Apple targets only: the static library of the
+# official Khronos release (no private APIs), linked into libmpv. Fetched on
+# demand by Apple builds, not part of the LGPL corresponding-source bundle.
+MOLTENVK_VERSION=1.4.2
+MOLTENVK_URL="https://github.com/KhronosGroup/MoltenVK/releases/download/v${MOLTENVK_VERSION}/MoltenVK-all.tar"
+MOLTENVK_SHA256=562a15a29bc358446a56a4091c5f7e08f604184187c1d34f712148b61ef17276
+MOLTENVK_LICENSE="Apache-2.0"
+
 # Packages added by this build (FFmpeg and its deps come from tools/ffmpeg).
-PA_MPV_PACKAGES="glad jinja markupsafe fast_float vulkan_headers libplacebo libdisplay_info mpv mediakit_helper"
+PA_MPV_PACKAGES="glad jinja markupsafe fast_float vulkan_headers glslang libplacebo libdisplay_info mpv mediakit_helper"
+# Binary inputs of Apple targets (not sources).
+PA_MPV_APPLE_BINARIES="moltenvk"

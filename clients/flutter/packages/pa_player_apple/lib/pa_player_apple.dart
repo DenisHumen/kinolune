@@ -2,7 +2,7 @@
 /// Apple player for iOS, iPadOS and macOS (PLAY-APL-004, ADR-0003, ADR-0035).
 ///
 /// Video plays in a native view controller: the AlphaPlayerKit engine
-/// (libmpv from MPVKit) renders into a Metal view, and the OSD is a second
+/// (our LGPL-2.1 libmpv) renders into a Metal view, and the OSD is a second
 /// Flutter engine (`osdMain` by default) drawn transparently above it, the
 /// same model as `pa_player_android`. The plugin also runs picture in
 /// picture, the AirPlay picker, Now Playing with lock screen and headphone

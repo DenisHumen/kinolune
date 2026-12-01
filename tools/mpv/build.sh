@@ -45,11 +45,11 @@ export PA_MPV_ROOT PA_FF_ROOT PA_FF_CACHE
 # shellcheck source=lib/mpv.sh
 . "$PA_MPV_ROOT/lib/mpv.sh"
 
-# Targets with a libmpv build. iOS/tvOS use MPVKit or the native engine
-# (ADR-0003) and are not built here.
+# Targets with a libmpv build. The Apple ones (macOS, iOS, tvOS and their
+# simulators) also feed AlphaPlayerKit's xcframeworks (PLAY-APL-013).
 PA_MPV_TARGETS="linux-x86_64 linux-arm64 windows-x86_64 \
 android-arm64-v8a android-armeabi-v7a android-x86_64 \
-macos-arm64 macos-x86_64"
+macos-arm64 macos-x86_64 ios-arm64 ios-sim-arm64 tvos-arm64 tvos-sim-arm64"
 
 install_licenses() {
     local dst="$OUT_DIR/share/licenses"
@@ -72,6 +72,10 @@ install_licenses() {
         cp /usr/share/doc/hwdata/copyright "$dst/hwdata-pnp.ids-copyright"
     fi
     if [ "$T_OS" = windows ]; then cp "$SRC_DIR/zlib/LICENSE" "$dst/zlib-LICENSE"; fi
+    if [ "$T_OS" = darwin ]; then
+        cp "$SRC_DIR/glslang/LICENSE.txt" "$dst/glslang-LICENSE.txt"
+        cp "$SRC_DIR/moltenvk/LICENSE" "$dst/MoltenVK-LICENSE"
+    fi
     if [ "$T_OS" = android ]; then
         cp "$SRC_DIR/mediakit_helper/LICENSE" "$dst/media-kit-android-helper-LICENSE"
     fi
@@ -89,7 +93,13 @@ write_buildinfo() {
         echo "  shared: libmpv, FFmpeg libav*/libsw*"
         echo "  static inside libmpv: libplacebo, libass (+ freetype, harfbuzz, fribidi), fast_float"
         echo "  static inside FFmpeg: dav1d, libass (+ deps)"
-        for pkg in $PA_FFMPEG_PACKAGES $PA_MPV_PACKAGES; do
+        if [ "$T_OS" = darwin ]; then
+            echo "  static inside libmpv (Apple): glslang, MoltenVK (Vulkan on Metal)"
+        fi
+        local pkgs="$PA_FFMPEG_PACKAGES $PA_MPV_PACKAGES"
+        [ "$T_OS" = darwin ] && pkgs="$pkgs $PA_MPV_APPLE_BINARIES"
+        for pkg in $pkgs; do
+            case "$pkg" in glslang|moltenvk) [ "$T_OS" = darwin ] || continue ;; esac
             [ "$pkg" = zlib ] && [ "$T_OS" != windows ] && { echo "  zlib: system library (dynamic)"; continue; }
             printf '  %s %s (%s) sha256=%s\n' "$pkg" "$(pkg_var "$pkg" VERSION)" \
                 "$(pkg_var "$pkg" LICENSE)" "$(pkg_var "$pkg" SHA256)"
@@ -168,6 +178,7 @@ build_target() {
     log "target $TARGET (os=$T_OS cpu=$T_CPU cross=$T_CROSS jobs=$(jobs))"
     build_deps
     build_ffmpeg            # installs into OUT_DIR (wipes it first)
+    build_apple_vulkan     # Apple only: Vulkan headers, MoltenVK, glslang
     build_libplacebo
     build_libdisplay_info
     flatten_static_pc
