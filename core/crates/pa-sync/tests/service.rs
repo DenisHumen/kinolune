@@ -159,14 +159,21 @@ fn app(name: &str, class: DeviceClass, mdns: Option<MdnsConfig>) -> App {
 
 /// Without mDNS the devices learn each other's sync address by hand.
 fn introduce(a: &App, b: &App) {
-    let (pa, pb) = (
-        a.service.sync_addr().unwrap(),
-        b.service.sync_addr().unwrap(),
-    );
+    assert!(introduce_running(a, b), "both nodes run");
+}
+
+/// Like [`introduce`], for devices that may be restarting their node
+/// (after admitting a new device): false, and nothing done, while one of
+/// them has no node; the caller tries again.
+fn introduce_running(a: &App, b: &App) -> bool {
+    let (Some(pa), Some(pb)) = (a.service.sync_addr(), b.service.sync_addr()) else {
+        return false;
+    };
     a.service
         .peer_up(b.service.device_id(), DeviceClass::Mobile, pb);
     b.service
         .peer_up(a.service.device_id(), DeviceClass::Desktop, pa);
+    true
 }
 
 fn wait(what: &str, limit: Duration, mut ok: impl FnMut() -> bool) {
@@ -842,11 +849,12 @@ fn join_family_without_a_code_after_one_tap() {
     });
 
     // Progress of the phone reaches the TV (the phone restarts its node
-    // after admitting it: introduce them until they link).
+    // after admitting it: introduce them until they link; while the node
+    // restarts it has no address).
     phone.library.play(&movie(15), 420_000);
     phone.service.flush();
     wait("progress reaches the TV", Duration::from_secs(15), || {
-        introduce(&phone, &tv);
+        introduce_running(&phone, &tv);
         std::thread::sleep(Duration::from_millis(200));
         tv.library.position(&movie(15)) == Some((420_000, false))
     });
