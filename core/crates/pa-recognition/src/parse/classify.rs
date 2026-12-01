@@ -1159,6 +1159,24 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                     .or_else(|| roman(b).filter(|_| tokens[i + 1].text.len() <= 4))
                     .map(Tag::Season),
                 "episode" | "ep" | "e" if parse_nxnn(b).is_some() => parse_nxnn(b),
+                // `[Cap.102_104]`: a range written with an underscore.
+                "cap" | "capitulo" | "capítulo"
+                    if same_run(i, i + 2)
+                        && tokens[i + 2].span.start == tokens[i + 1].span.end + 1
+                        && small(&next_num, 9999).is_some_and(|x| {
+                            small(&parse_num(core(&tokens[i + 2].text)), 9999)
+                                .is_some_and(|y| y > x && y - x <= 30)
+                        }) =>
+                {
+                    let x = small(&next_num, 9999).unwrap_or(0);
+                    let y = small(&parse_num(core(&tokens[i + 2].text)), 9999).unwrap_or(x);
+                    covers = i..i + 3;
+                    Some(Tag::SeasonEp {
+                        season: None,
+                        episodes: (x..=y).map(EpisodeNumber::whole).collect(),
+                        version: None,
+                    })
+                }
                 "episode" | "ep" | "e" | "серия" | "серии" | "эпизод" | "session" | "folge"
                 | "seriya" | "serii" | "seriia" | "serija" | "episodio" | "capitulo"
                 | "capítulo" | "cap" | "aflevering" | "episodul" | "épisode" | "odcinek"
@@ -1315,6 +1333,29 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
 
     multi_seasons(&mut out, &lowers);
 
+    // `Eyes.Of.Dawn.1991.E01`: a year right before a bare episode marker
+    // numbers the season.
+    for k in 0..out.len().saturating_sub(1) {
+        if let Tag::Num(n) = &out[k].tag
+            && let Some(y) = n.year_like
+            && let Tag::SeasonEp {
+                season: None,
+                episodes,
+                version,
+            } = out[k + 1].tag.clone()
+            && !out[k + 1].tok.dash_before
+            && out[k + 1].tok.text.to_ascii_lowercase().starts_with('e')
+            && out[k + 1].covers.len() == 1
+        {
+            out[k].tag = Tag::SeasonEp {
+                season: Some(u32::from(y)),
+                episodes,
+                version,
+            };
+            out[k].covers.end = out[k + 1].covers.end;
+            out[k + 1].tag = Tag::Consumed;
+        }
+    }
     // Two adjacent markers `S01` `E02` → one SeasonEp.
     for k in 0..out.len().saturating_sub(1) {
         if let Tag::Season(s) = out[k].tag

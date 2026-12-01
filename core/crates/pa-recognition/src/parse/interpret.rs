@@ -145,9 +145,9 @@ pub(crate) fn analyze(
             plain(t)
                 && !matches!(t.tag, Tag::Part(_) | Tag::Consumed)
                 && !is_tail_junk(&t.tok.text)
+                && t.tok.text.chars().any(char::is_alphanumeric)
                 && !(matches!(t.tag, Tag::Lang(_) | Tag::Extra(ExtraKind::Sample))
-                    && !t.tok.glued_hyphen
-                    && !t.tok.dash_before)
+                    && !t.tok.glued_hyphen)
         });
         let after_info = |k: usize| first_marker.is_some_and(|f| k > f);
         if let Some(k) = last_plain {
@@ -165,7 +165,7 @@ pub(crate) fn analyze(
                 && matches!(t.tag, Tag::Free | Tag::Group | Tag::Other | Tag::Source)
             {
                 true
-            } else if t.tag == Tag::Free && after_info(k) && !name.is_empty() {
+            } else if t.tag == Tag::Free && (after_info(k) || prev_info) && !name.is_empty() {
                 // `Etc-Group` after release info; `- Group` or a lone
                 // word right after the last release token (`x264 Group`);
                 // `DLMux by Group`.
@@ -325,6 +325,14 @@ pub(crate) fn analyze(
                 token: k,
                 options: vec![(Role::Title, w), (Role::Year, 1.0 - w)],
             });
+        } else if more_title
+            && next_real_tok(&toks, k).is_some_and(|j| toks[j].tag == Tag::Free && plain(&toks[j]))
+        {
+            // `1923.Foo.S01E01`: a year before the words of the title.
+            points.push(Point {
+                token: k,
+                options: vec![(Role::Year, 0.6), (Role::Title, 0.4)],
+            });
         }
     }
 
@@ -437,7 +445,16 @@ pub(crate) fn analyze(
                 }
                 _ => match at_title_end() {
                     Some(k) => (Some(k), 2),
-                    None => (padded_mid(), 4),
+                    None => match year_tok
+                        .and_then(|y| next_real_tok(&toks, y))
+                        .filter(|&j| {
+                            plain(&toks[j])
+                                && candidate(j)
+                                && num(&toks[j]).is_some_and(|n| n.digits == 3 && !n.range)
+                        }) {
+                        Some(j) => (Some(j), 2),
+                        None => (padded_mid(), 4),
+                    },
                 },
             },
         };
@@ -645,6 +662,21 @@ type Piece<'a> = (Cow<'a, str>, bool);
 
 fn piece(t: &Classified) -> Piece<'_> {
     (Cow::Borrowed(t.tok.text.as_str()), t.tok.dash_before)
+}
+
+/// `Simpsons, The` → `The Simpsons`: a library-sorted title.
+fn article_first(title: &str) -> String {
+    for art in ["The", "A", "An", "Les", "Le", "La", "Der", "Die", "Das"] {
+        for sep in [", ", ","] {
+            let suffix = format!("{sep}{art}");
+            if let Some(head) = title.strip_suffix(suffix.as_str())
+                && !head.trim().is_empty()
+            {
+                return format!("{art} {}", head.trim());
+            }
+        }
+    }
+    title.to_owned()
 }
 
 /// `S H I E L D` → `S.H.I.E.L.D.` when the name writes the letters with
@@ -962,7 +994,10 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
         .into_iter()
         .map(|p| join_title(&p))
         .filter(|s| !s.is_empty());
-    out.title = titles.next().map(|t| restore_acronyms(&t, &a.name));
+    out.title = titles
+        .next()
+        .map(|t| restore_acronyms(&t, &a.name))
+        .map(|t| article_first(&t));
     let other_script = other_script_titles(a, out.title.as_deref());
     out.alt_titles = base_title
         .filter(|b| !b.is_empty() && out.title.as_ref() != Some(b))

@@ -85,6 +85,17 @@ pub fn parse_with(path: &str, opts: &ParseOptions) -> ParseResult {
     // `Show.S01E02.1080p.WEB-GRP/3f9a…e1.mkv`, `Movie.DVDRip-GRP/grp-mv.avi`:
     // an obfuscated or abbreviated scene file name says nothing; the release
     // folder above it names the file.
+    // `sample-westworld.s01e01.mkv`: a scene sample prefix.
+    let mut sample_prefix = false;
+    if let Some(rest) = split
+        .name
+        .strip_prefix("sample-")
+        .or_else(|| split.name.strip_prefix("Sample-"))
+        .filter(|r| !r.is_empty())
+    {
+        split.name = rest.to_owned();
+        sample_prefix = true;
+    }
     if opts.use_folders
         && split.disc.is_none()
         && let Some(last) = split.folders.last()
@@ -101,6 +112,11 @@ pub fn parse_with(path: &str, opts: &ParseOptions) -> ParseResult {
         season_known: folder.season.is_some(),
     };
     let mut hyps = parse_name(&split.name, ctx);
+    if sample_prefix {
+        for h in &mut hyps {
+            h.parsed.extra = Some(ExtraKind::Sample);
+        }
+    }
     for h in &mut hyps {
         apply_path(&mut h.parsed, &mut h.reasons, &split, &folder);
     }
