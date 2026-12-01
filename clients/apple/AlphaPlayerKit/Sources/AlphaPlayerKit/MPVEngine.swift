@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 // PLAY-APL-001: the core `PlayerEngine` contract (ADR-0017) on libmpv from
-// MPVKit (LGPL build only).
+// our LGPL-2.1 build (MPVLGPL, PLAY-APL-013).
 
 import Dispatch
 import Foundation
 import Libmpv
 import PACore
 
-/// The MPVKit engine (`EngineKind.mpv`): the Apple fallback of the Auto chain
-/// AVFoundation → own engine → MPVKit (ADR-0003, ADR-0017).
+/// The libmpv engine (`EngineKind.mpv`): the Apple fallback of the Auto chain
+/// AVFoundation → own engine → libmpv (ADR-0003, ADR-0017).
 ///
 /// How it maps the contract onto mpv:
 ///

@@ -9,8 +9,8 @@
 // AlphaPlayerKit is found from the real location of this file in the
 // repository. PA_ALPHAPLAYERKIT_PATH overrides it.
 //
-// NOT FOR RELEASE while AlphaPlayerKit uses MPVKit (FFmpeg LGPL-3.0): App
-// Store builds wait for PLAY-APL-013 (own LGPL-2.1 FFmpeg and libmpv).
+// libmpv and FFmpeg come with AlphaPlayerKit from our LGPL-2.1 builds
+// (package MPVLGPL, PLAY-APL-013); fill its Frameworks/ before building.
 import Foundation
 import PackageDescription
 

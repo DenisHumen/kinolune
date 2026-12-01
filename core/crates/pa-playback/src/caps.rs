@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 pub enum EngineKind {
     /// AndroidX Media3 / ExoPlayer (PLAY-AND-002).
     Media3,
-    /// libmpv: desktop (PLAY-DSK), Android fallback (PLAY-AND-007), MPVKit on
+    /// libmpv: desktop (PLAY-DSK), Android fallback (PLAY-AND-007), our LGPL build on
     /// Apple (PLAY-APL-001), media_kit in release 0.1.
     Mpv,
     /// AVPlayer (PLAY-APL-002).

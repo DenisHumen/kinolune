@@ -30,6 +30,6 @@ just apple tv-test       # xcodegen generate + xcodebuild test (unit + UI)
 ## Правила области
 
 - В каждом `.swift` первой строкой `// SPDX-License-Identifier: MPL-2.0`.
-- MPVKit — только LGPL-вариант (не `-GPL`), FFmpeg — только LGPL-сборка.
+- libmpv и FFmpeg — только наши LGPL-2.1-сборки из `tools/mpv` через пакет `MPVLGPL` (PLAY-APL-013); MPVKit (FFmpeg LGPL-3.0) не подключаем.
 - SF Pro и SF Symbols — только на Apple-платформах, в репозиторий не кладём.
 - Подпись и сертификаты — только в CI-окружении `store` (см. [docs/dev/secrets.md](../../docs/dev/secrets.md)); локально — автоматическая подпись разработчика, без коммита профилей.

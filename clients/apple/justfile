@@ -33,7 +33,7 @@ player-qa-media dir=(root / "target/pa-qa-media"):
 player-test platform="ios" fixtures=(root / "target/pa-fixtures") qa=(root / "target/pa-qa-media"):
     {{kit}}/scripts/test.sh {{platform}} {{fixtures}} {{qa}}
 
-# MPVKit licence gate on the manifest (dev profile; `--store` fails with MPVKit by design)
+# Licence gate on the manifest (MPVLGPL, no MPVKit; `--store` for release builds)
 player-check-license *args:
     {{kit}}/scripts/check-license.sh manifest {{args}}
 

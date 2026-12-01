@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // PLAY-APL-004: the whole plugin on an iOS simulator or a Mac — the player
-// controller is shown, the MPVKit engine plays the sample, the OSD engine
+// controller is shown, the libmpv engine plays the sample, the OSD engine
 // (osdMain below) gets events, seeks, asks for stats and closes the player,
 // and `open` returns the final state.
 //

@@ -2,7 +2,7 @@
 
 # pa_player_apple
 
-Flutter-плагин плеера iOS, iPadOS и macOS (PLAY-APL-004, [ADR-0180](../../../../docs/adr/0180-apple-flutter-player-plugin.md)): видео играет `MPVEngine` из [AlphaPlayerKit](../../../apple/AlphaPlayerKit/README.md) (libmpv из MPVKit, Metal) в нативном контроллере, а OSD — второй Flutter-движок, прозрачный `FlutterViewController` поверх видео. Модель и протокол каналов — как у [`pa_player_android`](../pa_player_android/README.md), поэтому один Flutter-OSD работает на обеих платформах.
+Flutter-плагин плеера iOS, iPadOS и macOS (PLAY-APL-004, [ADR-0180](../../../../docs/adr/0180-apple-flutter-player-plugin.md)): видео играет `MPVEngine` из [AlphaPlayerKit](../../../apple/AlphaPlayerKit/README.md) (наша LGPL-2.1-сборка libmpv, Metal через MoltenVK) в нативном контроллере, а OSD — второй Flutter-движок, прозрачный `FlutterViewController` поверх видео. Модель и протокол каналов — как у [`pa_player_android`](../pa_player_android/README.md), поэтому один Flutter-OSD работает на обеих платформах.
 
 Что делает плагин, кроме воспроизведения:
 
@@ -50,7 +50,7 @@ void osdMain() {
 
 Только Swift Package Manager (включён во Flutter по умолчанию): `darwin/pa_player_apple/Package.swift` подключает AlphaPlayerKit по пути в репозитории (переопределение — `PA_ALPHAPLAYERKIT_PATH`), а тот — `PACore` из `tools/bindings/PACore`, поэтому сначала `tools/bindings/build-xcframework.sh` (нужен Mac с Xcode). Минимум — iOS 15 и macOS 12.
 
-**Не для App Store**, пока AlphaPlayerKit на MPVKit (FFmpeg LGPL-3.0, ADR-0035): релизные сборки ждут своей LGPL-2.1-сборки FFmpeg и libmpv (PLAY-APL-013). В приложение Kinolune плагин пока не подключён: у приложения нет iOS-раннера (UI-038), на macOS экран плеера 0.1 — media_kit (ADR-0012); подключение — вместе с OSD (UI-013).
+libmpv и FFmpeg — наши LGPL-2.1-сборки (пакет [`MPVLGPL`](../../../apple/MPVLGPL/README.md), PLAY-APL-013): перед сборкой примера заполните его `Frameworks/`. В приложение Kinolune плагин пока не подключён: у приложения нет iOS-раннера (UI-038), на macOS экран плеера 0.1 — media_kit (ADR-0012); подключение — вместе с OSD (UI-013).
 
 ## Пример и тесты
 

@@ -67,7 +67,7 @@
 | Платформа | Цепочка Auto (`auto_chain`) |
 |---|---|
 | Android, Android TV | Media3 → libmpv |
-| iOS, iPadOS, macOS, tvOS | AVFoundation → свой движок (FFmpeg → VideoToolbox) → MPVKit (`EngineKind::Mpv`) |
+| iOS, iPadOS, macOS, tvOS | AVFoundation → свой движок (FFmpeg → VideoToolbox) → libmpv (`EngineKind::Mpv`, своя LGPL-2.1-сборка) |
 | Windows, Linux | libmpv |
 
 Auto берёт первый движок цепочки без ограничений. Если таких нет — движок с самым мягким худшим ограничением (`Limitation::severity`: неподдерживаемые субтитры 1, часть аудиодорожек 2, DV показан базовым слоем 3, тон-маппинг 4); при равенстве — более ранний в цепочке. Блокирующие ограничения (контейнер, видеокодец, нет ни одной играемой аудиодорожки, неверные цвета HDR/DV) исключают движок. `EnginePreference::Manual(engine)` выбирает движок, если он есть на платформе, даже когда матрица против (матрица может быть консервативной). `Selection.evaluations` объясняет выбор для stats overlay и логов.

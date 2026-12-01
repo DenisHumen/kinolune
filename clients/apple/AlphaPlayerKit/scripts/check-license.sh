@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 #
-# PLAY-APL-001: licence gate for the Apple player (CLAUDE.md, ADR-0003,
-# ADR-0005). Two profiles:
+# PLAY-APL-001, PLAY-APL-013: licence gate for the Apple player (CLAUDE.md,
+# ADR-0003, ADR-0005). libmpv and FFmpeg come from our LGPL-2.1-or-later
+# builds (tools/mpv) through the local package MPVLGPL; MPVKit (FFmpeg
+# LGPL-3.0) is not allowed any more. Two profiles:
 #
-#   dev (default) — development and CI builds. MPVKit is allowed, LGPL
-#     product only. MPVKit's FFmpeg is LGPL-3.0 (--enable-version3), so a dev
-#     build is NOT a release build.
-#   --store — App Store / release builds: LGPL-2.1 only. MPVKit fails here
-#     until PLAY-APL-013 replaces it with our LGPL-2.1 FFmpeg + libmpv.
+#   dev (default) — development and CI builds.
+#   --store — App Store / release builds: LGPL-2.1 only.
 #
 #   check-license.sh manifest [--store] [Package.swift]
-#       dev:   the package depends on the product `MPVKit` at an exact
-#              version, and nothing (outside comments) names an `-GPL` product.
-#       store: additionally, no dependency on MPVKit at all.
+#       Both profiles: the package depends on the product `MPVLGPL` of the
+#       local package ../MPVLGPL, nothing (outside comments) names MPVKit or
+#       an `-GPL` product.
 #   check-license.sh binary [--store] <dir>
 #       Scans every Mach-O file under <dir> (built products).
 #       dev:   libmpv must say `-Dgpl=false`; `-Dgpl=true`, FFmpeg
 #              `--enable-gpl` / `--enable-nonfree` or a "GPL version" licence
 #              string (not LGPL) fail.
-#       store: additionally `--enable-version3` or "LGPL version 3" fail.
+#       store: additionally `--enable-version3` or "LGPL version 3" fail, and
+#              FFmpeg must say "LGPL version 2.1 or later".
 
 set -euo pipefail
 
@@ -37,24 +37,20 @@ manifest() {
   local code
   code="$(sed -E 's#(^|[[:space:]])//.*$##' "$file")"
   if grep -n -- '-GPL' <<<"$code"; then
-    fail "$file names a GPL product of MPVKit"
+    fail "$file names a GPL product"
   fi
-  if [ "$store" = 1 ]; then
-    if grep -nqi 'mpvkit' <<<"$code"; then
-      fail "store profile: $file uses MPVKit, whose FFmpeg is LGPL-3.0 (--enable-version3); release builds need our LGPL-2.1 FFmpeg + libmpv (PLAY-APL-013)"
-    fi
-    echo "manifest (store): no MPVKit ($file)"
-    return
+  if grep -nqi 'mpvkit' <<<"$code"; then
+    fail "$file uses MPVKit, whose FFmpeg is LGPL-3.0 (--enable-version3); use MPVLGPL, our LGPL-2.1 FFmpeg + libmpv (PLAY-APL-013)"
   fi
-  grep -Eq '\.package\(url: *"https://github.com/mpvkit/MPVKit(\.git)?", *exact: *"[^"]+"\)' <<<"$code" \
-    || fail "$file must pin MPVKit with exact:"
-  grep -Eq '\.product\(name: *"MPVKit", *package: *"MPVKit"\)' <<<"$code" \
-    || fail "$file must depend on the product MPVKit"
-  echo "manifest (dev): MPVKit LGPL product, exact version ($file) — not a release build (LGPL-3.0 FFmpeg)"
+  grep -Eq '\.package\(path: *"\.\./MPVLGPL"\)' <<<"$code" \
+    || fail "$file must depend on the local package ../MPVLGPL"
+  grep -Eq '\.product\(name: *"MPVLGPL", *package: *"MPVLGPL"\)' <<<"$code" \
+    || fail "$file must depend on the product MPVLGPL"
+  echo "manifest ($([ "$store" = 1 ] && echo store || echo dev)): MPVLGPL (LGPL-2.1 libmpv + FFmpeg), no MPVKit ($file)"
 }
 
 binary() {
-  local dir="${1:?usage: $0 binary [--store] <dir>}" found_lgpl=0 scanned=0 file strs
+  local dir="${1:?usage: $0 binary [--store] <dir>}" found_lgpl=0 found_lgpl21=0 scanned=0 file strs
   local forbidden='-Dgpl=true|--enable-gpl|--enable-nonfree|(^|[^L])GPL version [23]'
   [ "$store" = 1 ] && forbidden="$forbidden|--enable-version3|LGPL version 3"
   [ -d "$dir" ] || fail "$dir not found"
@@ -63,12 +59,16 @@ binary() {
     scanned=$((scanned + 1))
     strs="$(strings -a "$file")"
     if grep -q -- '-Dgpl=false' <<<"$strs"; then found_lgpl=1; fi
+    if grep -q -- 'LGPL version 2.1 or later' <<<"$strs"; then found_lgpl21=1; fi
     if grep -n -o -E -- ".{0,60}($forbidden).{0,40}" <<<"$strs" | head -5; then
       fail "$([ "$store" = 1 ] && echo "store profile: ")forbidden licence markers in $file"
     fi
   done < <(find "$dir" -type f -print0)
   [ "$scanned" -gt 0 ] || fail "no Mach-O files under $dir"
   [ "$found_lgpl" = 1 ] || fail "no libmpv with -Dgpl=false linked under $dir"
+  if [ "$store" = 1 ] && [ "$found_lgpl21" = 0 ]; then
+    fail "store profile: no FFmpeg saying 'LGPL version 2.1 or later' under $dir"
+  fi
   echo "binary ($([ "$store" = 1 ] && echo store || echo dev)): $scanned Mach-O files, libmpv -Dgpl=false, no forbidden markers ($dir)"
 }
 

@@ -9,7 +9,7 @@
 //! - [`caps`]: the capability matrix (containers, codecs, HDR and Dolby
 //!   Vision per engine and platform).
 //! - [`select_engine`]: Auto selection along the platform chain
-//!   (Android: Media3 → libmpv; Apple: AVFoundation → own engine → MPVKit)
+//!   (Android: Media3 → libmpv; Apple: AVFoundation → own engine → libmpv)
 //!   with a manual override.
 //! - [`contract`]: the test suite every engine must pass; the mock passes it.
 //! - [`stats`]: the stats overlay model every engine fills (PLAY-010).

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # LGPL-2.1+ libmpv (PLAY-002): mpv -Dgpl=false + libplacebo + libass on top of
-# our LGPL FFmpeg (tools/ffmpeg), for Linux, Windows, Android (3 ABIs) and macOS.
+# our LGPL FFmpeg (tools/ffmpeg), for Linux, Windows, Android (3 ABIs), macOS
+# and (PLAY-APL-013, AlphaPlayerKit) iOS, tvOS and their simulators.
 # Runs the licence gate on every artifact and uploads the result. A build is
 # named by the hash of both recipes plus the toolchain (tools/ci/prebuilt.sh,
 # ADR-0119) and taken from actions/cache or the release `prebuilt` when it
@@ -27,8 +28,9 @@ on:
   workflow_dispatch:
   # release-app.yml (PLAY-013): the app bundles these artifacts. `release`
   # builds only what the app ships (Linux x86_64, Windows x86_64, Android
-  # ABIs, macOS arm64 and x86_64, sources); `apple_only` skips Linux, Windows
-  # and Android (macOS-only dry runs of the app, PKG-019); `windows_only`
+  # ABIs, macOS arm64 and x86_64, sources; no iOS/tvOS); `apple_only` skips
+  # Linux, Windows and Android (macOS-only dry runs of the app, PKG-019;
+  # apple-core.yml for AlphaPlayerKit's xcframeworks, PLAY-APL-013); `windows_only`
   # builds only Windows x86_64 and the sources (Windows-only dry runs, PKG-020);
   # `linux_only` only Linux (x86_64, arm64) and the sources (the Linux update test, PKG-024).
   # prebuilt.yml (CI-008): `publish` also uploads every new build (and the
@@ -354,6 +356,7 @@ jobs:
     name: ${{ matrix.target }}
     needs: sources
     # Also in release builds: the macOS app ships both slices (PKG-019).
+    # iOS/tvOS (PLAY-APL-013) everywhere except release builds of the app.
     if: ${{ !inputs.windows_only && !inputs.linux_only && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: macos-15
     env:
@@ -362,7 +365,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [macos-arm64, macos-x86_64]
+        target: ${{ fromJSON(inputs.release && '["macos-arm64","macos-x86_64"]' || '["macos-arm64","macos-x86_64","ios-arm64","ios-sim-arm64","tvos-arm64","tvos-sim-arm64"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -390,6 +393,8 @@ jobs:
           fi
       - name: Install toolchain
         run: |
+          # cmake (preinstalled on the runner) builds glslang for the Vulkan output.
+          cmake --version | head -1
           HOMEBREW_NO_AUTO_UPDATE=1 brew install nasm pkgconf
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install -q "meson==$MESON_VERSION" "ninja==$NINJA_VERSION"

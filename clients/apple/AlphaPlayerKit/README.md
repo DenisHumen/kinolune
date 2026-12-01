@@ -4,7 +4,7 @@
 
 Apple-движки воспроизведения за контрактом ядра `PlayerEngine` (PLAY-APL, [ADR-0003](../../../docs/adr/0003-native-player-surfaces-engines.md), [ADR-0017](../../../docs/adr/0017-player-engine-contract.md), [ADR-0180](../../../docs/adr/0035-apple-engines-foreign-player-engine-mpvkit.md)). SwiftPM-пакет для iOS 15+, tvOS 15+, macOS 12+; его используют Flutter-плагин `pa_player_apple` (PLAY-APL-004) и tvOS-приложение.
 
-Этап 1 (PLAY-APL-001) — **`MPVEngine`** на libmpv из [MPVKit](https://github.com/mpvkit/MPVKit) (`EngineKind.mpv`, последний движок цепочки Auto на Apple). Дальше здесь появятся AVPlayer (PLAY-APL-002) и свой движок FFmpeg → VideoToolbox (PLAY-APL-005).
+Этап 1 (PLAY-APL-001) — **`MPVEngine`** на нашей LGPL-2.1-сборке libmpv и FFmpeg (пакет [`MPVLGPL`](../MPVLGPL/README.md), PLAY-APL-013; `EngineKind.mpv`, последний движок цепочки Auto на Apple). Дальше здесь появятся AVPlayer (PLAY-APL-002) и свой движок FFmpeg → VideoToolbox (PLAY-APL-005).
 
 ## Использование
 
@@ -47,14 +47,14 @@ try engine.openMedia(request: OpenRequest(
 - `PlaybackAudioSession` (iOS, tvOS) — `.playback` + `.moviePlayback`, прерывания, отключение наушников → пауза, текущий вывод (`AudioRoute`, AirPlay).
 - `MPVEngine.setVideoSuspended(_:)` — `vo=null` без остановки звука (iOS не даёт GPU в фоне).
 
-## Лицензия MPVKit
+## Лицензия: только LGPL-2.1 (PLAY-APL-013)
 
-Только продукт `MPVKit` (LGPL), не `MPVKit-GPL`; версия закреплена `exact:` в `Package.swift`. Сборка `1.1.0-n9.0.2`: mpv 0.41 с `-Dgpl=false`, FFmpeg 8.0 с `--enable-version3` (LGPLv3). `scripts/check-license.sh`:
+libmpv (`-Dgpl=false`) и FFmpeg (без `--enable-version3`, «LGPL version 2.1 or later») — наши сборки из [`tools/mpv`](../../../tools/mpv/README.md), подключённые локальным пакетом [`../MPVLGPL`](../MPVLGPL/README.md) (xcframework для iOS, iOS Simulator, tvOS, tvOS Simulator и macOS). MPVKit больше не используется: его FFmpeg собран под LGPL-3.0 и не годится для App Store. `scripts/check-license.sh`:
 
-- `manifest` — зависимость только от `MPVKit` с `exact:`, нигде в коде нет `-GPL` (в CI ещё и канарейка: манифест с `MPVKit-GPL` обязан не пройти);
-- `binary <dir>` — во всех Mach-O собранных продуктов есть `-Dgpl=false` и нет `-Dgpl=true`, `--enable-gpl`, `--enable-nonfree`, «GPL version» (кроме LGPL).
+- `manifest [--store]` — зависимость от продукта `MPVLGPL` пакета `../MPVLGPL`, нигде в коде нет MPVKit и продуктов `-GPL` (в CI — канарейки: манифест с MPVKit и с `-GPL` обязаны не пройти);
+- `binary [--store] <dir>` — во всех Mach-O собранных продуктов есть `-Dgpl=false` и нет `-Dgpl=true`, `--enable-gpl`, `--enable-nonfree`, «GPL version» (кроме LGPL); в профиле `--store` ещё запрещены `--enable-version3` и «LGPL version 3», и FFmpeg обязан сообщать «LGPL version 2.1 or later».
 
-**Сборка с MPVKit — только для разработки и CI, не для релиза.** Для App Store политика проекта — только LGPL-2.1 (CLAUDE.md, ADR-0005), а FFmpeg в MPVKit — LGPL-3.0. Профиль `--store` (`check-license.sh manifest --store`, `binary --store`, или `PA_LICENSE_PROFILE=store scripts/test.sh …`) запрещает MPVKit в манифесте и `--enable-version3` / «LGPL version 3» в бинарниках и сейчас падает намеренно; CI проверяет, что он падает, и помечает сборку как нерелизную. Релизный конвейер Apple обязан использовать `--store`. Переход на свою LGPL-2.1-сборку FFmpeg + libmpv — PLAY-APL-013.
+CI (`apple-core.yml`, jobs `player` и `flutter-plugin`) запускает оба профиля; профиль `--store` — тот, что нужен релизным сборкам ([ADR-NNNN](../../../docs/adr/NNNN-apple-lgpl21-libmpv-xcframeworks.md)).
 
 ## Тесты
 
@@ -62,6 +62,9 @@ try engine.openMedia(request: OpenRequest(
 
 ```bash
 tools/bindings/build-xcframework.sh                      # PACoreFFI.xcframework (macOS + Xcode)
+# libmpv + FFmpeg (LGPL-2.1): собрать tools/mpv для macos-arm64, ios-sim-arm64, tvos-sim-arm64 …
+# (или скачать артефакты libmpv-<target> из CI) и сделать xcframework:
+clients/apple/MPVLGPL/scripts/make-xcframeworks.sh clients/apple/MPVLGPL/Frameworks tools/mpv/out/*os*
 clients/apple/AlphaPlayerKit/scripts/make-fixtures.sh /tmp/pa-fixtures      # контрактные MKV (ffmpeg)
 clients/apple/AlphaPlayerKit/scripts/make-qa-media.py /tmp/pa-qa-media      # MKV из QA-002
 clients/apple/AlphaPlayerKit/scripts/test.sh ios  /tmp/pa-fixtures /tmp/pa-qa-media
@@ -75,4 +78,4 @@ clients/apple/AlphaPlayerKit/scripts/test.sh tvos /tmp/pa-fixtures /tmp/pa-qa-me
 
 Без переменных `PA_PLAYER_FIXTURES` и `PA_QA_MEDIA` медиатесты пропускаются. В CI — job `player` в `.github/workflows/apple-core.yml` (macos-15).
 
-Без Mac: `scripts/linux-dev-test.sh docker` собирает те же исходники и тесты с libmpv дистрибутива в Docker (`swift:6.1-noble`). Это быстрая проверка логики движка, не замена Apple CI: другая версия mpv, нет MPVKit и проверки LGPL.
+Без Mac: `scripts/linux-dev-test.sh docker` собирает те же исходники и тесты с libmpv дистрибутива в Docker (`swift:6.1-noble`). Это быстрая проверка логики движка, не замена Apple CI: другая версия mpv, не наша LGPL-сборка и без проверки LGPL.
