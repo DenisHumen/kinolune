@@ -339,7 +339,9 @@ fn parse_nxnn(lower: &str) -> Option<Tag> {
         i: 0,
     };
     // `Looney Tunes 1940x01`: a year as the season.
-    let season = c.num(2).or_else(|| c.num(4).filter(|y| (YEAR_MIN..=YEAR_MAX).contains(y)))?;
+    let season = c
+        .num(2)
+        .or_else(|| c.num(4).filter(|y| (YEAR_MIN..=YEAR_MAX).contains(y)))?;
     // `0x539` is hex, not season 0.
     if !c.eat(b'x') || lower.starts_with("0x") {
         return None;
@@ -407,7 +409,14 @@ fn parse_part_glued(lower: &str) -> Option<u32> {
 
 /// `season2`, `season02`.
 fn parse_season_glued(lower: &str) -> Option<u32> {
-    for p in ["season", "saison", "сезон", "temporada", "stagione", "staffel"] {
+    for p in [
+        "season",
+        "saison",
+        "сезон",
+        "temporada",
+        "stagione",
+        "staffel",
+    ] {
         if let Some(rest) = lower.strip_prefix(p)
             && let Some(n) = ascii_digits_value(rest)
             && rest.len() <= 3
@@ -420,7 +429,12 @@ fn parse_season_glued(lower: &str) -> Option<u32> {
 
 /// Chinese numerals 一…九十九 → number.
 fn cjk_number(s: &str) -> Option<(u32, usize)> {
-    let digit = |c: char| "零一二三四五六七八九".chars().position(|d| d == c).map(|p| p as u32);
+    let digit = |c: char| {
+        "零一二三四五六七八九"
+            .chars()
+            .position(|d| d == c)
+            .map(|p| p as u32)
+    };
     let mut value = 0u32;
     let mut current = 0u32;
     let mut len = 0usize;
@@ -680,9 +694,9 @@ fn is_tech(entry: Option<Entry>, lower: &str) -> bool {
 /// `HDTVx264`, `DLx264`: a source with the codec glued on.
 fn is_source_codec(lower: &str) -> bool {
     ["x264", "x265", "h264", "h265"].iter().any(|c| {
-        lower.strip_suffix(c).is_some_and(|p| {
-            p == "dl" || lexicon::lookup(p).is_some_and(|e| e.lex == Lex::Source)
-        })
+        lower
+            .strip_suffix(c)
+            .is_some_and(|p| p == "dl" || lexicon::lookup(p).is_some_and(|e| e.lex == Lex::Source))
     })
 }
 
@@ -691,9 +705,34 @@ fn is_source_codec(lower: &str) -> bool {
 fn is_container_word(lower: &str) -> bool {
     matches!(
         lower,
-        "mp4" | "mkv" | "avi" | "wmv" | "preair" | "hebsubs" | "nlsubs" | "esub" | "esubs"
-            | "subs" | "dl" | "ws" | "fs" | "pal" | "ntsc" | "hc" | "dubbed" | "subbed" | "cz"
-            | "hun" | "nl" | "audio" | "mp2" | "avchd" | "448kbps" | "384kbps" | "640kbps" | "dual"
+        "mp4"
+            | "mkv"
+            | "avi"
+            | "wmv"
+            | "preair"
+            | "hebsubs"
+            | "nlsubs"
+            | "esub"
+            | "esubs"
+            | "subs"
+            | "dl"
+            | "ws"
+            | "fs"
+            | "pal"
+            | "ntsc"
+            | "hc"
+            | "dubbed"
+            | "subbed"
+            | "cz"
+            | "hun"
+            | "nl"
+            | "audio"
+            | "mp2"
+            | "avchd"
+            | "448kbps"
+            | "384kbps"
+            | "640kbps"
+            | "dual"
     )
 }
 
@@ -813,7 +852,10 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                         t.dash_before
                     } else {
                         // `03-Criminal`: the hyphen after a number reads as a dash.
-                        t.text[..a].trim_end_matches('-').bytes().all(|b| b.is_ascii_digit())
+                        t.text[..a]
+                            .trim_end_matches('-')
+                            .bytes()
+                            .all(|b| b.is_ascii_digit())
                     },
                     slash_before: if k == 0 { t.slash_before } else { false },
                     glued_hyphen: false,
@@ -859,10 +901,9 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                 |p: usize| p > 0 && extra_suffix(&core(&t.text[p + 1..]).to_lowercase()).is_some();
             // The longest release-token prefix: `WEB-DL-GROUP` → `GROUP`.
             t.text
-                .match_indices('-')
+                .rmatch_indices('-')
                 .map(|(p, _)| p)
-                .filter(|&p| left_tech(p))
-                .last()
+                .find(|&p| left_tech(p))
                 .or_else(|| t.text.rfind('-').filter(|&p| right_extra(p)))
         };
         match split {
@@ -902,8 +943,8 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
 
 /// Whether a hyphen-free piece is an episode marker on its own.
 fn is_marker_piece(lower: &str) -> bool {
-    let ep_glued = (lower.starts_with('e') || lower.starts_with("ep"))
-        && parse_episode_glued(lower).is_some();
+    let ep_glued =
+        (lower.starts_with('e') || lower.starts_with("ep")) && parse_episode_glued(lower).is_some();
     matches!(parse_sxxexx(lower), Some(Tag::SeasonEp { .. }))
         || parse_nxnn(lower).is_some()
         || ep_glued
@@ -995,9 +1036,12 @@ fn season_range(lower: &str) -> Option<Vec<u32>> {
 /// Multi-season packs: `S01-S10`, `[S01-07]`, `Season 1 - 4`,
 /// `Seasons 1 & 2`, `Seasons 1 to 5`, `Season 1-3`, `Season 1&3`.
 fn multi_seasons(out: &mut [Classified], lowers: &[String]) {
-    let next = |out: &[Classified], k: usize| (k + 1..out.len()).find(|&j| out[j].tag != Tag::Consumed);
+    let next =
+        |out: &[Classified], k: usize| (k + 1..out.len()).find(|&j| out[j].tag != Tag::Consumed);
     for k in 0..out.len() {
-        let Tag::Season(first) = out[k].tag else { continue };
+        let Tag::Season(first) = out[k].tag else {
+            continue;
+        };
         let last_tok = out[k].covers.end - 1;
         let tok_lower = &lowers[last_tok];
         if let Some(r) = season_range(&lowers[out[k].covers.start]) {
@@ -1008,7 +1052,11 @@ fn multi_seasons(out: &mut [Classified], lowers: &[String]) {
             out[k].seasons = l;
             continue;
         }
-        if let Some(n) = parse_num(core(&out[k].tok.text)).filter(|_| out[k].covers.len() == 1).or_else(|| parse_num(tok_lower)).filter(|n| n.range && n.values.len() <= 30) {
+        if let Some(n) = parse_num(core(&out[k].tok.text))
+            .filter(|_| out[k].covers.len() == 1)
+            .or_else(|| parse_num(tok_lower))
+            .filter(|n| n.range && n.values.len() <= 30)
+        {
             out[k].seasons = n.values.iter().map(|v| v.number).collect();
             continue;
         }
@@ -1017,8 +1065,10 @@ fn multi_seasons(out: &mut [Classified], lowers: &[String]) {
         }
         // `Season 1 - 4`, `Seasons 1 & 2`, `Seasons 1 to 5`.
         let Some(j) = next(out, k) else { continue };
-        let joiner = matches!(lowers[out[j].covers.start].as_str(), "&" | "to" | "and" | "a" | "à")
-            && out[j].tok.bracket == out[k].tok.bracket;
+        let joiner = matches!(
+            lowers[out[j].covers.start].as_str(),
+            "&" | "to" | "and" | "a" | "à"
+        ) && out[j].tok.bracket == out[k].tok.bracket;
         let (num_at, consumed): (usize, Vec<usize>) = if joiner {
             match next(out, j) {
                 Some(m) => (m, vec![j, m]),
@@ -1040,7 +1090,9 @@ fn multi_seasons(out: &mut [Classified], lowers: &[String]) {
         } else {
             continue;
         };
-        let Tag::Num(n) = &out[num_at].tag else { continue };
+        let Tag::Num(n) = &out[num_at].tag else {
+            continue;
+        };
         let last = n.values[0].number;
         if n.range || n.year_like.is_some() || last <= first || last > 99 || last - first > 30 {
             continue;
@@ -1056,8 +1108,17 @@ fn multi_seasons(out: &mut [Classified], lowers: &[String]) {
 fn is_episode_word_after(lower: &str) -> bool {
     matches!(
         lower,
-        "серия" | "серии" | "эпизод" | "seriya" | "serii" | "seriia" | "serija" | "rész"
-            | "bolum" | "bölüm" | "folge"
+        "серия"
+            | "серии"
+            | "эпизод"
+            | "seriya"
+            | "serii"
+            | "seriia"
+            | "serija"
+            | "rész"
+            | "bolum"
+            | "bölüm"
+            | "folge"
     )
 }
 
@@ -1099,8 +1160,20 @@ fn ordinal(lower: &str) -> Option<u32> {
     // `2nd`; Spanish/Portuguese `1a`, `04ª`, `2º`; Russian `5-й`, `09-я`.
     matches!(
         &lower[digits_end..],
-        "st" | "nd" | "rd" | "th" | "a" | "ª" | "º" | "o" | "e" | "-й" | "-я" | "-го" | "-ый"
-            | "-ой" | "-th"
+        "st" | "nd"
+            | "rd"
+            | "th"
+            | "a"
+            | "ª"
+            | "º"
+            | "o"
+            | "e"
+            | "-й"
+            | "-я"
+            | "-го"
+            | "-ый"
+            | "-ой"
+            | "-th"
     )
     .then_some(n)
 }
@@ -1224,8 +1297,8 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
                     && small(&parse_num(core(&tokens[i + 2].text)), 99).is_some()
                     && !(same_run(i + 2, i + 3) && is_episode_word_after(&lowers[i + 3]));
                 tag = match b {
-                    "season" | "сезон" | "temporada" | "staffel" | "évad" | "sezon"
-                    | "sezonul" | "stagione" | "saison"
+                    "season" | "сезон" | "temporada" | "staffel" | "évad" | "sezon" | "sezonul"
+                    | "stagione" | "saison"
                         if !number_after =>
                     {
                         ordinal(a)
@@ -1278,10 +1351,7 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
         }
 
         // `Title - OP`, `Title - ED`: an opening or ending after a dash.
-        if tag.is_none()
-            && t.dash_before
-            && matches!(t.text.as_str(), "OP" | "ED")
-        {
+        if tag.is_none() && t.dash_before && matches!(t.text.as_str(), "OP" | "ED") {
             tag = Some(Tag::Extra(if t.text.ends_with("OP") {
                 ExtraKind::Opening
             } else {
@@ -1385,10 +1455,16 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
             continue;
         }
         let last = b.tokens.end - 1;
-        let Some(k) = out.iter().position(|c| c.covers.start == last) else { continue };
+        let Some(k) = out.iter().position(|c| c.covers.start == last) else {
+            continue;
+        };
         if let Tag::Num(n) = &out[k].tag
             && let Some(y) = n.year_like
-            && out[..k].iter().rev().take_while(|c| c.tok.bracket == out[k].tok.bracket).any(|c| c.tag == Tag::Free)
+            && out[..k]
+                .iter()
+                .rev()
+                .take_while(|c| c.tok.bracket == out[k].tok.bracket)
+                .any(|c| c.tag == Tag::Free)
         {
             out[k].tag = Tag::Year(y);
         }
@@ -1423,12 +1499,15 @@ fn demote_weak(out: &mut [Classified], weak: &[bool]) {
         .enumerate()
         .position(|(k, c)| c.tok.bracket.is_none() && strong(c, weak[k]))
         .unwrap_or(usize::MAX);
-    let tagged =
-        |c: &Classified| !matches!(c.tag, Tag::Free | Tag::Num(_) | Tag::Consumed | Tag::Year(_));
+    let tagged = |c: &Classified| {
+        !matches!(
+            c.tag,
+            Tag::Free | Tag::Num(_) | Tag::Consumed | Tag::Year(_)
+        )
+    };
     let year_next = |k: usize| {
         out.get(k + 1).is_some_and(|c| {
-            matches!(c.tag, Tag::Year(_))
-                || matches!(&c.tag, Tag::Num(n) if n.year_like.is_some())
+            matches!(c.tag, Tag::Year(_)) || matches!(&c.tag, Tag::Num(n) if n.year_like.is_some())
         })
     };
     let mut demote = Vec::new();
@@ -1440,7 +1519,10 @@ fn demote_weak(out: &mut [Classified], weak: &[bool]) {
         let right = out.get(k + 1);
         // `The English`, `A French Affair`: an article makes it a title word.
         if left.is_some_and(|c| {
-            matches!(c.tok.text.to_lowercase().as_str(), "the" | "a" | "an" | "le" | "la" | "der" | "die" | "das")
+            matches!(
+                c.tok.text.to_lowercase().as_str(),
+                "the" | "a" | "an" | "le" | "la" | "der" | "die" | "das"
+            )
         }) {
             demote.push(k);
             continue;

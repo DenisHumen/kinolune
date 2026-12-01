@@ -114,7 +114,9 @@ pub(crate) fn analyze(
         && toks.first().is_some_and(|t| t.tok.bracket == Some(0))
         && (!toks[b0.tokens.clone()].iter().any(hard)
             || (!name[b0.inner.clone()].contains([' ', '_'])
-                && toks[b0.tokens.clone()].iter().all(|t| matches!(t.tag, Tag::Free | Tag::Num(_)))
+                && toks[b0.tokens.clone()]
+                    .iter()
+                    .all(|t| matches!(t.tag, Tag::Free | Tag::Num(_)))
                 && toks[b0.tokens.clone()].iter().any(|t| t.tag == Tag::Free)))
         && toks[b0.tokens.clone()]
             .iter()
@@ -257,7 +259,9 @@ pub(crate) fn analyze(
     }
 
     let crc_or_fansub = group_bracket.is_some()
-        || toks.iter().any(|t| t.tok.text.to_lowercase().contains("fansub"))
+        || toks
+            .iter()
+            .any(|t| t.tok.text.to_lowercase().contains("fansub"))
         || toks.iter().any(|t| matches!(t.tag, Tag::Crc(_)))
         || group.as_deref().is_some_and(|g| {
             lexicon::lookup(&g.to_lowercase()).is_some_and(|e| e.lex == lexicon::Lex::Group)
@@ -363,7 +367,15 @@ pub(crate) fn analyze(
             let prev = (0..k).rev().find(|&j| toks[j].tag != Tag::Consumed);
             let next = next_real_tok(&toks, k);
             let near = |j: Option<usize>| {
-                j.is_some_and(|j| matches!(toks[j].tag, Tag::SeasonEp { season: Some(_), .. }))
+                j.is_some_and(|j| {
+                    matches!(
+                        toks[j].tag,
+                        Tag::SeasonEp {
+                            season: Some(_),
+                            ..
+                        }
+                    )
+                })
             };
             // `The 100 S03E05` keeps a plain number before the marker.
             if near(prev) || (near(next) && (n.range || toks[k].tok.dash_before)) {
@@ -424,9 +436,10 @@ pub(crate) fn analyze(
                     && num(&toks[k]).is_some_and(|n| n.digits == 2 && !n.range)
                     && toks[k].tok.text.starts_with('0')
                     && !toks[k].tok.dash_before
-                    && (0..k).rev().find(|&j| toks[j].tag != Tag::Consumed).is_some_and(|j| {
-                        toks[j].tag == Tag::Free
-                    })
+                    && (0..k)
+                        .rev()
+                        .find(|&j| toks[j].tag != Tag::Consumed)
+                        .is_some_and(|j| toks[j].tag == Tag::Free)
                     && next_real_tok(&toks, k).is_some_and(|j| {
                         plain(&toks[j]) && toks[j].tag == Tag::Free && !toks[j].tok.dash_before
                     })
@@ -445,13 +458,11 @@ pub(crate) fn analyze(
                 }
                 _ => match at_title_end() {
                     Some(k) => (Some(k), 2),
-                    None => match year_tok
-                        .and_then(|y| next_real_tok(&toks, y))
-                        .filter(|&j| {
-                            plain(&toks[j])
-                                && candidate(j)
-                                && num(&toks[j]).is_some_and(|n| n.digits == 3 && !n.range)
-                        }) {
+                    None => match year_tok.and_then(|y| next_real_tok(&toks, y)).filter(|&j| {
+                        plain(&toks[j])
+                            && candidate(j)
+                            && num(&toks[j]).is_some_and(|n| n.digits == 3 && !n.range)
+                    }) {
                         Some(j) => (Some(j), 2),
                         None => (padded_mid(), 4),
                     },
@@ -471,7 +482,7 @@ pub(crate) fn analyze(
                 && plain_idx.iter().any(|&j| j > k && toks[j].tag == Tag::Free)
                 && {
                     let text = &toks[k].tok.text;
-                    let padded = text.starts_with('0');
+                    let padded = text.starts_with('0') && text.len() >= 2;
                     let dotted = text.ends_with('.');
                     let dash_next = next_real(k).is_some_and(|j| toks[j].tok.dash_before);
                     (dotted && padded)
@@ -503,9 +514,9 @@ pub(crate) fn analyze(
                     });
             // `Blade Runner 2049`: a 4-digit number ending a title without
             // fansub signs is part of the title.
-            let padded = toks[k].tok.text.starts_with('0');
-            let title_number =
-                style == 2 && n.digits == 4 && !crc_or_fansub && !n.range && !padded;
+            // `07` is padded, a lone `0` (`Jujutsu Kaisen 0`) is not.
+            let padded = toks[k].tok.text.starts_with('0') && n.digits >= 2;
+            let title_number = style == 2 && n.digits == 4 && !crc_or_fansub && !n.range && !padded;
             // `Show.Name.117.HDTV`, `FooBar.0307.PDTV`: scene releases write
             // season and episode as one number.
             let see = style == 2
@@ -642,7 +653,10 @@ const TAIL_JUNK: &[&str] = &[
 fn is_tail_junk(text: &str) -> bool {
     let l = text.to_lowercase();
     TAIL_JUNK.contains(&l.as_str())
-        || matches!(l.as_str(), "english" | "french" | "german" | "spanish" | "italian")
+        || matches!(
+            l.as_str(),
+            "english" | "french" | "german" | "spanish" | "italian"
+        )
 }
 
 /// `PLUTONiUM-AsRequested` → `PLUTONiUM`, `edhd-sample` → `edhd`.
@@ -805,7 +819,13 @@ fn title_qualifiers(a: &Analysis, marker: &dyn Fn(usize) -> bool) -> Vec<Option<
                 // `- S06E01` the year is just the year.
                 Tag::Year(_) => {
                     paren(k).is_some_and(|b| b.tokens.len() == 1)
-                        && !matches!(toks[m].tag, Tag::SeasonEp { season: Some(_), .. })
+                        && !matches!(
+                            toks[m].tag,
+                            Tag::SeasonEp {
+                                season: Some(_),
+                                ..
+                            }
+                        )
                 }
                 Tag::Consumed => true,
                 _ => false,
@@ -1136,7 +1156,10 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
     // UHD mark is a UHD Blu-ray.
     if let Some(src) = &out.source {
         let l = src.to_ascii_lowercase();
-        let blu = matches!(l.as_str(), "bluray" | "blu-ray" | "bdrip" | "brrip" | "bdremux" | "remux");
+        let blu = matches!(
+            l.as_str(),
+            "bluray" | "blu-ray" | "bdrip" | "brrip" | "bdremux" | "remux"
+        );
         let uhd = toks.iter().any(|t| {
             matches!(
                 t.tok.text.to_ascii_lowercase().as_str(),
@@ -1163,10 +1186,12 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
         && s > 0
         && !eps_with_season
         && !out.episodes.is_empty()
-        && out
-            .episodes
-            .iter()
-            .all(|e| e.fraction.is_none() && e.number >= 100 && e.number / 100 == s && e.number % 100 > 0)
+        && out.episodes.iter().all(|e| {
+            e.fraction.is_none()
+                && e.number >= 100
+                && e.number / 100 == s
+                && !e.number.is_multiple_of(100)
+        })
     {
         for e in &mut out.episodes {
             e.number %= 100;

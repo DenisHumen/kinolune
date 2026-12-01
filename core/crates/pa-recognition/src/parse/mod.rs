@@ -65,7 +65,7 @@ use interpret::{Analysis, Context};
 use lexicon::RootKind;
 
 /// Version of the parser rules; bump when results change.
-pub const PARSER_VERSION: &str = "0.3.1";
+pub const PARSER_VERSION: &str = "0.4.0";
 
 /// Longest input we look at, in bytes. Longer paths are truncated from the
 /// left (folders), keeping the name: protects against pathological input.
@@ -369,9 +369,11 @@ fn folder_context(folders: &[String]) -> FolderContext {
         let mut hyps = parse_name(f, Context::default());
         hyps.sort_by(|a, b| b.weight.total_cmp(&a.weight));
         let explicit = |h: &Hypothesis| {
-            h.reasons
-                .iter()
-                .any(|r| r.ends_with(":episode") || r.ends_with(":absolute") || r.ends_with(":season_episode"))
+            h.reasons.iter().any(|r| {
+                r.ends_with(":episode")
+                    || r.ends_with(":absolute")
+                    || r.ends_with(":season_episode")
+            })
         };
         let pick = match hyps.first() {
             Some(first) if explicit(first) => hyps.iter().find(|h| !explicit(h)).or(Some(first)),
@@ -439,7 +441,11 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
     // `Westworld.S02E03.720p/sample/Westworld.S01E01.sample.mkv`: a sample
     // or proof inside a release folder belongs to that release.
     let sample = p.extra == Some(ExtraKind::Sample)
-        || split.name.to_ascii_lowercase().split(['.', '-', '_', ' ']).any(|w| w == "proof");
+        || split
+            .name
+            .to_ascii_lowercase()
+            .split(['.', '-', '_', ' '])
+            .any(|w| w == "proof");
     if sample && f.folder_episodes.len() == 1 {
         p.season = f.folder_season.or(p.season);
         p.episodes = f.folder_episodes.clone();
@@ -457,7 +463,9 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
     // episode's name.
     if let (Some(t), Some(ft)) = (&p.title, &f.title)
         && p.episode_title.is_none()
-        && let Some(rest) = t.strip_prefix(ft.as_str()).and_then(|r| r.strip_prefix(" - "))
+        && let Some(rest) = t
+            .strip_prefix(ft.as_str())
+            .and_then(|r| r.strip_prefix(" - "))
         && !rest.is_empty()
         && p.episodes.is_empty()
         && p.year.is_none()
@@ -524,11 +532,13 @@ fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, 
         // `Season 1/show.name.0106.720p.mkv`: the bare number starts with
         // the folder's season.
         if let Some(s) = p.season.filter(|s| *s > 0)
-            && reasons.iter().any(|r| r.starts_with("number ") && r.ends_with(":episode"))
+            && reasons
+                .iter()
+                .any(|r| r.starts_with("number ") && r.ends_with(":episode"))
             && p.episodes.len() == 1
             && p.episodes[0].number >= 100
             && p.episodes[0].number / 100 == s
-            && p.episodes[0].number % 100 > 0
+            && !p.episodes[0].number.is_multiple_of(100)
         {
             p.episodes[0].number %= 100;
         }

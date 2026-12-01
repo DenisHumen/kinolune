@@ -84,7 +84,13 @@ fn strip_comment(line: &str) -> &str {
             None if b == b'\'' || b == b'"' => {
                 // A quote opens a quoted scalar only at its start.
                 let prev = line[..i].trim_end();
-                if prev.is_empty() || prev.ends_with(':') || prev.ends_with('-') || prev.ends_with('?') || prev.ends_with('[') || prev.ends_with(',') {
+                if prev.is_empty()
+                    || prev.ends_with(':')
+                    || prev.ends_with('-')
+                    || prev.ends_with('?')
+                    || prev.ends_with('[')
+                    || prev.ends_with(',')
+                {
                     quote = Some(b);
                 }
             }
@@ -139,19 +145,20 @@ fn scalar(raw: &str) -> Value {
         _ => {}
     }
     let digits = s.strip_prefix(['-', '+']).unwrap_or(s);
-    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) && (digits == "0" || !digits.starts_with('0')) {
-        if let Ok(n) = s.parse::<i64>() {
-            return Value::from(n);
-        }
+    if !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && (digits == "0" || !digits.starts_with('0'))
+        && let Ok(n) = s.parse::<i64>()
+    {
+        return Value::from(n);
     }
     if digits.bytes().filter(|&b| b == b'.').count() == 1
         && digits.bytes().all(|b| b.is_ascii_digit() || b == b'.')
         && !digits.starts_with('.')
         && !digits.ends_with('.')
+        && let Ok(f) = s.parse::<f64>()
     {
-        if let Ok(f) = s.parse::<f64>() {
-            return Value::from(f);
-        }
+        return Value::from(f);
     }
     Value::String(s.to_owned())
 }
@@ -200,7 +207,10 @@ fn guessit_raw(text: &str) -> Vec<(String, Map<String, Value>)> {
         let Some(map) = current.as_mut() else {
             continue;
         };
-        if let Some(item) = body.strip_prefix("- ").or_else(|| (body == "-").then_some("")) {
+        if let Some(item) = body
+            .strip_prefix("- ")
+            .or_else(|| (body == "-").then_some(""))
+        {
             if let Some(k) = &last_key {
                 let entry = map.entry(k.clone()).or_insert(Value::Array(Vec::new()));
                 if !entry.is_array() {
@@ -218,10 +228,10 @@ fn guessit_raw(text: &str) -> Vec<(String, Map<String, Value>)> {
         let k = unquote(k);
         if indent > 2 {
             // Nested mapping (`options:`); remember that it exists only.
-            if let Some(parent) = &nested_under {
-                if let Some(Value::Object(m)) = map.get_mut(parent) {
-                    m.insert(k, scalar(v));
-                }
+            if let Some(parent) = &nested_under
+                && let Some(Value::Object(m)) = map.get_mut(parent)
+            {
+                m.insert(k, scalar(v));
             }
             continue;
         }
@@ -450,9 +460,25 @@ pub fn canonical_source(s: &str) -> String {
     let blu = |r: &str| {
         matches!(
             r,
-            "bluray" | "bd" | "bdrip" | "brrip" | "bdremux" | "bdmv" | "bd25" | "bd50" | "bdr"
-                | "blurayrip" | "bluray1080p" | "brip" | "remux" | "blurayremux" | "bluraymux"
-                | "bdmux" | "brmux" | "bdripmux" | "brripmux"
+            "bluray"
+                | "bd"
+                | "bdrip"
+                | "brrip"
+                | "bdremux"
+                | "bdmv"
+                | "bd25"
+                | "bd50"
+                | "bdr"
+                | "blurayrip"
+                | "bluray1080p"
+                | "brip"
+                | "remux"
+                | "blurayremux"
+                | "bluraymux"
+                | "bdmux"
+                | "brmux"
+                | "bdripmux"
+                | "brripmux"
         )
     };
     if uhd && blu(rest) {
@@ -465,10 +491,8 @@ pub fn canonical_source(s: &str) -> String {
         return "blu-ray".into();
     }
     let v = match k {
-        "web" | "webdl" | "webrip" | "webhd" | "webdlrip" | "webhdrip" | "webcap" | "webmux" | "webuhd"
-        | "dlmux" | "webdlmux" => {
-            "web"
-        }
+        "web" | "webdl" | "webrip" | "webhd" | "webdlrip" | "webhdrip" | "webcap" | "webmux"
+        | "webuhd" | "dlmux" | "webdlmux" => "web",
         "hdtv" | "hdtvrip" | "hdrip" | "hdtvmux" => "hdtv",
         "ahdtv" | "analoghdtv" => "analog hdtv",
         "pdtv" | "dvb" | "dvbrip" | "dtv" | "digitaltv" | "pdtvrip" | "dtvrip" | "hdtvdvb" => {
@@ -476,8 +500,8 @@ pub fn canonical_source(s: &str) -> String {
         }
         "sdtv" | "tvrip" | "tv" => "tv",
         "dsr" | "dsrip" | "satrip" | "dthrip" | "dth" | "satellite" | "ds" => "satellite",
-        "dvd" | "dvdrip" | "dvdr" | "dvd5" | "dvd9" | "dvdremux" | "dvdmux" | "videots" | "dvdiso"
-        | "r5" | "dvdscr" | "dvdscreener" => "dvd",
+        "dvd" | "dvdrip" | "dvdr" | "dvd5" | "dvd9" | "dvdremux" | "dvdmux" | "videots"
+        | "dvdiso" | "r5" | "dvdscr" | "dvdscreener" => "dvd",
         "hddvd" | "hddvdrip" => "hd-dvd",
         "vhs" | "vhsrip" => "vhs",
         "ld" | "laserdisc" | "ldrip" => "laserdisc",
@@ -512,12 +536,12 @@ pub fn canonical_resolution(s: &str) -> String {
     {
         return format!("{h}p");
     }
-    if let Some((w, h)) = k.split_once(['x', '×', '*']) {
-        if let (Ok(_w), Ok(h)) = (w.trim().parse::<u32>(), h.trim().trim_end_matches('p').parse::<u32>()) {
-            if matches!(h, 360 | 480 | 540 | 576 | 720 | 1080 | 1440 | 2160 | 4320) {
-                return format!("{h}p");
-            }
-        }
+    if let Some((w, h)) = k.split_once(['x', '×', '*'])
+        && w.trim().parse::<u32>().is_ok()
+        && let Ok(h) = h.trim().trim_end_matches('p').parse::<u32>()
+        && matches!(h, 360 | 480 | 540 | 576 | 720 | 1080 | 1440 | 2160 | 4320)
+    {
+        return format!("{h}p");
     }
     k
 }
@@ -536,7 +560,8 @@ fn norm_field(field: &str, v: &Value) -> Option<Value> {
                 .collect();
             items.sort();
             items.dedup();
-            (!items.is_empty()).then(|| Value::Array(items.into_iter().map(Value::String).collect()))
+            (!items.is_empty())
+                .then(|| Value::Array(items.into_iter().map(Value::String).collect()))
         }
     }
 }
@@ -724,9 +749,21 @@ impl ExternalReport {
     pub fn to_markdown(&self) -> String {
         let mut o = String::new();
         let _ = writeln!(o, "## Парсер на тест-кейсах guessit и anitomy\n");
-        let _ = writeln!(o, "Парсер `pa-recognition` {}. Источники: {}.\n", self.parser_version, self.sources.join("; "));
-        let _ = writeln!(o, "Кейс засчитан, если совпали все сравниваемые поля из ожидания ({}).\n", FIELDS.map(|f| format!("`{f}`")).join(", "));
-        let _ = writeln!(o, "| Набор | Кейсов | Кейс top-1 | Кейс N-best | Поля | Пропущено (neg/options/без полей) |");
+        let _ = writeln!(
+            o,
+            "Парсер `pa-recognition` {}. Источники: {}.\n",
+            self.parser_version,
+            self.sources.join("; ")
+        );
+        let _ = writeln!(
+            o,
+            "Кейс засчитан, если совпали все сравниваемые поля из ожидания ({}).\n",
+            FIELDS.map(|f| format!("`{f}`")).join(", ")
+        );
+        let _ = writeln!(
+            o,
+            "| Набор | Кейсов | Кейс top-1 | Кейс N-best | Поля | Пропущено (neg/options/без полей) |"
+        );
         let _ = writeln!(o, "|---|---:|---:|---:|---:|---|");
         let row = |o: &mut String, name: &str, c: &SuiteCounts| {
             let _ = writeln!(
@@ -814,7 +851,10 @@ mod tests {
         assert_eq!(canonical_source("BluRay"), canonical_source("Blu-ray"));
         assert_eq!(canonical_source("BDRip"), "blu-ray");
         assert_eq!(canonical_source("WEB-DL"), canonical_source("Web"));
-        assert_eq!(canonical_source("UHD BluRay"), canonical_source("Ultra HD Blu-ray"));
+        assert_eq!(
+            canonical_source("UHD BluRay"),
+            canonical_source("Ultra HD Blu-ray")
+        );
         assert_eq!(canonical_source("DVDRip"), "dvd");
         assert_eq!(canonical_resolution("1280x720"), "720p");
         assert_eq!(canonical_resolution("4K"), "2160p");

@@ -51,9 +51,9 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "web-dl" | "webdl" | "webrip" | "web-rip" | "webdlrip" | "web-dlrip" | "hdtv"
         | "hdtvrip" | "dvdrip" | "dvd-rip" | "dvdscr" | "hdrip" | "tvrip" | "satrip" | "camrip"
         | "hdcam" | "telesync" | "telecine" | "uhdrip" | "iptvrip" | "dvd5" | "dvd9" | "hddvd"
-        | "hd-dvd" | "dvd-r" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "dvb" | "dvbrip"
-        | "ahdtv" | "uhdtv" | "hdts" | "webhd" | "web-hd" | "webdl-rip" | "dvdr" | "bd25"
-        | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "ldrip" | "laserdisc"
+        | "hd-dvd" | "dvd-r" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "dvb"
+        | "dvbrip" | "ahdtv" | "uhdtv" | "hdts" | "webhd" | "web-hd" | "webdl-rip" | "dvdr"
+        | "bd25" | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "ldrip" | "laserdisc"
         | "dmrip" | "bdmux" | "brmux" | "bdripmux" | "brripmux" | "dlmux" | "hdtvmux"
         | "webdlmux" | "dvdmux" | "bluraymux" | "webcap" | "webuhd" | "amzn" | "nf" | "dsnp"
         | "hmax" | "atvp" | "itunes" => {
@@ -68,10 +68,9 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "dsr" | "tv" | "vhs" | "dm" => weak(Source),
         // Video codecs and depth.
         "x264" | "x265" | "h264" | "h265" | "h.264" | "h.265" | "hevc" | "avc" | "xvid"
-        | "divx" | "av1" | "vp9" | "vp7" | "vp8" | "vp6" | "mpeg2" | "mpeg-2" | "10bit" | "10-bit" | "hi10p" | "hi10"
-        | "8bit" | "8-bit" | "12bit" | "vc-1" | "vc1" | "x264-10bit" | "hevc-10bit" => {
-            strong(VideoCodec)
-        }
+        | "divx" | "av1" | "vp9" | "vp7" | "vp8" | "vp6" | "mpeg2" | "mpeg-2" | "10bit"
+        | "10-bit" | "hi10p" | "hi10" | "8bit" | "8-bit" | "12bit" | "vc-1" | "vc1"
+        | "x264-10bit" | "hevc-10bit" => strong(VideoCodec),
         // Audio.
         "aac" | "ac3" | "eac3" | "e-ac-3" | "e-ac3" | "dts" | "dts-hd" | "dtshd" | "dts-x"
         | "dts-ma" | "truehd" | "atmos" | "flac" | "mp3" | "opus" | "ddp" | "dd+" | "lpcm"

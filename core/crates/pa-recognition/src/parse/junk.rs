@@ -80,7 +80,11 @@ fn drop_bracket_domains(name: &str) -> Option<String> {
     let mut rest = name;
     let mut changed = false;
     while let Some(open) = rest.find(['[', '(']) {
-        let close_ch = if rest[open..].starts_with('[') { ']' } else { ')' };
+        let close_ch = if rest[open..].starts_with('[') {
+            ']'
+        } else {
+            ')'
+        };
         let Some(len) = rest[open + 1..].find(close_ch) else {
             break;
         };
@@ -192,7 +196,10 @@ fn drop_domains(name: &str) -> Option<String> {
     changed.then(|| {
         kept.retain(|c| !c.is_empty());
         // `www.site.tld - Title`: the dash that followed the address goes too.
-        while kept.first().is_some_and(|c| matches!(c.as_str(), "-" | "–" | "—" | "|")) {
+        while kept
+            .first()
+            .is_some_and(|c| matches!(c.as_str(), "-" | "–" | "—" | "|"))
+        {
             kept.remove(0);
         }
         kept.join(" ")
