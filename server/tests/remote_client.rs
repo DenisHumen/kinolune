@@ -212,6 +212,61 @@ async fn the_app_client_reads_the_server_library() {
     })
     .await;
 
+    // The app: the server as a source of its own library, scanned like any
+    // other source and shown with the same views (mode A).
+    let a = address.clone();
+    let app = tmp.path().join("app");
+    blocking(move || {
+        use pa_catalog::{Catalog, SourcesConnector};
+        use pa_secrets::{MemoryStore, SecretString};
+        use pa_sources::{SourceKind, SourceManager};
+
+        std::fs::create_dir_all(&app).unwrap();
+        let db = app.join("library.db");
+        let cat = Arc::new(Catalog::open(&db).unwrap());
+        let secrets = Arc::new(MemoryStore::new());
+        let manager = Arc::new(SourceManager::open(&db, secrets).unwrap());
+        cat.set_connector(Arc::new(SourcesConnector::new(Arc::clone(&manager))));
+
+        let probe = pa_sources::kinolune_probe(&a).unwrap();
+        let fp = probe.fingerprint.unwrap().to_string();
+        let password = SecretString::new("kira's own password");
+        assert!(
+            pa_sources::kinolune_sign_in(&a, Some(&fp), "Kira", &SecretString::new("wrong one"))
+                .is_err()
+        );
+        let account = pa_sources::kinolune_sign_in(&a, Some(&fp), "Kira", &password).unwrap();
+        let first = account.refresh_token.expose().to_owned();
+        let source = manager
+            .create_kinolune(account, Some("Home server"))
+            .unwrap();
+        assert_eq!(source.kind, SourceKind::Kinolune);
+        assert_eq!(source.options.tls_pin.as_deref(), Some(fp.as_str()));
+        let raw = std::fs::read(&db).unwrap();
+        for secret in [password.expose(), first.as_str()] {
+            assert!(!raw.windows(secret.len()).any(|w| w == secret.as_bytes()));
+        }
+        assert_eq!(manager.check(source.id).unwrap().online, Some(true));
+
+        let mut errors = Vec::new();
+        cat.scan(Some(source.id), &CancelToken::new(), &mut |u| {
+            errors.extend(u.error)
+        })
+        .unwrap();
+        assert!(errors.is_empty(), "{errors:?}");
+        let movies: Vec<_> = cat.movies().unwrap().into_iter().map(|m| m.title).collect();
+        assert_eq!(movies, ["Dune"]);
+        let shows = cat.shows().unwrap();
+        assert_eq!(shows[0].title, "Dark");
+        assert_eq!(cat.episodes(shows[0].id).unwrap().len(), 1);
+
+        // The stored token rotated with the scan's refresh.
+        let tree = manager.kinolune(source.id).unwrap();
+        let now = tree.client().profile().unwrap();
+        assert_eq!(now.name, "Kira");
+    })
+    .await;
+
     stop.send(()).unwrap();
     task.await.unwrap().unwrap();
 }

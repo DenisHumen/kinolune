@@ -34,6 +34,8 @@ pub struct SourceManager {
     pub(crate) plex: Mutex<crate::plex::Trees>,
     /// Cloud storage trees by source (NET-017), reused the same way.
     pub(crate) cloud: Mutex<crate::cloud::Trees>,
+    /// Trees of the own Kinolune servers by source (SRV-006).
+    pub(crate) kinolune: Mutex<crate::kinolune::Trees>,
     /// Where the cloud APIs are (tests: mocks).
     pub(crate) cloud_endpoints: Mutex<crate::cloud::CloudEndpoints>,
     /// Finds LAN servers again by their stable name (BUG-004).
@@ -184,6 +186,7 @@ impl SourceManager {
             subsonic: Mutex::default(),
             plex: Mutex::default(),
             cloud: Mutex::default(),
+            kinolune: Mutex::default(),
             cloud_endpoints: Mutex::default(),
             resolver: Mutex::new(Arc::new(crate::NetworkResolver)),
             asked: Mutex::default(),

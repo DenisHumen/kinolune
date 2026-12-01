@@ -53,6 +53,7 @@ futures-util = { workspace = true, features = ["sink"] }
 # The app's client of this server (SRV-006): end-to-end tests.
 pa-remote = { path = "../core/crates/pa-remote" }
 pa-scanner = { path = "../core/crates/pa-scanner" }
+pa-sources = { path = "../core/crates/pa-sources" }
 pa-vfs = { path = "../core/crates/pa-vfs" }
 # Validates live responses against the spec (JSON Schema 2020-12, SRV-002).
 jsonschema = { version = "0.61.2", default-features = false }
