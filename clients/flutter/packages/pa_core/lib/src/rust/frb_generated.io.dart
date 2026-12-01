@@ -1223,6 +1223,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreJoinRequest dco_decode_core_join_request(dynamic raw);
 
   @protected
+  CoreKinoluneServer dco_decode_core_kinolune_server(dynamic raw);
+
+  @protected
   CoreKnowledgePlan dco_decode_core_knowledge_plan(dynamic raw);
 
   @protected
@@ -3709,6 +3712,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreJoinRequest sse_decode_core_join_request(SseDeserializer deserializer);
+
+  @protected
+  CoreKinoluneServer sse_decode_core_kinolune_server(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreKnowledgePlan sse_decode_core_knowledge_plan(
@@ -6946,6 +6954,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_join_request(
     CoreJoinRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_kinolune_server(
+    CoreKinoluneServer self,
     SseSerializer serializer,
   );
 

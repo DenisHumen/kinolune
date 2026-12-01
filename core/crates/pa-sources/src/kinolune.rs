@@ -145,6 +145,51 @@ impl SourceManager {
         )
     }
 
+    /// Signs Kinolune source `id` in again with a new `account` (another
+    /// address, certificate or account, or a session that ended), and
+    /// renames it to `name` if given.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if the source is not a Kinolune server; as
+    /// [`update`](Self::update).
+    pub fn update_kinolune(
+        &self,
+        id: i64,
+        account: KinoluneAccount,
+        name: Option<&str>,
+    ) -> Result<Source> {
+        let current = self.get(id)?;
+        if current.kind != SourceKind::Kinolune {
+            return Err(Error::Invalid(format!(
+                "source {id} is not a Kinolune server"
+            )));
+        }
+        let options = SourceOptions {
+            tls_pin: account.fingerprint.clone(),
+            ..current.options
+        };
+        let source = self.update(
+            id,
+            crate::SourceUpdate {
+                name: name
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_owned),
+                address: Some(account.address.clone()),
+                username: Some(Some(account.user.clone())),
+                password: crate::PasswordChange::Set(account.refresh_token.clone()),
+                options: Some(options),
+                ..crate::SourceUpdate::default()
+            },
+        )?;
+        self.kinolune
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+        Ok(source)
+    }
+
     /// The tree of a Kinolune source, signed in with its stored refresh
     /// token; reused while the settings stay the same and the stored token
     /// is the one its client holds.

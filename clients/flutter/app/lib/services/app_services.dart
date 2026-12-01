@@ -43,6 +43,7 @@ import '../sources/availability.dart';
 import '../sources/cloud_link.dart';
 import '../sources/discovery.dart';
 import '../sources/jellyfin_link.dart';
+import '../sources/kinolune_link.dart';
 import '../sources/plex_link.dart';
 import '../sources/subsonic_link.dart';
 import '../sources/library_source_manager.dart';
@@ -77,6 +78,7 @@ class AppServices extends ChangeNotifier {
     this.jellyfin,
     this.plex,
     this.subsonic,
+    this.kinolune,
     this.trakt,
     this.cloud,
     this.discovery = const NoSourceDiscovery(),
@@ -467,6 +469,10 @@ class AppServices extends ChangeNotifier {
   /// Subsonic music servers (NET-016): the server check of the add form
   /// and scrobbles; null without the Rust core.
   final SubsonicLink? subsonic;
+
+  /// The own Kinolune server (SRV-006): checking it and signing in; null
+  /// without the Rust core.
+  final KinoluneLink? kinolune;
 
   /// Cloud storages (NET-017): MEGA and the browser sign-in of Google
   /// Drive, OneDrive and Dropbox; null without the Rust core.

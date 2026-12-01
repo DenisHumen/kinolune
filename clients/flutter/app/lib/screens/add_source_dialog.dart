@@ -30,6 +30,7 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
+import 'kinolune_source_form.dart';
 import 'plex_source_form.dart';
 import 'smb_setup.dart';
 
@@ -161,6 +162,8 @@ Future<ManagedSource?> showEditSourceDialog(
         ? CloudSourceForm(type: source.type, initial: source)
         : source.type.plexServer
         ? PlexSourceForm(initial: source)
+        : source.type.ownServer
+        ? KinoluneSourceForm(initial: source)
         : SourceForm(type: source.type, initial: source),
   ),
 );
@@ -224,6 +227,9 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
           ? JellyfinSourceForm(server: type, discovered: _found, onBack: back)
           : type.plexServer
           ? PlexSourceForm(discovered: _found, onBack: back)
+          // SRV-006: the own server signs in with its certificate.
+          : type.ownServer
+          ? KinoluneSourceForm(onBack: back)
           // NET-017: clouds sign in (browser or MEGA), no address form.
           : type.cloud
           ? CloudSourceForm(type: type, onBack: back)
@@ -293,6 +299,10 @@ String? sourceKindBadge(
   }
   // NET-017: clouds need the core's cloud clients.
   if (t.cloud && services.cloud == null) {
+    return l.sourcesUnavailableReduced;
+  }
+  // SRV-006: the own server needs the core's client.
+  if (t.ownServer && services.kinolune == null) {
     return l.sourcesUnavailableReduced;
   }
   return null;
