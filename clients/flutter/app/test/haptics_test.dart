@@ -234,7 +234,8 @@ void main() {
           ),
         ),
       );
-      unawaited(copyLink(ctx, 'https://example.org'));
+      // The clipboard answers outside the fake clock.
+      await t.runAsync(() => copyLink(ctx, 'https://example.org'));
       await t.pump();
       expect(fake.events, [HapticEvent.success]);
 
