@@ -499,6 +499,14 @@ fn is_resolution(lower: &str) -> bool {
     {
         return (3..=4).contains(&num.len()) && (240..=4320).contains(&n);
     }
+    // `1080p24`, `2160p60`: frame rate glued on.
+    if let Some((num, fps)) = lower.split_once('p')
+        && let (Some(n), Some(f)) = (ascii_digits_value(num), ascii_digits_value(fps))
+    {
+        return (3..=4).contains(&num.len())
+            && (240..=4320).contains(&n)
+            && matches!(f, 23 | 24 | 25 | 30 | 48 | 50 | 60 | 120);
+    }
     if let Some((w, h)) = lower.split_once('x')
         && let (Some(w), Some(_)) = (ascii_digits_value(w), ascii_digits_value(h))
     {
@@ -570,6 +578,15 @@ fn classify_single(text: &str, in_bracket_alone: bool, in_bracket: bool) -> (Tag
     let lower_raw = text.to_lowercase();
     if let Some(d) = parse_date(&lower) {
         return (Tag::Date(d), false);
+    }
+    // `2005-2013`: the years a series ran, not episodes.
+    if let Some((a, b)) = lower.split_once(['-', '–'])
+        && a.len() == 4
+        && b.len() == 4
+        && parse_num(a).is_some_and(|n| n.year_like.is_some())
+        && parse_num(b).is_some_and(|n| n.year_like.is_some())
+    {
+        return (Tag::Other, false);
     }
     if in_bracket_alone
         && c.len() == 8
@@ -676,7 +693,8 @@ fn extra_suffix(lower: &str) -> Option<ExtraKind> {
 /// suffix: `x264-GROUP` → `x264`, `GROUP`; `Inception-trailer` → `Inception`, `trailer`.
 fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
     let mut out = Vec::with_capacity(tokens.len());
-    for t in tokens {
+    let mut queue: std::collections::VecDeque<Token> = tokens.into();
+    while let Some(t) = queue.pop_front() {
         let lower = core(&t.text).to_lowercase();
         // `Recreation-s03-e01`, `Brothers-e01-Currahee`, `M-5x9`,
         // `S.H.I.E.L.D-S01E06`: an episode marker glued to words with
@@ -729,6 +747,7 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                     && p + 1 < t.text.len()
                     && (is_tech(lexicon::lookup(&ll), &ll)
                         || is_container_word(&ll)
+                        || matches!(ll.as_str(), "720" | "1080" | "2160" | "576" | "480")
                         || parse_sxxexx(&ll).is_some()
                         || parse_nxnn(&ll).is_some())
             };
@@ -748,10 +767,20 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                 out.push(Token {
                     text: t.text[..p].to_string(),
                     span: s..s + p,
-                    glued_hyphen: false,
+                    glued_hyphen: t.glued_hyphen,
                     ..t.clone()
                 });
-                out.push(Token {
+                // Shift bracket token ranges after this point.
+                for b in brackets.iter_mut() {
+                    if b.tokens.start > out.len() - 1 {
+                        b.tokens.start += 1;
+                    }
+                    if b.tokens.end > out.len() - 1 {
+                        b.tokens.end += 1;
+                    }
+                }
+                // The rest may glue more (`1080-x264-GROUP`).
+                queue.push_front(Token {
                     text: t.text[p + 1..].to_string(),
                     span: s + p + 1..t.span.end,
                     dash_before: false,
@@ -759,15 +788,6 @@ fn split_glued(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Token> {
                     glued_hyphen: true,
                     bracket: t.bracket,
                 });
-                // Shift bracket token ranges after this point.
-                for b in brackets.iter_mut() {
-                    if b.tokens.start > out.len() - 2 {
-                        b.tokens.start += 1;
-                    }
-                    if b.tokens.end > out.len() - 2 {
-                        b.tokens.end += 1;
-                    }
-                }
             }
             None => out.push(t),
         }
@@ -813,6 +833,15 @@ fn split_at_marker(text: &str) -> Option<Vec<(usize, usize)>> {
         || is_marker_piece(&lowers[0])
     {
         return None;
+    }
+    // `Barbecue-2014-French-mHD-1080p`: release info joined with hyphens.
+    let info = |l: &str| {
+        lexicon::lookup(l).is_some_and(|e| !e.weak && e.lex != Lex::Group && e.lex != Lex::Dub)
+            || is_resolution(l)
+            || parse_num(l).is_some_and(|n| n.year_like.is_some())
+    };
+    if pieces.len() >= 3 && lowers[1..].iter().filter(|l| info(l)).count() >= 2 {
+        return Some(pieces);
     }
     let marker_at = (1..pieces.len()).find(|&k| {
         is_marker_piece(&lowers[k])
@@ -1079,6 +1108,23 @@ pub(crate) fn classify(tokens: Vec<Token>, brackets: &mut [Bracket]) -> Vec<Clas
     }
 
     demote_weak(&mut out, &weak);
+
+    // `2013.720.x264`, `BRrip 720 AAC`: a bare frame height next to codecs.
+    for k in 0..out.len() {
+        let Tag::Num(n) = &out[k].tag else { continue };
+        let v = n.values[0].number;
+        if n.range || n.version.is_some() || !matches!(v, 480 | 576 | 720 | 1080 | 2160) {
+            continue;
+        }
+        let next = (k + 1..out.len()).find(|&j| out[j].tag != Tag::Consumed);
+        if next.is_some_and(|j| {
+            matches!(out[j].tag, Tag::VideoCodec | Tag::AudioCodec)
+                && out[j].tok.bracket == out[k].tok.bracket
+        }) {
+            out[k].tag = Tag::Resolution;
+            out[k].display = format!("{v}p");
+        }
+    }
     out
 }
 
@@ -1110,7 +1156,7 @@ fn demote_weak(out: &mut [Classified], weak: &[bool]) {
         }
         let neighbour = left.is_some_and(|c| tagged(c) && !weak[k - 1])
             || right.is_some_and(|c| tagged(c) && !weak[k + 1])
-            || right.is_some_and(|c| c.tok.bracket.is_some() && tagged(c))
+            || right.is_some_and(|c| c.tok.bracket.is_some() && c.tag.is_release_info())
             || (right.is_none() && left.is_some_and(tagged));
         if !neighbour {
             demote.push(k);

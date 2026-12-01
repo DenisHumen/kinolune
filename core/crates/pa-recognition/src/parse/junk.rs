@@ -161,7 +161,9 @@ fn drop_domains(name: &str) -> Option<String> {
     for chunk in name.split(' ') {
         let bare = chunk.trim_matches(|c: char| matches!(c, '[' | ']' | '(' | ')' | '{' | '}'));
         let lower = bare.to_lowercase();
-        if !bare.is_empty() && is_domain(&lower) && !lexicon::is_dub_studio(&lower) {
+        // `www.Site.party - Title`: any `www.` address.
+        let www = lower.starts_with("www.") && lower.matches('.').count() >= 2;
+        if !bare.is_empty() && (is_domain(&lower) || www) && !lexicon::is_dub_studio(&lower) {
             changed = true;
             continue;
         }

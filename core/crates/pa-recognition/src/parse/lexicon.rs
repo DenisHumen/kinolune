@@ -53,7 +53,9 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         | "hdcam" | "telesync" | "telecine" | "uhdrip" | "iptvrip" | "dvd5" | "dvd9" | "hddvd"
         | "hd-dvd" | "vhsrip" | "ppvrip" | "dsrip" | "pdtv" | "bdmv" | "dvb" | "dvbrip"
         | "ahdtv" | "uhdtv" | "hdts" | "webhd" | "web-hd" | "webdl-rip" | "dvdr" | "bd25"
-        | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "amzn" | "nf" | "dsnp"
+        | "bd50" | "bdr" | "webmux" | "hdtv-rip" | "dvdivx" | "vhs" | "ldrip" | "laserdisc"
+        | "dmrip" | "bdmux" | "brmux" | "bdripmux" | "brripmux" | "dlmux" | "hdtvmux"
+        | "webdlmux" | "dvdmux" | "amzn" | "nf" | "dsnp"
         | "hmax" | "atvp" | "itunes" => {
             if matches!(lower, "amzn" | "nf" | "dsnp" | "hmax" | "atvp" | "itunes") {
                 // Streaming service tags: treated as release flags, not source.
@@ -73,7 +75,14 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         // Audio.
         "aac" | "ac3" | "eac3" | "e-ac-3" | "e-ac3" | "dts" | "dts-hd" | "dtshd" | "dts-x"
         | "dts-ma" | "truehd" | "atmos" | "flac" | "mp3" | "opus" | "ddp" | "dd+" | "lpcm"
-        | "dd" | "2ch" | "6ch" | "8ch" | "aac2" | "dts-es" => strong(AudioCodec),
+        | "dd" | "2ch" | "6ch" | "8ch" | "aac2" | "dts-es" | "ac3d" | "dts-hdma" => {
+            if lower == "opus" {
+                // `Opus` is also a title word.
+                weak(AudioCodec)
+            } else {
+                strong(AudioCodec)
+            }
+        }
         "pcm" | "ma" | "5.1" | "7.1" | "2.0" => weak(AudioCodec),
         // HDR.
         "hdr" | "hdr10" | "hdr10+" | "hdr10plus" | "dovi" | "hlg" | "dolbyvision" => strong(Hdr),
@@ -88,7 +97,7 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         "japanese" => weak(Lang("jpn")),
         "ukr" => strong(Lang("ukr")),
         "ukrainian" => weak(Lang("ukr")),
-        "ger" | "deu" => strong(Lang("ger")),
+        "ger" | "deu" | "swissgerman" => strong(Lang("ger")),
         "german" => weak(Lang("ger")),
         "fre" | "fra" | "vostfr" | "vff" | "truefrench" => strong(Lang("fre")),
         "french" => weak(Lang("fre")),
@@ -120,7 +129,11 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
         "proper" | "repack" | "rerip" | "internal" | "readnfo" | "nfofix" | "batch" | "hfr"
         | "60fps" | "uncensored" | "sbs" | "hsbs" | "3d" | "complete" | "limited"
         | "dubbed-rus" | "integrale" | "intégrale" | "lintegrale" | "l'integrale"
-        | "l'intégrale" | "coffret" | "dl" => {
+        | "l'intégrale" | "coffret" | "dl" | "upscaled" | "prooffix" | "convert" | "stv"
+        | "dxva" | "doku" | "hq" | "hybrid" => {
+            if matches!(lower, "hq" | "hybrid" | "convert" | "doku") {
+                return weak(Other);
+            }
             if matches!(lower, "complete" | "limited" | "3d") {
                 weak(Other)
             } else {
@@ -159,8 +172,8 @@ pub(crate) fn lookup(lower: &str) -> Option<Entry> {
 
 /// Audio tokens with channel layout glued on: `DD5.1`, `AAC2.0`, `DDP5.1`, `TrueHD7.1`.
 pub(crate) fn is_audio_with_channels(lower: &str) -> bool {
-    const PREFIXES: [&str; 11] = [
-        "ddp", "dd+", "dd", "aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "lpcm",
+    const PREFIXES: [&str; 12] = [
+        "ddp", "dd+", "dd", "aac", "ac3", "eac3", "dts", "truehd", "flac", "opus", "lpcm", "atmos",
     ];
     for p in PREFIXES {
         if let Some(rest) = lower.strip_prefix(p) {
@@ -274,6 +287,11 @@ pub(crate) const PHRASES: &[(&[&str], Lex)] = &[
     (&["theatrical", "cut"], Lex::Edition),
     (&["open", "matte"], Lex::Edition),
     (&["criterion", "edition"], Lex::Edition),
+    (&["director", "cut"], Lex::Edition),
+    (&["unrated", "director", "cut"], Lex::Edition),
+    (&["theatrical", "edition"], Lex::Edition),
+    (&["imax", "edition"], Lex::Edition),
+    (&["alternative", "cut"], Lex::Edition),
     (&["edition", "collector"], Lex::Edition),
     (&["complete", "series"], Lex::Other),
     (&["complete", "miniseries"], Lex::Other),

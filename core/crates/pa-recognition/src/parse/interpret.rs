@@ -293,13 +293,6 @@ pub(crate) fn analyze(
             plain(&toks[j]) && toks[j].tag.is_release_info() && toks[j].tag != Tag::Group
         }) || next_real(k).is_some_and(|j| !plain(&toks[j]) && toks[j].tag.is_release_info())
     };
-    let tv_source = toks.iter().any(|t| {
-        t.tag == Tag::Source
-            && matches!(
-                t.tok.text.to_ascii_lowercase().as_str(),
-                "hdtv" | "pdtv" | "sdtv" | "dsr" | "dsrip" | "hdtvrip" | "tvrip" | "dvb" | "ahdtv"
-            )
-    });
     let mut leading_episode = None;
 
     // Episode number.
@@ -463,7 +456,7 @@ pub(crate) fn analyze(
             } else if strong_year || year_tok.is_some() {
                 [0.12, 0.03, 0.85]
             } else if followed_by_info(k)
-                && (padded || n.values[0].number >= 10 || tv_source)
+                && (padded || n.values[0].number >= 10)
                 && Some(k) != first_plain
             {
                 // `Test.13.HDTV`, `FooBar.07.PDTV`: a sequel number is a
@@ -983,6 +976,31 @@ pub(crate) fn build(a: &Analysis, choice: &[usize]) -> (ParsedName, Vec<String>)
                 }
             }
             Tag::Free | Tag::Group | Tag::Consumed => {}
+        }
+    }
+    // `2160p 4K UHD 10bit BluRay`: a Blu-ray source written apart from its
+    // UHD mark is a UHD Blu-ray.
+    if let Some(src) = &out.source {
+        let l = src.to_ascii_lowercase();
+        let blu = matches!(l.as_str(), "bluray" | "blu-ray" | "bdrip" | "brrip" | "bdremux" | "remux");
+        let uhd = toks.iter().any(|t| {
+            matches!(
+                t.tok.text.to_ascii_lowercase().as_str(),
+                "uhd" | "ultrahd" | "4k" | "4kuhd"
+            )
+        });
+        if blu && uhd {
+            out.source = Some(format!("UHD {src}"));
+        } else if l == "uhd"
+            && let Some(b) = toks.iter().find(|t| {
+                t.tag == Tag::Source
+                    && matches!(
+                        t.tok.text.to_ascii_lowercase().as_str(),
+                        "bluray" | "blu-ray" | "bdrip" | "brrip" | "bdremux"
+                    )
+            })
+        {
+            out.source = Some(format!("UHD {}", b.tok.text));
         }
     }
     // `Temporada 4 … Cap.408`: an episode number that starts with the
