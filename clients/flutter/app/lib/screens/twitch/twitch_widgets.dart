@@ -346,7 +346,7 @@ class TwitchLiveCard extends StatelessWidget {
     final lang = languageLabel(language);
     return _MediaCard(
       seed: 'live-${stream.login}',
-      imageUrl: twitchImage(stream.thumbnailUrl, 640, 360),
+      imageUrl: stream.preview(640, 360),
       title: stream.displayName,
       subtitle: [stream.title, ?game, ?lang].join(' · '),
       width: width,

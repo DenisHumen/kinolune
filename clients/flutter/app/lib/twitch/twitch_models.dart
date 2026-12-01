@@ -41,6 +41,40 @@ String? twitchImage(String? template, int width, int height) {
       .replaceAll('{height}', '$height');
 }
 
+/// How long one preview version lasts (TWI-043): Twitch renders a new
+/// frame of a live stream every few minutes under the same URL.
+const twitchPreviewBucket = Duration(minutes: 1);
+
+/// `true` for a live-stream preview frame on Twitch's CDN
+/// (`static-cdn.jtvnw.net/previews-ttv/…`). Its URL never changes while the
+/// picture does, so it skips the artwork disk cache (TWI-043); avatars, box
+/// art and VOD thumbnails keep it.
+bool isTwitchLivePreview(String url) {
+  final u = Uri.tryParse(url);
+  return u != null &&
+      u.host == 'static-cdn.jtvnw.net' &&
+      u.path.startsWith('/previews-ttv/');
+}
+
+/// [twitchImage] of a live preview with a version from [fetchedAt] (whole
+/// [twitchPreviewBucket]s since the epoch) in the query, so every new fetch
+/// of the live list misses the image caches and shows the current frame
+/// (TWI-043). Without [fetchedAt] (fakes) the plain URL.
+String? twitchLivePreview(
+  String? template,
+  int width,
+  int height, {
+  DateTime? fetchedAt,
+}) {
+  final url = twitchImage(template, width, height);
+  if (url == null || fetchedAt == null || !isTwitchLivePreview(url)) {
+    return url;
+  }
+  final v =
+      fetchedAt.millisecondsSinceEpoch ~/ twitchPreviewBucket.inMilliseconds;
+  return '$url${url.contains('?') ? '&' : '?'}v=$v';
+}
+
 /// A Twitch login: 3–25 letters, digits or `_`. Lower-cased.
 String? normalizeLogin(String input) {
   var s = input.trim();
@@ -104,6 +138,7 @@ class TwitchStream {
     this.startedAt,
     this.thumbnailUrl,
     this.language,
+    this.fetchedAt,
   });
 
   final String userId;
@@ -120,6 +155,14 @@ class TwitchStream {
 
   /// Broadcast language, ISO 639-1 (TWI-034); `other` or null when unknown.
   final String? language;
+
+  /// When this stream was fetched from Twitch: versions the preview URL
+  /// (TWI-043), so a newer fetch shows a newer frame.
+  final DateTime? fetchedAt;
+
+  /// The preview frame at [width]×[height], versioned by [fetchedAt].
+  String? preview(int width, int height) =>
+      twitchLivePreview(thumbnailUrl, width, height, fetchedAt: fetchedAt);
 }
 
 /// Broadcast languages offered besides the UI language (ISO 639-1,
