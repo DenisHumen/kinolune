@@ -33,9 +33,9 @@ void osdMain() {
 
 ## Сборка
 
-Android-часть берёт исходники движка из `clients/android/player/src/main/kotlin` и ядро (UniFFI-привязки, `libpa_ffi.so`) из `paGenDir` — свойство Gradle приложения (`android/gradle.properties`), по умолчанию `<репозиторий>/target/android` после `tools/bindings/build-aar.sh`. Приложение с этим плагином не должно отдельно подключать AAR `pa-core-android` (те же классы).
+Android-часть берёт исходники движка из `clients/android/player/src/main/kotlin`. Ядро: если задано свойство Gradle `paGenDir` (`-PpaGenDir=…` или `android/gradle.properties`) — UniFFI-привязки и `libpa_ffi.so` оттуда (после `tools/bindings/build-aar.sh`); без него задача `paUniffiKotlinBindings` собирает `pa-ffi` под хост через cargo и генерирует Kotlin-привязки из того же checkout, что и `libpa_frb.so` приложения, а `libpa_ffi.so` в APK не попадает (привязки работают на `libpa_frb.so`). Нужен `cargo` в `PATH` — он и так нужен хуку `pa_core`. Приложение с этим плагином не должно отдельно подключать AAR `pa-core-android` (те же классы).
 
-В приложение Kinolune плагин пока не подключён: экран плеера 0.1 остаётся на media_kit (ADR-0012), переход — вместе с OSD (UI-013).
+В приложении Kinolune плагин подключён как бета-выбор плеера (PLAY-AND-003, ADR-NNNN): Настройки → Воспроизведение → «Плеер» → «Media3 (бета)», с контроллером Media3 (`nativeOsd`); по умолчанию экран плеера остаётся на media_kit (ADR-0012), полный переход — вместе с OSD приложения во втором движке.
 
 ## Проверено
 
