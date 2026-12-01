@@ -37,6 +37,11 @@ class PaPlayerAndroid {
   /// [audioOutput] (PLAY-AND-004): `auto` passes Dolby and DTS untouched to
   /// a receiver that takes them, `decode` always decodes to PCM (as
   /// `AudioOutputMode.name` of pa_player). Without it: `auto`.
+  ///
+  /// [tag] (PLAY-AND-003): the app's id of what plays. The system may
+  /// destroy the app's engine while the player is in front; then this call
+  /// never completes, and the next start gets the state from
+  /// [takeLastPlayback] with this tag.
   static Future<Map<String, Object?>?> open(
     List<PlayerItem> items, {
     int index = 0,
@@ -46,6 +51,7 @@ class PaPlayerAndroid {
     String osdEntrypoint = 'osdMain',
     Map<String, Object?>? display,
     String? audioOutput,
+    String? tag,
   }) async {
     if (items.isEmpty) throw ArgumentError.value(items, 'items', 'empty');
     final request = {
@@ -60,8 +66,22 @@ class PaPlayerAndroid {
       'request': jsonEncode(request),
       'native_osd': nativeOsd,
       'osd_entrypoint': osdEntrypoint,
+      'tag': ?tag,
     });
     return state == null ? null : (jsonDecode(state) as Map).cast<String, Object?>();
+  }
+
+  /// The last playback whose [open] call was lost with the app's engine
+  /// (low memory, process death): its tag and last engine state, once; or
+  /// null. Call it when the app starts.
+  static Future<({String tag, Map<String, Object?> state})?> takeLastPlayback() async {
+    final json = await channel.invokeMethod<String>('takeLastPlayback');
+    if (json == null) return null;
+    final m = (jsonDecode(json) as Map).cast<String, Object?>();
+    final tag = m['tag'];
+    final state = m['state'];
+    if (tag is! String || state is! Map) return null;
+    return (tag: tag, state: state.cast<String, Object?>());
   }
 
   /// Starts the OSD engine in advance so opening the player does not wait

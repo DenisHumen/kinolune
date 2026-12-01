@@ -142,6 +142,7 @@ const diagnosticsConfigKeys = [
   Preferences.trickplayGenerate,
   Preferences.displayMatch,
   Preferences.audioOutputMode,
+  Preferences.androidPlayer,
   Preferences.subtitleSettings,
   Preferences.defaultEpisodeOrder,
   Preferences.metadataLanguage,
