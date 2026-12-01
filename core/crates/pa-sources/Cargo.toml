@@ -20,6 +20,7 @@ pa-jellyfin = { path = "../pa-jellyfin" }
 pa-lan-probe = { path = "../pa-lan-probe" }
 pa-library = { path = "../pa-library" }
 pa-plex = { path = "../pa-plex" }
+pa-remote = { path = "../pa-remote" }
 # NET-024: sources as targets of the availability monitor.
 pa-runtime = { path = "../pa-runtime" }
 pa-secrets = { path = "../pa-secrets" }

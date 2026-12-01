@@ -215,6 +215,7 @@ fn backend(
         }
         SourceKind::Subsonic => Ok(Box::new(manager.subsonic_tree(stored, password)?)),
         SourceKind::Plex => Ok(Box::new(manager.plex_tree(stored, password)?)),
+        SourceKind::Kinolune => Ok(Box::new(manager.kinolune_tree(stored, password)?)),
         SourceKind::Mega | SourceKind::GoogleDrive | SourceKind::OneDrive | SourceKind::Dropbox => {
             Ok(Box::new(manager.cloud_tree(stored, password)?))
         }

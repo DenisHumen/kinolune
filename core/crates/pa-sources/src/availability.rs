@@ -72,6 +72,7 @@ pub fn target_kind(kind: SourceKind) -> TargetKind {
         SourceKind::Dlna => TargetKind::Dlna,
         SourceKind::Playlist => TargetKind::Playlist,
         SourceKind::Plex => TargetKind::Plex,
+        SourceKind::Kinolune => TargetKind::KinoluneServer,
         SourceKind::Mega | SourceKind::GoogleDrive | SourceKind::OneDrive | SourceKind::Dropbox => {
             TargetKind::Cloud
         }

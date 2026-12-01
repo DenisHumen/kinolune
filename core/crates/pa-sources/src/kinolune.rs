@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The user's own Kinolune server as a source (SRV-006): its libraries as
+//! files through [`pa_remote::ServerFs`], scanned, recognized and played
+//! like any other source.
+//!
+//! Adding one: [`kinolune_probe`] asks the server for `/health` and shows
+//! the fingerprint of its certificate (trust on first use; the app shows it
+//! or compares it with the mDNS TXT `fp`), [`kinolune_sign_in`] signs in
+//! with a name and password over the pinned certificate, and
+//! [`SourceManager::create_kinolune`] stores the source. The password is
+//! used once and dropped: the secret store keeps the single-use refresh
+//! token, and every rotated one replaces it. The pinned fingerprint is the
+//! source's `tls_pin`.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use pa_remote::{Client, Config, Fingerprint, Probe, ServerFs, Trust};
+use pa_secrets::{SecretKey, SecretString};
+use pa_vfs::{ErrorKind, VfsError};
+
+use crate::manager::Stored;
+use crate::{Error, NewSource, Result, Source, SourceKind, SourceManager, SourceOptions, scrub};
+
+/// Cached trees: source id → (settings, refresh token the client holds,
+/// tree). The token is shared with the client's sink, so a rotation does
+/// not look like a new sign-in.
+pub(crate) type Trees = HashMap<i64, (String, Arc<Mutex<String>>, Arc<ServerFs>)>;
+
+/// Default name of a new source.
+const DEFAULT_NAME: &str = "Kinolune";
+
+fn server_error(e: &pa_remote::Error, secret: Option<&SecretString>) -> Error {
+    let v = pa_remote::vfs_error(e);
+    Error::Server {
+        kind: v.kind(),
+        message: scrub(v.message(), secret),
+    }
+}
+
+fn trust(address: &str, pin: Option<&str>) -> Result<Trust> {
+    match pin.map(str::trim).filter(|p| !p.is_empty()) {
+        Some(p) => Ok(Trust::Pinned(
+            p.parse::<Fingerprint>()
+                .map_err(|e| Error::Invalid(e.to_string()))?,
+        )),
+        None if address.starts_with("http://") => Ok(Trust::System),
+        // HTTPS without a pin: a certificate a CA vouches for (a server
+        // behind a reverse proxy).
+        None => Ok(Trust::System),
+    }
+}
+
+/// Asks the server at `address` who it is and which certificate it
+/// presents, sending nothing secret.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for a bad address; [`Error::Server`] when the server
+/// cannot be reached or is not a compatible Kinolune server.
+pub fn kinolune_probe(address: &str) -> Result<Probe> {
+    pa_remote::probe(address, Duration::from_secs(10)).map_err(|e| match e {
+        pa_remote::Error::Address(m) => Error::Invalid(m),
+        other => server_error(&other, None),
+    })
+}
+
+/// A signed-in account, ready for [`SourceManager::create_kinolune`].
+/// `Debug` hides the token.
+#[derive(Clone)]
+pub struct KinoluneAccount {
+    /// `https://host:port`.
+    pub address: String,
+    /// Pinned certificate (`sha256:…`), if the server uses its own.
+    pub fingerprint: Option<String>,
+    /// Account name.
+    pub user: String,
+    /// Single-use refresh token.
+    pub refresh_token: SecretString,
+}
+
+impl std::fmt::Debug for KinoluneAccount {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KinoluneAccount")
+            .field("address", &self.address)
+            .field("user", &self.user)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Signs in to the server with a name and password. `fingerprint` is the
+/// certificate the user accepted ([`kinolune_probe`]).
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for a bad address or fingerprint; [`Error::Server`]
+/// with [`ErrorKind::AuthenticationFailed`] for a wrong name or password,
+/// [`ErrorKind::PermissionDenied`] for another certificate.
+pub fn kinolune_sign_in(
+    address: &str,
+    fingerprint: Option<&str>,
+    user: &str,
+    password: &SecretString,
+) -> Result<KinoluneAccount> {
+    let address =
+        pa_remote::normalize_address(address).map_err(|e| Error::Invalid(e.to_string()))?;
+    let config = Config::new(&address, trust(&address, fingerprint)?)
+        .map_err(|e| Error::Invalid(e.to_string()))?;
+    let client = Client::new(&config).map_err(|e| server_error(&e, Some(password)))?;
+    let refresh = client
+        .login(user.trim(), password.expose())
+        .map_err(|e| server_error(&e, Some(password)))?;
+    Ok(KinoluneAccount {
+        address,
+        fingerprint: fingerprint
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(str::to_owned),
+        user: user.trim().to_owned(),
+        refresh_token: SecretString::new(refresh),
+    })
+}
+
+impl SourceManager {
+    /// Adds the server of a signed-in `account` as a source named `name`
+    /// (default "Kinolune"). The refresh token goes to the secret store.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn create_kinolune(&self, account: KinoluneAccount, name: Option<&str>) -> Result<Source> {
+        let name = name
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .unwrap_or(DEFAULT_NAME);
+        let options = SourceOptions {
+            tls_pin: account.fingerprint.clone(),
+            ..SourceOptions::default()
+        };
+        self.create(
+            NewSource::new(SourceKind::Kinolune, name, &account.address)
+                .with_login(account.user.clone(), account.refresh_token.clone())
+                .with_options(options),
+        )
+    }
+
+    /// Signs Kinolune source `id` in again with a new `account` (another
+    /// address, certificate or account, or a session that ended), and
+    /// renames it to `name` if given.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if the source is not a Kinolune server; as
+    /// [`update`](Self::update).
+    pub fn update_kinolune(
+        &self,
+        id: i64,
+        account: KinoluneAccount,
+        name: Option<&str>,
+    ) -> Result<Source> {
+        let current = self.get(id)?;
+        if current.kind != SourceKind::Kinolune {
+            return Err(Error::Invalid(format!(
+                "source {id} is not a Kinolune server"
+            )));
+        }
+        let options = SourceOptions {
+            tls_pin: account.fingerprint.clone(),
+            ..current.options
+        };
+        let source = self.update(
+            id,
+            crate::SourceUpdate {
+                name: name
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_owned),
+                address: Some(account.address.clone()),
+                username: Some(Some(account.user.clone())),
+                password: crate::PasswordChange::Set(account.refresh_token.clone()),
+                options: Some(options),
+                ..crate::SourceUpdate::default()
+            },
+        )?;
+        self.kinolune
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&id);
+        Ok(source)
+    }
+
+    /// The tree of a Kinolune source, signed in with its stored refresh
+    /// token; reused while the settings stay the same and the stored token
+    /// is the one its client holds.
+    pub(crate) fn kinolune_tree(
+        &self,
+        stored: &Stored,
+        secret: Option<SecretString>,
+    ) -> pa_vfs::Result<Arc<ServerFs>> {
+        let s = &stored.source;
+        let secret = secret.ok_or_else(|| {
+            VfsError::new(
+                ErrorKind::AuthenticationFailed,
+                "not signed in to the Kinolune server; sign in again",
+            )
+        })?;
+        let key = format!(
+            "{}\n{}\n{}",
+            s.uri,
+            s.username.as_deref().unwrap_or(""),
+            serde_json::to_string(&s.options).unwrap_or_default(),
+        );
+        {
+            let trees = self.kinolune.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((k, held, fs)) = trees.get(&s.id)
+                && *k == key
+                && *held.lock().unwrap_or_else(PoisonError::into_inner) == secret.expose()
+            {
+                return Ok(Arc::clone(fs));
+            }
+        }
+        let invalid = |m: String| VfsError::new(ErrorKind::InvalidPath, m);
+        let trust =
+            trust(&s.uri, s.options.tls_pin.as_deref()).map_err(|e| invalid(e.to_string()))?;
+        let mut config = Config::new(&s.uri, trust).map_err(|e| invalid(e.to_string()))?;
+        if let Some(t) = s.options.timeout_secs {
+            config.timeout = Duration::from_secs(t.into());
+        }
+        let held = Arc::new(Mutex::new(secret.expose().to_owned()));
+        let sink = {
+            let held = Arc::clone(&held);
+            let store = self.secret_store();
+            let key = stored
+                .credential_ref
+                .as_ref()
+                .and_then(|k| SecretKey::new(k.clone()).ok());
+            // A failed write only means the old token is tried next time
+            // (and the user is asked to sign in again).
+            Arc::new(move |token: &str| {
+                *held.lock().unwrap_or_else(PoisonError::into_inner) = token.to_owned();
+                if let Some(key) = &key {
+                    let _ = store.set(key, &SecretString::new(token.to_owned()));
+                }
+            })
+        };
+        let client = Client::new(&config)
+            .map_err(|e| pa_remote::vfs_error(&e))?
+            .with_refresh_token(secret.expose(), Some(sink));
+        let mut fs = ServerFs::new(Arc::new(client));
+        if let Some(b) = s.options.read_ahead_bytes {
+            fs = fs.with_read_ahead(usize::try_from(b).unwrap_or(usize::MAX));
+        }
+        let fs = Arc::new(fs);
+        self.kinolune
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(s.id, (key, held, Arc::clone(&fs)));
+        Ok(fs)
+    }
+
+    /// The server tree of Kinolune source `id`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if the source is not a Kinolune server;
+    /// [`Error::Source`] if it is not signed in.
+    pub fn kinolune(&self, id: i64) -> Result<Arc<ServerFs>> {
+        let stored = self.stored(id)?;
+        if stored.source.kind != SourceKind::Kinolune {
+            return Err(Error::Invalid(format!(
+                "source {id} is not a Kinolune server"
+            )));
+        }
+        let secret = self.password_of(&stored)?;
+        let masked = secret.clone();
+        self.kinolune_tree(&stored, secret)
+            .map_err(|e| Error::Source {
+                id,
+                kind: e.kind(),
+                message: scrub(e.message(), masked.as_ref()),
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trust_from_the_pin() {
+        let fp = Fingerprint::of_der(b"cert");
+        assert_eq!(
+            trust("https://nas:8487", Some(&fp.to_string())).unwrap(),
+            Trust::Pinned(fp)
+        );
+        assert_eq!(trust("http://nas:8487", None).unwrap(), Trust::System);
+        assert_eq!(trust("https://nas:8487", Some(" ")).unwrap(), Trust::System);
+        assert!(trust("https://nas:8487", Some("md5:00")).is_err());
+    }
+
+    #[test]
+    fn accounts_hide_the_token() {
+        let a = KinoluneAccount {
+            address: "https://nas:8487".into(),
+            fingerprint: None,
+            user: "kira".into(),
+            refresh_token: SecretString::new("refresh-secret"),
+        };
+        assert!(!format!("{a:?}").contains("refresh-secret"));
+    }
+}

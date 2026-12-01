@@ -186,6 +186,175 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "DELETE /api/v1/users/{id}",
             vec![call("DELETE", "/api/v1/users/nobody", 404)],
         ),
+        // Media API (SRV-006): a signed-in user only; the fresh server has
+        // none, so every call gets 401. `server/tests/media.rs` covers the
+        // successful answers.
+        (
+            "GET /api/v1/libraries",
+            vec![call("GET", "/api/v1/libraries", 401)],
+        ),
+        // Library administration (SRV-005): the fresh server has no
+        // administrator, so loopback administers. `server/tests/libraries.rs`
+        // covers creating, changing and removing libraries.
+        (
+            "POST /api/v1/libraries",
+            vec![
+                json(
+                    "POST",
+                    "/api/v1/libraries",
+                    r#"{"name":"Films","path":"relative"}"#,
+                    400,
+                ),
+                json("POST", "/api/v1/libraries", "{}", 400),
+            ],
+        ),
+        (
+            "PATCH /api/v1/libraries/{id}",
+            vec![json("PATCH", "/api/v1/libraries/999", "{}", 404)],
+        ),
+        (
+            "DELETE /api/v1/libraries/{id}",
+            vec![call("DELETE", "/api/v1/libraries/999", 404)],
+        ),
+        (
+            "GET /api/v1/libraries/status",
+            vec![call("GET", "/api/v1/libraries/status", 200)],
+        ),
+        (
+            "POST /api/v1/libraries/{id}/scan",
+            vec![call("POST", "/api/v1/libraries/999/scan", 404)],
+        ),
+        (
+            "POST /api/v1/libraries/scan",
+            vec![call("POST", "/api/v1/libraries/scan", 202)],
+        ),
+        (
+            "GET /api/v1/folders/roots",
+            vec![call("GET", "/api/v1/folders/roots", 200)],
+        ),
+        (
+            "GET /api/v1/folders",
+            vec![
+                call("GET", "/api/v1/folders?path=relative", 400),
+                call("GET", "/api/v1/folders?path=/", 403),
+            ],
+        ),
+        (
+            "GET /api/v1/libraries/{id}/files",
+            vec![call(
+                "GET",
+                "/api/v1/libraries/1/files?after=0&limit=10",
+                401,
+            )],
+        ),
+        (
+            "GET /api/v1/libraries/{id}/sidecars",
+            vec![call("GET", "/api/v1/libraries/1/sidecars", 401)],
+        ),
+        (
+            "GET /api/v1/items",
+            vec![call(
+                "GET",
+                "/api/v1/items?kind=show&sort=added&desc=true",
+                401,
+            )],
+        ),
+        (
+            "GET /api/v1/items/{id}",
+            vec![call("GET", "/api/v1/items/m1", 401)],
+        ),
+        (
+            "GET /api/v1/items/{id}/images/{kind}",
+            vec![call("GET", "/api/v1/items/m1/images/poster?width=300", 401)],
+        ),
+        (
+            "GET /api/v1/search",
+            vec![call("GET", "/api/v1/search?q=dune", 401)],
+        ),
+        (
+            "GET /api/v1/files/{id}",
+            vec![call("GET", "/api/v1/files/1", 401)],
+        ),
+        (
+            "GET /api/v1/sidecars/{id}",
+            vec![call("GET", "/api/v1/sidecars/1", 401)],
+        ),
+        (
+            "GET /api/v1/profile",
+            vec![call("GET", "/api/v1/profile", 401)],
+        ),
+        (
+            "GET /api/v1/progress",
+            vec![call("GET", "/api/v1/progress", 401)],
+        ),
+        (
+            "GET /api/v1/progress/{key}",
+            vec![call("GET", "/api/v1/progress/tmdb:movie:603", 401)],
+        ),
+        (
+            "PUT /api/v1/progress/{key}",
+            vec![json(
+                "PUT",
+                "/api/v1/progress/tmdb:movie:603",
+                r#"{"position_ms":1000}"#,
+                401,
+            )],
+        ),
+        // Jobs and events (SRV-011): loopback administers the fresh server.
+        // `server/tests/jobs_events.rs` covers the flows.
+        (
+            "POST /api/v1/jobs",
+            vec![
+                json("POST", "/api/v1/jobs", r#"{"type":"library_scan"}"#, 201),
+                json("POST", "/api/v1/jobs", r#"{"type":"bogus"}"#, 400),
+                json(
+                    "POST",
+                    "/api/v1/jobs",
+                    r#"{"type":"library_scan","params":{"library_id":999}}"#,
+                    404,
+                ),
+                json(
+                    "POST",
+                    "/api/v1/jobs",
+                    r#"{"type":"library_scan","params":{"path":"/"}}"#,
+                    400,
+                ),
+            ],
+        ),
+        (
+            "GET /api/v1/jobs",
+            vec![
+                call("GET", "/api/v1/jobs", 200),
+                call(
+                    "GET",
+                    "/api/v1/jobs?state=running,queued&type=library_scan",
+                    200,
+                ),
+                call("GET", "/api/v1/jobs?state=bogus", 400),
+            ],
+        ),
+        (
+            "GET /api/v1/jobs/{id}",
+            vec![call("GET", "/api/v1/jobs/999999", 404)],
+        ),
+        (
+            "DELETE /api/v1/jobs/{id}",
+            vec![call("DELETE", "/api/v1/jobs/999999", 404)],
+        ),
+        (
+            "POST /api/v1/jobs/{id}/{action}",
+            vec![
+                call("POST", "/api/v1/jobs/999999/pause", 404),
+                call("POST", "/api/v1/jobs/1/bogus", 400),
+            ],
+        ),
+        (
+            "GET /api/v1/events",
+            vec![
+                upgrade("/api/v1/events"),
+                call("GET", "/api/v1/events", 400),
+            ],
+        ),
     ]
 }
 

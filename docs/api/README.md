@@ -16,11 +16,12 @@
 
 `openapi.json` генерируется из `#[utoipa::path]`-обработчиков `server/` — **руками не править**. Новый эндпоинт и перегенерация — по [`server/AGENTS.md`](../../server/AGENTS.md) (`just server openapi`); workflow [`openapi.yml`](../../.github/workflows/openapi.yml) и `rust.yml` проверяют, что файл совпадает с кодом, сервер отвечает по спецификации и замороженные контракты `compat/` не нарушены.
 
-Коротко о текущей версии (`info.version` 1.1):
+Коротко о текущей версии (`info.version` 1.3):
 
 - **Аутентификация** (SRV-003): `POST /api/v1/auth/setup` (первый администратор), `login` (имя и пароль), `challenge` + `device` (вход привязанного устройства его ключом), `pin` и `GET profiles` (профили на привязанном устройстве), `refresh`, `logout`, `GET me`. Защищённые эндпоинты требуют `Authorization: Bearer <токен>` — PASETO v4.public, живёт 15 минут, продлевается через `/api/v1/auth/refresh`.
 - **Пользователи и устройства** (с токеном): `/api/v1/users`, `/api/v1/devices`, приглашение к привязке — `POST /api/v1/pair/invite`.
-- **WebSocket:** привязка `GET /api/v1/pair`, синхронизация `GET /api/v1/sync` (протокол — [`sync-protocol.md`](sync-protocol.md)).
+- **WebSocket:** привязка `GET /api/v1/pair`, синхронизация `GET /api/v1/sync` (протокол — [`sync-protocol.md`](sync-protocol.md)), живые события `GET /api/v1/events` (SRV-011: JSON-кадры `ServerEvent` с полем `type` — `job.*`, `scan.progress`, `library.updated`, `playback.now`, `server.discovered`, `events.lagged`; схема — `components/schemas/ServerEvent`).
+- **Задачи** (SRV-011): `POST /api/v1/jobs` (скан библиотеки), `GET /api/v1/jobs[/{id}]`, `POST /api/v1/jobs/{id}/{pause|resume|cancel|retry}`, `DELETE /api/v1/jobs/{id}`; создавать и управлять — администратор.
 - **Активность сервера** (SRV-019): `GET /api/v1/system/activity` — занят ли сервер (просмотр, запись, сканирование), чтобы агент обновлений ОС отложил перезагрузку. Только с самой машины сервера (loopback), без токена.
 - **Проверка живости:** `/health`, `/healthz` — без токена.
 - Ошибки — JSON `{"error": "…"}`. Внутри major-версии API только добавления; клиенты и серверы, чьи major отличаются не больше чем на один, работают вместе (ADR-0118).
