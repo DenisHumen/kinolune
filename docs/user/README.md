@@ -20,6 +20,9 @@ Kinolune is a free media player for movies, shows, music and audiobooks. It runs
 | [Устройства: синхронизация, ТВ и пульт](ru/10-devices-and-tv.md) | [Devices: sync, TV and remote](en/10-devices-and-tv.md) |
 | [Конфиденциальность и внешние сервисы](ru/11-privacy.md) | [Privacy and external services](en/11-privacy.md) |
 | [Если что-то не работает](ru/12-troubleshooting.md) | [Troubleshooting](en/12-troubleshooting.md) |
+| [Свой сервер одной командой](ru/13-server.md) | [Your own server in one command](en/13-server.md) |
+
+Українською: [Власний сервер однією командою](uk/13-server.md).
 
 Документация описывает приложение из ветки `main` (версия 0.1, альфа). Скриншоты — из демо-медиатеки с вымышленными названиями и обложками.
 
