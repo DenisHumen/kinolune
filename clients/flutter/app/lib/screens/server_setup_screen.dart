@@ -1,0 +1,1326 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// Setting up the own Kinolune server from the app (SRV-021), in the spirit
+// of UniFi: the app finds a server without an owner on the network and
+// walks through three steps without a browser —
+// 1. the owner: a name, a password and the one-time setup code the server
+//    printed when it was installed; this device is connected at once (the
+//    server becomes a source, SRV-006);
+// 2. folders on the server, browsed through its API (only inside the
+//    folders the server allows), with a type each: movies, shows, anime,
+//    music or own videos;
+// 3. the scan, live over the server's event stream (SRV-011), then the
+//    library — it fills while the scan runs.
+// The same folder picker serves "Settings → Server" (server_manage_screen).
+// Phone, desktop and TV (remote): plain focusable widgets, one column.
+
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/l10n.dart';
+import '../services/app_services.dart';
+import '../sources/discovery.dart';
+import '../sources/server_admin.dart';
+import '../sources/source_manager.dart';
+import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
+import 'add_source_dialog.dart' show addFoundKinoluneServer;
+
+/// Steps of the setup after the server answered.
+enum ServerSetupStep { owner, folders, scan }
+
+/// Opens the setup of [server]. Completes with true when the user went on
+/// to the library at the end.
+Future<bool> openServerSetup(BuildContext context, DiscoveredServer server) =>
+    Navigator.of(context)
+        .push<bool>(
+          MaterialPageRoute(builder: (_) => ServerSetupScreen(server: server)),
+        )
+        .then((v) => v ?? false);
+
+/// The words for a failed server call; [owner] and [folders] tell what
+/// the user was doing.
+String serverErrorText(
+  AppLocalizations l,
+  Object e, {
+  bool owner = false,
+  bool folders = false,
+}) {
+  if (e is! ServerAdminException) return l.serverSetupErrorOther('$e');
+  return switch (e.code) {
+    ServerErrorCode.forbidden when owner => l.serverSetupErrorCode,
+    ServerErrorCode.forbidden when folders => l.serverSetupErrorOutside,
+    ServerErrorCode.conflict when owner => l.serverSetupErrorTaken,
+    ServerErrorCode.conflict => l.serverSetupErrorFolderTaken,
+    ServerErrorCode.invalid when owner => l.serverSetupPasswordShort,
+    ServerErrorCode.network => l.serverSetupErrorNetwork,
+    ServerErrorCode.untrusted => l.serverSetupErrorUntrusted,
+    ServerErrorCode.locked => l.serverSetupErrorLocked,
+    ServerErrorCode.unauthorized => l.serverSetupErrorSignIn,
+    ServerErrorCode.incompatible => l.serverSetupErrorUpdate,
+    _ => l.serverSetupErrorOther(e.message),
+  };
+}
+
+/// The label of a folder type.
+String serverFolderKindLabel(AppLocalizations l, ServerFolderKind k) =>
+    switch (k) {
+      ServerFolderKind.movies => l.serverSetupKindMovies,
+      ServerFolderKind.shows => l.serverSetupKindShows,
+      ServerFolderKind.anime => l.serverSetupKindAnime,
+      ServerFolderKind.music => l.serverSetupKindMusic,
+      ServerFolderKind.personal => l.serverSetupKindPersonal,
+    };
+
+IconData serverFolderKindIcon(ServerFolderKind k) => switch (k) {
+  ServerFolderKind.movies => Icons.movie_outlined,
+  ServerFolderKind.shows => Icons.tv_outlined,
+  ServerFolderKind.anime => Icons.animation,
+  ServerFolderKind.music => Icons.library_music_outlined,
+  ServerFolderKind.personal => Icons.folder_special_outlined,
+};
+
+/// Asks what folder [name] holds.
+Future<ServerFolderKind?> askServerFolderKind(
+  BuildContext context,
+  String name,
+) => showDialog<ServerFolderKind>(
+  context: context,
+  builder: (context) {
+    final l = context.l10n;
+    return SimpleDialog(
+      key: const ValueKey('server-kind-dialog'),
+      title: Text(l.serverSetupKindTitle(name)),
+      children: [
+        for (final k in ServerFolderKind.values)
+          SimpleDialogOption(
+            key: ValueKey('server-kind-${k.name}'),
+            onPressed: () => Navigator.pop(context, k),
+            child: Row(
+              children: [
+                Icon(serverFolderKindIcon(k)),
+                const SizedBox(width: 14),
+                Flexible(child: Text(serverFolderKindLabel(l, k))),
+              ],
+            ),
+          ),
+      ],
+    );
+  },
+);
+
+/// A folder the user picked, with its type.
+class ChosenFolder {
+  const ChosenFolder({required this.folder, required this.kind});
+
+  final ServerFolder folder;
+  final ServerFolderKind kind;
+}
+
+/// The library name of [c] among [all]: the type ("Фильмы"), with the
+/// folder name when two folders have the same type.
+String chosenLibraryName(
+  AppLocalizations l,
+  ChosenFolder c,
+  List<ChosenFolder> all,
+) {
+  final label = serverFolderKindLabel(l, c.kind);
+  final same = all.where((o) => o.kind == c.kind).length;
+  return same > 1 ? '$label — ${c.folder.name}' : label;
+}
+
+class ServerSetupScreen extends StatefulWidget {
+  const ServerSetupScreen({super.key, required this.server});
+
+  final DiscoveredServer server;
+
+  @override
+  State<ServerSetupScreen> createState() => _ServerSetupScreenState();
+}
+
+class _ServerSetupScreenState extends State<ServerSetupScreen> {
+  ServerProbe? _probe;
+  Object? _probeError;
+  var _step = ServerSetupStep.owner;
+  ServerSession? _session;
+
+  /// Name and password of the owner, to sign this device in as a source
+  /// once more if the first try failed. Dropped with the screen.
+  String? _owner;
+  String? _password;
+  String? _sourceId;
+  List<ChosenFolder> _chosen = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_check());
+  }
+
+  ServerSetupLink? get _link => Services.read(context).serverSetup;
+
+  Future<void> _check() async {
+    final link = _link;
+    if (link == null) {
+      setState(
+        () => _probeError = const ServerAdminException(
+          ServerErrorCode.incompatible,
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _probe = null;
+      _probeError = null;
+    });
+    try {
+      final p = await link.probe(
+        widget.server.address,
+        fingerprint: widget.server.fingerprint,
+      );
+      if (mounted) setState(() => _probe = p);
+    } catch (e) {
+      if (mounted) setState(() => _probeError = e);
+    }
+  }
+
+  /// Step 1 done: the owner exists and this device is signed in.
+  Future<void> _ownerCreated(
+    ServerSession session,
+    String owner,
+    String password,
+  ) async {
+    final services = Services.read(context);
+    services.serverSessions.keep(session);
+    _owner = owner;
+    _password = password;
+    await _addSource();
+    if (mounted) setState(() => _step = ServerSetupStep.folders);
+  }
+
+  /// Signs this device in to the server as a source (SRV-006): its library
+  /// then shows with the same screens as every other source.
+  Future<void> _addSource() async {
+    if (_sourceId != null) return;
+    final services = Services.read(context);
+    final link = services.kinolune;
+    final probe = _probe;
+    if (link == null || probe == null || _owner == null) return;
+    try {
+      final saved = await link.signIn(
+        address: probe.address,
+        fingerprint: probe.fingerprint,
+        username: _owner!,
+        password: _password!,
+        name: widget.server.name,
+      );
+      await services.addedMediaServer(saved);
+      _sourceId = saved.id;
+    } catch (e) {
+      // Tried again after the scan; the server is set up either way.
+      debugPrint('server source not added yet: $e');
+    }
+  }
+
+  /// The scan is done: the app reads the server's library now.
+  Future<void> _scanned() async {
+    await _addSource();
+    final id = _sourceId;
+    if (id != null && mounted) {
+      final services = Services.read(context);
+      _password = null;
+      unawaited(services.scan(sourceId: id));
+    }
+  }
+
+  void _openLibrary() => Navigator.of(context).pop(true);
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    final probe = _probe;
+    final Widget body;
+    if (_probeError case final e?) {
+      body = _CheckFailed(error: e, onRetry: _check);
+    } else if (probe == null) {
+      body = _Busy(text: l.serverSetupChecking);
+    } else if (!probe.setupRequired && _session == null) {
+      body = _AlreadySetUp(server: widget.server);
+    } else {
+      body = switch (_step) {
+        ServerSetupStep.owner => _OwnerStep(
+          server: widget.server,
+          probe: probe,
+          onCreated: (session, owner, password) {
+            _session = session;
+            return _ownerCreated(session, owner, password);
+          },
+        ),
+        ServerSetupStep.folders => _FoldersStep(
+          session: _session!,
+          chosen: _chosen,
+          onChanged: (c) => setState(() => _chosen = c),
+          onNext: () => setState(() => _step = ServerSetupStep.scan),
+        ),
+        ServerSetupStep.scan => _ScanStep(
+          session: _session!,
+          chosen: _chosen,
+          onScanned: _scanned,
+          onOpenLibrary: _openLibrary,
+        ),
+      };
+    }
+    final showSteps =
+        probe != null && (_session != null || probe.setupRequired);
+    return Scaffold(
+      key: const ValueKey('server-setup'),
+      appBar: AppBar(title: Text(l.serverSetupTitle)),
+      body: SafeArea(
+        child: FocusTraversalGroup(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  d.pageInsets.left,
+                  16,
+                  d.pageInsets.right,
+                  d.pageInsets.bottom + 24,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (showSteps)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          l.serverSetupStep(
+                            _step.index + 1,
+                            ServerSetupStep.values.length,
+                          ),
+                          key: const ValueKey('server-setup-step'),
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(color: KColors.textSecondary),
+                        ),
+                      ),
+                    body,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Title extends StatelessWidget {
+  const _Title(this.title, this.body);
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text(
+          body,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            color: KColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+}
+
+class _Busy extends StatelessWidget {
+  const _Busy({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 32),
+    child: Row(
+      children: [
+        const SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        const SizedBox(width: 12),
+        Flexible(child: Text(text)),
+      ],
+    ),
+  );
+}
+
+class _ErrorLine extends StatelessWidget {
+  const _ErrorLine(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Text(
+      text,
+      key: const ValueKey('server-setup-error'),
+      style: TextStyle(color: Theme.of(context).colorScheme.error),
+    ),
+  );
+}
+
+class _CheckFailed extends StatelessWidget {
+  const _CheckFailed({required this.error, required this.onRetry});
+
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ErrorLine(serverErrorText(l, error)),
+        const SizedBox(height: 12),
+        KButton(
+          key: const ValueKey('server-setup-retry'),
+          autofocus: true,
+          icon: Icons.refresh,
+          label: l.commonScreenErrorRetry,
+          onPressed: onRetry,
+        ),
+      ],
+    );
+  }
+}
+
+/// The server got an owner meanwhile (or was set up elsewhere): sign in.
+class _AlreadySetUp extends StatelessWidget {
+  const _AlreadySetUp({required this.server});
+
+  final DiscoveredServer server;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ErrorLine(l.serverSetupErrorTaken),
+        const SizedBox(height: 12),
+        KButton(
+          key: const ValueKey('server-setup-add-instead'),
+          autofocus: true,
+          primary: true,
+          icon: Icons.login,
+          label: l.serverSetupAddServer,
+          onPressed: () async {
+            final nav = Navigator.of(context);
+            final added = await addFoundKinoluneServer(context, server);
+            if (added != null) nav.pop(true);
+          },
+        ),
+      ],
+    );
+  }
+}
+
+// ------------------------------------------------------------------- owner
+
+typedef _Created = Future<void> Function(
+  ServerSession session,
+  String owner,
+  String password,
+);
+
+class _OwnerStep extends StatefulWidget {
+  const _OwnerStep({
+    required this.server,
+    required this.probe,
+    required this.onCreated,
+  });
+
+  final DiscoveredServer server;
+  final ServerProbe probe;
+  final _Created onCreated;
+
+  @override
+  State<_OwnerStep> createState() => _OwnerStepState();
+}
+
+class _OwnerStepState extends State<_OwnerStep> {
+  final _name = TextEditingController();
+  final _password = TextEditingController();
+  final _repeat = TextEditingController();
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _password, _repeat, _code]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final l = context.l10n;
+    final name = _name.text.trim();
+    if (name.isEmpty) return;
+    if (_password.text.length < 8) {
+      setState(() => _error = l.serverSetupPasswordShort);
+      return;
+    }
+    if (_password.text != _repeat.text) {
+      setState(() => _error = l.serverSetupPasswordMismatch);
+      return;
+    }
+    final link = Services.read(context).serverSetup;
+    if (link == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final session = await link.setup(
+        address: widget.probe.address,
+        fingerprint: widget.probe.fingerprint ?? widget.server.fingerprint,
+        name: name,
+        password: _password.text,
+        setupCode: _code.text.trim().isEmpty ? null : _code.text.trim(),
+      );
+      await widget.onCreated(session, name, _password.text);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = serverErrorText(context.l10n, e, owner: true);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    const gap = SizedBox(height: 12);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.dns_outlined, size: 32),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.server.name,
+                    key: const ValueKey('server-setup-name'),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  Text(
+                    '${l.sourcesKinoluneFound(widget.probe.version)} · '
+                    '${widget.server.address}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: KColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _Title(l.serverSetupOwnerTitle, l.serverSetupOwnerBody),
+        TextField(
+          key: const ValueKey('server-owner-name'),
+          controller: _name,
+          enabled: !_busy,
+          autofocus: true,
+          autocorrect: false,
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(labelText: l.serverSetupOwnerName),
+        ),
+        gap,
+        TextField(
+          key: const ValueKey('server-owner-password'),
+          controller: _password,
+          enabled: !_busy,
+          obscureText: true,
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+            labelText: l.serverSetupPassword,
+            helperText: l.serverSetupPasswordShort,
+          ),
+        ),
+        gap,
+        TextField(
+          key: const ValueKey('server-owner-repeat'),
+          controller: _repeat,
+          enabled: !_busy,
+          obscureText: true,
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(labelText: l.serverSetupPasswordRepeat),
+        ),
+        gap,
+        TextField(
+          key: const ValueKey('server-owner-code'),
+          controller: _code,
+          enabled: !_busy,
+          autocorrect: false,
+          textCapitalization: TextCapitalization.characters,
+          decoration: InputDecoration(
+            labelText: l.serverSetupCode,
+            helperText: l.serverSetupCodeHint,
+            helperMaxLines: 4,
+          ),
+          onSubmitted: (_) => _busy ? null : _submit(),
+        ),
+        if (_error case final e?) _ErrorLine(e),
+        const SizedBox(height: 20),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: KButton(
+            key: const ValueKey('server-owner-submit'),
+            primary: true,
+            icon: _busy ? Icons.hourglass_top : Icons.person_add_alt_1,
+            label: l.serverSetupCreateOwner,
+            onPressed: _busy ? null : _submit,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ----------------------------------------------------------------- folders
+
+class _FoldersStep extends StatelessWidget {
+  const _FoldersStep({
+    required this.session,
+    required this.chosen,
+    required this.onChanged,
+    required this.onNext,
+  });
+
+  final ServerSession session;
+  final List<ChosenFolder> chosen;
+  final ValueChanged<List<ChosenFolder>> onChanged;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Title(l.serverSetupFoldersTitle, l.serverSetupFoldersBody),
+        ServerFolderPicker(
+          session: session,
+          taken: {for (final c in chosen) c.folder.path},
+          onPick: (folder) async {
+            final kind = await askServerFolderKind(context, folder.name);
+            if (kind == null) return;
+            onChanged([
+              ...chosen.where((c) => c.folder.path != folder.path),
+              ChosenFolder(folder: folder, kind: kind),
+            ]);
+          },
+        ),
+        const SizedBox(height: 20),
+        Text(l.serverSetupFoldersChosen, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (chosen.isEmpty)
+          Text(
+            l.serverSetupFoldersNone,
+            key: const ValueKey('server-chosen-none'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: KColors.textSecondary,
+            ),
+          )
+        else
+          for (final c in chosen)
+            ListTile(
+              key: ValueKey('server-chosen-${c.folder.path}'),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(serverFolderKindIcon(c.kind)),
+              title: Text(chosenLibraryName(l, c, chosen)),
+              subtitle: Text(
+                c.folder.path,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: IconButton(
+                key: ValueKey('server-chosen-remove-${c.folder.path}'),
+                tooltip: l.serverSetupFoldersRemove,
+                icon: const Icon(Icons.close),
+                onPressed: () => onChanged([
+                  for (final o in chosen)
+                    if (o.folder.path != c.folder.path) o,
+                ]),
+              ),
+            ),
+        const SizedBox(height: 20),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: KButton(
+            key: const ValueKey('server-folders-next'),
+            primary: true,
+            icon: Icons.manage_search,
+            label: l.serverSetupStartScan,
+            onPressed: chosen.isEmpty ? null : onNext,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Browses the folders of the server inside its allowed roots. A folder
+/// is opened by a tap; «Добавить эту папку» picks the open one.
+class ServerFolderPicker extends StatefulWidget {
+  const ServerFolderPicker({
+    super.key,
+    required this.session,
+    required this.onPick,
+    this.taken = const {},
+  });
+
+  final ServerSession session;
+  final Future<void> Function(ServerFolder folder) onPick;
+
+  /// Paths already picked or in a library: shown as such.
+  final Set<String> taken;
+
+  @override
+  State<ServerFolderPicker> createState() => _ServerFolderPickerState();
+}
+
+class _ServerFolderPickerState extends State<ServerFolderPicker> {
+  /// Null: the list of roots.
+  ServerFolderListing? _open;
+  List<ServerFolder>? _roots;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadRoots());
+  }
+
+  Future<void> _run(Future<void> Function() call) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await call();
+    } catch (e) {
+      if (mounted) {
+        _error = serverErrorText(context.l10n, e, folders: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _loadRoots() => _run(() async {
+    final roots = await widget.session.roots();
+    if (!mounted) return;
+    _roots = roots;
+    _open = null;
+  });
+
+  Future<void> _enter(String path) => _run(() async {
+    final listing = await widget.session.folders(path);
+    if (mounted) _open = listing;
+  });
+
+  String _nameOf(String path) {
+    final parts = path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty);
+    return parts.isEmpty ? path : parts.last;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final open = _open;
+    final List<ServerFolder> folders = open == null
+        ? (_roots ?? const [])
+        : open.folders;
+    final rows = <Widget>[
+      for (final f in folders)
+        ListTile(
+          key: ValueKey('server-folder-${f.path}'),
+          leading: Icon(
+            widget.taken.contains(f.path)
+                ? Icons.check_circle
+                : Icons.folder_outlined,
+          ),
+          title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _busy ? null : () => _enter(f.path),
+        ),
+    ];
+    // A Material, not a DecoratedBox: the rows' ink shows on it.
+    return Material(
+      color: KColors.bgElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: KColors.stroke),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (open != null) ...[
+                    KButton(
+                      key: const ValueKey('server-folder-roots'),
+                      icon: Icons.dns_outlined,
+                      label: l.serverSetupFoldersRoots,
+                      onPressed: _busy ? null : _loadRoots,
+                    ),
+                    if (open.parent case final parent?)
+                      KButton(
+                        key: const ValueKey('server-folder-up'),
+                        icon: Icons.arrow_upward,
+                        label: l.serverSetupFoldersUp,
+                        onPressed: _busy ? null : () => _enter(parent),
+                      ),
+                    KButton(
+                      key: const ValueKey('server-folder-add'),
+                      primary: true,
+                      icon: Icons.add,
+                      label: l.serverSetupFoldersAddThis,
+                      onPressed: _busy || widget.taken.contains(open.path)
+                          ? null
+                          : () => widget.onPick(
+                              ServerFolder(
+                                name: _nameOf(open.path),
+                                path: open.path,
+                              ),
+                            ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (open != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Text(
+                  open.path,
+                  key: const ValueKey('server-folder-path'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            if (_busy)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: LinearProgressIndicator(),
+              ),
+            if (_error case final e?)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _ErrorLine(e),
+              ),
+            if (!_busy && folders.isEmpty && _error == null)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  l.serverSetupFoldersEmpty,
+                  key: const ValueKey('server-folder-empty'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                ),
+              ),
+            ...rows,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// -------------------------------------------------------------------- scan
+
+/// How the scan of one chosen folder goes.
+class _FolderScan {
+  _FolderScan(this.chosen);
+
+  final ChosenFolder chosen;
+  int? libraryId;
+  String? error;
+  int files = 0;
+  double progress = 0;
+  bool running = false;
+  bool done = false;
+}
+
+class _ScanStep extends StatefulWidget {
+  const _ScanStep({
+    required this.session,
+    required this.chosen,
+    required this.onScanned,
+    required this.onOpenLibrary,
+  });
+
+  final ServerSession session;
+  final List<ChosenFolder> chosen;
+  final Future<void> Function() onScanned;
+  final VoidCallback onOpenLibrary;
+
+  @override
+  State<_ScanStep> createState() => _ScanStepState();
+}
+
+class _ScanStepState extends State<_ScanStep> {
+  late final List<_FolderScan> _scans = [
+    for (final c in widget.chosen) _FolderScan(c),
+  ];
+  StreamSubscription<ServerEvent>? _events;
+  Timer? _poll;
+  bool _finished = false;
+  final _open = FocusNode(debugLabel: 'server-setup-open');
+
+  @override
+  void initState() {
+    super.initState();
+    // Listen first: no progress of the new libraries is missed.
+    _events = widget.session.events().listen(_onEvent, onError: (Object _) {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_create());
+    });
+    // The stream is the live view; a slow look at the status catches what
+    // a broken connection lost.
+    _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _events?.cancel();
+    _poll?.cancel();
+    _open.dispose();
+    super.dispose();
+  }
+
+  _FolderScan? _of(int? libraryId) =>
+      _scans.where((s) => s.libraryId == libraryId).firstOrNull;
+
+  void _onEvent(ServerEvent e) {
+    if (!mounted) return;
+    switch (e.kind) {
+      case ServerEventKind.scan:
+        final s = _of(e.libraryId);
+        if (s == null || s.done) return;
+        setState(() {
+          s.running = true;
+          s.files = e.filesFound > s.files ? e.filesFound : s.files;
+          s.progress = e.progress;
+          if (e.error != null) s.error = e.error;
+        });
+      case ServerEventKind.updated:
+        final s = _of(e.libraryId);
+        if (s != null && s.running) {
+          setState(() {
+            s.done = true;
+            s.running = false;
+          });
+          _maybeFinished();
+        }
+        unawaited(_refresh());
+      case ServerEventKind.lagged || ServerEventKind.connected:
+        unawaited(_refresh());
+      case ServerEventKind.disconnected || ServerEventKind.other:
+        break;
+    }
+  }
+
+  Future<void> _create() async {
+    final l = context.l10n;
+    for (final s in _scans) {
+      try {
+        final lib = await widget.session.addLibrary(
+          name: chosenLibraryName(l, s.chosen, widget.chosen),
+          path: s.chosen.folder.path,
+          kind: s.chosen.kind,
+        );
+        if (!mounted) return;
+        setState(() => s.libraryId = lib.id);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          s.error = serverErrorText(l, e, folders: true);
+          s.done = true;
+        });
+      }
+    }
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    ServerStatus status;
+    try {
+      status = await widget.session.status();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      for (final s in _scans) {
+        final lib = status.libraries
+            .where((x) => x.id == s.libraryId)
+            .firstOrNull;
+        if (lib == null) continue;
+        if (lib.files > s.files) s.files = lib.files;
+        final scanning =
+            status.scanRunning &&
+            (status.scanningLibrary == null ||
+                status.scanningLibrary == lib.id);
+        if (lib.lastScanMs != null && !scanning) {
+          s.done = true;
+          s.running = false;
+          if (lib.lastError != null) s.error = lib.lastError;
+        }
+      }
+    });
+    _maybeFinished();
+  }
+
+  void _maybeFinished() {
+    if (_finished || _scans.any((s) => !s.done)) return;
+    _finished = true;
+    _poll?.cancel();
+    unawaited(widget.onScanned());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && KDensity.of(context).isTv) _open.requestFocus();
+    });
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Title(l.serverSetupScanTitle, l.serverSetupScanBody),
+        for (final s in _scans)
+          Padding(
+            key: ValueKey('server-scan-${s.chosen.folder.path}'),
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(serverFolderKindIcon(s.chosen.kind)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        chosenLibraryName(l, s.chosen, widget.chosen),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    Text(
+                      s.error != null && s.libraryId == null
+                          ? ''
+                          : s.done
+                          ? l.serverSetupScanDone
+                          : (s.running ? '' : l.serverSetupScanWaiting),
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: s.done ? 1 : (s.running ? s.progress : null),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l.serverSetupScanFiles(s.files),
+                  key: ValueKey('server-scan-files-${s.chosen.folder.path}'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                ),
+                if (s.error case final e?) _ErrorLine(e),
+              ],
+            ),
+          ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: KButton(
+            key: const ValueKey('server-setup-open-library'),
+            focusNode: _open,
+            autofocus: true,
+            primary: true,
+            icon: Icons.video_library_outlined,
+            label: l.serverSetupOpenLibrary,
+            onPressed: widget.onOpenLibrary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// -------------------------------------------------------- found on the LAN
+
+/// Kinolune servers on the network for the first run (UI-042) and the
+/// library: «Найден сервер Kinolune — настроить?» for one without an owner,
+/// «Добавить этот сервер» for one that is set up and not added yet.
+/// Nothing when the build has no server client or nothing is found.
+class FoundKinoluneServers extends StatefulWidget {
+  const FoundKinoluneServers({super.key, this.onSetUp});
+
+  /// After a setup that ended in «Открыть медиатеку».
+  final VoidCallback? onSetUp;
+
+  @override
+  State<FoundKinoluneServers> createState() => _FoundKinoluneServersState();
+}
+
+class _FoundKinoluneServersState extends State<FoundKinoluneServers> {
+  Stream<List<DiscoveredServer>>? _servers;
+
+  @override
+  Widget build(BuildContext context) {
+    final services = Services.of(context);
+    if (services.serverSetup == null || services.kinolune == null) {
+      return const SizedBox.shrink();
+    }
+    final servers = _servers ??= services.discovery.watchServers();
+    return StreamBuilder<List<DiscoveredServer>>(
+      stream: servers,
+      builder: (context, snap) {
+        final list = [
+          for (final s in snap.data ?? const <DiscoveredServer>[])
+            if (s.needsSetup || !_added(services, s)) s,
+        ];
+        if (list.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final s in list)
+              _FoundServerRow(
+                key: ValueKey('found-server-${s.id ?? s.address}'),
+                server: s,
+                onSetUp: widget.onSetUp,
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Whether [server] is one of the user's sources already.
+bool _added(AppServices services, DiscoveredServer server) =>
+    services.managedSources.any(
+      (m) =>
+          m.type == SourceType.kinolune &&
+          (m.address.contains(server.address) ||
+              (server.fingerprint != null && m.tlsPin == server.fingerprint)),
+    );
+
+class _FoundServerRow extends StatelessWidget {
+  const _FoundServerRow({super.key, required this.server, this.onSetUp});
+
+  final DiscoveredServer server;
+  final VoidCallback? onSetUp;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final setup = server.needsSetup;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: KColors.bgElevated.withValues(alpha: .92),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: setup ? theme.colorScheme.primary : KColors.stroke,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              const Icon(Icons.dns_outlined, size: 30),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      setup ? l.serverSetupFoundTitle : server.name,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      setup
+                          ? l.serverSetupFoundBody(server.name)
+                          : l.serverSetupAddServerBody(server.name),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: KColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              KButton(
+                key: ValueKey(
+                  setup
+                      ? 'found-server-setup-${server.id ?? server.address}'
+                      : 'found-server-add-${server.id ?? server.address}',
+                ),
+                primary: true,
+                icon: setup ? Icons.settings_suggest_outlined : Icons.add,
+                label: setup
+                    ? l.serverSetupFoundAction
+                    : l.serverSetupAddServer,
+                onPressed: () async {
+                  if (setup) {
+                    final done = await openServerSetup(context, server);
+                    if (done) onSetUp?.call();
+                  } else {
+                    await addFoundKinoluneServer(context, server);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The home notice while the app is open: «Найден сервер Kinolune —
+/// настроить?» for a server without an owner. «Не сейчас» hides it for
+/// this run. The network is watched for two minutes after the home screen
+/// opens, then left alone.
+class ServerFoundBanner extends StatefulWidget {
+  const ServerFoundBanner({
+    super.key,
+    this.watchFor = const Duration(minutes: 2),
+  });
+
+  final Duration watchFor;
+
+  @override
+  State<ServerFoundBanner> createState() => _ServerFoundBannerState();
+}
+
+class _ServerFoundBannerState extends State<ServerFoundBanner> {
+  StreamSubscription<List<DiscoveredServer>>? _sub;
+  Timer? _stop;
+  List<DiscoveredServer> _found = const [];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_sub != null) return;
+    final services = Services.of(context);
+    if (services.serverSetup == null || !services.discovery.supported) return;
+    _sub = services.discovery.watchServers().listen((list) {
+      if (!mounted) return;
+      final waiting = [
+        for (final s in list)
+          if (s.needsSetup) s,
+      ];
+      setState(() => _found = waiting);
+      // Keep watching while one is shown: it disappears once set up.
+      if (waiting.isNotEmpty) _stop?.cancel();
+    }, onError: (Object _) {});
+    _stop = Timer(widget.watchFor, () {
+      if (_found.isEmpty) _sub?.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _stop?.cancel();
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final services = Services.of(context);
+    final shown = [
+      for (final s in _found)
+        if (!services.dismissedServerNotices.contains(s.id ?? s.address)) s,
+    ];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    final server = shown.first;
+    final l = context.l10n;
+    final d = KDensity.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          KButton(
+            key: const ValueKey('home-server-banner'),
+            primary: true,
+            icon: Icons.dns_outlined,
+            label: l.serverSetupBannerLine(server.name),
+            onPressed: () => openServerSetup(context, server),
+          ),
+          KButton(
+            key: const ValueKey('home-server-banner-dismiss'),
+            icon: Icons.close,
+            label: l.serverSetupDismiss,
+            onPressed: () => setState(
+              () => services.dismissedServerNotices.add(
+                server.id ?? server.address,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

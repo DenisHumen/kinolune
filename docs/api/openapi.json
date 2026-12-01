@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.1"
+    "version": "1.3"
   },
   "paths": {
     "/api/v1/auth/challenge": {
@@ -700,6 +700,1634 @@
         ]
       }
     },
+    "/api/v1/events": {
+      "get": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Live events (WebSocket).",
+        "description": "Upgrades to a one-way stream of JSON text frames, one `ServerEvent` per\nframe (see the `ServerEvent` schema): job and scan progress, library\nchanges, what devices play and new servers on the LAN. The first frame\nis `hello`. Needs a signed-in user (`Authorization: Bearer`); household\nmembers get only `hello`, `library.updated` and `events.lagged`.",
+        "operationId": "eventSocket",
+        "responses": {
+          "101": {
+            "description": "WebSocket: JSON text frames follow, each a `ServerEvent` (components/schemas/ServerEvent)"
+          },
+          "400": {
+            "description": "Not a WebSocket upgrade"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The bytes of a file.",
+        "description": "By file id only, inside its library's root folder; supports one HTTP\n`Range` (`bytes=a-b`, `bytes=a-`, `bytes=-n`).",
+        "operationId": "getFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "One byte range",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "The requested range",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or it is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range is outside the file"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folders": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The folders inside a folder.",
+        "description": "For administrators. The path must be inside a root; `..` and links are\nresolved first, and links leading out of the roots are not listed.",
+        "operationId": "listFolders",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Absolute folder inside a root.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The folders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderListing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not an absolute path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or outside the roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folders/roots": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The folders libraries may be created in.",
+        "description": "For administrators: the first step of picking a library folder.",
+        "operationId": "folderRoots",
+        "responses": {
+          "200": {
+            "description": "The roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderRoots"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/items": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Lists movies or shows.",
+        "description": "Filtered by library, sorted and paged.",
+        "operationId": "listItems",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "`movie` (default) or `show`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which items to list.",
+              "enum": [
+                "movie",
+                "show"
+              ]
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "description": "Only this library.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`title` (default), `year` or `added`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort of an item list.",
+              "enum": [
+                "title",
+                "year",
+                "added"
+              ]
+            }
+          },
+          {
+            "name": "desc",
+            "in": "query",
+            "description": "Descending.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "First item, default 0.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaItemPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/items/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "One item with its details.",
+        "description": "For a show, its episodes too.",
+        "operationId": "getItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id (`m12`, `s3`, `e40`, `t7`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad item id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/items/{id}/images/{kind}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "An image of an item.",
+        "description": "From the server's image cache; `width` picks a smaller stored size.",
+        "operationId": "getItemImage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`poster`, `backdrop` or `logo`",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ImageKind"
+            }
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "description": "Physical pixels the image is shown at; the server picks the smallest\nstored size that covers it. Absent: the stored size.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image (JPEG, PNG, WebP, GIF or AVIF)",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "400": {
+            "description": "Bad item id or kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item or no such image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider could not be reached and nothing is cached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Lists jobs.",
+        "description": "In scheduling order, filtered by state and type. For an administrator.",
+        "operationId": "listJobs",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only jobs in these states, comma-separated (`running,queued`); all\nby default.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Only jobs of this type.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default and maximum 500).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Creates a job.",
+        "description": "Queues a job of a known type (`library_scan`). If a job of the same type\nand parameters is already pending (queued, waiting, running, paused or\nretrying), returns that one with 200 instead. Progress follows on the\nevent stream (`/api/v1/events`). For an administrator signed in with a\npassword (or the server itself before the first administrator exists).",
+        "operationId": "createJob",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateJob"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The same job is pending already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown type or invalid parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Malformed body"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Reads one job.",
+        "description": "For an administrator.",
+        "operationId": "getJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Deletes a finished job.",
+        "description": "Only `done`, `failed` and `cancelled` jobs; cancel a pending one first.\nFor an administrator signed in with a password.",
+        "operationId": "deleteJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The job is not finished",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/{action}": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Pauses, resumes, cancels or retries a job.",
+        "description": "`pause` stops a running job at its next checkpoint (it becomes `paused`\nwhen its handler returns; the event stream tells when); `resume` queues a\npaused one again; `cancel` stops one for good; `retry` queues a failed\none again. A step the job's state does not allow gets 409. For an\nadministrator signed in with a password.",
+        "operationId": "controlJob",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Job id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "description": "`pause`, `resume`, `cancel` or `retry`",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobAction"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job after the step",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown action"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not allowed in the job's state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Lists the libraries.",
+        "operationId": "listLibraries",
+        "responses": {
+          "200": {
+            "description": "The libraries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaLibraries"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Creates a library and scans it.",
+        "description": "The folder must be inside a root and must not be inside another library\nor hold one.",
+        "operationId": "createLibrary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created; the scan runs in the background",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad name or not a folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or outside the roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The folder is in a library already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/scan": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Scans every library again.",
+        "operationId": "scanLibraries",
+        "responses": {
+          "202": {
+            "description": "Queued"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/status": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Libraries with their folders and the state of scans.",
+        "description": "For administrators.",
+        "operationId": "librariesStatus",
+        "responses": {
+          "200": {
+            "description": "Libraries and scans",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}": {
+      "delete": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Removes a library with what was recognized in it (the files stay).",
+        "operationId": "deleteLibrary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Declared in the config file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Renames a library, moves it to another folder or changes what it holds.",
+        "operationId": "updateLibrary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad name or not a folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or outside the roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library or folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Declared in the config file, or the folder is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}/files": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Lists the files of a library.",
+        "description": "Every present media file with what the server recognized, by id, page\nby page. Subtitles, NFO and art next to them are\n`/api/v1/libraries/{id}/sidecars`.",
+        "operationId": "listLibraryFiles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Files with an id above this one (the `next` of the previous page).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFilePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}/scan": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Scans a library again (only what changed is read again).",
+        "operationId": "scanLibrary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}/sidecars": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Lists the sidecars of a library.",
+        "description": "Subtitles, NFO files and art next to the media that are not files of\nthe library themselves, by id, page by page.",
+        "operationId": "listLibrarySidecars",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Files with an id above this one (the `next` of the previous page).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of sidecars",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaSidecarPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/pair": {
       "get": {
         "tags": [
@@ -809,6 +2437,451 @@
         },
         "security": [
           {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The media profile of the signed-in user.",
+        "description": "Every account has its own profile in the server's library: progress and\n\"watched\" marks are kept per account.",
+        "operationId": "getMediaProfile",
+        "responses": {
+          "200": {
+            "description": "The profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/progress": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Playback history of the signed-in user.",
+        "description": "Every item with a position or a \"watched\" mark, latest change first.",
+        "operationId": "listProgress",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Changes older than this (Unix ms), for the next page.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, default 100, at most 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaProgressList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/progress/{key}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Playback state of one item.",
+        "operationId": "getProgress",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Media key (`tmdb:movie:603`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad media key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Never played",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Reports a position or sets \"watched\".",
+        "description": "`position_ms` stores a position (an item played to the end becomes\nwatched); `watched` marks or clears it. Returns the new state.",
+        "operationId": "putProgress",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Media key (`tmdb:movie:603`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad media key or body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing to store (no position and not watched)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/search": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Searches the library.",
+        "description": "Movies, shows, episodes and tracks, best first.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text to look for.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many items, default 30, at most 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaSearch"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sidecars/{id}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The bytes of a sidecar.",
+        "description": "By sidecar id only, inside its library's root folder; supports one HTTP\n`Range` like `/api/v1/files/{id}`.",
+        "operationId": "getSidecar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Sidecar id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "One byte range",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "The requested range",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such sidecar, or it is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range is outside the file"
+          }
+        },
+        "security": [
           {
             "bearer": []
           }
@@ -1328,6 +3401,37 @@
           }
         }
       },
+      "ContentKind": {
+        "type": "string",
+        "description": "What a library holds.",
+        "enum": [
+          "video",
+          "music",
+          "personal"
+        ]
+      },
+      "CreateJob": {
+        "type": "object",
+        "description": "A job to create.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "params": {
+            "type": "object",
+            "description": "Input of the job. `library_scan`: `{\"library_id\": <id>}` for one\nlibrary, `{}` for all."
+          },
+          "priority": {
+            "$ref": "#/components/schemas/JobPriority",
+            "description": "`user_waiting` (default) or `background`."
+          },
+          "type": {
+            "type": "string",
+            "description": "Job type: `library_scan`."
+          }
+        },
+        "additionalProperties": false
+      },
       "DbHealth": {
         "type": "object",
         "description": "State of the library database.",
@@ -1443,6 +3547,129 @@
           }
         }
       },
+      "FileEpisode": {
+        "type": "object",
+        "description": "An episode a file plays (several for a multi-episode file).",
+        "properties": {
+          "episode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Episode number."
+          },
+          "season": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Season number (0 = specials)."
+          }
+        }
+      },
+      "FileWork": {
+        "type": "object",
+        "description": "What a file is, as the server recognized it.",
+        "required": [
+          "kind",
+          "title",
+          "provider_ids"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`movie`, `show` or `anime`."
+          },
+          "provider_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderId"
+            },
+            "description": "Ids at providers."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Year."
+          }
+        }
+      },
+      "FolderEntry": {
+        "type": "object",
+        "description": "A folder.",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute path on the server."
+          }
+        }
+      },
+      "FolderListing": {
+        "type": "object",
+        "description": "The folders inside a folder.",
+        "required": [
+          "path",
+          "folders",
+          "truncated"
+        ],
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderEntry"
+            },
+            "description": "Folders in it, sorted by name."
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its parent, if it is still inside a root."
+          },
+          "path": {
+            "type": "string",
+            "description": "The folder (canonical)."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More than the listing holds."
+          }
+        }
+      },
+      "FolderRoots": {
+        "type": "object",
+        "description": "The roots that libraries may be created in.",
+        "required": [
+          "roots"
+        ],
+        "properties": {
+          "roots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderEntry"
+            },
+            "description": "The roots."
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "description": "What `/health` returns.",
@@ -1451,7 +3678,8 @@
           "status",
           "version",
           "api",
-          "db"
+          "db",
+          "setup_required"
         ],
         "properties": {
           "api": {
@@ -1466,6 +3694,10 @@
             "type": "string",
             "description": "Service name, `alpha-media`."
           },
+          "setup_required": {
+            "type": "boolean",
+            "description": "No owner yet: the server waits to be set up from an app (SRV-021,\n`POST /api/v1/auth/setup`). Also announced as mDNS TXT `setup=1`."
+          },
           "status": {
             "$ref": "#/components/schemas/Status",
             "description": "`ok` when the server can serve requests."
@@ -1473,6 +3705,29 @@
           "version": {
             "type": "string",
             "description": "Version of the server program."
+          }
+        }
+      },
+      "HelloEvent": {
+        "type": "object",
+        "description": "First frame of a connection.",
+        "required": [
+          "server_id",
+          "api",
+          "admin"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "True if this connection gets the administrator events (`job.*`,\n`scan.progress`, `playback.now`, `server.discovered`)."
+          },
+          "api": {
+            "$ref": "#/components/schemas/ApiVersion",
+            "description": "Version of the HTTP API."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "Stable id of this server (mDNS TXT `id`)."
           }
         }
       },
@@ -1506,6 +3761,413 @@
           }
         }
       },
+      "JobChanged": {
+        "type": "object",
+        "description": "`job.added`, `job.state`, `job.done`: the job after the change.",
+        "required": [
+          "job"
+        ],
+        "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "State before the change (`job.state`, `job.done`)."
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobInfo",
+            "description": "The job as it is now."
+          }
+        }
+      },
+      "JobInfo": {
+        "type": "object",
+        "description": "A job of the server queue as the API shows it ([`crate::jobs`]).",
+        "required": [
+          "id",
+          "type",
+          "state",
+          "priority",
+          "params",
+          "bytes_done",
+          "attempts",
+          "max_attempts",
+          "created_ms",
+          "updated_ms"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Runs started so far.",
+            "minimum": 0
+          },
+          "bytes_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes done (jobs that move bytes).",
+            "minimum": 0
+          },
+          "bytes_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes in total, if known.",
+            "minimum": 0
+          },
+          "created_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the job was created, Unix ms."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last error message."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Job id."
+          },
+          "max_attempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Runs before a retryable error becomes `failed`.",
+            "minimum": 0
+          },
+          "params": {
+            "type": "object",
+            "description": "Input of the job (for `library_scan`: `library_id`, absent = all)."
+          },
+          "pause_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a `paused` job is paused: `user`, `network`, `battery`,\n`resources`."
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Higher runs first: 0 background, 100 a user waits for it."
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "0.0..=1.0, if known."
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What a finished job produced (for `library_scan`: `files`, the media\nfiles seen)."
+          },
+          "state": {
+            "type": "string",
+            "description": "`queued`, `waiting_resources`, `running`, `paused`, `retrying`,\n`done`, `failed` or `cancelled`. Clients treat unknown values as\n`queued`."
+          },
+          "type": {
+            "type": "string",
+            "description": "Job type: `library_scan`; more types come with later tasks."
+          },
+          "updated_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Last change, Unix ms."
+          },
+          "wait_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a `waiting_resources` job waits."
+          }
+        }
+      },
+      "JobList": {
+        "type": "object",
+        "description": "A list of jobs.",
+        "required": [
+          "jobs"
+        ],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobInfo"
+            },
+            "description": "Jobs in scheduling order: by priority, then by age."
+          }
+        }
+      },
+      "JobPriority": {
+        "type": "string",
+        "description": "How urgent a new job is.",
+        "enum": [
+          "background",
+          "user_waiting"
+        ]
+      },
+      "JobProgress": {
+        "type": "object",
+        "description": "`job.progress`.",
+        "required": [
+          "id",
+          "job_type",
+          "bytes_done"
+        ],
+        "properties": {
+          "bytes_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes done.",
+            "minimum": 0
+          },
+          "bytes_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes in total, if known.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Job id."
+          },
+          "job_type": {
+            "type": "string",
+            "description": "Job type (`type` of the job; the frame's own `type` is\n`job.progress`)."
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "0.0..=1.0, if known."
+          }
+        }
+      },
+      "JobRemoved": {
+        "type": "object",
+        "description": "`job.removed`.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Id of the deleted job."
+          }
+        }
+      },
+      "Lagged": {
+        "type": "object",
+        "description": "`events.lagged`: the connection fell behind and missed events.",
+        "required": [
+          "missed"
+        ],
+        "properties": {
+          "missed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many events were dropped.",
+            "minimum": 0
+          }
+        }
+      },
+      "LibrariesStatus": {
+        "type": "object",
+        "description": "The libraries with the state of scans and metadata runs.",
+        "required": [
+          "libraries",
+          "queued_scans",
+          "metadata_enabled"
+        ],
+        "properties": {
+          "last_metadata": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetadataSummary",
+                "description": "The last metadata run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryInfo"
+            },
+            "description": "The libraries."
+          },
+          "metadata": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetadataProgress",
+                "description": "The running metadata run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata_enabled": {
+            "type": "boolean",
+            "description": "Metadata from providers is on (`[metadata] enabled`)."
+          },
+          "queued_scans": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Scans waiting.",
+            "minimum": 0
+          },
+          "scan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanProgress",
+                "description": "The running scan."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LibraryChange": {
+        "type": "object",
+        "description": "Changes of a library; absent fields stay.",
+        "properties": {
+          "content": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContentKind",
+                "description": "What it holds."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New name."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New folder (inside a root); the library is scanned again."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LibraryInfo": {
+        "type": "object",
+        "description": "A library as the administrator sees it.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "content",
+          "managed",
+          "files"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/ContentKind",
+            "description": "What it holds."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Media files in it.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library id (the same as in `GET /api/v1/libraries`)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Source kind (`local`)."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The error of its last scan."
+          },
+          "last_scan_finished_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When its last scan ended (ms since the epoch)."
+          },
+          "managed": {
+            "$ref": "#/components/schemas/Managed",
+            "description": "Where it is declared."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folder on the server."
+          }
+        }
+      },
+      "LibraryUpdated": {
+        "type": "object",
+        "description": "`library.updated`: lists, counts and search of these libraries changed.",
+        "required": [
+          "library_ids",
+          "reason"
+        ],
+        "properties": {
+          "library_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Libraries that changed; empty means \"all\"."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`scan` for now; more reasons may come."
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "description": "Name and password.",
@@ -1524,6 +4186,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "Managed": {
+        "type": "string",
+        "description": "Where a library is declared.",
+        "enum": [
+          "api",
+          "config"
+        ]
       },
       "Me": {
         "type": "object",
@@ -1566,6 +4236,717 @@
           }
         }
       },
+      "MediaDetails": {
+        "type": "object",
+        "description": "An item with its details.",
+        "required": [
+          "item",
+          "genres",
+          "has_logo",
+          "ratings",
+          "provider_ids",
+          "people",
+          "episodes"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaItem"
+            },
+            "description": "Shows: the episodes, in season and episode order."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Genres."
+          },
+          "has_logo": {
+            "type": "boolean",
+            "description": "`GET /api/v1/items/{id}/images/logo` has an image."
+          },
+          "item": {
+            "$ref": "#/components/schemas/MediaItem",
+            "description": "The item."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaPerson"
+            },
+            "description": "Cast first, then crew."
+          },
+          "provider_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderId"
+            },
+            "description": "Ids at providers."
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaRating"
+            },
+            "description": "Ratings."
+          },
+          "runtime_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Runtime from the provider, ms."
+          }
+        }
+      },
+      "MediaFile": {
+        "type": "object",
+        "description": "A file of a library.",
+        "required": [
+          "id",
+          "path",
+          "size"
+        ],
+        "properties": {
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms, when probed."
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileEpisode"
+            },
+            "description": "Episodes of the file, in order."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "File id (for `GET /api/v1/files/{id}`)."
+          },
+          "modified_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Modification time, Unix ms."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the library, `/`-separated, without a leading `/`."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size in bytes.",
+            "minimum": 0
+          },
+          "work": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileWork",
+                "description": "What the file is, when recognized."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "MediaFilePage": {
+        "type": "object",
+        "description": "A page of files.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaFile"
+            },
+            "description": "Files by id."
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `after` for the next page; absent on the last page."
+          }
+        }
+      },
+      "MediaItem": {
+        "type": "object",
+        "description": "A movie, show, episode or track.",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "library_id",
+          "path",
+          "has_poster",
+          "has_backdrop",
+          "versions",
+          "uid",
+          "sources"
+        ],
+        "properties": {
+          "added_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was added, Unix ms."
+          },
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tracks: album."
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tracks: artist."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms."
+          },
+          "episode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Episodes: episode number."
+          },
+          "has_backdrop": {
+            "type": "boolean",
+            "description": "`GET /api/v1/items/{id}/images/backdrop` has an image."
+          },
+          "has_poster": {
+            "type": "boolean",
+            "description": "`GET /api/v1/items/{id}/images/poster` has an image."
+          },
+          "id": {
+            "type": "string",
+            "description": "Item id: `m<n>` movie, `s<n>` show, `e<n>` episode, `t<n>` track."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MediaKind",
+            "description": "Kind."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library of its file."
+          },
+          "original_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Original title."
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Plot."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path of its file inside the library (shows: the show folder)."
+          },
+          "season": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Episodes: season number (0 = specials)."
+          },
+          "show_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Episodes: id of the show."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaSource"
+            },
+            "description": "Where the item is stored. One entry today; a client that merges\nseveral servers joins the entries of one work and drops those of\nservers that are offline."
+          },
+          "title": {
+            "type": "string",
+            "description": "Title in the library's language."
+          },
+          "tmdb_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "TMDB id, when recognized."
+          },
+          "uid": {
+            "type": "string",
+            "description": "Globally unique id: `<server_id>:<id>`. Clients that merge several\nservers key items by it (SRV-022)."
+          },
+          "versions": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Versions of a movie or episode (4K, 1080p, …); 1 otherwise.",
+            "minimum": 0
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Release year."
+          }
+        }
+      },
+      "MediaItemPage": {
+        "type": "object",
+        "description": "A page of items.",
+        "required": [
+          "items",
+          "total",
+          "offset"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaItem"
+            },
+            "description": "Items of this page."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Offset of the first item of this page.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matching items in total (all pages).",
+            "minimum": 0
+          }
+        }
+      },
+      "MediaKind": {
+        "type": "string",
+        "description": "Kind of an item.",
+        "enum": [
+          "movie",
+          "show",
+          "episode",
+          "track"
+        ]
+      },
+      "MediaLibraries": {
+        "type": "object",
+        "description": "The libraries of the server.",
+        "required": [
+          "server_id",
+          "libraries"
+        ],
+        "properties": {
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaLibrary"
+            },
+            "description": "Libraries in display order."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "Stable id of this server (the same as mDNS TXT `id`); never changes\nfor the life of its data folder."
+          }
+        }
+      },
+      "MediaLibrary": {
+        "type": "object",
+        "description": "A library of the server.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "movies",
+          "shows"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library id."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Where it is: `local` (a folder of the server) or another source\nkind; clients treat unknown values as `local`."
+          },
+          "movies": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Movies in it.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Name shown to people."
+          },
+          "shows": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Shows in it.",
+            "minimum": 0
+          }
+        }
+      },
+      "MediaPerson": {
+        "type": "object",
+        "description": "A person of the cast or crew.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "character": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Actors: the character."
+          },
+          "job": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Crew: the job."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name."
+          }
+        }
+      },
+      "MediaProfile": {
+        "type": "object",
+        "description": "The media profile of the signed-in user.",
+        "required": [
+          "id",
+          "user_id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Id of the profile in the server's library."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name (the account's name)."
+          },
+          "user_id": {
+            "type": "string",
+            "description": "The account it belongs to."
+          }
+        }
+      },
+      "MediaProgress": {
+        "type": "object",
+        "description": "Playback state of one item for the signed-in user.",
+        "required": [
+          "media_key",
+          "kind",
+          "position_ms",
+          "watched",
+          "updated_ms",
+          "device_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "description": "Device of the last change."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "`movie`, `episode`, `track`, `video`, …"
+          },
+          "media_key": {
+            "type": "string",
+            "description": "Stable media key (`tmdb:movie:603`, `file:<hex>`, …)."
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Position, ms.",
+            "minimum": 0
+          },
+          "updated_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Last change, Unix ms."
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Watched to the end."
+          }
+        }
+      },
+      "MediaProgressList": {
+        "type": "object",
+        "description": "Playback history of the signed-in user.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaProgress"
+            },
+            "description": "Latest change first."
+          }
+        }
+      },
+      "MediaRating": {
+        "type": "object",
+        "description": "An average rating, 0–10.",
+        "required": [
+          "provider",
+          "value"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Provider (`tmdb`, …)."
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "Value, 0–10."
+          },
+          "votes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Number of votes."
+          }
+        }
+      },
+      "MediaSearch": {
+        "type": "object",
+        "description": "Search results.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaItem"
+            },
+            "description": "Best first."
+          }
+        }
+      },
+      "MediaSidecar": {
+        "type": "object",
+        "description": "A file next to the media: subtitles, NFO, art.",
+        "required": [
+          "id",
+          "path",
+          "role",
+          "size"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sidecar id (for `GET /api/v1/sidecars/{id}`)."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the library, `/`-separated, without a leading `/`."
+          },
+          "role": {
+            "type": "string",
+            "description": "`subtitle`, `nfo` or `art`; clients treat unknown values as files."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size in bytes when known at scan time, else 0.",
+            "minimum": 0
+          }
+        }
+      },
+      "MediaSidecarPage": {
+        "type": "object",
+        "description": "A page of sidecars.",
+        "required": [
+          "sidecars"
+        ],
+        "properties": {
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `after` for the next page; absent on the last page."
+          },
+          "sidecars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaSidecar"
+            },
+            "description": "Sidecars by id."
+          }
+        }
+      },
+      "MediaSource": {
+        "type": "object",
+        "description": "A copy of an item on a server.",
+        "required": [
+          "server_id",
+          "library_id",
+          "path"
+        ],
+        "properties": {
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library on that server."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the library (shows: the show folder)."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "The server that has it."
+          }
+        }
+      },
+      "MetadataProgress": {
+        "type": "object",
+        "description": "A running metadata run.",
+        "required": [
+          "stage",
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Works decided.",
+            "minimum": 0
+          },
+          "stage": {
+            "type": "string",
+            "description": "`titles` (TMDB, local anime database) or `anime` (AniList,\nShikimori)."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Works of the run.",
+            "minimum": 0
+          }
+        }
+      },
+      "MetadataSummary": {
+        "type": "object",
+        "description": "Outcome of the last metadata run.",
+        "required": [
+          "finished_at_ms",
+          "works",
+          "matched",
+          "not_found",
+          "failed"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the run stopped, if it did."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Failed (network); retried later.",
+            "minimum": 0
+          },
+          "finished_at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it ended (ms since the epoch)."
+          },
+          "matched": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matched with a provider.",
+            "minimum": 0
+          },
+          "not_found": {
+            "type": "integer",
+            "format": "int64",
+            "description": "No provider knew them.",
+            "minimum": 0
+          },
+          "works": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Works that needed metadata.",
+            "minimum": 0
+          }
+        }
+      },
       "Method": {
         "type": "string",
         "description": "How a session was opened.",
@@ -1574,6 +4955,36 @@
           "pin",
           "device"
         ]
+      },
+      "NewLibrary": {
+        "type": "object",
+        "description": "A new library.",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "content": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContentKind",
+                "description": "What it holds; `video` by default."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Name shown in the apps."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute folder on the server, inside a root (`GET /api/v1/folders/roots`)."
+          }
+        },
+        "additionalProperties": false
       },
       "NewUser": {
         "type": "object",
@@ -1614,6 +5025,57 @@
         },
         "additionalProperties": false
       },
+      "NowPlaying": {
+        "type": "object",
+        "description": "`playback.now`: a device reported what it plays (sync hub `pb.update`).",
+        "required": [
+          "profile",
+          "media_key",
+          "state",
+          "position_ms",
+          "device_id",
+          "ttl_ms"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "description": "The device that plays."
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms, if known.",
+            "minimum": 0
+          },
+          "media_key": {
+            "type": "string",
+            "description": "Stable media key (`tmdb:movie:603`, `file:<hash>`…)."
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Position, ms.",
+            "minimum": 0
+          },
+          "profile": {
+            "type": "string",
+            "description": "Sync id of the profile that plays."
+          },
+          "state": {
+            "type": "string",
+            "description": "`playing`, `paused` or `stopped`; unknown values mean `paused`."
+          },
+          "ttl_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long the state stays current, ms.",
+            "minimum": 0
+          }
+        }
+      },
       "PinRequest": {
         "type": "object",
         "description": "Profile PIN.",
@@ -1632,6 +5094,61 @@
           }
         },
         "additionalProperties": false
+      },
+      "ProgressUpdate": {
+        "type": "object",
+        "description": "A position report or a \"watched\" mark.",
+        "properties": {
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Duration, ms; absent keeps the stored one.",
+            "minimum": 0
+          },
+          "position_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "New position, ms.",
+            "minimum": 0
+          },
+          "watched": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` marks watched, `false` clears the mark (and the position)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProviderId": {
+        "type": "object",
+        "description": "An id of a work at a provider.",
+        "required": [
+          "provider",
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Entity type at the provider (`movie`, `tv`); empty if none."
+          },
+          "provider": {
+            "type": "string",
+            "description": "`tmdb`, `imdb`, `tvdb`, `anidb`, …"
+          }
+        }
       },
       "RefreshRequest": {
         "type": "object",
@@ -1655,6 +5172,61 @@
           "member"
         ]
       },
+      "ScanProgress": {
+        "type": "object",
+        "description": "A running scan.",
+        "required": [
+          "stage",
+          "files_found",
+          "processed"
+        ],
+        "properties": {
+          "files_found": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Media files seen so far.",
+            "minimum": 0
+          },
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The library being scanned."
+          },
+          "processed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Done in the current step.",
+            "minimum": 0
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ScanStage",
+            "description": "Step of the scan."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Total of the current step, if known.",
+            "minimum": 0
+          }
+        }
+      },
+      "ScanStage": {
+        "type": "string",
+        "description": "What a library scan does right now.",
+        "enum": [
+          "connecting",
+          "listing",
+          "analyzing",
+          "recognizing",
+          "finishing"
+        ]
+      },
       "Scope": {
         "type": "string",
         "description": "What a session may do.",
@@ -1663,6 +5235,301 @@
           "member",
           "device"
         ]
+      },
+      "ServerDiscovered": {
+        "type": "object",
+        "description": "`server.discovered`: another Kinolune server on the LAN that is not set\nup yet (no administrator). The app offers to set it up (SRV-021,\nSRV-023). Defined in API 1.3; not emitted yet.",
+        "required": [
+          "server_id",
+          "name",
+          "address",
+          "api_major"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "`https://host:port` to reach it."
+          },
+          "api_major": {
+            "type": "integer",
+            "format": "int32",
+            "description": "API major it speaks (TXT `v`).",
+            "minimum": 0
+          },
+          "fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fingerprint of its certificate to pin (TXT `fp`), if it uses TLS."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name it announces (TXT `name`)."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "Stable id of the new server (its TXT `id`)."
+          }
+        }
+      },
+      "ServerEvent": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HelloEvent",
+                "description": "First frame of a connection."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "hello"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "First frame of a connection."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobChanged",
+                "description": "A job was queued."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.added"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A job was queued."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobChanged",
+                "description": "A job changed state (not to a final one)."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.state"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A job changed state (not to a final one)."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobChanged",
+                "description": "A job reached `done`, `failed` or `cancelled`."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.done"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A job reached `done`, `failed` or `cancelled`."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobProgress",
+                "description": "A running job reported progress."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.progress"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A running job reported progress."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobRemoved",
+                "description": "A finished job was deleted."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "job.removed"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A finished job was deleted."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScanProgress",
+                "description": "A library scan moved on."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "scan.progress"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A library scan moved on."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LibraryUpdated",
+                "description": "Libraries changed."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "library.updated"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Libraries changed."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NowPlaying",
+                "description": "What a device plays."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "playback.now"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "What a device plays."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ServerDiscovered",
+                "description": "A new, not yet set up server on the LAN."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "server.discovered"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A new, not yet set up server on the LAN."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Lagged",
+                "description": "Events were dropped for this connection."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "events.lagged"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Events were dropped for this connection."
+          }
+        ],
+        "description": "One frame of the event stream, tagged by `type`."
       },
       "SetupRequest": {
         "type": "object",
@@ -1864,6 +5731,22 @@
     {
       "name": "auth",
       "description": "Accounts, sign-in and tokens (SRV-003)"
+    },
+    {
+      "name": "media",
+      "description": "Libraries, items, images, search, files and progress (SRV-006)"
+    },
+    {
+      "name": "jobs",
+      "description": "Server jobs: library scans now, more types later (SRV-011)"
+    },
+    {
+      "name": "events",
+      "description": "Live events over WebSocket: jobs, scans, library, playback, new servers (SRV-011)"
+    },
+    {
+      "name": "libraries",
+      "description": "Library folders, scans and folder browsing for administrators (SRV-005)"
     }
   ]
 }

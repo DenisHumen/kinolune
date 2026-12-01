@@ -38,6 +38,8 @@ pa-model = { path = "../pa-model" }
 pa-offline = { path = "../pa-offline" }
 pa-proxy = { path = "../pa-proxy" }
 pa-recognition = { path = "../pa-recognition" }
+# SRV-021: setting up the own server from the app.
+pa-remote = { path = "../pa-remote" }
 pa-remote-config = { path = "../pa-remote-config" }
 # CORE-009: the event bus and error codes.
 pa-runtime = { path = "../pa-runtime" }

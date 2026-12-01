@@ -244,6 +244,9 @@ pub struct ServerTxt {
     /// (SRV-004: `sha256:<hex>` of the DER certificate, see `Fingerprint`
     /// with the `tls` feature).
     pub fingerprint: Option<String>,
+    /// `setup=1`: the server has no owner yet and waits to be set up from
+    /// an app (SRV-021). Absent once it is set up.
+    pub needs_setup: bool,
 }
 
 impl ServerTxt {
@@ -258,6 +261,7 @@ impl ServerTxt {
             api_version: parse_u32(txt, "v")?,
             name: txt.non_empty("name").map(str::to_owned),
             fingerprint: txt.non_empty("fp").map(str::to_owned),
+            needs_setup: txt.non_empty("setup") == Some("1"),
         })
     }
 
@@ -279,6 +283,9 @@ impl ServerTxt {
         }
         if let Some(fp) = &self.fingerprint {
             out.push(("fp".to_owned(), fp.clone()));
+        }
+        if self.needs_setup {
+            out.push(("setup".to_owned(), "1".to_owned()));
         }
         out
     }
@@ -475,6 +482,7 @@ mod tests {
             api_version: 2,
             name: None,
             fingerprint: None,
+            needs_setup: false,
         };
         assert!(txt.is_compatible(1) && !txt.is_compatible(4));
     }
@@ -501,6 +509,7 @@ mod tests {
             api_version: 1,
             name: Some("Home server".into()),
             fingerprint: Some("sha256:abcd".into()),
+            needs_setup: true,
         };
         let pairs = s.to_pairs();
         assert!(

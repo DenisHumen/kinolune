@@ -134,7 +134,14 @@ jobs:
       - name: Gradle network retries (CI-013)
         run: "$GITHUB_WORKSPACE/tools/ci/gradle-network.sh"
       - run: flutter pub get
-      - run: flutter build apk --debug
+      - name: flutter build apk --debug
+        # GitHub release downloads in build hooks can fail with 618: retry.
+        run: |
+          for try in 1 2 3; do
+            flutter build apk --debug && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::flutter build failed, retry $try"; sleep 30
+          done
       - name: libpa_frb is in the APK for every ABI
         run: |
           apk=build/app/outputs/flutter-apk/app-debug.apk

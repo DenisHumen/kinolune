@@ -23,7 +23,12 @@ axum = { workspace = true, features = ["http1", "json", "query", "tokio", "ws"] 
 base64.workspace = true
 ed25519-dalek.workspace = true
 getrandom.workspace = true
+futures-util.workspace = true
+pa-catalog = { path = "../core/crates/pa-catalog" }
 pa-discovery = { path = "../core/crates/pa-discovery", features = ["mdns", "tls"] }
+pa-imagecache = { path = "../core/crates/pa-imagecache" }
+# Server jobs (SRV-011): the persistent queue of the core (CORE-011).
+pa-jobs = { path = "../core/crates/pa-jobs" }
 pa-library = { path = "../core/crates/pa-library" }
 pa-model = { path = "../core/crates/pa-model" }
 pa-pairing = { path = "../core/crates/pa-pairing" }
@@ -36,7 +41,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["macros", "net", "rt", "signal", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "signal", "sync", "time"] }
 tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
 toml.workspace = true
 tracing.workspace = true
@@ -47,6 +52,11 @@ uuid.workspace = true
 
 [dev-dependencies]
 futures-util = { workspace = true, features = ["sink"] }
+# The app's client of this server (SRV-006): end-to-end tests.
+pa-remote = { path = "../core/crates/pa-remote" }
+pa-scanner = { path = "../core/crates/pa-scanner" }
+pa-sources = { path = "../core/crates/pa-sources" }
+pa-vfs = { path = "../core/crates/pa-vfs" }
 # Validates live responses against the spec (JSON Schema 2020-12, SRV-002).
 jsonschema = { version = "0.61.2", default-features = false }
 tempfile.workspace = true

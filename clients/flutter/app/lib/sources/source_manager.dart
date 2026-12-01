@@ -26,6 +26,10 @@ enum SourceType {
   dlna,
   playlist,
 
+  /// The user's own Kinolune server (SRV-006): added by signing in
+  /// (`KinoluneLink`), not with a [SourceDraft].
+  kinolune,
+
   /// Cloud storages (NET-017): MEGA, Google Drive, OneDrive, Dropbox.
   mega,
   gdrive,
@@ -48,6 +52,7 @@ enum SourceType {
     subsonic,
     dlna,
     playlist,
+    kinolune,
     mega,
     gdrive,
     onedrive,
@@ -71,6 +76,7 @@ enum SourceType {
     'subsonic' => subsonic,
     'dlna' => dlna,
     'playlist' => playlist,
+    'kinolune' => kinolune,
     'mega' => mega,
     'gdrive' => gdrive,
     'onedrive' => onedrive,
@@ -95,6 +101,10 @@ enum SourceType {
   /// A Plex Media Server (NET-012): added by signing in with a code at
   /// plex.tv/link (`PlexLink`), not with a [SourceDraft].
   bool get plexServer => this == plex;
+
+  /// The own Kinolune server (SRV-006): added by signing in
+  /// (`KinoluneLink`), not with a [SourceDraft].
+  bool get ownServer => this == kinolune;
 
   /// A Subsonic music server (NET-016): added with the source form like
   /// WebDAV (address, user name, password — or an OpenSubsonic API key

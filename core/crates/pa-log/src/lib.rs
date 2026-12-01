@@ -219,7 +219,10 @@ impl Diagnostics {
         if !self.enabled() {
             return None;
         }
-        let now = time::now_secs();
+        // One clock read: seconds and milliseconds from separate reads can
+        // straddle a second boundary and misorder the file names.
+        let now_ms = time::now_millis();
+        let now = (now_ms / 1000) as u64;
         let kind_slug: String = kind
             .chars()
             .map(|c| {
@@ -243,7 +246,7 @@ impl Diagnostics {
         let path = dir.join(format!(
             "crash-{}-{:03}-{kind_slug}.txt",
             time::compact(now),
-            time::now_millis() % 1000
+            now_ms % 1000
         ));
         fs::write(&path, clean).ok()?;
         let first = message.lines().next().unwrap_or_default();

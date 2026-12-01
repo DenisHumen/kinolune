@@ -23,6 +23,7 @@ String sourceTypeLabel(AppLocalizations l, SourceType t) => switch (t) {
   SourceType.subsonic => l.sourcesTypeSubsonic,
   SourceType.dlna => l.sourcesTypeDlna,
   SourceType.playlist => l.sourcesTypePlaylist,
+  SourceType.kinolune => l.sourcesTypeKinolune,
   // Product names (NET-017), the same in every language.
   SourceType.mega => 'MEGA', // l10n-ignore
   SourceType.gdrive => 'Google Drive', // l10n-ignore
@@ -41,6 +42,7 @@ IconData sourceTypeIcon(SourceType t) => switch (t) {
   SourceType.subsonic => Icons.library_music_outlined,
   SourceType.dlna => Icons.cast_connected_outlined,
   SourceType.playlist => Icons.playlist_play,
+  SourceType.kinolune => Icons.home_outlined,
   // No service logos (ROADMAP §0.3 п.10): one cloud icon.
   SourceType.mega ||
   SourceType.gdrive ||

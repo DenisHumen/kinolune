@@ -28,6 +28,8 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/availability.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sources/jellyfin_link.dart';
+import 'package:kinolune/sources/kinolune_link.dart';
+import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/cloud_link.dart';
 import 'package:kinolune/sources/plex_link.dart';
 import 'package:kinolune/sources/source_manager.dart';
@@ -125,6 +127,10 @@ Future<AppServices> demoServices({
   SubsonicLink? subsonic,
   TraktLink? trakt,
   CloudLink? cloud,
+  // SRV-006: the own Kinolune server, when a test gives one.
+  KinoluneLink? kinolune,
+  // SRV-021: setting the own server up, when a test gives it.
+  ServerSetupLink? serverSetup,
   UpdateController? updates,
   FakeLibrary? library,
   PersonalMedia? personal,
@@ -164,6 +170,8 @@ Future<AppServices> demoServices({
     trakt: trakt,
     // NET-017: cloud storages, when a test gives them.
     cloud: cloud,
+    kinolune: kinolune,
+    serverSetup: serverSetup,
     discovery: discovery,
     // A family of three (UI-019) for the Devices screen.
     sync: sync ?? FakeDeviceSync.demo(),

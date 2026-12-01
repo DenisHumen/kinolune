@@ -34,6 +34,7 @@ import '../widgets/scan_status.dart';
 import 'add_source_dialog.dart';
 import 'devices_screen.dart';
 import 'new_device_screen.dart';
+import 'server_setup_screen.dart' show FoundKinoluneServers;
 
 /// Steps of the setup, in order.
 enum OnboardingStep { welcome, sources, done }
@@ -104,7 +105,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         onTryDemo: widget.onTryDemo,
         onSetupDone: widget.onFinish,
       ),
-      OnboardingStep.sources => const _SourcesStep(),
+      OnboardingStep.sources => _SourcesStep(onServerReady: widget.onFinish),
       OnboardingStep.done => const _DoneStep(),
     };
     return Scaffold(
@@ -352,7 +353,11 @@ bool _alreadyAdded(List<ManagedSource> sources, DiscoveredSource found) {
 /// ways (a folder on this device, an address), and the sources added so
 /// far with their scan.
 class _SourcesStep extends StatefulWidget {
-  const _SourcesStep();
+  const _SourcesStep({this.onServerReady});
+
+  /// SRV-021: the own server was set up and the user went on to the
+  /// library.
+  final VoidCallback? onServerReady;
 
   @override
   State<_SourcesStep> createState() => _SourcesStepState();
@@ -417,6 +422,8 @@ class _SourcesStepState extends State<_SourcesStep> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _StepTitle(l.onboardingFindTitle, l.onboardingFindBody(kAppName)),
+        // SRV-021: «Найден сервер Kinolune — настроить?» first.
+        FoundKinoluneServers(onSetUp: widget.onServerReady),
         if (discovery.supported)
           StreamBuilder<List<DiscoveredSource>>(
             stream: found,

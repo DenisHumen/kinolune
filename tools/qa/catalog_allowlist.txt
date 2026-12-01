@@ -135,3 +135,22 @@ twitch-playthrough-parts  # row container of a playthrough's parts (TWI-190)
 twitch-clip-busy  # spinner while Twitch makes a clip (TWI-040); the button is cited as TWI-196
 twitch-clip-url  # selectable link text on the clip card (TWI-040); the card is cited as TWI-198
 twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is cited as TWI-197
+server-setup  # page of the own-server setup (SRV-021); its steps are cited as SRC-170…SRC-176
+server-setup-step  # «Шаг N из 3» text of the server setup (SRV-021)
+server-setup-name  # server name text on the owner step (SRV-021)
+server-setup-error  # error text of the server setup (SRV-021, SRC-172)
+server-kind-dialog  # container of the folder-type dialog; its options are cited as SRC-173
+server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
+server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
+server-folder-path  # path text of the open folder (SRV-021)
+server-folder-empty  # «Здесь нет папок» text (SRV-021)
+server-scan-*  # dynamic prefix; scan row of a chosen folder (SRV-021, SRC-174)
+server-scan-files-*  # dynamic prefix; «Найдено N файлов» text (SRV-021, SRC-174)
+found-server-*  # dynamic prefix; card of a Kinolune server found on the LAN; its buttons are cited as SRC-170, SRC-177
+server-manage  # page of Settings → Server (SRV-021)
+server-manage-status  # «Всё актуально» / «Идёт сканирование» text (SRV-021, SRC-179)
+server-manage-empty  # no folders on the server text (SRV-021)
+server-manage-error  # error text of Settings → Server (SRV-021)
+server-library-*  # dynamic prefix; row of a server library; its buttons are cited as SRC-180, SRC-181
+settings-section-server  # section container of Settings → Server (SRV-021)
+settings-server-none  # «Сервера пока нет» text (SRV-021)

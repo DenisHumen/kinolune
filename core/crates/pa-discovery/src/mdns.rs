@@ -343,6 +343,33 @@ impl Registration {
     pub fn fullname(&self) -> &str {
         &self.fullname
     }
+
+    /// Announces `a` in place of this registration (new TXT, same
+    /// instance): browsers see the service updated, not gone and back.
+    ///
+    /// # Errors
+    ///
+    /// The announcement is invalid, names another instance, or the daemon
+    /// refused it.
+    pub fn update(&self, a: &Announcement) -> Result<(), DiscoveryError> {
+        a.validate()?;
+        let info = ServiceInfo::new(
+            a.kind.service_type_local(),
+            &a.instance,
+            &a.host,
+            "",
+            a.port,
+            a.txt.as_slice(),
+        )
+        .map_err(mdns_err)?
+        .enable_addr_auto();
+        if info.get_fullname() != self.fullname {
+            return Err(DiscoveryError::InvalidAnnouncement(
+                "an update must keep the instance name".to_owned(),
+            ));
+        }
+        self.daemon.register(info).map_err(mdns_err)
+    }
 }
 
 impl Drop for Registration {
@@ -367,6 +394,7 @@ mod tests {
                 api_version: 1,
                 name: None,
                 fingerprint: None,
+                needs_setup: false,
             },
         )
     }

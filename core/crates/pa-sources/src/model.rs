@@ -65,6 +65,12 @@ pub enum SourceKind {
     OneDrive,
     /// Dropbox (NET-017, `dropbox:/<folder>`), signed in with OAuth.
     Dropbox,
+    /// The user's own Kinolune server (`https://host:8487`, SRV-006): its
+    /// libraries as files through `pa_remote::ServerFs`. The secret is the
+    /// single-use refresh token of the sign-in (rotated on every use),
+    /// never the password; [`SourceOptions::tls_pin`] is the server's
+    /// certificate.
+    Kinolune,
 }
 
 impl SourceKind {
@@ -86,6 +92,7 @@ impl SourceKind {
             Self::GoogleDrive => "gdrive",
             Self::OneDrive => "onedrive",
             Self::Dropbox => "dropbox",
+            Self::Kinolune => "kinolune",
         }
     }
 
@@ -163,6 +170,7 @@ impl FromStr for SourceKind {
             "gdrive" => Ok(Self::GoogleDrive),
             "onedrive" => Ok(Self::OneDrive),
             "dropbox" => Ok(Self::Dropbox),
+            "kinolune" => Ok(Self::Kinolune),
             other => Err(Error::Invalid(format!("unsupported source kind {other:?}"))),
         }
     }
