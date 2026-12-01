@@ -34,8 +34,11 @@ import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
 
-typedef _Step =
-    Future<void> Function(WidgetTester t, AppLocalizations l, AppServices s);
+typedef _Step = Future<void> Function(
+  WidgetTester t,
+  AppLocalizations l,
+  AppServices s,
+);
 
 /// A screen: the section the app starts in, the services it needs (the demo
 /// library by default), how to reach it, and whether it is also checked
@@ -603,8 +606,10 @@ void main() {
   for (final locale in const [Locale('ru'), Locale('en')]) {
     final tag = localeTag(locale);
     final l = lookupAppLocalizations(locale);
-    for (final MapEntry(key: surface, value: (ff, size, dpr, scale))
-        in {..._surfaces, ..._landscape}.entries) {
+    for (final MapEntry(key: surface, value: (ff, size, dpr, scale)) in {
+      ..._surfaces,
+      ..._landscape,
+    }.entries) {
       final sideways = _landscape.containsKey(surface);
       group('${(scale * 100).round()}% $tag $surface', () {
         for (final MapEntry(key: name, value: screen) in _screens.entries) {
@@ -621,9 +626,8 @@ void main() {
               await settle(t, 10);
               // The system text size reaches the app's widgets.
               expect(
-                MediaQuery.textScalerOf(
-                  t.element(find.byType(Scaffold).first),
-                ).scale(10),
+                MediaQuery.textScalerOf(t.element(find.byType(Scaffold).first))
+                    .scale(10),
                 10 * scale,
               );
               await screen.step?.call(t, l, services);
