@@ -256,6 +256,7 @@ pub(crate) async fn hls_part(
     let session = session_of(&media, &auth, &transcoder, &token).await?;
     let file = match part {
         Part::Playlist => {
+            transcoder.touch(&session);
             return Ok(bytes(PLAYLIST_TYPE, session.playlist().into_bytes()));
         }
         Part::Init => transcoder.init(&session).await,

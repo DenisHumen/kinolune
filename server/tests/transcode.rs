@@ -1,0 +1,834 @@
+// SPDX-License-Identifier: MPL-2.0
+//! SRV-008: the transcode manager with a real FFmpeg.
+//!
+//! - a profile that fits gets direct play, one that does not gets an HLS
+//!   transcode: playlist in advance, init segment, segments;
+//! - a seek far ahead restarts FFmpeg there and the segment lands on the
+//!   file's timeline (absolute `tfdt`), in under 3 s;
+//! - idle FFmpeg stops; `DELETE` ends a session; the parallelism limit
+//!   answers 503; the playback activity is held while a session is used;
+//! - the app's client (`pa-remote`) asks for playback and falls back to a
+//!   stream link.
+//!
+//! The FFmpeg tests need `ffmpeg` and `ffprobe` with an H.264 encoder:
+//! `KINOLUNE_TEST_FFMPEG=/path/to/ffmpeg` (ffprobe next to it), or on
+//! `PATH`. Without one they say so and pass; CI of the server image runs
+//! them with our build (`tools/ffmpeg/server.sh`).
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use pa_scanner::CancelToken;
+use pa_server::activity::{Activity, ActivityKind};
+use pa_server::config::TranscodeConfig;
+use pa_server::transcode::Transcoder;
+use pa_server::{Config, Server};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpStream;
+use tokio::sync::oneshot;
+
+const ADMIN_PASSWORD: &str = "correct horse battery";
+/// Length of the test film, seconds (6 segments).
+const FILM_SECS: u32 = 22;
+
+struct Reply {
+    status: u16,
+    headers: HashMap<String, String>,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body)
+            .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&self.body)))
+    }
+}
+
+async fn http(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> Reply {
+    let body = body.map(|b| b.to_string()).unwrap_or_default();
+    let mut r = format!(
+        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    if let Some(token) = token {
+        r.push_str(&format!("Authorization: Bearer {token}\r\n"));
+    }
+    r.push_str("\r\n");
+    r.push_str(&body);
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    stream.write_all(r.as_bytes()).await.unwrap();
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    reader.read_line(&mut line).await.unwrap();
+    let status = line.split(' ').nth(1).unwrap().parse().unwrap();
+    let mut headers = HashMap::new();
+    loop {
+        line.clear();
+        reader.read_line(&mut line).await.unwrap();
+        let header = line.trim_end();
+        if header.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = header.split_once(':') {
+            headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
+        }
+    }
+    let mut raw = Vec::new();
+    reader.read_to_end(&mut raw).await.unwrap();
+    let body = if headers
+        .get("transfer-encoding")
+        .is_some_and(|t| t.eq_ignore_ascii_case("chunked"))
+    {
+        dechunk(&raw)
+    } else {
+        raw
+    };
+    Reply {
+        status,
+        headers,
+        body,
+    }
+}
+
+fn dechunk(mut raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    loop {
+        let end = raw.windows(2).position(|w| w == b"\r\n").unwrap();
+        let size =
+            usize::from_str_radix(std::str::from_utf8(&raw[..end]).unwrap().trim(), 16).unwrap();
+        raw = &raw[end + 2..];
+        if size == 0 {
+            return out;
+        }
+        out.extend_from_slice(&raw[..size]);
+        raw = &raw[size + 2..];
+    }
+}
+
+/// `ffmpeg` with an H.264 encoder, and its `lib/` (our build).
+#[derive(Clone)]
+struct Ffmpeg {
+    ffmpeg: PathBuf,
+    ffprobe: PathBuf,
+    lib: Option<PathBuf>,
+}
+
+impl Ffmpeg {
+    fn find() -> Option<Self> {
+        let ffmpeg = std::env::var_os("KINOLUNE_TEST_FFMPEG")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("ffmpeg"));
+        let ffprobe = if ffmpeg.components().count() > 1 {
+            ffmpeg.with_file_name("ffprobe")
+        } else {
+            PathBuf::from("ffprobe")
+        };
+        let lib = ffmpeg
+            .parent()
+            .map(|p| p.join("lib"))
+            .filter(|p| p.is_dir());
+        let this = Self {
+            ffmpeg,
+            ffprobe,
+            lib,
+        };
+        let out = this
+            .cmd(&this.ffmpeg)
+            .arg("-hide_banner")
+            .arg("-encoders")
+            .output()
+            .ok()?;
+        let list = String::from_utf8_lossy(&out.stdout);
+        (list.contains("libopenh264") || list.contains("libx264")).then_some(this)
+    }
+
+    fn cmd(&self, program: &Path) -> std::process::Command {
+        let mut c = std::process::Command::new(program);
+        if let Some(lib) = &self.lib {
+            c.env("LD_LIBRARY_PATH", lib);
+        }
+        c
+    }
+
+    fn encoder(&self) -> &'static str {
+        let out = self
+            .cmd(&self.ffmpeg)
+            .args(["-hide_banner", "-encoders"])
+            .output()
+            .unwrap();
+        if String::from_utf8_lossy(&out.stdout).contains("libopenh264") {
+            "libopenh264"
+        } else {
+            "libx264"
+        }
+    }
+
+    /// A 22-second MKV (H.264 + AC-3 5.1) made from raw frames, so any
+    /// FFmpeg build can make it (ours has no `lavfi`).
+    fn film(&self, path: &Path) {
+        let tmp = path.with_extension("src");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let (w, h, fps) = (160usize, 96usize, 24usize);
+        let mut y4m = format!("YUV4MPEG2 W{w} H{h} F{fps}:1 Ip A1:1 C420jpeg\n").into_bytes();
+        for f in 0..(FILM_SECS as usize * fps) {
+            y4m.extend_from_slice(b"FRAME\n");
+            for y in 0..h {
+                for x in 0..w {
+                    y4m.push(((x + y + f * 3) % 256) as u8);
+                }
+            }
+            y4m.extend(std::iter::repeat_n(((f * 5) % 256) as u8, w * h / 2));
+        }
+        std::fs::write(tmp.join("v.y4m"), y4m).unwrap();
+        let rate = 48_000usize;
+        let samples = FILM_SECS as usize * rate;
+        let mut wav = Vec::new();
+        let data = (samples * 6 * 2) as u32;
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&6u16.to_le_bytes());
+        wav.extend_from_slice(&(rate as u32).to_le_bytes());
+        wav.extend_from_slice(&(rate as u32 * 12).to_le_bytes());
+        wav.extend_from_slice(&12u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data.to_le_bytes());
+        for i in 0..samples {
+            let v = (((i * 440 * 2 / rate) % 2) as i16 * 2 - 1) * 3000;
+            for _ in 0..6 {
+                wav.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        std::fs::write(tmp.join("a.wav"), wav).unwrap();
+        let out = self
+            .cmd(&self.ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+            .arg(tmp.join("v.y4m"))
+            .arg("-i")
+            .arg(tmp.join("a.wav"))
+            .args([
+                "-c:v",
+                self.encoder(),
+                "-b:v",
+                "400k",
+                "-g",
+                "48",
+                "-c:a",
+                "ac3",
+            ])
+            .arg(path)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        std::fs::remove_dir_all(tmp).unwrap();
+    }
+
+    /// Timestamps of the first video and audio packets of init + segment.
+    fn first_pts(&self, init: &[u8], segment: &[u8], dir: &Path) -> (f64, f64) {
+        let file = dir.join("probe.mp4");
+        std::fs::write(&file, [init, segment].concat()).unwrap();
+        let first = |stream: &str| {
+            let out = self
+                .cmd(&self.ffprobe)
+                .args(["-v", "error", "-select_streams", stream])
+                .args(["-show_entries", "packet=pts_time", "-of", "csv=p=0"])
+                .arg(&file)
+                .output()
+                .unwrap();
+            let first = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter_map(|l| l.trim().trim_end_matches(',').parse::<f64>().ok())
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                first.is_finite(),
+                "ffprobe {stream}: {} {}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            first
+        };
+        (first("v"), first("a"))
+    }
+}
+
+struct Running {
+    addr: SocketAddr,
+    activity: Activity,
+    transcoder: Transcoder,
+    stop: oneshot::Sender<()>,
+    task: tokio::task::JoinHandle<Result<(), pa_server::Error>>,
+}
+
+impl Running {
+    async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> Reply {
+        http(self.addr, method, path, token, body).await
+    }
+
+    async fn stop(self) {
+        self.stop.send(()).unwrap();
+        self.task.await.unwrap().unwrap();
+    }
+}
+
+async fn start(data: &Path, media_root: &Path, transcode: TranscodeConfig) -> Running {
+    let config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        tls: pa_server::config::TlsConfig {
+            enabled: false,
+            ..Default::default()
+        },
+        transcode,
+        ..Config::default()
+    };
+    std::fs::create_dir_all(data).unwrap();
+    let server = Server::bind(&config, data).await.unwrap();
+    let catalog = server.media().catalog().clone();
+    let root = media_root.to_owned();
+    tokio::task::spawn_blocking(move || {
+        catalog
+            .add_source(None, "local", "Films", root.to_str().unwrap(), None)
+            .unwrap();
+        catalog
+            .scan(None, &CancelToken::new(), &mut |_| {})
+            .unwrap();
+    })
+    .await
+    .unwrap();
+    let addr = server.local_addr().unwrap();
+    let activity = server.activity().clone();
+    let transcoder = server.transcoder().clone();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    Running {
+        addr,
+        activity,
+        transcoder,
+        stop,
+        task,
+    }
+}
+
+async fn admin(server: &Running) -> String {
+    let r = server
+        .call(
+            "POST",
+            "/api/v1/auth/setup",
+            None,
+            Some(json!({"name": "Admin", "password": ADMIN_PASSWORD})),
+        )
+        .await;
+    assert_eq!(r.status, 201);
+    r.json()["tokens"]["access_token"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn file_id(server: &Running, token: &str) -> i64 {
+    let r = server
+        .call("GET", "/api/v1/libraries", Some(token), None)
+        .await;
+    let library = r.json()["libraries"][0]["id"].as_i64().unwrap();
+    let r = server
+        .call(
+            "GET",
+            &format!("/api/v1/libraries/{library}/files"),
+            Some(token),
+            None,
+        )
+        .await;
+    r.json()["files"][0]["id"].as_i64().unwrap()
+}
+
+fn browser() -> Value {
+    json!({"containers": ["mp4"], "video_codecs": ["h264"], "audio_codecs": ["aac"], "max_height": 1080})
+}
+
+fn everything() -> Value {
+    json!({
+        "containers": ["mkv", "mp4"],
+        "video_codecs": ["h264", "hevc"],
+        "audio_codecs": ["aac", "ac3", "eac3"],
+    })
+}
+
+fn with_ffmpeg(ff: &Ffmpeg) -> TranscodeConfig {
+    TranscodeConfig {
+        ffmpeg: Some(ff.ffmpeg.clone()),
+        ffprobe: Some(ff.ffprobe.clone()),
+        ..TranscodeConfig::default()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn without_ffmpeg_everyone_gets_direct_play() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    std::fs::write(root.join("Movies/Film (2020).mkv"), vec![7u8; 4096]).unwrap();
+    let off = TranscodeConfig {
+        enabled: false,
+        ..TranscodeConfig::default()
+    };
+    let server = start(&tmp.path().join("data"), &root, off).await;
+    let token = admin(&server).await;
+    let id = file_id(&server, &token).await;
+    let path = format!("/api/v1/files/{id}/playback");
+    assert_eq!(
+        server
+            .call("POST", &path, None, Some(json!({})))
+            .await
+            .status,
+        401
+    );
+    let r = server
+        .call(
+            "POST",
+            "/api/v1/files/999999/playback",
+            Some(&token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(r.status, 404);
+    // An empty profile would need a transcode; without FFmpeg it is the file.
+    let r = server
+        .call("POST", &path, Some(&token), Some(json!({})))
+        .await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let p = r.json();
+    assert_eq!(p["method"], "direct_play");
+    let url = p["url"].as_str().unwrap();
+    assert!(url.starts_with("/api/v1/stream/"), "{url}");
+    assert_eq!(
+        server.call("GET", url, None, None).await.body,
+        vec![7u8; 4096]
+    );
+    // HLS links: garbage tokens and unknown parts.
+    let r = server
+        .call("GET", "/api/v1/hls/bm90LWEtdG9rZW4/index.m3u8", None, None)
+        .await;
+    assert_eq!(r.status, 401);
+    let r = server
+        .call("GET", "/api/v1/hls/x/../../etc/passwd", None, None)
+        .await;
+    assert!(matches!(r.status, 400 | 404), "{}", r.status);
+    // A stream link is not a transcode link.
+    let token_part = url
+        .trim_start_matches("/api/v1/stream/")
+        .split('/')
+        .next()
+        .unwrap();
+    let r = server
+        .call(
+            "GET",
+            &format!("/api/v1/hls/{token_part}/index.m3u8"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(r.status, 401);
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn transcodes_seek_and_stop() {
+    let Some(ff) = Ffmpeg::find() else {
+        eprintln!("SKIPPED: no FFmpeg with an H.264 encoder (set KINOLUNE_TEST_FFMPEG)");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    ff.film(&root.join("Movies/Test Film (2020).mkv"));
+    let server = start(&tmp.path().join("data"), &root, with_ffmpeg(&ff)).await;
+    let token = admin(&server).await;
+    let id = file_id(&server, &token).await;
+    let path = format!("/api/v1/files/{id}/playback");
+
+    // A player that opens MKV, H.264 and AC-3: the file itself.
+    let r = server
+        .call(
+            "POST",
+            &path,
+            Some(&token),
+            Some(json!({"profile": everything()})),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let p = r.json();
+    assert_eq!(p["method"], "direct_play");
+    assert!(p["url"].as_str().unwrap().starts_with("/api/v1/stream/"));
+    let duration = p["duration_ms"].as_u64().unwrap();
+    assert!(
+        duration.abs_diff(u64::from(FILM_SECS) * 1000) < 200,
+        "{duration}"
+    );
+    assert_eq!(server.transcoder.session_count(), 0);
+
+    // A browser: MP4 + AAC only → transcode.
+    let r = server
+        .call(
+            "POST",
+            &path,
+            Some(&token),
+            Some(json!({"profile": browser()})),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.headers["cache-control"], "private");
+    let p = r.json();
+    assert_eq!(p["method"], "transcode");
+    // Video fits, audio does not: the video would be kept (SRV-010).
+    assert_eq!(p["decided"], "transcode");
+    assert_eq!(p["reasons"], json!(["container", "audio_codec"]));
+    assert_eq!(p["content_type"], "application/vnd.apple.mpegurl");
+    assert_eq!(
+        p["video"],
+        json!({"action": "h264", "height": 96, "bitrate_kbps": 1200})
+    );
+    assert_eq!(
+        p["audio"],
+        json!({"action": "aac", "stream": 0, "channels": 6, "bitrate_kbps": 384})
+    );
+    let url = p["url"].as_str().unwrap().to_owned();
+    assert!(
+        url.starts_with("/api/v1/hls/") && url.ends_with("/index.m3u8"),
+        "{url}"
+    );
+    let base = url.trim_end_matches("index.m3u8").to_owned();
+
+    // The playlist covers the whole film before any segment exists.
+    let r = server.call("GET", &url, None, None).await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.headers["content-type"], "application/vnd.apple.mpegurl");
+    let playlist = String::from_utf8(r.body).unwrap();
+    assert!(playlist.contains("#EXT-X-PLAYLIST-TYPE:VOD"));
+    assert!(playlist.contains("#EXT-X-MAP:URI=\"init.mp4\""));
+    assert_eq!(playlist.matches("#EXTINF:").count(), 6);
+    assert!(playlist.contains("\n5.m4s\n#EXT-X-ENDLIST"), "{playlist}");
+
+    let r = server
+        .call("GET", &format!("{base}init.mp4"), None, None)
+        .await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.headers["content-type"], "video/mp4");
+    let init = r.body;
+    let r = server
+        .call("GET", &format!("{base}0.m4s"), None, None)
+        .await;
+    assert_eq!(r.status, 200);
+    let (v, a) = ff.first_pts(&init, &r.body, tmp.path());
+    assert!(
+        v.abs() < 0.05 && a.abs() < 0.1,
+        "segment 0 starts at {v} / {a}"
+    );
+    assert!(server.activity.count(ActivityKind::Playback) >= 1);
+    assert_eq!(server.transcoder.running(), 1);
+
+    // Seek to the end: FFmpeg restarts there, the segment sits at 20 s.
+    let started = Instant::now();
+    let r = server
+        .call("GET", &format!("{base}5.m4s"), None, None)
+        .await;
+    let seek = started.elapsed();
+    assert_eq!(r.status, 200);
+    let (v, a) = ff.first_pts(&init, &r.body, tmp.path());
+    assert!((v - 20.0).abs() < 0.05, "segment 5 starts at {v}");
+    assert!((a - 20.0).abs() < 0.1, "audio of segment 5 starts at {a}");
+    assert!(seek < Duration::from_secs(3), "seek took {seek:?}");
+    eprintln!("seek to segment 5: {seek:?}");
+    // Back to the middle; the same session (asking again reuses it).
+    let r = server
+        .call("GET", &format!("{base}2.m4s"), None, None)
+        .await;
+    assert_eq!(r.status, 200);
+    let (v, _) = ff.first_pts(&init, &r.body, tmp.path());
+    assert!((v - 8.0).abs() < 0.05, "segment 2 starts at {v}");
+    let again = server
+        .call(
+            "POST",
+            &path,
+            Some(&token),
+            Some(json!({"profile": browser()})),
+        )
+        .await
+        .json();
+    assert_eq!(server.transcoder.session_count(), 1, "{again}");
+    // Out of range and unknown parts.
+    assert_eq!(
+        server
+            .call("GET", &format!("{base}6.m4s"), None, None)
+            .await
+            .status,
+        404
+    );
+    assert_eq!(
+        server
+            .call("GET", &format!("{base}02.m4s"), None, None)
+            .await
+            .status,
+        404
+    );
+    assert_eq!(
+        server
+            .call("GET", &format!("{base}init-1.mp4"), None, None)
+            .await
+            .status,
+        404
+    );
+
+    // The player is done: FFmpeg stops, the files go, the guard drops.
+    let r = server
+        .call("DELETE", base.trim_end_matches('/'), None, None)
+        .await;
+    assert_eq!(r.status, 204);
+    assert_eq!(server.call("GET", &url, None, None).await.status, 404);
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn idle_transcodes_stop_and_resume() {
+    let Some(ff) = Ffmpeg::find() else {
+        eprintln!("SKIPPED: no FFmpeg with an H.264 encoder (set KINOLUNE_TEST_FFMPEG)");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    ff.film(&root.join("Movies/Idle (2020).mkv"));
+    let config = TranscodeConfig {
+        idle_secs: 1,
+        ..with_ffmpeg(&ff)
+    };
+    let server = start(&tmp.path().join("data"), &root, config).await;
+    let token = admin(&server).await;
+    let id = file_id(&server, &token).await;
+    let p = server
+        .call(
+            "POST",
+            &format!("/api/v1/files/{id}/playback"),
+            Some(&token),
+            Some(json!({"profile": browser(), "start_ms": 8_000})),
+        )
+        .await
+        .json();
+    let base = p["url"]
+        .as_str()
+        .unwrap()
+        .trim_end_matches("index.m3u8")
+        .to_owned();
+    // Started at the asked position at once.
+    let r = server
+        .call("GET", &format!("{base}2.m4s"), None, None)
+        .await;
+    assert_eq!(r.status, 200);
+    assert_eq!(server.transcoder.running(), 1);
+    assert!(server.activity.count(ActivityKind::Playback) >= 1);
+    // Nobody asks: FFmpeg stops and the playback activity ends.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while server.transcoder.running() > 0 || server.activity.count(ActivityKind::Playback) > 0 {
+        assert!(Instant::now() < deadline, "idle transcode still running");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(server.transcoder.session_count(), 1);
+    // The player comes back: the next segment is made again.
+    let r = server
+        .call("GET", &format!("{base}4.m4s"), None, None)
+        .await;
+    assert_eq!(r.status, 200);
+    let r = server
+        .call("GET", &format!("{base}init.mp4"), None, None)
+        .await;
+    assert_eq!(r.status, 200);
+    server.stop().await;
+}
+
+/// Stand-ins for `ffmpeg` and `ffprobe`: a 60-second MKV (H.264 + AC-3)
+/// whose "transcode" runs until it is killed.
+#[cfg(unix)]
+fn stand_in(dir: &Path) -> TranscodeConfig {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::create_dir_all(dir).unwrap();
+    let ffmpeg = dir.join("ffmpeg");
+    std::fs::write(
+        &ffmpeg,
+        "#!/bin/sh\ncase \"$*\" in\n\
+         *-version*) echo 'ffmpeg version stand-in'; exit 0 ;;\n\
+         *-encoders*) echo ' V....D libopenh264  OpenH264'; exit 0 ;;\n\
+         esac\nexec sleep 300\n",
+    )
+    .unwrap();
+    let ffprobe = dir.join("ffprobe");
+    std::fs::write(
+        &ffprobe,
+        "#!/bin/sh\ncat <<'EOF'\n{\"format\":{\"format_name\":\"matroska,webm\",\"duration\":\"60.0\",\
+         \"bit_rate\":\"900000\"},\"streams\":[{\"codec_type\":\"video\",\"codec_name\":\"h264\",\
+         \"width\":1920,\"height\":1080},{\"codec_type\":\"audio\",\"codec_name\":\"ac3\",\
+         \"channels\":6,\"disposition\":{\"default\":1}}]}\nEOF\n",
+    )
+    .unwrap();
+    for f in [&ffmpeg, &ffprobe] {
+        std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    TranscodeConfig {
+        ffmpeg: Some(ffmpeg),
+        ffprobe: Some(ffprobe),
+        max_transcodes: 1,
+        idle_secs: 1,
+        ..TranscodeConfig::default()
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn one_slot_idle_stop_and_close() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    std::fs::write(root.join("Movies/Long (2020).mkv"), vec![3u8; 2048]).unwrap();
+    let config = stand_in(&tmp.path().join("bin"));
+    let server = start(&tmp.path().join("data"), &root, config).await;
+    let token = admin(&server).await;
+    let id = file_id(&server, &token).await;
+    let path = format!("/api/v1/files/{id}/playback");
+    let ask = |profile: Value| {
+        let path = path.clone();
+        let token = token.clone();
+        let server = &server;
+        async move {
+            server
+                .call(
+                    "POST",
+                    &path,
+                    Some(&token),
+                    Some(json!({"profile": profile})),
+                )
+                .await
+        }
+    };
+    let r = ask(browser()).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let p = r.json();
+    assert_eq!(p["method"], "transcode");
+    assert_eq!(p["duration_ms"], 60_000);
+    let playlist = server
+        .call("GET", p["url"].as_str().unwrap(), None, None)
+        .await;
+    assert_eq!(
+        String::from_utf8_lossy(&playlist.body)
+            .matches("#EXTINF:4.000,")
+            .count(),
+        15
+    );
+    assert_eq!(server.transcoder.running(), 1);
+    assert!(server.activity.count(ActivityKind::Playback) >= 1);
+    // One slot, in use: another plan waits.
+    let mut small = browser();
+    small["max_height"] = json!(480);
+    let r = ask(small.clone()).await;
+    assert_eq!(r.status, 503, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(r.headers["retry-after"], "5");
+    // Idle: FFmpeg stops, the activity ends, the session stays.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while server.transcoder.running() > 0 || server.activity.count(ActivityKind::Playback) > 0 {
+        assert!(Instant::now() < deadline, "idle transcode still running");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(server.transcoder.session_count(), 1);
+    // The slot is free again.
+    let r = ask(small).await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(server.transcoder.running(), 1);
+    assert_eq!(server.transcoder.session_count(), 2);
+    // The player is done.
+    let base = r.json()["url"]
+        .as_str()
+        .unwrap()
+        .trim_end_matches("/index.m3u8")
+        .to_owned();
+    assert_eq!(server.call("DELETE", &base, None, None).await.status, 204);
+    assert_eq!(server.transcoder.running(), 0);
+    assert_eq!(server.transcoder.session_count(), 1);
+    assert_eq!(server.call("DELETE", &base, None, None).await.status, 404);
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_app_asks_for_playback() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    let ff = Ffmpeg::find();
+    match &ff {
+        Some(ff) => ff.film(&root.join("Movies/App (2020).mkv")),
+        None => std::fs::write(root.join("Movies/App (2020).mkv"), vec![1u8; 1000]).unwrap(),
+    }
+    let config = ff.as_ref().map_or(
+        TranscodeConfig {
+            enabled: false,
+            ..TranscodeConfig::default()
+        },
+        with_ffmpeg,
+    );
+    let server = start(&tmp.path().join("data"), &root, config).await;
+    let token = admin(&server).await;
+    let id = file_id(&server, &token).await;
+    let address = format!("http://{}", server.addr);
+    let result = tokio::task::spawn_blocking(move || {
+        let config = pa_remote::Config::new(&address, pa_remote::Trust::System).unwrap();
+        let client = pa_remote::Client::new(&config).unwrap();
+        client.login("Admin", ADMIN_PASSWORD).unwrap();
+        let mpv = client
+            .playback(id, &pa_remote::model::ClientProfile::libmpv(), None, None)
+            .unwrap();
+        let web = client
+            .playback(
+                id,
+                &pa_remote::model::ClientProfile::browser(),
+                None,
+                Some(4_000),
+            )
+            .unwrap();
+        let first = client.read_stream_url(&web.url, 0, 64).unwrap();
+        client.close_playback(&web).unwrap();
+        (mpv, web, first)
+    })
+    .await
+    .unwrap();
+    let (mpv, web, first) = result;
+    assert_eq!(mpv.method, pa_remote::model::PlaybackMethod::DirectPlay);
+    if ff.is_some() {
+        assert_eq!(web.method, pa_remote::model::PlaybackMethod::Transcode);
+        assert!(web.url.ends_with("/index.m3u8"));
+        assert!(first.starts_with(b"#EXTM3U"));
+        assert_eq!(server.transcoder.session_count(), 0);
+    } else {
+        assert_eq!(web.method, pa_remote::model::PlaybackMethod::DirectPlay);
+    }
+    server.stop().await;
+}

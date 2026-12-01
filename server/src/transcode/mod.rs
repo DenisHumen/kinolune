@@ -422,6 +422,7 @@ impl Transcoder {
             decision.video, decision.audio
         );
         let existing = self.sessions().values().find(|s| s.key == key).cloned();
+        let created = existing.is_none();
         let session = if let Some(s) = existing {
             s
         } else {
@@ -477,11 +478,22 @@ impl Transcoder {
         session.touch(&self.inner.activity, Some(n));
         if !session.ready(n) {
             let mut proc = session.proc.lock().await;
-            if !self.near(&session, &mut proc, n) {
-                self.start(&session, &mut proc, n).await?;
+            if !self.near(&session, &mut proc, n)
+                && let Err(e) = self.start(&session, &mut proc, n).await
+            {
+                drop(proc);
+                if created {
+                    self.close(session.id).await;
+                }
+                return Err(e);
             }
         }
         Ok(session)
+    }
+
+    /// Notes that the player of `s` is still there (playlist requests).
+    pub(crate) fn touch(&self, s: &Session) {
+        s.touch(&self.inner.activity, None);
     }
 
     /// The session `id`.
@@ -631,9 +643,13 @@ impl Transcoder {
                 proc.generation
             };
             // Any run's init fits every segment; keep the first one written.
-            if let Some(g) =
-                (1..=generation).find(|g| s.dir.join(format!("init-{g}.mp4")).is_file())
-            {
+            // It is complete once the run's own playlist exists (written
+            // after its first segment).
+            let complete = |g: &u64| {
+                s.dir.join(format!("init-{g}.mp4")).is_file()
+                    && s.dir.join(format!("ffmpeg-{g}.m3u8")).is_file()
+            };
+            if let Some(g) = (1..=generation).find(complete) {
                 s.state().init = Some(g);
                 continue;
             }

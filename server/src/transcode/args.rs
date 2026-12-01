@@ -94,6 +94,10 @@ pub struct Run<'a> {
     pub generation: u64,
 }
 
+/// Forced keyframes: one every [`SEGMENT_SECS`] from the first frame.
+const KEYFRAMES: &str = "expr:gte(t,n_forced*4)";
+const _: () = assert!(SEGMENT_SECS == 4, "KEYFRAMES repeats SEGMENT_SECS");
+
 /// A whole number of milliseconds as FFmpeg seconds (`12.345`).
 fn seconds(ms: u64) -> String {
     format!("{}.{:03}", ms / 1000, ms % 1000)
@@ -172,10 +176,11 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
             a.push(format!("{bitrate_kbps}k").into());
             a.push("-bufsize".into());
             a.push(format!("{}k", bitrate_kbps.saturating_mul(2)).into());
-            // A keyframe exactly on every segment boundary of the file's
-            // timeline: segments of different runs line up.
-            a.push("-force_key_frames:v".into());
-            a.push(format!("expr:gte(t,{}+n_forced*{SEGMENT_SECS})", seconds(start_ms)).into());
+            // A keyframe on every segment boundary. `t` counts from the
+            // first frame of the run, which is the start of its first
+            // segment, so the boundaries are those of the file's timeline
+            // and segments of different runs line up.
+            lit(&mut a, &["-force_key_frames:v", KEYFRAMES]);
         }
         None => {}
     }
@@ -193,7 +198,8 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
         }
         None => {}
     }
-    lit(&mut a, &["-f", "hls", "-hls_time"]);
+    // Bit-exact headers: every run writes the same init segment.
+    lit(&mut a, &["-fflags", "+bitexact", "-f", "hls", "-hls_time"]);
     a.push(SEGMENT_SECS.to_string().into());
     lit(
         &mut a,
@@ -204,6 +210,10 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
             "fmp4",
             "-hls_flags",
             "temp_file",
+            // Fragments keep the file's timestamps (`tfdt`) instead of
+            // starting each run at zero.
+            "-hls_segment_options",
+            "movflags=+frag_discont",
             "-hls_fmp4_init_filename",
         ],
     );
@@ -262,6 +272,11 @@ mod tests {
         "-maxrate",
         "-bufsize",
         "-force_key_frames:v",
+        "expr:gte(t,n_forced*4)",
+        "-fflags",
+        "+bitexact",
+        "-hls_segment_options",
+        "movflags=+frag_discont",
         "-c:a",
         "aac",
         "-ac",
@@ -289,10 +304,9 @@ mod tests {
         if arg == format!("file:{input}") || arg == format!("{dir}/%d.m4s") {
             return true;
         }
-        let shapes: [(&str, &str); 6] = [
+        let shapes: [(&str, &str); 5] = [
             ("0:a:", ""),
             ("scale=-2:", ":flags=bicubic,format=yuv420p"),
-            ("expr:gte(t,", &format!("+n_forced*{SEGMENT_SECS})")),
             ("init-", ".mp4"),
             (&format!("{dir}/ffmpeg-"), ".m3u8"),
             ("", "k"),
@@ -346,7 +360,8 @@ mod tests {
         ));
         assert!(line.contains("-map 0:v:0 -map 0:a:1"));
         assert!(line.contains("-vf scale=-2:1080:flags=bicubic,format=yuv420p -c:v libopenh264"));
-        assert!(line.contains("-force_key_frames:v expr:gte(t,600.000+n_forced*4)"));
+        assert!(line.contains("-force_key_frames:v expr:gte(t,n_forced*4)"));
+        assert!(line.contains("-hls_segment_options movflags=+frag_discont"));
         assert!(line.contains("-c:a aac -ac 6 -b:a 384k"));
         assert!(line.contains("-hls_fmp4_init_filename init-3.mp4 -start_number 150"));
         assert!(
