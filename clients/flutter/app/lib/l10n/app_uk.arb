@@ -2487,5 +2487,13 @@
   "twitchClipRateLimited": "Забагато кліпів поспіль. Спробуйте через {seconds} с.",
   "twitchClipFailed": "Не вдалося зробити кліп. Спробуйте ще раз.",
   "twitchSignInClipsNote": "Twitch також запитає дозвіл створювати кліпи з Kinolune.",
-  "commonQrCode": "QR-код"
+  "commonQrCode": "QR-код",
+  "settingsHapticsTitle": "Тактильний відгук",
+  "settingsHapticsSubtitle": "Легкий відгук під пальцем під час натискань, перемикань і в плеєрі.",
+  "settingsHapticsSwitch": "Тактильний відгук",
+  "settingsHapticsSwitchSubtitle": "Якщо його вимкнено в налаштуваннях телефона, тут його теж не буде.",
+  "settingsHapticsIntensity": "Сила відгуку",
+  "settingsHapticsLight": "Слабка",
+  "settingsHapticsMedium": "Середня",
+  "settingsHapticsStrong": "Сильна"
 }

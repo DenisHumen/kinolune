@@ -73,8 +73,19 @@
 ## Последствия
 
 - Хорошо: Dolby/DTS доходят до ресивера уже в плеере 0.x; одна логика решений с тестами для двух плееров; FFmpeg-расширение без второй копии FFmpeg и под тем же LGPL-гейтом.
-- Плохо: на устройствах не проверено — поведение `audiotrack` mpv с HBR-форматами (TrueHD, DTS-HD MA) на конкретных приставках, Atmos на ресивере, переключение дорожек на ходу. При passthrough не работают громкость приложения, сведение в стерео и усиление (ADR-0073) — это свойство битстрима. Media3 в приложение ещё не подключён: расширение пока собирается в CI, но в APK не входит.
+- Плохо: на устройствах не проверено — поведение `audiotrack` mpv с HBR-форматами (TrueHD, DTS-HD MA) на конкретных приставках, Atmos на ресивере, переключение дорожек на ходу. При passthrough не работают громкость приложения, сведение в стерео и усиление (ADR-0073) — это свойство битстрима. Media3 в приложение ещё не подключён: расширение пока собирается в CI, но в APK не входит (подключено 2026-12-01, см. дополнение ниже).
 - Нейтрально: смена настройки применяется со следующего видео (mpv и Media3 пересоздают аудиовыход при открытии).
+
+## Дополнение 2026-12-01: расширение в APK приложения (PLAY-AND-004)
+
+Плеер Media3 вошёл в приложение бета-выбором «Плеер: Media3 (бета)» (PLAY-AND-003), и FFmpeg-расширение теперь едет в APK:
+
+- **Где лежит.** `pa_player_android` берёт расширение из `-PpaFfmpegExtDir`, а без свойства — из `clients/flutter/packages/pa_player_android/android/ffmpeg-ext` (не в git), если там есть `BUILDINFO.txt`. Так приложение собирается обычным `flutter build apk` без флагов Gradle, как с `jniLibs` libmpv. Без каталога сборка по-прежнему работает (TrueHD/DTS — только passthrough или платформенный декодер).
+- **Релиз.** `release-app.yml` берёт артефакты `media3-ffmpeg-android-*` того же запуска `libmpv.yml` (собраны на том же FFmpeg, что `libmpv-android-*`, гейт расширения пройден там) и собирает их `build.sh merge` в этот каталог. `tools/release/precheck.sh` делает то же, собирая расширение на FFmpeg из выпуска `prebuilt`.
+- **Гейт APK** (`packaging/app/android/check-native-licences.sh`): `libffmpegJNI.so` должна иметь `NEEDED` на `libavcodec.so`, `libswresample.so`, `libavutil.so` и лежать рядом с ними (общая проверка «нет строки лицензии FFmpeg вне `libav*/libsw*`» ловит статическую копию); новая строка `media3ffmpeg=yes|no`, релиз и предпроверка требуют `yes` для каждого APK и ABI.
+- **Локальные сборки.** `native_libs.sh fetch` дополнительно скачивает `media3-ffmpeg-android-*`, `build` с NDK собирает расширение, `install` кладёт в `ffmpeg-ext` только ABI, у которых строка `ffmpeg <версия> … sha256=<архив>` в `BUILDINFO.txt` совпадает с libmpv из кэша: расширение линкуется с FFmpeg по SONAME без версии, и FFmpeg другой версии мог бы уронить плеер при загрузке.
+- **Лицензии.** Экран лицензий приложения — запись «AndroidX Media3 / Media3 FFmpeg extension» (Apache-2.0, рецепт); `packaging/app/THIRD-PARTY-NOTICES.md` — раздел о Media3 и `libffmpegJNI.so`.
+- **Проверка без устройства.** `FfmpegAudioTest` (`clients/android/player`, instrumented): на эмуляторе Android 14 без декодеров TrueHD и DTS дорожки TrueHD 5.1 и DTS 5.1 играют через `FfmpegAudioRenderer` (позиция идёт, `audioPassthrough = false`) в «Авто» и «Всегда декодировать»; без расширения тест пропускается. Фикстуры — `make-fixtures.sh` (экспериментальные энкодеры `truehd` и `dca` FFmpeg на машине сборки, в клиенты не попадают).
 
 ## Как проверяем соблюдение
 

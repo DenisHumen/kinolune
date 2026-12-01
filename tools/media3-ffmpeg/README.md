@@ -30,6 +30,18 @@ just android ffmpeg-ext arm64-v8a      # то же из кэша native_libs.sh
 `out/android-x86_64` сам). В APK должны быть `libavcodec.so`, `libswresample.so`, `libavutil.so` — это набор libmpv,
 который приложение уже везёт.
 
+## В приложении
+
+`pa_player_android` без `-PpaFfmpegExtDir` берёт расширение из
+`clients/flutter/packages/pa_player_android/android/ffmpeg-ext` (не в git). Туда его кладут:
+
+- локально — `clients/flutter/app/tool/native_libs.sh fetch` (артефакты `media3-ffmpeg-android-*` из `libmpv.yml`)
+  или `build` (с `ANDROID_NDK_HOME`); `install` берёт только ABI, где FFmpeg расширения тот же, что у libmpv в кэше;
+- в релизе — шаг «Media3 FFmpeg audio extension into pa_player_android» в `release-app.yml` и `tools/release/precheck.sh`.
+
+Гейт APK `packaging/app/android/check-native-licences.sh` требует `libffmpegJNI.so` в каждом ABI с динамической
+линковкой FFmpeg (`media3ffmpeg=yes`). Проверка на эмуляторе — `FfmpegAudioTest` (`just android test-device`).
+
 ## Лицензии
 
 - `ffmpeg_jni.cc` и Java-классы — Apache-2.0 (androidx/media), текст лицензии кладётся в `share/licenses/`.

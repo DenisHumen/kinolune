@@ -5,6 +5,7 @@
 // [runErrorFix] does what the button promises.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../diagnostics/status_screen.dart' show openStatusScreen;
 import '../l10n/l10n.dart';
@@ -116,7 +117,7 @@ class FriendlyErrorView extends StatelessWidget {
         (compact ? theme.textTheme.bodySmall : theme.textTheme.bodyMedium)
             ?.copyWith(color: theme.colorScheme.error);
     final d = details;
-    return Column(
+    final view = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -143,6 +144,9 @@ class FriendlyErrorView extends StatelessWidget {
         if (d != null && d.isNotEmpty) ErrorDetails(details: d),
       ],
     );
+    // UI-062: a full error screen is felt once; small errors inside cards
+    // (several sources at once) are not.
+    return compact ? view : HapticOnShow(event: HapticEvent.error, child: view);
   }
 }
 

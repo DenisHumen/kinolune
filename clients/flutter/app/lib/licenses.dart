@@ -42,6 +42,17 @@ Stream<LicenseEntry> _appLicenses() async* {
     'https://github.com/mpv-player/mpv and https://git.ffmpeg.org/ffmpeg.git; '
     'build scripts: $kRepoUrl.',
   );
+  // PLAY-AND-004: the Media3 player (beta, Android) and its FFmpeg audio
+  // extension, built from the androidx/media sources on our LGPL FFmpeg.
+  yield const LicenseEntryWithLineBreaks(
+    ['AndroidX Media3', 'Media3 FFmpeg extension'],
+    'On Android, $kAppName plays media with AndroidX Media3 '
+    '(https://github.com/androidx/media), licensed under the Apache License, '
+    'Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Its FFmpeg '
+    'audio extension (libffmpegJNI.so and its Java classes) is built from the '
+    'same sources (build recipe: $kRepoUrl/tree/main/tools/media3-ffmpeg) and '
+    'uses the LGPL FFmpeg libraries above as separate shared libraries.',
+  );
   yield const LicenseEntryWithLineBreaks(
     ['libsmb2'],
     '$kAppName reads SMB network shares with libsmb2 '
