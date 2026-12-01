@@ -55,8 +55,10 @@ COPY --from=build /out/group /etc/group
 COPY --from=build /out/usr/local/bin/alpha-media /usr/local/bin/alpha-media
 COPY --from=build --chown=10001:10001 /out/var/lib/kinolune-server /var/lib/kinolune-server
 COPY --from=build /out/media /media
+# NO_COLOR: plain log lines in `docker logs` (tracing-subscriber honours it).
 ENV ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server \
-    ALPHA_MEDIA_LISTEN=0.0.0.0:8487
+    ALPHA_MEDIA_LISTEN=0.0.0.0:8487 \
+    NO_COLOR=1
 USER 10001:10001
 WORKDIR /var/lib/kinolune-server
 VOLUME ["/var/lib/kinolune-server"]

@@ -4,7 +4,7 @@
 #
 #   sudo install -m 0755 alpha-media /usr/local/bin/alpha-media
 #   sudo install -m 0644 kinolune-server.service /etc/systemd/system/
-#   sudo install -m 0644 kinolune-server.sysusers /etc/sysusers.d/kinolune-server.conf
+#   sudo install -D -m 0644 kinolune-server.sysusers /etc/sysusers.d/kinolune-server.conf
 #   sudo systemd-sysusers
 #   sudo systemctl daemon-reload && sudo systemctl enable --now kinolune-server
 #
@@ -23,10 +23,12 @@ Wants=network-online.target
 Type=simple
 User=kinolune-server
 Group=kinolune-server
-# Hardware video decoding/encoding through /dev/dri (VA-API).
-SupplementaryGroups=video render
+# Hardware video through /dev/dri (VA-API): the sysusers file puts the user
+# into the `video` and `render` groups (creating them if the system has none).
 ExecStart=/usr/local/bin/alpha-media
 Environment=ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server
+# Plain log lines in the journal, without ANSI colours.
+Environment=NO_COLOR=1
 EnvironmentFile=-/etc/kinolune-server/env
 StateDirectory=kinolune-server
 StateDirectoryMode=0750
