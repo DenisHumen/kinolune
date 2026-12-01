@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# xcframeworks from scripts/make-xcframeworks.sh (PLAY-APL-013), never committed.
 Frameworks/
 .build/
 .swiftpm/
