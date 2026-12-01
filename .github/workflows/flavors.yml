@@ -103,6 +103,11 @@ jobs:
       # (pa_core build hook). docs/dev/flavors.md.
       KINOLUNE_FLAVOR: store
       CARGO_KINOLUNE_FLAVOR: store
+      # BUG-037: namespace of this job's Gradle cache (setup-gradle). Bump it when
+      # a saved Gradle User Home is poisoned: Gradle remembers "artifact not found"
+      # for 24 h and the cache carries that to every later run ("Could not find
+      # jna-5.19.1.aar" while Maven Central serves it). Entries are saved on main only.
+      GRADLE_BUILD_ACTION_CACHE_KEY_PREFIX: bug037
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
