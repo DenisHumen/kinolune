@@ -3,6 +3,7 @@ package dev.projectalpha.player
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -68,7 +69,11 @@ class CoreDataSource(
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val source = if (direct && isLoopbackHttp(dataSpec.uri)) openCore(dataSpec.uri.toString()) else null
+        val loopback = isLoopbackHttp(dataSpec.uri)
+        val source = if (direct && loopback) openCore(dataSpec.uri.toString()) else null
+        // PLAY-98: which path a proxy URL took, for checks on a device (`adb logcat -s CoreDataSource`).
+        // Never the URL: it carries the proxy token.
+        if (loopback) Log.i(TAG, if (source != null) "open: in-process (core)" else "open: over HTTP (proxy)")
         if (source == null) {
             counters?.fallbackOpens?.incrementAndGet()
             current = upstream
@@ -109,6 +114,8 @@ class CoreDataSource(
     }
 
     companion object {
+        private const val TAG = "CoreDataSource"
+
         /** Bytes per core read: large enough to amortise the FFI call, small enough to stop a load quickly. */
         const val CHUNK_BYTES = 512 * 1024
 
