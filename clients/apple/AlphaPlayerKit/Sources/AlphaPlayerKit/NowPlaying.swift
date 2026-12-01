@@ -225,21 +225,21 @@ public final class NowPlayingSession: @unchecked Sendable {
         add(commands.pauseCommand) { _ in .pause }
         add(commands.togglePlayPauseCommand) { _ in .togglePlayPause }
         add(commands.changePlaybackPositionCommand) { event in
-            (event as? MPChangePlaybackPositionCommandEvent).map { .seek(toMs: UInt64(max($0.positionTime, 0) * 1000)) }
+            (event as? MPChangePlaybackPositionCommandEvent).map { RemoteCommand.seek(toMs: UInt64(max($0.positionTime, 0) * 1000)) }
         }
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.skipInterval)]
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.skipInterval)]
         add(commands.skipForwardCommand) { event in
-            .skip(seconds: (event as? MPSkipIntervalCommandEvent)?.interval ?? Self.skipInterval)
+            RemoteCommand.skip(seconds: (event as? MPSkipIntervalCommandEvent)?.interval ?? Self.skipInterval)
         }
         add(commands.skipBackwardCommand) { event in
-            .skip(seconds: -((event as? MPSkipIntervalCommandEvent)?.interval ?? Self.skipInterval))
+            RemoteCommand.skip(seconds: -((event as? MPSkipIntervalCommandEvent)?.interval ?? Self.skipInterval))
         }
         add(commands.nextTrackCommand) { _ in .next }
         add(commands.previousTrackCommand) { _ in .previous }
         commands.changePlaybackRateCommand.supportedPlaybackRates = Self.rates.map { NSNumber(value: $0) }
         add(commands.changePlaybackRateCommand) { event in
-            (event as? MPChangePlaybackRateCommandEvent).map { .rate(Double($0.playbackRate)) }
+            (event as? MPChangePlaybackRateCommandEvent).map { RemoteCommand.rate(Double($0.playbackRate)) }
         }
         commands.nextTrackCommand.isEnabled = items.count > 1
         commands.previousTrackCommand.isEnabled = items.count > 1

@@ -34,7 +34,18 @@ try engine.openMedia(request: OpenRequest(
 
 Субтитры (PLAY-007, [ADR-NNNN](../../../docs/adr/0042-subtitle-style-and-sidecars.md)): `addSidecarSubtitle` добавляет sidecar-файл ядра без выбора; `setSubtitleStyle(_:)` переводит `SubtitleStyle` в опции `sub-*` mpv (размер — доля высоты кадра, как в pa_player); «системный стиль» — `SystemCaptions.current().style()` из MediaAccessibility (iOS, tvOS, macOS; перечитывать по `kMACaptionAppearanceSettingsChangedNotification`); `setSubtitleDelay(milliseconds:)` — положительная задержка показывает субтитры позже.
 
-Не входит в этап 1: `AVAudioSession`, PiP, Now Playing (PLAY-APL-004), `ByteSource` → AVIO (PLAY-APL-003, сейчас — URI и loopback `pa-proxy`), HDR-вывод и AFR (PLAY-APL-006, -009).
+Не входит в этап 1: `ByteSource` → AVIO (PLAY-APL-003, сейчас — URI и loopback `pa-proxy`), HDR-вывод и AFR (PLAY-APL-006, -009).
+
+## Система: PiP, Now Playing, аудиосессия (PLAY-APL-004)
+
+Общая часть Flutter-плагина [`pa_player_apple`](../../flutter/packages/pa_player_apple/README.md) и tvOS-приложения ([ADR-NNNN](../../../docs/adr/NNNN-apple-flutter-player-plugin.md)):
+
+- `EngineEventHub` — слушатель движка, который раздаёт каждое событие с состоянием после него нескольким получателям (OSD, Now Playing, PiP); состояние — свёртка `engineStateApply`.
+- `MPVSampleBufferRenderer` — кадры mpv в `AVSampleBufferDisplayLayer`: `mpv_render_context` с `MPV_RENDER_API_TYPE_SW`, `vo=libmpv` на время работы (переключается во время воспроизведения), `bgr0` → `CVPixelBuffer` → `CMSampleBuffer`, размер — `renderBox`. Контекст освобождается до уничтожения ядра (`closeEngine`).
+- `PictureInPicture` — `AVPictureInPictureController` с этим слоем (iOS 15+, macOS 12+, tvOS 15+): `start()` переводит видео в слой и открывает окно PiP, когда система разрешит; при закрытии видео возвращается в Metal; управление в окне PiP — через `NowPlayingSession.handle`.
+- `NowPlayingSession` — `MPNowPlayingInfoCenter` (название, вторая строка, обложка, длительность, позиция, скорость, место в плейлисте; `NowPlayingInfo.make` — чистая функция) и `MPRemoteCommandCenter` (play/pause/toggle, перемотка по шкале, ±10 с, следующий/предыдущий, скорость) для любого `PlayerEngine`.
+- `PlaybackAudioSession` (iOS, tvOS) — `.playback` + `.moviePlayback`, прерывания, отключение наушников → пауза, текущий вывод (`AudioRoute`, AirPlay).
+- `MPVEngine.setVideoSuspended(_:)` — `vo=null` без остановки звука (iOS не даёт GPU в фоне).
 
 ## Лицензия MPVKit
 
@@ -59,6 +70,7 @@ clients/apple/AlphaPlayerKit/scripts/test.sh tvos /tmp/pa-fixtures /tmp/pa-qa-me
 
 - `MPVEngineContractTests` — 16 случаев `pa_playback::contract::CASES` на `MPVEngine`: Rust-раннер `playerEngineContractRun` вызывает Swift-харнесс (`advance` — реальное время плюс `settle`). Звук `ao=null`, видео `vo=null`, программное декодирование — детерминированно на симуляторах CI.
 - `MockEngineRoundTripTests` — mock ядра через те же FFI-трейты: привязки и раннер работают на платформе.
+- `SystemIntegrationTests` — хаб событий и Now Playing с командами на mock-движке ядра; кадры mpv в `AVSampleBufferDisplayLayer` и возврат вывода (`vo`) без остановки воспроизведения, освобождение рендерера при закрытии движка.
 - `MPVMediaTests` — MKV из QA-002 (H.264 Hi10P, HEVC Main10, HDR10, AC-3, E-AC-3, TrueHD, DTS, FLAC 7.1, PGS, VobSub, мультидорожечный `t-multi`) открываются и играют; libmpv собран с `-Dgpl=false`.
 
 Без переменных `PA_PLAYER_FIXTURES` и `PA_QA_MEDIA` медиатесты пропускаются. В CI — job `player` в `.github/workflows/apple-core.yml` (macos-15).

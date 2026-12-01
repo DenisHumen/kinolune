@@ -44,8 +44,8 @@ final class PlayerSession {
         self.onClosed = onClosed
         let videoView = MPVVideoView(frame: .zero)
         self.videoView = videoView
-        engine = try MPVEngine(configuration: MPVEngineConfiguration(videoOutput: .metal(videoView.metalLayer)))
-        engine.setListener(listener: hub)
+        let engine = try MPVEngine(configuration: MPVEngineConfiguration(videoOutput: .metal(videoView.metalLayer)))
+        self.engine = engine
         let nowPlaying = NowPlayingSession(engine: engine, items: request.nowPlaying)
         self.nowPlaying = nowPlaying
         let pip = PictureInPicture(engine: engine) { nowPlaying.handle($0) }
@@ -56,6 +56,7 @@ final class PlayerSession {
         controller = PlayerViewController(videoView: videoView, overlayLayer: pip.displayLayer)
         controller.session = self
 
+        engine.setListener(listener: hub)
         hub.add { event, state in
             nowPlaying.update(event: event, state: state)
             pip.update(event: event, state: state)
