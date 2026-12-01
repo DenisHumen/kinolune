@@ -100,7 +100,7 @@ fn transcode_error(e: TranscodeError) -> Response {
     tag = "media",
     operation_id = "createPlayback",
     params(("id" = i64, Path, description = "File id")),
-    request_body = PlaybackRequest,
+    request_body(content = Option<PlaybackRequest>, description = "The player's profile; none: transcode whatever needs it for an empty profile"),
     security(("bearer" = [])),
     responses(
         (status = 200, description = "How to play the file", body = Playback),
@@ -116,9 +116,10 @@ pub(crate) async fn playback(
     State(transcoder): State<Transcoder>,
     who: Option<Extension<Principal>>,
     UrlPath(id): UrlPath<i64>,
-    Json(request): Json<PlaybackRequest>,
+    request: Option<Json<PlaybackRequest>>,
 ) -> Result<Response, AuthError> {
     let principal = user(who)?;
+    let request = request.map(|Json(r)| r).unwrap_or_default();
     let (path, _rel) = stream::file_path(&library, &media, id).await?;
     let direct = |reasons: Vec<Reason>, duration_ms: Option<u64>| {
         let library = library.clone();

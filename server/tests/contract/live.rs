@@ -293,6 +293,31 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "GET /api/v1/stream/{token}/{name}",
             vec![call("GET", "/api/v1/stream/bm90LWEtdG9rZW4/movie.mkv", 401)],
         ),
+        // Transcoding (SRV-008): playback needs a signed-in user; HLS
+        // parts need a valid transcode token.
+        (
+            "POST /api/v1/files/{id}/playback",
+            vec![
+                call("POST", "/api/v1/files/1/playback", 401),
+                json(
+                    "POST",
+                    "/api/v1/files/1/playback",
+                    r#"{"profile":{"containers":["mp4"]}}"#,
+                    401,
+                ),
+            ],
+        ),
+        (
+            "GET /api/v1/hls/{token}/{name}",
+            vec![
+                call("GET", "/api/v1/hls/bm90LWEtdG9rZW4/index.m3u8", 401),
+                call("GET", "/api/v1/hls/bm90LWEtdG9rZW4/nope.txt", 404),
+            ],
+        ),
+        (
+            "DELETE /api/v1/hls/{token}",
+            vec![call("DELETE", "/api/v1/hls/bm90LWEtdG9rZW4", 401)],
+        ),
         (
             "GET /api/v1/profile",
             vec![call("GET", "/api/v1/profile", 401)],
