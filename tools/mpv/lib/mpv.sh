@@ -280,11 +280,16 @@ build_mpv() {
     # mpv asks TOOLS/macos-sdk-version.py for "the macOS SDK" and links its
     # Objective-C with -isysroot <that SDK>: give it the target's SDK, so
     # iOS/tvOS builds never link against macOS (same path on macOS).
+    # mpv defaults to b_lundef=false, which on Apple appends -undefined
+    # dynamic_lookup after our flags: unresolved symbols (glslang,
+    # PLAY-APL-013) linked "fine" and were NULL at run time.
+    local lundef=()
     if [ "$T_OS" = darwin ]; then
         MACOS_SDK="$(apple_sysroot)"
         export MACOS_SDK
+        lundef=(-Db_lundef=true)
     fi
-    _mpv_meson mpv "$src" shared "$OUT_DIR" "${flags[@]}"
+    _mpv_meson mpv "$src" shared "$OUT_DIR" "${flags[@]}" ${lundef[@]+"${lundef[@]}"}
     MPV_MACHINE_EXTRA=""
     # Fail on the configured tree too (config.h), not only on our flag list.
     "$PA_MPV_ROOT/check-license.sh" --config "$BUILD_DIR/mpv" || die "licence check failed on configured mpv"
@@ -338,6 +343,7 @@ write_mpv_link_file() { # <file>
         printf '[built-in options]\nc_link_args = [%s]\n' "${out%, }"
         if [ "$T_OS" = darwin ]; then
             printf 'objc_args = [%s]\nobjc_link_args = [%s]\n' "${cflags%, }" "${out%, }"
+            printf 'cpp_link_args = [%s]\n' "${out%, }"
         fi
     } > "$1"
 }
