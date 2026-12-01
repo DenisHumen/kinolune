@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.2"
+    "version": "1.3"
   },
   "paths": {
     "/api/v1/auth/challenge": {
@@ -786,6 +786,133 @@
         ]
       }
     },
+    "/api/v1/folders": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The folders inside a folder.",
+        "description": "For administrators. The path must be inside a root; `..` and links are\nresolved first, and links leading out of the roots are not listed.",
+        "operationId": "listFolders",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Absolute folder inside a root.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The folders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderListing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not an absolute path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or outside the roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folders/roots": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The folders libraries may be created in.",
+        "description": "For administrators: the first step of picking a library folder.",
+        "operationId": "folderRoots",
+        "responses": {
+          "200": {
+            "description": "The roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderRoots"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/items": {
       "get": {
         "tags": [
@@ -1141,6 +1268,349 @@
             "bearer": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Creates a library and scans it.",
+        "description": "The folder must be inside a root and must not be inside another library\nor hold one.",
+        "operationId": "createLibrary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created; the scan runs in the background",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad name or not a folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or outside the roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The folder is in a library already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/scan": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Scans every library again.",
+        "operationId": "scanLibraries",
+        "responses": {
+          "202": {
+            "description": "Queued"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/status": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Libraries with their folders and the state of scans.",
+        "description": "For administrators.",
+        "operationId": "librariesStatus",
+        "responses": {
+          "200": {
+            "description": "Libraries and scans",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}": {
+      "delete": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Removes a library with what was recognized in it (the files stay).",
+        "operationId": "deleteLibrary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Declared in the config file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Renames a library, moves it to another folder or changes what it holds.",
+        "operationId": "updateLibrary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad name or not a folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or outside the roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library or folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Declared in the config file, or the folder is taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/v1/libraries/{id}/files": {
@@ -1237,6 +1707,68 @@
           }
         },
         "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}/scan": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Scans a library again (only what changed is read again).",
+        "operationId": "scanLibrary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
           {
             "bearer": []
           }
@@ -2416,6 +2948,15 @@
           }
         }
       },
+      "ContentKind": {
+        "type": "string",
+        "description": "What a library holds.",
+        "enum": [
+          "video",
+          "music",
+          "personal"
+        ]
+      },
       "DbHealth": {
         "type": "object",
         "description": "State of the library database.",
@@ -2587,6 +3128,73 @@
           }
         }
       },
+      "FolderEntry": {
+        "type": "object",
+        "description": "A folder.",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute path on the server."
+          }
+        }
+      },
+      "FolderListing": {
+        "type": "object",
+        "description": "The folders inside a folder.",
+        "required": [
+          "path",
+          "folders",
+          "truncated"
+        ],
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderEntry"
+            },
+            "description": "Folders in it, sorted by name."
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its parent, if it is still inside a root."
+          },
+          "path": {
+            "type": "string",
+            "description": "The folder (canonical)."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More than the listing holds."
+          }
+        }
+      },
+      "FolderRoots": {
+        "type": "object",
+        "description": "The roots that libraries may be created in.",
+        "required": [
+          "roots"
+        ],
+        "properties": {
+          "roots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderEntry"
+            },
+            "description": "The roots."
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "description": "What `/health` returns.",
@@ -2650,6 +3258,162 @@
           }
         }
       },
+      "LibrariesStatus": {
+        "type": "object",
+        "description": "The libraries with the state of scans and metadata runs.",
+        "required": [
+          "libraries",
+          "queued_scans",
+          "metadata_enabled"
+        ],
+        "properties": {
+          "last_metadata": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetadataSummary",
+                "description": "The last metadata run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryInfo"
+            },
+            "description": "The libraries."
+          },
+          "metadata": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MetadataProgress",
+                "description": "The running metadata run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata_enabled": {
+            "type": "boolean",
+            "description": "Metadata from providers is on (`[metadata] enabled`)."
+          },
+          "queued_scans": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Scans waiting.",
+            "minimum": 0
+          },
+          "scan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanProgress",
+                "description": "The running scan."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LibraryChange": {
+        "type": "object",
+        "description": "Changes of a library; absent fields stay.",
+        "properties": {
+          "content": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContentKind",
+                "description": "What it holds."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New name."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New folder (inside a root); the library is scanned again."
+          }
+        },
+        "additionalProperties": false
+      },
+      "LibraryInfo": {
+        "type": "object",
+        "description": "A library as the administrator sees it.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "content",
+          "managed",
+          "files"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/ContentKind",
+            "description": "What it holds."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Media files in it.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library id (the same as in `GET /api/v1/libraries`)."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Source kind (`local`)."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The error of its last scan."
+          },
+          "last_scan_finished_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When its last scan ended (ms since the epoch)."
+          },
+          "managed": {
+            "$ref": "#/components/schemas/Managed",
+            "description": "Where it is declared."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Folder on the server."
+          }
+        }
+      },
       "LoginRequest": {
         "type": "object",
         "description": "Name and password.",
@@ -2668,6 +3432,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "Managed": {
+        "type": "string",
+        "description": "Where a library is declared.",
+        "enum": [
+          "api",
+          "config"
+        ]
       },
       "Me": {
         "type": "object",
@@ -3345,6 +4117,82 @@
           }
         }
       },
+      "MetadataProgress": {
+        "type": "object",
+        "description": "A running metadata run.",
+        "required": [
+          "stage",
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Works decided.",
+            "minimum": 0
+          },
+          "stage": {
+            "type": "string",
+            "description": "`titles` (TMDB, local anime database) or `anime` (AniList,\nShikimori)."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Works of the run.",
+            "minimum": 0
+          }
+        }
+      },
+      "MetadataSummary": {
+        "type": "object",
+        "description": "Outcome of the last metadata run.",
+        "required": [
+          "finished_at_ms",
+          "works",
+          "matched",
+          "not_found",
+          "failed"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the run stopped, if it did."
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Failed (network); retried later.",
+            "minimum": 0
+          },
+          "finished_at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it ended (ms since the epoch)."
+          },
+          "matched": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matched with a provider.",
+            "minimum": 0
+          },
+          "not_found": {
+            "type": "integer",
+            "format": "int64",
+            "description": "No provider knew them.",
+            "minimum": 0
+          },
+          "works": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Works that needed metadata.",
+            "minimum": 0
+          }
+        }
+      },
       "Method": {
         "type": "string",
         "description": "How a session was opened.",
@@ -3353,6 +4201,36 @@
           "pin",
           "device"
         ]
+      },
+      "NewLibrary": {
+        "type": "object",
+        "description": "A new library.",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "content": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContentKind",
+                "description": "What it holds; `video` by default."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Name shown in the apps."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute folder on the server, inside a root (`GET /api/v1/folders/roots`)."
+          }
+        },
+        "additionalProperties": false
       },
       "NewUser": {
         "type": "object",
@@ -3487,6 +4365,61 @@
         "enum": [
           "admin",
           "member"
+        ]
+      },
+      "ScanProgress": {
+        "type": "object",
+        "description": "A running scan.",
+        "required": [
+          "stage",
+          "files_found",
+          "processed"
+        ],
+        "properties": {
+          "files_found": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Media files seen so far.",
+            "minimum": 0
+          },
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The library being scanned."
+          },
+          "processed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Done in the current step.",
+            "minimum": 0
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ScanStage",
+            "description": "Step of the scan."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Total of the current step, if known.",
+            "minimum": 0
+          }
+        }
+      },
+      "ScanStage": {
+        "type": "string",
+        "description": "What a library scan does right now.",
+        "enum": [
+          "connecting",
+          "listing",
+          "analyzing",
+          "recognizing",
+          "finishing"
         ]
       },
       "Scope": {
@@ -3702,6 +4635,10 @@
     {
       "name": "media",
       "description": "Libraries, items, images, search, files and progress (SRV-006)"
+    },
+    {
+      "name": "libraries",
+      "description": "Library folders, scans and folder browsing for administrators (SRV-005)"
     }
   ]
 }

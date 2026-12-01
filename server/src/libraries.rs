@@ -504,11 +504,9 @@ impl Libraries {
         *lock(&self.inner.worker) = std::thread::Builder::new()
             .name("srv-metadata".into())
             .spawn(move || {
-                loop {
-                    match rx.recv_timeout(period) {
-                        Ok(()) | Err(RecvTimeoutError::Timeout) => {}
-                        Err(RecvTimeoutError::Disconnected) => break,
-                    }
+                // Runs on a kick and every `period`; ends when the sender
+                // goes (stop).
+                while let Ok(()) | Err(RecvTimeoutError::Timeout) = rx.recv_timeout(period) {
                     // Let a burst of changes settle.
                     std::thread::sleep(METADATA_DEBOUNCE);
                     while rx.try_recv().is_ok() {}
