@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Kinolune media server as a system service (SRV-018). Install:
+#
+#   sudo install -m 0755 alpha-media /usr/local/bin/alpha-media
+#   sudo install -m 0644 kinolune-server.service /etc/systemd/system/
+#   sudo install -m 0644 kinolune-server.sysusers /etc/sysusers.d/kinolune-server.conf
+#   sudo systemd-sysusers
+#   sudo systemctl daemon-reload && sudo systemctl enable --now kinolune-server
+#
+# Data lives in /var/lib/kinolune-server (StateDirectory), owned by the
+# dedicated user `kinolune-server`. Optional settings: /etc/kinolune-server/
+# server.toml (`--config`) and /etc/kinolune-server/env (ALPHA_MEDIA_*).
+# Give the user read access to your media folders (e.g. a shared group) and
+# keep `ReadOnlyPaths` below in sync if you add folders.
+[Unit]
+Description=Kinolune media server
+Documentation=https://github.com/DenisHumen/kinolune/tree/main/packaging/server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kinolune-server
+Group=kinolune-server
+# Hardware video decoding/encoding through /dev/dri (VA-API).
+SupplementaryGroups=video render
+ExecStart=/usr/local/bin/alpha-media
+Environment=ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server
+EnvironmentFile=-/etc/kinolune-server/env
+StateDirectory=kinolune-server
+StateDirectoryMode=0750
+ConfigurationDirectory=kinolune-server
+ConfigurationDirectoryMode=0750
+WorkingDirectory=/var/lib/kinolune-server
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+LimitNOFILE=65536
+
+# Hardening: the server only needs its state directory, read access to the
+# media and the network.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

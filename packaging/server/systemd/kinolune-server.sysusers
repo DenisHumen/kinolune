@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MPL-2.0
+# Dedicated system user of kinolune-server.service (sysusers.d(5)).
+u kinolune-server - "Kinolune media server" /var/lib/kinolune-server -
