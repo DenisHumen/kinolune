@@ -317,7 +317,11 @@ write_mpv_link_file() { # <file>
         # copies used by GTK, pango and fontconfig in the same process (PLAY-006).
         linux) args="$args -Wl,-rpath,\$ORIGIN -Wl,--no-undefined -Wl,--exclude-libs,ALL -lstdc++" ;;
         windows) args="$args -Wl,-Bstatic -lstdc++ -Wl,-Bdynamic" ;;
-        darwin) args="$args -lc++" ;;
+        # Apple: libplacebo's .pc does not carry the static glslang it was
+        # built with (PLAY-APL-013), so name it here; -undefined,error makes a
+        # missing symbol fail the link instead of a NULL call at run time.
+        darwin) args="$args -L$DEPS_PREFIX/lib -lglslang -lSPIRV -lglslang-default-resource-limits \
+-lc++ -Wl,-undefined,error" ;;
         # Unresolved symbols must fail the link, not the dlopen() on a phone.
         # libplacebo has C++ parts: link the NDK's static libc++ into libmpv.
         android) args="$args -Wl,--no-undefined -lc++_static -lc++abi" ;;
