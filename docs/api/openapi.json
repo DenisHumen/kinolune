@@ -2871,7 +2871,9 @@
           "path",
           "has_poster",
           "has_backdrop",
-          "versions"
+          "versions",
+          "uid",
+          "sources"
         ],
         "properties": {
           "added_ms": {
@@ -2966,6 +2968,13 @@
             ],
             "description": "Episodes: id of the show."
           },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaSource"
+            },
+            "description": "Where the item is stored. One entry today; a client that merges\nseveral servers joins the entries of one work and drops those of\nservers that are offline."
+          },
           "title": {
             "type": "string",
             "description": "Title in the library's language."
@@ -2977,6 +2986,10 @@
             ],
             "format": "int64",
             "description": "TMDB id, when recognized."
+          },
+          "uid": {
+            "type": "string",
+            "description": "Globally unique id: `<server_id>:<id>`. Clients that merge several\nservers key items by it (SRV-022)."
           },
           "versions": {
             "type": "integer",
@@ -3038,6 +3051,7 @@
         "type": "object",
         "description": "The libraries of the server.",
         "required": [
+          "server_id",
           "libraries"
         ],
         "properties": {
@@ -3047,6 +3061,10 @@
               "$ref": "#/components/schemas/MediaLibrary"
             },
             "description": "Libraries in display order."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "Stable id of this server (the same as mDNS TXT `id`); never changes\nfor the life of its data folder."
           }
         }
       },
@@ -3300,6 +3318,30 @@
               "$ref": "#/components/schemas/MediaSidecar"
             },
             "description": "Sidecars by id."
+          }
+        }
+      },
+      "MediaSource": {
+        "type": "object",
+        "description": "A copy of an item on a server.",
+        "required": [
+          "server_id",
+          "library_id",
+          "path"
+        ],
+        "properties": {
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library on that server."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the library (shows: the show folder)."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "The server that has it."
           }
         }
       },

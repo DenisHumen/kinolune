@@ -72,6 +72,9 @@ pub struct Media {
     catalog: Arc<Catalog>,
     images: Arc<ImageCache>,
     cancel: pa_catalog::CancelToken,
+    /// Stable id of this server (the sync hub id, mDNS TXT `id`): the
+    /// namespace of item ids across servers (SRV-022).
+    server_id: Arc<str>,
 }
 
 /// Stops a running [`Media::scan_libraries`] (shutdown).
@@ -99,7 +102,24 @@ impl Media {
             catalog: Arc::new(catalog),
             images: Arc::new(images),
             cancel: pa_catalog::CancelToken::new(),
+            server_id: Arc::from(""),
         })
+    }
+
+    /// Sets the stable id of this server ([`crate::Server::server_id`]).
+    #[must_use]
+    pub fn with_server_id(mut self, server_id: &str) -> Self {
+        self.server_id = Arc::from(server_id);
+        self
+    }
+
+    /// The stable id of this server.
+    pub fn server_id(&self) -> &str {
+        &self.server_id
+    }
+
+    fn item(&self, i: Item) -> MediaItem {
+        MediaItem::new(i, &self.server_id)
     }
 
     /// The library views (scans and tests add sources through it).
@@ -125,7 +145,11 @@ impl Media {
                 ids.extend(id);
                 continue;
             }
-            ids.push(self.catalog.add_source(id, "local", &lib.name, &path, None)?.id);
+            ids.push(
+                self.catalog
+                    .add_source(id, "local", &lib.name, &path, None)?
+                    .id,
+            );
         }
         for id in ids {
             if self.cancel.is_cancelled() {
@@ -227,6 +251,9 @@ pub struct MediaLibrary {
 /// The libraries of the server.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct MediaLibraries {
+    /// Stable id of this server (the same as mDNS TXT `id`); never changes
+    /// for the life of its data folder.
+    pub server_id: String,
     /// Libraries in display order.
     pub libraries: Vec<MediaLibrary>,
 }
@@ -283,12 +310,38 @@ pub struct MediaItem {
     pub has_backdrop: bool,
     /// Versions of a movie or episode (4K, 1080p, …); 1 otherwise.
     pub versions: u32,
+    /// Globally unique id: `<server_id>:<id>`. Clients that merge several
+    /// servers key items by it (SRV-022).
+    pub uid: String,
+    /// Where the item is stored. One entry today; a client that merges
+    /// several servers joins the entries of one work and drops those of
+    /// servers that are offline.
+    pub sources: Vec<MediaSource>,
 }
 
-impl From<Item> for MediaItem {
-    fn from(i: Item) -> Self {
+/// A copy of an item on a server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct MediaSource {
+    /// The server that has it.
+    pub server_id: String,
+    /// Library on that server.
+    pub library_id: i64,
+    /// Path inside the library (shows: the show folder).
+    pub path: String,
+}
+
+impl MediaItem {
+    fn new(i: Item, server_id: &str) -> Self {
+        let id = i.id.to_string();
+        let path = i.rel_path.trim_start_matches('/').to_owned();
         Self {
-            id: i.id.to_string(),
+            uid: format!("{server_id}:{id}"),
+            sources: vec![MediaSource {
+                server_id: server_id.to_owned(),
+                library_id: i.source_id,
+                path: path.clone(),
+            }],
+            id,
             kind: i.kind.into(),
             title: i.title,
             original_title: i.original_title,
@@ -300,7 +353,7 @@ impl From<Item> for MediaItem {
             artist: i.artist,
             album: i.album,
             library_id: i.source_id,
-            path: i.rel_path.trim_start_matches('/').to_owned(),
+            path,
             duration_ms: i.duration_ms,
             tmdb_id: i.tmdb_id,
             added_ms: i.added_at_ms,
@@ -690,7 +743,13 @@ pub(crate) async fn libraries(
             Ok(out)
         })
         .await?;
-    Ok(private(Json(MediaLibraries { libraries }).into_response()))
+    Ok(private(
+        Json(MediaLibraries {
+            server_id: media.server_id().to_owned(),
+            libraries,
+        })
+        .into_response(),
+    ))
 }
 
 /// Lists movies or shows.
@@ -737,7 +796,7 @@ pub(crate) async fn items(
         Json(MediaItemPage {
             total: found.total as u64,
             offset: found.offset as u64,
-            items: found.items.into_iter().map(MediaItem::from).collect(),
+            items: found.items.into_iter().map(|i| media.item(i)).collect(),
         })
         .into_response(),
     ))
@@ -785,7 +844,7 @@ pub(crate) async fn item(
         return Err(AuthError::NotFound("no such item"));
     };
     let details = MediaDetails {
-        item: item.into(),
+        item: media.item(item),
         genres: d.genres,
         runtime_ms: d.runtime_ms,
         has_logo: d.logo_url.is_some() || d.local_logo.is_some(),
@@ -816,7 +875,7 @@ pub(crate) async fn item(
                 job: c.job,
             })
             .collect(),
-        episodes: episodes.into_iter().map(MediaItem::from).collect(),
+        episodes: episodes.into_iter().map(|i| media.item(i)).collect(),
     };
     Ok(private(Json(details).into_response()))
 }
@@ -983,7 +1042,7 @@ pub(crate) async fn search(
     let items = media.run(move |c| c.search(&text, limit)).await?;
     Ok(private(
         Json(MediaSearch {
-            items: items.into_iter().map(MediaItem::from).collect(),
+            items: items.into_iter().map(|i| media.item(i)).collect(),
         })
         .into_response(),
     ))

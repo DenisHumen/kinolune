@@ -67,7 +67,22 @@ pub struct Library {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Libraries {
+    /// Stable id of the server (mDNS TXT `id`); empty from servers before
+    /// API 1.2.
+    #[serde(default)]
+    pub(crate) server_id: String,
     pub(crate) libraries: Vec<Library>,
+}
+
+/// A copy of an item on a server (`MediaSource`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+pub struct ItemSource {
+    /// The server that has it.
+    pub server_id: String,
+    /// Library on that server.
+    pub library_id: i64,
+    /// Path inside the library.
+    pub path: String,
 }
 
 /// A movie, show, episode or track.
@@ -108,6 +123,27 @@ pub struct Item {
     pub has_backdrop: bool,
     #[serde(default = "one")]
     pub versions: u32,
+    /// Globally unique id `<server_id>:<id>`; empty from servers before
+    /// API 1.2 (use [`Item::global_id`]).
+    #[serde(default)]
+    pub uid: String,
+    /// Where the item is stored; several entries once catalogs of several
+    /// servers are merged ([`crate::union`]).
+    #[serde(default)]
+    pub sources: Vec<ItemSource>,
+}
+
+impl Item {
+    /// The global id of the item: [`Item::uid`], or built from the id of
+    /// the server it came from.
+    #[must_use]
+    pub fn global_id(&self, server_id: &str) -> String {
+        if self.uid.is_empty() {
+            format!("{server_id}:{}", self.id)
+        } else {
+            self.uid.clone()
+        }
+    }
 }
 
 fn one() -> u32 {

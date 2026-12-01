@@ -255,6 +255,10 @@ async fn media_api_serves_the_library() {
     assert_eq!(libraries[0]["movies"], 2);
     assert_eq!(libraries[0]["shows"], 1);
     let library = libraries[0]["id"].as_i64().unwrap();
+    // The stable server id namespaces item ids (forward compatible with
+    // several servers merged into one library, SRV-022).
+    let server_id = r.json()["server_id"].as_str().unwrap().to_owned();
+    assert!(!server_id.is_empty());
 
     // Items: movies by title, then shows.
     let r = server.get("/api/v1/items", &member).await;
@@ -274,6 +278,16 @@ async fn media_api_serves_the_library() {
     assert_eq!(dune_item["library_id"], library);
     assert_eq!(dune_item["path"], "Movies/Dune (2021)/Dune.2021.2160p.mkv");
     assert_eq!(dune_item["has_poster"], true);
+    let dune_id = dune_item["id"].as_str().unwrap();
+    assert_eq!(dune_item["uid"], format!("{server_id}:{dune_id}"));
+    assert_eq!(
+        dune_item["sources"],
+        json!([{
+            "server_id": server_id,
+            "library_id": library,
+            "path": "Movies/Dune (2021)/Dune.2021.2160p.mkv",
+        }])
+    );
     let r = server
         .get("/api/v1/items?sort=year&desc=true&limit=1", &member)
         .await;
@@ -563,23 +577,23 @@ async fn config_libraries_are_scanned_at_start() {
         let task = tokio::spawn(server.run(async {
             let _ = stopped.await;
         }));
-        let mut movies = Vec::new();
+        // The second start finds the movie already there: wait for the
+        // rename of the library too.
+        let mut state = (Vec::new(), Vec::new());
         for _ in 0..100 {
             let c = catalog.clone();
-            movies = tokio::task::spawn_blocking(move || c.movies().unwrap())
-                .await
-                .unwrap();
-            if !movies.is_empty() {
+            state =
+                tokio::task::spawn_blocking(move || (c.movies().unwrap(), c.sources().unwrap()))
+                    .await
+                    .unwrap();
+            if !state.0.is_empty() && state.1.first().is_some_and(|s| s.name == name) {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
+        let (movies, sources) = state;
         assert_eq!(movies.len(), 1, "scanned at start");
         assert_eq!(movies[0].title, "Arrival");
-        let c = catalog.clone();
-        let sources = tokio::task::spawn_blocking(move || c.sources().unwrap())
-            .await
-            .unwrap();
         assert_eq!(sources.len(), 1);
         assert_eq!(sources[0].name, name);
         stop.send(()).unwrap();

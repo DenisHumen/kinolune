@@ -531,6 +531,12 @@ impl Client {
         Ok(self.get_json::<Libraries>("/api/v1/libraries")?.libraries)
     }
 
+    /// The stable id of the server (the same as its mDNS TXT `id`): the
+    /// namespace of its item ids. Empty from a server before API 1.2.
+    pub fn server_id(&self) -> Result<String> {
+        Ok(self.get_json::<Libraries>("/api/v1/libraries")?.server_id)
+    }
+
     /// Movies or shows, filtered, sorted and paged.
     pub fn items(&self, query: ItemQuery) -> Result<ItemPage> {
         self.get_json(&format!("/api/v1/items?{}", query.to_query()))

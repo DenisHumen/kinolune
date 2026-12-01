@@ -252,6 +252,7 @@ impl Server {
                     hub.pairing()
                         .set_fingerprint(identity.fingerprint().to_string());
                 }
+                let media = media.with_server_id(hub.hub_id());
                 Ok::<_, Error>((library, media, hub, auth, tls))
             })
             .await

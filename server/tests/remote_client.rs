@@ -47,6 +47,7 @@ async fn the_app_client_reads_the_server_library() {
     };
     let server = Server::bind(&config, &data).await.unwrap();
     let pin = server.fingerprint().expect("TLS is on by default");
+    let server_id = server.server_id().to_owned();
     let catalog = server.media().catalog().clone();
     let media_root = root.clone();
     blocking(move || {
@@ -101,6 +102,7 @@ async fn the_app_client_reads_the_server_library() {
     // Sign in, browse, rotate tokens.
     let a = address.clone();
     let dune_bytes = dune.clone();
+    let expected_server_id = server_id.clone();
     blocking(move || {
         let config = ClientConfig::new(&a, Trust::Pinned(pin)).unwrap();
         let client = Client::new(&config).unwrap();
@@ -112,6 +114,14 @@ async fn the_app_client_reads_the_server_library() {
         assert_eq!((libraries[0].movies, libraries[0].shows), (1, 1));
         let movies = client.items(ItemQuery::default()).unwrap();
         assert_eq!(movies.items[0].title, "Dune");
+        // Item ids live in the namespace of the server (SRV-022).
+        let server_id = client.server_id().unwrap();
+        assert_eq!(server_id, expected_server_id);
+        assert_eq!(
+            movies.items[0].global_id("unused"),
+            format!("{server_id}:{}", movies.items[0].id)
+        );
+        assert_eq!(movies.items[0].sources[0].server_id, server_id);
         let shows = client
             .items(ItemQuery {
                 kind: ListKind::Shows,

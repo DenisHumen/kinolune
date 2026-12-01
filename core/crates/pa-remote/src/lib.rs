@@ -24,6 +24,7 @@
 mod client;
 pub mod fs;
 pub mod model;
+pub mod union;
 
 pub use client::{Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe};
 pub use fs::ServerFs;
