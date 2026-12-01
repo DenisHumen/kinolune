@@ -10,41 +10,94 @@ import 'package:pa_design/pa_design.dart';
 
 import '../platform/form_factor.dart';
 
-const _c = PaColorScheme.dark;
+/// UI-021: the alpha of [KColors.textTertiary] (47 %) instead of the design
+/// token's 38 %, which had 3.5:1 on the dark backgrounds; 47 % has at least
+/// 4.68:1 (WCAG AA for small text). The light token (45 %) is raised the
+/// same way. Moving it into `design/tokens` is the design system's call.
+const _tertiaryAlpha = 0x78 / 0xFF;
 
-/// Colour roles used by the screens (dark theme, 01 §4.5).
+/// Colour roles used by the screens (01 §4.5), all taken from the generated
+/// design tokens (`PaColorScheme`, `PaTokens`, DSN-003). Widgets use these
+/// roles and never colour literals (test/literal_colors_test.dart); a new
+/// palette or theme is a change of the scheme, not of the widgets
+/// (docs/design/palette-v2.md, «Требование 1»).
+///
+/// The roles follow the active scheme: dark by default (UI-003), the light
+/// one after [use] with [Brightness.light]. The app picks it once, before
+/// it builds `MaterialApp` with [buildKinoluneTheme] for the same
+/// brightness.
 abstract final class KColors {
-  static final bgBase = _c.bgBase;
-  static final bgElevated = _c.bgElevated;
-  static final bgElevated2 = _c.bgElevated2;
-  static final stroke = _c.borderSubtle;
-  static final textPrimary = _c.textPrimary;
-  static final textSecondary = _c.textSecondary;
+  static PaColorScheme _c = PaColorScheme.dark;
+  static Brightness _brightness = Brightness.dark;
 
-  /// UI-021: 47 % white instead of the design token's 38 % (0x61), which
-  /// had 3.5:1 on the backgrounds; this is at least 4.68:1 (WCAG AA for
-  /// small text). The token itself belongs to the design system (DSN).
-  static const textTertiary = Color(0x78FFFFFF);
+  /// The active token scheme.
+  static PaColorScheme get scheme => _c;
+
+  /// Whether the active scheme is the dark or the light one.
+  static Brightness get brightness => _brightness;
+
+  /// Makes the scheme for [brightness] active. Widgets read the roles while
+  /// they build, so call it before (re)building the app.
+  static void use(Brightness brightness) {
+    _brightness = brightness;
+    _c = schemeFor(brightness);
+  }
+
+  /// The token scheme for [brightness].
+  static PaColorScheme schemeFor(Brightness brightness) =>
+      brightness == Brightness.dark ? PaColorScheme.dark : PaColorScheme.light;
+
+  static Color get bgBase => _c.bgBase;
+  static Color get bgElevated => _c.bgElevated;
+  static Color get bgElevated2 => _c.bgElevated2;
+  static Color get stroke => _c.borderSubtle;
+  static Color get textPrimary => _c.textPrimary;
+  static Color get textSecondary => _c.textSecondary;
+  static Color get textTertiary => tertiaryOf(_c);
 
   /// [textSecondary] as an opaque colour over [bgBase], for text drawn over
   /// artwork (UI-021): a translucent grey takes on the picture's colours.
-  static const textSecondaryOnArt = Color(0xFFA7A7A8);
+  static Color get textSecondaryOnArt =>
+      Color.alphaBlend(_c.textSecondary, _c.bgBase);
 
   static const accent = PaTokens.accentDefault;
-  static final accentSoft = _c.textLink;
+  static Color get accentSoft => _c.textLink;
   static const live = PaTokens.accentLive;
 
+  /// Text, icons and marks drawn straight over artwork or video (the
+  /// title badge of a card, its progress bar): white in both themes.
+  static const onArt = PaTokens.textOnScrim;
+
+  /// Text on the accent fill.
+  static const onAccent = PaTokens.textOnAccent;
+
+  /// Darkest backdrop (behind video, under shadows of text over artwork).
+  static const sunken = PaTokens.bgSunken;
+
   /// TV focused button: white fill, dark label (01 §4.5 focus/*).
-  static final focusFill = _c.focusFill;
-  static final focusLabel = _c.focusLabel;
-  static final focusGlow = _c.focusRing.withValues(alpha: .45);
+  static Color get focusFill => _c.focusFill;
+  static Color get focusLabel => _c.focusLabel;
+  static Color get focusGlow => _c.focusRing.withValues(alpha: .45);
+
+  /// Hover fill of a tile (`bg.hover`).
+  static Color get hover => _c.bgHover;
 
   static const scrimStrong = PaTokens.scrimBottomStrong;
 
   /// Green, yellow and red of statuses (UI-044 «Всё ли в порядке»).
-  static final statusOk = _c.statusSuccess;
-  static final statusWarning = _c.statusWarning;
-  static final statusProblem = _c.statusDanger;
+  static Color get statusOk => _c.statusSuccess;
+  static Color get statusWarning => _c.statusWarning;
+  static Color get statusProblem => _c.statusDanger;
+
+  /// [PaColorScheme.textPrimary] at [alpha]: the neutral overlay of the
+  /// scheme (white in the dark theme, black in the light one) for fills
+  /// such as input fields, chips and scrollbars.
+  static Color overlay(double alpha) => _c.textPrimary.withValues(alpha: alpha);
+
+  /// The tertiary text colour of [c] (see [_tertiaryAlpha]).
+  static Color tertiaryOf(PaColorScheme c) => c.textPrimary.withValues(
+    alpha: c.textTertiary.a > _tertiaryAlpha ? c.textTertiary.a : _tertiaryAlpha,
+  );
 }
 
 /// Motion tokens (01 §4.7).
@@ -194,23 +247,37 @@ const kFontFallback = <String>[
   'DejaVu Sans',
 ];
 
-ThemeData buildKinoluneTheme(FormFactor formFactor) {
+/// The app theme for [formFactor] in the dark (default) or light scheme.
+/// Every colour comes from the token scheme for [brightness]; the widgets
+/// follow the same scheme through [KColors] once [KColors.use] is called
+/// with this [brightness].
+ThemeData buildKinoluneTheme(
+  FormFactor formFactor, {
+  Brightness brightness = Brightness.dark,
+}) {
   final d = KDensity.forFactor(formFactor);
   final t = d.type;
-  final scheme = ColorScheme.dark(
+  final c = KColors.schemeFor(brightness);
+  final tertiary = KColors.tertiaryOf(c);
+  Color overlay(double alpha) => c.textPrimary.withValues(alpha: alpha);
+  // The roles not set here keep Material's defaults for the brightness.
+  final base = brightness == Brightness.dark
+      ? const ColorScheme.dark()
+      : const ColorScheme.light();
+  final scheme = base.copyWith(
     primary: KColors.accent,
-    onPrimary: Colors.white,
-    secondary: KColors.accentSoft,
-    surface: KColors.bgBase,
-    surfaceContainerLowest: KColors.bgBase,
-    surfaceContainerLow: KColors.bgElevated,
-    surfaceContainer: KColors.bgElevated,
-    surfaceContainerHigh: KColors.bgElevated2,
-    surfaceContainerHighest: KColors.bgElevated2,
-    onSurface: KColors.textPrimary,
-    onSurfaceVariant: KColors.textSecondary,
-    outline: KColors.stroke,
-    outlineVariant: KColors.stroke,
+    onPrimary: KColors.onAccent,
+    secondary: c.textLink,
+    surface: c.bgBase,
+    surfaceContainerLowest: c.bgBase,
+    surfaceContainerLow: c.bgElevated,
+    surfaceContainer: c.bgElevated,
+    surfaceContainerHigh: c.bgElevated2,
+    surfaceContainerHighest: c.bgElevated2,
+    onSurface: c.textPrimary,
+    onSurfaceVariant: c.textSecondary,
+    outline: c.borderSubtle,
+    outlineVariant: c.borderSubtle,
     error: KColors.live,
   );
   TextStyle s(double size, FontWeight w, {double? height, Color? color}) =>
@@ -218,7 +285,7 @@ ThemeData buildKinoluneTheme(FormFactor formFactor) {
         fontSize: size,
         fontWeight: w,
         height: height,
-        color: color ?? KColors.textPrimary,
+        color: color ?? c.textPrimary,
         letterSpacing: 0,
       );
   final textTheme = TextTheme(
@@ -236,19 +303,19 @@ ThemeData buildKinoluneTheme(FormFactor formFactor) {
       t.caption,
       FontWeight.w400,
       height: 1.35,
-      color: KColors.textSecondary,
+      color: c.textSecondary,
     ),
     labelLarge: s(t.callout, FontWeight.w600),
-    labelMedium: s(t.caption, FontWeight.w500, color: KColors.textSecondary),
-    labelSmall: s(t.caption2, FontWeight.w500, color: KColors.textSecondary),
+    labelMedium: s(t.caption, FontWeight.w500, color: c.textSecondary),
+    labelSmall: s(t.caption2, FontWeight.w500, color: c.textSecondary),
   );
 
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: brightness,
     colorScheme: scheme,
-    scaffoldBackgroundColor: KColors.bgBase,
-    canvasColor: KColors.bgBase,
+    scaffoldBackgroundColor: c.bgBase,
+    canvasColor: c.bgBase,
     fontFamily: kFontFamily,
     fontFamilyFallback: kFontFallback,
     textTheme: textTheme,
@@ -256,10 +323,10 @@ ThemeData buildKinoluneTheme(FormFactor formFactor) {
     splashFactory: formFactor == FormFactor.tv
         ? NoSplash.splashFactory
         : InkSparkle.splashFactory,
-    focusColor: Colors.white.withValues(alpha: .12),
-    hoverColor: Colors.white.withValues(alpha: .06),
+    focusColor: overlay(.12),
+    hoverColor: overlay(.06),
     dividerTheme: DividerThemeData(
-      color: KColors.stroke,
+      color: c.borderSubtle,
       thickness: 1,
       space: 1,
     ),
@@ -270,7 +337,7 @@ ThemeData buildKinoluneTheme(FormFactor formFactor) {
       titleTextStyle: textTheme.titleLarge,
     ),
     cardTheme: CardThemeData(
-      color: KColors.bgElevated,
+      color: c.bgElevated,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
@@ -278,7 +345,7 @@ ThemeData buildKinoluneTheme(FormFactor formFactor) {
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: KColors.bgElevated,
+      backgroundColor: c.bgElevated,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(d.panelRadius),
@@ -287,7 +354,7 @@ ThemeData buildKinoluneTheme(FormFactor formFactor) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white.withValues(alpha: .06),
+      fillColor: overlay(.06),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide.none,
@@ -295,25 +362,25 @@ ThemeData buildKinoluneTheme(FormFactor formFactor) {
       // UI-021: the light accent, the deep one has 3.3:1 on the field.
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: KColors.accentSoft, width: 2),
+        borderSide: BorderSide(color: c.textLink, width: 2),
       ),
-      labelStyle: textTheme.bodyMedium?.copyWith(color: KColors.textSecondary),
-      hintStyle: textTheme.bodyMedium?.copyWith(color: KColors.textTertiary),
+      labelStyle: textTheme.bodyMedium?.copyWith(color: c.textSecondary),
+      hintStyle: textTheme.bodyMedium?.copyWith(color: tertiary),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: Colors.white.withValues(alpha: .06),
-      selectedColor: Colors.white,
+      backgroundColor: overlay(.06),
+      selectedColor: c.focusFill,
       labelStyle: textTheme.labelLarge?.copyWith(fontSize: t.caption + 1),
       secondaryLabelStyle: textTheme.labelLarge?.copyWith(
         fontSize: t.caption + 1,
-        color: Colors.black,
+        color: c.focusLabel,
       ),
       side: BorderSide.none,
       shape: const StadiumBorder(),
       showCheckmark: false,
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: KColors.bgElevated.withValues(alpha: .96),
+      backgroundColor: c.bgElevated.withValues(alpha: .96),
       indicatorColor: KColors.accent.withValues(alpha: .22),
       surfaceTintColor: Colors.transparent,
       labelTextStyle: WidgetStatePropertyAll(textTheme.labelSmall),
@@ -323,18 +390,18 @@ ThemeData buildKinoluneTheme(FormFactor formFactor) {
     // background); the deep accent (primary) has only 3.7:1 as text.
     // UI-021: the caret in the light accent (3.3:1 in the deep one).
     textSelectionTheme: TextSelectionThemeData(
-      cursorColor: KColors.accentSoft,
-      selectionHandleColor: KColors.accentSoft,
+      cursorColor: c.textLink,
+      selectionHandleColor: c.textLink,
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: KColors.accentSoft),
+      style: TextButton.styleFrom(foregroundColor: c.textLink),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
+    progressIndicatorTheme: ProgressIndicatorThemeData(
       color: KColors.accent,
-      linearTrackColor: Color(0x33FFFFFF),
+      linearTrackColor: overlay(.2),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: KColors.bgElevated2,
+      backgroundColor: c.bgElevated2,
       // The raw text theme has no family (ThemeData.fontFamily only goes
       // into its own text theme): the message was in the fallback font.
       contentTextStyle: textTheme.bodyMedium?.copyWith(
@@ -344,11 +411,11 @@ ThemeData buildKinoluneTheme(FormFactor formFactor) {
       behavior: SnackBarBehavior.floating,
     ),
     listTileTheme: ListTileThemeData(
-      iconColor: KColors.textSecondary,
+      iconColor: c.textSecondary,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     scrollbarTheme: ScrollbarThemeData(
-      thumbColor: WidgetStatePropertyAll(Colors.white.withValues(alpha: .18)),
+      thumbColor: WidgetStatePropertyAll(overlay(.18)),
     ),
     // Platforms not listed used to fall back to the zoom transition; they
     // are listed now so that Reduce Motion covers them too.

@@ -193,10 +193,13 @@ class LandscapeCard extends StatelessWidget {
                       child: Text(
                         badge!,
                         style: theme.textTheme.labelMedium?.copyWith(
-                          color: Colors.white,
+                          color: KColors.onArt,
                           fontWeight: FontWeight.w700,
-                          shadows: const [
-                            Shadow(blurRadius: 6, color: Colors.black54),
+                          shadows: [
+                            Shadow(
+                              blurRadius: 6,
+                              color: KColors.sunken.withValues(alpha: .54),
+                            ),
                           ],
                         ),
                       ),
@@ -306,11 +309,11 @@ class KProgressBar extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            ColoredBox(color: Colors.white.withValues(alpha: .28)),
+            ColoredBox(color: KColors.onArt.withValues(alpha: .28)),
             FractionallySizedBox(
               alignment: Alignment.centerLeft,
               widthFactor: value.clamp(0, 1),
-              child: const ColoredBox(color: Colors.white),
+              child: const ColoredBox(color: KColors.onArt),
             ),
           ],
         ),
@@ -424,7 +427,7 @@ class _SeeAllTile extends StatelessWidget {
             child: ColoredBox(
               color: focused
                   ? KColors.focusFill
-                  : Colors.white.withValues(alpha: .08),
+                  : KColors.hover,
               child: Center(
                 child: ExcludeSemantics(
                   child: Row(
@@ -437,14 +440,14 @@ class _SeeAllTile extends StatelessWidget {
                               ?.copyWith(
                                 color: focused
                                     ? KColors.focusLabel
-                                    : Colors.white,
+                                    : KColors.textPrimary,
                               ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Icon(
                         Icons.arrow_forward_rounded,
-                        color: focused ? KColors.focusLabel : Colors.white,
+                        color: focused ? KColors.focusLabel : KColors.textPrimary,
                       ),
                     ],
                   ),

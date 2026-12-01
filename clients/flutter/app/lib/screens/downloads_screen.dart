@@ -528,7 +528,7 @@ class _SpaceBar extends StatelessWidget {
             if (part(other) > 0)
               Expanded(
                 flex: part(other),
-                child: const ColoredBox(color: KColors.textTertiary),
+                child: ColoredBox(color: KColors.textTertiary),
               ),
             if (part(free) > 0)
               Expanded(
