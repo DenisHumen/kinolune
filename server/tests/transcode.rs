@@ -8,7 +8,10 @@
 //! - idle FFmpeg stops; `DELETE` ends a session; the parallelism limit
 //!   answers 503; the playback activity is held while a session is used;
 //! - the app's client (`pa-remote`) asks for playback and falls back to a
-//!   stream link.
+//!   stream link;
+//! - SRV-010: AVPlayer gets a remux — the file's own video and audio
+//!   packets, segments on its keyframes, seek anywhere; a player without
+//!   AC-3 gets the same video with only the audio re-encoded (E-AC-3).
 //!
 //! The FFmpeg tests need `ffmpeg` and `ffprobe` with an H.264 encoder:
 //! `KINOLUNE_TEST_FFMPEG=/path/to/ffmpeg` (ffprobe next to it), or on
@@ -240,6 +243,40 @@ impl Ffmpeg {
         std::fs::remove_dir_all(tmp).unwrap();
     }
 
+    /// `(pts, size)` of the packets of `stream` (`v`, `a`) of `file`.
+    fn packets(&self, file: &Path, stream: &str) -> Vec<(f64, u64)> {
+        let out = self
+            .cmd(&self.ffprobe)
+            .args(["-v", "error", "-select_streams", stream])
+            .args(["-show_entries", "packet=pts_time,size", "-of", "csv=p=0"])
+            .arg(file)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| {
+                let mut f = l.trim().trim_end_matches(',').split(',');
+                Some((f.next()?.parse().ok()?, f.next()?.parse().ok()?))
+            })
+            .collect()
+    }
+
+    /// `codec_name,channels` of the streams of `file`, one per line.
+    fn codecs(&self, file: &Path) -> String {
+        let out = self
+            .cmd(&self.ffprobe)
+            .args(["-v", "error", "-show_entries", "stream=codec_name,channels"])
+            .args(["-of", "csv=p=0"])
+            .arg(file)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(|l| l.trim().trim_end_matches(','))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// Timestamps of the first video and audio packets of init + segment.
     fn first_pts(&self, init: &[u8], segment: &[u8], dir: &Path) -> (f64, f64) {
         let file = dir.join("probe.mp4");
@@ -369,6 +406,20 @@ fn browser() -> Value {
     json!({"containers": ["mp4"], "video_codecs": ["h264"], "audio_codecs": ["aac"], "max_height": 1080})
 }
 
+/// A small screen: the video must be re-encoded (smaller than the film).
+fn small_screen() -> Value {
+    json!({"containers": ["mp4"], "video_codecs": ["h264"], "audio_codecs": ["aac"], "max_height": 72})
+}
+
+/// AVPlayer (`pa_remote::model::ClientProfile::avplayer`).
+fn avplayer() -> Value {
+    json!({
+        "containers": ["mp4", "mov"],
+        "video_codecs": ["h264", "hevc"],
+        "audio_codecs": ["aac", "ac3", "eac3", "alac", "mp3"],
+    })
+}
+
 fn everything() -> Value {
     json!({
         "containers": ["mkv", "mp4"],
@@ -490,25 +541,28 @@ async fn transcodes_seek_and_stop() {
     );
     assert_eq!(server.transcoder.session_count(), 0);
 
-    // A browser: MP4 + AAC only → transcode.
+    // A small screen: MP4 + AAC, 72 lines → transcode.
     let r = server
         .call(
             "POST",
             &path,
             Some(&token),
-            Some(json!({"profile": browser()})),
+            Some(json!({"profile": small_screen()})),
         )
         .await;
     assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
     assert_eq!(r.headers["cache-control"], "private");
     let p = r.json();
     assert_eq!(p["method"], "transcode");
-    // Video fits, audio does not: the video would be kept (SRV-010).
     assert_eq!(p["decided"], "transcode");
-    assert_eq!(p["reasons"], json!(["container", "audio_codec"]));
+    assert_eq!(
+        p["reasons"],
+        json!(["container", "audio_codec", "resolution"])
+    );
     assert_eq!(p["content_type"], "application/vnd.apple.mpegurl");
     assert_eq!(
         p["video"],
+        // 144 lines at least: the film's 96.
         json!({"action": "h264", "height": 96, "bitrate_kbps": 1200})
     );
     assert_eq!(
@@ -574,7 +628,7 @@ async fn transcodes_seek_and_stop() {
             "POST",
             &path,
             Some(&token),
-            Some(json!({"profile": browser()})),
+            Some(json!({"profile": small_screen()})),
         )
         .await
         .json();
@@ -633,7 +687,7 @@ async fn idle_transcodes_stop_and_resume() {
             "POST",
             &format!("/api/v1/files/{id}/playback"),
             Some(&token),
-            Some(json!({"profile": browser(), "start_ms": 8_000})),
+            Some(json!({"profile": small_screen(), "start_ms": 8_000})),
         )
         .await
         .json();
@@ -830,5 +884,138 @@ async fn the_app_asks_for_playback() {
     } else {
         assert_eq!(web.method, pa_remote::model::PlaybackMethod::DirectPlay);
     }
+    server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn remuxes_for_avplayer_and_transcodes_only_the_audio() {
+    let Some(ff) = Ffmpeg::find() else {
+        eprintln!("SKIPPED: no FFmpeg with an H.264 encoder (set KINOLUNE_TEST_FFMPEG)");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    let film = root.join("Movies/Remux (2020).mkv");
+    ff.film(&film);
+    let server = start(&tmp.path().join("data"), &root, with_ffmpeg(&ff)).await;
+    let token = admin(&server).await;
+    let id = file_id(&server, &token).await;
+    let path = format!("/api/v1/files/{id}/playback");
+
+    // AVPlayer opens H.264 and AC-3, not MKV: the same packets in fMP4.
+    let r = server
+        .call(
+            "POST",
+            &path,
+            Some(&token),
+            Some(json!({"profile": avplayer()})),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let p = r.json();
+    assert_eq!(p["method"], "remux");
+    assert_eq!(p["decided"], "remux");
+    assert_eq!(p["reasons"], json!(["container"]));
+    assert_eq!(p["video"], json!({"action": "copy"}));
+    assert_eq!(p["audio"], json!({"action": "copy", "stream": 0}));
+    let url = p["url"].as_str().unwrap().to_owned();
+    let base = url.trim_end_matches("index.m3u8").to_owned();
+    // Segments on the film's keyframes (every 2 s): 4 s each, the last 2 s.
+    let playlist = String::from_utf8(server.call("GET", &url, None, None).await.body).unwrap();
+    assert!(playlist.contains("#EXT-X-TARGETDURATION:4\n"), "{playlist}");
+    assert_eq!(playlist.matches("#EXTINF:4.000,").count(), 5, "{playlist}");
+    // The audio runs a few ms longer than the video.
+    assert!(playlist.contains("#EXTINF:2.0"), "{playlist}");
+    assert!(playlist.ends_with("\n5.m4s\n#EXT-X-ENDLIST\n"), "{playlist}");
+    let init = server
+        .call("GET", &format!("{base}init.mp4"), None, None)
+        .await;
+    assert_eq!(init.status, 200, "{}", String::from_utf8_lossy(&init.body));
+    let init = init.body;
+    let source = ff.packets(&film, "v");
+    let check = |n: u32, body: &[u8]| {
+        let file = tmp.path().join(format!("seg-{n}.mp4"));
+        std::fs::write(&file, [init.as_slice(), body].concat()).unwrap();
+        assert_eq!(ff.codecs(&file), "h264\nac3,6");
+        // Exactly the film's video packets of [4n, 4n + 4) s: copied.
+        let from = f64::from(n) * 4.0;
+        let want: Vec<(f64, u64)> = source
+            .iter()
+            .copied()
+            .filter(|(t, _)| *t >= from - 0.001 && *t < from + 3.999)
+            .collect();
+        let got = ff.packets(&file, "v");
+        assert!(!got.is_empty());
+        assert_eq!(got.len(), want.len(), "segment {n}");
+        for ((t, size), (wt, wsize)) in got.iter().zip(&want) {
+            assert!((t - wt).abs() < 0.002 && size == wsize, "segment {n}: {t}/{size} vs {wt}/{wsize}");
+        }
+        let (v, a) = ff.first_pts(&init, body, tmp.path());
+        assert!((v - from).abs() < 0.01, "segment {n} starts at {v}");
+        assert!((a - from).abs() < 0.1, "audio of segment {n} starts at {a}");
+    };
+    let r = server.call("GET", &format!("{base}0.m4s"), None, None).await;
+    assert_eq!(r.status, 200);
+    check(0, &r.body);
+    // Seek to the end and back: FFmpeg restarts on an earlier keyframe,
+    // the segments still hold exactly their packets.
+    let started = Instant::now();
+    let r = server.call("GET", &format!("{base}5.m4s"), None, None).await;
+    let seek = started.elapsed();
+    assert_eq!(r.status, 200);
+    check(5, &r.body);
+    assert!(seek < Duration::from_secs(1), "remux seek took {seek:?}");
+    eprintln!("remux seek to segment 5: {seek:?}");
+    for n in [2, 3] {
+        let r = server
+            .call("GET", &format!("{base}{n}.m4s"), None, None)
+            .await;
+        assert_eq!(r.status, 200);
+        check(n, &r.body);
+    }
+    let r = server
+        .call("DELETE", base.trim_end_matches('/'), None, None)
+        .await;
+    assert_eq!(r.status, 204);
+
+    // A player with E-AC-3 but not AC-3: video copied, audio re-encoded.
+    let mut profile = avplayer();
+    profile["audio_codecs"] = json!(["aac", "eac3"]);
+    let p = server
+        .call(
+            "POST",
+            &path,
+            Some(&token),
+            Some(json!({"profile": profile, "start_ms": 9_000})),
+        )
+        .await
+        .json();
+    assert_eq!(p["method"], "transcode");
+    assert_eq!(p["reasons"], json!(["container", "audio_codec"]));
+    assert_eq!(p["video"], json!({"action": "copy"}));
+    assert_eq!(
+        p["audio"],
+        json!({"action": "eac3", "stream": 0, "channels": 6, "bitrate_kbps": 640})
+    );
+    let base = p["url"]
+        .as_str()
+        .unwrap()
+        .trim_end_matches("index.m3u8")
+        .to_owned();
+    // Started at the segment of 9 s (from 8 s).
+    let r = server.call("GET", &format!("{base}2.m4s"), None, None).await;
+    assert_eq!(r.status, 200);
+    let body = r.body;
+    let init = server
+        .call("GET", &format!("{base}init.mp4"), None, None)
+        .await
+        .body;
+    let file = tmp.path().join("eac3.mp4");
+    std::fs::write(&file, [init.as_slice(), body.as_slice()].concat()).unwrap();
+    assert_eq!(ff.codecs(&file), "h264\neac3,6");
+    let (v, a) = ff.first_pts(&init, &body, tmp.path());
+    assert!((v - 8.0).abs() < 0.01, "segment 2 starts at {v}");
+    assert!((a - 8.0).abs() < 0.1, "audio of segment 2 starts at {a}");
     server.stop().await;
 }
