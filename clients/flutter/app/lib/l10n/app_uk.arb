@@ -2664,5 +2664,10 @@
   "reviewHashNoticesLine": "{count, plural, one{AniDB за хешем виправив {count} файл} few{AniDB за хешем виправив {count} файли} many{AniDB за хешем виправив {count} файлів} other{AniDB за хешем виправив {count} файлу}}",
   "reviewHashNoticesTitle": "Виправлено за хешем AniDB",
   "reviewHashNoticeBody": "За назвою — «{oldTitle}», за хешем — «{newTitle}»",
-  "reviewHashNoticesDone": "Зрозуміло"
+  "reviewHashNoticesDone": "Зрозуміло",
+  "twitchRailCollapse": "Згорнути панель",
+  "twitchRailExpand": "Розгорнути панель",
+  "twitchRailShowMore": "Показати ще",
+  "twitchRailShowLess": "Показати менше",
+  "twitchRailResize": "Ширина панелі"
 }
