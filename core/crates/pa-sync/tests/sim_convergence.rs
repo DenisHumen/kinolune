@@ -195,7 +195,7 @@ struct Device {
 
 impl Device {
     fn wall(&self, now: u64) -> u64 {
-        now.checked_add_signed(self.skew_ms).unwrap()
+        (T0 + now).checked_add_signed(self.skew_ms).unwrap()
     }
 
     fn wall_i64(&self, now: u64) -> i64 {
