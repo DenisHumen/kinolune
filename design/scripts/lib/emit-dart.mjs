@@ -107,6 +107,45 @@ ${levels.map((l) => `  /// \`glass.${l}.*\`\n  final PaGlassTokens ${camelName(l
 `;
 }
 
+/**
+ * Motion tokens (DSN-025): every `motion.*` token as one value object, so PaMotion can take
+ * a substituted set (tests, a later redesign) without touching code. `standard` holds the
+ * values from design/tokens; `copyWith` swaps single tokens. Returns '' without motion tokens.
+ */
+function emitMotion(model) {
+  const list = model.constant.filter((e) => e.p.startsWith('motion.'));
+  if (!list.length) return '';
+  const varying = [...model.byTheme, ...model.byDensity].filter((e) => e.p.startsWith('motion.'));
+  if (varying.length) throw new Error(`${varying[0].p}: motion tokens must not depend on theme or density`);
+  const f = list.map((e) => ({ e, name: camelName(e.p.slice('motion.'.length)), type: TYPE[e.type] }));
+  checkNames(f.map((x) => [x.e.p, x.name]), new Set(['standard', 'copyWith']), 'PaMotionTokens field');
+  return `
+/// Motion tokens (DSN-025): durations, curves, focus spring, preview delay, neighbour
+/// grey-out and rolling numbers. Read them through \`PaMotion.of(context)\`, which applies
+/// Reduce Motion; [standard] is the set generated from design/tokens.
+final class PaMotionTokens {
+  const PaMotionTokens({
+${f.map((x) => `    required this.${x.name},`).join('\n')}
+  });
+
+  /// The values from design/tokens.
+  static const standard = PaMotionTokens(
+${f.map((x) => `    ${x.name}: ${value(x.e.type, x.e.value, x.e.ext)},`).join('\n')}
+  );
+
+${f.map((x) => `  /// \`${x.e.p}\`\n  final ${x.type} ${x.name};`).join('\n')}
+
+  /// A copy with some tokens replaced.
+  PaMotionTokens copyWith({
+${f.map((x) => `    ${x.type}? ${x.name},`).join('\n')}
+  }) =>
+      PaMotionTokens(
+${f.map((x) => `        ${x.name}: ${x.name} ?? this.${x.name},`).join('\n')}
+      );
+}
+`;
+}
+
 /** @param {import('./tokens-model.mjs').TokenModel} model */
 export function emitDart(model) {
   const all = [...model.constant, ...model.byTheme, ...model.byDensity];
@@ -144,5 +183,5 @@ ${model.constant.map((e) => `  /// \`${e.p}\`\n  static const ${TYPE[e.type]} ${
 }
 
 ${cls('PaColorScheme', 'Tokens that depend on the colour theme. Dark is the default (01 §4.1); TV is always dark.', model.byTheme, model.themes, (e) => e.ext)}
-${cls('PaDensity', 'Tokens that depend on the density profile: tv (10-foot UI, 1920×1080 logical px), desktop, tablet, phone.', model.byDensity, model.densities, (e, d) => e.exts[d])}${emitGlass(model)}`;
+${cls('PaDensity', 'Tokens that depend on the density profile: tv (10-foot UI, 1920×1080 logical px), desktop, tablet, phone.', model.byDensity, model.densities, (e, d) => e.exts[d])}${emitGlass(model)}${emitMotion(model)}`;
 }

@@ -90,6 +90,22 @@ abstract final class PaTokens {
   static const double glassThickSaturation = 1.4;
   /// `glass.thick.opacity`
   static const double glassThickOpacity = 0.55;
+  /// `motion.duration.instant`
+  static const Duration motionDurationInstant = Duration(milliseconds: 100);
+  /// `motion.duration.fast`
+  static const Duration motionDurationFast = Duration(milliseconds: 200);
+  /// `motion.duration.normal`
+  static const Duration motionDurationNormal = Duration(milliseconds: 300);
+  /// `motion.duration.slow`
+  static const Duration motionDurationSlow = Duration(milliseconds: 500);
+  /// `motion.curve.standard`
+  static const Cubic motionCurveStandard = Cubic(0.2, 0.8, 0.2, 1.0);
+  /// `motion.curve.emphasized`
+  static const Cubic motionCurveEmphasized = Cubic(0.2, 0.0, 0.0, 1.0);
+  /// `motion.curve.decelerate`
+  static const Cubic motionCurveDecelerate = Cubic(0.0, 0.0, 0.2, 1.0);
+  /// `motion.curve.accelerate`
+  static const Cubic motionCurveAccelerate = Cubic(0.4, 0.0, 1.0, 1.0);
   /// `motion.focus.response`
   static const Duration motionFocusResponse = Duration(milliseconds: 300);
   /// `motion.focus.damping`
@@ -112,6 +128,20 @@ abstract final class PaTokens {
   static const Duration motionCrossfadeDebounce = Duration(milliseconds: 200);
   /// `motion.hero`
   static const PaTransition motionHero = PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0));
+  /// `motion.preview.delay`
+  static const Duration motionPreviewDelay = Duration(milliseconds: 3000);
+  /// `motion.preview.in`
+  static const PaTransition motionPreviewIn = PaTransition(duration: Duration(milliseconds: 300), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.0, 0.0, 1.0));
+  /// `motion.preview.out`
+  static const PaTransition motionPreviewOut = PaTransition(duration: Duration(milliseconds: 200), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0));
+  /// `motion.dim.transition`
+  static const PaTransition motionDimTransition = PaTransition(duration: Duration(milliseconds: 500), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 1.0, 1.0));
+  /// `motion.dim.saturation`
+  static const double motionDimSaturation = 0.6;
+  /// `motion.dim.brightness`
+  static const double motionDimBrightness = 0.8;
+  /// `motion.count.roll`
+  static const PaTransition motionCountRoll = PaTransition(duration: Duration(milliseconds: 750), delay: Duration(milliseconds: 0), curve: Cubic(0.215, 0.61, 0.355, 1.0));
   /// `shape.control`
   static const double shapeControl = 9999.0;
   /// `poster.aspect-ratio`
@@ -831,4 +861,179 @@ final class PaGlassScheme {
   final PaGlassTokens regular;
   /// `glass.thick.*`
   final PaGlassTokens thick;
+}
+
+/// Motion tokens (DSN-025): durations, curves, focus spring, preview delay, neighbour
+/// grey-out and rolling numbers. Read them through `PaMotion.of(context)`, which applies
+/// Reduce Motion; [standard] is the set generated from design/tokens.
+final class PaMotionTokens {
+  const PaMotionTokens({
+    required this.durationInstant,
+    required this.durationFast,
+    required this.durationNormal,
+    required this.durationSlow,
+    required this.curveStandard,
+    required this.curveEmphasized,
+    required this.curveDecelerate,
+    required this.curveAccelerate,
+    required this.focusResponse,
+    required this.focusDamping,
+    required this.focusOutDuration,
+    required this.press,
+    required this.page,
+    required this.osd,
+    required this.osdOffset,
+    required this.osdAutohide,
+    required this.crossfadeArt,
+    required this.crossfadeDebounce,
+    required this.hero,
+    required this.previewDelay,
+    required this.previewIn,
+    required this.previewOut,
+    required this.dimTransition,
+    required this.dimSaturation,
+    required this.dimBrightness,
+    required this.countRoll,
+  });
+
+  /// The values from design/tokens.
+  static const standard = PaMotionTokens(
+    durationInstant: Duration(milliseconds: 100),
+    durationFast: Duration(milliseconds: 200),
+    durationNormal: Duration(milliseconds: 300),
+    durationSlow: Duration(milliseconds: 500),
+    curveStandard: Cubic(0.2, 0.8, 0.2, 1.0),
+    curveEmphasized: Cubic(0.2, 0.0, 0.0, 1.0),
+    curveDecelerate: Cubic(0.0, 0.0, 0.2, 1.0),
+    curveAccelerate: Cubic(0.4, 0.0, 1.0, 1.0),
+    focusResponse: Duration(milliseconds: 300),
+    focusDamping: 0.8,
+    focusOutDuration: Duration(milliseconds: 200),
+    press: PaTransition(duration: Duration(milliseconds: 100), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0)),
+    page: PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0)),
+    osd: PaTransition(duration: Duration(milliseconds: 250), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0)),
+    osdOffset: 8.0,
+    osdAutohide: Duration(milliseconds: 4000),
+    crossfadeArt: PaTransition(duration: Duration(milliseconds: 700), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 0.2, 1.0)),
+    crossfadeDebounce: Duration(milliseconds: 200),
+    hero: PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0)),
+    previewDelay: Duration(milliseconds: 3000),
+    previewIn: PaTransition(duration: Duration(milliseconds: 300), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.0, 0.0, 1.0)),
+    previewOut: PaTransition(duration: Duration(milliseconds: 200), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0)),
+    dimTransition: PaTransition(duration: Duration(milliseconds: 500), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 1.0, 1.0)),
+    dimSaturation: 0.6,
+    dimBrightness: 0.8,
+    countRoll: PaTransition(duration: Duration(milliseconds: 750), delay: Duration(milliseconds: 0), curve: Cubic(0.215, 0.61, 0.355, 1.0)),
+  );
+
+  /// `motion.duration.instant`
+  final Duration durationInstant;
+  /// `motion.duration.fast`
+  final Duration durationFast;
+  /// `motion.duration.normal`
+  final Duration durationNormal;
+  /// `motion.duration.slow`
+  final Duration durationSlow;
+  /// `motion.curve.standard`
+  final Cubic curveStandard;
+  /// `motion.curve.emphasized`
+  final Cubic curveEmphasized;
+  /// `motion.curve.decelerate`
+  final Cubic curveDecelerate;
+  /// `motion.curve.accelerate`
+  final Cubic curveAccelerate;
+  /// `motion.focus.response`
+  final Duration focusResponse;
+  /// `motion.focus.damping`
+  final double focusDamping;
+  /// `motion.focus.out-duration`
+  final Duration focusOutDuration;
+  /// `motion.press`
+  final PaTransition press;
+  /// `motion.page`
+  final PaTransition page;
+  /// `motion.osd`
+  final PaTransition osd;
+  /// `motion.osd-offset`
+  final double osdOffset;
+  /// `motion.osd-autohide`
+  final Duration osdAutohide;
+  /// `motion.crossfade-art`
+  final PaTransition crossfadeArt;
+  /// `motion.crossfade-debounce`
+  final Duration crossfadeDebounce;
+  /// `motion.hero`
+  final PaTransition hero;
+  /// `motion.preview.delay`
+  final Duration previewDelay;
+  /// `motion.preview.in`
+  final PaTransition previewIn;
+  /// `motion.preview.out`
+  final PaTransition previewOut;
+  /// `motion.dim.transition`
+  final PaTransition dimTransition;
+  /// `motion.dim.saturation`
+  final double dimSaturation;
+  /// `motion.dim.brightness`
+  final double dimBrightness;
+  /// `motion.count.roll`
+  final PaTransition countRoll;
+
+  /// A copy with some tokens replaced.
+  PaMotionTokens copyWith({
+    Duration? durationInstant,
+    Duration? durationFast,
+    Duration? durationNormal,
+    Duration? durationSlow,
+    Cubic? curveStandard,
+    Cubic? curveEmphasized,
+    Cubic? curveDecelerate,
+    Cubic? curveAccelerate,
+    Duration? focusResponse,
+    double? focusDamping,
+    Duration? focusOutDuration,
+    PaTransition? press,
+    PaTransition? page,
+    PaTransition? osd,
+    double? osdOffset,
+    Duration? osdAutohide,
+    PaTransition? crossfadeArt,
+    Duration? crossfadeDebounce,
+    PaTransition? hero,
+    Duration? previewDelay,
+    PaTransition? previewIn,
+    PaTransition? previewOut,
+    PaTransition? dimTransition,
+    double? dimSaturation,
+    double? dimBrightness,
+    PaTransition? countRoll,
+  }) =>
+      PaMotionTokens(
+        durationInstant: durationInstant ?? this.durationInstant,
+        durationFast: durationFast ?? this.durationFast,
+        durationNormal: durationNormal ?? this.durationNormal,
+        durationSlow: durationSlow ?? this.durationSlow,
+        curveStandard: curveStandard ?? this.curveStandard,
+        curveEmphasized: curveEmphasized ?? this.curveEmphasized,
+        curveDecelerate: curveDecelerate ?? this.curveDecelerate,
+        curveAccelerate: curveAccelerate ?? this.curveAccelerate,
+        focusResponse: focusResponse ?? this.focusResponse,
+        focusDamping: focusDamping ?? this.focusDamping,
+        focusOutDuration: focusOutDuration ?? this.focusOutDuration,
+        press: press ?? this.press,
+        page: page ?? this.page,
+        osd: osd ?? this.osd,
+        osdOffset: osdOffset ?? this.osdOffset,
+        osdAutohide: osdAutohide ?? this.osdAutohide,
+        crossfadeArt: crossfadeArt ?? this.crossfadeArt,
+        crossfadeDebounce: crossfadeDebounce ?? this.crossfadeDebounce,
+        hero: hero ?? this.hero,
+        previewDelay: previewDelay ?? this.previewDelay,
+        previewIn: previewIn ?? this.previewIn,
+        previewOut: previewOut ?? this.previewOut,
+        dimTransition: dimTransition ?? this.dimTransition,
+        dimSaturation: dimSaturation ?? this.dimSaturation,
+        dimBrightness: dimBrightness ?? this.dimBrightness,
+        countRoll: countRoll ?? this.countRoll,
+      );
 }

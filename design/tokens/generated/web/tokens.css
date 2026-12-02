@@ -41,6 +41,14 @@
   --pa-glass-thick-blur: 60px;
   --pa-glass-thick-saturation: 1.4;
   --pa-glass-thick-opacity: 0.55;
+  --pa-motion-duration-instant: 100ms;
+  --pa-motion-duration-fast: 200ms;
+  --pa-motion-duration-normal: 300ms;
+  --pa-motion-duration-slow: 500ms;
+  --pa-motion-curve-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --pa-motion-curve-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --pa-motion-curve-decelerate: cubic-bezier(0, 0, 0.2, 1);
+  --pa-motion-curve-accelerate: cubic-bezier(0.4, 0, 1, 1);
   --pa-motion-focus-response: 300ms;
   --pa-motion-focus-damping: 0.8;
   --pa-motion-focus-out-duration: 200ms;
@@ -52,6 +60,13 @@
   --pa-motion-crossfade-art: 700ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;
   --pa-motion-crossfade-debounce: 200ms;
   --pa-motion-hero: 400ms cubic-bezier(0.2, 0.8, 0.2, 1) 0ms;
+  --pa-motion-preview-delay: 3000ms;
+  --pa-motion-preview-in: 300ms cubic-bezier(0.2, 0, 0, 1) 0ms;
+  --pa-motion-preview-out: 200ms cubic-bezier(0, 0, 0.2, 1) 0ms;
+  --pa-motion-dim-transition: 500ms cubic-bezier(0.4, 0, 1, 1) 0ms;
+  --pa-motion-dim-saturation: 0.6;
+  --pa-motion-dim-brightness: 0.8;
+  --pa-motion-count-roll: 750ms cubic-bezier(0.215, 0.61, 0.355, 1) 0ms;
   --pa-shape-control: 9999px;
   --pa-poster-aspect-ratio: 0.667;
   --pa-poster-focus-scale: 1.1;

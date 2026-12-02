@@ -226,7 +226,22 @@
     }
   },
   "motion": {
-    "$description": "01 §4.7. Reduce Motion: platforms swap transitions for crossfades and disable parallax/tilt.",
+    "$description": "01 §4.7, DSN-025. Reduce Motion (OS or app setting): every motion duration becomes 0, no focus scale, parallax or tilt.",
+    "duration": {
+      "$type": "duration",
+      "$description": "Duration scale for UI motion (DSN-025).",
+      "instant": { "$value": "{duration.100}", "$description": "Press feedback, toggles." },
+      "fast": { "$value": "{duration.200}", "$description": "Small state changes: focus out, chips, fades." },
+      "normal": { "$value": "{duration.300}", "$description": "Default for panels, previews, list changes." },
+      "slow": { "$value": "{duration.500}", "$description": "Large surfaces, dimming of neighbours." }
+    },
+    "curve": {
+      "$type": "cubicBezier",
+      "standard": { "$value": "{easing.standard}", "$description": "Default curve for moving things on screen." },
+      "emphasized": { "$value": "{easing.emphasized}", "$description": "Entrances that deserve attention: preview popup, sheets, hero." },
+      "decelerate": { "$value": "{easing.ease-out}", "$description": "Things entering or settling (focus out, OSD in)." },
+      "accelerate": { "$value": "{easing.ease-in}", "$description": "Things leaving; the neighbour grey-out (palette-v2: starts softly, speeds up)." }
+    },
     "focus": {
       "response": { "$type": "duration", "$value": "{duration.300}", "$description": "Spring response (≈ 0.3 s)." },
       "damping": { "$type": "number", "$value": "{number.damping-080}", "$description": "Spring damping ratio (≈ 0.8)." },
@@ -263,6 +278,36 @@
       "$type": "transition",
       "$value": { "duration": "{duration.400}", "delay": "{duration.0}", "timingFunction": "{easing.standard}" },
       "$description": "Matched-geometry hero transition (poster → Detail, cover → Now Playing)."
+    },
+    "preview": {
+      "delay": { "$type": "duration", "$value": "{duration.3000}", "$description": "Hover or remote focus held this long on a card opens the glass preview popup (palette-v2: 3 s). Reduce Motion keeps it." },
+      "in": {
+        "$type": "transition",
+        "$value": { "duration": "{duration.300}", "delay": "{duration.0}", "timingFunction": "{easing.emphasized}" },
+        "$description": "Preview popup appearing."
+      },
+      "out": {
+        "$type": "transition",
+        "$value": { "duration": "{duration.200}", "delay": "{duration.0}", "timingFunction": "{easing.ease-out}" },
+        "$description": "Preview popup leaving."
+      }
+    },
+    "dim": {
+      "$description": "Neighbour cards fade to grey while a preview popup is open (palette-v2 «Наведение», DSN-026).",
+      "transition": {
+        "$type": "transition",
+        "$value": { "duration": "{duration.500}", "delay": "{duration.0}", "timingFunction": "{easing.ease-in}" },
+        "$description": "Grey-out and back: 0.5 s ease-in. Reduce Motion: instant."
+      },
+      "saturation": { "$type": "number", "$value": "{number.factor-060}", "$description": "Saturation left to dimmed neighbours (≈ 60 %)." },
+      "brightness": { "$type": "number", "$value": "{number.factor-080}", "$description": "Brightness left to dimmed neighbours (≈ 80 %)." }
+    },
+    "count": {
+      "roll": {
+        "$type": "transition",
+        "$value": { "duration": "{duration.750}", "delay": "{duration.0}", "timingFunction": "{easing.ease-out-cubic}" },
+        "$description": "Rolling number change, e.g. the Twitch viewer count (TWI-044: 0.6–0.9 s)."
+      }
     }
   }
 }

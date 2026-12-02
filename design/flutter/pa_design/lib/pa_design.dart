@@ -2,10 +2,12 @@
 
 /// Kinolune design system: tokens (`PaTokens`, `PaColorScheme`, `PaDensity`),
 /// icons (`PaIcon`, `PaIconView`), the liquid-glass material (`PaGlass`,
-/// `PaGlassScheme`) and the bundled Inter Variable font.
+/// `PaGlassScheme`), motion (`PaMotion`, `PaMotionTokens`, `PaAnimatedSwap`,
+/// `PaSpringScale`, `PaHero`) and the bundled Inter Variable font.
 library;
 
 export 'src/glass.dart';
 export 'src/icon_view.dart';
 export 'src/icons.g.dart';
+export 'src/motion.dart';
 export 'src/tokens.g.dart';

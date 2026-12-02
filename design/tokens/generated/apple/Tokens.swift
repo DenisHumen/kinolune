@@ -155,6 +155,22 @@ public enum PaTokens {
     public static let glassThickSaturation: Double = 1.4
     /// `glass.thick.opacity`
     public static let glassThickOpacity: Double = 0.55
+    /// `motion.duration.instant`
+    public static let motionDurationInstant: TimeInterval = 0.1
+    /// `motion.duration.fast`
+    public static let motionDurationFast: TimeInterval = 0.2
+    /// `motion.duration.normal`
+    public static let motionDurationNormal: TimeInterval = 0.3
+    /// `motion.duration.slow`
+    public static let motionDurationSlow: TimeInterval = 0.5
+    /// `motion.curve.standard`
+    public static let motionCurveStandard: PaCurve = PaCurve(x1: 0.2, y1: 0.8, x2: 0.2, y2: 1)
+    /// `motion.curve.emphasized`
+    public static let motionCurveEmphasized: PaCurve = PaCurve(x1: 0.2, y1: 0, x2: 0, y2: 1)
+    /// `motion.curve.decelerate`
+    public static let motionCurveDecelerate: PaCurve = PaCurve(x1: 0, y1: 0, x2: 0.2, y2: 1)
+    /// `motion.curve.accelerate`
+    public static let motionCurveAccelerate: PaCurve = PaCurve(x1: 0.4, y1: 0, x2: 1, y2: 1)
     /// `motion.focus.response`
     public static let motionFocusResponse: TimeInterval = 0.3
     /// `motion.focus.damping`
@@ -177,6 +193,20 @@ public enum PaTokens {
     public static let motionCrossfadeDebounce: TimeInterval = 0.2
     /// `motion.hero`
     public static let motionHero: PaTransition = PaTransition(duration: 0.4, delay: 0, curve: PaCurve(x1: 0.2, y1: 0.8, x2: 0.2, y2: 1))
+    /// `motion.preview.delay`
+    public static let motionPreviewDelay: TimeInterval = 3
+    /// `motion.preview.in`
+    public static let motionPreviewIn: PaTransition = PaTransition(duration: 0.3, delay: 0, curve: PaCurve(x1: 0.2, y1: 0, x2: 0, y2: 1))
+    /// `motion.preview.out`
+    public static let motionPreviewOut: PaTransition = PaTransition(duration: 0.2, delay: 0, curve: PaCurve(x1: 0, y1: 0, x2: 0.2, y2: 1))
+    /// `motion.dim.transition`
+    public static let motionDimTransition: PaTransition = PaTransition(duration: 0.5, delay: 0, curve: PaCurve(x1: 0.4, y1: 0, x2: 1, y2: 1))
+    /// `motion.dim.saturation`
+    public static let motionDimSaturation: Double = 0.6
+    /// `motion.dim.brightness`
+    public static let motionDimBrightness: Double = 0.8
+    /// `motion.count.roll`
+    public static let motionCountRoll: PaTransition = PaTransition(duration: 0.75, delay: 0, curve: PaCurve(x1: 0.215, y1: 0.61, x2: 0.355, y2: 1))
     /// `shape.control`
     public static let shapeControl: CGFloat = 9999
     /// `poster.aspect-ratio`

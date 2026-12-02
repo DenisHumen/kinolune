@@ -103,6 +103,22 @@ object PaTokens {
     val glassThickSaturation: Float = 1.4f
     /** `glass.thick.opacity` */
     val glassThickOpacity: Float = 0.55f
+    /** `motion.duration.instant` */
+    val motionDurationInstant: Long = 100L
+    /** `motion.duration.fast` */
+    val motionDurationFast: Long = 200L
+    /** `motion.duration.normal` */
+    val motionDurationNormal: Long = 300L
+    /** `motion.duration.slow` */
+    val motionDurationSlow: Long = 500L
+    /** `motion.curve.standard` */
+    val motionCurveStandard: PaCurve = PaCurve(0.2f, 0.8f, 0.2f, 1f)
+    /** `motion.curve.emphasized` */
+    val motionCurveEmphasized: PaCurve = PaCurve(0.2f, 0f, 0f, 1f)
+    /** `motion.curve.decelerate` */
+    val motionCurveDecelerate: PaCurve = PaCurve(0f, 0f, 0.2f, 1f)
+    /** `motion.curve.accelerate` */
+    val motionCurveAccelerate: PaCurve = PaCurve(0.4f, 0f, 1f, 1f)
     /** `motion.focus.response` */
     val motionFocusResponse: Long = 300L
     /** `motion.focus.damping` */
@@ -125,6 +141,20 @@ object PaTokens {
     val motionCrossfadeDebounce: Long = 200L
     /** `motion.hero` */
     val motionHero: PaTransition = PaTransition(durationMillis = 400L, delayMillis = 0L, curve = PaCurve(0.2f, 0.8f, 0.2f, 1f))
+    /** `motion.preview.delay` */
+    val motionPreviewDelay: Long = 3000L
+    /** `motion.preview.in` */
+    val motionPreviewIn: PaTransition = PaTransition(durationMillis = 300L, delayMillis = 0L, curve = PaCurve(0.2f, 0f, 0f, 1f))
+    /** `motion.preview.out` */
+    val motionPreviewOut: PaTransition = PaTransition(durationMillis = 200L, delayMillis = 0L, curve = PaCurve(0f, 0f, 0.2f, 1f))
+    /** `motion.dim.transition` */
+    val motionDimTransition: PaTransition = PaTransition(durationMillis = 500L, delayMillis = 0L, curve = PaCurve(0.4f, 0f, 1f, 1f))
+    /** `motion.dim.saturation` */
+    val motionDimSaturation: Float = 0.6f
+    /** `motion.dim.brightness` */
+    val motionDimBrightness: Float = 0.8f
+    /** `motion.count.roll` */
+    val motionCountRoll: PaTransition = PaTransition(durationMillis = 750L, delayMillis = 0L, curve = PaCurve(0.215f, 0.61f, 0.355f, 1f))
     /** `shape.control` */
     val shapeControl: Float = 9999f
     /** `poster.aspect-ratio` */

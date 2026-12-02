@@ -203,3 +203,35 @@ test('recipe errors: bad formulas and targets are reported', () => {
   assert.match(derr.join('\n'), /g\.nope is not a token/);
   assert.match(derr.join('\n'), /g\.num is number; only colours are derived/);
 });
+
+test('motion tokens become one PaMotionTokens set; a token edit changes it (DSN-025)', async () => {
+  const dart = emitDart(await buildModel());
+  // The palette-v2 hover rules and the duration scale are all there.
+  assert.match(dart, /final class PaMotionTokens \{/);
+  assert.match(dart, /durationInstant: Duration\(milliseconds: 100\),/);
+  assert.match(dart, /durationFast: Duration\(milliseconds: 200\),/);
+  assert.match(dart, /durationNormal: Duration\(milliseconds: 300\),/);
+  assert.match(dart, /durationSlow: Duration\(milliseconds: 500\),/);
+  assert.match(dart, /curveEmphasized: Cubic\(0\.2, 0\.0, 0\.0, 1\.0\),/);
+  assert.match(dart, /previewDelay: Duration\(milliseconds: 3000\),/);
+  assert.match(dart, /dimTransition: PaTransition\(duration: Duration\(milliseconds: 500\), delay: Duration\(milliseconds: 0\), curve: Cubic\(0\.4, 0\.0, 1\.0, 1\.0\)\),/);
+  assert.match(dart, /focusDamping: 0\.8,/);
+  assert.match(dart, /PaMotionTokens copyWith\(\{/);
+  // Every motion token is in the set, and also stays a PaTokens constant (API of 0.1).
+  const m = await buildModel();
+  for (const e of m.constant.filter((x) => x.p.startsWith('motion.'))) {
+    assert.match(dart, new RegExp(`/// \`${e.p.replaceAll('.', '\\.')}\`\\n  final `), e.p);
+  }
+  assert.match(dart, /static const Duration motionPreviewDelay = Duration\(milliseconds: 3000\);/);
+  // Changing the JSON is all it takes to change the generated value.
+  await withTokens('semantic.tokens.json', (j) => { j.motion.preview.delay.$value = { value: 2500, unit: 'ms' }; j.motion.duration.fast.$value = { value: 180, unit: 'ms' }; }, async (dir) => {
+    const out = emitDart(await buildModel(dir));
+    assert.match(out, /previewDelay: Duration\(milliseconds: 2500\),/);
+    assert.match(out, /durationFast: Duration\(milliseconds: 180\),/);
+  });
+  // Every platform gets the new tokens.
+  const outputs = Object.fromEntries((await generateAll()).map((o) => [o.lang, o.content]));
+  assert.match(outputs.CSS, /--pa-motion-preview-delay: 3000ms;/);
+  assert.match(outputs.Swift, /motionPreviewDelay/);
+  assert.match(outputs.Kotlin, /motionPreviewDelay/);
+});
