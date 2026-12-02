@@ -12,7 +12,7 @@ use pa_catalog::Catalog;
 use pa_jobs::{JobContext, JobHandler, RunOutcome};
 use pa_library::rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use pa_storage::{NewItem, StorageManager};
-use pa_vfs::{ByteSource, ErrorKind, Vfs, VfsError, VfsPath};
+use pa_vfs::{ByteSource, ErrorKind, Prepared, Variant, Vfs, VfsError, VfsPath};
 use serde_json::json;
 
 use crate::plan::{CopyFile, CopyPlan};
@@ -33,6 +33,9 @@ pub struct CopyConfig {
     /// Bandwidth limit of one copy, bytes per second (`None`: as fast as
     /// the source gives).
     pub max_bytes_per_sec: Option<u64>,
+    /// How often a source making an optimized copy is asked how far it got
+    /// (SRV-012).
+    pub prepare_poll: Duration,
 }
 
 impl Default for CopyConfig {
@@ -43,6 +46,7 @@ impl Default for CopyConfig {
             reconnect_window: Duration::from_secs(120),
             reconnect_max_delay: Duration::from_secs(15),
             max_bytes_per_sec: None,
+            prepare_poll: Duration::from_secs(2),
         }
     }
 }
@@ -239,12 +243,24 @@ impl CopyHandler {
             vfs: None,
         };
 
+        // What each file is read from: the file itself, or the optimized
+        // copy the source makes first (SRV-012).
+        let mut reads: Vec<String> = Vec::with_capacity(plan.files.len());
+        for f in &plan.files {
+            match plan.optimize_kbps {
+                Some(kbps) if f.role.required() => {
+                    reads.push(self.prepare(&mut session, ctx, f, kbps)?);
+                }
+                _ => reads.push(f.path.clone()),
+            }
+        }
+
         // Sizes first: the total for the progress bar and the gate. An
         // optional file (subtitle, art) that is gone is skipped.
         let mut sizes: Vec<Option<u64>> = Vec::with_capacity(plan.files.len());
-        for f in &plan.files {
-            let path = VfsPath::parse(&f.path)
-                .map_err(|e| Stop::Fatal(format!("bad path {}: {e}", f.path)))?;
+        for (f, read) in plan.files.iter().zip(&reads) {
+            let path =
+                VfsPath::parse(read).map_err(|e| Stop::Fatal(format!("bad path {read}: {e}")))?;
             match session.retry(|vfs| vfs.stat(&path)) {
                 Ok(m) => sizes.push(Some(m.size)),
                 Err((_, Some(e))) if e.kind() == ErrorKind::NotFound && !f.role.required() => {
@@ -272,7 +288,7 @@ impl CopyHandler {
             .sum();
         ctx.report_bytes(on_disk, Some(total));
 
-        for (index, (f, size)) in plan.files.iter().zip(&sizes).enumerate() {
+        for (index, ((f, size), read)) in plan.files.iter().zip(&sizes).zip(&reads).enumerate() {
             let Some(size) = *size else { continue };
             let dst = local_of(&out, &f.path);
             if fs::metadata(&dst).is_ok_and(|m| m.is_file() && m.len() == size) {
@@ -282,7 +298,7 @@ impl CopyHandler {
             if let Some(parent) = dst.parent() {
                 fs::create_dir_all(parent)?;
             }
-            self.copy_file(&mut session, ctx, f, index, size, &dst, done, total)?;
+            self.copy_file(&mut session, ctx, f, read, index, size, &dst, done, total)?;
             done += size;
         }
         ctx.report_bytes(total, Some(total));
@@ -305,14 +321,15 @@ impl CopyHandler {
         session: &mut Session<'_>,
         ctx: &JobContext,
         f: &CopyFile,
+        read: &str,
         index: usize,
         size: u64,
         dst: &Path,
         done_before: u64,
         total: u64,
     ) -> Result<(), Stop> {
-        let path = VfsPath::parse(&f.path)
-            .map_err(|e| Stop::Fatal(format!("bad path {}: {e}", f.path)))?;
+        let path =
+            VfsPath::parse(read).map_err(|e| Stop::Fatal(format!("bad path {read}: {e}")))?;
         let part = part_path(dst);
         let mut out: File = OpenOptions::new()
             .create(true)
@@ -395,6 +412,63 @@ impl CopyHandler {
         drop(out);
         fs::rename(&part, dst)?;
         Ok(())
+    }
+
+    /// Asks the source for the optimized copy of `f` and waits until it is
+    /// made (the job's checkpoint `preparing` tells how far); returns the
+    /// path to read it from.
+    fn prepare(
+        &self,
+        session: &mut Session<'_>,
+        ctx: &JobContext,
+        f: &CopyFile,
+        kbps: u32,
+    ) -> Result<String, Stop> {
+        let path = VfsPath::parse(&f.path)
+            .map_err(|e| Stop::Fatal(format!("bad path {}: {e}", f.path)))?;
+        let variant = Variant::Optimized { bitrate_kbps: kbps };
+        // The first call asks for it (again, after a failure on the
+        // server); later ones only look.
+        let mut start = true;
+        let mut away_since: Option<Instant> = None;
+        let mut delay = Duration::from_secs(1);
+        loop {
+            let result = session
+                .vfs()
+                .and_then(|vfs| vfs.prepare(&path, variant, start));
+            match result {
+                Ok(Prepared::Ready(read)) => return Ok(read.as_str().to_owned()),
+                Ok(Prepared::Pending { progress }) => {
+                    start = false;
+                    away_since = None;
+                    delay = self.config.prepare_poll;
+                    let checkpoint = json!({ "preparing": progress.unwrap_or(0.0) });
+                    if !ctx
+                        .save_checkpoint(&checkpoint, 0)
+                        .map_err(|e| Stop::Retry(e.to_string()))?
+                    {
+                        return Err(Stop::Interrupted);
+                    }
+                }
+                Ok(_) => return Err(Stop::Fatal("source: unknown state of the copy".into())),
+                Err(e) if e.kind().is_transient() => {
+                    // The server went away for a moment: as with reads.
+                    session.vfs = None;
+                    let since = *away_since.get_or_insert_with(Instant::now);
+                    if since.elapsed() >= self.config.reconnect_window {
+                        return Err(Stop::Retry(format!("source unavailable: {e}")));
+                    }
+                    delay = (delay * 2).min(self.config.reconnect_max_delay);
+                }
+                Err(e) if e.kind() == ErrorKind::Unsupported => {
+                    return Err(Stop::Fatal(format!("unsupported: {e}")));
+                }
+                Err(e) => return Err(source_error(&e)),
+            }
+            if !session.sleep(delay) {
+                return Err(Stop::Interrupted);
+            }
+        }
     }
 
     /// Records the committed folder as a copy of the plan's item.
@@ -542,6 +616,7 @@ mod tests {
             version: None,
             group: "m1".into(),
             files: Vec::new(),
+            optimize_kbps: None,
         };
         // The other writer holds the write lock across the read and the
         // write of `record` and commits in between.

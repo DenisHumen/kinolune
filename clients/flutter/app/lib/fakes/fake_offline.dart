@@ -68,6 +68,13 @@ class FakeOfflineBackend implements OfflineBackend {
   /// Size of a fake download.
   int size = 1 << 30;
 
+  /// Item ids on a Kinolune server: they can be optimized (SRV-012).
+  final Set<String> optimizable = {};
+
+  @override
+  Future<bool> canOptimize(OfflineTarget target) async =>
+      optimizable.contains(target.id);
+
   List<OfflineDownload> get items => List.unmodifiable(_items);
 
   @override
@@ -78,15 +85,21 @@ class FakeOfflineBackend implements OfflineBackend {
     )) {
       return 0;
     }
+    // An optimized copy: the server works on it at once (SRV-012).
+    final optimize = optimizable.contains(target.id)
+        ? target.optimizeKbps
+        : null;
     _items.insert(
       0,
       OfflineDownload(
         jobId: _nextJob++,
         itemId: target.id,
         title: titles[target.id] ?? target.id,
-        state: OfflineState.queued,
+        state: optimize != null ? OfflineState.running : OfflineState.queued,
         bytesTotal: size,
         createdAt: DateTime.now(),
+        optimizeKbps: optimize,
+        preparing: optimize != null ? 0 : null,
       ),
     );
     _changes.add(const OfflineChange.reload());
@@ -111,6 +124,7 @@ class FakeOfflineBackend implements OfflineBackend {
         bytesDone: total,
         bytesTotal: total,
         createdAt: d.createdAt,
+        optimizeKbps: d.optimizeKbps,
       );
       _changes.add(const OfflineChange.reload());
       return;
@@ -142,6 +156,8 @@ class FakeOfflineBackend implements OfflineBackend {
     bytesTotal: d.bytesTotal,
     watched: d.watched,
     createdAt: d.createdAt,
+    preparing: d.preparing,
+    optimizeKbps: d.optimizeKbps,
   );
 
   /// Adds a finished copy (tests and screenshots); [watched] marks it

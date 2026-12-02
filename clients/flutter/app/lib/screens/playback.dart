@@ -14,10 +14,12 @@ import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
 import '../sources/jellyfin_link.dart';
+import '../sources/server_family.dart' show isFamilyItem;
 import '../subtitles/online_subtitles.dart';
 import '../sync/handoff_ui.dart';
 import '../trakt/trakt_link.dart';
 import '../widgets/format.dart';
+import 'family_sources_sheet.dart' show openFamilyTitle;
 import 'library_lists_ui.dart';
 import 'music/playlist_io.dart' show saveQueueAsPlaylist;
 import 'playback_media3.dart';
@@ -73,6 +75,8 @@ Future<void> playVideo(
   bool fromStart = false,
   ServerTranscode? transcode,
 }) async {
+  // SRV-025: a title only the user's servers have picks its server.
+  if (isFamilyItem(original)) return openFamilyTitle(context, original);
   // LIB-010: a movie with several versions asks which one to play.
   final item = await chooseVersion(context, original);
   if (item == null || !context.mounted) return;

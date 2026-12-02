@@ -14,7 +14,9 @@ use pa_catalog::{CancelToken, Catalog, Connector, Error, Source};
 use pa_jobs::{Backoff, JobQueue, QueueConfig};
 use pa_offline::{CopyConfig, Offline};
 use pa_storage::{FakeFs, StorageConfig, StorageManager};
-use pa_vfs::{ByteSource, DirEntry, ErrorKind, LocalFs, Metadata, Vfs, VfsError, VfsPath};
+use pa_vfs::{
+    ByteSource, DirEntry, ErrorKind, LocalFs, Metadata, Prepared, Variant, Vfs, VfsError, VfsPath,
+};
 
 /// Switches of the share, shared by every connection.
 #[derive(Debug, Default)]
@@ -28,6 +30,13 @@ pub struct Control {
     pub throttle_ms: AtomicU64,
     /// Offsets of the first read of every opened file.
     pub first_reads: Mutex<Vec<u64>>,
+    /// Calls of `prepare` (SRV-012): `(path, start)`.
+    pub prepares: Mutex<Vec<(String, bool)>>,
+    /// `prepare` answers "pending" this many times, then "ready" at
+    /// `/.optimized/<kbps>/<path>`.
+    pub prepare_pending: AtomicU64,
+    /// `prepare` fails as a server whose transcode failed.
+    pub prepare_fails: AtomicBool,
 }
 
 impl Control {
@@ -95,6 +104,30 @@ impl Vfs for Share {
             first: AtomicBool::new(true),
         }))
     }
+    fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> pa_vfs::Result<Prepared> {
+        self.ctl.check()?;
+        self.ctl
+            .prepares
+            .lock()
+            .unwrap()
+            .push((path.to_string(), start));
+        if self.ctl.prepare_fails.load(Ordering::SeqCst) {
+            return Err(VfsError::new(ErrorKind::Other, "ffmpeg failed"));
+        }
+        let Variant::Optimized { bitrate_kbps } = variant else {
+            unreachable!()
+        };
+        let left = self.ctl.prepare_pending.load(Ordering::SeqCst);
+        if left > 0 {
+            self.ctl.prepare_pending.store(left - 1, Ordering::SeqCst);
+            return Ok(Prepared::Pending {
+                progress: Some(0.5),
+            });
+        }
+        Ok(Prepared::Ready(
+            VfsPath::parse(&format!("/.optimized/{bitrate_kbps}{}", path.as_str())).unwrap(),
+        ))
+    }
 }
 
 #[derive(Debug)]
@@ -108,7 +141,9 @@ impl Connector for ShareConnector {
         if let Some(root) = &source.local_root {
             return Ok(Arc::new(LocalFs::new(root)?));
         }
-        if source.kind != "smb" {
+        // `kinolune`: the same share posing as a Kinolune server, which
+        // makes optimized copies (SRV-012).
+        if source.kind != "smb" && source.kind != "kinolune" {
             return Err(Error::Invalid(source.kind.clone()));
         }
         if self.ctl.offline.load(Ordering::SeqCst) {
@@ -155,6 +190,7 @@ pub fn test_copy_config() -> CopyConfig {
         reconnect_window: Duration::from_millis(300),
         reconnect_max_delay: Duration::from_millis(100),
         max_bytes_per_sec: None,
+        prepare_poll: Duration::from_millis(20),
     }
 }
 
@@ -222,6 +258,14 @@ pub fn open(dir: &Path, copy: CopyConfig) -> Env {
 }
 
 impl Env {
+    /// Makes the share a Kinolune server source (SRV-012).
+    pub fn as_kinolune_server(&self) {
+        pa_library::open(&self.db)
+            .unwrap()
+            .execute("UPDATE sources SET kind = 'kinolune'", [])
+            .unwrap();
+    }
+
     pub fn scan(&self) {
         let mut errors = Vec::new();
         self.catalog

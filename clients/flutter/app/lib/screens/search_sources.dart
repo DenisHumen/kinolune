@@ -20,6 +20,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../integration/library.dart';
 import '../services/app_services.dart';
+import '../sources/server_family.dart';
 import 'search_model.dart';
 
 /// Pause before Twitch is asked, on top of the debounce: typing a word does
@@ -89,6 +90,72 @@ SearchSource librarySearchSource(
     ];
   },
 );
+
+/// How long the search waits for the user's servers (SRV-025) before it
+/// shows the library alone.
+const familySearchTimeout = Duration(seconds: 3);
+
+/// The core index with the united catalog of the user's servers (SRV-025):
+/// movies and shows only the servers have join their sections, items of a
+/// server that is off are left out. A server that does not answer in time
+/// is left out silently.
+SearchSource familyLibrarySearchSource(
+  Library library,
+  ServerFamily family, {
+  MusicShown music = _always,
+}) {
+  final own = librarySearchSource(library, music: music);
+  return SearchSource(
+    sections: own.sections,
+    search: (q, limit) async {
+      final mine = own.search(q, limit);
+      FamilyCatalogSnapshot found;
+      try {
+        found = await family.link
+            .search(q, limit: limit + 1)
+            .timeout(familySearchTimeout);
+      } catch (_) {
+        found = FamilyCatalogSnapshot.empty;
+      }
+      family.remember(found.titles);
+      final hits = await mine;
+      final out = <SearchHits>[];
+      final seen = <SearchSection>{};
+      for (final h in hits) {
+        seen.add(h.section);
+        final kind = switch (h.section) {
+          SearchSection.movies => ItemKind.movie,
+          SearchSection.shows => ItemKind.show,
+          _ => null,
+        };
+        if (kind == null) {
+          out.add(h);
+          continue;
+        }
+        final items = family.visible([...h.items.cast<LibraryItem>()]);
+        final extra = [
+          for (final t in found.titles)
+            if (t.kind == kind &&
+                !items.any((i) => i.tmdbId != null && i.tmdbId == t.tmdbId))
+              t.toItem(),
+        ];
+        out.add(cutHits(h.section, [...items, ...extra], limit));
+      }
+      for (final (section, kind) in const [
+        (SearchSection.movies, ItemKind.movie),
+        (SearchSection.shows, ItemKind.show),
+      ]) {
+        if (seen.contains(section)) continue;
+        final extra = [
+          for (final t in found.titles)
+            if (t.kind == kind) t.toItem(),
+        ];
+        if (extra.isNotEmpty) out.add(cutHits(section, extra, limit));
+      }
+      return out;
+    },
+  );
+}
 
 /// The music index of the library, kept fresh while the search is open
 /// (the tracks arrive while the user starts typing) and rebuilt only when
@@ -224,8 +291,12 @@ List<SearchSource> searchSources(
 }) {
   bool musicShown() => !services.profileControl.musicHidden;
   final personal = services.personal;
+  final family = services.serverFamily;
   return [
-    librarySearchSource(services.library, music: musicShown),
+    if (family != null)
+      familyLibrarySearchSource(services.library, family, music: musicShown)
+    else
+      librarySearchSource(services.library, music: musicShown),
     if (music != null) musicSearchSource(music, shown: musicShown),
     audiobookSearchSource(() => services.audiobooks.books),
     if (personal != null) personalSearchSource(personal),

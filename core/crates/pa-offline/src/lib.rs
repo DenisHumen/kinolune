@@ -30,6 +30,13 @@
 //!   profile.
 //! - **Wi-Fi only**: the job's network policy (`unmetered` or `any`);
 //!   the platform reports the network to the queue.
+//! - **Optimized copies** (SRV-012): with
+//!   [`DownloadOptions::optimize_kbps`] an item on a Kinolune server is
+//!   downloaded as the small MP4 the server makes for it
+//!   ([`pa_vfs::Vfs::prepare`]): the job waits for the server (its
+//!   checkpoint tells how far it got, [`Download::preparing`]) and stores
+//!   the copy under the original file's name, so the library plays it
+//!   like any offline copy.
 
 mod copy;
 mod manager;

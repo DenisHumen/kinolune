@@ -155,6 +155,11 @@ pub struct TranscodeConfig {
     pub max_transcodes: usize,
     /// Seconds without requests after which a transcode stops.
     pub idle_secs: u64,
+    /// Largest total size of optimized copies for download (SRV-012),
+    /// GiB: the least recently used copies go first to make room.
+    pub optimized_quota_gb: u64,
+    /// Optimized copies nobody asked for in this many days are removed.
+    pub optimized_keep_days: u64,
 }
 
 impl Default for TranscodeConfig {
@@ -165,6 +170,8 @@ impl Default for TranscodeConfig {
             ffprobe: None,
             max_transcodes: 2,
             idle_secs: 60,
+            optimized_quota_gb: 50,
+            optimized_keep_days: 30,
         }
     }
 }
