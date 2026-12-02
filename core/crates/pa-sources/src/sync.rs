@@ -313,7 +313,9 @@ fn checked(config: &str) -> Result<(SourceKind, SyncedConfig, SourceSync)> {
 /// Writes a `source.upsert` or `source.delete` of another device into the
 /// library of `conn` (call it inside a transaction). A password in the op
 /// is opened with `seal` and stored in `secrets` only; if it cannot be
-/// opened (another key epoch, no key) the source keeps its local password.
+/// opened (another key epoch, no key) the source keeps its local password,
+/// unless the op moves it to another address or account (BUG-040): then
+/// the local password is dropped and the source asks for one.
 /// Other ops give [`Applied::Unchanged`].
 pub fn apply_remote(
     conn: &Connection,
@@ -429,10 +431,23 @@ fn upsert(
         (Some(p), Some(_)) if !p.is_empty() => (Some(new_secret_key()?), Some(p)),
         _ => (None, None),
     };
+    // BUG-040: the local password belongs to the address and the account
+    // it was typed for. An op that moves the source elsewhere without a
+    // password of its own does not take it along: the source asks for it
+    // again, and the password never goes to an address the user did not
+    // confirm on this device.
+    let moved = row
+        .as_ref()
+        .is_some_and(|r| r.config.uri != c.uri || r.config.username != c.username);
+    let dropped = if moved && cred.is_none() {
+        old_cred.clone()
+    } else {
+        None
+    };
     let credential_ref = cred
         .as_ref()
         .map(|k| k.as_str().to_owned())
-        .or(old_cred.clone());
+        .or(old_cred.clone().filter(|_| dropped.is_none()));
     let options = options_json(&c.options)?;
     let now = now_ms();
     let id = match &row {
@@ -489,6 +504,10 @@ fn upsert(
             // The row no longer points at it; a failure leaves an orphan.
             let _ = SecretKey::new(old).map(|k| store.delete(&k));
         }
+    }
+    if let (Some(old), Some(store)) = (dropped, secrets) {
+        // Moved without a password: the old one is no longer used.
+        let _ = SecretKey::new(old).map(|k| store.delete(&k));
     }
     conn.execute(
         "DELETE FROM source_sync_tombstones WHERE sync_id = ?1",
