@@ -319,7 +319,11 @@ pub fn server_family_search(
 ) -> Result<CoreFamilyCatalog, CoreServerAdminError> {
     let members = members(sources)?;
     let found = family(&members).search(text.trim(), limit.clamp(1, 200));
-    Ok(assemble(&members, found, poster_dir.as_deref().map(Path::new)))
+    Ok(assemble(
+        &members,
+        found,
+        poster_dir.as_deref().map(Path::new),
+    ))
 }
 
 /// Path inside source `source_id` of a file of the united catalog, for the
@@ -351,7 +355,10 @@ pub fn server_family_file(
 /// source signed in with. Family calls answer `forbidden` unless it is the
 /// owner signed in with a password; the app then asks for the owner's
 /// password ([`CoreServerAdmin::sign_in`]).
-pub fn server_family_admin(sources: &CoreSources, source_id: i64) -> Result<CoreServerAdmin, CoreServerAdminError> {
+pub fn server_family_admin(
+    sources: &CoreSources,
+    source_id: i64,
+) -> Result<CoreServerAdmin, CoreServerAdminError> {
     let source = sources
         .inner
         .get(source_id)
