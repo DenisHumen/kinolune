@@ -92,9 +92,7 @@ class PaPlayerAndroid {
   /// core decides by its capability matrix, refined by this device's
   /// decoders.
   static Future<String?> chooseEngine(Map<String, Object?> facts) async {
-    final json = await channel.invokeMethod<String>('chooseEngine', {
-      'facts': jsonEncode(facts),
-    });
+    final json = await channel.invokeMethod<String>('chooseEngine', {'facts': jsonEncode(facts)});
     if (json == null) return null;
     final engine = (jsonDecode(json) as Map)['engine'];
     return engine is String ? engine : null;

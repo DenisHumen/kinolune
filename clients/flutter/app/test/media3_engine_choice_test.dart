@@ -41,10 +41,9 @@ void main() {
     });
 
     test('without a probe only the name, of the proxy URL too', () {
-      expect(
-        engineFacts('http://127.0.0.1:41234/t/src/Old%20Clip.wmv', null),
-        {'file_name': '/t/src/Old%20Clip.wmv'},
-      );
+      expect(engineFacts('http://127.0.0.1:41234/t/src/Old%20Clip.wmv', null), {
+        'file_name': '/t/src/Old%20Clip.wmv',
+      });
     });
   });
 

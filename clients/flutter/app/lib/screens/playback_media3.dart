@@ -84,8 +84,10 @@ Future<bool> media3Chosen(
   try {
     final engine = await (choose ?? PaPlayerAndroid.chooseEngine)(facts);
     if (engine == 'mpv') {
-      debugPrint('Auto: libmpv plays ${item.id} (${facts['container']}, '
-          '${facts['video_codec']})');
+      debugPrint(
+        'Auto: libmpv plays ${item.id} (${facts['container']}, '
+        '${facts['video_codec']})',
+      );
       return false;
     }
   } on PlatformException catch (e) {
