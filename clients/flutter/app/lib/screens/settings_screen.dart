@@ -1568,9 +1568,11 @@ class _TwitchSection extends StatelessWidget {
             hint: l.settingsHomeLiveRefreshHint,
             value: period,
             options: homeLiveRefreshOptions,
-            label: (d) => d < const Duration(minutes: 1)
-                ? l.settingsHomeLiveEverySeconds(d.inSeconds)
-                : l.settingsHomeLiveEveryMinutes(d.inMinutes),
+            label: (d) => switch (d.inSeconds) {
+              < 60 => l.settingsHomeLiveEverySeconds(d.inSeconds),
+              60 => l.settingsHomeLiveEveryMinute,
+              _ => l.settingsHomeLiveEveryMinutes(d.inMinutes),
+            },
             onChanged: HomeLiveRefresh.of(services.preferences).set,
           ),
         ),

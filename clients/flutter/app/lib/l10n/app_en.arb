@@ -7157,7 +7157,11 @@
       }
     }
   },
-  "settingsHomeLiveEveryMinutes": "{minutes, plural, =1{Every minute} other{Every {minutes} minutes}}",
+  "settingsHomeLiveEveryMinute": "Every minute",
+  "@settingsHomeLiveEveryMinute": {
+    "description": "A refresh period of one minute (TWI-046)."
+  },
+  "settingsHomeLiveEveryMinutes": "{minutes, plural, =1{Every {minutes} minute} other{Every {minutes} minutes}}",
   "@settingsHomeLiveEveryMinutes": {
     "description": "A refresh period in minutes (TWI-046).",
     "placeholders": {
