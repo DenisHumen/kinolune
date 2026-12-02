@@ -34,8 +34,9 @@
 //!   on the LAN. Secrets never go there ([`for_folder`]).
 //! - A reader takes complete lines only: a line still being appended (no
 //!   `\n` yet) waits for the next round. Lines that do not parse, ops of an
-//!   unknown kind, ops of another device and ops with a clock far ahead
-//!   are skipped and counted; they never stop the journal.
+//!   unknown kind and ops of another device are skipped and counted; they
+//!   never stop the journal. Ops with a clock far ahead are applied like
+//!   the rest (the replica notes them in its conflict log, SYNC-018).
 //! - Writes append (`write_file` at the current size). A backend that
 //!   cannot append (some WebDAV servers) gets the whole file again. Whole
 //!   rewrites (that one and compaction) go in place, never by delete and
@@ -50,7 +51,7 @@ use std::collections::{BTreeMap, HashMap};
 use pa_vfs::{ErrorKind, Vfs, VfsError, VfsPath, VfsWrite};
 use serde::{Deserialize, Serialize};
 
-use crate::hlc::{MAX_DRIFT_MS, is_valid_device_id};
+use crate::hlc::is_valid_device_id;
 use crate::nodelog::{Entry, GENESIS, HASH_LEN, is_hash};
 use crate::op::{Op, OpBody, OpId, is_secret_setting};
 use crate::outbox;
@@ -277,8 +278,8 @@ pub struct ReadReport {
     pub ops: usize,
     /// Ops that changed something here.
     pub changed: usize,
-    /// Lines skipped: broken, unknown, of another device, a clock far ahead,
-    /// or refused by the library.
+    /// Lines skipped: broken, unknown, of another device, or refused by the
+    /// library.
     pub skipped: usize,
     /// Journals of a newer format this build cannot read.
     pub newer: usize,
@@ -756,8 +757,8 @@ impl<'a> Folder<'a> {
     /// hands each op to `apply` (which returns whether it changed
     /// anything; an error skips the op). Cursors of journals that are gone
     /// are kept: a journal may be away for a moment during a compaction.
-    /// `now_ms` is the physical clock: ops more than
-    /// [`MAX_DRIFT_MS`] ahead of it are skipped.
+    /// `now_ms` is not used since SYNC-018 (ops with a clock far ahead are
+    /// applied, the replica flags them); it stays for the callers.
     pub fn read(
         &self,
         me: &str,
@@ -777,7 +778,7 @@ impl<'a> Folder<'a> {
         &self,
         me: &str,
         cursors: &mut Cursors,
-        now_ms: u64,
+        _now_ms: u64,
         apply: &mut dyn FnMut(&Op) -> Result<bool, String>,
         entry: &mut dyn FnMut(Entry, bool),
     ) -> Result<ReadReport, FolderError> {
@@ -800,7 +801,6 @@ impl<'a> Folder<'a> {
             let cursor = cursors.entry(device.clone()).or_default();
             report.devices.push(device.clone());
             let mut sink = Sink {
-                now_ms,
                 apply,
                 entry,
                 report: &mut report,
@@ -971,7 +971,6 @@ impl<'a> Folder<'a> {
 
 /// Where the lines of a read go.
 struct Sink<'r> {
-    now_ms: u64,
     apply: &'r mut dyn FnMut(&Op) -> Result<bool, String>,
     entry: &'r mut dyn FnMut(Entry, bool),
     report: &'r mut ReadReport,
@@ -1002,7 +1001,9 @@ impl Sink<'_> {
             (self.entry)(entry, snapshot);
             return;
         };
-        if op.hlc.device != device || op.hlc.wall_ms > self.now_ms.saturating_add(MAX_DRIFT_MS) {
+        // An op with a clock far ahead is applied all the same (SYNC-018):
+        // skipping it would lose it, the cursor moves on.
+        if op.hlc.device != device {
             self.report.skipped += 1;
             return;
         }

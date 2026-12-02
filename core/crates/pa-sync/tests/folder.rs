@@ -442,11 +442,13 @@ fn cut_broken_and_foreign_lines_are_skipped() {
     )
     .unwrap();
     let r = b.sync(&vfs, now, false);
-    assert_eq!(r.ops, 0);
-    assert_eq!(r.skipped, 4);
+    // The op from the future is applied and flagged (SYNC-018), the rest
+    // is skipped.
+    assert_eq!((r.ops, r.changed), (1, 1));
+    assert_eq!(r.skipped, 3);
     assert_eq!(r.newer, 1);
     assert!(!b.replica.state().is_watched("default", &key(1)));
-    assert!(!b.replica.state().is_watched("default", &key(2)));
+    assert!(b.replica.state().is_watched("default", &key(2)));
 
     // The device's next append starts on a new line after a cut one.
     append_raw(dir.path(), "a", b"{\"cut");

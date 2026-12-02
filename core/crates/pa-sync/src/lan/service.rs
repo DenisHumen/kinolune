@@ -135,6 +135,13 @@ pub struct DeviceStatus {
     pub this_device: bool,
     /// Linked or visible on the LAN now (always true for this device).
     pub online: bool,
+    /// «Часы расходятся» (SYNC-018): its clock is more than
+    /// [`crate::skew::FUTURE_MS`] off the cluster time (for this device:
+    /// off the median of its peers), or it sent an op from the future.
+    pub clock_diverged: bool,
+    /// Its clock minus the cluster time, ms, when measured lately (this
+    /// device: its clock minus the cluster time).
+    pub clock_offset_ms: Option<i64>,
 }
 
 /// An open invitation: show [`Invite::code`] and the QR code of
@@ -937,7 +944,7 @@ impl SyncService {
         if !self.is_running() {
             return Ok(());
         }
-        let hlc = lock(&self.inner.clock).now();
+        let hlc = self.inner.stamp();
         self.playback(PlaybackUpdate {
             aliases: keys.alias_texts(),
             profile: profile.to_owned(),
@@ -963,7 +970,7 @@ impl SyncService {
         if !self.is_running() {
             return Ok(());
         }
-        let hlc = lock(&self.inner.clock).now();
+        let hlc = self.inner.stamp();
         self.takeover(Takeover {
             aliases: keys.alias_texts(),
             profile: profile.to_owned(),
@@ -1014,10 +1021,22 @@ impl SyncService {
             .max_by(|a, b| a.hlc.cmp(&b.hlc))
     }
 
+    /// The clocks of this device and its peers (SYNC-018): offsets to the
+    /// cluster time, «часы расходятся», the conflict log size.
+    pub fn clock_status(&self) -> crate::skew::ClockStatus {
+        self.inner.config.lan.time.status()
+    }
+
+    /// The conflict log: ops from the future (SYNC-018).
+    pub fn clock_conflicts(&self) -> Vec<crate::skew::FutureOp> {
+        self.inner.config.lan.time.conflicts()
+    }
+
     /// What other devices play right now ([`handoff::is_playing_now`]),
-    /// newest first: the "Continue on this device" banner.
+    /// newest first: the "Continue on this device" banner. Their stamps
+    /// and this check are on the cluster time (ADR-0044, SYNC-018).
     pub fn playing_elsewhere(&self) -> Vec<PlaybackUpdate> {
-        let now = now_ms();
+        let now = self.inner.config.lan.time.now();
         let mut out: Vec<PlaybackUpdate> = self
             .playback_updates()
             .into_iter()
@@ -1099,7 +1118,7 @@ impl SyncService {
         let session = session
             .map(str::to_owned)
             .unwrap_or_else(|| uuid::Uuid::now_v7().simple().to_string());
-        let hlc = lock(&self.inner.clock).now();
+        let hlc = self.inner.stamp();
         let mut frame = MusicFrame::new(&session, action, to, hlc);
         if let Some(queue) = queue {
             let key = lock(&self.inner.state)
@@ -1150,7 +1169,7 @@ impl SyncService {
     /// Asks device `to` to cancel its uploads `ids` (LIB-028). A no-op
     /// while sync does not run.
     pub fn upload_cancel(&self, to: &str, ids: Vec<String>) -> Result<()> {
-        let hlc = lock(&self.inner.clock).now();
+        let hlc = self.inner.stamp();
         let frame = UploadFrame::cancelling(hlc, to, ids);
         frame
             .validate()
@@ -1185,7 +1204,7 @@ impl SyncService {
     }
 
     fn input_frame(&self, session: &str, action: InputAction) -> InputFrame {
-        let hlc = lock(&self.inner.clock).now();
+        let hlc = self.inner.stamp();
         InputFrame::new(session, action, hlc)
     }
 
@@ -1292,7 +1311,14 @@ impl Inner {
     /// Orders this device's next `pb.*` after a stamp of another device.
     fn observe(&self, stamp: &crate::Hlc) {
         // A peer clock far ahead is ignored, not fatal.
-        let _ = lock(&self.clock).observe(stamp, now_ms());
+        let _ = lock(&self.clock).observe(stamp, self.config.lan.time.now());
+    }
+
+    /// A stamp for an ephemeral message of this device, on the cluster
+    /// time (SYNC-018).
+    fn stamp(&self) -> crate::Hlc {
+        let time = &self.config.lan.time;
+        time.tick(&mut lock(&self.clock), time.physical_ms())
     }
 
     /// Waits (at most `limit`) until the event loop has applied a full
@@ -1403,7 +1429,7 @@ impl Inner {
         let mut u = lock(&self.uploads);
         let mut frames = Vec::new();
         let mut events = Vec::new();
-        let stamp = || lock(&self.clock).now();
+        let stamp = || self.stamp();
         if let Some(ticks) = u.pacer.poll(now) {
             frames.push(UploadFrame::ticks(stamp(), ticks));
         }
@@ -1489,6 +1515,7 @@ impl Inner {
             .as_ref()
             .map(|r| (r.node.links(), r.node.hub()))
             .unwrap_or_default();
+        let clocks = self.config.lan.time.status();
         let mut out: Vec<DeviceStatus> = family
             .roster()
             .devices()
@@ -1500,6 +1527,15 @@ impl Inner {
                     || links.contains(&d.device_id)
                     || hub.as_deref() == Some(d.device_id.as_str())
                     || state.visible.contains(&d.device_id);
+                let peer = clocks.peers.iter().find(|p| p.device == d.device_id);
+                let (clock_diverged, clock_offset_ms) = if this_device {
+                    (clocks.diverged, Some(-clocks.offset_ms))
+                } else {
+                    (
+                        peer.is_some_and(|p| p.diverged),
+                        peer.and_then(|p| p.offset_ms),
+                    )
+                };
                 DeviceStatus {
                     device_id: d.device_id,
                     name: d.name,
@@ -1508,6 +1544,8 @@ impl Inner {
                     added_ms: d.added_ms,
                     this_device,
                     online,
+                    clock_diverged,
+                    clock_offset_ms,
                 }
             })
             .collect();

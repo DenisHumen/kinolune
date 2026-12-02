@@ -156,14 +156,21 @@ fn record_and_receive_between_devices() {
     assert!(b.hlc > a.hlc);
     assert!(phone.receive(&b, T0).unwrap());
     assert_eq!(phone.state(), tv.state());
-    // A peer with a clock far in the future is refused.
+    // An op of a peer with a clock far in the future is applied, but it
+    // goes to the conflict log and does not drag this clock (SYNC-018).
     let mut far = b.clone();
     far.hlc.wall_ms = (T0 as u64) + MAX_DRIFT_MS + 1;
     far.op_id = OpId::new_v7();
-    assert!(matches!(
-        phone.receive(&far, T0),
-        Err(Error::ClockDrift { .. })
-    ));
+    assert!(phone.receive(&far, T0).unwrap());
+    let next = phone.record(&conn, progress(3_000), T0 + 1).unwrap();
+    assert!(next.hlc.wall_ms < far.hlc.wall_ms);
+    assert!(
+        phone
+            .time()
+            .conflicts()
+            .iter()
+            .any(|c| c.op_id == far.op_id)
+    );
 }
 
 #[test]

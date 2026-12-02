@@ -51,6 +51,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use crate::input::InputFrame;
 use crate::music::MusicFrame;
 use crate::proto::{Message, PROTOCOL_VERSION, PlaybackUpdate, Takeover};
+use crate::skew::ClusterTime;
 use crate::upload::UploadFrame;
 use crate::{Error, Op, OpId};
 use election::Hub;
@@ -90,6 +91,12 @@ pub struct LanConfig {
     /// How often a link of protocol 2 runs anti-entropy (SYNC-017): the
     /// version vector, the holes still open and the state digest.
     pub anti_entropy: Duration,
+    /// How often a link measures the clock offset to its peer (SYNC-018);
+    /// the first measurement is right after the handshake.
+    pub measure: Duration,
+    /// The cluster time the offsets go to ([`ClusterTime::global`] unless a
+    /// test simulates a node with another clock).
+    pub time: ClusterTime,
 }
 
 impl LanConfig {
@@ -109,6 +116,8 @@ impl LanConfig {
             playback_ttl: Duration::from_secs(600),
             tick: Duration::from_millis(250),
             anti_entropy: Duration::from_millis(crate::nodelog::DIGEST_INTERVAL_MS),
+            measure: Duration::from_millis(crate::skew::MEASURE_INTERVAL_MS),
+            time: ClusterTime::global().clone(),
         }
     }
 }

@@ -1402,7 +1402,8 @@ impl CoreSync {
         let me = self.service.device_id();
         let device_id = point.device().to_owned();
         Ok(Some(CoreResumeHint {
-            position_ms: ms(point.position_at(system_ms())),
+            // Remote stamps are on the cluster time (SYNC-018).
+            position_ms: ms(point.position_at(pa_catalog::pa_sync::skew::cluster_ms())),
             duration_ms: point.duration_ms.map_or(0, ms),
             device_name: self.name_of(&device_id),
             remote: device_id != me && device_id != LOCAL_DEVICE_ID,
@@ -1446,7 +1447,7 @@ impl CoreSync {
     /// (the "Continue on this device" banner).
     pub fn playing_elsewhere(&self) -> SyncResult<Vec<CoreRemotePlayback>> {
         let profile = self.catalog.sync_profile().map_err(io)?;
-        let now = system_ms();
+        let now = pa_catalog::pa_sync::skew::cluster_ms();
         Ok(self
             .service
             .playing_elsewhere()

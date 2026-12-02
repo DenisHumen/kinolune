@@ -13,9 +13,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::Error;
 
-/// Remote timestamps further ahead of the local physical clock than this are
-/// rejected: a peer with a broken clock must not drag every device forward.
-pub const MAX_DRIFT_MS: u64 = 5 * 60 * 1000;
+/// Remote timestamps further ahead of the local clock than this do not move
+/// it: a peer with a broken clock must not drag every device forward. The
+/// same bound as an op "from the future" (ADR-0157 §3,
+/// [`crate::skew::FUTURE_MS`]); such ops are still applied by
+/// [`crate::Replica::receive`].
+pub const MAX_DRIFT_MS: u64 = crate::skew::FUTURE_MS;
 
 /// Maximum length of a device id.
 pub const MAX_DEVICE_ID_LEN: usize = 64;
@@ -55,7 +58,9 @@ pub fn system_ms() -> u64 {
 }
 
 /// The clock of one device. Physical time is passed in, so tests are
-/// deterministic; [`HlcClock::now`] reads the system clock.
+/// deterministic; [`HlcClock::now`] reads the cluster time of this process
+/// ([`crate::skew::cluster_ms`]: the system clock corrected by the median
+/// offset to the peers, SYNC-018).
 #[derive(Debug, Clone)]
 pub struct HlcClock {
     device: String,
@@ -87,9 +92,11 @@ impl HlcClock {
         self.stamp()
     }
 
-    /// Timestamp for a local event, using the system clock.
+    /// Timestamp for a local event, using the cluster time of this
+    /// process ([`crate::skew::ClusterTime::tick`]).
     pub fn now(&mut self) -> Hlc {
-        self.tick(system_ms())
+        let time = crate::skew::ClusterTime::global();
+        time.tick(self, time.physical_ms())
     }
 
     /// Timestamp for a local event at physical time `physical_ms`. Strictly
@@ -129,6 +136,17 @@ impl HlcClock {
             }
         }
         Ok(self.stamp())
+    }
+
+    /// Moves the clock back to `wall_ms` (counter 0). The only way an HLC
+    /// goes back: [`crate::skew::ClusterTime::tick`] calls it when this
+    /// device's own clock was far in the future and its peers have shown
+    /// the right time (SYNC-018). Does nothing if `wall_ms` is not behind.
+    pub fn rebase(&mut self, wall_ms: u64) {
+        if wall_ms < self.wall_ms {
+            self.wall_ms = wall_ms;
+            self.counter = 0;
+        }
     }
 
     /// Next logical step; on counter overflow moves to the next millisecond.
