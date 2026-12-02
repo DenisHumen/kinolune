@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// «Плеер на Android: Стандартный / Media3 (бета)» (PLAY-AND-003, ADR-NNNN).
+// «Плеер на Android: Стандартный / Media3 (бета)» (PLAY-AND-003, ADR-0179).
 // Media3 plays a video in the native player of pa_player_android: network
 // files are read straight from the core (CoreDataSource over the core's
 // ByteSource, ADR-0127), or through the loopback proxy when that is not
 // possible. The controls are Media3's own (PlayerView, variant A of
 // ADR-0008) until the app's OSD runs above it; the standard player
 // (media_kit) stays the default and plays what Media3 cannot open.
+//
+// PLAY-AND-007 (ADR-NNNN): with Media3 chosen, the core's Auto (capability
+// matrix, refined by the device's decoders) decides before Media3 starts:
+// AVI, WMV and other files Media3 does not take go straight to the libmpv
+// fallback — the standard player. A file Media3 still fails to open closes
+// its player at once and falls back the same way.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_player_android/pa_player_android.dart';
 
 import '../integration/android_player.dart';
+import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
@@ -30,6 +37,68 @@ bool media3Plays(String uri) {
   if (uri.startsWith('/')) return true;
   final scheme = Uri.tryParse(uri)?.scheme.toLowerCase();
   return const {'file', 'content', 'http', 'https'}.contains(scheme);
+}
+
+/// The probe's names of the file [uri] for the core's Auto
+/// (`pa_playback::ProbeFacts`): [tech] of the item when [uri] is its own
+/// file, else only the name (a server stream, another version).
+Map<String, Object?> engineFacts(String uri, TechInfo? tech) => {
+  'file_name': Uri.tryParse(uri)?.path ?? uri,
+  if (tech != null) ...{
+    'container': tech.container,
+    'video_codec': tech.videoCodec,
+    'hdr': [
+      for (final h in tech.hdr)
+        switch (h) {
+          HdrFormat.dolbyVision => 'dolby_vision',
+          HdrFormat.hdr10Plus => 'hdr10_plus',
+          HdrFormat.hdr10 => 'hdr10',
+          HdrFormat.hlg => 'hlg',
+        },
+    ],
+    'audio_formats': tech.audioFormats,
+  },
+};
+
+/// Whether Media3 plays [uri] of [item] (PLAY-AND-007): false when the
+/// core's Auto picks the libmpv fallback (the standard player) for it.
+/// When the file's type is unknown or the question fails, Media3 tries
+/// (and [playInMedia3] falls back if it cannot open the file). [details]
+/// and [choose] are replaceable in tests.
+Future<bool> media3Chosen(
+  Library library,
+  LibraryItem item,
+  String uri, {
+  Future<TechInfo?> Function()? details,
+  Future<String?> Function(Map<String, Object?> facts)? choose,
+}) async {
+  TechInfo? tech;
+  if (uri == item.playbackUri) {
+    try {
+      tech = await (details ?? () => _tech(library, item))();
+    } catch (e) {
+      debugPrint('Tech info of ${item.id} not read: $e');
+    }
+  }
+  final facts = engineFacts(uri, tech);
+  try {
+    final engine = await (choose ?? PaPlayerAndroid.chooseEngine)(facts);
+    if (engine == 'mpv') {
+      debugPrint('Auto: libmpv plays ${item.id} (${facts['container']}, '
+          '${facts['video_codec']})');
+      return false;
+    }
+  } on PlatformException catch (e) {
+    debugPrint('Engine choice failed: $e');
+  } on MissingPluginException catch (e) {
+    debugPrint('Engine choice is not in this build: $e');
+  }
+  return true;
+}
+
+Future<TechInfo?> _tech(Library library, LibraryItem item) async {
+  if (library is! LibraryDetails) return null;
+  return (await (library as LibraryDetails).details(item.id)).tech;
 }
 
 /// Plays [request] in Media3 and returns where it stopped, or null when the

@@ -84,6 +84,22 @@ class PaPlayerAndroid {
     return (tag: tag, state: state.cast<String, Object?>());
   }
 
+  /// Which engine plays a file (PLAY-AND-007): `media3`, `mpv` (the libmpv
+  /// fallback, i.e. the app's standard player) or null when the file's type
+  /// is unknown — then Media3 tries and the app falls back if it fails.
+  /// [facts] are the probe's names as in `pa_playback::ProbeFacts`:
+  /// `container`, `video_codec`, `hdr`, `audio_formats`, `file_name`. The
+  /// core decides by its capability matrix, refined by this device's
+  /// decoders.
+  static Future<String?> chooseEngine(Map<String, Object?> facts) async {
+    final json = await channel.invokeMethod<String>('chooseEngine', {
+      'facts': jsonEncode(facts),
+    });
+    if (json == null) return null;
+    final engine = (jsonDecode(json) as Map)['engine'];
+    return engine is String ? engine : null;
+  }
+
   /// Starts the OSD engine in advance so opening the player does not wait
   /// for it (ADR-0008: its start blocks the main thread).
   static Future<void> prewarmOsd({String osdEntrypoint = 'osdMain'}) =>

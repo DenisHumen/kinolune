@@ -15,6 +15,8 @@ import androidx.annotation.OptIn
 import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import dev.projectalpha.core.EngineEvent
+import dev.projectalpha.core.EngineListener
 import dev.projectalpha.core.MediaSource
 import dev.projectalpha.core.OpenRequest
 import dev.projectalpha.core.engineStateToJson
@@ -78,6 +80,16 @@ class PlayerActivity : FragmentActivity() {
             if (!isFinishing) matcher.match(format.frameRate, format.width, format.height, options)
         }
         if (nativeOsd) {
+            // PLAY-AND-007: a file Media3 cannot open (format, codec) closes the player at once, so the app opens it
+            // in the libmpv fallback instead of leaving the user in front of an error. Errors after the file
+            // loaded stay on screen.
+            engine.setListener(
+                object : EngineListener {
+                    override fun onEvent(event: EngineEvent) {
+                        if (event is EngineEvent.Error && !engine.state().loaded) runOnUiThread { if (!isFinishing) finish() }
+                    }
+                },
+            )
             val view = PlayerView(this).apply { player = engine.exoPlayer }
             root.addView(view, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             // PlayerView's SubtitleView shows Media3's cues; ASS (libass) goes into its video frame (PLAY-AND-006).
