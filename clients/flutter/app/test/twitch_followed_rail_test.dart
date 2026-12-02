@@ -241,9 +241,16 @@ void main() {
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
+    final tip = t.widget<Tooltip>(
+      find.byKey(const ValueKey('twitch-rail-tip-user2')),
+    );
+    expect(tip.message, allOf(contains('User2'), contains('Game 2')));
+    expect(tip.message, contains('4.32K'));
+    expect(find.text(tip.message!), findsNothing);
     await mouse.moveTo(t.getCenter(_row('user2')));
     await t.pump(const Duration(seconds: 1));
-    expect(find.text('User2 · Game 2 · 4.3K viewers'), findsOne);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text(tip.message!), findsOne);
     await mouse.moveTo(Offset.zero);
     await t.pumpAndSettle();
 
@@ -282,14 +289,14 @@ void main() {
     await t.tap(find.byKey(const ValueKey('twitch-rail-more')));
     await t.pump();
     await t.scrollUntilVisible(
-      find.byKey(const ValueKey('twitch-rail-user15')),
+      find.byKey(const ValueKey('twitch-rail-less')),
       100,
       scrollable: find.descendant(
         of: find.byKey(const ValueKey('twitch-rail-list')),
         matching: find.byType(Scrollable),
       ),
     );
-    expect(find.byKey(const ValueKey('twitch-rail-less')), findsOne);
+    expect(find.byKey(const ValueKey('twitch-rail-user15')), findsOne);
     // Fifteen channels: still one request.
     expect(h.helix.requests, hasLength(1));
     await t.pumpWidget(const SizedBox());

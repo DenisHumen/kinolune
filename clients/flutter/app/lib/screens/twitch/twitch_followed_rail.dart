@@ -355,12 +355,22 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
             : const Duration(milliseconds: 200),
         curve: Curves.easeOutCubic,
         width: width,
+        clipBehavior: Clip.hardEdge,
         decoration: BoxDecoration(
           border: Border(right: BorderSide(color: KColors.stroke)),
         ),
         child: Stack(
           children: [
-            Positioned.fill(child: list),
+            // Laid out at the target width while the panel animates: the
+            // edge uncovers or clips it, nothing squeezes.
+            Positioned.fill(
+              child: OverflowBox(
+                alignment: AlignmentDirectional.topStart,
+                minWidth: width - 1,
+                maxWidth: width - 1,
+                child: list,
+              ),
+            ),
             if (!collapsed)
               Positioned(
                 top: 0,
