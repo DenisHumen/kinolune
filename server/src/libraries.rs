@@ -604,7 +604,10 @@ impl Libraries {
         // SRV-024: the hashes by AniDB with the owner's account; the hash
         // wins over the name. Works the hashes moved are fetched again.
         if anidb && !self.inner.cancel.is_cancelled() {
-            let report = self.inner.anidb.run(&self.inner.catalog, &self.inner.cancel);
+            let report = self
+                .inner
+                .anidb
+                .run(&self.inner.catalog, &self.inner.cancel);
             if report.is_some_and(|r| r.confirmed + r.corrected > 0) {
                 if self.inner.metadata.enabled && !self.inner.cancel.is_cancelled() {
                     self.provider_run();

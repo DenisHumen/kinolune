@@ -395,7 +395,10 @@ impl Previews {
 
     /// The job: previews for one file or every video file.
     fn run(&self, ctx: &JobContext) -> RunOutcome {
-        let one = ctx.params().get("file_id").and_then(serde_json::Value::as_i64);
+        let one = ctx
+            .params()
+            .get("file_id")
+            .and_then(serde_json::Value::as_i64);
         let after = ctx
             .checkpoint()
             .and_then(|c| c.get("after"))
@@ -538,7 +541,10 @@ pub(crate) async fn frame(
     let mut response = axum::body::Bytes::copy_from_slice(&frame.image).into_response();
     let h = response.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=3600"),
+    );
     h.insert("x-trickplay-position", HeaderValue::from(frame.position_ms));
     h.insert("x-trickplay-image-id", HeaderValue::from(frame.image_id));
     if let Some(c) = frame.crop

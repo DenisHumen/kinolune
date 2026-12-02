@@ -122,6 +122,9 @@ struct Inner {
     config: AnidbConfig,
     tls: bool,
     account: Mutex<Option<AnidbAccount>>,
+    /// The client of the account, kept between runs: its queue keeps four
+    /// seconds between the packets of consecutive runs too.
+    client: Mutex<Option<Arc<AnidbUdp>>>,
     last: Mutex<Option<AnidbRun>>,
 }
 
@@ -177,6 +180,7 @@ impl AnidbControl {
                 config: config.clone(),
                 tls,
                 account: Mutex::new(account),
+                client: Mutex::new(None),
                 last: Mutex::new(None),
             }),
         }
@@ -209,6 +213,7 @@ impl AnidbControl {
             .map_err(|e| AuthError::Internal(format!("AniDB account not saved: {e}")))?;
         tracing::info!(user = %account.username, "AniDB account set");
         *lock(&self.inner.account) = Some(account);
+        lock(&self.inner.client).take();
         Ok(())
     }
 
@@ -220,6 +225,7 @@ impl AnidbControl {
                 .delete(&secret_key(name))
                 .map_err(|e| AuthError::Internal(format!("AniDB account not removed: {e}")))?;
         }
+        lock(&self.inner.client).take();
         if lock(&self.inner.account).take().is_some() {
             tracing::info!("AniDB account removed");
         }
@@ -235,27 +241,12 @@ impl AnidbControl {
     /// seconds). `None` without an account or without a socket (offline:
     /// the next run tries again).
     pub fn run(&self, catalog: &Catalog, cancel: &CancelToken) -> Option<AnidbReport> {
-        let account = lock(&self.inner.account).clone()?;
-        let transport =
-            match StdUdpTransport::connect(&self.inner.config.server, self.inner.config.local_port)
-            {
-                Ok(t) => t,
-                Err(e) => {
-                    tracing::warn!(error = %e, "AniDB is not reachable");
-                    return None;
-                }
-            };
-        let client = AnidbUdp::new(
-            account,
-            UdpConfig::default(),
-            Box::new(transport),
-            Arc::new(SystemClock::default()),
-        );
+        let client = self.client()?;
         let options = AnidbRunOptions {
             max_files: self.inner.config.max_files.max(1),
             ..AnidbRunOptions::default()
         };
-        let report = catalog.identify_by_anidb(&client, &options, cancel, &mut |_, _| {});
+        let report = catalog.identify_by_anidb(client.as_ref(), &options, cancel, &mut |_, _| {});
         client.logout();
         match report {
             Ok(r) => {
@@ -284,6 +275,32 @@ impl AnidbControl {
                 None
             }
         }
+    }
+
+    /// The client of the account, made on first use.
+    fn client(&self) -> Option<Arc<AnidbUdp>> {
+        let account = lock(&self.inner.account).clone()?;
+        let mut slot = lock(&self.inner.client);
+        if let Some(c) = slot.as_ref() {
+            return Some(Arc::clone(c));
+        }
+        let transport =
+            match StdUdpTransport::connect(&self.inner.config.server, self.inner.config.local_port)
+            {
+                Ok(t) => t,
+                Err(e) => {
+                    tracing::warn!(error = %e, "AniDB is not reachable");
+                    return None;
+                }
+            };
+        let client = Arc::new(AnidbUdp::new(
+            account,
+            UdpConfig::default(),
+            Box::new(transport),
+            Arc::new(SystemClock::default()),
+        ));
+        *slot = Some(Arc::clone(&client));
+        Some(client)
     }
 
     fn status(&self, unseen_notices: u64) -> AnidbStatus {
