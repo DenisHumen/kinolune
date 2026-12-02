@@ -280,6 +280,11 @@ struct PaginationField {
 }
 
 impl<T> Envelope<T> {
+    /// `total` of lists that carry one (`channels/followers`).
+    pub(crate) fn total(&self) -> Option<u64> {
+        self.total
+    }
+
     fn next(&self) -> Option<Cursor> {
         self.pagination
             .as_ref()
