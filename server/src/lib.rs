@@ -248,14 +248,21 @@ impl Server {
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
             let family_config = config.family.clone();
+            let secrets_config = config.secrets.clone();
             let data_dir = data_dir.to_owned();
             let activity = activity.clone();
             let events = events.clone();
             tokio::task::spawn_blocking(move || {
                 let library = Library::open(&path)?;
                 let media = media::Media::open(&path, &data_dir)?;
-                let hub =
-                    sync::Hub::open(&journal, library.clone(), &sync_config, &data_dir, addr)?;
+                let hub = sync::Hub::open(
+                    &journal,
+                    library.clone(),
+                    &sync_config,
+                    &data_dir,
+                    addr,
+                    &secrets_config,
+                )?;
                 let auth = auth::Auth::open(&data_dir, hub.pairing().clone(), &auth_config)?;
                 // The server id is the hub id: one stable UUID per server.
                 let tls = tls_config

@@ -4,7 +4,8 @@
 //! On first start the server founds a family: its device id is the hub id,
 //! its keys and the family key go into an encrypted secrets file in the
 //! data directory (`pa_secrets::EncryptedFileStore`; a headless server has no
-//! OS keychain), the roster into [`ROSTER_FILE`].
+//! OS keychain), the roster into [`ROSTER_FILE`]. The key of that file can
+//! live outside the data directory ([`open_secrets`], BUG-044).
 //!
 //! - **Pairing:** an administrator asks for a code
 //!   (`POST /api/v1/pair/invite`, SRV-003 [`crate::auth`]); a new device connects to the WebSocket
@@ -31,6 +32,7 @@ use serde::Serialize;
 use tokio::sync::broadcast;
 
 use crate::Error;
+use crate::config::{ENV_SECRETS_KEY_FILE, SecretsConfig};
 
 /// Roster (trust store) file inside the data directory.
 pub const ROSTER_FILE: &str = "devices.json";
@@ -88,17 +90,62 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Opens the server's encrypted secrets file in `data_dir`: with the
+/// separate key of `secrets.key_file` when set (moving a store that has its
+/// key next to it, BUG-044), else with the key next to the secrets. Warns
+/// when a copy of the data directory alone would open the secrets (no
+/// separate key and no machine id, as in Docker). Blocking.
+pub fn open_secrets(data_dir: &Path, secrets: &SecretsConfig) -> Result<EncryptedFileStore, Error> {
+    let err = |e: pa_secrets::SecretError| Error::Pairing {
+        path: data_dir.to_owned(),
+        source: pa_pairing::Error::from(e),
+    };
+    let store = match &secrets.key_file {
+        Some(key_file) => {
+            let store = EncryptedFileStore::open_with_key_file(data_dir, key_file).map_err(err)?;
+            if store.migrated() {
+                tracing::info!(
+                    key_file = %key_file.display(),
+                    "secrets: moved to the separate key file; the key in the data directory is deleted"
+                );
+            }
+            store
+        }
+        None => EncryptedFileStore::open(data_dir).map_err(|e| match e {
+            pa_secrets::SecretError::KeyNeeded => Error::Config(format!(
+                "{}: the secrets file needs its key file; set {ENV_SECRETS_KEY_FILE} \
+                 (or [secrets] key_file) to the file it was made with",
+                data_dir.join(pa_secrets::SECRETS_FILE).display()
+            )),
+            e => err(e),
+        })?,
+    };
+    if !store.protected_from_copies() {
+        tracing::warn!(
+            "secrets: the key lies next to the secrets and there is no /etc/machine-id, so a \
+             copy of the data directory (a backup, a Docker volume) opens the token signing key \
+             and the family keys; give the key separately with {ENV_SECRETS_KEY_FILE} \
+             (a Docker secret, packaging/server/README.md)"
+        );
+    }
+    Ok(store)
+}
+
 impl Pairing {
     /// Loads the family from `data_dir` or founds a new one with the server
-    /// as `device_id`. `addr` goes into QR codes. Blocking.
-    pub fn open(data_dir: &Path, device_id: &str, addr: Option<String>) -> Result<Self, Error> {
+    /// as `device_id`. `addr` goes into QR codes; the secrets file opens with
+    /// the key of `secrets` ([`open_secrets`]). Blocking.
+    pub fn open(
+        data_dir: &Path,
+        device_id: &str,
+        addr: Option<String>,
+        secrets: &SecretsConfig,
+    ) -> Result<Self, Error> {
         let err = |source| Error::Pairing {
             path: data_dir.to_owned(),
             source,
         };
-        let store: Arc<dyn SecretStore> = Arc::new(
-            EncryptedFileStore::open(data_dir).map_err(|e| err(pa_pairing::Error::from(e)))?,
-        );
+        let store: Arc<dyn SecretStore> = Arc::new(open_secrets(data_dir, secrets)?);
         let roster_path = data_dir.join(ROSTER_FILE);
         let family = match Family::load(store.as_ref(), &roster_path).map_err(err)? {
             Some(family) => family,
