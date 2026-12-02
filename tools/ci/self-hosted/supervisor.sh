@@ -129,7 +129,7 @@ slot_loop() {
       --network "kinolune-runner-int-$slot" \
       --cpus 16 --cpuset-cpus "$KR_CPUSET" --cpu-shares 512 \
       --memory "$KR_MEMORY" --memory-swap "$KR_MEMORY" --pids-limit 16384 \
-      --tmpfs "/tmp:rw,nosuid,nodev,size=$KR_TMPFS" \
+      --tmpfs "/tmp:rw,exec,nosuid,nodev,size=$KR_TMPFS" \
       --cap-drop ALL --security-opt no-new-privileges \
       -v "kinolune-runner-cache-$slot:/home/runner/cache" \
       -e KR_CACHE_MAX_GB="$KR_CACHE_MAX_GB" \

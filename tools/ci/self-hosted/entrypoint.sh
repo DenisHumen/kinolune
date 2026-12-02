@@ -40,14 +40,27 @@ rustup-init -y --no-modify-path --profile minimal --default-toolchain none >/dev
 rm -rf "$GRADLE_USER_HOME/init.d" "$GRADLE_USER_HOME/init.gradle" \
   "$GRADLE_USER_HOME/init.gradle.kts" "$GRADLE_USER_HOME/gradle.properties"
 
+# A job cancelled while subosito/flutter-action unpacked the SDK leaves a
+# half-extracted tree, and the action skips the download when the directory
+# exists: drop every Flutter SDK in the tool cache that is not a whole clone.
+for d in "$RUNNER_TOOL_CACHE"/flutter/*/flutter; do
+  [ -d "$d" ] || continue
+  if [ ! -d "$d/.git" ] || [ ! -x "$d/bin/flutter" ]; then
+    echo "dropping incomplete Flutter SDK ${d%/flutter}"
+    rm -rf "${d%/flutter}"
+  fi
+done
+
 if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
   mkdir -p "$ANDROID_HOME"
   cp -a /opt/android-seed/. "$ANDROID_HOME/"
 fi
-# Same as the GitHub-hosted image: SDK licences accepted, so Gradle can
-# fetch the NDK and platforms the build asks for.
-if [ ! -f "$ANDROID_HOME/licenses/android-sdk-license" ]; then
-  yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+# Like the GitHub-hosted image: platform-tools installed and SDK licences
+# accepted (sdkmanager does both), so Flutter finds the SDK and Gradle can
+# fetch the NDK and platforms the build asks for. Uses the proxy from env.
+if [ ! -d "$ANDROID_HOME/platform-tools" ]; then
+  "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools >/dev/null 2>&1 ||
+    echo "warning: sdkmanager platform-tools failed" >&2
 fi
 
 # Gradle/JVM do not read *_proxy variables.
