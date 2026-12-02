@@ -643,7 +643,8 @@ impl World {
     }
 }
 
-/// The schema of `sync_outbox` (table and indexes) as the library's
+/// The schema of `sync_outbox` (table and indexes; not the trigger that
+/// feeds the folder journal) as the library's
 /// migrations create it, read once: running every migration for each
 /// simulated device would cost more than the simulation.
 fn outbox_schema() -> &'static [String] {
@@ -651,7 +652,10 @@ fn outbox_schema() -> &'static [String] {
     SCHEMA.get_or_init(|| {
         let conn = pa_library::open_in_memory().unwrap();
         let mut stmt = conn
-            .prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'sync_outbox' AND sql IS NOT NULL ORDER BY type DESC")
+            .prepare(
+                "SELECT sql FROM sqlite_master WHERE tbl_name = 'sync_outbox'
+                 AND type IN ('table', 'index') AND sql IS NOT NULL ORDER BY type DESC",
+            )
             .unwrap();
         let schema: Vec<String> = stmt
             .query_map([], |r| r.get(0))
