@@ -566,6 +566,12 @@ void main() {
       expect(env.setup.calls.last, 'signIn $_address $_fp Denys');
       final session = env.setup.session!;
       expect(find.text(l.serverManageStatusIdle), findsOneWidget);
+      // UI-064: «Аккаунт AniDB» under the folders (this server is older).
+      expect(find.byKey(const ValueKey('server-anidb')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('server-anidb-unsupported')),
+        findsOneWidget,
+      );
 
       // Add a folder through the same picker.
       await _tap(tester, 'server-manage-add');
