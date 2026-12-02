@@ -912,7 +912,7 @@ class ChannelAboutTab extends StatelessWidget {
                   children: [
                     for (final u in links)
                       KButton(
-                        key: ValueKey('twitch-channel-link-${u.host}${u.path}'),
+                        key: ValueKey('twitch-channel-link-$u'),
                         icon: Icons.link,
                         label: '${u.host}${u.path == '/' ? '' : u.path}',
                         onPressed: () => _open(context, u, tv: d.isTv),
