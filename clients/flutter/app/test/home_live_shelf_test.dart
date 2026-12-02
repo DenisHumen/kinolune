@@ -232,17 +232,16 @@ void main() {
 
     testWidgets('scrolled away: no request', (t) async {
       // Short enough for the row to leave the view entirely.
-      final (_, b) = await _app(t, size: const Size(1280, 320));
-      final list = find
-          .ancestor(of: find.byKey(_shelf), matching: find.byType(Scrollable))
-          .first;
-      await t.drag(list, const Offset(0, -3000));
+      final (_, b) = await _app(t, size: const Size(1280, 440));
+      // Drag Home's list in its middle (the row itself may leave the tree).
+      const at = Offset(800, 300);
+      await t.dragFrom(at, const Offset(0, -3000));
       await settle(t);
       final calls = _streams(b);
       await t.pump(const Duration(minutes: 3));
       await settle(t);
       expect(_streams(b), calls);
-      await t.drag(list, const Offset(0, 6000));
+      await t.dragFrom(at, const Offset(0, 6000));
       await settle(t);
       expect(_streams(b), calls + 1);
       await _end(t);
