@@ -15,7 +15,7 @@ import 'dart:math' as math;
 import 'dart:ui' show FontFeature, lerpDouble;
 
 import 'package:flutter/widgets.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 /// How long a roll takes. A local constant until the motion tokens of the
 /// redesign (DSN-025) give it a name.
@@ -123,20 +123,13 @@ class _RollingCountState extends State<RollingCount>
   Widget build(BuildContext context) {
     final style = DefaultTextStyle.of(context).style
         .merge(widget.style)
-        .copyWith(
-          fontFeatures: const [FontFeature.tabularFigures()],
-        );
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     final text = _text(context, widget.value);
     _shown = text;
     final from = _from;
     final label = widget.semanticsLabel?.call(text) ?? text;
     final Widget child = from == null
-        ? Text(
-            text,
-            style: style,
-            maxLines: 1,
-            softWrap: false,
-          )
+        ? Text(text, style: style, maxLines: 1, softWrap: false)
         : AnimatedBuilder(
             animation: _roll,
             builder: (context, _) => _RollFrame(
@@ -149,11 +142,7 @@ class _RollingCountState extends State<RollingCount>
             ),
           );
     // Only the settled number is announced, never a frame of a roll.
-    return Semantics(
-      label: label,
-      excludeSemantics: true,
-      child: child,
-    );
+    return Semantics(label: label, excludeSemantics: true, child: child);
   }
 }
 
@@ -211,7 +200,8 @@ class _RollFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scaler = MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
+    final scaler =
+        MediaQuery.maybeTextScalerOf(context) ?? TextScaler.noScaling;
     final dir = Directionality.maybeOf(context) ?? TextDirection.ltr;
     final a = _layout(from, style, scaler, dir);
     final b = _layout(to, style, scaler, dir);

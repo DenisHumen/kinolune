@@ -46,9 +46,7 @@ class _Helix extends Fake implements TwitchBackend {
     requests.add(List.of(userIds));
     final e = error;
     if (e != null) throw e;
-    return [
-      for (final id in userIds) ?live[id],
-    ];
+    return [for (final id in userIds) ?live[id]];
   }
 
   @override
@@ -166,7 +164,7 @@ void main() {
       expect(helix.requests, hasLength(1));
       // Back in front: the data is old, ask at once.
       stats.setForeground(true);
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 1));
       expect(helix.requests, hasLength(2));
 
       s.cancel();
@@ -175,9 +173,7 @@ void main() {
       expect(helix.requests, hasLength(2));
     });
 
-    testWidgets('429 doubles the period, a good answer restores it', (
-      t,
-    ) async {
+    testWidgets('429 doubles the period, a good answer restores it', (t) async {
       setUpStats(t);
       final s = stats.subscribe(userId: '1');
       helix.error = const TwitchUnavailable(
@@ -237,9 +233,7 @@ void main() {
     );
 
     for (final (name, size, form) in sizes) {
-      testWidgets('stream card on a $name: shown and kept current', (
-        t,
-      ) async {
+      testWidgets('stream card on a $name: shown and kept current', (t) async {
         setSurface(t, size);
         final backend = FakeTwitchBackend.demo(now: demoNow);
         final services = await twitchServices(twitch: backend);
@@ -280,9 +274,7 @@ void main() {
     }
 
     for (final (name, size, form) in sizes) {
-      testWidgets('native player on a $name: eye and count by LIVE', (
-        t,
-      ) async {
+      testWidgets('native player on a $name: eye and count by LIVE', (t) async {
         setSurface(t, size);
         final services = await twitchServices(twitchNative: true);
         final source = _Source();

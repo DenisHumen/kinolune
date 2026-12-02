@@ -67,7 +67,7 @@ const _legacy = <String, int>{
   'lib/screens/twitch/twitch_multiview_screen.dart': 11,
   'lib/screens/twitch/twitch_player_screen.dart': 26,
   'lib/screens/twitch/twitch_record_live.dart': 4,
-  'lib/screens/twitch/twitch_widgets.dart': 23,
+  'lib/screens/twitch/twitch_widgets.dart': 22,
   'lib/services/local_profile.dart': 8,
   'lib/shell/app_shell.dart': 10,
   'lib/sync/handoff_ui.dart': 5,

@@ -609,25 +609,41 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    // TWI-044: LIVE and the live viewer count.
+                    // TWI-044: LIVE and the live viewer count; a crowded
+                    // phone bar keeps the count only and never overflows.
                     if (widget.target.isLive &&
                         login != null &&
                         login.isNotEmpty) ...[
                       const SizedBox(width: 10),
-                      const LiveBadge(),
-                      const SizedBox(width: 8),
-                      LiveViewerCount(
-                        key: const ValueKey('twitch-embed-viewers'),
-                        login: login,
-                        userId: _services.twitch.channelOf(login).userId,
-                        stream: _services.twitch.liveOf(
-                          _services.twitch.channelOf(login),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!_phone) ...[
+                                const LiveBadge(),
+                                const SizedBox(width: 8),
+                              ],
+                              LiveViewerCount(
+                                key: const ValueKey('twitch-embed-viewers'),
+                                login: login,
+                                userId: _services.twitch
+                                    .channelOf(login)
+                                    .userId,
+                                stream: _services.twitch.liveOf(
+                                  _services.twitch.channelOf(login),
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                color: KColors.onArt,
+                              ),
+                            ],
+                          ),
                         ),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        color: KColors.onArt,
                       ),
                     ],
                   ],

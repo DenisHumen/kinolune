@@ -41,7 +41,8 @@ const liveStatsGather = Duration(milliseconds: 300);
 
 /// What one subscriber sees: the live stream, or null when unknown yet or
 /// offline ([offline] tells which).
-abstract interface class LiveStatsEntry implements ValueListenable<TwitchStream?> {
+abstract interface class LiveStatsEntry
+    implements ValueListenable<TwitchStream?> {
   /// Helix answered and the channel is not live.
   bool get offline;
 }
@@ -59,6 +60,7 @@ class _Entry extends ChangeNotifier implements LiveStatsEntry {
 
   /// The login matched no channel: nothing to ask Helix about.
   bool unknownLogin = false;
+
   /// No longer polled (all subscribers left).
   bool detached = false;
   TwitchStream? _value;
@@ -229,9 +231,7 @@ class LiveStats {
     _lastPoll = clock();
     try {
       await _resolveLogins();
-      final ids = <String>{
-        for (final e in _entries.values) ?e.userId,
-      }.toList();
+      final ids = <String>{for (final e in _entries.values) ?e.userId}.toList();
       final found = <String, TwitchStream>{};
       for (var i = 0; i < ids.length; i += liveStatsBatch) {
         final chunk = ids.sublist(i, math.min(i + liveStatsBatch, ids.length));

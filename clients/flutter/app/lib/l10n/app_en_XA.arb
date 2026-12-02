@@ -2601,5 +2601,6 @@
   "familySourcesPick": "{count, plural, one{Óñ· {count} šéŕṽéŕ···} other{Óñ· {count} šéŕṽéŕš — þíçķ ŵĥéŕé ţó ŵáţçĥ ƒŕóɱ··············}}",
   "familySourcesShow": "{count, plural, one{Óñ· {count} šéŕṽéŕ···} other{Óñ· {count} šéŕṽéŕš···}}",
   "familySourceGone": "[Ţĥíš šéŕṽéŕ íš óúţ óƒ ŕéáçĥ ŕíĝĥţ ñóŵ···············]",
-  "familyServerUnnamed": "[Šéŕṽéŕ···]"
+  "familyServerUnnamed": "[Šéŕṽéŕ···]",
+  "twitchViewersCount": "{count, plural, =1{{shown} ṽíéŵéŕ···} other{{shown} ṽíéŵéŕš···}}"
 }

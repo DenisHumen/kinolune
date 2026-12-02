@@ -3,10 +3,10 @@
 // TWI-044: RollingCount rolls changed digits instead of jumping, keeps its
 // width steady, honours Reduce Motion and announces only the final number.
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/widgets/rolling_count.dart';
+import 'package:material_ui/material_ui.dart';
 
 final _frame = find.byKey(const ValueKey('rolling-count-frame'));
 
@@ -19,7 +19,7 @@ Widget _host(
 }) => MaterialApp(
   locale: Locale(locale),
   supportedLocales: const [Locale('en'), Locale('ru'), Locale('uk')],
-  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  localizationsDelegates: kLocalizationsDelegates,
   home: MediaQuery(
     data: MediaQueryData(disableAnimations: reduceMotion),
     child: Scaffold(
@@ -161,9 +161,7 @@ void main() {
     expect(find.text('1 млн'), findsOneWidget);
   });
 
-  testWidgets('compact formats follow the locale and roll too', (
-    tester,
-  ) async {
+  testWidgets('compact formats follow the locale and roll too', (tester) async {
     await tester.pumpWidget(_host(12345, compact: true));
     expect(find.text('12.3K'), findsOneWidget);
     await tester.pumpWidget(_host(12456, compact: true));

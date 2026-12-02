@@ -5,6 +5,7 @@
 // the "Open on Twitch" sheet. No Twitch logo anywhere (brand guidelines,
 // research 06 §1.5): Twitch is named in text only.
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -445,7 +446,7 @@ class _LiveViewerCountState extends State<LiveViewerCount> {
 
   /// Off while the widget is not on screen: a hidden section of the
   /// `IndexedStack` or a page under another one (tickers are muted there).
-  ValueListenable<bool>? _onScreen;
+  ValueListenable<TickerModeData>? _onScreen;
 
   String? get _userId {
     final id = widget.stream?.userId ?? widget.userId;
@@ -457,7 +458,7 @@ class _LiveViewerCountState extends State<LiveViewerCount> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final onScreen = TickerMode.getNotifier(context);
+    final onScreen = TickerMode.getValuesNotifier(context);
     final stats = liveStatsOf(context);
     if (!identical(onScreen, _onScreen)) {
       _onScreen?.removeListener(_onScreenChanged);
@@ -497,7 +498,7 @@ class _LiveViewerCountState extends State<LiveViewerCount> {
     _sub = null;
     final stats = _stats;
     final id = _userId, login = _login;
-    final shown = _onScreen?.value ?? true;
+    final shown = _onScreen?.value.enabled ?? true;
     if (stats != null &&
         shown &&
         (id != null || (login != null && login.isNotEmpty))) {
