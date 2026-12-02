@@ -169,13 +169,10 @@ fn dynamic_range(hdr: &[String]) -> (DynamicRange, Option<DynamicRange>) {
     match hdr.first().map(String::as_str) {
         Some("dolby_vision") => {
             // HDR10+ metadata rides on an HDR10 base layer.
-            let base = hdr[1..]
-                .iter()
-                .find_map(|s| range(s))
-                .map(|r| match r {
-                    DynamicRange::Hdr10Plus => DynamicRange::Hdr10,
-                    r => r,
-                });
+            let base = hdr[1..].iter().find_map(|s| range(s)).map(|r| match r {
+                DynamicRange::Hdr10Plus => DynamicRange::Hdr10,
+                r => r,
+            });
             match base {
                 Some(base) => (DynamicRange::DolbyVision8, Some(base)),
                 None => (DynamicRange::DolbyVision5, None),

@@ -202,14 +202,25 @@ fn select_android_engine_sends_avi_and_wmv_to_libmpv() {
         v["engine"].as_str().map(str::to_owned)
     };
     assert_eq!(
-        engine(r#"{"container":"avi","video_codec":"mpeg4","audio_formats":["mp3"]}"#, &[]).as_deref(),
+        engine(
+            r#"{"container":"avi","video_codec":"mpeg4","audio_formats":["mp3"]}"#,
+            &[]
+        )
+        .as_deref(),
         Some("mpv")
     );
     assert_eq!(
-        engine(r#"{"container":"asf","video_codec":"wmv2","audio_formats":["wmav2"]}"#, &[]).as_deref(),
+        engine(
+            r#"{"container":"asf","video_codec":"wmv2","audio_formats":["wmav2"]}"#,
+            &[]
+        )
+        .as_deref(),
         Some("mpv")
     );
-    assert_eq!(engine(r#"{"file_name":"/x/clip.WMV"}"#, &[]).as_deref(), Some("mpv"));
+    assert_eq!(
+        engine(r#"{"file_name":"/x/clip.WMV"}"#, &[]).as_deref(),
+        Some("mpv")
+    );
     let mkv = r#"{"container":"matroska,webm","video_codec":"h264","audio_formats":["aac"]}"#;
     assert_eq!(engine(mkv, &[]).as_deref(), Some("media3"));
     assert_eq!(engine(mkv, &["h264"]).as_deref(), Some("mpv"));
