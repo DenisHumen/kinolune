@@ -308,10 +308,13 @@ impl CoreNextcloud {
             })?;
         s::pa_nextcloud::fetch_fingerprint(&url, std::time::Duration::from_secs(10))
             .map(|f| f.to_string())
-            .map_err(|e| s::Error::Server {
-                kind: e.kind(),
-                message: e.message().to_owned(),
-            }.into())
+            .map_err(|e| {
+                s::Error::Server {
+                    kind: e.kind(),
+                    message: e.message().to_owned(),
+                }
+                .into()
+            })
     }
 
     /// Forgets a sign-in.

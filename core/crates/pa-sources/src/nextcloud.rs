@@ -59,8 +59,7 @@ impl NextcloudSignIn {
     pub fn start(address: &str, tls_pin: Option<&str>, app_name: &str) -> Result<Self> {
         let tls = trust(tls_pin)?;
         let server = pa_nextcloud::discover(address, tls).map_err(|e| server_error(&e, None))?;
-        let flow =
-            LoginFlow::start(&server, tls, app_name).map_err(|e| server_error(&e, None))?;
+        let flow = LoginFlow::start(&server, tls, app_name).map_err(|e| server_error(&e, None))?;
         Ok(Self {
             server,
             tls_pin: tls_pin.map(str::to_owned).filter(|p| !p.trim().is_empty()),
@@ -113,13 +112,8 @@ pub fn nextcloud_password_login(
     app_password: &str,
     tls_pin: Option<&str>,
 ) -> Result<Account> {
-    Account::connect(
-        &server.base_url,
-        login_name,
-        app_password,
-        trust(tls_pin)?,
-    )
-    .map_err(|e| server_error(&e, Some(app_password)))
+    Account::connect(&server.base_url, login_name, app_password, trust(tls_pin)?)
+        .map_err(|e| server_error(&e, Some(app_password)))
 }
 
 fn options(server: &ServerInfo, account: &Account, tls_pin: Option<&str>) -> SourceOptions {
@@ -146,13 +140,10 @@ impl SourceManager {
         tls_pin: Option<&str>,
         name: Option<&str>,
     ) -> Result<Source> {
-        let name = name
-            .map(str::trim)
-            .filter(|n| !n.is_empty())
-            .map_or_else(
-                || format!("{} · {}", server.product, account.display_name),
-                str::to_owned,
-            );
+        let name = name.map(str::trim).filter(|n| !n.is_empty()).map_or_else(
+            || format!("{} · {}", server.product, account.display_name),
+            str::to_owned,
+        );
         let new = NewSource::new(SourceKind::WebDav, name, account.dav_url.as_str())
             .with_login(
                 account.login_name.as_str(),
@@ -212,9 +203,11 @@ mod tests {
         let back: SourceOptions = serde_json::from_str(&json).unwrap();
         assert_eq!(back, o);
         // Plain WebDAV sources stay as they were stored.
-        assert!(!serde_json::to_string(&SourceOptions::default())
-            .unwrap()
-            .contains("nextcloud"));
+        assert!(
+            !serde_json::to_string(&SourceOptions::default())
+                .unwrap()
+                .contains("nextcloud")
+        );
         let old: SourceOptions = serde_json::from_str(r#"{"tls_pin":null}"#).unwrap();
         assert!(old.nextcloud.is_none());
     }

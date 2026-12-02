@@ -323,9 +323,12 @@ impl WebDavFs {
         max_body: u64,
         timeout: Option<std::time::Duration>,
     ) -> Result<RawResponse> {
-        let url = self.inner.base.url().join(url).map_err(|e| {
-            VfsError::new(ErrorKind::InvalidPath, format!("{url}: {e}"))
-        })?;
+        let url = self
+            .inner
+            .base
+            .url()
+            .join(url)
+            .map_err(|e| VfsError::new(ErrorKind::InvalidPath, format!("{url}: {e}")))?;
         if !matches!(url.scheme(), "http" | "https") {
             return Err(VfsError::new(
                 ErrorKind::InvalidPath,
@@ -406,7 +409,12 @@ impl WebDavFs {
 
 impl Vfs for WebDavFs {
     fn list(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
-        Ok(self.list_inner(dir)?.1.into_iter().map(|t| t.entry).collect())
+        Ok(self
+            .list_inner(dir)?
+            .1
+            .into_iter()
+            .map(|t| t.entry)
+            .collect())
     }
 
     fn stat(&self, path: &VfsPath) -> Result<Metadata> {

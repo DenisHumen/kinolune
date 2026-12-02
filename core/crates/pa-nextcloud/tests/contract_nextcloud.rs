@@ -41,7 +41,11 @@ fn discovers_the_server_from_a_browser_link() {
     let url = env("PA_NC_URL");
     let host = url.trim_start_matches("http://");
     // No scheme (https is tried first and fails), a link from the browser.
-    let info = discover(&format!("{host}/index.php/apps/files/?dir=/"), TlsTrust::System).unwrap();
+    let info = discover(
+        &format!("{host}/index.php/apps/files/?dir=/"),
+        TlsTrust::System,
+    )
+    .unwrap();
     assert_eq!(info.base_url, url);
     assert_eq!(info.product, "Nextcloud");
     assert!(info.major >= 26, "{info:?}");
@@ -85,17 +89,21 @@ fn login_flow_v2_gets_an_app_password() {
     // A grant is handed out once.
     assert!(flow.poll().unwrap().is_none());
 
-    let account =
-        Account::connect(&grant.server, &grant.login_name, &grant.app_password, TlsTrust::System)
-            .unwrap();
+    let account = Account::connect(
+        &grant.server,
+        &grant.login_name,
+        &grant.app_password,
+        TlsTrust::System,
+    )
+    .unwrap();
     assert_eq!(account.user_id, env("PA_NC_USER"));
     assert_eq!(account.dav_url, info.dav_url(&account.user_id));
     let fs = source(&account);
     fs.list(&VfsPath::root()).unwrap();
 
     // A wrong app password is "no access", not "unavailable".
-    let e = Account::connect(&grant.server, &grant.login_name, "wrong", TlsTrust::System)
-        .unwrap_err();
+    let e =
+        Account::connect(&grant.server, &grant.login_name, "wrong", TlsTrust::System).unwrap_err();
     assert_eq!(e.kind(), pa_vfs::ErrorKind::AuthenticationFailed, "{e}");
 }
 
@@ -154,7 +162,11 @@ fn unchanged_rescan_does_not_reread_folders() {
     // Nothing changed: one Depth 0 PROPFIND for the whole tree.
     let before = fs.propfinds();
     assert_eq!(walk(&fs, &root), 5);
-    assert_eq!(fs.propfinds() - before, 1, "an unchanged tree is checked once");
+    assert_eq!(
+        fs.propfinds() - before,
+        1,
+        "an unchanged tree is checked once"
+    );
 
     // A new file deep down, written by another client: only the folders on
     // its way are listed again (the check + /etag-tree, a, b, c).
@@ -176,11 +188,11 @@ fn unchanged_rescan_does_not_reread_folders() {
 
 /// A 1×1 PNG.
 const PNG: &[u8] = &[
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
-    0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90,
-    0x77, 0x53, 0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x08, 0xd7, 0x63, 0xf8,
-    0xcf, 0xc0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d, 0xb0, 0x00, 0x00, 0x00,
-    0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+    0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x08, 0xd7, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
+    0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d, 0xb0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
+    0x44, 0xae, 0x42, 0x60, 0x82,
 ];
 
 #[test]
@@ -262,8 +274,15 @@ fn one_gigabyte_upload_breaks_and_resumes() {
         at: 0,
         fail_at: Some(LEN * 2 / 5),
     };
-    let e = files::upload(&fs, &dir, "big.bin", &mut broken, Conflict::Replace, &mut |_, _| true)
-        .unwrap_err();
+    let e = files::upload(
+        &fs,
+        &dir,
+        "big.bin",
+        &mut broken,
+        Conflict::Replace,
+        &mut |_, _| true,
+    )
+    .unwrap_err();
     assert!(e.to_string().contains("cut"), "{e}");
     let sent_first = fs.chunk_bytes_sent();
     assert!(sent_first > 0 && sent_first <= LEN * 2 / 5, "{sent_first}");
@@ -275,7 +294,15 @@ fn one_gigabyte_upload_breaks_and_resumes() {
         at: 0,
         fail_at: None,
     };
-    files::upload(&fs, &dir, "big.bin", &mut whole, Conflict::Replace, &mut |_, _| true).unwrap();
+    files::upload(
+        &fs,
+        &dir,
+        "big.bin",
+        &mut whole,
+        Conflict::Replace,
+        &mut |_, _| true,
+    )
+    .unwrap();
     let sent_second = fs.chunk_bytes_sent() - sent_first;
     assert_eq!(sent_first + sent_second, LEN, "every byte sent once");
 

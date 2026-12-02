@@ -27,9 +27,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use pa_vfs::{
-    ByteSource, DirEntry, EntryKind, Metadata, Result, Vfs, VfsPath, VfsWrite,
-};
+use pa_vfs::{ByteSource, DirEntry, EntryKind, Metadata, Result, Vfs, VfsPath, VfsWrite};
 use pa_vfs_webdav::{TaggedEntry, WebDavConfig, WebDavFs};
 
 use crate::upload;
@@ -155,7 +153,8 @@ fn to_server(path: &VfsPath) -> VfsPath {
 
 /// A name from the server as the app sees it.
 fn from_server_name(name: &str) -> Option<String> {
-    name.strip_suffix(PART_ON_SERVER).map(|stem| format!("{stem}.part"))
+    name.strip_suffix(PART_ON_SERVER)
+        .map(|stem| format!("{stem}.part"))
 }
 
 fn from_server(mut e: DirEntry) -> DirEntry {
@@ -237,7 +236,10 @@ impl NextcloudFs {
 
     fn hit(&self, entries: &[TaggedEntry]) -> Vec<DirEntry> {
         self.lock().learn(entries);
-        entries.iter().map(|t| from_server(t.entry.clone())).collect()
+        entries
+            .iter()
+            .map(|t| from_server(t.entry.clone()))
+            .collect()
     }
 }
 
@@ -363,8 +365,14 @@ mod tests {
         let p = VfsPath::parse("/Movies/Dune.mkv.part").unwrap();
         let s = to_server(&p);
         assert_eq!(s.to_string(), "/Movies/Dune.mkv.kinolune-part");
-        assert_eq!(from_server_name("Dune.mkv.kinolune-part").unwrap(), "Dune.mkv.part");
-        assert_eq!(to_server(&VfsPath::parse("/a.mkv").unwrap()).to_string(), "/a.mkv");
+        assert_eq!(
+            from_server_name("Dune.mkv.kinolune-part").unwrap(),
+            "Dune.mkv.part"
+        );
+        assert_eq!(
+            to_server(&VfsPath::parse("/a.mkv").unwrap()).to_string(),
+            "/a.mkv"
+        );
         assert_eq!(to_server(&VfsPath::root()), VfsPath::root());
     }
 }

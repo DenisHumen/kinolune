@@ -172,7 +172,8 @@ pub(crate) fn chunked(
             4096,
         )?;
         check(r.status, "PUT", path)?;
-        fs.sent.fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
+        fs.sent
+            .fetch_add(n as u64, std::sync::atomic::Ordering::Relaxed);
     }
 
     let mut finish = headers.to_vec();

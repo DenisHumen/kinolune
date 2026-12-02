@@ -94,10 +94,10 @@ pub use kinolune::{KinoluneAccount, kinolune_probe, kinolune_sign_in};
 pub use manager::SourceManager;
 pub use model::{
     CloudOptions, JellyfinOptions, NewSource, NextcloudOptions, PasswordChange, PlexOptions,
-    SmbEncryption,
-    SmbVersion, Source, SourceKind, SourceOptions, SourceStatus, SourceSync, SourceUpdate,
-    SpeedSample,
+    SmbEncryption, SmbVersion, Source, SourceKind, SourceOptions, SourceStatus, SourceSync,
+    SourceUpdate, SpeedSample,
 };
+pub use nextcloud::{NextcloudSignIn, nextcloud_discover, nextcloud_password_login};
 /// Cloud storages (NET-017), for callers of the cloud sign-ins.
 pub use pa_cloud;
 /// The UPnP/DLNA client (NET-018).
@@ -105,6 +105,8 @@ pub use pa_dlna;
 /// The Jellyfin and Emby client (NET-014, NET-015), for callers of the
 /// media server helpers.
 pub use pa_jellyfin;
+/// The Nextcloud client (NET-025), for callers of the Nextcloud sign-in.
+pub use pa_nextcloud;
 /// The Plex client (NET-012), for callers of the Plex helpers.
 pub use pa_plex;
 pub use pa_remote;
@@ -112,8 +114,6 @@ pub use pa_remote;
 pub use pa_subsonic;
 /// HTTP links, playlists and `.strm` files (NET-018).
 pub use pa_vfs_http;
-pub use nextcloud::{NextcloudSignIn, nextcloud_discover, nextcloud_password_login};
-pub use pa_nextcloud;
 pub use plex::{PLEX_LINK_URL, PlexAccount, PlexPlayback, PlexQuality, PlexSignIn};
 pub use relocate::{LanResolver, NetworkResolver};
 
