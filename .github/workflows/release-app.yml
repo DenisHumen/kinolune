@@ -1398,6 +1398,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/$lic/licenses"
           cp LICENSE packaging/app/THIRD-PARTY-NOTICES.md "$RUNNER_TEMP/$lic/"
           packaging/app/fetch-licences.sh "$RUNNER_TEMP/$lic/licenses"
+          # Licence gate and notices of the Rust crates compiled into the apps
+          # (texts from the crate sources) plus the dependency table (LEGAL-009).
+          rustup toolchain install
+          python3 -B tools/legal/licence_audit.py check
+          python3 -B tools/legal/licence_audit.py notices "$RUNNER_TEMP/$lic"
           # Corresponding sources of the libmpv/FFmpeg shipped in the APKs and
           # the Linux bundle; checked against their BUILDINFO.txt.
           libmpv=(artifacts/libmpv-android-{arm64-v8a,armeabi-v7a,x86_64} artifacts/libmpv-linux-{x86_64,arm64}
