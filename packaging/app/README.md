@@ -95,7 +95,13 @@ SMB-источники работают через LGPL-2.1+ libsmb2 из [`tool
    git tag -a app-v0.1.0 -F notes.md && git push origin app-v0.1.0
    ```
 5. По желанию: защитить теги `app-v*` (Settings → Rules → Tag rulesets), чтобы их могли создавать только мейнтейнеры.
-6. По желанию — **подпись релизов для обновления из приложения** (PKG-018, [ADR-NNNN](../../docs/adr/0088-in-app-updates.md)): отдельный ключ minisign (не ключ конфига), офлайн. После публикации релиза: скачать `SHA256SUMS`, `minisign -S -s kinolune-release.key -m SHA256SUMS`, приложить `SHA256SUMS.minisig` к релизу (`gh release upload app-v<v> SHA256SUMS.minisig`), а строку публичного ключа — в `updates.release_public_key` подписанного конфига ([remote-config.md](../../docs/dev/remote-config.md)). С этого момента приложение не ставит релиз без верной подписи, поэтому подписывать нужно каждый релиз. Обновление Android из приложения работает только с постоянным ключом из шагов 1–2: APK с разными debug-ключами Android поверх не ставит.
+6. **Подпись релизов для обновления из приложения** (PKG-018, [ADR-0088](../../docs/adr/0088-in-app-updates.md), BUG-047): отдельный ключ minisign без пароля (`rsign generate -W`, не ключ конфига); публичный ключ — в `updates.release_public_key` подписанного конфига ([remote-config.md](../../docs/dev/remote-config.md)). С этого момента приложение не ставит релиз без верной подписи, поэтому подписывается каждый релиз: задача `sign` в `release-app.yml` подписывает `SHA256SUMS` на теге и **роняет релиз, если ключа нет**. Ключ читает только задача в защищённом окружении `release`:
+   - Settings → Environments → `release` → **Required reviewers**: владелец; **Deployment branches and tags** → Selected → правило тега `app-v*` (и `os-v*`, `main` — их использует `distro.yml`, задача `promote` с `main`).
+   - В этом окружении → **Environment secrets** → `MINISIGN_RELEASE_KEY` (содержимое файла ключа), затем **удалить** одноимённый секрет репозитория (Settings → Secrets and variables → Actions): пока он есть, его видит любой workflow из ветки этого репозитория.
+   - На каждом релизе GitHub попросит подтвердить развёртывание в `release` (Actions → запуск → **Review deployments**); до подтверждения задача `sign` ждёт, `publish` не начнётся.
+   - Подписать вручную (если CI недоступен): скачать `SHA256SUMS`, `rsign sign -W -s kinolune-release.key -x SHA256SUMS.minisig SHA256SUMS`, приложить к релизу `gh release upload app-v<v> SHA256SUMS.minisig`.
+
+   Обновление Android из приложения работает только с постоянным ключом из шагов 1–2: APK с разными debug-ключами Android поверх не ставит.
 
 ## Требования к приложению (R01-APP)
 
