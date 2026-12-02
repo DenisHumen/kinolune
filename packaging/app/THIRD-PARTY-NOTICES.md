@@ -10,6 +10,17 @@ The Flutter engine, framework and every Dart package compiled into the app list
 their licences in `licenses/FLUTTER-NOTICES.txt` (Linux) and on the
 “Licences” page inside the app (all platforms).
 
+## Rust crates (the Kinolune core)
+
+The core of the app (`pa_core` in the Flutter apps, `PACore` on Apple) is
+written in Rust and statically links several hundred open-source crates under
+permissive licences (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, MPL-2.0 and
+similar; no GPL or LGPL code). `RUST-CRATES.md` lists every one of them with
+its licence and the licence and notice files from its source package;
+`DEPENDENCIES.md` lists all dependencies of the release (Rust, Dart, native
+libraries) with their licences. Both are generated for every release by
+`tools/legal/licence_audit.py`.
+
 ## Media playback (libmpv, FFmpeg)
 
 Playback uses [media_kit](https://github.com/media-kit/media-kit) on top of

@@ -63,12 +63,6 @@ origin = "Flutter SDK"
 ships = "приложения на Flutter (Android, Linux, Windows, macOS)"
 
 [[native.extra]]
-name = "media-kit-android-helper"
-license = "MIT"
-origin = "media_kit (форк в clients/flutter/packages)"
-ships = "Android (libmediakitandroidhelper.so)"
-
-[[native.extra]]
 name = "angle"
 license = "BSD-3-Clause"
 origin = "ANGLE (libEGL.dll, libGLESv2.dll)"
@@ -97,6 +91,12 @@ name = "libstdc++, libgcc_s"
 license = "GPL-3.0-or-later WITH GCC-exception-3.1"
 origin = "Alpine, tools/ffmpeg/server.sh"
 ships = "сервер (Docker, рантайм OpenH264)"
+
+[swiftpm]
+# Swift packages of the Apple clients. Today they depend only on local path
+# packages (PACore, MPVLGPL, AlphaPlayerKit, FlutterFramework). A remote
+# `.package(url: …)` fails the gate until it is listed here with its licence.
+allowed_remote = []
 
 [assets]
 # Only for image, video, font and document assets tracked in git.

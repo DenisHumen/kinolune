@@ -47,6 +47,8 @@ POLICY = ROOT / "tools" / "legal" / "policy.toml"
 PUB_MAP = ROOT / "tools" / "legal" / "pub-licences.toml"
 DENY = ROOT / ".cargo" / "deny.toml"
 REPORT = ROOT / "docs" / "legal" / "dependency-licences.md"
+#: Split so that `reuse lint` does not read the generated headers as ours.
+SPDX_TAG = "SPDX-" "License-Identifier"
 
 #: Workspace crates whose code ships inside the apps / the server.
 CLIENT_ROOTS = ("pa-frb", "pa-ffi")
@@ -150,6 +152,9 @@ def detect_licence(text: str) -> str:
             spdx = "GPL-3.0" if re.search(r"Version 3", text) else "GPL-2.0"
         if spdx not in found:
             found.append(spdx)
+    if "MPL-2.0" in found:
+        # MPL-2.0 §1.12 names the GNU licences as "Secondary Licenses".
+        found = [f for f in found if "GPL" not in f]
     if not found:
         return "UNKNOWN"
     return " AND ".join(found)
@@ -328,7 +333,7 @@ def pub_scan(pub_cache: Path, refresh: bool) -> int:
         text = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in files)
         mapping[p.name] = detect_licence(text)
     lines = [
-        "# SPDX-License-Identifier: MPL-2.0",
+        f"# {SPDX_TAG}: MPL-2.0",
         "#",
         "# Licence of every hosted Dart/Flutter package in the pubspec.lock files",
         "# (LEGAL-009). Filled by `python3 tools/legal/licence_audit.py pub-scan`",
@@ -385,6 +390,24 @@ def check_native(comps: list[Native], policy: dict) -> list[str]:
         for rx in forbidden
         if rx.search(c.license)
     ]
+
+
+# --- Swift packages -----------------------------------------------------------
+
+_SWIFT_REMOTE = re.compile(r'\.package\s*\((?:[^()]|\([^()]*\))*?url:\s*"([^"]+)"', re.S)
+
+
+def check_swiftpm(files: list[str], policy: dict) -> list[str]:
+    allowed = {e["url"] for e in policy.get("swiftpm", {}).get("allowed_remote", [])}
+    errors = []
+    for f in files:
+        if not f.endswith("Package.swift"):
+            continue
+        for url in _SWIFT_REMOTE.findall((ROOT / f).read_text(encoding="utf-8")):
+            if url not in allowed:
+                errors.append(f"swiftpm: {f} depends on {url} — add it with its licence to [swiftpm] "
+                              "allowed_remote in tools/legal/policy.toml after review")
+    return errors
 
 
 # --- Assets -------------------------------------------------------------------
@@ -456,7 +479,7 @@ def render_report(crates: list[Crate], pubs: list[PubPackage], mapping: dict[str
                   natives: list[Native], refs: list[str], policy: dict) -> str:
     lock = hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest()[:12]
     out = [
-        "<!-- SPDX-License-Identifier: MPL-2.0 -->",
+        f"<!-- {SPDX_TAG}: MPL-2.0 -->",
         "<!-- Сгенерировано: python3 tools/legal/licence_audit.py report — руками не править. -->",
         "",
         "# Лицензии зависимостей (сгенерированная таблица)",
@@ -512,6 +535,7 @@ def write_notices(out_dir: Path, crates: list[Crate], report: str) -> int:
         "",
     ]
     missing = 0
+    seen: dict[str, str] = {}
     for c in crates:
         if c.group != "client":
             continue
@@ -523,9 +547,15 @@ def write_notices(out_dir: Path, crates: list[Crate], report: str) -> int:
             if c.manifest_dir.is_dir() else []
         if not files:
             missing += 1
-            lines += ["(No licence file in the crate package; the SPDX text of the licence above applies.)", ""]
+            lines += ["(No licence file in the crate package; the SPDX text of the licence above "
+                      "applies, see licenses/.)", ""]
         for f in files:
             body = f.read_text(encoding="utf-8", errors="replace").rstrip()
+            digest = hashlib.sha256(body.encode()).hexdigest()
+            if digest in seen:
+                lines += [f"### {f.name}", "", f"Same text as {seen[digest]} above.", ""]
+                continue
+            seen[digest] = f"{f.name} of {c.name} {c.version}"
             lines += [f"### {f.name}", "", "```text", body, "```", ""]
     (out_dir / "RUST-CRATES.md").write_text("\n".join(lines), encoding="utf-8")
     (out_dir / "DEPENDENCIES.md").write_text(report, encoding="utf-8")
@@ -569,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "check":
         errors = (check_rust(crates) + check_pub(pubs, policy, mapping)
-                  + check_native(natives, policy) + check_assets(files, policy))
+                  + check_native(natives, policy) + check_swiftpm(files, policy) + check_assets(files, policy))
         for e in errors:
             print(f"::error::{e}" if os.environ.get("GITHUB_ACTIONS") else f"error: {e}")
         stale = REPORT.is_file() and REPORT.read_text(encoding="utf-8") != render_report(
