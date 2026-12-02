@@ -249,7 +249,10 @@ void main() {
     );
     await _openSetup(tester, setup);
     expect(find.byKey(const ValueKey('plain-http-warning')), findsNothing);
-    expect(find.textContaining(l.sourcesFirstConnectCodeProves), findsOneWidget);
+    expect(
+      find.textContaining(l.sourcesFirstConnectCodeProves),
+      findsOneWidget,
+    );
     expect(_enabled(tester, 'server-owner-submit'), isTrue);
     await _tap(tester, 'server-owner-submit');
     expect(setup.calls, ['setup https://192.168.1.50:8487 $_fp Denys $_code']);
