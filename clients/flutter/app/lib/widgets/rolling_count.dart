@@ -101,7 +101,9 @@ class _RollingCountState extends State<RollingCount>
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final before = _shown;
     final after = _text(context, widget.value);
-    if (reduce || before == null || before == after) {
+    // Same text (a compact "12.3K" that stays): nothing to roll.
+    if (before == after) return;
+    if (reduce || before == null) {
       _roll.stop();
       _from = null;
       return;

@@ -13,6 +13,7 @@ import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
+import '../../shell/section_active.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/live_stats.dart';
 import '../../twitch/twitch_models.dart';
@@ -444,9 +445,13 @@ class _LiveViewerCountState extends State<LiveViewerCount> {
   LiveStats? _stats;
   LiveStatsSubscription? _sub;
 
-  /// Off while the widget is not on screen: a hidden section of the
-  /// `IndexedStack` or a page under another one (tickers are muted there).
+  /// Off while the widget is not on screen: a page under another one
+  /// (tickers are muted there) ...
   ValueListenable<TickerModeData>? _onScreen;
+
+  /// ... or a hidden section of the shell's `IndexedStack` (it keeps
+  /// tickers running, so the shell says it).
+  bool _sectionActive = true;
 
   String? get _userId {
     final id = widget.stream?.userId ?? widget.userId;
@@ -460,15 +465,16 @@ class _LiveViewerCountState extends State<LiveViewerCount> {
     super.didChangeDependencies();
     final onScreen = TickerMode.getValuesNotifier(context);
     final stats = liveStatsOf(context);
+    final active = SectionActive.of(context);
+    var changed = !identical(stats, _stats) || active != _sectionActive;
     if (!identical(onScreen, _onScreen)) {
       _onScreen?.removeListener(_onScreenChanged);
       _onScreen = onScreen..addListener(_onScreenChanged);
-      _stats = stats;
-      _subscribe();
-    } else if (!identical(stats, _stats)) {
-      _stats = stats;
-      _subscribe();
+      changed = true;
     }
+    _stats = stats;
+    _sectionActive = active;
+    if (changed || _sub == null) _subscribe();
   }
 
   @override
@@ -498,7 +504,7 @@ class _LiveViewerCountState extends State<LiveViewerCount> {
     _sub = null;
     final stats = _stats;
     final id = _userId, login = _login;
-    final shown = _onScreen?.value.enabled ?? true;
+    final shown = _sectionActive && (_onScreen?.value.enabled ?? true);
     if (stats != null &&
         shown &&
         (id != null || (login != null && login.isNotEmpty))) {

@@ -114,9 +114,8 @@ class LiveStats {
     if (observeLifecycle) {
       final state = WidgetsBinding.instance.lifecycleState;
       _foreground = state == null || _isForeground(state);
-      _lifecycle = AppLifecycleListener(
-        onStateChange: (s) => setForeground(_isForeground(s)),
-      );
+      _lifecycle = _Lifecycle(this);
+      WidgetsBinding.instance.addObserver(_lifecycle!);
     }
   }
 
@@ -127,7 +126,7 @@ class LiveStats {
   final Duration interval;
 
   final _entries = <String, _Entry>{};
-  AppLifecycleListener? _lifecycle;
+  _Lifecycle? _lifecycle;
   bool _foreground = true;
   Timer? _timer;
   bool _polling = false;
@@ -292,7 +291,8 @@ class LiveStats {
   void dispose() {
     _timer?.cancel();
     _timer = null;
-    _lifecycle?.dispose();
+    if (_lifecycle case final l?) WidgetsBinding.instance.removeObserver(l);
+    _lifecycle = null;
     for (final e in _entries.values) {
       e.detached = true;
     }
@@ -312,4 +312,16 @@ class LiveStatsScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(LiveStatsScope old) => !identical(old.stats, stats);
+}
+
+/// Follows the app lifecycle without the strict state machine of
+/// `AppLifecycleListener` (platforms and tests may skip a state).
+class _Lifecycle with WidgetsBindingObserver {
+  _Lifecycle(this.stats);
+
+  final LiveStats stats;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      stats.setForeground(LiveStats._isForeground(state));
 }
