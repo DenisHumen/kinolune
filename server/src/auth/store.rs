@@ -19,7 +19,7 @@ use super::{Method, Role, Scope};
 /// Database file inside the data directory.
 pub const FILE: &str = "auth.sqlite3";
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS users (
@@ -28,7 +28,12 @@ CREATE TABLE IF NOT EXISTS users (
     role          TEXT NOT NULL CHECK (role IN ('admin', 'member')),
     password_hash TEXT,
     pin_hash      TEXT,
-    created_ms    INTEGER NOT NULL
+    created_ms    INTEGER NOT NULL,
+    updated_ms    INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS deleted_users (
+    id         TEXT PRIMARY KEY,
+    deleted_ms INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
     id            TEXT PRIMARY KEY,
@@ -170,6 +175,105 @@ fn user_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
     })
 }
 
+/// An account as the members of a server family exchange it (SRV-022):
+/// the row with its hashes, never a password.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Account {
+    /// Stable id.
+    pub id: String,
+    /// Login and display name.
+    pub name: String,
+    /// `admin` or `member`.
+    pub role: String,
+    /// Argon2id hash of the password.
+    pub password_hash: Option<String>,
+    /// Argon2id hash of the PIN.
+    pub pin_hash: Option<String>,
+    /// Created, Unix ms.
+    pub created_ms: i64,
+    /// Last change, Unix ms (the newer change wins).
+    pub updated_ms: i64,
+}
+
+/// A deleted account.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Tombstone {
+    /// Id of the account.
+    pub id: String,
+    /// Deleted, Unix ms.
+    pub deleted_ms: i64,
+}
+
+/// Every account and tombstone of a server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Accounts {
+    /// The accounts.
+    pub users: Vec<Account>,
+    /// The deleted accounts.
+    #[serde(default)]
+    pub deleted: Vec<Tombstone>,
+}
+
+/// What [`Store::merge_accounts`] changed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Merged {
+    /// Anything at all.
+    pub changed: bool,
+    /// Accounts new on this server.
+    pub added: Vec<String>,
+    /// Accounts removed by a tombstone.
+    pub removed: Vec<String>,
+    /// Accounts whose password or PIN changed.
+    pub credentials: Vec<String>,
+}
+
+/// The name an account gets when an older account of the family has the
+/// same one: `Anna (3f2a)`.
+pub fn renamed(name: &str, id: &str) -> String {
+    let tag: String = id.chars().take(4).collect();
+    format!("{name} ({tag})")
+}
+
+fn valid_id(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// Whether `a` is a newer change of an account than `b`.
+fn newer(a: &Account, b: &Account) -> bool {
+    let rank = |x: &Account| {
+        (
+            x.updated_ms,
+            x.role.clone(),
+            x.password_hash.clone(),
+            x.pin_hash.clone(),
+            x.name.clone(),
+        )
+    };
+    rank(a) > rank(b)
+}
+
+fn account_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {
+    Ok(Account {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        role: r.get(2)?,
+        password_hash: r.get(3)?,
+        pin_hash: r.get(4)?,
+        created_ms: r.get(5)?,
+        updated_ms: r.get(6)?,
+    })
+}
+
+fn account(conn: &Connection, id: &str) -> rusqlite::Result<Option<Account>> {
+    conn.query_row(
+        "SELECT id, name, role, password_hash, pin_hash, created_ms, updated_ms
+         FROM users WHERE id = ?1",
+        [id],
+        account_row,
+    )
+    .optional()
+}
+
 const USER_COLUMNS: &str = "id, name, role, password_hash, pin_hash, created_ms";
 
 impl Store {
@@ -188,6 +292,19 @@ impl Store {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.execute_batch(SCHEMA)?;
+        // Schema 1 → 2 (SRV-022): `updated_ms` for replication in a server
+        // family; old accounts count as changed when they were created.
+        let has_updated: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('users') WHERE name = 'updated_ms')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !has_updated {
+            conn.execute_batch(
+                "ALTER TABLE users ADD COLUMN updated_ms INTEGER NOT NULL DEFAULT 0;
+                 UPDATE users SET updated_ms = created_ms;",
+            )?;
+        }
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(Self { conn })
     }
@@ -212,8 +329,8 @@ impl Store {
     /// Adds `user`; `Ok(false)` when the name is taken.
     pub fn insert_user(&self, user: &User) -> rusqlite::Result<bool> {
         let inserted = self.conn.execute(
-            "INSERT INTO users (id, name, role, password_hash, pin_hash, created_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO NOTHING",
+            "INSERT INTO users (id, name, role, password_hash, pin_hash, created_ms, updated_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) ON CONFLICT DO NOTHING",
             params![
                 user.id,
                 user.name,
@@ -264,24 +381,178 @@ impl Store {
         password_hash: Option<Option<&str>>,
         pin_hash: Option<Option<&str>>,
     ) -> rusqlite::Result<()> {
+        let now = crate::sync::now_ms();
         if let Some(hash) = password_hash {
             self.conn.execute(
-                "UPDATE users SET password_hash = ?2 WHERE id = ?1",
-                params![id, hash],
+                "UPDATE users SET password_hash = ?2, updated_ms = max(updated_ms + 1, ?3)
+                 WHERE id = ?1",
+                params![id, hash, now],
             )?;
         }
         if let Some(hash) = pin_hash {
             self.conn.execute(
-                "UPDATE users SET pin_hash = ?2 WHERE id = ?1",
-                params![id, hash],
+                "UPDATE users SET pin_hash = ?2, updated_ms = max(updated_ms + 1, ?3)
+                 WHERE id = ?1",
+                params![id, hash, now],
             )?;
         }
         Ok(())
     }
 
-    /// Deletes the account `id`; `false` if there was none.
+    /// Deletes the account `id`; `false` if there was none. A tombstone
+    /// keeps the deletion for the other members of a server family.
     pub fn delete_user(&self, id: &str) -> rusqlite::Result<bool> {
-        Ok(self.conn.execute("DELETE FROM users WHERE id = ?1", [id])? == 1)
+        let deleted = self.conn.execute("DELETE FROM users WHERE id = ?1", [id])? == 1;
+        if deleted {
+            self.conn.execute(
+                "INSERT INTO deleted_users (id, deleted_ms) VALUES (?1, ?2)
+                 ON CONFLICT (id) DO UPDATE SET deleted_ms = max(deleted_ms, excluded.deleted_ms)",
+                params![id, crate::sync::now_ms()],
+            )?;
+        }
+        Ok(deleted)
+    }
+
+    // --- replication in a server family (SRV-022) -------------------------------
+
+    /// Every account and tombstone, for the other members of the family.
+    pub fn accounts(&self) -> rusqlite::Result<Accounts> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, name, role, password_hash, pin_hash, created_ms, updated_ms
+             FROM users ORDER BY id",
+        )?;
+        let users = stmt
+            .query_map([], |r| {
+                Ok(Account {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    role: r.get(2)?,
+                    password_hash: r.get(3)?,
+                    pin_hash: r.get(4)?,
+                    created_ms: r.get(5)?,
+                    updated_ms: r.get(6)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, deleted_ms FROM deleted_users ORDER BY id")?;
+        let deleted = stmt
+            .query_map([], |r| {
+                Ok(Tombstone {
+                    id: r.get(0)?,
+                    deleted_ms: r.get(1)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(Accounts { users, deleted })
+    }
+
+    /// Merges the accounts of another member: per account the newer
+    /// change wins (`updated_ms`, then the content), a tombstone removes
+    /// an account not changed after it. Two accounts with one name: the
+    /// older one (`created_ms`, then `id`) keeps it, the other gets
+    /// [`renamed`] — every member reaches the same result in any order.
+    pub fn merge_accounts(&mut self, theirs: &Accounts) -> rusqlite::Result<Merged> {
+        let tx = self.conn.transaction()?;
+        let mut merged = Merged::default();
+        for t in &theirs.deleted {
+            if !valid_id(&t.id) {
+                continue;
+            }
+            let stored: Option<i64> = tx
+                .query_row(
+                    "SELECT deleted_ms FROM deleted_users WHERE id = ?1",
+                    [&t.id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if stored.is_none_or(|ms| ms < t.deleted_ms) {
+                tx.execute(
+                    "INSERT INTO deleted_users (id, deleted_ms) VALUES (?1, ?2)
+                     ON CONFLICT (id) DO UPDATE SET deleted_ms = excluded.deleted_ms",
+                    params![t.id, t.deleted_ms],
+                )?;
+                merged.changed = true;
+            }
+            let n = tx.execute(
+                "DELETE FROM users WHERE id = ?1 AND updated_ms <= ?2",
+                params![t.id, t.deleted_ms],
+            )?;
+            if n > 0 {
+                merged.removed.push(t.id.clone());
+                merged.changed = true;
+            }
+        }
+        for a in &theirs.users {
+            if !valid_id(&a.id) || !matches!(a.role.as_str(), "admin" | "member") {
+                continue;
+            }
+            let dead: Option<i64> = tx
+                .query_row(
+                    "SELECT deleted_ms FROM deleted_users WHERE id = ?1",
+                    [&a.id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if dead.is_some_and(|ms| ms >= a.updated_ms) {
+                continue;
+            }
+            let mine = account(&tx, &a.id)?;
+            if let Some(mine) = &mine
+                && !newer(a, mine)
+            {
+                continue;
+            }
+            // The name: the older of two accounts keeps it.
+            let mut name = a.name.clone();
+            let holder = tx
+                .query_row(
+                    "SELECT id, name, role, password_hash, pin_hash, created_ms, updated_ms
+                     FROM users WHERE name = ?1 AND id <> ?2",
+                    params![a.name, a.id],
+                    account_row,
+                )
+                .optional()?;
+            if let Some(holder) = holder {
+                if (holder.created_ms, &holder.id) < (a.created_ms, &a.id) {
+                    name = renamed(&a.name, &a.id);
+                } else {
+                    tx.execute(
+                        "UPDATE users SET name = ?2 WHERE id = ?1",
+                        params![holder.id, renamed(&holder.name, &holder.id)],
+                    )?;
+                }
+            }
+            let credentials_changed = mine
+                .as_ref()
+                .is_some_and(|m| m.password_hash != a.password_hash || m.pin_hash != a.pin_hash);
+            tx.execute(
+                "INSERT INTO users (id, name, role, password_hash, pin_hash, created_ms, updated_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT (id) DO UPDATE SET name = excluded.name, role = excluded.role,
+                     password_hash = excluded.password_hash, pin_hash = excluded.pin_hash,
+                     updated_ms = excluded.updated_ms",
+                params![
+                    a.id,
+                    name,
+                    a.role,
+                    a.password_hash,
+                    a.pin_hash,
+                    a.created_ms,
+                    a.updated_ms
+                ],
+            )?;
+            if mine.is_none() {
+                merged.added.push(a.id.clone());
+            }
+            if credentials_changed {
+                merged.credentials.push(a.id.clone());
+            }
+            merged.changed = true;
+        }
+        tx.commit()?;
+        Ok(merged)
     }
 
     /// Records a new session.
@@ -443,6 +714,128 @@ mod tests {
             pin_hash: None,
             created_ms: 1,
         }
+    }
+
+    fn account(id: &str, name: &str, created: i64, updated: i64) -> Account {
+        Account {
+            id: id.into(),
+            name: name.into(),
+            role: "member".into(),
+            password_hash: Some(format!("hash-{updated}")),
+            pin_hash: None,
+            created_ms: created,
+            updated_ms: updated,
+        }
+    }
+
+    fn names(store: &Store) -> Vec<(String, String)> {
+        store
+            .accounts()
+            .unwrap()
+            .users
+            .into_iter()
+            .map(|a| (a.id, a.name))
+            .collect()
+    }
+
+    #[test]
+    fn merge_takes_the_newer_change_and_keeps_tombstones() {
+        let mut s = Store::memory().unwrap();
+        let theirs = Accounts {
+            users: vec![account("a1", "Kira", 1, 5)],
+            deleted: Vec::new(),
+        };
+        let m = s.merge_accounts(&theirs).unwrap();
+        assert!(m.changed);
+        assert_eq!(m.added, ["a1"]);
+        // The same again changes nothing: members stop echoing.
+        assert!(!s.merge_accounts(&theirs).unwrap().changed);
+        // An older change loses, a newer one wins and is a credentials change.
+        let older = Accounts {
+            users: vec![account("a1", "Kira", 1, 4)],
+            deleted: Vec::new(),
+        };
+        assert!(!s.merge_accounts(&older).unwrap().changed);
+        let newer = Accounts {
+            users: vec![account("a1", "Kira", 1, 9)],
+            deleted: Vec::new(),
+        };
+        assert_eq!(s.merge_accounts(&newer).unwrap().credentials, ["a1"]);
+        assert_eq!(
+            s.accounts().unwrap().users[0].password_hash.as_deref(),
+            Some("hash-9")
+        );
+        // A tombstone after the last change removes it for good.
+        let gone = Accounts {
+            users: vec![account("a1", "Kira", 1, 9)],
+            deleted: vec![Tombstone {
+                id: "a1".into(),
+                deleted_ms: 10,
+            }],
+        };
+        let m = s.merge_accounts(&gone).unwrap();
+        assert_eq!(m.removed, ["a1"]);
+        assert!(s.user("a1").unwrap().is_none());
+        assert!(!s.merge_accounts(&newer).unwrap().changed);
+        assert_eq!(s.accounts().unwrap().deleted.len(), 1);
+    }
+
+    #[test]
+    fn local_changes_move_the_change_time_and_leave_tombstones() {
+        let s = Store::memory().unwrap();
+        s.insert_user(&user("u1", "Ann", Role::Member)).unwrap();
+        let before = s.accounts().unwrap().users[0].updated_ms;
+        s.set_credentials("u1", Some(Some("new")), None).unwrap();
+        assert!(s.accounts().unwrap().users[0].updated_ms > before);
+        assert!(s.delete_user("u1").unwrap());
+        assert_eq!(s.accounts().unwrap().deleted[0].id, "u1");
+    }
+
+    #[test]
+    fn one_name_on_two_accounts_ends_the_same_in_any_order() {
+        let older = account("aaaa1111", "Anna", 1, 1);
+        let younger = account("bbbb2222", "anna", 2, 2);
+        let mut x = Store::memory().unwrap();
+        let mut y = Store::memory().unwrap();
+        for (store, first, second) in [(&mut x, &older, &younger), (&mut y, &younger, &older)] {
+            store
+                .merge_accounts(&Accounts {
+                    users: vec![first.clone()],
+                    deleted: Vec::new(),
+                })
+                .unwrap();
+            store
+                .merge_accounts(&Accounts {
+                    users: vec![second.clone()],
+                    deleted: Vec::new(),
+                })
+                .unwrap();
+        }
+        let expected = vec![
+            ("aaaa1111".to_owned(), "Anna".to_owned()),
+            ("bbbb2222".to_owned(), "anna (bbbb)".to_owned()),
+        ];
+        assert_eq!(names(&x), expected);
+        assert_eq!(names(&y), expected);
+        // Exchanging the results changes nothing more.
+        let from_y = y.accounts().unwrap();
+        assert!(!x.merge_accounts(&from_y).unwrap().changed);
+    }
+
+    #[test]
+    fn bad_records_are_skipped() {
+        let mut s = Store::memory().unwrap();
+        let mut bad = account("../x", "X", 1, 1);
+        let mut root = account("r1", "Root", 1, 1);
+        root.role = "root".into();
+        bad.role = "member".into();
+        let m = s
+            .merge_accounts(&Accounts {
+                users: vec![bad, root],
+                deleted: Vec::new(),
+            })
+            .unwrap();
+        assert!(!m.changed);
     }
 
     fn session(id: &str, user: Option<&str>, device: Option<&str>) -> Session {

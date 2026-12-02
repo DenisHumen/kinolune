@@ -121,6 +121,7 @@ pub(crate) mod tests {
             name: Some(instance.to_owned()),
             fingerprint: Some("sha256:00".to_owned()),
             needs_setup: setup,
+            family: None,
         };
         DiscoveredService::new(
             ServiceKind::Server,

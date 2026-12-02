@@ -395,6 +395,7 @@ mod tests {
                 name: None,
                 fingerprint: None,
                 needs_setup: false,
+                family: None,
             },
         )
     }

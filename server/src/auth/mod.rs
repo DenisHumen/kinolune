@@ -276,6 +276,9 @@ struct Inner {
     setup_file: PathBuf,
     /// Checked against for unknown names, so they take as long as known ones.
     dummy_hash: String,
+    /// Fires after every change of the accounts (SRV-022: the server
+    /// family replicates them).
+    accounts_changed: tokio::sync::broadcast::Sender<()>,
 }
 
 /// Accounts and tokens; cheap to clone.
@@ -482,6 +485,7 @@ impl Auth {
                 setup_code: Mutex::new(None),
                 setup_file,
                 dummy_hash,
+                accounts_changed: tokio::sync::broadcast::channel(16).0,
             }),
         };
         if has_admin {
@@ -951,6 +955,7 @@ impl Auth {
             *lock(&this.inner.setup_code) = None;
             let _ = std::fs::remove_file(&this.inner.setup_file);
             tracing::info!(user = %user.id, "auth: first administrator created");
+            this.accounts_changed();
             let tokens = this.open_session(Some(&user), None, Method::Password)?;
             Ok((UserInfo::from(&user), tokens))
         })
@@ -998,6 +1003,7 @@ impl Auth {
                 this.inner.has_admin.store(true, Ordering::Release);
             }
             tracing::info!(user = %user.id, ?role, "auth: user created");
+            this.accounts_changed();
             Ok(UserInfo::from(&user))
         })
         .await
@@ -1059,6 +1065,8 @@ impl Auth {
             let user = store
                 .user(&id)?
                 .ok_or(AuthError::NotFound("no such user"))?;
+            drop(store);
+            this.accounts_changed();
             Ok(UserInfo::from(&user))
         })
         .await
@@ -1084,9 +1092,65 @@ impl Auth {
                 .has_admin
                 .store(store.has_admin()?, Ordering::Release);
             tracing::info!(user = %id, "auth: user deleted");
+            drop(store);
+            this.accounts_changed();
             Ok(())
         })
         .await
+    }
+
+    // --- server family (SRV-022) -----------------------------------------------
+
+    fn accounts_changed(&self) {
+        // Nobody listening (no family) is fine.
+        let _ = self.inner.accounts_changed.send(());
+    }
+
+    /// Fires after every change of the accounts, local or merged.
+    pub fn account_changes(&self) -> tokio::sync::broadcast::Receiver<()> {
+        self.inner.accounts_changed.subscribe()
+    }
+
+    /// Every account and tombstone, for the other members of the family.
+    /// Blocking.
+    pub fn export_accounts(&self) -> Result<store::Accounts, AuthError> {
+        Ok(self.store().accounts()?)
+    }
+
+    /// Merges the accounts of another member of the family
+    /// ([`Store::merge_accounts`]): removed accounts and accounts whose
+    /// password or PIN changed lose their sessions here, an administrator
+    /// that arrives ends the setup. Returns the accounts new on this server.
+    /// Blocking.
+    pub fn merge_accounts(&self, theirs: &store::Accounts) -> Result<store::Merged, AuthError> {
+        let merged = {
+            let mut store = self.store();
+            let merged = store.merge_accounts(theirs)?;
+            let now = now_ms();
+            for id in &merged.removed {
+                store.revoke_user_sessions(id, None, "user deleted", now)?;
+            }
+            for id in &merged.credentials {
+                store.revoke_user_sessions(id, None, "credentials changed", now)?;
+            }
+            let has_admin = store.has_admin()?;
+            if has_admin && !self.has_admin() {
+                *lock(&self.inner.setup_code) = None;
+                let _ = std::fs::remove_file(&self.inner.setup_file);
+                tracing::info!("auth: the family brought an administrator, setup is done");
+            }
+            self.inner.has_admin.store(has_admin, Ordering::Release);
+            merged
+        };
+        if merged.changed {
+            tracing::info!(
+                added = merged.added.len(),
+                removed = merged.removed.len(),
+                "auth: accounts merged from the server family"
+            );
+            self.accounts_changed();
+        }
+        Ok(merged)
     }
 
     /// Moves the WAL into the main file (shutdown).

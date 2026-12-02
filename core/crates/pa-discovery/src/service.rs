@@ -247,6 +247,10 @@ pub struct ServerTxt {
     /// `setup=1`: the server has no owner yet and waits to be set up from
     /// an app (SRV-021). Absent once it is set up.
     pub needs_setup: bool,
+    /// `fam`: id of the server family the server is in (SRV-022): the
+    /// same on every member, derived from the family key, which it does
+    /// not reveal. Absent outside a family.
+    pub family: Option<String>,
 }
 
 impl ServerTxt {
@@ -262,6 +266,7 @@ impl ServerTxt {
             name: txt.non_empty("name").map(str::to_owned),
             fingerprint: txt.non_empty("fp").map(str::to_owned),
             needs_setup: txt.non_empty("setup") == Some("1"),
+            family: txt.non_empty("fam").map(str::to_owned),
         })
     }
 
@@ -286,6 +291,9 @@ impl ServerTxt {
         }
         if self.needs_setup {
             out.push(("setup".to_owned(), "1".to_owned()));
+        }
+        if let Some(family) = &self.family {
+            out.push(("fam".to_owned(), family.clone()));
         }
         out
     }
@@ -483,6 +491,7 @@ mod tests {
             name: None,
             fingerprint: None,
             needs_setup: false,
+            family: None,
         };
         assert!(txt.is_compatible(1) && !txt.is_compatible(4));
     }
@@ -510,6 +519,7 @@ mod tests {
             name: Some("Home server".into()),
             fingerprint: Some("sha256:abcd".into()),
             needs_setup: true,
+            family: Some("0123456789abcdef".into()),
         };
         let pairs = s.to_pairs();
         assert!(

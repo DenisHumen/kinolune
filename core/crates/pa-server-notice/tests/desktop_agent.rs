@@ -46,6 +46,7 @@ fn fake_servers(mdns: &MdnsConfig) -> (Advertiser, Vec<pa_discovery::Registratio
         name: Some("Дача".into()),
         fingerprint: Some("sha256:ab".into()),
         needs_setup: true,
+        family: None,
     };
     let old = ServerTxt {
         id: "5b2e7c1f-0a3d-4e6b-8c9f-1d2e3f4a5b6c".into(),
@@ -53,6 +54,7 @@ fn fake_servers(mdns: &MdnsConfig) -> (Advertiser, Vec<pa_discovery::Registratio
         name: Some("Дом".into()),
         fingerprint: None,
         needs_setup: false,
+        family: None,
     };
     let regs = vec![
         advertiser

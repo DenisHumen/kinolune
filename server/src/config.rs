@@ -95,6 +95,8 @@ pub const ENV_ROOTS: &str = "ALPHA_MEDIA_ROOTS";
 pub const ENV_METADATA: &str = "ALPHA_MEDIA_METADATA";
 /// See [`ENV_LISTEN`]: [`MetadataConfig::tmdb_api_key`].
 pub const ENV_TMDB_KEY: &str = "ALPHA_MEDIA_TMDB_KEY";
+/// See [`ENV_LISTEN`]: [`FamilyConfig::key`] (SRV-022).
+pub const ENV_FAMILY_KEY: &str = "ALPHA_MEDIA_FAMILY_KEY";
 /// See [`ENV_LISTEN`]: [`TranscodeConfig::ffmpeg`].
 pub const ENV_FFMPEG: &str = "ALPHA_MEDIA_FFMPEG";
 /// See [`ENV_LISTEN`]: [`TranscodeConfig::enabled`] (`on` or `off`).
@@ -129,6 +131,8 @@ pub struct Config {
     pub folders: FoldersConfig,
     /// Recognition and provider metadata on the server (SRV-005).
     pub metadata: MetadataConfig,
+    /// Family of equal servers (SRV-022): shared key and peers.
+    pub family: FamilyConfig,
     /// FFmpeg transcoding (SRV-008).
     pub transcode: TranscodeConfig,
 }
@@ -162,6 +166,43 @@ impl Default for TranscodeConfig {
             max_transcodes: 2,
             idle_secs: 60,
         }
+    }
+}
+
+/// Family of equal servers (`[family]`, SRV-022, ADR-NNNN): servers with the
+/// same key sync user state and accounts with each other, no leader.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct FamilyConfig {
+    /// The shared secret of the family, the same on every member (at least
+    /// 16 characters; e.g. `openssl rand -hex 32`). `None`: this server is
+    /// in no family and talks to no other server.
+    pub key: Option<String>,
+    /// Addresses (`host:port`) of other members to connect to, for
+    /// networks without mDNS.
+    pub peers: Vec<String>,
+    /// Find members on the LAN by mDNS (TXT `fam`).
+    pub discover: bool,
+}
+
+impl Default for FamilyConfig {
+    fn default() -> Self {
+        Self {
+            key: None,
+            peers: Vec::new(),
+            discover: true,
+        }
+    }
+}
+
+impl std::fmt::Debug for FamilyConfig {
+    // The key never goes into logs.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FamilyConfig")
+            .field("key", &self.key.as_ref().map(|_| "<set>"))
+            .field("peers", &self.peers)
+            .field("discover", &self.discover)
+            .finish()
     }
 }
 
@@ -321,6 +362,7 @@ impl Default for Config {
             libraries: Vec::new(),
             folders: FoldersConfig::default(),
             metadata: MetadataConfig::default(),
+            family: FamilyConfig::default(),
             transcode: TranscodeConfig::default(),
         }
     }
@@ -450,6 +492,17 @@ impl Config {
         }
         if let Some(key) = var(ENV_TMDB_KEY).filter(|k| !k.trim().is_empty()) {
             self.metadata.tmdb_api_key = Some(key);
+        }
+        if let Some(key) = var(ENV_FAMILY_KEY).filter(|k| !k.trim().is_empty()) {
+            self.family.key = Some(key);
+        }
+        if let Some(key) = &self.family.key
+            && key.trim().len() < crate::family::MIN_KEY_LEN
+        {
+            return Err(Error::Config(format!(
+                "family key: at least {} characters",
+                crate::family::MIN_KEY_LEN
+            )));
         }
         if let Some(path) = var(ENV_FFMPEG).filter(|p| !p.trim().is_empty()) {
             self.transcode.ffmpeg = Some(PathBuf::from(path));

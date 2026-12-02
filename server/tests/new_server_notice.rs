@@ -84,6 +84,7 @@ async fn a_set_up_server_tells_its_admin_about_a_new_server() {
             name: Some("Дача".into()),
             fingerprint: Some("sha256:ab".into()),
             needs_setup: true,
+            family: None,
         };
         let registration = advertiser
             .announce(&Announcement::server("Дача", 18500, &fresh))

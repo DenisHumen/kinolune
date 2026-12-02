@@ -62,6 +62,7 @@ fn server_and_share_found_and_lost_on_loopback() {
         name: Some("Home server".into()),
         fingerprint: Some("sha256:00ff".into()),
         needs_setup: true,
+        family: None,
     };
     let server = advertiser
         .announce(&Announcement::server("Home server", 8096, &server_txt))

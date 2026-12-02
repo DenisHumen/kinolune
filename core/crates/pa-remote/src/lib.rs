@@ -27,17 +27,23 @@
 //!   ([`Client::setup`]), folders inside the server's roots, libraries and
 //!   rescans.
 //!
+//! - [`family`] — several equal servers as one library (SRV-022): a
+//!   client per server, catalogs united with [`union::unite`], a server
+//!   that does not answer is left out silently.
+//!
 //! Every call blocks on the network (ADR-0013); call it from worker
 //! threads.
 
 pub mod admin;
 mod client;
+pub mod family;
 pub mod fs;
 pub mod jobs;
 pub mod model;
 pub mod union;
 
 pub use client::{Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe};
+pub use family::{Family, FamilyCatalog};
 pub use fs::ServerFs;
 pub use jobs::{Event, EventStream, Job, JobAction};
 pub use pa_discovery::Fingerprint;
