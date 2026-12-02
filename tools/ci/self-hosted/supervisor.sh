@@ -109,7 +109,9 @@ slot_loop() {
   done
 }
 
+# SIGTERM first so a runner closes its GitHub session, then remove.
 stop_all() {
+  docker ps -q --filter 'name=^kinolune-runner-[0-9]+-' | xargs -r docker stop -t 20 >/dev/null
   docker ps -aq --filter 'name=^kinolune-runner-[0-9]+-' | xargs -r docker rm -f >/dev/null
 }
 
