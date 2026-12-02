@@ -12,6 +12,9 @@
 //! variables read here.
 #![cfg(feature = "server-tests")]
 
+#[path = "support/family.rs"]
+mod family;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -80,7 +83,9 @@ impl Device {
     }
 
     fn round(&self) -> pa_catalog::FolderSyncRun {
-        self.catalog.run_folder_sync(self.id).unwrap()
+        self.catalog
+            .run_folder_sync(self.id, family::trust(self.id))
+            .unwrap()
     }
 
     fn matrix(&self) -> ItemRef {
