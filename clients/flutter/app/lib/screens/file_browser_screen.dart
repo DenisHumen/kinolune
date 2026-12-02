@@ -631,7 +631,7 @@ class _Header extends StatelessWidget {
                     _Crumb(
                       key: ValueKey('browser-crumb-$path'),
                       label: name,
-                      icon: i == 0 ? sourceTypeIcon(source.type) : null,
+                      sourceType: i == 0 ? source.type : null,
                       current: i == crumbs.length - 1,
                       onTap: () => onGo(path),
                     ),
@@ -652,13 +652,14 @@ class _Crumb extends StatelessWidget {
     required this.label,
     required this.current,
     required this.onTap,
-    this.icon,
+    this.sourceType,
   });
 
   final String label;
   final bool current;
   final VoidCallback onTap;
-  final IconData? icon;
+  /// The first crumb shows the icon of its source.
+  final SourceType? sourceType;
 
   @override
   Widget build(BuildContext context) {
@@ -678,9 +679,9 @@ class _Crumb extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
+            if (sourceType case final type?) ...[
+              SourceTypeIcon(
+                type,
                 size: 16,
                 color: focused ? Colors.black : KColors.textSecondary,
               ),
