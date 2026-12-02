@@ -443,6 +443,7 @@
   "devicesThisDeviceTag": "Цей пристрій",
   "devicesOnline": "У мережі",
   "devicesOffline": "Не в мережі",
+  "skewClockDiverged": "Годинник розходиться",
   "devicesUnpair": "Від'єднати",
   "devicesUnpairTitle": "Від'єднати {name}?",
   "devicesUnpairBody": "{name} більше не синхронізуватиметься з цим пристроєм. Його можна з'єднати знову.",

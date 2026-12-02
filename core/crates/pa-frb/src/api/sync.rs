@@ -122,6 +122,9 @@ pub struct CoreSyncDevice {
     pub this_device: bool,
     /// Linked or visible on the LAN now.
     pub online: bool,
+    /// «Часы расходятся» (SYNC-018): its clock is more than 10 minutes off
+    /// the cluster time, or it sent a change from the future.
+    pub clock_diverged: bool,
 }
 
 impl From<DeviceStatus> for CoreSyncDevice {
@@ -134,6 +137,7 @@ impl From<DeviceStatus> for CoreSyncDevice {
             added_ms: i64::try_from(d.added_ms).unwrap_or(i64::MAX),
             this_device: d.this_device,
             online: d.online,
+            clock_diverged: d.clock_diverged,
         }
     }
 }

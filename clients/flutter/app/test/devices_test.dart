@@ -41,6 +41,20 @@ void main() {
     expect(find.text(_en.devicesThisDeviceTag), findsOneWidget);
   });
 
+  testWidgets('a device whose clock is off says so (SYNC-018)', (t) async {
+    setSurface(t, const Size(1280, 900));
+    final sync = FakeDeviceSync.demo()..markClockDiverged('kdemo-tv');
+    final services = await demoServices(sync: sync);
+    await t.pumpWidget(testApp(services, section: Section.settings));
+    await settle(t);
+    await _openDevices(t);
+    expect(
+      find.text('${_en.devicesOnline} · ${_en.skewClockDiverged}'),
+      findsOneWidget,
+    );
+    expect(find.text(_en.devicesOffline), findsOneWidget);
+  });
+
   testWidgets('show a code, the other device types it and pairs', (t) async {
     setSurface(t, const Size(1280, 900));
     final lan = FakeSyncLan();

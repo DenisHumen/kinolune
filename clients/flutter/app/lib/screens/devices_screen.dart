@@ -725,9 +725,13 @@ class _DeviceTile extends StatelessWidget {
       SyncDeviceKind.desktop => Icons.computer,
       SyncDeviceKind.server => Icons.dns,
     };
-    final status = device.thisDevice
+    final base = device.thisDevice
         ? l.devicesThisDeviceTag
         : (device.online ? l.devicesOnline : l.devicesOffline);
+    // SYNC-018: a clock far off the family's time.
+    final status = device.clockDiverged
+        ? '$base · ${l.skewClockDiverged}'
+        : base;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -751,7 +755,9 @@ class _DeviceTile extends StatelessWidget {
                       height: 8,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: device.online || device.thisDevice
+                        color: device.clockDiverged
+                            ? KColors.statusWarning
+                            : device.online || device.thisDevice
                             ? const Color(0xFF3FB950)
                             : KColors.textTertiary,
                       ),
