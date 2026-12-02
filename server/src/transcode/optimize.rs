@@ -258,6 +258,24 @@ impl Optimizer {
         jobs.queue().set_limit(KIND, 1);
     }
 
+    /// The media file `id` on disk.
+    async fn source(&self, id: i64) -> Result<PathBuf, AuthError> {
+        Ok(stream::file_path(&self.inner.library, &self.inner.media, id)
+            .await?
+            .0)
+    }
+
+    /// The duration of `source` if FFmpeg can tell it.
+    async fn duration(&self, source: &Path) -> Option<f64> {
+        self.inner
+            .transcoder
+            .probe(source)
+            .await
+            .ok()
+            .map(|i| i.duration_s)
+            .filter(|d| *d > 0.0)
+    }
+
     fn file(&self, file_id: i64, kbps: u32) -> PathBuf {
         self.inner.dir.join(format!("{file_id}-{kbps}.mp4"))
     }
@@ -601,16 +619,6 @@ fn bitrate(kbps: u32) -> Result<u32, AuthError> {
     }
 }
 
-/// The duration of `source` if FFmpeg can tell it.
-async fn duration(transcoder: &Transcoder, source: &Path) -> Option<f64> {
-    transcoder
-        .probe(source)
-        .await
-        .ok()
-        .map(|i| i.duration_s)
-        .filter(|d| *d > 0.0)
-}
-
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, pa_jobs::Error> + Send + 'static,
 ) -> Result<T, AuthError> {
@@ -646,9 +654,6 @@ async fn blocking<T: Send + 'static>(
     )
 )]
 pub(crate) async fn optimize(
-    State(library): State<Library>,
-    State(media): State<Media>,
-    State(transcoder): State<Transcoder>,
     State(optimizer): State<Optimizer>,
     State(jobs): State<Jobs>,
     who: Option<Extension<Principal>>,
@@ -657,8 +662,8 @@ pub(crate) async fn optimize(
 ) -> Result<Response, AuthError> {
     let principal = user(who)?;
     let kbps = bitrate(body.bitrate_kbps)?;
-    let (source, _) = stream::file_path(&library, &media, id).await?;
-    let duration_s = duration(&transcoder, &source).await;
+    let source = optimizer.source(id).await?;
+    let duration_s = optimizer.duration(&source).await;
     let copy = {
         let optimizer = optimizer.clone();
         let jobs = jobs.clone();
@@ -704,17 +709,14 @@ pub(crate) async fn optimize(
     )
 )]
 pub(crate) async fn optimized(
-    State(library): State<Library>,
-    State(media): State<Media>,
-    State(transcoder): State<Transcoder>,
     State(optimizer): State<Optimizer>,
     State(jobs): State<Jobs>,
     who: Option<Extension<Principal>>,
     UrlPath(id): UrlPath<i64>,
 ) -> Result<Response, AuthError> {
     user(who)?;
-    let (source, _) = stream::file_path(&library, &media, id).await?;
-    let duration_s = duration(&transcoder, &source).await;
+    let source = optimizer.source(id).await?;
+    let duration_s = optimizer.duration(&source).await;
     let copies = blocking(move || {
         BITRATES
             .iter()
@@ -752,8 +754,6 @@ pub(crate) async fn optimized(
     )
 )]
 pub(crate) async fn optimized_file(
-    State(library): State<Library>,
-    State(media): State<Media>,
     State(optimizer): State<Optimizer>,
     who: Option<Extension<Principal>>,
     UrlPath((id, kbps)): UrlPath<(i64, u32)>,
@@ -761,7 +761,7 @@ pub(crate) async fn optimized_file(
 ) -> Result<Response, AuthError> {
     user(who)?;
     let kbps = bitrate(kbps)?;
-    let (source, _) = stream::file_path(&library, &media, id).await?;
+    let source = optimizer.source(id).await?;
     let ready = {
         let optimizer = optimizer.clone();
         tokio::task::spawn_blocking(move || {

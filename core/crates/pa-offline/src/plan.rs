@@ -268,6 +268,7 @@ mod tests {
             version: None,
             group: "movies".into(),
             files: vec![],
+            optimize_kbps: None,
         };
         assert_eq!(plan.folder(7), "Брат [m1-7]");
         assert_ne!(plan.folder(7), plan.folder(8));
