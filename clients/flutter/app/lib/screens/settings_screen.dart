@@ -156,6 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'Kinolune',
             l.serverManageAddFolder,
             l.serverManageRescanAll,
+            l.settingsServerFamily,
             for (final s in services.managedSources)
               if (s.type.ownServer) s.name,
           ],

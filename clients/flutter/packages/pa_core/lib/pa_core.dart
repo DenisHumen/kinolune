@@ -48,6 +48,7 @@ export 'src/rust/api/review.dart';
 export 'src/rust/api/scrobble.dart';
 export 'src/rust/api/secrets.dart';
 export 'src/rust/api/server_admin.dart';
+export 'src/rust/api/server_family.dart';
 export 'src/rust/api/skip.dart';
 export 'src/rust/api/sources.dart';
 export 'src/rust/api/subsonic.dart';

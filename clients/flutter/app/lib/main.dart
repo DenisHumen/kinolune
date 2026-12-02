@@ -54,6 +54,8 @@ import 'sources/core_source_manager.dart';
 import 'sources/discovery.dart';
 import 'sources/jellyfin_link.dart';
 import 'sources/core_server_admin.dart';
+import 'sources/core_server_family.dart';
+import 'sources/server_family.dart';
 import 'sources/kinolune_link.dart';
 import 'sources/server_admin.dart';
 import 'sources/cloud_link.dart';
@@ -102,6 +104,7 @@ Future<void> main(List<String> args) async {
   SubsonicLink? subsonic;
   KinoluneLink? kinolune;
   ServerSetupLink? serverSetup;
+  ServerFamily? serverFamily;
   TraktLink? trakt;
   CloudLink? cloud;
   DeviceSync sync = const NoDeviceSync();
@@ -195,12 +198,23 @@ Future<void> main(List<String> args) async {
       }
       // SRV-006: the own Kinolune server.
       try {
-        kinolune = await CoreKinoluneLink.open(
+        final own = await CoreKinoluneLink.open(
           dbPath: '${dir.path}/$coreDbFileName',
           dataDir: dir.path,
         );
+        kinolune = own;
         // SRV-021: setting the own server up from the app.
         serverSetup = const CoreServerSetupLink();
+        // SRV-025: one library of all the user's servers, read again
+        // every minute (a server that comes back shows up by itself).
+        final cache = await getApplicationCacheDirectory();
+        serverFamily = ServerFamily(
+          CoreServerFamilyLink(
+            own.core,
+            library as RustLibrary,
+            posterDir: '${cache.path}/server-posters',
+          ),
+        )..startAutoRefresh();
       } catch (e) {
         debugPrint('Kinolune server client unavailable: $e');
       }
@@ -379,6 +393,7 @@ Future<void> main(List<String> args) async {
     subsonic: subsonic,
     kinolune: kinolune,
     serverSetup: serverSetup,
+    serverFamily: serverFamily,
     // SRV-023: «Найден новый сервер» with the app closed (desktop agent on
     // Linux, LAN check on Android); not for demo data.
     serverNotices: serverSetup == null || AppConfig.demo

@@ -120,7 +120,12 @@ class HomeFeed {
     this.library, {
     HomeCatalog? catalog,
     this.continueSources = const [],
+    this.extraChanges,
   }) : catalog = catalog ?? homeCatalogFor(library);
+
+  /// Changes outside the library that the rows follow too (SRV-025: the
+  /// user's servers).
+  final Stream<void> Function()? extraChanges;
 
   final Library library;
   final HomeCatalog catalog;
@@ -133,7 +138,18 @@ class HomeFeed {
   static const upNextShows = 12;
 
   /// Emits once now and after every library change.
-  Stream<void> _changes() => library.continueWatching().map((_) {});
+  Stream<void> _changes() {
+    final library = this.library.continueWatching().map((_) {});
+    final extra = extraChanges;
+    if (extra == null) return library;
+    return Stream.multi((c) {
+      final subs = [
+        library.listen(c.add, onError: c.addError),
+        extra().listen(c.add, onError: c.addError),
+      ];
+      c.onCancel = () => Future.wait([for (final s in subs) s.cancel()]);
+    });
+  }
 
   /// The shared Continue row, most recently played first. [extra] replaces
   /// [continueSources]: fresh streams for each subscription, since the row
