@@ -6,9 +6,9 @@
 //
 // 1. Plain text gets the role «panel»: Orca says «panel» around the text.
 // 2. A node that appears after the first frame («2 …», shown after five
-//    seconds between «1 …» and «3 …») is added to the end of its parent's
-//    children: AT-SPI and Orca read 1, 3, 4, 2, although Flutter's own
-//    semantics tree has 1, 2, 3, 4.
+//    seconds between «1 …» and «3 …») breaks the order of its parent's
+//    children: new nodes go to the end, so AT-SPI and Orca read
+//    1, 2, 4, 3, although Flutter's own semantics tree has 1, 2, 3, 4.
 //
 // `flutter create --platforms=linux repro`, put this file in
 // repro/lib/main.dart, `flutter build linux`; tools/qa/atspi/run.sh does it.

@@ -30,7 +30,7 @@ repro)
     out="$(realpath -m "${2:?out dir}")"
     bin=repro
     wait_for="2 Appears"
-    checks=(--before "2 Appears" "3 Last")
+    checks=(--before "3 Last" "4 Button")
     ;;
 app)
     bundle="$(realpath "${2:?bundle dir}")"
@@ -53,7 +53,7 @@ if [ "$mode" = repro ]; then
     docker run --rm --name "$name" -u "$(id -u):$(id -g)" -e HOME="$HOME" \
         -v "$HOME:$HOME" -v "$work:$work" -w "$work" --cpus 16 "$image" bash -c '
         export PATH=$HOME/opt/flutter/bin:$PATH
-        flutter create -q --platforms=linux --project-name repro repro >/dev/null
+        flutter create --platforms=linux --project-name repro repro >/dev/null
         cp main.dart repro/lib/main.dart && rm -rf repro/test
         cd repro && nice flutter build linux --release >build.log 2>&1 || { tail -40 build.log; exit 1; }
     '
@@ -74,7 +74,7 @@ docker run --rm --name "$name" -u "$(id -u):$(id -g)" -e HOME="$HOME" \
         for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break; sleep 0.2; done
         export WAYLAND_DISPLAY=wayland-1 GDK_BACKEND=wayland
         "/bundle/$PA_BIN" >/out/app.log 2>&1 &
-        sleep 1
+        sleep 8  # the bridge does not answer while the app starts
         python3 /atspi/atspi_dump.py --app "$PA_BIN" --wait-for "$PA_WAIT" "$@" >/out/tree.txt 2>&1
         rc=$?
         sleep 1; grim /out/screen.png || true
