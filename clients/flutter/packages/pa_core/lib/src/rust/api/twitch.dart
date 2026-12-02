@@ -54,12 +54,27 @@ abstract class CoreTwitch implements RustOpaqueInterface {
     required int limit,
   });
 
+  /// How many accounts follow the channel («О канале», TWI-036): any
+  /// viewer's sign-in gets the total of `channels/followers`. `None`
+  /// when Twitch did not say.
+  Future<PlatformInt64?> channelFollowers({required String userId});
+
   /// VODs of a channel from Helix (`archive`, `highlight` or `upload`;
   /// empty = all), stored in the cache and returned with progress,
   /// expiry and saved files.
   Future<List<CoreTwitchVideo>> channelVideos({
     required String userId,
     required String videoType,
+    required int limit,
+  });
+
+  /// [`Self::channel_videos`] in the order of the channel page's
+  /// «Новые / Популярные» (TWI-036): `sort` is `time` (default) or
+  /// `views`; the answer keeps Helix's order.
+  Future<List<CoreTwitchVideo>> channelVideosSorted({
+    required String userId,
+    required String videoType,
+    required String sort,
     required int limit,
   });
 
@@ -78,6 +93,16 @@ abstract class CoreTwitch implements RustOpaqueInterface {
   Future<List<CoreTwitchClip>> clips({
     required String userId,
     required int limit,
+  });
+
+  /// Clips of a channel made since `started_at_ms` (the channel page's
+  /// «24 часа / 7 дней / 30 дней», TWI-036; `None`: all time), most
+  /// viewed first. Helix ends a range without `ended_at` a week after
+  /// its start, so the range ends now.
+  Future<List<CoreTwitchClip>> clipsSince({
+    required String userId,
+    required int limit,
+    PlatformInt64? startedAtMs,
   });
 
   /// Started VODs, latest first: the Twitch part of "Continue watching".

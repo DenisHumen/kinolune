@@ -208,19 +208,32 @@ class CoreTwitchBackend implements TwitchBackend {
     String userId, {
     TwitchVideoType? type,
     int limit = 20,
+    TwitchVideoSort sort = TwitchVideoSort.time,
   }) => _call(() async {
-    final videos = await _core.channelVideos(
+    final videos = await _core.channelVideosSorted(
       userId: userId,
       videoType: type?.name ?? '',
+      sort: sort.name,
       limit: limit,
     );
     return videos.map(_video).toList();
   });
 
   @override
-  Future<List<TwitchClip>> clips(String userId, {int limit = 20}) =>
-      _call(() async {
-        final clips = await _core.clips(userId: userId, limit: limit);
+  Future<int?> followersTotal(String userId) =>
+      _call(() => _core.channelFollowers(userId: userId));
+
+  @override
+  Future<List<TwitchClip>> clips(
+    String userId, {
+    int limit = 20,
+    DateTime? since,
+  }) => _call(() async {
+        final clips = await _core.clipsSince(
+          userId: userId,
+          limit: limit,
+          startedAtMs: since?.millisecondsSinceEpoch,
+        );
         return [
           for (final c in clips)
             TwitchClip(

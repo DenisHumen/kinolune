@@ -2242,7 +2242,7 @@ mod tests {
         let vods = t
             .channel_videos_sorted("7001".into(), "archive".into(), "views".into(), 20)
             .unwrap();
-        let ids: Vec<_> = vods.iter().map(|v| v.id.as_str()).collect();
+        let ids: Vec<_> = vods.iter().map(|v| v.video_id.as_str()).collect();
         assert_eq!(ids, ["9002", "9003"]);
         let url = &helix.requests()[0].url;
         assert!(url.contains("sort=views"), "{url}");
