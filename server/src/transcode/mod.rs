@@ -18,11 +18,14 @@
 //!   session and its files go after [`SESSION_TTL`]. At most
 //!   `max_transcodes` FFmpeg processes run at once.
 //! - A session holds `ActivityGuard(Playback)` while it is in use (SRV-019).
+//! - Optimized copies for download — background jobs that write one MP4
+//!   per file and bit rate — are [`optimize`] (SRV-012).
 
 pub(crate) mod api;
 pub mod args;
 pub mod decide;
 pub mod hls;
+pub mod optimize;
 pub mod probe;
 
 use std::collections::HashMap;

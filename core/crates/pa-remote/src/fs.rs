@@ -30,7 +30,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use pa_vfs::{ByteSource, DirEntry, EntryKind, ErrorKind, Metadata, Vfs, VfsError, VfsPath};
+use pa_vfs::{
+    ByteSource, DirEntry, EntryKind, ErrorKind, Metadata, Prepared, Variant, Vfs, VfsError, VfsPath,
+};
 
 use crate::client::{Client, MAX_IMAGE};
 use crate::model::{File, FileWork, Sidecar, StreamLink};
@@ -455,10 +457,31 @@ impl Vfs for ServerFs {
     }
 
     fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        if let Some((id, kbps)) = self.optimized_path(path)? {
+            let size = self.ready_size(id, kbps)?;
+            return Ok(Metadata {
+                kind: EntryKind::File,
+                size,
+                modified_ms: None,
+            });
+        }
         Ok(metadata(&self.node(path)?.1))
     }
 
     fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        if let Some((id, kbps)) = self.optimized_path(path)? {
+            let size = self.ready_size(id, kbps)?;
+            return Ok(Box::new(RemoteFile {
+                client: Arc::clone(&self.client),
+                id,
+                size,
+                block: self.read_ahead as u64,
+                cache: Mutex::new(VecDeque::new()),
+                link: Mutex::new(None),
+                legacy: AtomicBool::new(false),
+                optimized: Some(kbps),
+            }));
+        }
         match self.node(path)?.1 {
             Node::Dir(_) => Err(VfsError::new(
                 ErrorKind::IsADirectory,
@@ -472,6 +495,7 @@ impl Vfs for ServerFs {
                 cache: Mutex::new(VecDeque::new()),
                 link: Mutex::new(None),
                 legacy: AtomicBool::new(false),
+                optimized: None,
             })),
             Node::Sidecar { id, .. } => {
                 let bytes = self
@@ -482,6 +506,107 @@ impl Vfs for ServerFs {
             }
             Node::Text(t) => Ok(Box::new(Memory(t))),
         }
+    }
+
+    fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> pa_vfs::Result<Prepared> {
+        let Variant::Optimized { bitrate_kbps } = variant else {
+            return Err(VfsError::new(
+                ErrorKind::Unsupported,
+                format!("{path}: the server does not make this copy"),
+            ));
+        };
+        let Node::Media { id, .. } = self.node(path)?.1 else {
+            return Err(VfsError::new(
+                ErrorKind::Unsupported,
+                format!("{path}: not a media file of the server"),
+            ));
+        };
+        let copy = if start {
+            self.client.optimize(id, bitrate_kbps)
+        } else {
+            self.client.optimized(id).and_then(|copies| {
+                copies
+                    .into_iter()
+                    .find(|c| c.bitrate_kbps == bitrate_kbps)
+                    .ok_or_else(|| Error::Decode(format!("no copy at {bitrate_kbps} kbit/s")))
+            })
+        };
+        let copy = match copy {
+            Ok(c) => c,
+            // A server before API 1.6.
+            Err(Error::Status(405, _)) => {
+                return Err(VfsError::new(
+                    ErrorKind::Unsupported,
+                    "the server cannot optimize files: update it",
+                ));
+            }
+            Err(e) => return Err(vfs_error(&e)),
+        };
+        if copy.is_ready() {
+            return Ok(Prepared::Ready(optimized_path(path, bitrate_kbps)?));
+        }
+        if copy.is_failed() || (!start && copy.state == "none") {
+            return Err(VfsError::new(
+                ErrorKind::Other,
+                format!(
+                    "the server could not optimize {path}: {}",
+                    copy.error.as_deref().unwrap_or("stopped")
+                ),
+            ));
+        }
+        Ok(Prepared::Pending {
+            progress: copy.progress,
+        })
+    }
+}
+
+/// First folder of the paths of optimized copies (not a library name: the
+/// tree never lists it).
+pub const OPTIMIZED_DIR: &str = ".kinolune-optimized";
+
+/// `/.kinolune-optimized/<kbps>/<path>`: the optimized copy of `path`.
+fn optimized_path(path: &VfsPath, kbps: u32) -> pa_vfs::Result<VfsPath> {
+    VfsPath::parse(&format!(
+        "/{OPTIMIZED_DIR}/{kbps}/{}",
+        path.as_str().trim_start_matches('/')
+    ))
+}
+
+impl ServerFs {
+    /// The media file id and bit rate of an optimized copy's path.
+    fn optimized_path(&self, path: &VfsPath) -> pa_vfs::Result<Option<(i64, u32)>> {
+        let Some(rest) = path
+            .as_str()
+            .strip_prefix('/')
+            .and_then(|p| p.strip_prefix(OPTIMIZED_DIR))
+            .and_then(|p| p.strip_prefix('/'))
+        else {
+            return Ok(None);
+        };
+        let not_found = || VfsError::new(ErrorKind::NotFound, format!("{path}: not found"));
+        let (kbps, original) = rest.split_once('/').ok_or_else(not_found)?;
+        let kbps: u32 = kbps.parse().map_err(|_| not_found())?;
+        let original = VfsPath::parse(&format!("/{original}")).map_err(|_| not_found())?;
+        match self.node(&original)?.1 {
+            Node::Media { id, .. } => Ok(Some((id, kbps))),
+            _ => Err(not_found()),
+        }
+    }
+
+    /// The size of a ready optimized copy.
+    fn ready_size(&self, id: i64, kbps: u32) -> pa_vfs::Result<u64> {
+        self.client
+            .optimized(id)
+            .map_err(|e| vfs_error(&e))?
+            .into_iter()
+            .find(|c| c.bitrate_kbps == kbps && c.is_ready())
+            .and_then(|c| c.size)
+            .ok_or_else(|| {
+                VfsError::new(
+                    ErrorKind::NotFound,
+                    format!("the optimized copy of file {id} is not ready"),
+                )
+            })
     }
 }
 
@@ -519,6 +644,9 @@ struct RemoteFile {
     /// The server has no stream links (API before 1.4): read with the
     /// access token.
     legacy: AtomicBool,
+    /// The optimized copy at this bit rate (SRV-012), read with the access
+    /// token, instead of the file.
+    optimized: Option<u32>,
 }
 
 impl fmt::Debug for RemoteFile {
@@ -569,6 +697,9 @@ impl RemoteFile {
     }
 
     fn fetch(&self, start: u64, len: u64) -> Result<Vec<u8>, Error> {
+        if let Some(kbps) = self.optimized {
+            return self.client.read_optimized(self.id, kbps, start, len);
+        }
         if !self.legacy.load(Ordering::Relaxed) {
             for fresh in [false, true] {
                 let link = match self.link(fresh) {

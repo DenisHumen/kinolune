@@ -78,6 +78,13 @@ pub(crate) struct AppState {
     events: Events,
     libraries: Libraries,
     transcoder: crate::transcode::Transcoder,
+    optimizer: crate::transcode::optimize::Optimizer,
+}
+
+impl FromRef<AppState> for crate::transcode::optimize::Optimizer {
+    fn from_ref(state: &AppState) -> Self {
+        state.optimizer.clone()
+    }
 }
 
 impl FromRef<AppState> for crate::transcode::Transcoder {
@@ -183,6 +190,9 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::transcode::api::playback))
         .routes(routes!(crate::transcode::api::hls_part))
         .routes(routes!(crate::transcode::api::hls_close))
+        .routes(routes!(crate::transcode::optimize::optimize))
+        .routes(routes!(crate::transcode::optimize::optimized))
+        .routes(routes!(crate::transcode::optimize::optimized_file))
         .routes(routes!(media::profile))
         .routes(routes!(media::progress_list))
         .routes(routes!(media::progress_get, media::progress_put))
@@ -206,6 +216,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             events: server.events().clone(),
             libraries: server.libraries().clone(),
             transcoder: server.transcoder().clone(),
+            optimizer: server.optimizer().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(log_request))

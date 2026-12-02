@@ -230,6 +230,102 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
     a
 }
 
+/// Arguments of an optimized copy for download (SRV-012): one MP4 file
+/// with H.264 video and AAC audio, written from the start to the end.
+pub struct Optimize<'a> {
+    /// The media file (canonical, inside its library root).
+    pub input: &'a Path,
+    /// `None`: no video (music).
+    pub video: Option<VideoPlan>,
+    /// `None`: no audio.
+    pub audio: Option<AudioPlan>,
+    pub encoder: Encoder,
+    /// The file to write (in the server's data directory).
+    pub output: &'a Path,
+}
+
+/// The FFmpeg command line of an optimized copy (without the program).
+/// Progress goes to stdout as `key=value` lines (`-progress pipe:1`).
+#[must_use]
+pub fn optimize(run: &Optimize<'_>) -> Vec<OsString> {
+    let mut a = Vec::with_capacity(48);
+    lit(
+        &mut a,
+        &[
+            "-hide_banner",
+            "-nostdin",
+            "-nostats",
+            "-loglevel",
+            "error",
+            "-progress",
+            "pipe:1",
+            "-i",
+        ],
+    );
+    a.push(file_url(run.input));
+    if run.video.is_some() {
+        lit(&mut a, &["-map", "0:v:0"]);
+    }
+    if let Some(audio) = run.audio {
+        a.push("-map".into());
+        a.push(format!("0:a:{}", audio.stream()).into());
+    }
+    lit(
+        &mut a,
+        &[
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+            "-sn",
+            "-dn",
+            "-max_muxing_queue_size",
+            "2048",
+        ],
+    );
+    match run.video {
+        Some(VideoPlan::Copy) => lit(&mut a, &["-c:v", "copy"]),
+        Some(VideoPlan::H264 {
+            height,
+            bitrate_kbps,
+        }) => {
+            a.push("-vf".into());
+            a.push(format!("scale=-2:{height}:flags=bicubic,format=yuv420p").into());
+            match run.encoder {
+                Encoder::OpenH264 => {
+                    lit(&mut a, &["-c:v", "libopenh264", "-allow_skip_frames", "0"]);
+                }
+                Encoder::X264 => lit(&mut a, &["-c:v", "libx264", "-preset", "veryfast"]),
+            }
+            a.push("-b:v".into());
+            a.push(format!("{bitrate_kbps}k").into());
+            a.push("-maxrate".into());
+            a.push(format!("{bitrate_kbps}k").into());
+            a.push("-bufsize".into());
+            a.push(format!("{}k", bitrate_kbps.saturating_mul(2)).into());
+        }
+        None => {}
+    }
+    match run.audio {
+        Some(AudioPlan::Copy { .. }) => lit(&mut a, &["-c:a", "copy"]),
+        Some(AudioPlan::Aac {
+            channels,
+            bitrate_kbps,
+            ..
+        }) => {
+            lit(&mut a, &["-c:a", "aac", "-ac"]);
+            a.push(channels.to_string().into());
+            a.push("-b:a".into());
+            a.push(format!("{bitrate_kbps}k").into());
+        }
+        None => {}
+    }
+    // The index in front: a player opens the file before it has all of it.
+    lit(&mut a, &["-movflags", "+faststart", "-f", "mp4", "-y"]);
+    a.push(file_url(run.output));
+    a
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -292,6 +388,13 @@ mod tests {
         "-hls_fmp4_init_filename",
         "-start_number",
         "-hls_segment_filename",
+        // Optimized copies (SRV-012).
+        "-progress",
+        "pipe:1",
+        "-movflags",
+        "+faststart",
+        "mp4",
+        "-y",
     ];
 
     /// The rule of the module: a literal, a number, a value made of
@@ -460,6 +563,66 @@ mod tests {
                 prop_assert!(allowed(&a, &input, "/srv/t/1"), "{}", a);
             }
             // The file name is always exactly one argument.
+            let file = format!("file:{input}");
+            prop_assert_eq!(args.iter().filter(|a| a.to_string_lossy() == file).count(), 1);
+        }
+    }
+
+    #[test]
+    fn an_optimized_copy() {
+        let args = strings(&optimize(&Optimize {
+            input: Path::new("/media/Movies/a $(b).mkv"),
+            video: Some(VideoPlan::H264 {
+                height: 720,
+                bitrate_kbps: 3800,
+            }),
+            audio: Some(AudioPlan::Aac {
+                stream: 1,
+                channels: 2,
+                bitrate_kbps: 192,
+            }),
+            encoder: Encoder::OpenH264,
+            output: Path::new("/data/optimized/7-4000.mp4.part"),
+        }));
+        let line = args.join(" ");
+        assert!(line.contains("-progress pipe:1 -i file:/media/Movies/a $(b).mkv"));
+        assert!(line.contains("-map 0:v:0 -map 0:a:1"));
+        assert!(line.contains("-vf scale=-2:720:flags=bicubic,format=yuv420p -c:v libopenh264"));
+        assert!(line.contains("-b:v 3800k -maxrate 3800k -bufsize 7600k"));
+        assert!(line.contains("-c:a aac -ac 2 -b:a 192k"));
+        assert!(line.ends_with("-movflags +faststart -f mp4 -y file:/data/optimized/7-4000.mp4.part"));
+        for a in &args {
+            assert!(
+                allowed(a, "/media/Movies/a $(b).mkv", "/data/optimized")
+                    || a == "file:/data/optimized/7-4000.mp4.part",
+                "{a}"
+            );
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn every_optimize_argument_is_whitelisted(
+            v in video(),
+            au in audio(),
+            x264 in any::<bool>(),
+            name in "[^\0/]{1,40}",
+        ) {
+            let input = format!("/media/{name}");
+            let args = optimize(&Optimize {
+                input: Path::new(&input),
+                video: v,
+                audio: au,
+                encoder: if x264 { Encoder::X264 } else { Encoder::OpenH264 },
+                output: Path::new("/srv/o/1-4000.mp4.part"),
+            });
+            for a in strings(&args) {
+                prop_assert!(
+                    allowed(&a, &input, "/srv/o") || a == "file:/srv/o/1-4000.mp4.part",
+                    "{}",
+                    a
+                );
+            }
             let file = format!("file:{input}");
             prop_assert_eq!(args.iter().filter(|a| a.to_string_lossy() == file).count(), 1);
         }
