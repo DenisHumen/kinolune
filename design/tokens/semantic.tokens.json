@@ -148,11 +148,25 @@
     "modal": { "$type": "color", "$value": "{color.black-alpha.64}", "$description": "Dimming behind modal sheets." }
   },
   "glass": {
-    "$description": "Custom \"Glass\" material for non-Apple platforms (01 §4.6). Apple platforms use native materials. Each level: tint over a blurred, saturated backdrop, 1 px highlight stroke, fallback colour when blur is disabled by the performance profile.",
+    "$description": "Liquid-glass material (DSN-024; 01 §4.6, docs/design/palette-v2.md «Требование 2»). Flutter draws it with PaGlass (pa_design); Apple later puts the native material behind the same API. Each level: tint over a blurred, saturated backdrop, 1 px edge highlight, sheen at the top edge, soft shadow outside, and the fallback colour used without blur (performance profile, Reduce Transparency). In palettes the colours are derived by the generator from palette.derive.json, not written by hand.",
     "thin": {
       "tint": { "$type": "color", "$value": "{color.white-alpha.8}", "$description": "OSD, chips." },
       "blur": { "$type": "dimension", "$value": "{blur.sm}" },
       "saturation": { "$type": "number", "$value": "{number.saturate-120}" },
+      "opacity": { "$type": "number", "$value": 0.45, "$description": "Tint opacity in palettes: tint = surface (bg.elevated) @ this value (palette-v2: 45–55 %). The default themes keep their own tint." },
+      "sheen": { "$type": "color", "$value": "{color.white-alpha.12}", "$description": "Light sheen along the top edge, fading downwards (palette-v2: inner highlight ~16 %)." },
+      "shadow-color": { "$type": "color", "$value": "{color.black-alpha.24}" },
+      "shadow": {
+        "$type": "shadow",
+        "$value": {
+          "color": "{glass.thin.shadow-color}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 4, "unit": "px" },
+          "blur": { "value": 12, "unit": "px" },
+          "spread": { "value": 0, "unit": "px" }
+        },
+        "$description": "Soft shadow under the panel, drawn only outside it so the glass stays clear."
+      },
       "highlight": { "$type": "color", "$value": "{color.white-alpha.12}" },
       "fallback": {
         "$type": "color",
@@ -164,6 +178,20 @@
       "tint": { "$type": "color", "$value": "{color.white-alpha.12}", "$description": "Panels, menus." },
       "blur": { "$type": "dimension", "$value": "{blur.md}" },
       "saturation": { "$type": "number", "$value": "{number.saturate-130}" },
+      "opacity": { "$type": "number", "$value": 0.5, "$description": "Tint opacity in palettes: tint = surface (bg.elevated) @ this value (palette-v2: 45–55 %). The default themes keep their own tint." },
+      "sheen": { "$type": "color", "$value": "{color.white-alpha.16}", "$description": "Light sheen along the top edge, fading downwards (palette-v2: inner highlight ~16 %)." },
+      "shadow-color": { "$type": "color", "$value": "{color.black-alpha.38}" },
+      "shadow": {
+        "$type": "shadow",
+        "$value": {
+          "color": "{glass.regular.shadow-color}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 8, "unit": "px" },
+          "blur": { "value": 24, "unit": "px" },
+          "spread": { "value": 0, "unit": "px" }
+        },
+        "$description": "Soft shadow under the panel, drawn only outside it so the glass stays clear."
+      },
       "highlight": { "$type": "color", "$value": "{color.white-alpha.16}" },
       "fallback": {
         "$type": "color",
@@ -175,6 +203,20 @@
       "tint": { "$type": "color", "$value": "{color.white-alpha.16}", "$description": "Modals." },
       "blur": { "$type": "dimension", "$value": "{blur.lg}" },
       "saturation": { "$type": "number", "$value": "{number.saturate-140}" },
+      "opacity": { "$type": "number", "$value": 0.55, "$description": "Tint opacity in palettes: tint = surface (bg.elevated) @ this value (palette-v2: 45–55 %). The default themes keep their own tint." },
+      "sheen": { "$type": "color", "$value": "{color.white-alpha.16}", "$description": "Light sheen along the top edge, fading downwards (palette-v2: inner highlight ~16 %)." },
+      "shadow-color": { "$type": "color", "$value": "{color.black-alpha.45}" },
+      "shadow": {
+        "$type": "shadow",
+        "$value": {
+          "color": "{glass.thick.shadow-color}",
+          "offsetX": { "value": 0, "unit": "px" },
+          "offsetY": { "value": 16, "unit": "px" },
+          "blur": { "value": 40, "unit": "px" },
+          "spread": { "value": 0, "unit": "px" }
+        },
+        "$description": "Soft shadow under the panel, drawn only outside it so the glass stays clear."
+      },
       "highlight": { "$type": "color", "$value": "{color.white-alpha.24}" },
       "fallback": {
         "$type": "color",
