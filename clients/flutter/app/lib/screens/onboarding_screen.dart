@@ -274,11 +274,16 @@ class _WelcomeStep extends StatelessWidget {
       children: [
         KinoluneLogo(size: d.isTv ? 48 : 56),
         SizedBox(height: d.isTv ? 20 : 28),
-        Text(
-          l.onboardingHeadline,
-          style: d.isPhone
-              ? theme.textTheme.headlineMedium
-              : theme.textTheme.displayMedium,
+        // UI-059: headings, so Orca on Linux says «heading», not «panel»
+        // (the Linux embedder gives plain text the role «panel»).
+        Semantics(
+          header: true,
+          child: Text(
+            l.onboardingHeadline,
+            style: d.isPhone
+                ? theme.textTheme.headlineMedium
+                : theme.textTheme.displayMedium,
+          ),
         ),
         const SizedBox(height: 14),
         Text(
@@ -293,7 +298,13 @@ class _WelcomeStep extends StatelessWidget {
         // SYNC-015: the user's devices in the LAN let this one in with one
         // tap; nothing while none is in sight.
         const FamilyJoinOffer(gapAfter: 24),
-        Text(l.onboardingLanguageTitle, style: theme.textTheme.titleMedium),
+        Semantics(
+          header: true,
+          child: Text(
+            l.onboardingLanguageTitle,
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
         const SizedBox(height: 10),
         ValueListenableBuilder<Locale?>(
           valueListenable: services.locale,

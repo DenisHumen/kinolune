@@ -4,7 +4,7 @@
 
 Kinolune распространяется по лицензии MPL-2.0. В этом архиве лежат:
 
-- `kinolune-<версия>-licenses.tar.gz` — уведомления (`THIRD-PARTY-NOTICES.md`), тексты всех лицензий, состав libmpv/FFmpeg (`LIBMPV-COMPONENTS.md`), libsmb2 (`LIBSMB2.md`) и проверка нативных библиотек Android (`ANDROID-NATIVE-LIBRARIES.md`);
+- `kinolune-<версия>-licenses.tar.gz` — уведомления (`THIRD-PARTY-NOTICES.md`), Rust-крейты ядра с текстами их лицензий (`RUST-CRATES.md`), таблица всех зависимостей (`DEPENDENCIES.md`), тексты всех лицензий, состав libmpv/FFmpeg (`LIBMPV-COMPONENTS.md`), libsmb2 (`LIBSMB2.md`) и проверка нативных библиотек Android (`ANDROID-NATIVE-LIBRARIES.md`);
 - `kinolune-<версия>-libmpv-sources.tar.xz` — исходный код libmpv, FFmpeg и их LGPL-зависимостей ровно тех версий, что в сборках (LGPL-2.1, раздел 6);
 - `kinolune-<версия>-libsmb2-sources.tar.xz` — исходный код libsmb2 (LGPL-2.1).
 

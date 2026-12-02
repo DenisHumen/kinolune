@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Licence policy for dependencies and assets (LEGAL-009), read by
+# tools/legal/licence_audit.py. Rust crates follow .cargo/deny.toml (cargo-deny,
+# ADR-0005); this file covers what cargo-deny does not see. Rationale and the
+# asset checklist: docs/legal/licence-audit.md.
+
+[pub]
+# Dart code is compiled into the app binary (AOT), like Rust crates: only
+# permissive licences and MPL-2.0. LGPL/GPL/AGPL and unknown licences fail.
+allow = [
+    "MIT",
+    "MIT-0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Apache-2.0",
+    "ISC",
+    "MPL-2.0",
+    "Zlib",
+    "Unlicense",
+    "CC0-1.0",
+]
+
+[native]
+# Native libraries are shipped as separate shared libraries (dynamic linking),
+# so LGPL-2.1-or-later is allowed there (ADR-0005, owner rule: FFmpeg/mpv only
+# as LGPL builds). GPL in any form, (L)GPL v3, AGPL, SSPL and non-free code
+# are not. Two GPL exceptions are allowed because they exist exactly to let
+# any program use the code under any licence: the GCC runtime
+# (GPL-3.0-or-later WITH GCC-exception-3.1) and the Bison parser skeleton in
+# glslang (GPL-3.0-or-later WITH Bison-exception-2.2).
+forbidden = [
+    '(?<!L)GPL(?!-3\.0-or-later WITH (GCC-exception-3\.1|Bison-exception-2\.2))',
+    'LGPL-3',
+    'AGPL',
+    'SSPL',
+    '(?i)non-?free',
+    '(?i)proprietary',
+]
+
+# versions.sh files of our native builds; every <PKG>_LICENSE in them is checked.
+[[native.recipes]]
+path = "tools/ffmpeg/versions.sh"
+ships = "приложения: Android, Linux, Windows, macOS (FFmpeg и зависимости libmpv); сервер (Docker, только FFmpeg)"
+
+[[native.recipes]]
+path = "tools/mpv/versions.sh"
+ships = "приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются"
+
+[[native.recipes]]
+path = "tools/libsmb2/versions.sh"
+ships = "приложения: все платформы (SMB-источники, загружается в рантайме)"
+
+[[native.recipes]]
+path = "tools/media3-ffmpeg/versions.sh"
+ships = "Android (Media3 и его FFmpeg-расширение для звука)"
+
+# Native components that have no versions.sh of their own.
+[[native.extra]]
+name = "flutter-engine"
+license = "BSD-3-Clause"
+origin = "Flutter SDK"
+ships = "приложения на Flutter (Android, Linux, Windows, macOS)"
+
+[[native.extra]]
+name = "angle"
+license = "BSD-3-Clause"
+origin = "ANGLE (libEGL.dll, libGLESv2.dll)"
+ships = "Windows"
+
+[[native.extra]]
+name = "vc-runtime"
+license = "LicenseRef-MSVC-Redistributable"
+origin = "Microsoft Visual C++ Redistributable"
+ships = "Windows (условия распространения Microsoft разрешают класть рядом с программой)"
+
+[[native.extra]]
+name = "openh264"
+license = "BSD-2-Clause"
+origin = "Alpine (собирается из исходников), tools/ffmpeg/server.sh"
+ships = "сервер (Docker). Патентная лицензия Cisco на H.264 к этой сборке не относится — решение владельца, ADR-0191"
+
+[[native.extra]]
+name = "libva, libdrm"
+license = "MIT"
+origin = "Alpine, tools/ffmpeg/server.sh"
+ships = "сервер (Docker)"
+
+[[native.extra]]
+name = "libstdc++, libgcc_s"
+license = "GPL-3.0-or-later WITH GCC-exception-3.1"
+origin = "Alpine, tools/ffmpeg/server.sh"
+ships = "сервер (Docker, рантайм OpenH264)"
+
+[swiftpm]
+# Swift packages of the Apple clients. Today they depend only on local path
+# packages (PACore, MPVLGPL, AlphaPlayerKit, FlutterFramework). A remote
+# `.package(url: …)` fails the gate until it is listed here with its licence.
+allowed_remote = []
+
+[assets]
+# Only for image, video, font and document assets tracked in git.
+asset_extensions = [".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".ico", ".icns", ".pdf", ".mp4", ".mov", ".ttf", ".otf", ".woff", ".woff2"]
+# Brands and fonts we must never ship or keep (CLAUDE.md, docs/legal/naming.md):
+# Infuse/Firecore, Apple SF fonts and symbols outside Apple's own SDK.
+forbidden_names = [
+    '(?i)infuse',
+    '(?i)firecore',
+    '(?i)sf-?pro',
+    '(?i)sf-?compact',
+    '(?i)sf-?mono',
+    '(?i)sf-?symbols',
+]
+# Fonts are fetched by design/scripts/fonts-fetch.mjs with pinned SHA-256,
+# never committed.
+font_extensions = [".ttf", ".otf", ".woff", ".woff2"]
+# Logos of third-party services may only enter the shipped assets as official
+# files with a guidelines link in design/LICENSES.md (DSN-007); add the file
+# to brand_allowed after that.
+shipped_asset_dirs = [
+    "clients/flutter/app/assets/",
+    "clients/flutter/packages/*/assets/",
+    "clients/apple/",
+    "design/brand/",
+    "design/icons/",
+]
+brand_names = '(?i)plex|jellyfin|emby|twitch|tmdb|trakt|netflix|dolby|dts|fedora'
+brand_allowed = []
+# LicenseRef-Reference-Only (screenshots of third-party products kept as
+# design references) is allowed only here and never in a build.
+reference_only_dirs = ["docs/design/references/"]

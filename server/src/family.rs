@@ -193,6 +193,36 @@ pub struct Member {
     /// Fingerprint of our certificate (empty without TLS).
     fingerprint: String,
     auth: Auth,
+    /// Other members we are linked with now or were (SRV-025), by server
+    /// id.
+    presence: std::sync::Mutex<HashMap<String, Presence>>,
+}
+
+/// What this server knows about another member (SRV-025).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Presence {
+    /// `host:port` we link to, if we link to it (not when it links to us).
+    pub address: Option<String>,
+    /// Open connections with it, both ways.
+    pub links: u32,
+    /// When a connection with it last ended or began (Unix ms).
+    pub last_seen_ms: i64,
+}
+
+/// Holds a member as connected; dropping it ends that ([`Member::present`]).
+pub struct PresenceGuard {
+    member: Arc<Member>,
+    id: String,
+}
+
+impl Drop for PresenceGuard {
+    fn drop(&mut self) {
+        let mut all = self.member.presence_lock();
+        if let Some(p) = all.get_mut(&self.id) {
+            p.links = p.links.saturating_sub(1);
+            p.last_seen_ms = crate::sync::now_ms();
+        }
+    }
 }
 
 impl Member {
@@ -202,7 +232,37 @@ impl Member {
             key,
             fingerprint: fingerprint.map(|f| f.to_string()).unwrap_or_default(),
             auth,
+            presence: std::sync::Mutex::new(HashMap::new()),
         }
+    }
+
+    fn presence_lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Presence>> {
+        self.presence
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Marks the member `server_id` as connected (reached at `address`, if
+    /// we linked to it) until the guard is dropped.
+    pub fn present(self: &Arc<Self>, server_id: &str, address: Option<&str>) -> PresenceGuard {
+        {
+            let mut all = self.presence_lock();
+            let p = all.entry(server_id.to_owned()).or_default();
+            p.links += 1;
+            p.last_seen_ms = crate::sync::now_ms();
+            if let Some(a) = address {
+                p.address = Some(a.to_owned());
+            }
+        }
+        PresenceGuard {
+            member: Arc::clone(self),
+            id: server_id.to_owned(),
+        }
+    }
+
+    /// The other members this server has been linked with, by server id.
+    pub fn presence(&self) -> HashMap<String, Presence> {
+        self.presence_lock().clone()
     }
 
     /// The family key.
@@ -489,7 +549,7 @@ fn client_config() -> Result<rustls::ClientConfig, rustls::Error> {
 /// One connection to a member's hub.
 async fn session(
     hub: &Hub,
-    member: &Member,
+    member: &Arc<Member>,
     peer: &Peer,
     stop: watch::Receiver<bool>,
 ) -> Result<(), LinkError> {
@@ -531,11 +591,11 @@ async fn session(
             .unwrap_or_default();
         let url = format!("wss://{}{}", peer.address, crate::sync::PATH);
         let (ws, _) = tokio_tungstenite::client_async(url, tls).await?;
-        run(hub, member, ws, &fingerprint, stop).await
+        run(hub, member, ws, &fingerprint, &peer.address, stop).await
     } else {
         let url = format!("ws://{}{}", peer.address, crate::sync::PATH);
         let (ws, _) = tokio_tungstenite::client_async(url, tcp).await?;
-        run(hub, member, ws, "", stop).await
+        run(hub, member, ws, "", &peer.address, stop).await
     }
 }
 
@@ -580,9 +640,10 @@ where
 /// The family handshake as the connecting side, then the exchange.
 async fn run<S>(
     hub: &Hub,
-    member: &Member,
+    member: &Arc<Member>,
     mut ws: WebSocketStream<S>,
     fingerprint: &str,
+    address: &str,
     mut stop: watch::Receiver<bool>,
 ) -> Result<(), LinkError>
 where
@@ -647,6 +708,7 @@ where
         .proof(Side::Node, &me, &peer_id, &nonce, &hub_nonce, fingerprint);
     send(&mut ws, &Message::Auth(AuthFrame { sig })).await?;
     tracing::info!(peer = %peer_id, "family: linked");
+    let _presence = member.present(&peer_id, Some(address));
 
     // What the member lacks, then our accounts.
     if let Some(vv) = &theirs.vv {

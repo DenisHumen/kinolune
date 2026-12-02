@@ -57,9 +57,101 @@ Orca читает приложение через AT-SPI. Релизная сб�
 | Задача | Что |
 |---|---|
 | QA-020 (owner) | Проход с экранными чтецами на устройствах: TalkBack (телефон и Android TV), VoiceOver (iPhone, iPad, Mac), Экранный диктор (Windows 11), Orca (GNOME). Агент не может слушать озвучку и пользоваться жестами чтеца на устройствах; чек-лист ниже |
-| UI-059 | Linux: движок Flutter отдаёт текст в AT-SPI с ролью «панель», а узлы, появившиеся позже (панель с QR-кодом на первом шаге), ставит в конец — Orca прочитает её после выбора языка. В дереве Flutter порядок верный (тест), значит, это встраивание Flutter для Linux: отчёт в Flutter и обход в приложении, если он возможен |
+| UI-059 | Linux: движок Flutter отдаёт текст в AT-SPI с ролью «панель», а узлы, появившиеся позже (панель с QR-кодом на первом шаге), ставит в конец. Обход в приложении и текст отчёта в Flutter — раздел «UI-059» ниже |
 | UI-060 | Фокус в длинных ленивых списках: Tab входит в ряд с видимой карточки, а после круга по длинной подстранице (например, «Стиль субтитров») «Назад» вверху уже выгружен и Tab до него не доходит (Shift+Tab и Esc работают); первый Tab в «Настройках» — пустой; на ТВ «Вверх» с первой строки не возвращает в меню. Известно с UI-021. Исправлено в UI-060 |
 | UI-061 | Шрифт 200 % на остальных экранах: диалоги и формы источников, профили и PIN, загрузки, личные медиа, аудиокниги, плеер и чат Twitch, «Сейчас играет» на телефоне в альбомной ориентации |
+
+## UI-059: дерево AT-SPI на Linux (Orca)
+
+**Что не так в движке.** Встраивание Flutter для Linux (Flutter 3.50, `engine/src/flutter/shell/platform/linux`) строит дерево AT-SPI из дерева семантики Flutter с двумя ошибками:
+
+- **Порядок.** `fl_accessible_node_set_children` оставляет прежних детей узла на их местах и дописывает новых в конец (`g_ptr_array_add`), не глядя на порядок обхода, который присылает Flutter. Узел, появившийся после первого кадра, Orca читает последним среди соседей; при этом `index_in_parent` у него — правильный, то есть не совпадает с его местом в списке детей.
+- **Роль.** `fl_accessible_node_get_role` отдаёт `ATK_ROLE_PANEL` всему, у чего нет флагов (кнопка, флажок, заголовок, ссылка, изображение…), в том числе простому тексту: Orca говорит «панель».
+
+**Минимальный пример** — `tools/qa/atspi/repro_main.dart`: три текста и кнопка, второй текст появляется через пять секунд. `tools/qa/atspi/run.sh repro <out>` собирает его, запускает в headless sway (Wayland, `GDK_BACKEND=wayland`) с шиной AT-SPI и снимает дерево через `gi.repository.Atspi` (`atspi_dump.py`, как его видит Orca):
+
+```
+panel «1 First text»
+panel «2 Appears five seconds later»
+push button «4 Button»
+panel «3 Last text»
+FAIL: «3 Last» (12) before «4 Button» (11)
+```
+
+В дереве семантики Flutter порядок 1, 2, 3, 4. Flutter переиспользует узел по месту (узел «3» стал «2»), поэтому новым оказывается «3» — и уходит в конец.
+
+**Обход в приложении** (`lib/widgets/stable_semantics_slot.dart`): `StableSemanticsSlot` держит на месте карточки, которая появляется позже, один узел семантики с первого кадра — пустой, пока карточки нет. Пустой слот — 1×1 px: узел с пустым прямоугольником Flutter выбрасывает, а соседей упорядочивает по положению — два пустых слота в одной точке (QR и «Присоединиться») в живой проверке поменялись местами, и порядок застыл в AT-SPI. Карточка приходит детьми этого узла, а у пустого узла все дети новые — они встают по порядку. Смена карточки (`phase`: QR → «Готово», предложение → ожидание → итог) строит её заново, чтобы и её дети были новыми. Так обёрнуты панель с QR-кодом (`NewDeviceQrPanel`) и «Присоединиться к вашим устройствам?» (`FamilyJoinOffer`) — обе на первом шаге онбординга, вторая — ещё и в «Устройствах». Заголовок и «Язык» на первом шаге помечены заголовками: Orca говорит «заголовок», а не «панель». Обычный текст останется «панелью» до исправления в движке.
+
+Ещё одна находка живой проверки — уже не движка Linux, а порядка чтения Flutter на всех платформах: в карточке с QR-кодом Flutter упорядочивает узлы по положению, и рядом с высоким QR-кодом «Ждём телефон…» читалось раньше кода для ввода. Текст карточки теперь — один узел со своими детьми по порядку (тест в `new_device_setup_test.dart`).
+
+**Проверено:** `test/stable_semantics_slot_test.dart` (узел слота держит место среди соседей и не занимает места; карточка приходит внутрь него по порядку; новая карточка — новые узлы), `test/new_device_setup_test.dart` (обе карточки онбординга в слоте; QR раньше выбора языка). Живая проверка под Wayland — `tools/qa/atspi/run.sh app <bundle> <out>` на релизной сборке `full`, результат — в PR UI-059.
+
+Наблюдение для отчёта, но не для issue: в headless sway GTK не отвечает на `GetExtents` ни для одного узла (таймаут D-Bus, в журнале приложения `impl_GetExtents: assertion 'ATK_IS_COMPONENT (user_data)' failed`), поэтому `atspi_dump.py` проверяет порядок по именам, а не по координатам. На настоящем GNOME это не проверялось.
+
+### Текст issue для flutter/flutter
+
+Подаёт владелец (агент issue не создаёт); ссылку — в ROADMAP у UI-059.
+
+> **[Linux] a11y: semantics nodes added after the first frame are appended to the end of their AT-SPI parent; plain text has the role "panel"**
+>
+> **Steps to reproduce**
+> 1. `flutter create --platforms=linux repro` and replace `lib/main.dart` with the code below.
+> 2. `flutter build linux --release` and run it in a Wayland session with the AT-SPI bus (we used headless sway, `GDK_BACKEND=wayland`; Orca on GNOME reads the same tree).
+> 3. After five seconds dump the AT-SPI tree (Accerciser, or `gi.repository.Atspi`), or read the window with Orca.
+>
+> ```dart
+> import 'dart:async';
+> import 'package:flutter/material.dart';
+>
+> void main() => runApp(const MaterialApp(home: Repro()));
+>
+> class Repro extends StatefulWidget {
+>   const Repro({super.key});
+>   @override
+>   State<Repro> createState() => _ReproState();
+> }
+>
+> class _ReproState extends State<Repro> {
+>   var _late = false;
+>   @override
+>   void initState() {
+>     super.initState();
+>     Timer(const Duration(seconds: 5), () => setState(() => _late = true));
+>   }
+>
+>   @override
+>   Widget build(BuildContext context) => Scaffold(
+>     body: Column(
+>       crossAxisAlignment: CrossAxisAlignment.start,
+>       children: [
+>         const Text('1 First text'),
+>         if (_late) const Text('2 Appears five seconds later'),
+>         const Text('3 Last text'),
+>         ElevatedButton(onPressed: () {}, child: const Text('4 Button')),
+>       ],
+>     ),
+>   );
+> }
+> ```
+>
+> **Expected:** the children are in traversal order — 1, 2, 3, 4 (as in `debugDumpSemanticsTree`), and the texts are labels.
+>
+> **Actual:**
+> ```
+> panel «1 First text»
+> panel «2 Appears five seconds later»
+> push button «4 Button»
+> panel «3 Last text»
+> ```
+> Orca reads "3 Last text" after the button and announces every text as "panel".
+>
+> **Cause** (`engine/src/flutter/shell/platform/linux`):
+> - `fl_accessible_node_set_children` keeps the existing children in place and appends new ones with `g_ptr_array_add`, so the list follows `children_in_traversal_order` only when no child is new. `fl_view_accessible_handle_update_semantics` sets `index_in_parent` from the traversal order, so it also disagrees with `ref_child`. Rebuilding the list in the given order (emitting `children-changed` for moved nodes) would fix it.
+> - `fl_accessible_node_get_role` falls back to `ATK_ROLE_PANEL`; a node with a label and no actions or children would be better as `ATK_ROLE_LABEL` (as the Windows and macOS embedders expose static text).
+>
+> **Workaround:** keep a semantics container in place from the first frame and let late content arrive as its children.
+>
+> **Version:** Flutter 3.50.0 (engine bf601093ad), Ubuntu 24.04, sway (headless Wayland), at-spi2-core 2.52.
 
 ## Чек-лист ручной проверки (QA-020)
 

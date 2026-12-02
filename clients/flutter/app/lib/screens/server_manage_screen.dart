@@ -19,6 +19,7 @@ import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
+import 'server_family_screen.dart';
 import 'server_setup_screen.dart';
 
 /// The «Сервер» section of the settings: one row per own server.
@@ -58,6 +59,19 @@ class ServerSettingsSection extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => ServerManageScreen(source: s),
+              ),
+            ),
+          ),
+        // SRV-025: one library of all the user's servers.
+        if (services.serverFamily != null && servers.length >= 2)
+          SettingsTile(
+            key: const ValueKey('settings-server-family'),
+            icon: Icons.merge_type,
+            title: l.settingsServerFamily,
+            subtitle: l.settingsServerFamilySubtitle,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ServerFamilyScreen(),
               ),
             ),
           ),

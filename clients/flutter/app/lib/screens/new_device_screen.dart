@@ -27,6 +27,7 @@ import '../sync/new_device_setup.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/qr_code.dart';
+import '../widgets/stable_semantics_slot.dart';
 import 'qr_scan_screen.dart';
 
 /// `123456` as `123 456`.
@@ -160,10 +161,16 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
         : _offer != null
         ? _qr(context, _offer!)
         : null;
-    if (card == null) return const SizedBox.shrink();
-    return Padding(
-      padding: EdgeInsets.only(bottom: widget.gapAfter),
-      child: card,
+    // UI-059: the card shows up once the offer is ready; the slot keeps
+    // its place for screen readers on Linux (Orca).
+    return StableSemanticsSlot(
+      phase: _received != null ? #done : (_offer != null ? #qr : null),
+      child: card == null
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: EdgeInsets.only(bottom: widget.gapAfter),
+              child: card,
+            ),
     );
   }
 
@@ -171,46 +178,52 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
     final l = context.l10n;
     final theme = Theme.of(context);
     final d = KDensity.of(context);
-    final text = Column(
-      key: const ValueKey('new-device-qr-text'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(l.newDeviceQrTitle, style: theme.textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Text(
-          l.newDeviceQrBody(kAppName),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: KColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          l.newDeviceQrCode(_spaced(offer.code)),
-          key: const ValueKey('new-device-code'),
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            const SizedBox.square(
-              dimension: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
+    // One node for the text: next to the tall QR code Flutter's reading
+    // order by position put «Waiting…» before the code (UI-059).
+    final text = Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: Column(
+        key: const ValueKey('new-device-qr-text'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l.newDeviceQrTitle, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(
+            l.newDeviceQrBody(kAppName),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: KColors.textSecondary,
             ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                l.newDeviceQrWaiting,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: KColors.textSecondary,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            l.newDeviceQrCode(_spaced(offer.code)),
+            key: const ValueKey('new-device-code'),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  l.newDeviceQrWaiting,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
     return _Card(
       child: LayoutBuilder(

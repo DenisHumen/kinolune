@@ -59,6 +59,9 @@ class CoreKinoluneLink implements KinoluneLink {
 
   final CoreSources _core;
 
+  /// The core source manager (SRV-025: the united catalog of the servers).
+  CoreSources get core => _core;
+
   static Future<CoreKinoluneLink> open({
     required String dbPath,
     required String dataDir,

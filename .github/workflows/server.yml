@@ -208,7 +208,7 @@ jobs:
             --load -t "kinolune-server:ci" .
       - name: Smoke test (/health)
         run: packaging/server/test/binary-smoke.sh image kinolune-server:ci
-      - name: Transcode tests with our FFmpeg (SRV-008)
+      - name: Transcode tests with our FFmpeg (SRV-008, SRV-012)
         if: matrix.arch == 'amd64'
         run: |
           # The `ffmpeg` stage is cached from the build above; its programs
@@ -221,7 +221,7 @@ jobs:
           rust_image="$(sed -n 's/^ARG RUST_IMAGE=//p' packaging/server/Dockerfile)"
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP/ffmpeg:/ff:ro" \
             -e KINOLUNE_TEST_FFMPEG=/ff/ffmpeg -e CARGO_TERM_COLOR=never -w /src "$rust_image" \
-            sh -c 'apk add --no-cache musl-dev >/dev/null && cargo test --locked -p pa-server --test transcode -- --nocapture'
+            sh -c 'apk add --no-cache musl-dev >/dev/null && cargo test --locked -p pa-server --test transcode --test optimize -- --nocapture'
       - name: docker compose up -d (SRV-020, /health and mDNS from a neighbour container)
         if: matrix.arch == 'amd64'
         run: packaging/server/test/compose-smoke.sh kinolune-server:ci
@@ -302,6 +302,36 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-identity-regexp "^https://github.com/$REPO/\.github/workflows/server\.yml@" > /dev/null
           echo "Signed and verified $REF" >> "$GITHUB_STEP_SUMMARY"
+          docker logout ghcr.io
+      # Docker Hub mirror (owner 2026-12-02): NAS UIs (Synology, Unraid,
+      # TrueNAS, Portainer) search Docker Hub. Off until the owner sets the
+      # repository variable DOCKERHUB_IMAGE (e.g. kinolune/server) and the
+      # secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN. Same digest and tags
+      # as GHCR, signed again for the docker.io name.
+      - name: Mirror to Docker Hub
+        if: ${{ vars.DOCKERHUB_IMAGE != '' }}
+        env:
+          DH_IMAGE: docker.io/${{ vars.DOCKERHUB_IMAGE }}
+          DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          SRC: ${{ env.IMAGE_REPO }}@${{ steps.tag.outputs.digest }}
+          SHA: ${{ github.sha }}
+        run: |
+          [[ -n $DH_USER && -n $DH_TOKEN ]] || { echo "::warning::DOCKERHUB_IMAGE set but secrets missing, skipping"; exit 0; }
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$DH_TOKEN" | docker login docker.io -u "$DH_USER" --password-stdin
+          if [[ $RELEASE == true ]]; then
+            tags=(-t "$DH_IMAGE:$VERSION" -t "$DH_IMAGE:latest")
+          else
+            tags=(-t "$DH_IMAGE:edge" -t "$DH_IMAGE:sha-${SHA:0:12}")
+          fi
+          docker buildx imagetools create "${tags[@]}" "$SRC"
+          digest="${SRC#*@}"
+          printf '%s' "$DH_TOKEN" | cosign login docker.io -u "$DH_USER" --password-stdin
+          cosign sign --yes --recursive "$DH_IMAGE@$digest"
+          echo "Mirrored to ${tags[*]} -> $digest" >> "$GITHUB_STEP_SUMMARY"
+          docker logout docker.io
           docker logout ghcr.io
 
   publish:
