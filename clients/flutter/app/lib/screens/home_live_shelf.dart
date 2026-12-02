@@ -716,37 +716,63 @@ class HomeLiveCard extends StatelessWidget {
                     seed: 'live-${stream.login}',
                   ),
                   const Positioned(left: 8, top: 8, child: LiveBadge()),
+                  // Both pills shrink to fit a narrow card (a TV row).
                   Positioned(
                     left: 8,
+                    right: 8,
                     bottom: 8,
-                    child: _Pill(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(liveViewersIcon, size: 12, color: pill?.color),
-                          const SizedBox(width: 4),
-                          RollingCount(
-                            key: ValueKey('home-live-viewers-${stream.login}'),
-                            value: stream.viewers,
-                            compact: true,
-                            style: pill,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: _Pill(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    liveViewersIcon,
+                                    size: 12,
+                                    color: pill?.color,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  RollingCount(
+                                    key: ValueKey(
+                                      'home-live-viewers-${stream.login}',
+                                    ),
+                                    value: stream.viewers,
+                                    compact: true,
+                                    style: pill,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (uptime != null) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: _Pill(
+                                child: Text(
+                                  uptime,
+                                  key: ValueKey(
+                                    'home-live-uptime-${stream.login}',
+                                  ),
+                                  maxLines: 1,
+                                  style: pill,
+                                ),
+                              ),
+                            ),
                           ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
-                  if (uptime != null)
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: _Pill(
-                        child: Text(
-                          uptime,
-                          key: ValueKey('home-live-uptime-${stream.login}'),
-                          style: pill,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -820,10 +846,19 @@ class _Pill extends StatelessWidget {
 /// the old one. Reduce Motion: the new frame replaces the old at once,
 /// still only once loaded.
 class LiveFrame extends StatefulWidget {
-  const LiveFrame({super.key, required this.url, required this.seed});
+  const LiveFrame({
+    super.key,
+    required this.url,
+    required this.seed,
+    this.provider,
+  });
 
   final String? url;
   final String seed;
+
+  /// The image of a URL at a decode width; [artworkProvider] by default
+  /// (tests give images that load when they say).
+  final ImageProvider Function(String url, int? width)? provider;
 
   @override
   State<LiveFrame> createState() => LiveFrameState();
@@ -870,6 +905,9 @@ class LiveFrameState extends State<LiveFrame>
     setState(() => incoming = url);
   }
 
+  static ImageProvider _artwork(String url, int? width) =>
+      artworkProvider(url, width: width);
+
   static bool _plain(String? url) =>
       url == null || url.isEmpty || url.startsWith(kDemoArtScheme);
 
@@ -906,7 +944,10 @@ class LiveFrameState extends State<LiveFrame>
     return LayoutBuilder(
       builder: (context, c) => Image(
         key: ValueKey(url),
-        image: artworkProvider(url!, width: decodeWidth(context, c.maxWidth)),
+        image: (widget.provider ?? _artwork)(
+          url!,
+          decodeWidth(context, c.maxWidth),
+        ),
         excludeFromSemantics: true,
         fit: BoxFit.cover,
         gaplessPlayback: true,

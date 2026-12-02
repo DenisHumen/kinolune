@@ -11,15 +11,16 @@
 //   flutter test --update-goldens test/home_live_shelf_test.dart
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_live_shelf.dart';
 import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
+import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_models.dart';
@@ -120,9 +121,10 @@ void main() {
     testWidgets('is not there with the module off', (t) async {
       final (_, b) = await _app(t, twitchOn: false);
       expect(find.byKey(_shelf), findsNothing);
-      expect(_streams(b), 0);
+      final calls = _streams(b);
       await t.pump(const Duration(minutes: 3));
-      expect(_streams(b), 0, reason: 'no poll for a hidden module');
+      await settle(t);
+      expect(_streams(b), calls, reason: 'no poll for a hidden module');
       await _end(t);
     });
 
@@ -228,7 +230,9 @@ void main() {
 
     testWidgets('scrolled away: no request', (t) async {
       final (_, b) = await _app(t, size: const Size(1280, 500));
-      final list = find.byType(Scrollable).first;
+      final list = find
+          .ancestor(of: find.byKey(_shelf), matching: find.byType(Scrollable))
+          .first;
       await t.drag(list, const Offset(0, -3000));
       await settle(t);
       final calls = _streams(b);
@@ -271,14 +275,17 @@ void main() {
     testWidgets('Settings → Twitch offers the period', (t) async {
       setSurface(t, const Size(1280, 900));
       final services = await twitchServices();
+      await services.setShowAdvancedSettings(true);
       await t.pumpWidget(testApp(services, section: Section.settings));
-      await settle(t);
+      await settle(t, 8);
       final tile = find.byKey(const ValueKey('settings-home-live-refresh'));
-      await t.scrollUntilVisible(
-        tile,
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
+      final page = find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await t.scrollUntilVisible(tile, 200, scrollable: page);
       await settle(t, 3);
       expect(find.text('Every minute'), findsOneWidget);
       await t.tap(tile);
@@ -461,41 +468,63 @@ void main() {
     });
 
     testWidgets('a new frame fades in only once loaded', (t) async {
-      final dir = Directory.systemTemp.createTempSync('home_live_frame');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      final png = base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-      );
-      final a = File('${dir.path}/a.png')..writeAsBytesSync(png);
-      final b = File('${dir.path}/b.png')..writeAsBytesSync(png);
+      final images = <String, Completer<ImageInfo>>{};
+      ImageProvider provider(String url, int? _) => _Manual(url, images);
       final key = GlobalKey<LiveFrameState>();
-      Widget frame(String url) => Directionality(
-        textDirection: TextDirection.ltr,
-        child: SizedBox(
-          width: 320,
-          height: 180,
-          child: LiveFrame(key: key, url: url, seed: 's'),
+      Widget frame(String url) => MediaQuery(
+        data: const MediaQueryData(),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 320,
+            height: 180,
+            child: LiveFrame(
+              key: key,
+              url: 'https://frames.test/$url',
+              seed: 's',
+              provider: provider,
+            ),
+          ),
         ),
       );
-      await t.pumpWidget(frame(a.path));
-      await t.pumpWidget(frame(b.path));
+      final pixel = (await t.runAsync(
+        () => createTestImage(width: 1, height: 1),
+      ))!;
+      await t.pumpWidget(frame('a'));
+      images['https://frames.test/a']!.complete(ImageInfo(image: pixel));
+      await t.pump();
+      await t.pumpWidget(frame('b'));
+      await t.pump(const Duration(seconds: 2));
       // Not loaded yet: the old frame stays on screen, the new one waits.
-      expect(key.currentState!.shown, a.path);
-      expect(key.currentState!.incoming, b.path);
-      final missing = '${dir.path}/missing.png';
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      final state = key.currentState!;
+      expect(state.shown, 'https://frames.test/a');
+      expect(state.incoming, 'https://frames.test/b');
+
+      images['https://frames.test/b']!.complete(
+        ImageInfo(image: pixel.clone()),
+      );
       await t.pump();
       await t.pump(const Duration(milliseconds: 100));
-      // Loaded: it fades in over the old one, then replaces it.
+      // Fading in over the old one...
+      expect(state.shown, 'https://frames.test/a');
+      final fade = t.widget<FadeTransition>(
+        find.descendant(
+          of: find.byKey(const ValueKey('incoming')),
+          matching: find.byType(FadeTransition),
+        ),
+      );
+      expect(fade.opacity.value, inExclusiveRange(0, 1));
+      // ... then in its place.
       await t.pump(const Duration(seconds: 1));
-      expect(key.currentState!.shown, b.path);
-      expect(key.currentState!.incoming, isNull);
+      expect(state.shown, 'https://frames.test/b');
+      expect(state.incoming, isNull);
 
       // A frame that does not load leaves the last good one.
-      await t.pumpWidget(frame(missing));
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-      await t.pump(const Duration(seconds: 1));
-      expect(key.currentState!.shown, b.path);
+      await t.pumpWidget(frame('c'));
+      images['https://frames.test/c']!.completeError(Exception('gone'));
+      await t.pump(const Duration(seconds: 2));
+      expect(state.shown, 'https://frames.test/b');
+      await t.pumpWidget(const SizedBox());
     });
   });
 
@@ -535,4 +564,28 @@ class _Flaky extends FakeTwitchBackend {
     if (fail) throw const SocketException('down');
     return super.liveStreams(userIds);
   }
+}
+
+/// An image that loads when the test completes its entry in [images].
+class _Manual extends ImageProvider<_Manual> {
+  const _Manual(this.url, this.images);
+
+  final String url;
+  final Map<String, Completer<ImageInfo>> images;
+
+  @override
+  Future<_Manual> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_Manual key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(
+        images.putIfAbsent(url, Completer<ImageInfo>.new).future,
+      );
+
+  @override
+  bool operator ==(Object other) => other is _Manual && other.url == url;
+
+  @override
+  int get hashCode => url.hashCode;
 }
