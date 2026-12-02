@@ -288,8 +288,15 @@ fn others(entries: Option<Vec<FolderJournal>>, me: &str) -> Option<Vec<FolderJou
 
 /// One round; tells the app when other devices' changes arrived.
 fn folder_round(catalog: &Catalog, service: &SyncService) -> SyncResult<CoreFolderSync> {
+    // BUG-040: ops move only with the family's keys, fresh every round.
+    let trust = service.folder_trust();
     let run = catalog
-        .run_folder_sync(service.device_id())
+        .run_folder_sync(
+            service.device_id(),
+            trust
+                .as_ref()
+                .map(|t| t as &dyn pa_sync::folder::FolderTrust),
+        )
         .map_err(catalog_error)?;
     if run.status.last_error.is_some() {
         // A broken connection is not kept for the next round (SYNC-014).

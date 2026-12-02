@@ -13,9 +13,17 @@
 //!
 //! Nothing secret goes into the folder ([`pa_sync::folder::for_folder`]).
 //! A source that cannot be written only receives.
+//!
+//! BUG-040: ops go in and out only with the family's keys
+//! ([`FolderTrust`]): own lines are signed, the others' applied only when a
+//! member of the family signed them. Without a family a round reads and
+//! writes no ops (the status says `unpaired`) and the own ops wait in the
+//! queue. When the own journal was an older writer's, unsigned one, it is
+//! replaced by a signed one and the ops still queued for the LAN
+//! (`sync_outbox`, this device's own, trusted) go to the folder again.
 
 use pa_library::rusqlite::{OptionalExtension, params};
-use pa_sync::folder::{self, Cursors, Folder, FolderError};
+use pa_sync::folder::{self, Cursors, Folder, FolderError, FolderTrust};
 use pa_sync::{Op, outbox};
 use pa_vfs::ErrorKind;
 
@@ -23,6 +31,9 @@ use crate::{Catalog, Error, now_ms};
 
 /// Ops written to the folder in one round at most; the rest goes next time.
 const WRITE_BATCH: u32 = 2_000;
+
+/// `last_error` of a round without the family's keys (BUG-040).
+pub const FOLDER_UNPAIRED: &str = "unpaired";
 
 /// Who decides which folder syncs (SYNC-015).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -59,7 +70,8 @@ pub struct FolderSyncStatus {
     /// End of the last round that reached the folder (Unix ms).
     pub last_sync_ms: Option<i64>,
     /// Why the last round failed: `unavailable` (no connection),
-    /// `denied` (the share or account refused), `full` or `other`.
+    /// `denied` (the share or account refused), `full`, `unpaired` (no
+    /// family: ops are neither read nor written, BUG-040) or `other`.
     pub last_error: Option<String>,
     /// Other devices with a journal in the folder.
     pub devices: u32,
@@ -103,6 +115,7 @@ fn error_code(e: &FolderError) -> &'static str {
             _ => "other",
         },
         FolderError::Sync(_) => "other",
+        FolderError::Unsigned => FOLDER_UNPAIRED,
     }
 }
 
@@ -337,9 +350,19 @@ impl Catalog {
     /// own journal when it grew. A folder that cannot be reached is not an
     /// error: the status says why and the next round tries again. Does
     /// nothing while folder sync is off or no folder was found.
-    pub fn run_folder_sync(&self, device_id: &str) -> Result<FolderSyncRun, Error> {
+    ///
+    /// `trust` is the family's keys (BUG-040): own ops are signed with
+    /// them and only ops signed by a member are applied. Without them (no
+    /// family, or keys of another device) the round only announces this
+    /// device in the folder and reports [`FOLDER_UNPAIRED`].
+    pub fn run_folder_sync(
+        &self,
+        device_id: &str,
+        trust: Option<&dyn FolderTrust>,
+    ) -> Result<FolderSyncRun, Error> {
         let _serial = self.folder_lock();
-        self.auto_pick(device_id)?;
+        let trust = trust.filter(|t| t.device_id() == device_id);
+        self.auto_pick(device_id, trust)?;
         let Some(row) = self.folder_row()? else {
             return Ok(FolderSyncRun {
                 status: self.folder_sync_status()?,
@@ -380,8 +403,14 @@ impl Catalog {
         let mut cursors: Cursors = serde_json::from_str(&row.cursors).unwrap_or_default();
         let now = now_ms();
         let now_u = u64::try_from(now).unwrap_or(0);
-        let f = Folder::new(vfs.as_ref());
-        let written = match f.write(device_id, &pending, now_u) {
+        let f = match trust {
+            Some(t) => Folder::with_trust(vfs.as_ref(), t),
+            None => Folder::new(vfs.as_ref()),
+        };
+        // Without the keys only an empty journal: the own ops wait.
+        let pending: &[Op] = if trust.is_some() { &pending } else { &[] };
+        let last_seq = last_seq.filter(|_| trust.is_some());
+        let written = match f.write(device_id, pending, now_u) {
             Ok(w) => w,
             Err(e) => {
                 self.folder_failed(error_code(&e))?;
@@ -396,6 +425,20 @@ impl Catalog {
         {
             self.lock()
                 .execute("DELETE FROM sync_folder_outbox WHERE seq <= ?1", [last])?;
+        }
+        if written.migrated {
+            // The unsigned journal is gone: this device's own ops still
+            // queued for the LAN go to the folder again, signed.
+            self.lock().execute(
+                "INSERT OR IGNORE INTO sync_folder_outbox (op_id, payload)
+                 SELECT op_id, payload FROM sync_outbox ORDER BY seq",
+                [],
+            )?;
+            tracing::info!(
+                target: "pa_catalog::folder_sync",
+                source = row.source_id,
+                "own folder journal rewritten as a signed one"
+            );
         }
         let report = f.read(device_id, &mut cursors, now_u, &mut |op| {
             self.apply_remote(op).map_err(|e| e.to_string())
@@ -412,7 +455,29 @@ impl Catalog {
                 });
             }
         };
+        if report.unsigned + report.forged > 0 {
+            // Device ids and counts only: never the content of the lines.
+            tracing::warn!(
+                target: "pa_catalog::folder_sync",
+                source = row.source_id,
+                unsigned = report.unsigned,
+                forged = report.forged,
+                devices = ?report.refused,
+                "refused folder ops not signed by the family"
+            );
+        } else if trust.is_some() && report.untrusted > 0 {
+            tracing::debug!(
+                target: "pa_catalog::folder_sync",
+                source = row.source_id,
+                journals = report.untrusted,
+                devices = ?report.refused,
+                "journals of devices outside the family not read"
+            );
+        }
         let mut snapshot = row.snapshot_size.unsigned_abs();
+        if written.migrated {
+            snapshot = written.size;
+        }
         if !written.read_only && folder::should_compact(written.size, snapshot) {
             // A failed compaction leaves the journal as it was.
             if let Ok(Some(size)) = f.compact(device_id, now_u) {
@@ -421,18 +486,22 @@ impl Catalog {
         }
         {
             let conn = self.lock();
+            // Without a family the folder is reached but no op moves: the
+            // status says so (not a failure: the folder is kept).
             conn.execute(
                 "UPDATE sync_folder SET cursors = ?1, snapshot_size = ?2, last_sync_ms = ?3,
-                     last_error = NULL, devices = ?4, read_only = ?5, skipped = ?6,
+                     last_error = ?7, devices = ?4, read_only = ?5, skipped = ?6,
                      failing_since_ms = NULL
                  WHERE id = 1",
                 params![
                     serde_json::to_string(&cursors).map_err(|e| Error::Sync(e.to_string()))?,
                     signed(snapshot),
                     now_ms(),
-                    i64::try_from(report.devices.len()).unwrap_or(i64::MAX),
+                    i64::try_from(report.devices.len().saturating_sub(report.untrusted))
+                        .unwrap_or(i64::MAX),
                     written.read_only,
                     i64::try_from(report.skipped + report.newer).unwrap_or(i64::MAX),
+                    trust.is_none().then_some(FOLDER_UNPAIRED),
                 ],
             )?;
         }
