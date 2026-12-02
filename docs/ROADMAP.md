@@ -2258,10 +2258,11 @@ project_alpha/
   - Что: integration_test: онбординг → WebDAV из docker-compose → скан → Detail → воспроизведение (mock-движок) → прогресс в «Продолжить».
   - deps: UI-005, CI-012 · size: M · parallel: yes · веха: M1 · ref: —
   - done when: e2e выполняется в CI на Linux-десктопе и эмуляторе Android.
-- [ ] **QA-005** Фаззинг
+- [x] **QA-005** Фаззинг
   - Что: cargo-fuzz для парсера имён, NFO, M3U и LRC, HLS-плейлистов, ответов SMB и WebDAV, сообщений синхронизации; ночной прогон.
   - deps: META-005, NET-004, SYNC-002 · size: M · parallel: yes · веха: M3 · ref: 04 §5.3
   - done when: ночной фаззинг 30 мин на цель без паник; найденные кейсы попадают в регрессионные тесты.
+  - Сделано 2026-12-02: `core/fuzz` (свой workspace, nightly) — 7 целей: `recognition_path`, `m3u_playlist`, `hls_playlist`, `sync_frame`, `webdav_propfind`, `skip_markers`, `lyrics_text`; семена из тестов (`core/fuzz/seeds.py`), `core/fuzz/run.sh`, `.github/workflows/fuzz.yml` (PR — 60 с на цель, ночью — 30 мин на цель, корпус в кэше Actions), `docs/qa/fuzzing.md`. Найдено и исправлено с регрессионными тестами: переполнение тиков Jellyfin (`pa-skip`), переполнение времени и номера сегмента HLS (`pa-twitch`). На сервере сборки каждая цель прошла 30 мин без паник. NFO (парсера ещё нет), субтитры (разбирает плеер), LRC (Dart) и SMB (libsmb2, C) — вне cargo-fuzz, причины в `docs/qa/fuzzing.md`. Не проверено: первый ночной прогон в CI.
 - [x] **QA-006** Бюджеты производительности UI
   - Что: сетка на 10 000 элементов — 60 fps на среднем телефоне и Android TV-стике; холодный старт меньше 2 с на десктопе; профили и пороги в CI (там, где измеримо).
   - deps: UI-008 · size: M · parallel: yes · веха: M1 · ref: 02 §1.1, 01 §4.6 (fallback)
