@@ -9701,5 +9701,55 @@
   "reviewHashNoticesDone": "Got it",
   "@reviewHashNoticesDone": {
     "description": "Dialog button: mark the hash notices as seen."
+  },
+  "twitchLatencyShort": "≈ {seconds} s",
+  "@twitchLatencyShort": {
+    "description": "Live latency on a phone: about how many seconds behind the broadcast.",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "twitchLatencySemantics": "{seconds} s behind the broadcast",
+  "@twitchLatencySemantics": {
+    "description": "Screen reader label of the live latency indicator.",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "twitchLatencyCatchingUp": "catching up",
+  "@twitchLatencyCatchingUp": {
+    "description": "Screen reader: the live player plays slightly faster to catch up with the broadcast."
+  },
+  "twitchLatencyAutoCatchUp": "Catch up automatically",
+  "@twitchLatencyAutoCatchUp": {
+    "description": "Switch in the live latency dialog: speed up slightly when behind the broadcast."
+  },
+  "twitchLatencyAutoCatchUpHint": "Plays slightly faster (up to 1.1×) until back at the live edge. Never during ads.",
+  "@twitchLatencyAutoCatchUpHint": {
+    "description": "Hint under the auto catch-up switch."
+  },
+  "twitchLatencyBehindOffer": "Behind the broadcast by {time}",
+  "@twitchLatencyBehindOffer": {
+    "description": "Shown over the live video after a pause: how far behind the broadcast.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "0:45"
+      }
+    }
+  },
+  "twitchLatencyCatchUpAction": "Catch up",
+  "@twitchLatencyCatchUpAction": {
+    "description": "Button: jump to the live edge after a pause."
+  },
+  "twitchLatencyDismiss": "Dismiss",
+  "@twitchLatencyDismiss": {
+    "description": "Tooltip: hide the catch-up offer."
   }
 }

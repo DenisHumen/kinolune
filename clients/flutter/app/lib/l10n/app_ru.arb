@@ -2664,5 +2664,13 @@
   "reviewHashNoticesLine": "{count, plural, one{AniDB по хэшу исправил {count} файл} few{AniDB по хэшу исправил {count} файла} many{AniDB по хэшу исправил {count} файлов} other{AniDB по хэшу исправил {count} файла}}",
   "reviewHashNoticesTitle": "Исправлено по хэшу AniDB",
   "reviewHashNoticeBody": "По имени — «{oldTitle}», по хэшу — «{newTitle}»",
-  "reviewHashNoticesDone": "Понятно"
+  "reviewHashNoticesDone": "Понятно",
+  "twitchLatencyShort": "≈ {seconds} с",
+  "twitchLatencySemantics": "Отставание от эфира: {seconds} с",
+  "twitchLatencyCatchingUp": "догоняем эфир",
+  "twitchLatencyAutoCatchUp": "Догонять автоматически",
+  "twitchLatencyAutoCatchUpHint": "Чуть ускоряет воспроизведение (до 1,1×), пока не вернётся к эфиру. Во время рекламы — нет.",
+  "twitchLatencyBehindOffer": "Отставание от эфира {time}",
+  "twitchLatencyCatchUpAction": "Догнать эфир",
+  "twitchLatencyDismiss": "Скрыть"
 }
