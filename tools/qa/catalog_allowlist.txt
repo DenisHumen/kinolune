@@ -155,3 +155,6 @@ server-library-*  # dynamic prefix; row of a server library; its buttons are cit
 settings-section-server  # section container of Settings → Server (SRV-021)
 settings-server-none  # «Сервера пока нет» text (SRV-021)
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
+twitch-chat-mentions  # list of the "Mentions" tab, not interactive itself (TWI-049; tabs: TWI-752)
+twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
+twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
