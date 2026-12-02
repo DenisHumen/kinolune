@@ -366,8 +366,7 @@ void l10nLayoutTests(Locale locale) {
   final l = lookupAppLocalizations(locale);
   for (final MapEntry(key: surface, value: (ff, size, dpr))
       in _surfaces.entries) {
-    for (final MapEntry(key: name, value: (section, step))
-        in _flows.entries) {
+    for (final MapEntry(key: name, value: (section, step)) in _flows.entries) {
       testWidgets('$tag $surface $name', (tester) async {
         setSurface(tester, size, dpr: dpr);
         final services = await _services(

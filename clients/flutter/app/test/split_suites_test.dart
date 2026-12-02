@@ -27,7 +27,9 @@ void main() {
   test('every large-text locale and group has a test file', () {
     for (final locale in textScaleLocales) {
       for (final shard in textScaleShards.keys) {
-        final file = File('test/text_scale_${_fileTag(locale)}_${shard}_test.dart');
+        final file = File(
+          'test/text_scale_${_fileTag(locale)}_${shard}_test.dart',
+        );
         expect(file.existsSync(), isTrue, reason: file.path);
         expect(
           file.readAsStringSync().replaceAll(RegExp(r'\s'), ''),
