@@ -269,10 +269,10 @@ fn report(name: &str, mut v: Vec<Duration>) -> Duration {
     p95
 }
 
-/// `SAMPLES` pauses on `a`, each seen on `b`.
-fn measure(a: &App, b: &App, key: &MediaKey, base: u64, out: &mut Samples) {
+/// `n` pauses on `a`, each seen on `b`.
+fn measure(a: &App, b: &App, key: &MediaKey, base: u64, n: usize, out: &mut Samples) {
     let events = b.service.subscribe();
-    for i in 0..SAMPLES as u64 {
+    for i in 0..n as u64 {
         let position = base + i * 1_000;
         // The user pauses: the player saves the position and tells the
         // others it is paused.
@@ -346,11 +346,11 @@ fn pause_on_one_device_shows_on_another_within_a_second() {
     let mut samples = Samples::default();
     // Warm-up: the first links settle (TLS sessions, caches).
     let mut warm = Samples::default();
-    measure(&phone, &tv, &"tmdb:movie:1".parse().unwrap(), 10_000, &mut warm);
+    measure(&phone, &tv, &"tmdb:movie:1".parse().unwrap(), 10_000, 5, &mut warm);
     let started = Instant::now();
-    measure(&phone, &tv, &key, 100_000, &mut samples);
-    measure(&tv, &phone, &key, 200_000, &mut samples);
-    measure(&pc, &phone, &key, 300_000, &mut samples);
+    measure(&phone, &tv, &key, 100_000, SAMPLES, &mut samples);
+    measure(&tv, &phone, &key, 200_000, SAMPLES, &mut samples);
+    measure(&pc, &phone, &key, 300_000, SAMPLES, &mut samples);
     println!(
         "{} pauses in {:?} (Wi-Fi {WIFI_MIN_MS}–{WIFI_MAX_MS} ms each way)",
         3 * SAMPLES,
