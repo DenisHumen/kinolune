@@ -51,7 +51,7 @@ PROXY="kinolune-runner-proxy"
 RUNNERS='^kinolune-runner-(main|pr)-[0-9]+-'
 # Tests start servers on the container's own address: go there directly. The
 # slot network has no route anywhere else, so this opens nothing.
-NO_PROXY_LIST="localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+NO_PROXY_LIST="localhost,127.0.0.1,127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
