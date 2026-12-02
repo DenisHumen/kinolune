@@ -7,7 +7,7 @@ use pa_sync::proto::{
     self, Ack, Auth, Change, Cursor, ErrorFrame, Family, Hello, Journal, Message, OpFrame, Payload,
     PlayState, PlaybackUpdate, ProtoRange, Pull, PullEnd, Role, Takeover,
 };
-use pa_sync::proto::{DigestFrame, VvFrame};
+use pa_sync::proto::{DigestFrame, TimeFrame, VvFrame};
 use pa_sync::{Error, Hlc, Op, OpBody, OpId, Replica, outbox};
 use uuid::Uuid;
 
@@ -220,6 +220,19 @@ fn golden_v2() -> Vec<(Message, String)> {
                 "b".repeat(64)
             ),
         ),
+        // SYNC-018: clock offset measurement, no new protocol version.
+        (
+            Message::Time(TimeFrame::ask(1_763_000_000_000)),
+            r#"{"t":"time","t1":1763000000000}"#.into(),
+        ),
+        (
+            Message::Time(
+                TimeFrame::ask(1_763_000_000_000)
+                    .answer(1_763_000_000_105, 1_763_000_000_106)
+                    .unwrap(),
+            ),
+            r#"{"t":"time","t1":1763000000000,"t2":1763000000105,"t3":1763000000106}"#.into(),
+        ),
     ]
 }
 
@@ -244,7 +257,9 @@ fn protocol_1_reads_protocol_2_frames() {
                 let h: Hello = serde_json::from_value(value).unwrap();
                 assert_eq!(h.device_id, "phone");
             }
-            _ => assert!(["vv", "want", "digest"].contains(&value["t"].as_str().unwrap())),
+            _ => assert!(
+                ["vv", "want", "digest", "time"].contains(&value["t"].as_str().unwrap())
+            ),
         }
     }
 }
