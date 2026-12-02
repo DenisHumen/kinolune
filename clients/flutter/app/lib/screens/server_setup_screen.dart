@@ -88,7 +88,7 @@ String serverErrorText(
     ServerErrorCode.conflict => l.serverSetupErrorFolderTaken,
     ServerErrorCode.invalid when owner => l.serverSetupPasswordShort,
     ServerErrorCode.network => l.serverSetupErrorNetwork,
-    ServerErrorCode.untrusted when owner => l.firstConnectProofFailed,
+    ServerErrorCode.untrusted when owner => l.sourcesFirstConnectProofFailed,
     ServerErrorCode.untrusted => l.serverSetupErrorUntrusted,
     ServerErrorCode.locked => l.serverSetupErrorLocked,
     ServerErrorCode.unauthorized => l.serverSetupErrorSignIn,
@@ -634,7 +634,7 @@ class _OwnerStepState extends State<_OwnerStep> {
             labelText: l.serverSetupCode,
             helperText: _plainHttp
                 ? l.serverSetupCodeHint
-                : '${l.serverSetupCodeHint} ${l.firstConnectCodeProves}',
+                : '${l.serverSetupCodeHint} ${l.sourcesFirstConnectCodeProves}',
             helperMaxLines: 6,
           ),
           onSubmitted: (_) => _busy || _blocked ? null : _submit(),

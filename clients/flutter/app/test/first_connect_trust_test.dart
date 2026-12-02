@@ -187,7 +187,7 @@ void main() {
     await _openForm(tester, link);
     expect(find.byKey(const ValueKey('plain-http-warning')), findsOneWidget);
     expect(find.text(l.sourcesKinolunePlainHttp), findsOneWidget);
-    expect(find.text(l.firstConnectPlainHttpBody), findsOneWidget);
+    expect(find.text(l.sourcesFirstConnectPlainHttpBody), findsOneWidget);
     expect(find.byKey(const ValueKey('kinolune-fingerprint')), findsNothing);
 
     // Nothing is sent: neither the button nor Enter in the password.
@@ -226,9 +226,9 @@ void main() {
     );
     await _openSetup(tester, setup);
     expect(find.byKey(const ValueKey('plain-http-warning')), findsOneWidget);
-    expect(find.text(l.firstConnectPlainHttpSetupBody), findsOneWidget);
+    expect(find.text(l.sourcesFirstConnectPlainHttpSetupBody), findsOneWidget);
     // Over HTTP the code proves nothing, so the hint does not promise it.
-    expect(find.textContaining(l.firstConnectCodeProves), findsNothing);
+    expect(find.textContaining(l.sourcesFirstConnectCodeProves), findsNothing);
     expect(_enabled(tester, 'server-owner-submit'), isFalse);
     await tester.tap(find.byKey(const ValueKey('server-owner-code')));
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -249,11 +249,11 @@ void main() {
     );
     await _openSetup(tester, setup);
     expect(find.byKey(const ValueKey('plain-http-warning')), findsNothing);
-    expect(find.textContaining(l.firstConnectCodeProves), findsOneWidget);
+    expect(find.textContaining(l.sourcesFirstConnectCodeProves), findsOneWidget);
     expect(_enabled(tester, 'server-owner-submit'), isTrue);
     await _tap(tester, 'server-owner-submit');
     expect(setup.calls, ['setup https://192.168.1.50:8487 $_fp Denys $_code']);
-    expect(find.text(l.firstConnectProofFailed), findsOneWidget);
+    expect(find.text(l.sourcesFirstConnectProofFailed), findsOneWidget);
     expect(find.text(l.serverSetupErrorUntrusted), findsNothing);
   });
 }

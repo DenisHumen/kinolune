@@ -57,8 +57,8 @@ class PlainHttpWarning extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       setup
-                          ? l.firstConnectPlainHttpSetupBody
-                          : l.firstConnectPlainHttpBody,
+                          ? l.sourcesFirstConnectPlainHttpSetupBody
+                          : l.sourcesFirstConnectPlainHttpBody,
                       style: theme.textTheme.bodySmall,
                     ),
                   ],
@@ -72,7 +72,7 @@ class PlainHttpWarning extends StatelessWidget {
             enabled: enabled,
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: Text(l.firstConnectPlainHttpAck),
+            title: Text(l.sourcesFirstConnectPlainHttpAck),
             onChanged: (v) => onChanged(v ?? false),
           ),
         ],
