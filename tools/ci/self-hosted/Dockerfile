@@ -19,6 +19,8 @@ ARG ANDROID_CMDLINE_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81
 USER root
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
+# No ffmpeg binary: like on GitHub-hosted images, tests that need one skip
+# (server/tests/transcode.rs would otherwise run against Ubuntu's FFmpeg).
 # Build dependencies the workflows install with `sudo apt-get install` on
 # GitHub-hosted runners. Inside this image `sudo` is a shim (sudo-shim.sh)
 # that accepts such a line only when every package is already here.
@@ -30,7 +32,7 @@ RUN apt-get update -qq \
       libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libsecret-1-dev \
       libpam0g-dev libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64 \
       libfontconfig1 fonts-dejavu-core xvfb dbus dbus-daemon gnome-keyring \
-      sway grim ffmpeg rpm createrepo-c \
+      sway grim rpm createrepo-c \
  && SUDO_FORCE_REMOVE=yes apt-get purge -y -qq sudo \
  && rm -rf /var/lib/apt/lists/* /usr/bin/docker /usr/local/bin/docker* \
  && { gpasswd -d runner sudo >/dev/null 2>&1 || true; } \

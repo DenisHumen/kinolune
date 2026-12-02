@@ -54,7 +54,7 @@ ssh <server>
 mkdir -p ~/.config/kinolune-runner/gh && chmod 700 ~/.config/kinolune-runner ~/.config/kinolune-runner/gh
 # fine-grained токен (см. «Остаточные риски»); --insecure-storage — файл в 0700, не общий keyring
 GH_CONFIG_DIR=~/.config/kinolune-runner/gh gh auth login -h github.com --with-token --insecure-storage < token-file
-printf 'KR_MAIN_SLOTS=1\nKR_PR_SLOTS=3\nKR_CPUSET=16-31\nKR_MEMORY=10g\n' > ~/.config/kinolune-runner/env
+printf 'KR_MAIN_SLOTS=1\nKR_PR_SLOTS=3\nKR_CPUSET=16-31\nKR_MEMORY=12g\n' > ~/.config/kinolune-runner/env
 cd ~/kinolune-runner && nice -n 10 ./supervisor.sh build
 cp kinolune-runner.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now kinolune-runner

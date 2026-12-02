@@ -129,11 +129,16 @@ jobs:
       - name: flutter analyze
         run: flutter analyze
       - name: Tests
+        env:
+          # The self-hosted runner sees all 32 host CPUs but has 16 and a
+          # memory cap: Flutter's default (CPUs - 2 test processes) runs out
+          # of memory there.
+          FLUTTER_TEST_JOBS: ${{ runner.environment == 'self-hosted' && '--concurrency=6' || '' }}
         run: |
           if [ ! -d test ]; then
             echo "::warning::$PWD has no test/ directory"
           elif grep -Eq '^\s*flutter_test:' pubspec.yaml; then
-            flutter test
+            flutter test $FLUTTER_TEST_JOBS
             # The app's full flavor (ADR-0041) runs in its own job, app-full:
             # both flavors in one job no longer fit the timeout (2026-12-02).
           else
@@ -271,7 +276,12 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Tests (full flavor)
-        run: flutter test --dart-define=KINOLUNE_FLAVOR=full
+        env:
+          # The self-hosted runner sees all 32 host CPUs but has 16 and a
+          # memory cap: Flutter's default (CPUs - 2 test processes) runs out
+          # of memory there.
+          FLUTTER_TEST_JOBS: ${{ runner.environment == 'self-hosted' && '--concurrency=6' || '' }}
+        run: flutter test $FLUTTER_TEST_JOBS --dart-define=KINOLUNE_FLAVOR=full
 
   flutter-green:
     name: flutter-green
