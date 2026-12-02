@@ -15,9 +15,7 @@ use pa_sync::seal::SealKey;
 use pa_sync::twitch_auth::{self, Action};
 use pa_sync::{Op, OpBody, Replica, folder, outbox};
 use pa_twitch::testing::ManualClock;
-use pa_twitch::{
-    AuthConfig, AuthError, ClientId, OldRefresh, SharedTokens, TokenSync, TwitchAuth,
-};
+use pa_twitch::{AuthConfig, AuthError, ClientId, OldRefresh, SharedTokens, TokenSync, TwitchAuth};
 use pa_twitch::{BoxFuture, HttpRequest, HttpResponse, Transport, TransportError};
 
 const PROFILE: &str = "default";
@@ -658,7 +656,10 @@ async fn sync_all(devices: &[&Device]) -> Vec<Op> {
         };
         for op in &ops {
             let wire: Op = serde_json::from_str(&serde_json::to_string(op).unwrap()).unwrap();
-            for to in devices.iter().filter(|d| d.family.device != from.family.device) {
+            for to in devices
+                .iter()
+                .filter(|d| d.family.device != from.family.device)
+            {
                 let now = to.family.now_ms();
                 to.family
                     .replica
@@ -779,7 +780,10 @@ async fn twitch_keeping_the_old_refresh_token_is_noticed() {
         Some(OldRefresh::StillValid),
         "the app offers \"sign out on all devices\""
     );
-    assert!(t.twitch.refresh_valid(&known_to_phone), "this Twitch keeps it");
+    assert!(
+        t.twitch.refresh_valid(&known_to_phone),
+        "this Twitch keeps it"
+    );
     // Here the laptop's refresh works too, so it rotates as well; the
     // last pair wins in the register and both take it.
     sync_all(&[&t.tv, &t.laptop]).await;
@@ -800,7 +804,10 @@ async fn a_device_without_the_pair_does_not_rotate() {
     let known_to_phone = t.phone.refresh().unwrap();
     // Only the laptop, signed out here, is online after the revoke.
     sync_all(&[&t.laptop]).await;
-    assert!(t.twitch.refresh_valid(&known_to_phone), "nobody rotated yet");
+    assert!(
+        t.twitch.refresh_valid(&known_to_phone),
+        "nobody rotated yet"
+    );
     assert!(t.laptop.auth.account().is_none());
     sync_all(&[&t.tv, &t.laptop]).await;
     assert!(!t.twitch.refresh_valid(&known_to_phone));

@@ -270,9 +270,7 @@ pub fn plan(
             tokens,
             stamp: reg.stamp.clone(),
         }),
-        Err(SealError::Epoch { .. }) => Ok(Action::Rotate {
-            epoch: key.epoch(),
-        }),
+        Err(SealError::Epoch { .. }) => Ok(Action::Rotate { epoch: key.epoch() }),
         Err(e) => Err(e),
     }
 }

@@ -63,7 +63,10 @@ async fn real_rotation_spends_the_old_refresh_token() {
     auth.adopt(shared).await.expect("adopt");
 
     let rotation = auth.rotate().await.expect("rotate");
-    eprintln!("old refresh token after the rotation: {:?}", rotation.old_refresh);
+    eprintln!(
+        "old refresh token after the rotation: {:?}",
+        rotation.old_refresh
+    );
     let validation = auth.validate().await.expect("the new pair works");
     eprintln!("new pair valid, expires in {} s", validation.expires_in);
 
