@@ -114,7 +114,10 @@ void main() {
       expect(xs[0], lessThan(xs[1]));
       expect(xs[1], lessThan(xs[2]));
       expect(_viewers(t, 'pixelheron'), 18400);
-      expect(find.byKey(const ValueKey('home-live-uptime-pixelheron')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('home-live-uptime-pixelheron')),
+        findsOneWidget,
+      );
       await _end(t);
     });
 
@@ -200,9 +203,8 @@ void main() {
       // A page over Home hides it too.
       final calls = _streams(b);
       unawaited(
-        Navigator.of(t.element(find.byKey(_shelf))).push(
-          MaterialPageRoute<void>(builder: (_) => const Scaffold()),
-        ),
+        Navigator.of(t.element(find.byKey(_shelf)))
+            .push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
       );
       await settle(t);
       await t.pump(const Duration(minutes: 3));
@@ -404,11 +406,8 @@ void main() {
         viewers: v,
       );
       expect(
-        sortedByViewers([
-          s('b', 10),
-          s('A', 10),
-          s('c', 50),
-        ]).map((x) => x.displayName),
+        sortedByViewers([s('b', 10), s('A', 10), s('c', 50)])
+            .map((x) => x.displayName),
         ['c', 'A', 'b'],
       );
     });
@@ -454,7 +453,10 @@ void main() {
         final ctx = FocusManager.instance.primaryFocus?.context;
         return ctx != null &&
             find
-                .descendant(of: _card(login), matching: find.byWidget(ctx.widget))
+                .descendant(
+                  of: _card(login),
+                  matching: find.byWidget(ctx.widget),
+                )
                 .evaluate()
                 .isNotEmpty;
       }
@@ -504,6 +506,7 @@ void main() {
         ImageInfo(image: pixel.clone()),
       );
       await t.pump();
+      await t.pump(const Duration(milliseconds: 16));
       await t.pump(const Duration(milliseconds: 100));
       // Fading in over the old one...
       expect(state.shown, 'https://frames.test/a');

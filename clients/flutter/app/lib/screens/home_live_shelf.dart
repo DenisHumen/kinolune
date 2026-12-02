@@ -25,7 +25,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, SliverMultiBoxAdaptorParentData;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart' show HapticEvent;
 
@@ -504,6 +505,14 @@ class _LiveShelfState extends State<_LiveShelf>
     if (!_section || !(_ticker?.value.enabled ?? true)) return false;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    // Scrolled out of Home's lazy list, kept alive but not laid out.
+    for (RenderObject? r = box; r != null; r = r.parent) {
+      final data = r.parentData;
+      if (data is SliverMultiBoxAdaptorParentData) {
+        if (data.keptAlive) return false;
+        break;
+      }
+    }
     final scroll = _scroll;
     if (scroll == null || !scroll.hasPixels || !scroll.hasViewportDimension) {
       return true;
@@ -579,7 +588,7 @@ class _LiveShelfState extends State<_LiveShelf>
           extra: d.isTv ? 0 : 4,
         ),
         onSeeAll: shell == null ? null : () => _seeAll(context),
-        seeAllTileWidth: width * .6,
+        seeAllTileWidth: width,
         itemBuilder: (context, i) {
           final slot = slots[i];
           final s = slot.stream;
