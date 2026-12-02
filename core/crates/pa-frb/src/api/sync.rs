@@ -151,8 +151,9 @@ pub struct CoreNearbyFamily {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreJoinAsk {
     pub family_id: String,
-    /// `XXXX-XXXX`: the trusted device shows the same.
-    pub short_code: String,
+    /// `XXXX-XXXX`: the trusted device shows the same. `None` until a
+    /// trusted device answered (BUG-043): read `join_ask_code` then.
+    pub short_code: Option<String>,
     /// Unix ms when the request runs out.
     pub expires_ms: i64,
 }
@@ -1055,6 +1056,13 @@ impl CoreSync {
     /// A new device (SYNC-015): withdraws its request.
     pub fn join_ask_cancel(&self) {
         self.service.join_ask_cancel();
+    }
+
+    /// A new device (BUG-043): the short code of its request once a
+    /// trusted device answered it (a second or so after `join_ask`).
+    #[frb(sync)]
+    pub fn join_ask_code(&self) -> Option<String> {
+        self.service.join_ask_code()
     }
 
     /// A trusted device (SYNC-015): new devices asking to join now.
