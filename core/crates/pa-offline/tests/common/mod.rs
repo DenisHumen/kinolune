@@ -150,7 +150,9 @@ impl Connector for ShareConnector {
         if let Some(root) = &source.local_root {
             return Ok(Arc::new(LocalFs::new(root)?));
         }
-        if source.kind != "smb" {
+        // `kinolune`: the same share posing as a Kinolune server, which
+        // makes optimized copies (SRV-012).
+        if source.kind != "smb" && source.kind != "kinolune" {
             return Err(Error::Invalid(source.kind.clone()));
         }
         if self.ctl.offline.load(Ordering::SeqCst) {
@@ -265,6 +267,14 @@ pub fn open(dir: &Path, copy: CopyConfig) -> Env {
 }
 
 impl Env {
+    /// Makes the share a Kinolune server source (SRV-012).
+    pub fn as_kinolune_server(&self) {
+        pa_library::open(&self.db)
+            .unwrap()
+            .execute("UPDATE sources SET kind = 'kinolune'", [])
+            .unwrap();
+    }
+
     pub fn scan(&self) {
         let mut errors = Vec::new();
         self.catalog

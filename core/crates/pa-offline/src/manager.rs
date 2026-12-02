@@ -15,6 +15,10 @@ use crate::copy::{CopyConfig, CopyHandler};
 use crate::plan::{CopyPlan, plan_in_group};
 use crate::{Error, KIND, TARGET};
 
+/// Source kind of a Kinolune server (`pa-sources`), the source that makes
+/// optimized copies.
+const OPTIMIZING_KIND: &str = "kinolune";
+
 /// What to download.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Selection {
@@ -406,6 +410,13 @@ impl Offline {
         } else {
             NetworkPolicy::Any
         };
+        // Only a Kinolune server makes optimized copies (SRV-012); other
+        // sources give their files as they are.
+        let optimizing: HashSet<i64> = if options.optimize_kbps.is_some() {
+            self.optimizing_sources()?
+        } else {
+            HashSet::new()
+        };
         let mut jobs = Vec::new();
         let mut seen = HashSet::new();
         for (item, group) in items {
@@ -423,7 +434,10 @@ impl Offline {
                 Err(Error::Local(_) | Error::Unplayable(_)) if !single => continue,
                 Err(e) => return Err(e),
             };
-            if let Some(kbps) = options.optimize_kbps {
+            if let Some(kbps) = options
+                .optimize_kbps
+                .filter(|_| optimizing.contains(&plan.source_id))
+            {
                 // The copy's size is the server's to tell.
                 plan.optimize_kbps = Some(kbps);
                 for f in &mut plan.files {
@@ -447,6 +461,31 @@ impl Offline {
             jobs.push(self.inner.storage.enqueue(&self.inner.queue, &job)?);
         }
         Ok(jobs)
+    }
+
+    /// Sources that make optimized copies for download: Kinolune servers.
+    fn optimizing_sources(&self) -> Result<HashSet<i64>, Error> {
+        Ok(self
+            .inner
+            .catalog
+            .sources()?
+            .into_iter()
+            .filter(|s| s.kind == OPTIMIZING_KIND)
+            .map(|s| s.id)
+            .collect())
+    }
+
+    /// Whether `selection` can be downloaded as optimized copies: its items
+    /// are on a Kinolune server (SRV-012).
+    pub fn can_optimize(&self, selection: &Selection) -> Result<bool, Error> {
+        let sources = self.optimizing_sources()?;
+        if sources.is_empty() {
+            return Ok(false);
+        }
+        Ok(self
+            .items_of(selection)?
+            .iter()
+            .any(|(item, _)| sources.contains(&item.source_id)))
     }
 
     fn jobs(&self) -> Result<Vec<Job>, Error> {

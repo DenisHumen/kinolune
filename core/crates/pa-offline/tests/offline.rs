@@ -512,6 +512,10 @@ fn an_optimized_copy_is_downloaded_in_place_of_the_original() {
     put(&env.share, &format!(".optimized/4000/{MOVIE}"), &small);
     env.ctl.prepare_pending.store(3, Ordering::SeqCst);
     let item = movie(&env);
+    // A share does not make copies; a Kinolune server does.
+    assert!(!env.offline.can_optimize(&Selection::Item(item)).unwrap());
+    env.as_kinolune_server();
+    assert!(env.offline.can_optimize(&Selection::Item(item)).unwrap());
     let jobs = env
         .offline
         .download(
@@ -546,6 +550,7 @@ fn an_optimized_copy_is_downloaded_in_place_of_the_original() {
 #[test]
 fn a_failed_optimization_fails_the_download() {
     let (_dir, env, _original) = movie_env(50_000);
+    env.as_kinolune_server();
     env.ctl.prepare_fails.store(true, Ordering::SeqCst);
     let item = movie(&env);
     let jobs = env
@@ -561,4 +566,30 @@ fn a_failed_optimization_fails_the_download() {
     wait_for(&env, jobs[0], JobState::Failed);
     let error = env.queue.get(jobs[0]).unwrap().error.unwrap();
     assert!(error.contains("ffmpeg failed"), "{error}");
+}
+
+/// SRV-012: on a source that makes no copies the option is ignored: the
+/// original is downloaded.
+#[test]
+fn other_sources_download_the_original() {
+    let (_dir, env, original) = movie_env(60_000);
+    let item = movie(&env);
+    let jobs = env
+        .offline
+        .download(
+            &Selection::Item(item),
+            &DownloadOptions {
+                optimize_kbps: Some(4000),
+                ..DownloadOptions::default()
+            },
+        )
+        .unwrap();
+    wait_for(&env, jobs[0], JobState::Done);
+    assert!(env.ctl.prepares.lock().unwrap().is_empty());
+    let opener = SourceOpener::new(std::sync::Arc::clone(&env.catalog));
+    env.ctl.offline.store(true, Ordering::SeqCst);
+    let file = opener
+        .open_file(env.source, &VfsPath::parse(MOVIE).unwrap())
+        .unwrap();
+    assert_eq!(read_all(file.as_ref()), original);
 }

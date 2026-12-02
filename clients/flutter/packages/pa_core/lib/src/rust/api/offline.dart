@@ -7,11 +7,15 @@ import '../frb_generated.dart';
 import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `item_ref`, `new`, `parse_id`, `signed`
+// These functions are ignored because they are not marked as `pub`: `item_ref`, `new`, `parse_id`, `selection`, `signed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreOffline>>
 abstract class CoreOffline implements RustOpaqueInterface {
+  /// Whether `target` can be downloaded as an optimized copy: its items
+  /// are on a Kinolune server (SRV-012).
+  Future<bool> canOptimize({required CoreOfflineTarget target});
+
   /// Marks watched copies and applies the retention rules; returns how
   /// many copies went to the trash.
   Future<int> cleanup();
