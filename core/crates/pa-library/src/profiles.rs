@@ -1047,7 +1047,9 @@ mod tests {
     fn pin_hash_round_trip() {
         let hash = hash_pin("2468").unwrap();
         assert!(hash.starts_with("argon2id$v=19$m=19456,t=2,p=1$"), "{hash}");
-        assert!(!hash.contains("2468"));
+        // The PIN is never stored as a field (random base64 may contain
+        // "2468" by chance, so do not search the whole string).
+        assert!(!hash.split('$').any(|part| part == "2468"), "{hash}");
         assert!(pin_matches(&hash, "2468"));
         assert!(!pin_matches(&hash, "2469"));
         // Salted: the same PIN hashes differently.
