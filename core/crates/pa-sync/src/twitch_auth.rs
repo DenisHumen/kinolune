@@ -22,7 +22,7 @@
 //! op at all ([`crate::folder::for_folder`]).
 //!
 //! What a device does after a sync round is [`plan`]: take the pair, delete
-//! its copy, or nothing. The token handling itself (refresh, the race of the
+//! its copy, rotate it after a device was revoked (BUG-045), or nothing. The token handling itself (refresh, the race of the
 //! single-use refresh token) is `pa_twitch::TwitchAuth` with its
 //! `TokenSync` hook.
 //!
@@ -188,10 +188,15 @@ pub enum Action {
     /// devices (`everywhere`, already revoked) or on this one from here or
     /// from another device.
     Forget { everywhere: bool },
-    /// The pair is sealed with another epoch of the family key (a device
-    /// was revoked meanwhile): a device that has the pair seals it again
-    /// with the new key ([`set_op`]); the others wait for that.
-    Reseal,
+    /// The pair is sealed with another epoch of the family key: a device
+    /// was revoked meanwhile and has opened this pair before (BUG-045). A
+    /// device that has a pair rotates it first (`pa_twitch::TwitchAuth::
+    /// rotate`: the refresh spends the token the revoked device knows) and
+    /// publishes the new pair sealed with the new key ([`set_op`]); the
+    /// others wait for that and take it. `epoch` is this device's key
+    /// epoch, so a device rotates once per epoch even when its publish did
+    /// not go out (it then only seals its pair again).
+    Rotate { epoch: u32 },
 }
 
 impl fmt::Debug for Action {
@@ -213,7 +218,7 @@ impl fmt::Debug for Action {
                 .debug_struct("Forget")
                 .field("everywhere", everywhere)
                 .finish(),
-            Self::Reseal => f.write_str("Reseal"),
+            Self::Rotate { epoch } => f.debug_struct("Rotate").field("epoch", epoch).finish(),
         }
     }
 }
@@ -265,7 +270,9 @@ pub fn plan(
             tokens,
             stamp: reg.stamp.clone(),
         }),
-        Err(SealError::Epoch { .. }) => Ok(Action::Reseal),
+        Err(SealError::Epoch { .. }) => Ok(Action::Rotate {
+            epoch: key.epoch(),
+        }),
         Err(e) => Err(e),
     }
 }
@@ -391,7 +398,7 @@ mod tests {
         .unwrap();
         assert!(matches!(
             plan(a.state(), &next, "default", "phone", true).unwrap(),
-            Action::Reseal
+            Action::Rotate { epoch: 2 }
         ));
         let other = SealKey::new("fam2", 1, &[5; 32]);
         assert!(plan(a.state(), &other, "default", "phone", true).is_err());

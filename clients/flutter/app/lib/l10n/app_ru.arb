@@ -2664,5 +2664,6 @@
   "reviewHashNoticesLine": "{count, plural, one{AniDB по хэшу исправил {count} файл} few{AniDB по хэшу исправил {count} файла} many{AniDB по хэшу исправил {count} файлов} other{AniDB по хэшу исправил {count} файла}}",
   "reviewHashNoticesTitle": "Исправлено по хэшу AniDB",
   "reviewHashNoticeBody": "По имени — «{oldTitle}», по хэшу — «{newTitle}»",
-  "reviewHashNoticesDone": "Понятно"
+  "reviewHashNoticesDone": "Понятно",
+  "twitchRevokeRotationWarning": "После удаления устройства Twitch не подтвердил, что его копия входа перестала работать. Выйдите на всех устройствах, а для полной уверенности отключите Kinolune в настройках Twitch → «Подключения»."
 }

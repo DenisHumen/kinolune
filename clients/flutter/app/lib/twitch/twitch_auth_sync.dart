@@ -34,6 +34,7 @@ class TwitchSharedState {
     this.offHere = false,
     this.shared = false,
     this.devices = const [],
+    this.removedDeviceMaySignIn = false,
   });
 
   /// Login of the shared account, if signed in anywhere.
@@ -47,6 +48,11 @@ class TwitchSharedState {
   /// The device has a family, so the sign-in is shared.
   final bool shared;
   final List<TwitchDeviceSignIn> devices;
+
+  /// BUG-045: after a device was removed from the family, Twitch still
+  /// accepted the refresh token it knows; Devices offers "Sign out on all
+  /// devices".
+  final bool removedDeviceMaySignIn;
 
   /// Whether Twitch is signed in on [deviceId].
   bool activeOn(String deviceId) =>
@@ -127,6 +133,7 @@ class CoreTwitchAuthSyncService implements TwitchAuthSync {
           for (final d in s.devices)
             TwitchDeviceSignIn(deviceId: d.deviceId, active: d.active),
         ],
+        removedDeviceMaySignIn: s.removedDeviceMaySignIn,
       );
 
   void _schedule() {
@@ -172,12 +179,17 @@ class FakeTwitchAuthSync implements TwitchAuthSync {
     required this.thisDevice,
     String? login = 'kinolune_demo',
     Map<String, bool> devices = const {},
+    this.removedDeviceMaySignIn = false,
   }) : _devices = Map.of(devices) {
     _login = login;
     _publish();
   }
 
   final String thisDevice;
+
+  /// What [TwitchSharedState.removedDeviceMaySignIn] says until "sign out
+  /// on all devices".
+  bool removedDeviceMaySignIn;
   String? _login;
   final Map<String, bool> _devices;
   bool _offHere = false;
@@ -202,6 +214,7 @@ class FakeTwitchAuthSync implements TwitchAuthSync {
             active: _login != null && e.value,
           ),
       ],
+      removedDeviceMaySignIn: removedDeviceMaySignIn,
     );
   }
 
@@ -228,6 +241,7 @@ class FakeTwitchAuthSync implements TwitchAuthSync {
   Future<void> signOutEverywhere() async {
     actions.add('everywhere');
     _login = null;
+    removedDeviceMaySignIn = false;
     _devices.updateAll((_, _) => false);
     _publish();
   }

@@ -9701,5 +9701,9 @@
   "reviewHashNoticesDone": "Got it",
   "@reviewHashNoticesDone": {
     "description": "Dialog button: mark the hash notices as seen."
+  },
+  "twitchRevokeRotationWarning": "After a device was removed, Twitch did not confirm that its copy of the sign-in stopped working. Sign out on all devices; to be sure, also disconnect Kinolune in Twitch settings → Connections.",
+  "@twitchRevokeRotationWarning": {
+    "description": "Devices → Twitch panel: shown when Twitch still accepted the old refresh token after a device was removed from the family (BUG-045)."
   }
 }

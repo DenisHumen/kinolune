@@ -83,7 +83,7 @@ mod util;
 
 pub use auth::{
     Account, AuthConfig, AuthError, AuthResult, AuthorizedHelix, DEFAULT_ID_BASE_URL,
-    DEFAULT_SCOPES, DeviceAuthorization, PEER_GRACE, REFRESH_MARGIN, SCOPE_CLIPS_EDIT,
+    DEFAULT_SCOPES, DeviceAuthorization, OldRefresh, PEER_GRACE, REFRESH_MARGIN, Rotation, SCOPE_CLIPS_EDIT,
     SCOPE_READ_CHAT, SCOPE_READ_FOLLOWS, SCOPE_WRITE_CHAT, SharedTokens, TokenSync, TwitchAuth,
     VALIDATE_INTERVAL, Validation,
 };
