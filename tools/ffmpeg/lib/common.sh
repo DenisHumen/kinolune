@@ -30,7 +30,16 @@ fetch() {
     mkdir -p "$PA_FF_CACHE"
     if [ ! -f "$file" ]; then
         log "downloading $(basename "$url")"
-        curl -fL --retry 3 --proto '=https' -o "$file.part" "$url" || die "download failed: $url"
+        # The pinned URL first, then optional mirrors (<PKG>_MIRRORS in
+        # versions.sh); the SHA-256 below guards every source equally.
+        local src ok=0
+        for src in "$url" $(pkg_var "$pkg" MIRRORS); do
+            if curl -fL --retry 3 --retry-all-errors --retry-delay 5 --proto '=https' -o "$file.part" "$src"; then
+                ok=1; break
+            fi
+            log "download failed: $src, trying the next source"
+        done
+        [ "$ok" = 1 ] || die "download failed: $url (and mirrors)"
         mv "$file.part" "$file"
     fi
     local got
