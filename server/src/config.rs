@@ -759,7 +759,10 @@ mod tests {
         config
             .apply_env(|n| (n == ENV_SECRETS_KEY_FILE).then(|| "/run/secrets/k".to_owned()))
             .unwrap();
-        assert_eq!(config.secrets.key_file, Some(PathBuf::from("/run/secrets/k")));
+        assert_eq!(
+            config.secrets.key_file,
+            Some(PathBuf::from("/run/secrets/k"))
+        );
 
         // systemd LoadCredential=secrets-key:…: used when nothing else is set.
         let creds = tempfile::tempdir().unwrap();
@@ -783,6 +786,9 @@ mod tests {
         );
         let mut config = Config::default();
         config.apply_env(env(true)).unwrap();
-        assert_eq!(config.secrets.key_file, Some(PathBuf::from("/run/secrets/k")));
+        assert_eq!(
+            config.secrets.key_file,
+            Some(PathBuf::from("/run/secrets/k"))
+        );
     }
 }

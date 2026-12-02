@@ -54,7 +54,13 @@ impl Running {
         self.task.await.unwrap().unwrap();
     }
 
-    async fn call(&self, method: &str, path: &str, token: Option<&str>, body: Option<Value>) -> (u16, Value) {
+    async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (u16, Value) {
         let body = body.map(|b| b.to_string()).unwrap_or_default();
         let mut request = format!(
             "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
@@ -94,7 +100,9 @@ impl Running {
     }
 
     async fn me(&self, access: &str) -> u16 {
-        self.call("GET", "/api/v1/auth/me", Some(access), None).await.0
+        self.call("GET", "/api/v1/auth/me", Some(access), None)
+            .await
+            .0
     }
 
     async fn refresh(&self, refresh: &str) -> u16 {
@@ -145,13 +153,24 @@ async fn a_copy_of_the_data_directory_without_the_key_opens_nothing() {
     // The stolen volume: no key file, no key next to the secrets.
     let copy = tempfile::tempdir().unwrap();
     copy_dir(data.path(), copy.path());
-    let err = Server::bind(&config(None), copy.path()).await.err().unwrap();
-    assert!(err.to_string().contains("ALPHA_MEDIA_SECRETS_KEY_FILE"), "{err}");
-    assert!(!copy.path().join(pa_secrets::KEY_FILE).exists(), "no new key made");
+    let err = Server::bind(&config(None), copy.path())
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        err.to_string().contains("ALPHA_MEDIA_SECRETS_KEY_FILE"),
+        "{err}"
+    );
+    assert!(
+        !copy.path().join(pa_secrets::KEY_FILE).exists(),
+        "no new key made"
+    );
     let other_dir = tempfile::tempdir().unwrap();
     let other = key_file(other_dir.path(), &"x".repeat(40));
     assert!(
-        Server::bind(&config(Some(&other)), copy.path()).await.is_err(),
+        Server::bind(&config(Some(&other)), copy.path())
+            .await
+            .is_err(),
         "another key does not open it"
     );
 
@@ -224,7 +243,9 @@ async fn rotating_the_token_key_ends_every_session() {
         .or(body["tokens"]["access_token"].as_str())
         .unwrap()
         .to_owned();
-    let me = server.call("GET", "/api/v1/auth/me", Some(&access), None).await;
+    let me = server
+        .call("GET", "/api/v1/auth/me", Some(&access), None)
+        .await;
     assert_eq!(me.0, 200);
     assert_eq!(me.1["user"], before["user"], "accounts are kept");
     server.stop().await;
@@ -281,5 +302,7 @@ fn rotate_command_waits_for_a_stopped_server() {
     );
     assert!(stdout.contains("session(s) ended"), "{stdout}");
     // Never the key itself in the output.
-    assert!(!stdout.contains(KEY.trim()) && !String::from_utf8_lossy(&done.stderr).contains(KEY.trim()));
+    assert!(
+        !stdout.contains(KEY.trim()) && !String::from_utf8_lossy(&done.stderr).contains(KEY.trim())
+    );
 }

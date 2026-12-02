@@ -586,14 +586,23 @@ mod tests {
         let (_keys, key_path) = separate_key(HEX_KEY);
         let store = EncryptedFileStore::open_with_key_file(data.path(), &key_path).unwrap();
         assert!(store.has_separate_key() && store.protected_from_copies() && !store.migrated());
-        store.set(&key("server.auth.signing-key"), &"seed".into()).unwrap();
+        store
+            .set(&key("server.auth.signing-key"), &"seed".into())
+            .unwrap();
         drop(store);
-        assert!(!data.path().join(KEY_FILE).exists(), "no key next to the secrets");
+        assert!(
+            !data.path().join(KEY_FILE).exists(),
+            "no key next to the secrets"
+        );
 
         // A backup of the data directory alone: the old way finds no key and
         // does not make one.
         let copy = tempfile::tempdir().unwrap();
-        fs::copy(data.path().join(SECRETS_FILE), copy.path().join(SECRETS_FILE)).unwrap();
+        fs::copy(
+            data.path().join(SECRETS_FILE),
+            copy.path().join(SECRETS_FILE),
+        )
+        .unwrap();
         assert!(matches!(
             EncryptedFileStore::open_with_machine_id(copy.path(), b""),
             Err(SecretError::KeyNeeded)
@@ -614,7 +623,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            store.get(&key("server.auth.signing-key")).unwrap().unwrap().expose(),
+            store
+                .get(&key("server.auth.signing-key"))
+                .unwrap()
+                .unwrap()
+                .expose(),
             "seed"
         );
     }
@@ -623,7 +636,10 @@ mod tests {
     fn old_store_moves_to_the_separate_key() {
         let data = tempfile::tempdir().unwrap();
         let store = EncryptedFileStore::open_with_machine_id(data.path(), b"").unwrap();
-        assert!(!store.protected_from_copies(), "no machine id, key next to it");
+        assert!(
+            !store.protected_from_copies(),
+            "no machine id, key next to it"
+        );
         store.set(&key("a"), &"пароль".into()).unwrap();
         drop(store);
         assert!(data.path().join(KEY_FILE).exists());
@@ -636,7 +652,11 @@ mod tests {
         assert_eq!(store.get(&key("a")).unwrap().unwrap().expose(), "пароль");
         drop(store);
         assert!(!data.path().join(KEY_FILE).exists(), "old key deleted");
-        assert!(fs::read(data.path().join(SECRETS_FILE)).unwrap().starts_with(MAGIC_EXTERNAL));
+        assert!(
+            fs::read(data.path().join(SECRETS_FILE))
+                .unwrap()
+                .starts_with(MAGIC_EXTERNAL)
+        );
 
         let store =
             EncryptedFileStore::open_with_key_file_and_machine_id(data.path(), &key_path, b"")
@@ -667,7 +687,11 @@ mod tests {
             Err(SecretError::Corrupted)
         ));
         assert!(data.path().join(KEY_FILE).exists());
-        assert!(fs::read(data.path().join(SECRETS_FILE)).unwrap().starts_with(MAGIC));
+        assert!(
+            fs::read(data.path().join(SECRETS_FILE))
+                .unwrap()
+                .starts_with(MAGIC)
+        );
 
         EncryptedFileStore::open_with_key_file_and_machine_id(data.path(), &key_path, b"m1")
             .unwrap();
@@ -707,7 +731,10 @@ mod tests {
         let (_k3, short_key) = separate_key(b"hunter2-but-short\n");
         match EncryptedFileStore::open_with_key_file(short.path(), &short_key) {
             Err(SecretError::KeyFile(msg)) => {
-                assert!(msg.contains("too short") && !msg.contains("hunter2"), "{msg}");
+                assert!(
+                    msg.contains("too short") && !msg.contains("hunter2"),
+                    "{msg}"
+                );
             }
             other => panic!("{other:?}"),
         }
