@@ -703,6 +703,13 @@ void main() {
       h.source.telemetry.next = _report();
       await _tap(t, find.byKey(const ValueKey('twitch-latency-mode')));
       expect(find.text('Low latency'), findsOneWidget);
+      // TWI-048: «Догонять автоматически» in the same dialog, remembered.
+      await _tap(t, find.byKey(const ValueKey('twitch-auto-catch-up')));
+      expect(_state(t).latency!.autoCatchUp.value, isFalse);
+      expect(
+        await h.services.preferences.read(Preferences.twitchAutoCatchUp),
+        'off',
+      );
       await _tap(t, find.byKey(const ValueKey('twitch-mode-stable')));
       expect(session.mode, LiveLatencyMode.stable);
       expect(h.engines.modes, [
