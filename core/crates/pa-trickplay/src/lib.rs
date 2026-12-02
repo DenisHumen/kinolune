@@ -22,7 +22,9 @@
 //! well under the 100 ms a scrubbing UI allows.
 //!
 //! Clients generate lazily (when a file is opened) and only if the user
-//! allows it ([`TrickplayOptions::generate`]); a server generates ahead as
+//! allows it ([`TrickplayOptions::generate`]), in the background of
+//! playback: later than the player's start and at a capped read rate
+//! ([`TrickplayOptions::client`], BUG-002); a server generates ahead as
 //! a background job ([`Trickplay::ensure`], job kind [`JOB_KIND`]).
 //!
 //! ```no_run
@@ -52,12 +54,17 @@ pub mod bif;
 pub mod cache;
 pub mod generate;
 pub mod jpeg;
+pub mod pace;
 pub mod service;
 pub mod sidecar;
 
 pub use cache::{TrickplayCache, Usage};
 pub use generate::{GenerateOptions, Generated, LiveFrames};
-pub use service::{Frame, Media, Origin, Session, Status, Trickplay, TrickplayOptions};
+pub use pace::PacedSource;
+pub use service::{
+    CLIENT_READ_LIMIT, CLIENT_START_DELAY, Frame, Media, Origin, Session, Status, Trickplay,
+    TrickplayOptions,
+};
 pub use sidecar::Crop;
 
 /// `pa-jobs` job type of server-side generation (params: the file).
