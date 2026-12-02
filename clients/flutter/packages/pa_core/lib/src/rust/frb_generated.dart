@@ -29732,8 +29732,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreSyncDevice dco_decode_core_sync_device(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return CoreSyncDevice(
       deviceId: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -29742,6 +29742,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       addedMs: dco_decode_i_64(arr[4]),
       thisDevice: dco_decode_bool(arr[5]),
       online: dco_decode_bool(arr[6]),
+      clockDiverged: dco_decode_bool(arr[7]),
     );
   }
 
@@ -37722,6 +37723,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_addedMs = sse_decode_i_64(deserializer);
     var var_thisDevice = sse_decode_bool(deserializer);
     var var_online = sse_decode_bool(deserializer);
+    var var_clockDiverged = sse_decode_bool(deserializer);
     return CoreSyncDevice(
       deviceId: var_deviceId,
       name: var_name,
@@ -37730,6 +37732,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       addedMs: var_addedMs,
       thisDevice: var_thisDevice,
       online: var_online,
+      clockDiverged: var_clockDiverged,
     );
   }
 
@@ -46565,6 +46568,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.addedMs, serializer);
     sse_encode_bool(self.thisDevice, serializer);
     sse_encode_bool(self.online, serializer);
+    sse_encode_bool(self.clockDiverged, serializer);
   }
 
   @protected
