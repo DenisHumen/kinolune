@@ -8,7 +8,10 @@
 //! - idle FFmpeg stops; `DELETE` ends a session; the parallelism limit
 //!   answers 503; the playback activity is held while a session is used;
 //! - the app's client (`pa-remote`) asks for playback and falls back to a
-//!   stream link.
+//!   stream link;
+//! - SRV-010: AVPlayer gets a remux — the file's own video and audio
+//!   packets, segments on its keyframes, seek anywhere; a player without
+//!   AC-3 gets the same video with only the audio re-encoded (E-AC-3).
 //!
 //! The FFmpeg tests need `ffmpeg` and `ffprobe` with an H.264 encoder:
 //! `KINOLUNE_TEST_FFMPEG=/path/to/ffmpeg` (ffprobe next to it), or on
@@ -240,6 +243,40 @@ impl Ffmpeg {
         std::fs::remove_dir_all(tmp).unwrap();
     }
 
+    /// `(pts, size)` of the packets of `stream` (`v`, `a`) of `file`.
+    fn packets(&self, file: &Path, stream: &str) -> Vec<(f64, u64)> {
+        let out = self
+            .cmd(&self.ffprobe)
+            .args(["-v", "error", "-select_streams", stream])
+            .args(["-show_entries", "packet=pts_time,size", "-of", "csv=p=0"])
+            .arg(file)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| {
+                let mut f = l.trim().trim_end_matches(',').split(',');
+                Some((f.next()?.parse().ok()?, f.next()?.parse().ok()?))
+            })
+            .collect()
+    }
+
+    /// `codec_name,channels` of the streams of `file`, one per line.
+    fn codecs(&self, file: &Path) -> String {
+        let out = self
+            .cmd(&self.ffprobe)
+            .args(["-v", "error", "-show_entries", "stream=codec_name,channels"])
+            .args(["-of", "csv=p=0"])
+            .arg(file)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(|l| l.trim().trim_end_matches(','))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// Timestamps of the first video and audio packets of init + segment.
     fn first_pts(&self, init: &[u8], segment: &[u8], dir: &Path) -> (f64, f64) {
         let file = dir.join("probe.mp4");
@@ -369,6 +406,20 @@ fn browser() -> Value {
     json!({"containers": ["mp4"], "video_codecs": ["h264"], "audio_codecs": ["aac"], "max_height": 1080})
 }
 
+/// A small screen: the video must be re-encoded (smaller than the film).
+fn small_screen() -> Value {
+    json!({"containers": ["mp4"], "video_codecs": ["h264"], "audio_codecs": ["aac"], "max_height": 72})
+}
+
+/// AVPlayer (`pa_remote::model::ClientProfile::avplayer`).
+fn avplayer() -> Value {
+    json!({
+        "containers": ["mp4", "mov"],
+        "video_codecs": ["h264", "hevc"],
+        "audio_codecs": ["aac", "ac3", "eac3", "alac", "mp3"],
+    })
+}
+
 fn everything() -> Value {
     json!({
         "containers": ["mkv", "mp4"],
@@ -490,25 +541,28 @@ async fn transcodes_seek_and_stop() {
     );
     assert_eq!(server.transcoder.session_count(), 0);
 
-    // A browser: MP4 + AAC only → transcode.
+    // A small screen: MP4 + AAC, 72 lines → transcode.
     let r = server
         .call(
             "POST",
             &path,
             Some(&token),
-            Some(json!({"profile": browser()})),
+            Some(json!({"profile": small_screen()})),
         )
         .await;
     assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
     assert_eq!(r.headers["cache-control"], "private");
     let p = r.json();
     assert_eq!(p["method"], "transcode");
-    // Video fits, audio does not: the video would be kept (SRV-010).
     assert_eq!(p["decided"], "transcode");
-    assert_eq!(p["reasons"], json!(["container", "audio_codec"]));
+    assert_eq!(
+        p["reasons"],
+        json!(["container", "audio_codec", "resolution"])
+    );
     assert_eq!(p["content_type"], "application/vnd.apple.mpegurl");
     assert_eq!(
         p["video"],
+        // 144 lines at least: the film's 96.
         json!({"action": "h264", "height": 96, "bitrate_kbps": 1200})
     );
     assert_eq!(
@@ -574,7 +628,7 @@ async fn transcodes_seek_and_stop() {
             "POST",
             &path,
             Some(&token),
-            Some(json!({"profile": browser()})),
+            Some(json!({"profile": small_screen()})),
         )
         .await
         .json();
@@ -633,7 +687,7 @@ async fn idle_transcodes_stop_and_resume() {
             "POST",
             &format!("/api/v1/files/{id}/playback"),
             Some(&token),
-            Some(json!({"profile": browser(), "start_ms": 8_000})),
+            Some(json!({"profile": small_screen(), "start_ms": 8_000})),
         )
         .await
         .json();
@@ -831,4 +885,325 @@ async fn the_app_asks_for_playback() {
         assert_eq!(web.method, pa_remote::model::PlaybackMethod::DirectPlay);
     }
     server.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn remuxes_for_avplayer_and_transcodes_only_the_audio() {
+    let Some(ff) = Ffmpeg::find() else {
+        eprintln!("SKIPPED: no FFmpeg with an H.264 encoder (set KINOLUNE_TEST_FFMPEG)");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    let film = root.join("Movies/Remux (2020).mkv");
+    ff.film(&film);
+    let server = start(&tmp.path().join("data"), &root, with_ffmpeg(&ff)).await;
+    let token = admin(&server).await;
+    let id = file_id(&server, &token).await;
+    let path = format!("/api/v1/files/{id}/playback");
+
+    // AVPlayer opens H.264 and AC-3, not MKV: the same packets in fMP4.
+    let r = server
+        .call(
+            "POST",
+            &path,
+            Some(&token),
+            Some(json!({"profile": avplayer()})),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let p = r.json();
+    assert_eq!(p["method"], "remux");
+    assert_eq!(p["decided"], "remux");
+    assert_eq!(p["reasons"], json!(["container"]));
+    assert_eq!(p["video"], json!({"action": "copy"}));
+    assert_eq!(p["audio"], json!({"action": "copy", "stream": 0}));
+    let url = p["url"].as_str().unwrap().to_owned();
+    let base = url.trim_end_matches("index.m3u8").to_owned();
+    // Segments on the film's keyframes (every 2 s): 4 s each, the last 2 s.
+    let playlist = String::from_utf8(server.call("GET", &url, None, None).await.body).unwrap();
+    assert!(playlist.contains("#EXT-X-TARGETDURATION:4\n"), "{playlist}");
+    assert_eq!(playlist.matches("#EXTINF:4.000,").count(), 5, "{playlist}");
+    // The audio runs a few ms longer than the video.
+    assert!(playlist.contains("#EXTINF:2.0"), "{playlist}");
+    assert!(
+        playlist.ends_with("\n5.m4s\n#EXT-X-ENDLIST\n"),
+        "{playlist}"
+    );
+    let init = server
+        .call("GET", &format!("{base}init.mp4"), None, None)
+        .await;
+    assert_eq!(init.status, 200, "{}", String::from_utf8_lossy(&init.body));
+    let init = init.body;
+    let source = ff.packets(&film, "v");
+    let check = |n: u32, body: &[u8]| {
+        let file = tmp.path().join(format!("seg-{n}.mp4"));
+        std::fs::write(&file, [init.as_slice(), body].concat()).unwrap();
+        assert_eq!(ff.codecs(&file), "h264\nac3,6");
+        // Exactly the film's video packets of [4n, 4n + 4) s: copied.
+        let from = f64::from(n) * 4.0;
+        let want: Vec<(f64, u64)> = source
+            .iter()
+            .copied()
+            .filter(|(t, _)| *t >= from - 0.001 && *t < from + 3.999)
+            .collect();
+        let got = ff.packets(&file, "v");
+        assert!(!got.is_empty());
+        assert_eq!(got.len(), want.len(), "segment {n}");
+        for ((t, size), (wt, wsize)) in got.iter().zip(&want) {
+            assert!(
+                (t - wt).abs() < 0.002 && size == wsize,
+                "segment {n}: {t}/{size} vs {wt}/{wsize}"
+            );
+        }
+        // Two fragments (keyframes every 2 s) joined: one `styp`, no
+        // `sidx`, then `moof` + `mdat` pairs. The last segment is one
+        // fragment, served as FFmpeg wrote it (its `sidx` are right).
+        if n == 5 {
+            assert_eq!(top_boxes(body), ["styp", "sidx", "sidx", "moof", "mdat"]);
+        } else {
+            assert_eq!(top_boxes(body), ["styp", "moof", "mdat", "moof", "mdat"]);
+        }
+        let (v, a) = ff.first_pts(&init, body, tmp.path());
+        assert!((v - from).abs() < 0.01, "segment {n} starts at {v}");
+        assert!((a - from).abs() < 0.1, "audio of segment {n} starts at {a}");
+    };
+    let r = server
+        .call("GET", &format!("{base}0.m4s"), None, None)
+        .await;
+    assert_eq!(r.status, 200);
+    check(0, &r.body);
+    // Seek to the end and back: FFmpeg restarts on an earlier keyframe,
+    // the segments still hold exactly their packets.
+    let started = Instant::now();
+    let r = server
+        .call("GET", &format!("{base}5.m4s"), None, None)
+        .await;
+    let seek = started.elapsed();
+    assert_eq!(r.status, 200);
+    check(5, &r.body);
+    assert!(seek < Duration::from_secs(1), "remux seek took {seek:?}");
+    eprintln!("remux seek to segment 5: {seek:?}");
+    for n in [2, 3] {
+        let r = server
+            .call("GET", &format!("{base}{n}.m4s"), None, None)
+            .await;
+        assert_eq!(r.status, 200);
+        check(n, &r.body);
+    }
+    let r = server
+        .call("DELETE", base.trim_end_matches('/'), None, None)
+        .await;
+    assert_eq!(r.status, 204);
+
+    // A player with E-AC-3 but not AC-3: video copied, audio re-encoded.
+    let mut profile = avplayer();
+    profile["audio_codecs"] = json!(["aac", "eac3"]);
+    let p = server
+        .call(
+            "POST",
+            &path,
+            Some(&token),
+            Some(json!({"profile": profile, "start_ms": 9_000})),
+        )
+        .await
+        .json();
+    assert_eq!(p["method"], "transcode");
+    assert_eq!(p["reasons"], json!(["container", "audio_codec"]));
+    assert_eq!(p["video"], json!({"action": "copy"}));
+    assert_eq!(
+        p["audio"],
+        json!({"action": "eac3", "stream": 0, "channels": 6, "bitrate_kbps": 640})
+    );
+    let base = p["url"]
+        .as_str()
+        .unwrap()
+        .trim_end_matches("index.m3u8")
+        .to_owned();
+    // Started at the segment of 9 s (from 8 s).
+    let r = server
+        .call("GET", &format!("{base}2.m4s"), None, None)
+        .await;
+    assert_eq!(r.status, 200);
+    let body = r.body;
+    let init = server
+        .call("GET", &format!("{base}init.mp4"), None, None)
+        .await
+        .body;
+    let file = tmp.path().join("eac3.mp4");
+    std::fs::write(&file, [init.as_slice(), body.as_slice()].concat()).unwrap();
+    assert_eq!(ff.codecs(&file), "h264\neac3,6");
+    let (v, a) = ff.first_pts(&init, &body, tmp.path());
+    assert!((v - 8.0).abs() < 0.01, "segment 2 starts at {v}");
+    assert!((a - 8.0).abs() < 0.1, "audio of segment 2 starts at {a}");
+    server.stop().await;
+}
+
+/// Types of the top-level boxes of an MP4 segment.
+fn top_boxes(mut data: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    while data.len() >= 8 {
+        let size = u32::from_be_bytes(data[..4].try_into().unwrap()) as usize;
+        out.push(String::from_utf8_lossy(&data[4..8]).into_owned());
+        assert!(size >= 8 && size <= data.len(), "bad box size");
+        data = &data[size..];
+    }
+    out
+}
+
+/// CPU time of this process and of its reaped children (FFmpeg), seconds.
+#[cfg(unix)]
+fn cpu_seconds() -> (f64, f64) {
+    let usage = |who| {
+        // SAFETY: `getrusage` fills the struct it is given.
+        let mut u: libc::rusage = unsafe { std::mem::zeroed() };
+        unsafe { libc::getrusage(who, &raw mut u) };
+        let t = |v: libc::timeval| v.tv_sec as f64 + v.tv_usec as f64 / 1e6;
+        t(u.ru_utime) + t(u.ru_stime)
+    };
+    (usage(libc::RUSAGE_SELF), usage(libc::RUSAGE_CHILDREN))
+}
+
+/// Measures a remux of a real file (SRV-010 report): plays it through like
+/// a player, seeks, and saves the init and some segments for `ffprobe`.
+///
+/// `KINOLUNE_TEST_FFMPEG=… KINOLUNE_TEST_REMUX=/media/film.mkv
+/// KINOLUNE_TEST_REMUX_OUT=/out cargo test --release -p pa-server --test
+/// transcode measure_remux -- --ignored --nocapture`; the film's folder is
+/// the library root. `KINOLUNE_TEST_REMUX_AUDIO=<n>` picks the audio
+/// stream (a TrueHD or DTS one gets the audio-only transcode).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs a real film: KINOLUNE_TEST_REMUX"]
+async fn measure_remux() {
+    let ff = Ffmpeg::find().expect("KINOLUNE_TEST_FFMPEG");
+    let film = PathBuf::from(std::env::var_os("KINOLUNE_TEST_REMUX").expect("KINOLUNE_TEST_REMUX"));
+    let out = PathBuf::from(
+        std::env::var_os("KINOLUNE_TEST_REMUX_OUT").expect("KINOLUNE_TEST_REMUX_OUT"),
+    );
+    let audio: Option<u32> = std::env::var("KINOLUNE_TEST_REMUX_AUDIO")
+        .ok()
+        .and_then(|a| a.parse().ok());
+    std::fs::create_dir_all(&out).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = film.parent().unwrap();
+    let server = start(&tmp.path().join("data"), root, with_ffmpeg(&ff)).await;
+    let token = admin(&server).await;
+    let r = server
+        .call("GET", "/api/v1/libraries", Some(&token), None)
+        .await;
+    let library = r.json()["libraries"][0]["id"].as_i64().unwrap();
+    let files = server
+        .call(
+            "GET",
+            &format!("/api/v1/libraries/{library}/files"),
+            Some(&token),
+            None,
+        )
+        .await
+        .json();
+    let name = film.file_name().unwrap().to_str().unwrap();
+    let id = files["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"].as_str().is_some_and(|p| p.ends_with(name)))
+        .unwrap_or_else(|| panic!("{name} not in {files}"))["id"]
+        .as_i64()
+        .unwrap();
+    let (self0, children0) = cpu_seconds();
+    let asked = Instant::now();
+    let r = server
+        .call(
+            "POST",
+            &format!("/api/v1/files/{id}/playback"),
+            Some(&token),
+            Some(json!({"profile": avplayer(), "audio_stream": audio})),
+        )
+        .await;
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let p = r.json();
+    eprintln!("playback answered in {:?}: {p}", asked.elapsed());
+    let url = p["url"].as_str().unwrap().to_owned();
+    let base = url.trim_end_matches("index.m3u8").to_owned();
+    let playlist = String::from_utf8(server.call("GET", &url, None, None).await.body).unwrap();
+    std::fs::write(out.join("index.m3u8"), &playlist).unwrap();
+    let count = playlist.matches("#EXTINF:").count() as u32;
+    let lengths: Vec<f64> = playlist
+        .lines()
+        .filter_map(|l| l.strip_prefix("#EXTINF:"))
+        .map(|l| l.trim_end_matches(',').parse().unwrap())
+        .collect();
+    let init = server
+        .call("GET", &format!("{base}init.mp4"), None, None)
+        .await;
+    assert_eq!(init.status, 200);
+    std::fs::write(out.join("init.mp4"), &init.body).unwrap();
+    eprintln!(
+        "{count} segments, {:.1}–{:.1} s; first segment after {:?}",
+        lengths.iter().copied().fold(f64::INFINITY, f64::min),
+        lengths.iter().copied().fold(0.0, f64::max),
+        asked.elapsed()
+    );
+    // Seeks: cold segments far apart.
+    let mut seeks = Vec::new();
+    for k in [
+        count / 2,
+        count - 2,
+        count / 5,
+        (count * 4) / 5,
+        3,
+        count / 3,
+        count - 1,
+        count / 7,
+    ] {
+        let started = Instant::now();
+        let r = server
+            .call("GET", &format!("{base}{k}.m4s"), None, None)
+            .await;
+        let took = started.elapsed();
+        assert_eq!(r.status, 200, "segment {k}");
+        std::fs::write(out.join(format!("{k}.m4s")), &r.body).unwrap();
+        seeks.push(took);
+        eprintln!("seek to segment {k}: {took:?}, {} bytes", r.body.len());
+    }
+    seeks.sort();
+    eprintln!(
+        "seek median {:?}, max {:?}",
+        seeks[seeks.len() / 2],
+        seeks[seeks.len() - 1]
+    );
+    // Played through from the start, as fast as the server gives it.
+    let started = Instant::now();
+    let mut bytes = 0usize;
+    for k in 0..count {
+        let r = server
+            .call("GET", &format!("{base}{k}.m4s"), None, None)
+            .await;
+        assert_eq!(r.status, 200, "segment {k}");
+        bytes += r.body.len();
+        if k < 3 {
+            std::fs::write(out.join(format!("{k}.m4s")), &r.body).unwrap();
+        }
+    }
+    let through = started.elapsed();
+    let media: f64 = lengths.iter().sum();
+    let r = server
+        .call("DELETE", base.trim_end_matches('/'), None, None)
+        .await;
+    assert_eq!(r.status, 204);
+    server.stop().await;
+    let (self1, children1) = cpu_seconds();
+    eprintln!(
+        "played {media:.0} s of media ({:.1} GB) in {through:?}: {:.0}× real time",
+        bytes as f64 / 1e9,
+        media / through.as_secs_f64()
+    );
+    eprintln!(
+        "CPU: FFmpeg {:.1} s, server {:.1} s → {:.2} % of one core per stream in real time",
+        children1 - children0,
+        self1 - self0,
+        (children1 - children0 + self1 - self0) / media * 100.0
+    );
 }

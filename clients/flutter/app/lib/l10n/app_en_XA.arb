@@ -2619,5 +2619,6 @@
   "offlineQualityOptimizedHint": "{height}þ · áƀóúţ···· {size}",
   "offlineQualityNote": "[Ţĥé šéŕṽéŕ ƒíŕšţ çóñṽéŕţš ţĥé ƒíļɱ ţó á šɱáļļéŕ ṀÞ4, ţĥéñ ţĥé þĥóñé ðóŵñļóáðš íţ.·································]",
   "offlineStatePreparing": "[Ţĥé šéŕṽéŕ íš þŕéþáŕíñĝ ţĥé çóþý·············]",
-  "offlineOptimizedLabel": "[Óþţíɱížéð ······ {mbps} Ṁƀíţ/š···]"
+  "offlineOptimizedLabel": "[Óþţíɱížéð ······ {mbps} Ṁƀíţ/š···]",
+  "twitchViewersCount": "{count, plural, =1{{shown} ṽíéŵéŕ···} other{{shown} ṽíéŵéŕš···}}"
 }
