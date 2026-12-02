@@ -301,9 +301,11 @@ fn parse_plex_xml(text: &str) -> Result<Vec<Marker>, ParseError> {
     Ok(out)
 }
 
-/// Jellyfin's ticks (100 ns) to milliseconds.
+/// Jellyfin's ticks (100 ns) to milliseconds, rounded. Divides first: a
+/// file may carry any number, and `t + 5_000` overflows near `u64::MAX`
+/// (QA-005 fuzzing).
 fn ticks_ms(v: &Value) -> Option<u64> {
-    json_u64(v).map(|t| (t + 5_000) / 10_000)
+    json_u64(v).map(|t| t / 10_000 + u64::from(t % 10_000 >= 5_000))
 }
 
 fn seconds_ms(v: &Value) -> Option<u64> {
@@ -610,6 +612,22 @@ mod tests {
             start_ms,
             end_ms,
         }
+    }
+
+    /// QA-005: `EndTicks` near `u64::MAX` panicked on overflow in ticks to
+    /// milliseconds (found by the `skip_markers` fuzz target).
+    #[test]
+    fn huge_jellyfin_ticks_do_not_overflow() {
+        let max = u64::MAX;
+        let text = format!(r#"{{"Items":[{{"Type":"Outro","StartTicks":0,"EndTicks":{max}}}]}}"#);
+        assert_eq!(
+            parse_jellyfin(&text).unwrap(),
+            vec![m(SkipKind::Credits, 0, max / 10_000)]
+        );
+        let text = r#"{"Items":[{"Type":"Intro","StartTicks":25260000000,"EndTicks":25810000000600000000}]}"#;
+        assert!(parse_jellyfin(text).is_ok());
+        assert_eq!(ticks_ms(&Value::from(14_999_u64)), Some(1));
+        assert_eq!(ticks_ms(&Value::from(15_000_u64)), Some(2));
     }
 
     #[test]
