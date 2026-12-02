@@ -23,7 +23,7 @@ probe_image=${PROBE_IMAGE:-python:3.13-alpine}
 work=$(mktemp -d)
 net="$prefix-net"
 
-compose() { docker compose -p "$prefix" -f "$work/compose.yaml" "$@"; }
+compose() { KINOLUNE_IMAGE="$image" KINOLUNE_MEDIA="$work/media" docker compose -p "$prefix" -f "$work/compose.yaml" "$@"; }
 cleanup() {
     compose down -v --remove-orphans >/dev/null 2>&1 || true
     docker rm -f "$prefix-probe" >/dev/null 2>&1 || true
@@ -46,7 +46,7 @@ mkdir -p "$work/media"
 od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$work/kinolune-secrets.key"
 chmod 0644 "$work/kinolune-secrets.key"
 
-KINOLUNE_IMAGE="$image" KINOLUNE_MEDIA="$work/media" compose up -d
+compose up -d
 probe() {
     docker run --rm --name "$prefix-probe" --network "$net" \
         -v "$here/test/mdns-probe.py:/probe/mdns-probe.py:ro" "$probe_image" "$@"
