@@ -999,7 +999,10 @@ class LiveFrameState extends State<LiveFrame>
     return Stack(
       fit: StackFit.expand,
       children: [
-        KeyedSubtree(key: const ValueKey('live-frame-shown'), child: _image(shown)),
+        KeyedSubtree(
+          key: const ValueKey('live-frame-shown'),
+          child: _image(shown),
+        ),
         if (next != null)
           KeyedSubtree(
             key: const ValueKey('live-frame-incoming'),
