@@ -53,6 +53,8 @@ zeroize.workspace = true
 
 [dev-dependencies]
 pa-secrets = { path = "../pa-secrets" }
+# TWI-045: the shared Twitch sign-in on two devices with a fake Twitch.
+pa-twitch = { path = "../pa-twitch", default-features = false, features = ["testing"] }
 proptest.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
