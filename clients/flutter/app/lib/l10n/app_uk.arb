@@ -2579,8 +2579,8 @@
   "settingsAnidbPassword": "Пароль AniDB",
   "settingsAnidbSaved": "Обліковий запис AniDB збережено",
   "settingsAnidbRemoved": "Обліковий запис AniDB видалено",
-  "hashNoticesLine": "{count, plural, one{AniDB за хешем виправив {count} файл} few{AniDB за хешем виправив {count} файли} many{AniDB за хешем виправив {count} файлів} other{AniDB за хешем виправив {count} файлу}}",
-  "hashNoticesTitle": "Виправлено за хешем AniDB",
-  "hashNoticeBody": "За назвою — «{oldTitle}», за хешем — «{newTitle}»",
-  "hashNoticesDone": "Зрозуміло"
+  "reviewHashNoticesLine": "{count, plural, one{AniDB за хешем виправив {count} файл} few{AniDB за хешем виправив {count} файли} many{AniDB за хешем виправив {count} файлів} other{AniDB за хешем виправив {count} файлу}}",
+  "reviewHashNoticesTitle": "Виправлено за хешем AniDB",
+  "reviewHashNoticeBody": "За назвою — «{oldTitle}», за хешем — «{newTitle}»",
+  "reviewHashNoticesDone": "Зрозуміло"
 }

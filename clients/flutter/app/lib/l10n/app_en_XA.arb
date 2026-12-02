@@ -2579,8 +2579,8 @@
   "settingsAnidbPassword": "[ÅñíÐƁ þáššŵóŕð······]",
   "settingsAnidbSaved": "[ÅñíÐƁ áççóúñţ šáṽéð········]",
   "settingsAnidbRemoved": "[ÅñíÐƁ áççóúñţ ŕéɱóṽéð·········]",
-  "hashNoticesLine": "{count, plural, one{ÅñíÐƁ çóŕŕéçţéð······ {count} ƒíļé ƀý íţš ĥášĥ·······} other{ÅñíÐƁ çóŕŕéçţéð······ {count} ƒíļéš ƀý ţĥéíŕ ĥášĥ········}}",
-  "hashNoticesTitle": "[Çóŕŕéçţéð ƀý ÅñíÐƁ ĥášĥ··········]",
-  "hashNoticeBody": "[Ţĥé ñáɱé šáíð «······{oldTitle}», ţĥé ĥášĥ šáýš «········{newTitle}»]",
-  "hashNoticesDone": "[Ĝóţ íţ···]"
+  "reviewHashNoticesLine": "{count, plural, one{ÅñíÐƁ çóŕŕéçţéð······ {count} ƒíļé ƀý íţš ĥášĥ·······} other{ÅñíÐƁ çóŕŕéçţéð······ {count} ƒíļéš ƀý ţĥéíŕ ĥášĥ········}}",
+  "reviewHashNoticesTitle": "[Çóŕŕéçţéð ƀý ÅñíÐƁ ĥášĥ··········]",
+  "reviewHashNoticeBody": "[Ţĥé ñáɱé šáíð «······{oldTitle}», ţĥé ĥášĥ šáýš «········{newTitle}»]",
+  "reviewHashNoticesDone": "[Ĝóţ íţ···]"
 }

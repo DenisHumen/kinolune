@@ -84,7 +84,7 @@ class _HashNoticesBannerState extends State<HashNoticesBanner> {
         alignment: Alignment.centerLeft,
         child: KButton(
           key: const ValueKey('home-hash-notices'),
-          label: context.l10n.hashNoticesLine(notices.length),
+          label: context.l10n.reviewHashNoticesLine(notices.length),
           icon: Icons.fingerprint,
           onPressed: _open,
         ),
@@ -105,7 +105,7 @@ class HashNoticesDialog extends StatelessWidget {
     final l = context.l10n;
     final theme = Theme.of(context);
     return AlertDialog(
-      title: Text(l.hashNoticesTitle),
+      title: Text(l.reviewHashNoticesTitle),
       content: SizedBox(
         width: 480,
         child: ListView(
@@ -118,7 +118,7 @@ class HashNoticesDialog extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l.hashNoticeBody(
+                      l.reviewHashNoticeBody(
                         n.oldTitle ?? n.path.split('/').last,
                         n.newTitle,
                       ),
@@ -139,7 +139,7 @@ class HashNoticesDialog extends StatelessWidget {
       actions: [
         KButton(
           key: const ValueKey('hash-notices-done'),
-          label: l.hashNoticesDone,
+          label: l.reviewHashNoticesDone,
           onPressed: () => Navigator.of(context).pop(true),
         ),
       ],

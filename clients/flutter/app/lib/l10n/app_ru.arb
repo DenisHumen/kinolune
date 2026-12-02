@@ -2579,8 +2579,8 @@
   "settingsAnidbPassword": "Пароль AniDB",
   "settingsAnidbSaved": "Аккаунт AniDB сохранён",
   "settingsAnidbRemoved": "Аккаунт AniDB удалён",
-  "hashNoticesLine": "{count, plural, one{AniDB по хэшу исправил {count} файл} few{AniDB по хэшу исправил {count} файла} many{AniDB по хэшу исправил {count} файлов} other{AniDB по хэшу исправил {count} файла}}",
-  "hashNoticesTitle": "Исправлено по хэшу AniDB",
-  "hashNoticeBody": "По имени — «{oldTitle}», по хэшу — «{newTitle}»",
-  "hashNoticesDone": "Понятно"
+  "reviewHashNoticesLine": "{count, plural, one{AniDB по хэшу исправил {count} файл} few{AniDB по хэшу исправил {count} файла} many{AniDB по хэшу исправил {count} файлов} other{AniDB по хэшу исправил {count} файла}}",
+  "reviewHashNoticesTitle": "Исправлено по хэшу AniDB",
+  "reviewHashNoticeBody": "По имени — «{oldTitle}», по хэшу — «{newTitle}»",
+  "reviewHashNoticesDone": "Понятно"
 }
