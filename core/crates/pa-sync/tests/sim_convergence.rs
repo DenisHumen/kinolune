@@ -33,7 +33,7 @@
 //! `PA_SYNC_SIM_SCENARIOS=<n>`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
@@ -643,11 +643,39 @@ impl World {
     }
 }
 
-/// The library databases of up to [`MAX_DEVICES`] devices, opened once per
-/// thread (opening runs every migration) and emptied between scenarios.
+/// The schema of `sync_outbox` (table and indexes) as the library's
+/// migrations create it, read once: running every migration for each
+/// simulated device would cost more than the simulation.
+fn outbox_schema() -> &'static [String] {
+    static SCHEMA: OnceLock<Vec<String>> = OnceLock::new();
+    SCHEMA.get_or_init(|| {
+        let conn = pa_library::open_in_memory().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'sync_outbox' AND sql IS NOT NULL ORDER BY type DESC")
+            .unwrap();
+        let schema: Vec<String> = stmt
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(schema[0].contains("TABLE"), "{schema:?}");
+        schema
+    })
+}
+
+/// A device's database with just the outbox.
+fn database() -> Connection {
+    let conn = Connection::open_in_memory().unwrap();
+    for sql in outbox_schema() {
+        conn.execute(sql, []).unwrap();
+    }
+    conn
+}
+
+/// Databases of `n` devices from `pool`, emptied (reused across scenarios).
 fn connections(pool: &mut Vec<Connection>, n: usize) -> Vec<Connection> {
     while pool.len() < n {
-        pool.push(pa_library::open_in_memory().unwrap());
+        pool.push(database());
     }
     let conns: Vec<Connection> = pool.drain(..n).collect();
     for c in &conns {
@@ -798,10 +826,7 @@ fn a_restart_forgets_applied_stamps() {
         position_ms,
         duration_ms: None,
     };
-    let (tv_conn, phone_conn) = (
-        pa_library::open_in_memory().unwrap(),
-        pa_library::open_in_memory().unwrap(),
-    );
+    let (tv_conn, phone_conn) = (database(), database());
     // The phone's clock is a minute ahead of the TV's.
     let ahead = i64::try_from(T0).unwrap() + 60_000;
     let behind = i64::try_from(T0).unwrap();
