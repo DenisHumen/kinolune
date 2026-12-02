@@ -23,6 +23,10 @@ abstract class SecureStore {
   static const tvdbPin = 'tvdb_pin';
   static const fanartKey = 'fanart_api_key';
 
+  /// The user's AniDB account (META-011, desktop only).
+  static const anidbUser = 'anidb_username';
+  static const anidbPassword = 'anidb_password';
+
   /// Where app versions before LIB-018 kept SMB passwords. Read once to move
   /// them into the core's secret store, then deleted
   /// (`AppServices.migrateLegacySmbPasswords`).

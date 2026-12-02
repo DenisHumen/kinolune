@@ -1096,6 +1096,13 @@ class AppServices extends ChangeNotifier {
           fanart: extra.fanart,
         );
       }
+      // META-011: the AniDB account (desktops only).
+      if (anidbAvailable) {
+        final anidb = await anidbAccount();
+        if (anidb.user != null && anidb.password != null) {
+          await lib.setAnidbAccount(user: anidb.user, password: anidb.password);
+        }
+      }
     }
     _loaded = true;
     notifyListeners();
@@ -1401,6 +1408,34 @@ class AppServices extends ChangeNotifier {
     final lib = library;
     if (lib is RustLibrary) {
       await lib.setExtraProviderKeys(tvdb: t, tvdbPin: p, fanart: f);
+    }
+    notifyListeners();
+  }
+
+  /// AniDB is asked only from desktops (META-011): it counts limits per
+  /// device and account, and ed2k hashing is a desktop job.
+  static bool get anidbAvailable =>
+      Platform.isLinux || Platform.isMacOS || Platform.isWindows;
+
+  /// The user's AniDB account from the secure store (META-011).
+  Future<({String? user, String? password})> anidbAccount() async => (
+    user: await secureStore.read(SecureStore.anidbUser),
+    password: await secureStore.read(SecureStore.anidbPassword),
+  );
+
+  /// Saves (or, empty, removes) the AniDB account; the password goes only
+  /// to the secure store and the core, never to logs.
+  Future<void> setAnidbAccount({String? user, String? password}) async {
+    final u = user?.trim();
+    final name = (u == null || u.isEmpty) ? null : u;
+    final pass = (name == null || password == null || password.isEmpty)
+        ? null
+        : password;
+    await secureStore.write(SecureStore.anidbUser, pass == null ? null : name);
+    await secureStore.write(SecureStore.anidbPassword, pass);
+    final lib = library;
+    if (lib is RustLibrary) {
+      await lib.setAnidbAccount(user: name, password: pass);
     }
     notifyListeners();
   }

@@ -234,6 +234,29 @@ void main() {
       expect(keys.fanart, 'fanart-key');
       expect(find.text('Keys saved'), findsOneWidget);
     });
+
+    testWidgets('saves the AniDB account in the secure store (META-011)', (
+      tester,
+    ) async {
+      setSurface(tester, const Size(1280, 800));
+      final services = await demoServices(advancedSettings: true);
+      await tester.pumpWidget(testApp(services, section: Section.settings));
+      await settle(tester);
+      final user = find.byKey(const ValueKey('settings-anidb-user'));
+      await Scrollable.ensureVisible(tester.element(user), alignment: .5);
+      await tester.pump();
+      await tester.enterText(user, ' viewer ');
+      await tester.enterText(
+        find.byKey(const ValueKey('settings-anidb-password')),
+        'p&ss word',
+      );
+      await tester.tap(find.byKey(const ValueKey('settings-anidb-save')));
+      await settle(tester, 3);
+      final account = await services.anidbAccount();
+      expect(account.user, 'viewer');
+      expect(account.password, 'p&ss word');
+      expect(find.text('AniDB account saved'), findsOneWidget);
+    });
   });
 
   group('phone', () {
