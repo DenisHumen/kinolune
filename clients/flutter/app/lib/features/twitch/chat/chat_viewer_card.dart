@@ -142,8 +142,7 @@ class _ChatViewerCardState extends State<ChatViewerCard> {
         if (widget.canSend) ...[
           FilledButton.icon(
             key: const ValueKey('twitch-viewer-reply'),
-            onPressed: () =>
-                Navigator.of(context).pop(ChatViewerAction.reply),
+            onPressed: () => Navigator.of(context).pop(ChatViewerAction.reply),
             icon: const Icon(Icons.reply_rounded),
             label: Text(l.twitchChatUxReply),
           ),

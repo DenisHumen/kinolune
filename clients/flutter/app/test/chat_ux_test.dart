@@ -109,7 +109,9 @@ Future<ChatController> pumpPanel(
       locale: locale,
     ),
   );
-  return tester.widget<TwitchChatInput>(find.byType(TwitchChatInput)).controller;
+  return tester
+      .widget<TwitchChatInput>(find.byType(TwitchChatInput))
+      .controller;
 }
 
 /// [child] in the top 400 px of the screen (room below for the mouse).
@@ -180,7 +182,11 @@ void main() {
 
     test('hide for this session drops lines, mentions and the reply', () {
       final c = ChatController(ManualChatFeed());
-      final noisy = line('@moon_watcher buy', user: 'noisy_otter', mention: true);
+      final noisy = line(
+        '@moon_watcher buy',
+        user: 'noisy_otter',
+        mention: true,
+      );
       c.apply([LineAdded(noisy), LineAdded(line('hello'))]);
       c.replyTo(noisy);
       c.hideUser('Noisy_Otter');
@@ -206,7 +212,9 @@ void main() {
       final feed = signedIn();
       final c = await pumpPanel(tester, feed);
       c.apply([
-        LineAdded(line('anyone watching the speedrun?', user: 'pixel_owl', id: 'p1')),
+        LineAdded(
+          line('anyone watching the speedrun?', user: 'pixel_owl', id: 'p1'),
+        ),
         LineAdded(
           line(
             'yes!',
@@ -243,7 +251,10 @@ void main() {
         ),
       ]);
       await tester.pump();
-      expect(find.textContaining('@old_timer: this level is the best'), findsOne);
+      expect(
+        find.textContaining('@old_timer: this level is the best'),
+        findsOne,
+      );
     });
 
     testWidgets('first message mark and the time before lines', (tester) async {
@@ -267,7 +278,9 @@ void main() {
     ) async {
       final feed = signedIn();
       final c = await pumpPanel(tester, feed);
-      c.apply([LineAdded(line('who is speedrunning?', user: 'pixel_owl', id: 'p7'))]);
+      c.apply([
+        LineAdded(line('who is speedrunning?', user: 'pixel_owl', id: 'p7')),
+      ]);
       await tester.pump();
 
       await tester.tap(find.textContaining('who is speedrunning?'));
@@ -341,31 +354,52 @@ void main() {
     testWidgets('highlight and the Mentions tab', (tester) async {
       final c = await pumpPanel(tester, signedIn());
       c.apply([
-        LineAdded(line('@moon_watcher hi there', user: 'pixel_owl', mention: true)),
+        LineAdded(
+          line('@moon_watcher hi there', user: 'pixel_owl', mention: true),
+        ),
         LineAdded(line('just chatting')),
         LineAdded(line('moon_watcher gg', user: 'lunafox', mention: true)),
       ]);
       await tester.pump();
-      expect(find.byKey(const ValueKey('twitch-chat-mention')), findsNWidgets(2));
+      expect(
+        find.byKey(const ValueKey('twitch-chat-mention')),
+        findsNWidgets(2),
+      );
       expect(find.text(en.twitchChatUxTabMentionsUnread(2)), findsOne);
 
       await tester.tap(find.byKey(const ValueKey('twitch-chat-tab-mentions')));
       await tester.pumpAndSettle();
       final tab = find.byKey(const ValueKey('twitch-chat-mentions'));
-      expect(find.descendant(of: tab, matching: find.textContaining('hi there')), findsOne);
-      expect(find.descendant(of: tab, matching: find.textContaining('gg')), findsOne);
       expect(
-        find.descendant(of: tab, matching: find.textContaining('just chatting')),
+        find.descendant(of: tab, matching: find.textContaining('hi there')),
+        findsOne,
+      );
+      expect(
+        find.descendant(of: tab, matching: find.textContaining('gg')),
+        findsOne,
+      );
+      expect(
+        find.descendant(
+          of: tab,
+          matching: find.textContaining('just chatting'),
+        ),
         findsNothing,
       );
       expect(c.unreadMentions, 0);
       expect(find.text(en.twitchChatUxTabMentions), findsOne);
 
       // A mention while the tab is open is read at once.
-      c.apply([LineAdded(line('@moon_watcher again', user: 'pixel_owl', mention: true))]);
+      c.apply([
+        LineAdded(
+          line('@moon_watcher again', user: 'pixel_owl', mention: true),
+        ),
+      ]);
       await tester.pumpAndSettle();
       expect(c.unreadMentions, 0);
-      expect(find.descendant(of: tab, matching: find.textContaining('again')), findsOne);
+      expect(
+        find.descendant(of: tab, matching: find.textContaining('again')),
+        findsOne,
+      );
 
       await tester.tap(find.byKey(const ValueKey('twitch-chat-tab-all')));
       await tester.pumpAndSettle();
@@ -381,7 +415,10 @@ void main() {
 
     testWidgets('anonymous chat without mentions has no tabs', (tester) async {
       await pumpPanel(tester, ManualChatFeed());
-      expect(find.byKey(const ValueKey('twitch-chat-tab-mentions')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('twitch-chat-tab-mentions')),
+        findsNothing,
+      );
     });
   });
 
@@ -412,9 +449,21 @@ void main() {
       expect(asked, ['u-river_stream']);
       expect(find.text(en.twitchChatUxViewerLines(2)), findsOne);
       final lines = find.byKey(const ValueKey('twitch-viewer-lines'));
-      expect(find.descendant(of: lines, matching: find.textContaining('welcome everyone')), findsOne);
-      expect(find.descendant(of: lines, matching: find.textContaining('third')), findsOne);
-      expect(find.descendant(of: lines, matching: find.textContaining('first')), findsNothing);
+      expect(
+        find.descendant(
+          of: lines,
+          matching: find.textContaining('welcome everyone'),
+        ),
+        findsOne,
+      );
+      expect(
+        find.descendant(of: lines, matching: find.textContaining('third')),
+        findsOne,
+      );
+      expect(
+        find.descendant(of: lines, matching: find.textContaining('first')),
+        findsNothing,
+      );
       expect(find.text(en.twitchChatUxBadgeBroadcaster), findsOne);
 
       await tester.tap(find.byKey(const ValueKey('twitch-viewer-mention')));

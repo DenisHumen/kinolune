@@ -231,6 +231,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
       });
     }
   }
+
   final _bubbles = SentBubbleOverlay();
   final _emoteImages = <String, ImageProvider>{};
 
@@ -439,11 +440,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
                 c.settings.highlightKeywords.isNotEmpty ||
                 c.mentions.isNotEmpty;
             return show
-                ? _Tabs(
-                    tab: _tab,
-                    unread: c.unreadMentions,
-                    onChanged: _setTab,
-                  )
+                ? _Tabs(tab: _tab, unread: c.unreadMentions, onChanged: _setTab)
                 : const SizedBox.shrink();
           },
         ),

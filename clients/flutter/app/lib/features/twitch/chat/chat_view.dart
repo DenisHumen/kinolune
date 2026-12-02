@@ -228,12 +228,14 @@ class _TwitchChatViewState extends State<TwitchChatView> {
         child: Padding(
           padding: style.padding,
           child: Text(
-            widget.mentionsOnly ? l.twitchChatUxNoMentions : switch (_c.connection) {
-              ChatConnection.connecting => l.twitchChatConnecting,
-              ChatConnection.connected => l.twitchChatWaiting,
-              ChatConnection.reconnecting => l.twitchChatReconnecting,
-              ChatConnection.stopped => l.twitchChatDisconnected,
-            },
+            widget.mentionsOnly
+                ? l.twitchChatUxNoMentions
+                : switch (_c.connection) {
+                    ChatConnection.connecting => l.twitchChatConnecting,
+                    ChatConnection.connected => l.twitchChatWaiting,
+                    ChatConnection.reconnecting => l.twitchChatReconnecting,
+                    ChatConnection.stopped => l.twitchChatDisconnected,
+                  },
             textAlign: TextAlign.center,
             style: style.body.copyWith(color: style.secondary),
           ),
