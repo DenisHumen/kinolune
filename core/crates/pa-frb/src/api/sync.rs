@@ -1533,8 +1533,22 @@ mod tests {
         (lib, sync, src.id)
     }
 
+    /// Pairs `a` and `b` (BUG-040: a folder moves ops only within a
+    /// family) and stops the LAN, so only the folder carries the changes.
+    fn pair(a: &CoreSync, b: &CoreSync) {
+        let invite = a.invite().unwrap();
+        b.join(invite.qr).unwrap();
+        let start = Instant::now();
+        while !(a.is_paired() && b.is_paired()) {
+            assert!(start.elapsed() < Duration::from_secs(20), "not paired");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        a.stop();
+        b.stop();
+    }
+
     #[test]
-    fn a_picked_folder_syncs_without_pairing() {
+    fn a_picked_folder_syncs_paired_devices() {
         let dir = tempfile::tempdir().unwrap();
         let nas = dir.path().join("nas");
         std::fs::create_dir_all(&nas).unwrap();
@@ -1544,7 +1558,14 @@ mod tests {
         let auto = a.folder_sync_now().unwrap();
         assert_eq!((auto.mode.as_str(), auto.source_id), ("auto", None));
 
+        // Without a family the folder is kept, but no op moves (BUG-040).
         let s = a.set_folder_sync(Some(src_a)).unwrap();
+        assert_eq!(
+            (s.source_id, s.last_error.as_deref()),
+            (Some(src_a), Some(pa_catalog::FOLDER_UNPAIRED))
+        );
+        pair(&a, &b);
+        let s = a.folder_sync_now().unwrap();
         assert_eq!((s.source_id, s.last_error.as_deref()), (Some(src_a), None));
         assert!(s.last_sync_ms.is_some());
         let journal = nas
@@ -1555,7 +1576,7 @@ mod tests {
         let s = b.set_folder_sync(Some(src_b)).unwrap();
         assert_eq!(s.devices, 1);
         assert_eq!(a.folder_sync_now().unwrap().devices, 1);
-        assert!(!a.is_paired());
+        assert!(a.is_paired());
 
         assert_eq!(s.mode, "manual");
         let off = b.set_folder_sync(None).unwrap();
@@ -1575,7 +1596,8 @@ mod tests {
 
     /// SYNC-014 (ADR-0137): while a title plays on one device, another
     /// device in front sees its position through a local folder in under
-    /// three seconds, without pairing and without "sync now".
+    /// three seconds, without the LAN and without "sync now" (paired:
+    /// BUG-040).
     #[test]
     fn a_playing_position_crosses_the_folder_within_three_seconds() {
         let dir = tempfile::tempdir().unwrap();
@@ -1583,6 +1605,7 @@ mod tests {
         std::fs::create_dir_all(&nas).unwrap();
         let (la, a, src_a) = device(dir.path(), &nas, "a");
         let (_lb, b, src_b) = device(dir.path(), &nas, "b");
+        pair(&a, &b);
         a.set_folder_sync(Some(src_a)).unwrap();
         b.set_folder_sync(Some(src_b)).unwrap();
         // The loops start 3 s after the app (FOLDER_FIRST).
@@ -1621,6 +1644,7 @@ mod tests {
         std::fs::create_dir_all(&nas).unwrap();
         let (la, a, src_a) = device(dir.path(), &nas, "a");
         let (_lb, b, src_b) = device(dir.path(), &nas, "b");
+        pair(&a, &b);
         b.set_app_state(false, false);
         a.set_folder_sync(Some(src_a)).unwrap();
         b.set_folder_sync(Some(src_b)).unwrap();
