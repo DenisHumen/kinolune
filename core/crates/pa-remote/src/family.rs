@@ -66,11 +66,28 @@ impl Family {
     /// asked in parallel; one that fails is left out without an error.
     #[must_use]
     pub fn catalog(&self, kind: ListKind) -> FamilyCatalog {
+        self.gather(|client| read_catalog(client, kind))
+    }
+
+    /// Search on every server that answers, united (SRV-025): a work found
+    /// on two servers is one entry with two sources.
+    #[must_use]
+    pub fn search(&self, text: &str, limit: u32) -> FamilyCatalog {
+        self.gather(|client| {
+            Ok(ServerCatalog {
+                server_id: client.server_id()?,
+                items: client.search(text, limit)?,
+            })
+        })
+    }
+
+    fn gather(&self, read: impl Fn(&Client) -> Result<ServerCatalog> + Sync) -> FamilyCatalog {
+        let read = &read;
         let answers: Vec<_> = std::thread::scope(|scope| {
             let tasks: Vec<_> = self
                 .members
                 .iter()
-                .map(|client| scope.spawn(move || read_catalog(client, kind)))
+                .map(|client| scope.spawn(move || read(client)))
                 .collect();
             tasks
                 .into_iter()

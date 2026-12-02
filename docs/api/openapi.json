@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.5"
+    "version": "1.6"
   },
   "paths": {
     "/api/v1/auth/challenge": {
@@ -737,6 +737,237 @@
           }
         },
         "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/family": {
+      "get": {
+        "tags": [
+          "family"
+        ],
+        "summary": "The server family of this server.",
+        "description": "Its public id, where it comes from and the other members with their\nstate. For administrators.",
+        "operationId": "familyStatus",
+        "responses": {
+          "200": {
+            "description": "The family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "family"
+        ],
+        "summary": "Joins a server family.",
+        "description": "Replaces the family this server is in: links of the old key close at\nonce. Only over HTTPS. For administrators.",
+        "operationId": "joinFamily",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinFamily"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "In the family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A short key or a bad peer address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or plain HTTP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The family is set in the config file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "family"
+        ],
+        "summary": "Leaves the server family.",
+        "description": "For administrators.",
+        "operationId": "leaveFamily",
+        "responses": {
+          "204": {
+            "description": "In no family"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The family is set in the config file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/family/key": {
+      "get": {
+        "tags": [
+          "family"
+        ],
+        "summary": "The family key, to give it to another server.",
+        "description": "Only over HTTPS. For administrators.",
+        "operationId": "familyKey",
+        "responses": {
+          "200": {
+            "description": "The key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyKeyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or plain HTTP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "In no family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
           {
             "bearer": []
           }
@@ -4087,6 +4318,94 @@
           }
         }
       },
+      "FamilyKeyResponse": {
+        "type": "object",
+        "description": "`GET /api/v1/family/key`.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The shared secret of the family."
+          }
+        }
+      },
+      "FamilyMemberState": {
+        "type": "object",
+        "description": "Another member as this server sees it.",
+        "required": [
+          "connected"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`host:port` this server links to, if it does."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Linked right now."
+          },
+          "last_seen_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When a link with it last began or ended (Unix ms)."
+          },
+          "server_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its server id; `None` for a peer address it has not reached yet."
+          }
+        }
+      },
+      "FamilyStatus": {
+        "type": "object",
+        "description": "`GET /api/v1/family`.",
+        "required": [
+          "server_id",
+          "managed",
+          "peers",
+          "members"
+        ],
+        "properties": {
+          "family_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public id of the family (mDNS TXT `fam`); `None` outside a family."
+          },
+          "managed": {
+            "$ref": "#/components/schemas/Managed"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FamilyMemberState"
+            },
+            "description": "The other members, by server id, then peers not reached yet."
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Peer addresses this server links to besides those found by mDNS."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "This server's id."
+          }
+        }
+      },
       "FileEpisode": {
         "type": "object",
         "description": "An episode a file plays (several for a multi-episode file).",
@@ -4515,6 +4834,26 @@
           }
         }
       },
+      "JoinFamily": {
+        "type": "object",
+        "description": "`PUT /api/v1/family`.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The shared secret of the family, 16 to 256 characters."
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other members to link to (`host:port`, `https://host:port`)."
+          }
+        }
+      },
       "Lagged": {
         "type": "object",
         "description": "`events.lagged`: the connection fell behind and missed events.",
@@ -4729,8 +5068,9 @@
       },
       "Managed": {
         "type": "string",
-        "description": "Where a library is declared.",
+        "description": "Where the family of this server comes from.",
         "enum": [
+          "none",
           "api",
           "config"
         ]
@@ -6488,6 +6828,10 @@
     {
       "name": "libraries",
       "description": "Library folders, scans and folder browsing for administrators (SRV-005)"
+    },
+    {
+      "name": "family",
+      "description": "Server family for administrators: status, key, leave (SRV-025)"
     }
   ]
 }

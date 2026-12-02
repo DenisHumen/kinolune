@@ -30,6 +30,7 @@ pub mod auth;
 pub mod config;
 pub mod events;
 pub mod family;
+pub mod family_admin;
 mod http;
 pub mod jobs;
 pub mod libraries;
@@ -212,8 +213,8 @@ pub struct Server {
     mdns: MdnsConfig,
     config_libraries: Vec<config::LibraryConfig>,
     libraries: libraries::Libraries,
-    /// Other members of the server family to connect to (SRV-022).
-    family_peers: Vec<family::Peer>,
+    /// The server family (SRV-022), changeable from an app (SRV-025).
+    family: family_admin::FamilyControl,
     /// Find family members by mDNS.
     family_discover: bool,
     transcoder: transcode::Transcoder,
@@ -240,12 +241,12 @@ impl Server {
             .map(|a| a.to_string());
         let activity = activity::Activity::default();
         let events = events::Events::default();
-        let (library, media, hub, auth, jobs, tls) = {
+        let (library, media, hub, auth, jobs, tls, family) = {
             let path = path.clone();
             let sync_config = config.sync.clone();
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
-            let family_key = config.family.key.clone();
+            let family_config = config.family.clone();
             let data_dir = data_dir.to_owned();
             let activity = activity.clone();
             let events = events.clone();
@@ -272,19 +273,18 @@ impl Server {
                     hub.pairing()
                         .set_fingerprint(identity.fingerprint().to_string());
                 }
-                if let Some(secret) = &family_key {
-                    // SRV-022: the owner put this server into a family.
-                    let key = family::FamilyKey::new(secret);
-                    tracing::info!(family = %key.id(), "in a server family");
-                    hub.join_family(std::sync::Arc::new(family::Member::new(
-                        key,
-                        tls.as_ref().map(tls::TlsIdentity::fingerprint),
-                        auth.clone(),
-                    )));
-                }
+                // SRV-022: the owner put this server into a family, in the
+                // config or from an app (SRV-025).
+                let family = family_admin::FamilyControl::open(
+                    &hub,
+                    &auth,
+                    tls.as_ref().map(tls::TlsIdentity::fingerprint),
+                    tls.is_some(),
+                    &family_config,
+                );
                 let media = media.with_server_id(hub.hub_id());
                 let jobs = jobs::Jobs::open(&path, &media, &activity, &events)?;
-                Ok::<_, Error>((library, media, hub, auth, jobs, tls))
+                Ok::<_, Error>((library, media, hub, auth, jobs, tls, family))
             })
             .await
             .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))?
@@ -334,18 +334,7 @@ impl Server {
             mdns: MdnsConfig::default(),
             config_libraries: config.libraries.clone(),
             libraries,
-            family_peers: config
-                .family
-                .peers
-                .iter()
-                .filter_map(|p| {
-                    let peer = family::Peer::parse(p, config.tls.enabled);
-                    if peer.is_none() {
-                        tracing::warn!(peer = %p, "family: peer address not understood");
-                    }
-                    peer
-                })
-                .collect(),
+            family,
             family_discover: config.family.discover,
         })
     }
@@ -417,7 +406,12 @@ impl Server {
         &self.events
     }
 
-    /// The transcode manager (SRV-008).
+    /// The server family (SRV-022, SRV-025).
+    pub fn family(&self) -> &family_admin::FamilyControl {
+        &self.family
+    }
+
+    /// The transcoder (SRV-008).
     pub fn transcoder(&self) -> &transcode::Transcoder {
         &self.transcoder
     }
@@ -574,32 +568,16 @@ impl Server {
             tokio::task::spawn_blocking(move || libraries.start(&config, &media));
         }
         // SRV-022: links to the other members of the server family.
-        let (family_links, family_stop) = match self.hub.family() {
-            Some(member) => {
-                let links = family::Links::start(
-                    self.hub.clone(),
-                    std::sync::Arc::clone(member),
-                    self.family_peers.clone(),
-                );
-                let (stop, stopped) = tokio::sync::watch::channel(false);
-                if self.family_discover && announcer.is_some() {
-                    let mdns = self.mdns.clone();
-                    let id = self.server_id().to_owned();
-                    let family_id = member.key().id();
-                    let adder = links.adder();
-                    let started = tokio::task::spawn_blocking(move || {
-                        family::discover(&mdns, &id, family_id, adder, stopped)
-                    })
-                    .await
-                    .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
-                    if let Err(e) = started {
-                        tracing::warn!(error = %e, "family: mDNS search failed");
-                    }
-                }
-                (Some(links), Some(stop))
-            }
-            None => (None, None),
-        };
+        // SRV-022/SRV-025: links to the other members of the server
+        // family, started again whenever the owner changes the family.
+        let (family_stop, family_stopped) = tokio::sync::watch::channel(false);
+        let family_links = tokio::spawn(family_admin::supervise(
+            self.family.clone(),
+            (self.family_discover && announcer.is_some())
+                .then(|| (self.mdns.clone(), self.server_id().to_owned())),
+            announcer.clone(),
+            family_stopped,
+        ));
         let hub = self.hub.clone();
         let events = self.events.clone();
         let shutdown = async move {
@@ -639,6 +617,9 @@ impl Server {
                 .await
             }
         };
+        // The family links hold the announcer: stop them first.
+        family_stop.send_replace(true);
+        let _ = family_links.await;
         if let Some(watch) = setup_watch {
             watch.abort();
             let _ = watch.await;
@@ -656,12 +637,6 @@ impl Server {
             source,
         })?;
         tracing::info!("stopped accepting connections");
-        if let Some(stop) = family_stop {
-            stop.send_replace(true);
-        }
-        if let Some(links) = family_links {
-            links.stop().await;
-        }
         housekeeping.abort();
         self.transcoder.shutdown().await;
         revocations.abort();
