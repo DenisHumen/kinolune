@@ -112,4 +112,5 @@ npm run check                                # CI: токены, иконки, �
 - iOS-раннера у Flutter-приложения пока нет; когда появится, `apple/ios/AppIcon.appiconset` копируется в него как есть.
 - AppStream metainfo для Linux и ассеты MSIX — нет самих пакетов этих форматов.
 - Иконки ОС (`distro/`) и логотип fastfetch — отдельный проход после v2.
+- Плейсхолдеры арта (`../placeholders/`, `BrandPlaceholder` в приложении) пока несут бледный водяной знак v1 и холодный фон v1 — их перекрашивает редизайн на палитру v2.
 - Аватары Docker Hub и GHCR загружает владелец вручную из `export/container/`.
