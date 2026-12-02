@@ -36,6 +36,8 @@ HARFBUZZ_LICENSE="MIT"
 FREETYPE_VERSION=2.15.0
 FREETYPE_URL="https://download.savannah.gnu.org/releases/freetype/freetype-${FREETYPE_VERSION}.tar.xz"
 FREETYPE_SHA256=93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5
+# savannah answers 504 at times (2026-12-02); same tarball, checked by SHA-256.
+FREETYPE_MIRRORS="https://downloads.sourceforge.net/project/freetype/freetype2/${FREETYPE_VERSION}/freetype-${FREETYPE_VERSION}.tar.xz"
 FREETYPE_LICENSE="FTL"
 
 # zlib is only built from source for targets whose SDK does not ship it (Windows).
