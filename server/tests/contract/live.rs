@@ -105,6 +105,25 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             ],
         ),
         (
+            // 200 needs TLS (a certificate to prove): server/tests/first_connect.rs.
+            "POST /api/v1/auth/setup/proof",
+            vec![
+                json("POST", "/api/v1/auth/setup/proof", "{}", 400),
+                json(
+                    "POST",
+                    "/api/v1/auth/setup/proof",
+                    r#"{"nonce":"not hex"}"#,
+                    400,
+                ),
+                json(
+                    "POST",
+                    "/api/v1/auth/setup/proof",
+                    r#"{"nonce":"0000000000000000000000000000000000000000000000000000000000000000"}"#,
+                    409,
+                ),
+            ],
+        ),
+        (
             "POST /api/v1/auth/login",
             vec![
                 json(

@@ -680,6 +680,13 @@ mod tests {
             }
             Some(body.to_string())
         };
+        // The proof of the setup code (BUG-046) is reachable too; with TLS
+        // off there is no certificate to prove.
+        let nonce = format!(r#"{{"nonce":"{}"}}"#, "ab".repeat(32));
+        assert_eq!(
+            call(&app, "POST", "/api/v1/auth/setup/proof", LAN, Some(nonce)).await,
+            StatusCode::CONFLICT
+        );
         let path = "/api/v1/auth/setup";
         assert_eq!(
             call(&app, "POST", path, LAN, setup(None)).await,
