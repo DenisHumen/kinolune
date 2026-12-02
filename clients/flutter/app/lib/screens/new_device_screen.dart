@@ -27,6 +27,7 @@ import '../sync/new_device_setup.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/qr_code.dart';
+import '../widgets/stable_semantics_slot.dart';
 import 'qr_scan_screen.dart';
 
 /// `123456` as `123 456`.
@@ -160,10 +161,16 @@ class _NewDeviceQrPanelState extends State<NewDeviceQrPanel> {
         : _offer != null
         ? _qr(context, _offer!)
         : null;
-    if (card == null) return const SizedBox.shrink();
-    return Padding(
-      padding: EdgeInsets.only(bottom: widget.gapAfter),
-      child: card,
+    // UI-059: the card shows up once the offer is ready; the slot keeps
+    // its place for screen readers on Linux (Orca).
+    return StableSemanticsSlot(
+      phase: _received != null ? #done : (_offer != null ? #qr : null),
+      child: card == null
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: EdgeInsets.only(bottom: widget.gapAfter),
+              child: card,
+            ),
     );
   }
 

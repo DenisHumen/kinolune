@@ -29,7 +29,9 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/sync/device_sync.dart';
+import 'package:kinolune/sync/family_join.dart';
 import 'package:kinolune/sync/new_device_setup.dart';
+import 'package:kinolune/widgets/stable_semantics_slot.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -322,6 +324,22 @@ void main() {
     );
     expect(qr, greaterThanOrEqualTo(0), reason: '$labels');
     expect(qr, lessThan(language), reason: '$labels');
+    // UI-059: the QR card and the family card show up later; each sits in
+    // a node kept from the first frame, so Orca on Linux reads it in place.
+    expect(
+      find.ancestor(
+        of: find.byKey(const ValueKey('new-device-qr')),
+        matching: find.byType(StableSemanticsSlot),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(FamilyJoinOffer),
+        matching: find.byType(StableSemanticsSlot),
+      ),
+      findsOneWidget,
+    );
     semantics.dispose();
   });
 }
