@@ -198,11 +198,11 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64
           tools/mpv/check-license.sh --run "tools/mpv/out/${TARGET}"
           ldd "tools/mpv/out/${TARGET}/lib/libmpv.so"
-      - name: Dolby Vision metadata through libdovi (profiles 5 and 8.1)
+      - name: Dolby Vision L1 metadata reaches libmpv (profiles 5 and 8.1)
         if: startsWith(matrix.target, 'linux-')
         run: |
-          # PLAY-014: per-scene L1 brightness of the DV samples, read by libdovi
-          # inside libplacebo, reaches mpv's video-params (vo=null, no GPU).
+          # PLAY-014: per-scene L1 brightness of the DV samples reaches mpv's
+          # video-params (vo=null, no GPU); libdovi itself: check_libdovi.c in the build.
           python3 tools/mpv/tests/dovi/check_dovi.py --lib "tools/mpv/out/${TARGET}/lib/libmpv.so.2"
       - name: Subtitle golden frames (ASS, PGS, VobSub)
         if: matrix.target == 'linux-x86_64'
