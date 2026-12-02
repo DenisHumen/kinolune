@@ -2602,5 +2602,13 @@
   "familySourcesShow": "{count, plural, one{Есть на {count} сервере} few{Есть на {count} серверах} many{Есть на {count} серверах} other{Есть на {count} сервера}}",
   "familySourceGone": "Этот сервер сейчас недоступен",
   "familyServerUnnamed": "Сервер",
+  "offlineQualityTitle": "Как скачать?",
+  "offlineQualityOriginal": "Оригинал",
+  "offlineQualityOriginalHint": "Файл как есть, лучшее качество",
+  "offlineQualityOptimized": "Оптимизировать · {mbps} Мбит/с",
+  "offlineQualityOptimizedHint": "{height}p · около {size}",
+  "offlineQualityNote": "Сервер сначала перекодирует фильм в MP4 поменьше, потом телефон его скачает.",
+  "offlineStatePreparing": "Сервер готовит копию",
+  "offlineOptimizedLabel": "Оптимизировано · {mbps} Мбит/с",
   "twitchViewersCount": "{count, plural, one{{shown} зритель} few{{shown} зрителя} many{{shown} зрителей} other{{shown} зрителя}}"
 }

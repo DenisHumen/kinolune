@@ -2602,5 +2602,12 @@
   "familySourcesShow": "{count, plural, one{Óñ· {count} šéŕṽéŕ···} other{Óñ· {count} šéŕṽéŕš···}}",
   "familySourceGone": "[Ţĥíš šéŕṽéŕ íš óúţ óƒ ŕéáçĥ ŕíĝĥţ ñóŵ···············]",
   "familyServerUnnamed": "[Šéŕṽéŕ···]",
-  "twitchViewersCount": "{count, plural, =1{{shown} ṽíéŵéŕ···} other{{shown} ṽíéŵéŕš···}}"
+  "offlineQualityTitle": "[Ĥóŵ ţó ðóŵñļóáð?·······]",
+  "offlineQualityOriginal": "[Óŕíĝíñáļ····]",
+  "offlineQualityOriginalHint": "[Ţĥé ƒíļé áš íţ íš, ƀéšţ ǫúáļíţý·············]",
+  "offlineQualityOptimized": "[Óþţíɱížéð ······ {mbps} Ṁƀíţ/š···]",
+  "offlineQualityOptimizedHint": "{height}þ · áƀóúţ···· {size}",
+  "offlineQualityNote": "[Ţĥé šéŕṽéŕ ƒíŕšţ çóñṽéŕţš ţĥé ƒíļɱ ţó á šɱáļļéŕ ṀÞ4, ţĥéñ ţĥé þĥóñé ðóŵñļóáðš íţ.·································]",
+  "offlineStatePreparing": "[Ţĥé šéŕṽéŕ íš þŕéþáŕíñĝ ţĥé çóþý·············]",
+  "offlineOptimizedLabel": "[Óþţíɱížéð ······ {mbps} Ṁƀíţ/š···]"
 }

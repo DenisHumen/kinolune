@@ -318,6 +318,24 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "DELETE /api/v1/hls/{token}",
             vec![call("DELETE", "/api/v1/hls/bm90LWEtdG9rZW4", 401)],
         ),
+        // Optimized copies for download (SRV-012): a signed-in user.
+        (
+            "POST /api/v1/files/{id}/optimize",
+            vec![json(
+                "POST",
+                "/api/v1/files/1/optimize",
+                r#"{"bitrate_kbps":4000}"#,
+                401,
+            )],
+        ),
+        (
+            "GET /api/v1/files/{id}/optimized",
+            vec![call("GET", "/api/v1/files/1/optimized", 401)],
+        ),
+        (
+            "GET /api/v1/files/{id}/optimized/{bitrate_kbps}",
+            vec![call("GET", "/api/v1/files/1/optimized/4000", 401)],
+        ),
         (
             "GET /api/v1/profile",
             vec![call("GET", "/api/v1/profile", 401)],

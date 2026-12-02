@@ -9494,6 +9494,56 @@
   "@familyServerUnnamed": {
     "description": "Name of a server without a name."
   },
+  "offlineQualityTitle": "How to download?",
+  "@offlineQualityTitle": {
+    "description": "Title of the sheet that asks whether to download the original file or an optimized copy from the user's Kinolune server (SRV-012)."
+  },
+  "offlineQualityOriginal": "Original",
+  "@offlineQualityOriginal": {
+    "description": "Option of the download sheet: the original file."
+  },
+  "offlineQualityOriginalHint": "The file as it is, best quality",
+  "@offlineQualityOriginalHint": {
+    "description": "Subtitle of the original option."
+  },
+  "offlineQualityOptimized": "Optimized · {mbps} Mbit/s",
+  "@offlineQualityOptimized": {
+    "description": "Option of the download sheet: an optimized copy at a bit rate (4 or 8 Mbit/s).",
+    "placeholders": {
+      "mbps": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineQualityOptimizedHint": "{height}p · about {size}",
+  "@offlineQualityOptimizedHint": {
+    "description": "Subtitle of an optimized option: picture height and the approximate size.",
+    "placeholders": {
+      "height": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "offlineQualityNote": "The server first converts the film to a smaller MP4, then the phone downloads it.",
+  "@offlineQualityNote": {
+    "description": "Note under the options of the download sheet."
+  },
+  "offlineStatePreparing": "The server is preparing the copy",
+  "@offlineStatePreparing": {
+    "description": "State of a download while the server transcodes the optimized copy."
+  },
+  "offlineOptimizedLabel": "Optimized · {mbps} Mbit/s",
+  "@offlineOptimizedLabel": {
+    "description": "Label of a download that is an optimized copy.",
+    "placeholders": {
+      "mbps": {
+        "type": "String"
+      }
+    }
+  },
   "twitchViewersCount": "{count, plural, =1{{shown} viewer} other{{shown} viewers}}",
   "@twitchViewersCount": {
     "description": "Screen reader label of the live viewer count (TWI-044); shown is the number as displayed (12,345 or 12.3K).",

@@ -1393,7 +1393,17 @@ pub(crate) async fn send(
         })
         .await?
         .ok_or(AuthError::NotFound("file is not reachable"))?;
-    let mut f = tokio::fs::File::open(&path)
+    send_file(&path, content_type, headers, guard).await
+}
+
+/// Serves the file at `path` (chosen by the server) with one `Range`.
+pub(crate) async fn send_file(
+    path: &std::path::Path,
+    content_type: &'static str,
+    headers: &HeaderMap,
+    guard: Option<ActivityGuard>,
+) -> Result<Response, AuthError> {
+    let mut f = tokio::fs::File::open(path)
         .await
         .map_err(|_| AuthError::NotFound("file is not reachable"))?;
     let size = f
