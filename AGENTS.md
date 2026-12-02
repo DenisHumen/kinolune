@@ -48,6 +48,7 @@
 - [Conventional Commits](https://www.conventionalcommits.org/) на английском; scope — workstream в нижнем регистре (`core`, `ui`, `play-and`, `repo`, `ci`…).
 - Всегда `git commit -s` (DCO). `Signed-off-by` — человек, который запустил агента и отвечает за вклад. Агент указывается трейлером `Co-Authored-By: <агент> <email>`.
 - Не переписывать чужие коммиты и `main`, не делать force-push в `main`, не мержить свои PR, не запускать релизные workflow (окружения `release` и `store` требуют подтверждения владельца).
+- Никогда не одобрять запуск workflow из форков (`gh run approve`, кнопка «Approve and run») — это решение мейнтейнера после чтения изменений в `.github/`. Задачи на собственном раннере (`kinolune-175-*`) — без секретов и прав на запись; правила и проверка — `tools/ci/self-hosted/README.md`, `tools/ci/check_self_hosted.py`.
 
 ## Команды проверки
 
