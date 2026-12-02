@@ -23,6 +23,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/main.dart' as app;
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/server_family_screen.dart';
@@ -104,7 +105,8 @@ void main() {
     addTearDown(() => ErrorWidget.builder = errorBuilder);
     unawaited(app.main(const []));
     await until(
-      () => find.byType(OnboardingScreen).evaluate().isNotEmpty ||
+      () =>
+          find.byType(OnboardingScreen).evaluate().isNotEmpty ||
           find.byType(AppShell).evaluate().isNotEmpty,
       'app started',
       secs: 120,
@@ -201,7 +203,10 @@ void main() {
     }
     await tapKey('family-merge');
     await until(
-      () => find.byKey(ValueKey('family-member-${ids.last}')).evaluate().isNotEmpty,
+      () => find
+          .byKey(ValueKey('family-member-${ids.last}'))
+          .evaluate()
+          .isNotEmpty,
       'merged',
       secs: 60,
       poll: () async => idle(500),

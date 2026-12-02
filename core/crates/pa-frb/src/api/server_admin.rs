@@ -508,7 +508,10 @@ impl CoreServerAdmin {
     #[frb(sync)]
     pub fn peer_address(&self) -> String {
         let a = self.client.address();
-        a.split_once("://").map_or(a, |(_, rest)| rest).trim_end_matches('/').to_owned()
+        a.split_once("://")
+            .map_or(a, |(_, rest)| rest)
+            .trim_end_matches('/')
+            .to_owned()
     }
 
     /// The live events of the server until the stream `id` is closed
