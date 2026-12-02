@@ -11,9 +11,10 @@
 | Файл | Слой | Что внутри |
 |---|---|---|
 | `primitive.tokens.json` | primitive | Палитра (gray, white/black-alpha, lune — бренд-акцент Kinolune (DSN-006), red — LIVE, green, amber), отступы 0–100 (база 4 pt), радиусы, размеры, blur, шрифт, веса, длительности, кривые, коэффициенты. **Из кода платформ не используются.** |
-| `semantic.tokens.json` | semantic, тёмная тема | `bg/*`, `text/*`, `icon/*`, `border/*`, `accent/default|pressed|subtle|live`, `status/*`, `state/*`, `focus/*` (fill, label, ring, scale.poster/card/button/hover/press, shadow, specular, tilt, parallax, idle-dim), `badge/*`, `scrim/*`, `glass/thin|regular|thick` (tint, blur, saturation, highlight, fallback), `motion/*` |
+| `semantic.tokens.json` | semantic, тёмная тема | `bg/*`, `text/*`, `icon/*`, `border/*`, `accent/default|pressed|subtle|live`, `status/*`, `state/*`, `focus/*` (fill, label, ring, scale.poster/card/button/hover/press, shadow, specular, tilt, parallax, idle-dim), `badge/*`, `scrim/*`, `glass/thin|regular|thick` (tint, opacity, blur, saturation, highlight, sheen, shadow-color, shadow, fallback), `motion/*` |
 | `themes/light.tokens.json` | переопределение | Светлая тема (телефон, планшет, десктоп; TV всегда тёмный). Переопределяет **только существующие** semantic-токены |
-| `palettes/<имя>.tokens.json` | палитра | Палитра редизайна v2 ([docs/design/palette-v2.md](../../docs/design/palette-v2.md)): переопределяет **только цвета** semantic-ролей поверх тёмной темы. Сейчас `bordeaux-graphite` (№ 12 «Бордо и графит», предварительный выбор владельца). Пока только в CSS (`data-palette="<имя>"`, админка NAS — DIST-014); на Flutter, Apple и Android — в DSN-017 |
+| `palettes/<имя>.tokens.json` | палитра | Палитра редизайна v2 ([docs/design/palette-v2.md](../../docs/design/palette-v2.md)): переопределяет **только цвета** semantic-ролей поверх тёмной темы. Сейчас `bordeaux-graphite` (№ 12 «Бордо и графит», предварительный выбор владельца). Целиком — пока только в CSS (`data-palette="<имя>"`, админка NAS — DIST-014); стекло палитры — ещё и во Flutter (`PaGlassScheme.<палитра>`); остальное на Flutter, Apple и Android — в DSN-017 |
+| `palette.derive.json` | формулы палитры | Роли, которые каждая палитра получает **формулой** из своих базовых ролей, а не руками (DSN-024): сейчас всё стекло — `glass.*.tint/fallback` = поверхность (`bg.elevated`) с прозрачностью, `highlight/sheen` = текст, `shadow-color` = `bg.sunken`. Палитра такие роли задавать не может (ошибка валидатора) |
 | `density/{tv,desktop,tablet,phone}.tokens.json` | плотность | `type/*` (display, title1, title2, headline, subtitle, body, callout, caption, caption2, timecode), `layout/*` (поля, safe area TV 60/80, отступы, ширины постеров и карточек, колонки), `shape/*` (радиусы карточек/панелей/кнопок), `icon-size/*`, `control/*`. **Без цветов**; набор токенов во всех профилях одинаковый |
 | `component.tokens.json` | component | `poster`, `card`, `button`, `media-badge`, `osd`, `dialog` — привязки к ролям |
 | `contrast.pairs.json` | — | Пары «текст/фон» для проверки контраста (не токены) |
@@ -52,7 +53,7 @@ just design contrast   # таблица контраста всех пар
 3. правила слоёв: темы только переопределяют, профили плотности одинаковы по набору и без цветов, один путь — в одном слое;
 4. контраст WCAG 2.x для всех пар из `contrast.pairs.json` в обеих темах и в каждой палитре: текст ≥ 4.5:1, неактивный текст и нетекстовые элементы (кольцо фокуса, контур бейджа, прогресс) ≥ 3:1. Полупрозрачные фоны (стекло, scrim, подложка бейджа) проверяются поверх худших случаев арта — чёрного и белого.
 
-Сейчас: 287 токенов, 99 проверок контраста (темы dark, light и палитра bordeaux-graphite), минимум 3.31:1 (неактивный текст в светлой теме), минимум для обычного текста — 4.76:1 (бейдж поверх белого арта).
+Сейчас: 299 токенов, 99 проверок контраста (темы dark, light и палитра bordeaux-graphite), минимум 3.31:1 (неактивный текст в светлой теме), минимум для обычного текста — 4.76:1 (бейдж поверх белого арта).
 
 ## Экспорт в код (DSN-003)
 
@@ -71,6 +72,24 @@ just design check      # то же, что CI
 ```
 
 **CI-гейт** (workflow `Design`, `npm run check`): `tokens:check` падает, если JSON изменили без перегенерации (любой из четырёх файлов отличается от сгенерированного), `tokens:validate` — если пара из `contrast.pairs.json` ниже своего минимума. Минимум ниже 4.5:1 разрешён только с полем `note` (крупный или неактивный текст, нетекстовый элемент) и не ниже 3:1. Сгенерированное руками не правится.
+
+## Жидкое стекло (DSN-024)
+
+Материал панелей поверх контента (palette-v2, «Требование 2»). Уровни `glass.thin` (OSD, чипы), `glass.regular` (панели, меню), `glass.thick` (модальные окна); у каждого:
+
+| Токен | Что |
+|---|---|
+| `tint` | заливка поверх размытого фона; в палитре — поверхность @ `opacity` |
+| `opacity` | прозрачность заливки в палитрах (45 / 50 / 55 %) |
+| `blur`, `saturation` | радиус размытия фона и усиление насыщенности |
+| `highlight` | кромка 1 px |
+| `sheen` | блик вдоль верхнего края, гаснет к трети высоты |
+| `shadow-color`, `shadow` | мягкая тень снаружи панели (внутри не рисуется, чтобы не мутить стекло) |
+| `fallback` | цвет без размытия: слабое устройство, «Уменьшить прозрачность», высокий контраст |
+
+Цвета стекла в палитрах **выводятся генератором** из `palette.derive.json` (формула: ссылка на роль палитры × прозрачность — число или ссылка на числовой токен), поэтому палитра остаётся файлом базовых цветов: смена `bg.elevated` или `text.primary` в одном файле палитры меняет всё стекло (тест `glass is derived from each palette` на двух палитрах). Контраст текста на `fallback` проверяется и для выведенных значений. Тёмная и светлая темы по умолчанию пока держат свои значения стекла (вид релиза не меняется); переход на палитру по умолчанию — DSN-017.
+
+Во Flutter стекло рисует `PaGlass` из `pa_design` (`BackdropFilter` + насыщенность + заливка + блик + кромка + тень), значения берёт из сгенерированного `PaGlassScheme` (`dark`, `light` и по одному на палитру). Над экранами ставится `PaGlassSettings` (схема/палитра, профиль производительности, «Уменьшить прозрачность»); при `PaPerformanceProfile.reduced`, `reduceTransparency` или системном высоком контрасте стекло рисуется цветом `fallback` без `BackdropFilter`. На Apple за тем же API позже встанет нативный материал. Экраны на `PaGlass` пока не переведены (DSN-020).
 
 ## Открытые вопросы
 
