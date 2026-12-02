@@ -220,7 +220,7 @@ class _TwitchScreenState extends State<TwitchScreen> {
         forceCollapsed: forceCollapsed,
         seeds: {
           for (final e in home?.favorites ?? const <TwitchFavoriteEntry>[])
-            if (e.live case final s?) e.channel.login: s,
+            e.channel.login: ?e.live,
           for (final s in home?.live ?? const <TwitchStream>[]) s.login: s,
         },
       );

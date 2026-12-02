@@ -137,7 +137,10 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
     super.didChangeDependencies();
     final prefs =
         widget.preferences ??
-        context.getInheritedWidgetOfExactType<Services>()?.notifier?.preferences;
+        context
+            .getInheritedWidgetOfExactType<Services>()
+            ?.notifier
+            ?.preferences;
     if (!identical(prefs, _prefs)) {
       _prefs = prefs;
       if (widget.mode == TwitchRailMode.side) unawaited(_load());
@@ -274,7 +277,9 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
     if (onChannel != null) return onChannel(context, c);
     unawaited(
       Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => TwitchChannelScreen(channel: c)),
+        MaterialPageRoute<void>(
+          builder: (_) => TwitchChannelScreen(channel: c),
+        ),
       ),
     );
   }
@@ -298,9 +303,8 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
           child: Text(
             l.twitchFavoritesEmptyTitle,
             key: const ValueKey('twitch-rail-empty'),
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: KColors.textSecondary,
-            ),
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: KColors.textSecondary),
           ),
         ),
       for (final i in visible)
@@ -638,7 +642,11 @@ class _CollapsedRow extends StatelessWidget {
                   child: TwitchAvatar(channel: item.channel, size: 36),
                 ),
                 if (live != null)
-                  const Positioned(right: -1, bottom: -1, child: _LiveDot(size: 10)),
+                  const Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: _LiveDot(size: 10),
+                  ),
               ],
             ),
           ),
