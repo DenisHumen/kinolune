@@ -62,6 +62,7 @@
 
 mod auth;
 mod cache;
+mod channel_api;
 pub mod chapters;
 mod chat_api;
 #[cfg(pa_twitch_native)]
@@ -94,6 +95,7 @@ pub use client::{
     AccessToken, ClientId, ClipsQuery, DEFAULT_BASE_URL, FollowedStreamer, HelixClient,
     HelixConfig, SchedulePage, SearchChannelsQuery, StreamsQuery, VideosQuery,
 };
+pub use channel_api::format_rfc3339_ms;
 pub use clips_api::{CLIP_POLL_INTERVAL, CLIP_READY_TIMEOUT, ClipError, CreatedClip};
 pub use error::{Error, Result};
 pub use model::*;
