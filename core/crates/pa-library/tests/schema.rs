@@ -78,6 +78,7 @@ const TABLES: &[&str] = &[
     "storage_items",
     "storage_retention",
     "storage_targets",
+    "sync_clock",
     "sync_folder",
     "sync_folder_choice",
     "sync_folder_outbox",

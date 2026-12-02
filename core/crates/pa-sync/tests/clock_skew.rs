@@ -507,3 +507,42 @@ fn an_op_from_the_future_is_applied_flagged_and_does_not_drag() {
     assert!(fixed.hlc.wall_ms <= sim.now() + 3 * SEC);
     assert!(sim.nodes[a].time.diverged("future"));
 }
+
+#[test]
+fn a_restart_remembers_the_stamps_it_applied() {
+    // The phone's clock is a minute ahead of the TV's. The TV applies the
+    // phone's edit, the hub acks everything (empty outbox), the TV
+    // restarts and the user moves on: the newer edit must win.
+    let movie = title(0);
+    let (tv_conn, phone_conn) = (
+        pa_library::open_in_memory().unwrap(),
+        pa_library::open_in_memory().unwrap(),
+    );
+    let mut phone = Replica::new("phone").unwrap();
+    let first = phone
+        .record(&phone_conn, progress(0, 1_000), (T0 + MIN) as i64)
+        .unwrap();
+    let mut tv = Replica::new("tv").unwrap();
+    tv.receive_saved(&tv_conn, &first, T0 as i64).unwrap();
+    assert_eq!(pa_sync::outbox::len(&tv_conn).unwrap(), 0);
+    let mut tv = Replica::new("tv").unwrap();
+    let saved = pa_sync::outbox::newest_hlc(&tv_conn).unwrap().unwrap();
+    assert_eq!(saved, first.hlc.clone());
+    tv.clock_mut().observe(&saved, T0).unwrap();
+    let second = tv
+        .record(&tv_conn, progress(0, 2_000), (T0 + SEC) as i64)
+        .unwrap();
+    assert!(second.hlc > first.hlc);
+    let mut state = pa_sync::SyncState::default();
+    state.apply(&second);
+    state.apply(&first);
+    assert_eq!(
+        state.progress[&("default".to_owned(), movie)].value.position_ms,
+        2_000
+    );
+    // Its own stamps survive an acked outbox too.
+    for op_id in [second.op_id] {
+        pa_sync::outbox::ack(&tv_conn, op_id).unwrap();
+    }
+    assert_eq!(pa_sync::outbox::newest_hlc(&tv_conn).unwrap(), Some(second.hlc));
+}
