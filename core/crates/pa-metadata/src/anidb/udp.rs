@@ -391,6 +391,12 @@ pub trait AnidbFileLookup: Send + Sync {
     fn paused_until(&self) -> Option<u64> {
         None
     }
+
+    /// A pause persisted by the caller (it outlives a restart): nothing is
+    /// sent before `until_unix`.
+    fn hold_until(&self, until_unix: u64) {
+        let _ = until_unix;
+    }
 }
 
 impl AnidbUdp {
@@ -655,6 +661,10 @@ impl AnidbFileLookup for AnidbUdp {
     fn paused_until(&self) -> Option<u64> {
         let s = self.lock();
         (s.paused_until > self.clock.unix_secs()).then_some(s.paused_until)
+    }
+
+    fn hold_until(&self, until_unix: u64) {
+        self.restore_pause(until_unix, false);
     }
 }
 

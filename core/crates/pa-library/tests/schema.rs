@@ -13,6 +13,8 @@ use pa_model::{
 };
 
 const TABLES: &[&str] = &[
+    "anidb_client",
+    "anidb_files",
     "anime_entries",
     "artwork",
     "audiobook_metadata",
@@ -39,6 +41,7 @@ const TABLES: &[&str] = &[
     "live_uploads",
     "match_candidates",
     "match_episodes",
+    "match_notices",
     "matches",
     "music_album_artists",
     "music_album_metadata",
