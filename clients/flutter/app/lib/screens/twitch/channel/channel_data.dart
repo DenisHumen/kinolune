@@ -65,7 +65,9 @@ List<TwitchCategory> channelCategories(
     }
   }
   final ids = names.keys.toList()
-    ..sort((a, b) => (time[b] ?? Duration.zero).compareTo(time[a] ?? Duration.zero));
+    ..sort(
+      (a, b) => (time[b] ?? Duration.zero).compareTo(time[a] ?? Duration.zero),
+    );
   return [
     for (final id in ids)
       TwitchCategory(id: id, name: names[id]!, boxArtUrl: art[id]),

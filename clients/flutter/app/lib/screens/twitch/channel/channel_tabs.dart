@@ -35,9 +35,9 @@ import 'channel_reminders.dart';
 import 'clip_player.dart';
 
 /// `128 904` in the UI language.
-String exactCount(BuildContext context, int n) => NumberFormat.decimalPattern(
-  Localizations.localeOf(context).toLanguageTag(),
-).format(n);
+String exactCount(BuildContext context, int n) =>
+    NumberFormat.decimalPattern(Localizations.localeOf(context).toLanguageTag())
+        .format(n);
 
 /// A row of pills that scrolls sideways; one focus group for a remote.
 class ChannelPills extends StatelessWidget {
@@ -311,10 +311,8 @@ class _ArtPill extends StatelessWidget {
       borderRadius: BorderRadius.circular(4),
     ),
     child: DefaultTextStyle.merge(
-      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-        color: KColors.onArt,
-        fontWeight: FontWeight.w600,
-      ),
+      style: Theme.of(context).textTheme.labelSmall
+          ?.copyWith(color: KColors.onArt, fontWeight: FontWeight.w600),
       child: child,
     ),
   );
@@ -415,7 +413,8 @@ class _LastBroadcastHero extends StatelessWidget {
     final l = context.l10n;
     final theme = Theme.of(context);
     final progress = video.progress;
-    final started = progress != null && !progress.watched && progress.positionMs > 0;
+    final started =
+        progress != null && !progress.watched && progress.positionMs > 0;
     void play() => playTwitchVideo(context, video);
     return _Hero(
       heroKey: const ValueKey('twitch-channel-home-last'),

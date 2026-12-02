@@ -229,24 +229,24 @@ class CoreTwitchBackend implements TwitchBackend {
     int limit = 20,
     DateTime? since,
   }) => _call(() async {
-        final clips = await _core.clipsSince(
-          userId: userId,
-          limit: limit,
-          startedAtMs: since?.millisecondsSinceEpoch,
-        );
-        return [
-          for (final c in clips)
-            TwitchClip(
-              slug: c.slug,
-              title: c.title,
-              viewCount: c.viewCount,
-              duration: Duration(milliseconds: (c.durationSecs * 1000).round()),
-              createdAt: _time(c.createdAtMs),
-              thumbnailUrl: c.thumbnailUrl,
-              creatorName: c.creatorName,
-            ),
-        ];
-      });
+    final clips = await _core.clipsSince(
+      userId: userId,
+      limit: limit,
+      startedAtMs: since?.millisecondsSinceEpoch,
+    );
+    return [
+      for (final c in clips)
+        TwitchClip(
+          slug: c.slug,
+          title: c.title,
+          viewCount: c.viewCount,
+          duration: Duration(milliseconds: (c.durationSecs * 1000).round()),
+          createdAt: _time(c.createdAtMs),
+          thumbnailUrl: c.thumbnailUrl,
+          creatorName: c.creatorName,
+        ),
+    ];
+  });
 
   @override
   Future<List<TwitchScheduleSegment>> schedule(String userId) =>

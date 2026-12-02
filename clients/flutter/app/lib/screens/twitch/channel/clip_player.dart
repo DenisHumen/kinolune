@@ -34,7 +34,8 @@ import '../twitch_embed_screen.dart'
         TwitchEmbedSurfaceFactory,
         twitchEmbedEngine,
         twitchEmbedSurfaceFor;
-import '../twitch_widgets.dart' show compactCount, formatLength, showOpenOnTwitch;
+import '../twitch_widgets.dart'
+    show compactCount, formatLength, showOpenOnTwitch;
 
 /// A clip slug as Twitch makes them: letters, digits, `-` and `_`.
 final _slug = RegExp(r'^[A-Za-z0-9_-]{1,100}$');
@@ -148,8 +149,7 @@ class _TwitchClipScreenState extends State<TwitchClipScreen> {
   @override
   void initState() {
     super.initState();
-    final factory =
-        widget.surface ?? twitchEmbedSurfaceFor(twitchEmbedEngine!);
+    final factory = widget.surface ?? twitchEmbedSurfaceFor(twitchEmbedEngine!);
     _surface = factory(
       html: twitchClipHtml(widget.clip.slug),
       baseUrl: twitchEmbedBaseUrl(),

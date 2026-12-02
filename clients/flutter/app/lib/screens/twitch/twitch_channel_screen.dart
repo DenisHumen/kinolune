@@ -375,7 +375,10 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
       padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
       children: [
         header,
-        KeyedSubtree(key: ValueKey('twitch-channel-body-${_tab.name}'), child: body),
+        KeyedSubtree(
+          key: ValueKey('twitch-channel-body-${_tab.name}'),
+          child: body,
+        ),
         const SizedBox(height: 16),
         const TwitchAttribution(),
       ],

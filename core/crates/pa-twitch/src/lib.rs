@@ -87,6 +87,7 @@ pub use auth::{
     SCOPE_READ_FOLLOWS, SCOPE_WRITE_CHAT, TwitchAuth, VALIDATE_INTERVAL, Validation,
 };
 pub use cache::{MAX_CACHE_TTL, TtlCache};
+pub use channel_api::format_rfc3339_ms;
 pub use chat_api::{
     ChatDropReason, EventSubSubscription, EventSubSubscriptionRequest, MAX_CHAT_MESSAGE_CHARS,
     SendChatMessage, SentChatMessage,
@@ -95,7 +96,6 @@ pub use client::{
     AccessToken, ClientId, ClipsQuery, DEFAULT_BASE_URL, FollowedStreamer, HelixClient,
     HelixConfig, SchedulePage, SearchChannelsQuery, StreamsQuery, VideosQuery,
 };
-pub use channel_api::format_rfc3339_ms;
 pub use clips_api::{CLIP_POLL_INTERVAL, CLIP_READY_TIMEOUT, ClipError, CreatedClip};
 pub use error::{Error, Result};
 pub use model::*;

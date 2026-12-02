@@ -169,11 +169,7 @@ void main() {
         gameName: 'Gc',
       );
       expect(channelCategories(null, [vod]).map((c) => c.id), ['b', 'a']);
-      expect(channelCategories(live, [vod]).map((c) => c.id), [
-        'c',
-        'b',
-        'a',
-      ]);
+      expect(channelCategories(live, [vod]).map((c) => c.id), ['c', 'b', 'a']);
     });
 
     test('description links: http(s) only, no trailing stop, no doubles', () {
@@ -234,9 +230,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('«Главная» offline: last broadcast with «Продолжить»', (
-    t,
-  ) async {
+  testWidgets('«Главная» offline: last broadcast with «Продолжить»', (t) async {
     final (services, _) = await _open(t, 'embertide');
     final l = _l(t);
     expect(_key('twitch-channel-home-live'), findsNothing);
@@ -270,9 +264,7 @@ void main() {
     final saved = jsonDecode(
       (await services.preferences.read(twitchRemindersKey))!,
     );
-    expect(saved, [
-      containsPair('segment', 's3'),
-    ]);
+    expect(saved, [containsPair('segment', 's3')]);
 
     // Cancelled: what the reminder switched on goes back off.
     await _tap(t, remind);
@@ -399,10 +391,7 @@ void main() {
     );
     expect(find.text('Cozy strategy nights and long talks.'), findsOneWidget);
     await _tap(t, _key('twitch-channel-panels'));
-    expect(
-      find.text('https://www.twitch.tv/pixelheron/about'),
-      findsOneWidget,
-    );
+    expect(find.text('https://www.twitch.tv/pixelheron/about'), findsOneWidget);
     await capture(t, 'twi036-desktop-about');
     await _close(t);
   });

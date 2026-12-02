@@ -39,14 +39,20 @@ async fn followers_total_with_a_viewer_token() {
     let total = client.get_channel_followers_total("1001").await.unwrap();
     assert_eq!(total, Some(128_904));
     // One item asked for: only `total` matters, the list is not read.
-    assert_eq!(urls(&transport), ["channels/followers?broadcaster_id=1001&first=1"]);
+    assert_eq!(
+        urls(&transport),
+        ["channels/followers?broadcaster_id=1001&first=1"]
+    );
 }
 
 #[tokio::test]
 async fn followers_total_missing_is_none() {
     let (client, transport) = harness();
     transport.push_fixture(fx!("channel_page/followers_no_total"));
-    assert_eq!(client.get_channel_followers_total("1001").await.unwrap(), None);
+    assert_eq!(
+        client.get_channel_followers_total("1001").await.unwrap(),
+        None
+    );
 }
 
 #[tokio::test]
@@ -61,7 +67,10 @@ async fn followers_total_needs_a_channel() {
 async fn followers_total_unauthorized_is_an_error() {
     let (client, transport) = harness();
     transport.push_fixture(fx!("unauthorized"));
-    let err = client.get_channel_followers_total("1001").await.unwrap_err();
+    let err = client
+        .get_channel_followers_total("1001")
+        .await
+        .unwrap_err();
     assert!(matches!(err, Error::Unauthorized { .. }), "{err:?}");
     // The token never lands in the error text.
     assert!(!format!("{err:?}").contains(TOKEN));
