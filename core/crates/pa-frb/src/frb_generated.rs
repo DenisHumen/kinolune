@@ -31805,6 +31805,8 @@ impl SseDecode for crate::api::offline::CoreOfflineDownload {
         let mut var_error = <Option<String>>::sse_decode(deserializer);
         let mut var_watched = <bool>::sse_decode(deserializer);
         let mut var_createdAtMs = <i64>::sse_decode(deserializer);
+        let mut var_preparing = <Option<f64>>::sse_decode(deserializer);
+        let mut var_optimizeKbps = <Option<u32>>::sse_decode(deserializer);
         return crate::api::offline::CoreOfflineDownload {
             job_id: var_jobId,
             copy_id: var_copyId,
@@ -31818,6 +31820,8 @@ impl SseDecode for crate::api::offline::CoreOfflineDownload {
             error: var_error,
             watched: var_watched,
             created_at_ms: var_createdAtMs,
+            preparing: var_preparing,
+            optimize_kbps: var_optimizeKbps,
         };
     }
 }
@@ -31877,11 +31881,13 @@ impl SseDecode for crate::api::offline::CoreOfflineTarget {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_season = <Option<i64>>::sse_decode(deserializer);
         let mut var_versionFileId = <Option<i64>>::sse_decode(deserializer);
+        let mut var_optimizeKbps = <Option<u32>>::sse_decode(deserializer);
         return crate::api::offline::CoreOfflineTarget {
             kind: var_kind,
             id: var_id,
             season: var_season,
             version_file_id: var_versionFileId,
+            optimize_kbps: var_optimizeKbps,
         };
     }
 }
@@ -43443,6 +43449,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::offline::CoreOfflineDownload 
             self.error.into_into_dart().into_dart(),
             self.watched.into_into_dart().into_dart(),
             self.created_at_ms.into_into_dart().into_dart(),
+            self.preparing.into_into_dart().into_dart(),
+            self.optimize_kbps.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -43535,6 +43543,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::offline::CoreOfflineTarget {
             self.id.into_into_dart().into_dart(),
             self.season.into_into_dart().into_dart(),
             self.version_file_id.into_into_dart().into_dart(),
+            self.optimize_kbps.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -50114,6 +50123,8 @@ impl SseEncode for crate::api::offline::CoreOfflineDownload {
         <Option<String>>::sse_encode(self.error, serializer);
         <bool>::sse_encode(self.watched, serializer);
         <i64>::sse_encode(self.created_at_ms, serializer);
+        <Option<f64>>::sse_encode(self.preparing, serializer);
+        <Option<u32>>::sse_encode(self.optimize_kbps, serializer);
     }
 }
 
@@ -50154,6 +50165,7 @@ impl SseEncode for crate::api::offline::CoreOfflineTarget {
         <String>::sse_encode(self.id, serializer);
         <Option<i64>>::sse_encode(self.season, serializer);
         <Option<i64>>::sse_encode(self.version_file_id, serializer);
+        <Option<u32>>::sse_encode(self.optimize_kbps, serializer);
     }
 }
 

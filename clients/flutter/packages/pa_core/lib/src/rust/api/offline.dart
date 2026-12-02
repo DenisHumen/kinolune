@@ -96,6 +96,13 @@ class CoreOfflineDownload {
   final bool watched;
   final PlatformInt64 createdAtMs;
 
+  /// The server makes the optimized copy first (SRV-012): how far it
+  /// got, 0.0..=1.0.
+  final double? preparing;
+
+  /// Bit rate of the optimized copy, kbit/s; `None`: the original.
+  final int? optimizeKbps;
+
   const CoreOfflineDownload({
     this.jobId,
     this.copyId,
@@ -109,6 +116,8 @@ class CoreOfflineDownload {
     this.error,
     required this.watched,
     required this.createdAtMs,
+    this.preparing,
+    this.optimizeKbps,
   });
 
   @override
@@ -124,7 +133,9 @@ class CoreOfflineDownload {
       waitingFor.hashCode ^
       error.hashCode ^
       watched.hashCode ^
-      createdAtMs.hashCode;
+      createdAtMs.hashCode ^
+      preparing.hashCode ^
+      optimizeKbps.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -142,7 +153,9 @@ class CoreOfflineDownload {
           waitingFor == other.waitingFor &&
           error == other.error &&
           watched == other.watched &&
-          createdAtMs == other.createdAtMs;
+          createdAtMs == other.createdAtMs &&
+          preparing == other.preparing &&
+          optimizeKbps == other.optimizeKbps;
 }
 
 /// Error of an offline call; Dart receives it as an exception.
@@ -260,16 +273,25 @@ class CoreOfflineTarget {
   /// The version (`files.id`) of a single movie or episode.
   final PlatformInt64? versionFileId;
 
+  /// A Kinolune server source (SRV-012): download its optimized copy at
+  /// this bit rate (4000 or 8000 kbit/s) instead of the original files.
+  final int? optimizeKbps;
+
   const CoreOfflineTarget({
     required this.kind,
     required this.id,
     this.season,
     this.versionFileId,
+    this.optimizeKbps,
   });
 
   @override
   int get hashCode =>
-      kind.hashCode ^ id.hashCode ^ season.hashCode ^ versionFileId.hashCode;
+      kind.hashCode ^
+      id.hashCode ^
+      season.hashCode ^
+      versionFileId.hashCode ^
+      optimizeKbps.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -279,5 +301,6 @@ class CoreOfflineTarget {
           kind == other.kind &&
           id == other.id &&
           season == other.season &&
-          versionFileId == other.versionFileId;
+          versionFileId == other.versionFileId &&
+          optimizeKbps == other.optimizeKbps;
 }

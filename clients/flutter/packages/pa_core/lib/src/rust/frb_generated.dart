@@ -27761,8 +27761,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreOfflineDownload dco_decode_core_offline_download(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 14)
+      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
     return CoreOfflineDownload(
       jobId: dco_decode_opt_box_autoadd_i_64(arr[0]),
       copyId: dco_decode_opt_box_autoadd_i_64(arr[1]),
@@ -27776,6 +27776,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       error: dco_decode_opt_String(arr[9]),
       watched: dco_decode_bool(arr[10]),
       createdAtMs: dco_decode_i_64(arr[11]),
+      preparing: dco_decode_opt_box_autoadd_f_64(arr[12]),
+      optimizeKbps: dco_decode_opt_box_autoadd_u_32(arr[13]),
     );
   }
 
@@ -27825,13 +27827,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreOfflineTarget dco_decode_core_offline_target(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return CoreOfflineTarget(
       kind: dco_decode_String(arr[0]),
       id: dco_decode_String(arr[1]),
       season: dco_decode_opt_box_autoadd_i_64(arr[2]),
       versionFileId: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      optimizeKbps: dco_decode_opt_box_autoadd_u_32(arr[4]),
     );
   }
 
@@ -35366,6 +35369,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_error = sse_decode_opt_String(deserializer);
     var var_watched = sse_decode_bool(deserializer);
     var var_createdAtMs = sse_decode_i_64(deserializer);
+    var var_preparing = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_optimizeKbps = sse_decode_opt_box_autoadd_u_32(deserializer);
     return CoreOfflineDownload(
       jobId: var_jobId,
       copyId: var_copyId,
@@ -35379,6 +35384,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       error: var_error,
       watched: var_watched,
       createdAtMs: var_createdAtMs,
+      preparing: var_preparing,
+      optimizeKbps: var_optimizeKbps,
     );
   }
 
@@ -35437,11 +35444,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_season = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_versionFileId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_optimizeKbps = sse_decode_opt_box_autoadd_u_32(deserializer);
     return CoreOfflineTarget(
       kind: var_kind,
       id: var_id,
       season: var_season,
       versionFileId: var_versionFileId,
+      optimizeKbps: var_optimizeKbps,
     );
   }
 
@@ -44513,6 +44522,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.error, serializer);
     sse_encode_bool(self.watched, serializer);
     sse_encode_i_64(self.createdAtMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.preparing, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.optimizeKbps, serializer);
   }
 
   @protected
@@ -44561,6 +44572,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_opt_box_autoadd_i_64(self.season, serializer);
     sse_encode_opt_box_autoadd_i_64(self.versionFileId, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.optimizeKbps, serializer);
   }
 
   @protected

@@ -71,6 +71,9 @@ pub struct CoreOfflineTarget {
     pub season: Option<i64>,
     /// The version (`files.id`) of a single movie or episode.
     pub version_file_id: Option<i64>,
+    /// A Kinolune server source (SRV-012): download its optimized copy at
+    /// this bit rate (4000 or 8000 kbit/s) instead of the original files.
+    pub optimize_kbps: Option<u32>,
 }
 
 /// A download or a copy, for the downloads screen and the item pages.
@@ -94,6 +97,11 @@ pub struct CoreOfflineDownload {
     pub error: Option<String>,
     pub watched: bool,
     pub created_at_ms: i64,
+    /// The server makes the optimized copy first (SRV-012): how far it
+    /// got, 0.0..=1.0.
+    pub preparing: Option<f64>,
+    /// Bit rate of the optimized copy, kbit/s; `None`: the original.
+    pub optimize_kbps: Option<u32>,
 }
 
 fn signed(n: u64) -> i64 {
@@ -115,6 +123,8 @@ impl From<Download> for CoreOfflineDownload {
             error: d.error,
             watched: d.watched,
             created_at_ms: d.created_at_ms,
+            preparing: d.preparing,
+            optimize_kbps: d.optimize_kbps,
         }
     }
 }
@@ -209,6 +219,7 @@ impl CoreOffline {
             &selection,
             &DownloadOptions {
                 version_file_id: target.version_file_id,
+                optimize_kbps: target.optimize_kbps,
             },
         )?)
     }
