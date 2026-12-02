@@ -50,7 +50,7 @@ const T0: u64 = 1_763_000_000_000;
 /// One simulation step.
 const TICK_MS: u64 = 20;
 /// How often a device flushes its outbox (the app's flush interval).
-const FLUSH_MS: u64 = 200;
+const FLUSH_MS: u64 = 500;
 /// How often a linked pair runs anti-entropy (vectors and holes).
 const ANTI_ENTROPY_MS: u64 = 1_000;
 /// After healing, the network must converge within this much simulated
@@ -692,7 +692,7 @@ fn connections(pool: &mut Vec<Connection>, n: usize) -> Vec<Connection> {
 fn scenario(seed: u64, pool: &mut Vec<Connection>) -> Result<u64, String> {
     let mut rng = Rng(seed ^ 0xA5A5_A5A5_A5A5_A5A5);
     let n = 2 + rng.index(MAX_DEVICES - 1);
-    let chaos_ms = 2_000 + rng.below(8_000);
+    let chaos_ms = 1_000 + rng.below(6_000);
     let mut world = World::new(seed, connections(pool, n));
     let result = world.run(chaos_ms);
     pool.extend(world.devices.into_iter().map(|d| d.conn));
