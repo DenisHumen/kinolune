@@ -49,7 +49,7 @@ void main() {
     await settle(t);
     await _openDevices(t);
     expect(
-      find.text('${_en.devicesOnline} · ${_en.skewClockDiverged}'),
+      find.text('${_en.devicesOnline} · ${_en.devicesClockDiverged}'),
       findsOneWidget,
     );
     expect(find.text(_en.devicesOffline), findsOneWidget);

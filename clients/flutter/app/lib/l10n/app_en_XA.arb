@@ -443,7 +443,7 @@
   "devicesThisDeviceTag": "[Ţĥíš ðéṽíçé·····]",
   "devicesOnline": "[Óñļíñé···]",
   "devicesOffline": "[Óƒƒļíñé···]",
-  "skewClockDiverged": "[Çļóçķ íš óƒƒ·····]",
+  "devicesClockDiverged": "[Çļóçķ íš óƒƒ·····]",
   "devicesUnpair": "[Ûñþáíŕ···]",
   "devicesUnpairTitle": "[Ûñþáíŕ··· {name}?]",
   "devicesUnpairBody": "[{name} ŵíļļ šţóþ šýñçíñĝ ŵíţĥ ţĥíš ðéṽíçé. Ýóú çáñ þáíŕ íţ áĝáíñ ļáţéŕ.··························]",

@@ -880,7 +880,7 @@ class _DeviceTile extends StatelessWidget {
         : (device.online ? l.devicesOnline : l.devicesOffline);
     // SYNC-018: a clock far off the family's time.
     final status = device.clockDiverged
-        ? '$base · ${l.skewClockDiverged}'
+        ? '$base · ${l.devicesClockDiverged}'
         : base;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
