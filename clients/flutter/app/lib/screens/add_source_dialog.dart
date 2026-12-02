@@ -6,7 +6,8 @@
 // Subsonic music server with a password or an API key (NET-016), a
 // UPnP/DLNA server (found on the network or by address) and an M3U
 // playlist link or file, both without a login (NET-018), sign-in to a
-// Plex server with a code at plex.tv/link (NET-012) and cloud storages:
+// Plex server with a code at plex.tv/link (NET-012), a Nextcloud with the
+// sign-in in the browser (NET-025) and cloud storages:
 // MEGA, Google Drive, OneDrive, Dropbox (NET-017). Windows shares, Plex,
 // Jellyfin and Emby servers found on the network (NET-010) prefill their
 // forms. Other kinds are listed as "soon".
@@ -31,6 +32,7 @@ import '../sources/source_text.dart';
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
 import 'kinolune_source_form.dart';
+import 'nextcloud_source_form.dart';
 import 'plex_source_form.dart';
 import 'smb_setup.dart';
 
@@ -162,6 +164,8 @@ Future<ManagedSource?> showEditSourceDialog(
         ? CloudSourceForm(type: source.type, initial: source)
         : source.type.plexServer
         ? PlexSourceForm(initial: source)
+        : source.type.nextcloudServer
+        ? NextcloudSourceForm(initial: source)
         : source.type.ownServer
         ? KinoluneSourceForm(initial: source)
         : SourceForm(type: source.type, initial: source),
@@ -251,6 +255,9 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
           ? JellyfinSourceForm(server: type, discovered: _found, onBack: back)
           : type.plexServer
           ? PlexSourceForm(discovered: _found, onBack: back)
+          // NET-025: Nextcloud signs in in the browser.
+          : type.nextcloudServer
+          ? NextcloudSourceForm(onBack: back)
           // SRV-006: the own server signs in with its certificate.
           : type.ownServer
           ? KinoluneSourceForm(onBack: back)
@@ -319,6 +326,10 @@ String? sourceKindBadge(
   }
   // NET-012: Plex needs the core's Plex client.
   if (t.plexServer && services.plex == null) {
+    return l.sourcesUnavailableReduced;
+  }
+  // NET-025: Nextcloud needs the core's Nextcloud client.
+  if (t.nextcloudServer && services.nextcloud == null) {
     return l.sourcesUnavailableReduced;
   }
   // NET-017: clouds need the core's cloud clients.

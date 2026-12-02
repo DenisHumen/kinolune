@@ -14,6 +14,7 @@ String sourceTypeLabel(AppLocalizations l, SourceType t) => switch (t) {
   SourceType.local => l.sourcesTypeLocal,
   SourceType.smb => l.sourcesTypeSmb,
   SourceType.webdav => l.sourcesTypeWebdav,
+  SourceType.nextcloud => 'Nextcloud', // l10n-ignore
   SourceType.nfs => l.sourcesTypeNfs,
   SourceType.sftp => l.sourcesTypeSftp,
   SourceType.ftp => l.sourcesTypeFtp,
@@ -35,6 +36,8 @@ IconData sourceTypeIcon(SourceType t) => switch (t) {
   SourceType.local => Icons.folder_outlined,
   SourceType.smb || SourceType.nfs => Icons.lan_outlined,
   SourceType.webdav => Icons.cloud_outlined,
+  // No service logos (ROADMAP §0.3 п.10).
+  SourceType.nextcloud => Icons.cloud_sync_outlined,
   SourceType.sftp || SourceType.ftp => Icons.dns_outlined,
   SourceType.plex ||
   SourceType.jellyfin ||

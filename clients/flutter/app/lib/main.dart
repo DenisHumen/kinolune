@@ -59,6 +59,7 @@ import 'sources/server_family.dart';
 import 'sources/kinolune_link.dart';
 import 'sources/server_admin.dart';
 import 'sources/cloud_link.dart';
+import 'sources/nextcloud_link.dart';
 import 'sources/plex_link.dart';
 import 'sources/subsonic_link.dart';
 import 'sources/source_manager.dart';
@@ -101,6 +102,7 @@ Future<void> main(List<String> args) async {
   SourceManager? sourceManager;
   JellyfinLink? jellyfin;
   PlexLink? plex;
+  NextcloudLink? nextcloud;
   SubsonicLink? subsonic;
   KinoluneLink? kinolune;
   ServerSetupLink? serverSetup;
@@ -195,6 +197,15 @@ Future<void> main(List<String> args) async {
         );
       } catch (e) {
         debugPrint('Plex unavailable: $e');
+      }
+      // NET-025: Nextcloud sign-in in the browser.
+      try {
+        nextcloud = await CoreNextcloudLink.open(
+          library: (library as RustLibrary).core,
+          dataDir: dir.path,
+        );
+      } catch (e) {
+        debugPrint('Nextcloud unavailable: $e');
       }
       // SRV-006: the own Kinolune server.
       try {
@@ -390,6 +401,7 @@ Future<void> main(List<String> args) async {
     sourceManager: sourceManager,
     jellyfin: jellyfin,
     plex: plex,
+    nextcloud: nextcloud,
     subsonic: subsonic,
     kinolune: kinolune,
     serverSetup: serverSetup,

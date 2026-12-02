@@ -9555,5 +9555,62 @@
         "type": "String"
       }
     }
-  }
+  },
+  "nextcloudIntro": "Enter the address of your Nextcloud. Its login page opens in the browser: sign in there and allow access. You do not type your Nextcloud password into Kinolune.",
+  "nextcloudAddress": "Server address",
+  "nextcloudAddressHint": "cloud.example.com",
+  "nextcloudFinding": "Looking for the server…",
+  "nextcloudContinue": "Sign in in the browser",
+  "nextcloudUntrusted": "The server's certificate is not signed by a known authority (a self-signed certificate). Trust it only if this fingerprint is the one of your server:",
+  "nextcloudTrust": "Trust and continue",
+  "nextcloudFound": "Server found: {server}",
+  "@nextcloudFound": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "nextcloudBrowserHow": "The login page has opened in the browser. Sign in there and press «Grant access». Then come back here.",
+  "nextcloudWaiting": "Waiting for access to be granted…",
+  "nextcloudOpenAgain": "Open the login page again",
+  "nextcloudBrowserOff": "This server does not offer the sign-in in the browser.",
+  "nextcloudAppPasswordHow": "Create an app password in your Nextcloud (Settings → Security → Devices & sessions) or ownCloud (Settings → Security → App passwords) and enter it here.",
+  "nextcloudLogin": "User name",
+  "nextcloudAppPassword": "App password",
+  "nextcloudSignIn": "Sign in",
+  "nextcloudUseAppPassword": "Use an app password",
+  "nextcloudSignedIn": "Signed in as {name} at {server}",
+  "@nextcloudSignedIn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "nextcloudFoldersTitle": "Also in this source",
+  "nextcloudFolderShared": "Shared by {owner}",
+  "@nextcloudFolderShared": {
+    "placeholders": {
+      "owner": {
+        "type": "String"
+      }
+    }
+  },
+  "nextcloudFolderExternal": "External storage · {type}",
+  "@nextcloudFolderExternal": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "nextcloudAdd": "Add",
+  "nextcloudAdding": "Adding the source…",
+  "nextcloudNote": "Kinolune keeps only an app password for this device. You can revoke it at any time in Nextcloud: Settings → Security → Devices & sessions.",
+  "nextcloudNotNextcloud": "There is no Nextcloud at this address. Check the address, or add the server as WebDAV.",
+  "nextcloudRelink": "Sign in again"
 }
