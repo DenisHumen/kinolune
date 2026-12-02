@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.6"
+    "version": "1.8"
   },
   "paths": {
     "/api/v1/auth/challenge": {
@@ -743,6 +743,237 @@
         ]
       }
     },
+    "/api/v1/family": {
+      "get": {
+        "tags": [
+          "family"
+        ],
+        "summary": "The server family of this server.",
+        "description": "Its public id, where it comes from and the other members with their\nstate. For administrators.",
+        "operationId": "familyStatus",
+        "responses": {
+          "200": {
+            "description": "The family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "family"
+        ],
+        "summary": "Joins a server family.",
+        "description": "Replaces the family this server is in: links of the old key close at\nonce. Only over HTTPS. For administrators.",
+        "operationId": "joinFamily",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinFamily"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "In the family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A short key or a bad peer address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or plain HTTP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The family is set in the config file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "family"
+        ],
+        "summary": "Leaves the server family.",
+        "description": "For administrators.",
+        "operationId": "leaveFamily",
+        "responses": {
+          "204": {
+            "description": "In no family"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The family is set in the config file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/family/key": {
+      "get": {
+        "tags": [
+          "family"
+        ],
+        "summary": "The family key, to give it to another server.",
+        "description": "Only over HTTPS. For administrators.",
+        "operationId": "familyKey",
+        "responses": {
+          "200": {
+            "description": "The key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyKeyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or plain HTTP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "In no family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/files/{id}": {
       "get": {
         "tags": [
@@ -810,6 +1041,274 @@
           },
           "404": {
             "description": "No such file, or it is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range is outside the file"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{id}/optimize": {
+      "post": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Asks for an optimized copy of a media file.",
+        "description": "Queues a background transcode of the file into an MP4 (H.264 + AAC) at\n4 or 8 Mbit/s for download. Asking again returns the same job while it\nruns and the ready copy when it is done. Progress follows on the event\nstream (`job.progress` of `transcode_optimize` jobs, which every\nsigned-in user gets). A server without FFmpeg fails the job (`failed`\nwith an error).",
+        "operationId": "optimizeFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptimizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The copy: ready, or the job making it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptimizedCopy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unsupported bit rate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or it is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Malformed body"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{id}/optimized": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Tells the state of the optimized copies of a media file.",
+        "description": "One entry per bit rate (4000 and 8000 kbit/s): `ready` with its size,\nthe state of the job making it, `failed` or `none`.",
+        "operationId": "listOptimized",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The copies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptimizedList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or it is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{id}/optimized/{bitrate_kbps}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Downloads a ready optimized copy.",
+        "description": "The MP4 file with one HTTP `Range` (`bytes=a-b`, `bytes=a-`,\n`bytes=-n`), like `GET /api/v1/files/{id}`. 404 until the copy is\n`ready`.",
+        "operationId": "getOptimized",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "bitrate_kbps",
+            "in": "path",
+            "description": "`4000` or `8000`",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "One byte range",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole copy",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "206": {
+            "description": "The requested range",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "400": {
+            "description": "Unsupported bit rate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or the copy is not ready",
             "content": {
               "application/json": {
                 "schema": {
@@ -1638,7 +2137,7 @@
           "jobs"
         ],
         "summary": "Creates a job.",
-        "description": "Queues a job of a known type (`library_scan`). If a job of the same type\nand parameters is already pending (queued, waiting, running, paused or\nretrying), returns that one with 200 instead. Progress follows on the\nevent stream (`/api/v1/events`). For an administrator signed in with a\npassword (or the server itself before the first administrator exists).",
+        "description": "Queues a job of a known type (`library_scan`, `transcode_optimize`). If a job of the same type\nand parameters is already pending (queued, waiting, running, paused or\nretrying), returns that one with 200 instead. Progress follows on the\nevent stream (`/api/v1/events`). For an administrator signed in with a\npassword (or the server itself before the first administrator exists).",
         "operationId": "createJob",
         "requestBody": {
           "content": {
@@ -1702,7 +2201,7 @@
             }
           },
           "404": {
-            "description": "No such library",
+            "description": "No such library or file",
             "content": {
               "application/json": {
                 "schema": {
@@ -3759,7 +4258,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "The main reason when busy: `playback`, `recording` or `scan`\n(in this order of precedence); empty when idle. New reasons may be\nadded."
+            "description": "The main reason when busy: `playback`, `recording`, `scan` or\n`transcode` (in this order of precedence); empty when idle. New reasons may be\nadded."
           },
           "sessions": {
             "type": "integer",
@@ -3995,7 +4494,7 @@
         "properties": {
           "params": {
             "type": "object",
-            "description": "Input of the job. `library_scan`: `{\"library_id\": <id>}` for one\nlibrary, `{}` for all."
+            "description": "Input of the job. `library_scan`: `{\"library_id\": <id>}` for one\nlibrary, `{}` for all. `transcode_optimize`: `{\"file_id\": <id>,\n\"bitrate_kbps\": 4000 | 8000}` (an optimized copy for download; any\nuser asks for one with `POST /api/v1/files/{id}/optimize`)."
           },
           "priority": {
             "$ref": "#/components/schemas/JobPriority",
@@ -4003,7 +4502,7 @@
           },
           "type": {
             "type": "string",
-            "description": "Job type: `library_scan`."
+            "description": "Job type: `library_scan` or `transcode_optimize` (SRV-012)."
           }
         },
         "additionalProperties": false
@@ -4120,6 +4619,94 @@
           "family": {
             "type": "string",
             "description": "Family id."
+          }
+        }
+      },
+      "FamilyKeyResponse": {
+        "type": "object",
+        "description": "`GET /api/v1/family/key`.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The shared secret of the family."
+          }
+        }
+      },
+      "FamilyMemberState": {
+        "type": "object",
+        "description": "Another member as this server sees it.",
+        "required": [
+          "connected"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`host:port` this server links to, if it does."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Linked right now."
+          },
+          "last_seen_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When a link with it last began or ended (Unix ms)."
+          },
+          "server_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its server id; `None` for a peer address it has not reached yet."
+          }
+        }
+      },
+      "FamilyStatus": {
+        "type": "object",
+        "description": "`GET /api/v1/family`.",
+        "required": [
+          "server_id",
+          "managed",
+          "peers",
+          "members"
+        ],
+        "properties": {
+          "family_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public id of the family (mDNS TXT `fam`); `None` outside a family."
+          },
+          "managed": {
+            "$ref": "#/components/schemas/Managed"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FamilyMemberState"
+            },
+            "description": "The other members, by server id, then peers not reached yet."
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Peer addresses this server links to besides those found by mDNS."
+          },
+          "server_id": {
+            "type": "string",
+            "description": "This server's id."
           }
         }
       },
@@ -4454,7 +5041,7 @@
           },
           "type": {
             "type": "string",
-            "description": "Job type: `library_scan`; more types come with later tasks."
+            "description": "Job type: `library_scan`, `transcode_optimize` (SRV-012); more\ntypes come with later tasks."
           },
           "updated_ms": {
             "type": "integer",
@@ -4548,6 +5135,26 @@
             "type": "integer",
             "format": "int64",
             "description": "Id of the deleted job."
+          }
+        }
+      },
+      "JoinFamily": {
+        "type": "object",
+        "description": "`PUT /api/v1/family`.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The shared secret of the family, 16 to 256 characters."
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other members to link to (`host:port`, `https://host:port`)."
           }
         }
       },
@@ -4765,8 +5372,9 @@
       },
       "Managed": {
         "type": "string",
-        "description": "Where a library is declared.",
+        "description": "Where the family of this server comes from.",
         "enum": [
+          "none",
           "api",
           "config"
         ]
@@ -5652,6 +6260,105 @@
           }
         }
       },
+      "OptimizeRequest": {
+        "type": "object",
+        "description": "A request for a copy.",
+        "required": [
+          "bitrate_kbps"
+        ],
+        "properties": {
+          "bitrate_kbps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`4000` (about 1.8 GB per hour, 720p) or `8000` (about 3.6 GB per\nhour, 1080p).",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "OptimizedCopy": {
+        "type": "object",
+        "description": "State of the optimized copy of a file at one bit rate.",
+        "required": [
+          "file_id",
+          "bitrate_kbps",
+          "state"
+        ],
+        "properties": {
+          "bitrate_kbps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "`4000` or `8000`.",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last job failed."
+          },
+          "estimated_size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Size the copy will have, about, bytes (when the duration is known).",
+            "minimum": 0
+          },
+          "file_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Media file id."
+          },
+          "job_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The job making it (`/api/v1/jobs/{id}`, events `job.*`)."
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "0.0..=1.0 while running."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Size of a ready copy, bytes.",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "description": "`ready` (download it), `queued`, `running`, `paused`, `retrying`,\n`failed` (see `error`) or `none` (not asked for). Clients treat\nunknown values as `queued`."
+          }
+        }
+      },
+      "OptimizedList": {
+        "type": "object",
+        "description": "Both copies of a file.",
+        "required": [
+          "copies"
+        ],
+        "properties": {
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptimizedCopy"
+            },
+            "description": "One per bit rate of [`BITRATES`]."
+          }
+        }
+      },
       "PinRequest": {
         "type": "object",
         "description": "Profile PIN.",
@@ -6524,6 +7231,10 @@
     {
       "name": "libraries",
       "description": "Library folders, scans and folder browsing for administrators (SRV-005)"
+    },
+    {
+      "name": "family",
+      "description": "Server family for administrators: status, key, leave (SRV-025)"
     }
   ]
 }
