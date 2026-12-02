@@ -49,6 +49,9 @@ PROXY_IMAGE="kinolune-runner-proxy:local"
 NET_OUT="kinolune-runner-egress"
 PROXY="kinolune-runner-proxy"
 RUNNERS='^kinolune-runner-(main|pr)-[0-9]+-'
+# Tests start servers on the container's own address: go there directly. The
+# slot network has no route anywhere else, so this opens nothing.
+NO_PROXY_LIST="localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
@@ -135,7 +138,7 @@ slot_loop() {
       -e KR_CACHE_MAX_GB="$KR_CACHE_MAX_GB" \
       -e http_proxy="http://$PROXY:3128" -e https_proxy="http://$PROXY:3128" \
       -e HTTP_PROXY="http://$PROXY:3128" -e HTTPS_PROXY="http://$PROXY:3128" \
-      -e no_proxy="localhost,127.0.0.1" -e NO_PROXY="localhost,127.0.0.1" \
+      -e no_proxy="$NO_PROXY_LIST" -e NO_PROXY="$NO_PROXY_LIST" \
       "$IMAGE" 2>&1 | grep --line-buffered -vE '^\[(RUNNER|WORKER) ' | sed -u "s/^/[$slot] /" ||
       log "slot $slot: $name exited with error"
     unset cfg
