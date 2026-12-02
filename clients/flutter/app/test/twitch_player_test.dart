@@ -689,7 +689,9 @@ void main() {
       h.source.telemetry.next = _report(latency: 14);
       await settle(t, 8);
       expect(find.text('Ad · 0:15'), findsNothing);
-      expect(find.text('Delay 14.0 s'), findsOneWidget);
+      // TWI-048: «Догонять автоматически» (on by default) speeds up.
+      expect(find.text('Delay 14.0 s · 1.10×'), findsOneWidget);
+      expect(h.engines.last.state.value.rate, 1.1);
       await _tap(t, find.byKey(const ValueKey('twitch-go-live')));
       expect(h.source.telemetry.resets, 1);
       expect(
