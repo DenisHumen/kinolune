@@ -20,7 +20,6 @@
 #   KR_PR_SLOTS         runners for pull requests          (3)
 #   KR_CPUSET           CPUs shared by all runners         (16-31: 16 threads)
 #   KR_MEMORY           memory cap per runner              (12g)
-#   KR_TMPFS            size of /tmp in a runner (in RAM)  (4g)
 #   KR_CACHE_MAX_GB     cache volume size guard            (80)
 #   KR_DISK_PATH        filesystem of the Docker root      (/)
 #   KR_DISK_MIN_GB      kill all runners below this free   (150)
@@ -39,7 +38,6 @@ KR_MAIN_SLOTS="${KR_MAIN_SLOTS:-1}"
 KR_PR_SLOTS="${KR_PR_SLOTS:-3}"
 KR_CPUSET="${KR_CPUSET:-16-31}"
 KR_MEMORY="${KR_MEMORY:-12g}"
-KR_TMPFS="${KR_TMPFS:-4g}"
 KR_CACHE_MAX_GB="${KR_CACHE_MAX_GB:-80}"
 KR_DISK_PATH="${KR_DISK_PATH:-/}"
 KR_DISK_MIN_GB="${KR_DISK_MIN_GB:-150}"
@@ -132,7 +130,6 @@ slot_loop() {
       --network "kinolune-runner-int-$slot" \
       --cpus 16 --cpuset-cpus "$KR_CPUSET" --cpu-shares 512 \
       --memory "$KR_MEMORY" --memory-swap "$KR_MEMORY" --pids-limit 16384 \
-      --tmpfs "/tmp:rw,exec,nosuid,nodev,size=$KR_TMPFS" \
       --cap-drop ALL --security-opt no-new-privileges \
       -v "kinolune-runner-cache-$slot:/home/runner/cache" \
       -e KR_CACHE_MAX_GB="$KR_CACHE_MAX_GB" \
