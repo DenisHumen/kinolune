@@ -167,8 +167,9 @@ key_sum=$(in_ctr sha256sum /etc/kinolune-server/secrets.key)
 echo "OK: running again updated the server, kept the data and moved the key out of it"
 # The documented rotation of the token signing key (docs/user/*/13-server.md).
 in_ctr systemctl stop kinolune-server
-in_ctr setpriv --reuid=kinolune-server --regid=kinolune-server --init-groups \
-    env ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server ALPHA_MEDIA_SECRETS_KEY_FILE=/etc/kinolune-server/secrets.key \
+# (sudo -u in the docs; the stock images have no sudo, systemd-run is everywhere)
+in_ctr systemd-run --wait --pipe -q -p User=kinolune-server \
+    -E ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server -E ALPHA_MEDIA_SECRETS_KEY_FILE=/etc/kinolune-server/secrets.key \
     /usr/local/bin/alpha-media rotate-token-key | tee "$work/rotate.log"
 grep -q 'session(s) ended' "$work/rotate.log" || fail "rotate-token-key"
 in_ctr systemctl start kinolune-server
