@@ -2080,6 +2080,11 @@ project_alpha/
   - deps: DSN-022, DIST-006 · size: L · parallel: yes · веха: M10 · ref: DSN-022
   - done when: собранный образ в QEMU проходит путь от загрузки до рабочего стола в новой теме, без стандартных экранов Fedora и Breeze. Скриншоты GRUB, plymouth, SDDM, рабочего стола, установщика и alpha-admin лежат в `docs/screenshots/progress/dsn-023/`. `distro/tests/branding.sh` проверяет, что новый пользователь получает тему по умолчанию. `reuse lint` и проверка лицензий ассетов зелёные. На VM без 3D размытие выключено.
 
+- [ ] **DSN-024** [M9] Логотип v2 в стиле Apple: иконки приложений и контейнера
+  - Что: запрос владельца 2026-12-02 — новый знак «как будто делали дизайнеры», в стиле Apple: иконка-сквиркл с непрерывной кривизной, 2–3 слоя (фон, стекло, глиф) для Liquid Glass / Icon Composer, светлый, тёмный и tinted варианты, монохромный символ, отдельная настройка для 16–32 px, аватар контейнера (Docker Hub, GHCR). Палитра v2 «Бордо и графит» (`docs/design/palette-v2.md`). Сначала два финалиста на выбор владельца (`design/brand/v2/`), экспорт любого из них во все платформы одной командой (`design/scripts/brand-build-v2.mjs`); настоящие иконки приложения переключаются отдельным PR после выбора. ASCII-лого для fastfetch — позже, не здесь. Номер DSN-020 занят главной v2, поэтому DSN-024.
+  - deps: — · size: M · parallel: yes · веха: M9 · ref: запрос владельца 2026-12-02, design/brand/README.md, docs/design/palette-v2.md
+  - done when: владелец выбрал вариант в PR; `node scripts/brand-build-v2.mjs <вариант>` собирает Apple (слои, светлый/тёмный/tinted), Android (adaptive, themed), Windows ICO, Linux hicolor и symbolic, веб и аватар контейнера; `reuse lint` зелёный.
+
 ### 3.19. PKG — упаковка и каналы публикации
 
 - [ ] **PKG-001** Раскладка артефактов, подписи и `releases.json`
@@ -3002,7 +3007,7 @@ project_alpha/
 | CI | 13 | MUS | 20 |
 | CORE | 16 | TWI | 43 |
 | NET | 24 | DIST | 37 |
-| LIB | 28 | DSN | 23 |
+| LIB | 28 | DSN | 24 |
 | META | 36 | PKG | 26 |
 | PLAY | 23 | QA | 20 |
 | PLAY-AND | 10 | DOC | 11 |
@@ -3014,4 +3019,4 @@ project_alpha/
 | | | SOC | 7 |
 | | | ECO | 13 |
 | | | BUG | 38 |
-| | | **Всего** | **620** (610 задач + 10 решений владельца) |
+| | | **Всего** | **621** (611 задач + 10 решений владельца) |
