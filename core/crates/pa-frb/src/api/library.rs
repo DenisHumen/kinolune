@@ -490,7 +490,11 @@ impl std::fmt::Debug for CoreMetadataSettings {
 /// desktop (the media server builds its own client, SRV-024). Phones never
 /// ask: AniDB counts limits per device, and hashing is a desktop job.
 fn anidb_account(settings: &CoreMetadataSettings) -> Option<c::pa_metadata::anidb::AnidbAccount> {
-    if !cfg!(any(target_os = "linux", target_os = "macos", target_os = "windows")) {
+    if !cfg!(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "windows"
+    )) {
         return None;
     }
     c::pa_metadata::anidb::AnidbAccount::new(

@@ -184,7 +184,12 @@ fn cached(
     })))
 }
 
-fn store(conn: &Connection, c: &Candidate, f: Option<&AnidbFile>, now_ms: i64) -> Result<(), Error> {
+fn store(
+    conn: &Connection,
+    c: &Candidate,
+    f: Option<&AnidbFile>,
+    now_ms: i64,
+) -> Result<(), Error> {
     let title = f.map(|f| f.title().to_owned()).filter(|t| !t.is_empty());
     // A file without a usable name is kept as unknown.
     let f = f.filter(|_| title.is_some());
@@ -207,7 +212,8 @@ fn store(conn: &Connection, c: &Candidate, f: Option<&AnidbFile>, now_ms: i64) -
             f.map(|f| f.epno.clone()),
             title,
             f.map(|f| f.anime_type.clone()),
-            f.and_then(AnidbFile::first_year).filter(|y| (1800..=3000).contains(y)),
+            f.and_then(AnidbFile::first_year)
+                .filter(|y| (1800..=3000).contains(y)),
         ],
     )?;
     Ok(())

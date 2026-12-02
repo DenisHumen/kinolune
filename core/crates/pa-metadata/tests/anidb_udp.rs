@@ -165,8 +165,7 @@ fn a_second_ban_pauses_twice_as_long() {
 #[test]
 fn a_restored_pause_holds_after_a_restart() {
     let r = rig();
-    r.client
-        .restore_pause(r.clock.unix_secs() + 600, true);
+    r.client.restore_pause(r.clock.unix_secs() + 600, true);
     assert!(matches!(
         r.client.file(SIZE, ED2K),
         Err(AnidbError::Paused { banned: true, .. })

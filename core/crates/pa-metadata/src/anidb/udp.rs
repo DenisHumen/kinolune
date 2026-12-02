@@ -149,7 +149,12 @@ impl UdpTransport for StdUdpTransport {
                 buf.truncate(n);
                 Ok(Some(buf))
             }
-            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
                 Ok(None)
             }
             Err(e) => Err(e),
@@ -583,9 +588,9 @@ impl AnidbUdp {
                 s.stopped = Some(e.clone());
                 Err(e)
             }
-            _ => self.common(s, reply).and(Err(AnidbError::Protocol(
-                "AUTH: unexpected reply".into(),
-            ))),
+            _ => self
+                .common(s, reply)
+                .and(Err(AnidbError::Protocol("AUTH: unexpected reply".into()))),
         }
     }
 
@@ -723,8 +728,18 @@ mod tests {
     #[test]
     fn file_fields() {
         let f = AnidbFile::parse(&[
-            "312498", "17617", "271400", "9090", "271401,100'271402,100", "28", "2023-2024",
-            "TV Series", "Sousou no Frieren", "葬送のフリーレン", "Frieren", "05",
+            "312498",
+            "17617",
+            "271400",
+            "9090",
+            "271401,100'271402,100",
+            "28",
+            "2023-2024",
+            "TV Series",
+            "Sousou no Frieren",
+            "葬送のフリーレン",
+            "Frieren",
+            "05",
             "Phantoms of the Dead",
         ])
         .unwrap();

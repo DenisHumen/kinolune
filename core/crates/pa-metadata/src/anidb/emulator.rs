@@ -225,7 +225,10 @@ fn answer(setup: &EmulatorSetup, w: &mut World, p: &Received, flood: bool) -> Op
             Next::Drop => None,
         };
     }
-    let session_ok = |w: &World| p.param("s").is_some_and(|s| w.sessions.iter().any(|k| k == s));
+    let session_ok = |w: &World| {
+        p.param("s")
+            .is_some_and(|s| w.sessions.iter().any(|k| k == s))
+    };
     Some(match p.command.as_str() {
         "AUTH" => {
             if p.param("protover") != Some("3") {

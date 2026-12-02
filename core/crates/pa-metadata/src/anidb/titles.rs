@@ -133,7 +133,10 @@ impl TitleDump {
             })
             .map_err(|e| TitleDumpError::Download(e.0))?;
         if !(200..300).contains(&response.status) {
-            return Err(TitleDumpError::Download(format!("HTTP {}", response.status)));
+            return Err(TitleDumpError::Download(format!(
+                "HTTP {}",
+                response.status
+            )));
         }
         let parsed = parse_gz(&response.body)?;
         if parsed.is_empty() {

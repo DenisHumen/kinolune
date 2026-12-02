@@ -7,9 +7,7 @@ use std::io::Write as _;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use pa_metadata::anidb::http::{
-    AnidbHttp, AnidbHttpError, BAN_PAUSE, HttpConfig, MIN_REQUEST_GAP,
-};
+use pa_metadata::anidb::http::{AnidbHttp, AnidbHttpError, BAN_PAUSE, HttpConfig, MIN_REQUEST_GAP};
 use pa_metadata::anidb::titles::{MIN_INTERVAL, TitleDump, TitleDumpError};
 use pa_metadata::cache::{MemoryCache, NoCache, ProviderCache};
 use pa_metadata::clock::{Clock, ManualClock};
@@ -67,14 +65,21 @@ fn anime_is_parsed_and_cached_for_a_week() {
     let transport = Arc::new(ReplayTransport::default());
     transport.push(KEY, ok(ANIME));
     let clock = Arc::new(ManualClock::at_unix(1_700_000_000));
-    let c = client(transport.clone(), Arc::new(MemoryCache::default()), clock.clone());
+    let c = client(
+        transport.clone(),
+        Arc::new(MemoryCache::default()),
+        clock.clone(),
+    );
 
     let a = c.anime(900001).unwrap();
     assert_eq!(a.main_title(), Some("Tesuto no Tabi"));
     assert_eq!(a.official_title("ru"), Some("Путешествие теста"));
     assert_eq!(a.year(), Some(2024));
     assert_eq!(a.episode_count, 12);
-    assert_eq!(a.description.as_deref(), Some("A test by Somebody & friends."));
+    assert_eq!(
+        a.description.as_deref(),
+        Some("A test by Somebody & friends.")
+    );
     assert_eq!(a.episodes.len(), 2);
     assert_eq!((a.episodes[1].epno.as_str(), a.episodes[1].kind), ("S1", 2));
     assert_eq!(a.episodes[0].length_min, Some(24));
@@ -111,7 +116,11 @@ fn a_ban_pauses_the_client_for_a_day_and_serves_the_cache() {
     let other = "/httpapi?aid=900002&client=kinolune&clientver=1&protover=1&request=anime";
     transport.push(other, ok(ANIME));
     let clock = Arc::new(ManualClock::at_unix(1_700_000_000));
-    let c = client(transport.clone(), Arc::new(MemoryCache::default()), clock.clone());
+    let c = client(
+        transport.clone(),
+        Arc::new(MemoryCache::default()),
+        clock.clone(),
+    );
 
     let until = clock.unix_secs() + BAN_PAUSE.as_secs();
     assert_eq!(
@@ -120,7 +129,10 @@ fn a_ban_pauses_the_client_for_a_day_and_serves_the_cache() {
     );
     assert_eq!(c.banned_until(), Some(until));
     // Nothing else is asked during the ban.
-    assert!(matches!(c.anime(900002), Err(AnidbHttpError::Banned { .. })));
+    assert!(matches!(
+        c.anime(900002),
+        Err(AnidbHttpError::Banned { .. })
+    ));
     assert_eq!(transport.requests().len(), 1);
     clock.advance(BAN_PAUSE);
     assert!(c.anime(900002).is_ok());

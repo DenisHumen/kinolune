@@ -368,7 +368,9 @@ fn strip_links(s: &str) -> String {
     while let Some(i) = rest.find("http") {
         let after = &rest[i..];
         match (after.find(" ["), after.find(']')) {
-            (Some(open), Some(close)) if open < close && !after[..open].contains(char::is_whitespace) => {
+            (Some(open), Some(close))
+                if open < close && !after[..open].contains(char::is_whitespace) =>
+            {
                 out.push_str(&rest[..i]);
                 out.push_str(&after[open + 2..close]);
                 rest = &after[close + 1..];
@@ -416,7 +418,9 @@ pub fn parse_anime(xml: &str) -> Result<AnimeInfo, String> {
                     }
                     "epno" if episode.is_some() => {
                         if let Some(ep) = episode.as_mut() {
-                            ep.kind = attr_of(&e, "type").and_then(|v| v.parse().ok()).unwrap_or(1);
+                            ep.kind = attr_of(&e, "type")
+                                .and_then(|v| v.parse().ok())
+                                .unwrap_or(1);
                         }
                     }
                     "title" => {
