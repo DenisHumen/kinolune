@@ -527,7 +527,7 @@ fn a_restart_remembers_the_stamps_it_applied() {
     assert_eq!(pa_sync::outbox::len(&tv_conn).unwrap(), 0);
     let mut tv = Replica::new("tv").unwrap();
     let saved = pa_sync::outbox::newest_hlc(&tv_conn).unwrap().unwrap();
-    assert_eq!(saved, first.hlc.clone());
+    assert!(saved > first.hlc, "the clock after the applied op is saved");
     tv.clock_mut().observe(&saved, T0).unwrap();
     let second = tv
         .record(&tv_conn, progress(0, 2_000), (T0 + SEC) as i64)
