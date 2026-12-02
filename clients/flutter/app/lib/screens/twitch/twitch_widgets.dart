@@ -10,13 +10,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
+import '../../services/app_services.dart';
 import '../../services/external_links.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../twitch/live_stats.dart';
 import '../../twitch/twitch_models.dart';
+import '../../twitch/twitch_service.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/qr_code.dart';
+import '../../widgets/rolling_count.dart';
 import '../../widgets/round_photo.dart';
 import '../../widgets/settings_tiles.dart' show copyLink;
 
@@ -367,14 +371,182 @@ class TwitchLiveCard extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.person, size: 12, color: Colors.white),
-                const SizedBox(width: 3),
-                Text(compactCount(context, stream.viewers)),
+                LiveViewerCount(
+                  key: ValueKey('twitch-live-viewers-${stream.login}'),
+                  stream: stream,
+                  compact: true,
+                  iconSize: 12,
+                ),
               ],
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The eye before a live viewer count (TWI-044).
+const liveViewersIcon = Icons.visibility_rounded;
+
+final _sharedLiveStats = Expando<LiveStats>('liveStats');
+
+/// The app's one [LiveStats] poll (TWI-044): a [LiveStatsScope] above, or
+/// one per [TwitchService]; null without app services (bare widget tests).
+LiveStats? liveStatsOf(BuildContext context) {
+  final scope = LiveStatsScope.maybeOf(context);
+  if (scope != null) return scope;
+  final services = context.getInheritedWidgetOfExactType<Services>()?.notifier;
+  if (services == null) return null;
+  final TwitchService twitch = services.twitch;
+  return _sharedLiveStats[twitch] ??= LiveStats(
+    backend: twitch.backend,
+    clock: services.clock,
+    observeLifecycle: true,
+  );
+}
+
+/// An eye and the live viewer count of a channel, kept current by the
+/// shared [LiveStats] poll while on screen; the digits roll to each new
+/// number ([RollingCount]). [stream]: what the screen already knows (shown
+/// at once); otherwise [userId] or [login] are asked for. Shows nothing
+/// while the count is unknown or the channel is offline.
+class LiveViewerCount extends StatefulWidget {
+  const LiveViewerCount({
+    super.key,
+    this.stream,
+    this.userId,
+    this.login,
+    this.compact = false,
+    this.style,
+    this.iconSize,
+    this.color,
+  }) : assert(stream != null || userId != null || login != null);
+
+  final TwitchStream? stream;
+  final String? userId;
+  final String? login;
+
+  /// `12,3 тыс.` (cards) instead of `12 345` (pages, players).
+  final bool compact;
+  final TextStyle? style;
+  final double? iconSize;
+
+  /// Icon and text colour; the ambient text colour by default.
+  final Color? color;
+
+  @override
+  State<LiveViewerCount> createState() => _LiveViewerCountState();
+}
+
+class _LiveViewerCountState extends State<LiveViewerCount> {
+  LiveStats? _stats;
+  LiveStatsSubscription? _sub;
+
+  /// Off while the widget is not on screen: a hidden section of the
+  /// `IndexedStack` or a page under another one (tickers are muted there).
+  ValueListenable<bool>? _onScreen;
+
+  String? get _userId {
+    final id = widget.stream?.userId ?? widget.userId;
+    return id == null || id.isEmpty ? null : id;
+  }
+
+  String? get _login => widget.stream?.login ?? widget.login;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final onScreen = TickerMode.getNotifier(context);
+    final stats = liveStatsOf(context);
+    if (!identical(onScreen, _onScreen)) {
+      _onScreen?.removeListener(_onScreenChanged);
+      _onScreen = onScreen..addListener(_onScreenChanged);
+      _stats = stats;
+      _subscribe();
+    } else if (!identical(stats, _stats)) {
+      _stats = stats;
+      _subscribe();
+    }
+  }
+
+  @override
+  void didUpdateWidget(LiveViewerCount old) {
+    super.didUpdateWidget(old);
+    final oldId = old.stream?.userId ?? old.userId;
+    final oldLogin = old.stream?.login ?? old.login;
+    if (oldId != _userId || oldLogin != _login) {
+      _subscribe();
+    } else if (widget.stream case final s? when !identical(s, old.stream)) {
+      // A newer listing of the screen: newer than the poll, it wins.
+      _sub?.offer(s);
+    }
+  }
+
+  void _onScreenChanged() {
+    if (!mounted) return;
+    _subscribe();
+    // The ticker mode flips while the tree rebuilds: redraw after it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _subscribe() {
+    _sub?.cancel();
+    _sub = null;
+    final stats = _stats;
+    final id = _userId, login = _login;
+    final shown = _onScreen?.value ?? true;
+    if (stats != null &&
+        shown &&
+        (id != null || (login != null && login.isNotEmpty))) {
+      _sub = stats.subscribe(userId: id, login: login, seed: widget.stream);
+    }
+  }
+
+  @override
+  void dispose() {
+    _onScreen?.removeListener(_onScreenChanged);
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  Widget _count(BuildContext context, int? viewers) {
+    if (viewers == null) return const SizedBox.shrink();
+    final l = context.l10n;
+    final base = DefaultTextStyle.of(context).style.merge(widget.style);
+    final style = widget.color == null
+        ? base
+        : base.copyWith(color: widget.color);
+    final size = widget.iconSize ?? (style.fontSize ?? 14) * 1.05;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: Icon(liveViewersIcon, size: size, color: style.color),
+        ),
+        SizedBox(width: size * .3),
+        RollingCount(
+          value: viewers,
+          compact: widget.compact,
+          style: style,
+          semanticsLabel: (shown) => l.twitchViewersCount(viewers, shown),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = _sub?.entry;
+    if (entry == null) return _count(context, widget.stream?.viewers);
+    return ValueListenableBuilder<TwitchStream?>(
+      valueListenable: entry,
+      builder: (context, s, _) => _count(
+        context,
+        s?.viewers ?? (entry.offline ? null : widget.stream?.viewers),
+      ),
     );
   }
 }

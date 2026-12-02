@@ -991,6 +991,22 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
     );
   }
 
+  /// The live viewer count beside LIVE (TWI-044); null without a channel.
+  Widget? _viewers() {
+    final login = widget.target.login;
+    if (!widget.target.isLive || login == null || login.isEmpty) return null;
+    final twitch = _services.twitch;
+    final channel = twitch.channelOf(login);
+    return LiveViewerCount(
+      key: const ValueKey('twitch-player-viewers'),
+      login: login,
+      userId: channel.userId,
+      stream: twitch.liveOf(channel),
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      color: KColors.onArt,
+    );
+  }
+
   Widget _liveBar(BuildContext context) {
     final f = _fromStart;
     if (f != null) {
@@ -1000,6 +1016,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
     if (c == null) return const SizedBox(height: 48);
     return TwitchLiveBar(
       status: c.status,
+      viewers: _viewers(),
       onGoLive: goToLive,
       onSeekTo: c.canSeek ? liveSeekTo : null,
       onFromStart: widget.target.login == null ? null : watchFromStart,
@@ -1518,6 +1535,7 @@ class TwitchLiveBar extends StatelessWidget {
     super.key,
     required this.status,
     required this.onGoLive,
+    this.viewers,
     this.onSeekTo,
     this.onFromStart,
     this.fromStartBusy = false,
@@ -1525,6 +1543,9 @@ class TwitchLiveBar extends StatelessWidget {
 
   final ValueListenable<LiveStatus> status;
   final VoidCallback onGoLive;
+
+  /// The live viewer count beside LIVE (TWI-044, [LiveViewerCount]).
+  final Widget? viewers;
 
   /// A seek in the DVR window; null: no seek bar.
   final ValueChanged<DateTime>? onSeekTo;
@@ -1556,6 +1577,7 @@ class TwitchLiveBar extends StatelessWidget {
                 onGoLive: s.canGoLive ? onGoLive : null,
               ),
               const SizedBox(width: 12),
+              if (viewers case final v?) ...[v, const SizedBox(width: 12)],
               if (rewound && behind != null)
                 Expanded(
                   child: Text(

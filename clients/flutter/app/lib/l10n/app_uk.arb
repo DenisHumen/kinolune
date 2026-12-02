@@ -2601,5 +2601,6 @@
   "familySourcesPick": "{count, plural, one{Є на {count} сервері} few{Є на {count} серверах — виберіть, звідки дивитися} many{Є на {count} серверах — виберіть, звідки дивитися} other{Є на {count} сервера — виберіть, звідки дивитися}}",
   "familySourcesShow": "{count, plural, one{Є на {count} сервері} few{Є на {count} серверах} many{Є на {count} серверах} other{Є на {count} сервера}}",
   "familySourceGone": "Цей сервер зараз недоступний",
-  "familyServerUnnamed": "Сервер"
+  "familyServerUnnamed": "Сервер",
+  "twitchViewersCount": "{count, plural, one{{shown} глядач} few{{shown} глядачі} many{{shown} глядачів} other{{shown} глядача}}"
 }
