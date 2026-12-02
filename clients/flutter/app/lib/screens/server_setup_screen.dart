@@ -13,6 +13,10 @@
 //    library — it fills while the scan runs.
 // The same folder picker serves "Settings → Server" (server_manage_screen).
 // Phone, desktop and TV (remote): plain focusable widgets, one column.
+// The setup code also proves the server (BUG-046): the core sends the code
+// and the password only after the server proved the code for the
+// certificate the app sees; over plain `http://` nothing can be proved and
+// the owner step asks the user to tick that they understand.
 
 import 'dart:async';
 
@@ -26,6 +30,7 @@ import '../sources/server_notice.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
 
 /// Steps of the setup after the server answered.
@@ -83,6 +88,7 @@ String serverErrorText(
     ServerErrorCode.conflict => l.serverSetupErrorFolderTaken,
     ServerErrorCode.invalid when owner => l.serverSetupPasswordShort,
     ServerErrorCode.network => l.serverSetupErrorNetwork,
+    ServerErrorCode.untrusted when owner => l.firstConnectProofFailed,
     ServerErrorCode.untrusted => l.serverSetupErrorUntrusted,
     ServerErrorCode.locked => l.serverSetupErrorLocked,
     ServerErrorCode.unauthorized => l.serverSetupErrorSignIn,
@@ -497,6 +503,17 @@ class _OwnerStepState extends State<_OwnerStep> {
   bool _busy = false;
   String? _error;
 
+  /// The user ticked that the password and code go over plain HTTP.
+  bool _plainHttpOk = false;
+
+  String? get _fingerprint =>
+      widget.probe.fingerprint ?? widget.server.fingerprint;
+
+  /// No certificate: nothing protects or proves anything on the way.
+  bool get _plainHttp => _fingerprint == null;
+
+  bool get _blocked => _plainHttp && !_plainHttpOk;
+
   @override
   void dispose() {
     for (final c in [_name, _password, _repeat, _code]) {
@@ -508,7 +525,7 @@ class _OwnerStepState extends State<_OwnerStep> {
   Future<void> _submit() async {
     final l = context.l10n;
     final name = _name.text.trim();
-    if (name.isEmpty) return;
+    if (name.isEmpty || _blocked) return;
     if (_password.text.length < 8) {
       setState(() => _error = l.serverSetupPasswordShort);
       return;
@@ -526,7 +543,7 @@ class _OwnerStepState extends State<_OwnerStep> {
     try {
       final session = await link.setup(
         address: widget.probe.address,
-        fingerprint: widget.probe.fingerprint ?? widget.server.fingerprint,
+        fingerprint: _fingerprint,
         name: name,
         password: _password.text,
         setupCode: _code.text.trim().isEmpty ? null : _code.text.trim(),
@@ -615,11 +632,23 @@ class _OwnerStepState extends State<_OwnerStep> {
           textCapitalization: TextCapitalization.characters,
           decoration: InputDecoration(
             labelText: l.serverSetupCode,
-            helperText: l.serverSetupCodeHint,
-            helperMaxLines: 4,
+            helperText: _plainHttp
+                ? l.serverSetupCodeHint
+                : '${l.serverSetupCodeHint} ${l.firstConnectCodeProves}',
+            helperMaxLines: 6,
           ),
-          onSubmitted: (_) => _busy ? null : _submit(),
+          onSubmitted: (_) => _busy || _blocked ? null : _submit(),
         ),
+        if (_plainHttp) ...[
+          gap,
+          PlainHttpWarning(
+            key: const ValueKey('server-owner-plain-http'),
+            setup: true,
+            acknowledged: _plainHttpOk,
+            enabled: !_busy,
+            onChanged: (v) => setState(() => _plainHttpOk = v),
+          ),
+        ],
         if (_error case final e?) _ErrorLine(e),
         const SizedBox(height: 20),
         Align(
@@ -629,7 +658,7 @@ class _OwnerStepState extends State<_OwnerStep> {
             primary: true,
             icon: _busy ? Icons.hourglass_top : Icons.person_add_alt_1,
             label: l.serverSetupCreateOwner,
-            onPressed: _busy ? null : _submit,
+            onPressed: _busy || _blocked ? null : _submit,
           ),
         ),
       ],

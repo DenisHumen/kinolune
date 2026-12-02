@@ -5,7 +5,9 @@
 // (the user trusts it once), then sign-in with a name and password. The
 // core keeps only a refresh token. Editing signs in again (a new password,
 // address or certificate). The server's libraries are then scanned into
-// the library and shown like every other source.
+// the library and shown like every other source. Over plain `http://` the
+// password would cross the network readable: the form says so and signs in
+// only after the user ticks that they understand (BUG-046).
 
 import 'package:material_ui/material_ui.dart';
 
@@ -15,6 +17,7 @@ import '../sources/discovery.dart';
 import '../sources/kinolune_link.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
+import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show SourceErrorView;
 
 /// The add or edit form of the own Kinolune server; pops the saved source.
@@ -50,6 +53,9 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
   final _name = TextEditingController();
   KinoluneServerInfo? _server;
   bool _busy = false;
+
+  /// The user ticked that the password goes over plain HTTP.
+  bool _plainHttpOk = false;
   SourceException? _error;
 
   bool get _editing => widget.initial != null;
@@ -106,6 +112,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
       _busy = true;
       _error = null;
       _server = null;
+      _plainHttpOk = false;
     });
     try {
       final server = await link.probe(_address.text.trim());
@@ -132,6 +139,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     final link = _link;
     final server = _server;
     if (link == null || server == null) return;
+    if (_plainHttp(server) && !_plainHttpOk) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -163,11 +171,16 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
     }
   }
 
+  /// No certificate: the server speaks plain HTTP.
+  static bool _plainHttp(KinoluneServerInfo server) =>
+      server.fingerprint == null;
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
     final server = _server;
+    final blocked = server != null && _plainHttp(server) && !_plainHttpOk;
     const gap = SizedBox(height: 12);
     final title = _editing
         ? l.sourcesEditTitle
@@ -210,12 +223,11 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
             style: theme.textTheme.bodySmall,
           ),
         ] else
-          Text(
-            l.sourcesKinolunePlainHttp,
+          PlainHttpWarning(
             key: const ValueKey('kinolune-plain-http'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
-            ),
+            acknowledged: _plainHttpOk,
+            enabled: !_busy,
+            onChanged: (v) => setState(() => _plainHttpOk = v),
           ),
         gap,
         TextField(
@@ -232,7 +244,7 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
           enabled: !_busy,
           obscureText: true,
           decoration: InputDecoration(labelText: l.addSourcePassword),
-          onSubmitted: (_) => _busy ? null : _signIn(),
+          onSubmitted: (_) => _busy || blocked ? null : _signIn(),
         ),
         const SizedBox(height: 8),
         Text(l.sourcesKinoluneTokenNote, style: theme.textTheme.bodySmall),
@@ -298,7 +310,9 @@ class _KinoluneSourceFormState extends State<KinoluneSourceForm> {
               ),
               FilledButton(
                 key: const ValueKey('kinolune-submit'),
-                onPressed: _busy ? null : (server == null ? _connect : _signIn),
+                onPressed: _busy || blocked
+                    ? null
+                    : (server == null ? _connect : _signIn),
                 child: Text(
                   server == null
                       ? l.sourcesKinoluneConnect
