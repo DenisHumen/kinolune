@@ -27,6 +27,7 @@ class _PageState extends State<_Page> {
     textDirection: TextDirection.ltr,
     // A page's own node (a scroll view in the app).
     child: Semantics(
+      key: const ValueKey('page'),
       container: true,
       explicitChildNodes: true,
       child: Column(
@@ -49,17 +50,9 @@ class _PageState extends State<_Page> {
 List<SemanticsNode> _children(SemanticsNode n) =>
     n.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder);
 
-SemanticsNode _root(WidgetTester t) =>
-    t.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!;
-
-/// The node that holds the page's three parts.
-SemanticsNode _page(WidgetTester t) {
-  var n = _root(t);
-  while (_children(n).length == 1) {
-    n = _children(n).single;
-  }
-  return n;
-}
+/// The page's own node, holding its parts.
+SemanticsNode _page(WidgetTester t) =>
+    t.getSemantics(find.byKey(const ValueKey('page')));
 
 void main() {
   testWidgets('an empty slot keeps its node between its siblings and takes '
@@ -114,6 +107,7 @@ void main() {
       Directionality(
         textDirection: TextDirection.ltr,
         child: Semantics(
+          key: const ValueKey('page'),
           container: true,
           explicitChildNodes: true,
           child: Column(
