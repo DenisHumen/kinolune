@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 6;
+pub const API_MINOR: u32 = 8;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -50,6 +50,7 @@ pub fn api_version() -> String {
         (name = "jobs", description = "Server jobs: library scans now, more types later (SRV-011)"),
         (name = "events", description = "Live events over WebSocket: jobs, scans, library, playback, new servers (SRV-011)"),
         (name = "libraries", description = "Library folders, scans and folder browsing for administrators (SRV-005)"),
+        (name = "family", description = "Server family for administrators: status, key, leave (SRV-025)"),
     ),
     // Frames of the event stream: no operation returns them as a body.
     components(schemas(crate::events::ServerEvent)),
@@ -106,8 +107,8 @@ pub struct ActivityReport {
     /// is more.
     #[schema(minimum = 0)]
     pub sessions: u32,
-    /// The main reason when busy: `playback`, `recording` or `scan`
-    /// (in this order of precedence); empty when idle. New reasons may be
+    /// The main reason when busy: `playback`, `recording`, `scan` or
+    /// `transcode` (in this order of precedence); empty when idle. New reasons may be
     /// added.
     pub reason: String,
 }

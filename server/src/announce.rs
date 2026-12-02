@@ -94,6 +94,29 @@ impl Announcer {
         Ok(())
     }
 
+    /// Announces the server family this server is in, TXT `fam`
+    /// (SRV-025: the owner changes it from an app). Blocking.
+    pub fn set_family(&self, family: Option<&str>) -> Result<(), DiscoveryError> {
+        let mut txt = self
+            .txt
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if txt.family.as_deref() == family {
+            return Ok(());
+        }
+        let next = ServerTxt {
+            family: family.map(str::to_owned),
+            ..txt.clone()
+        };
+        self.registration.update(&Announcement::server(
+            self.instance.clone(),
+            self.port,
+            &next,
+        ))?;
+        *txt = next;
+        Ok(())
+    }
+
     /// DNS-SD full name as announced.
     pub fn fullname(&self) -> &str {
         self.registration.fullname()

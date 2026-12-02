@@ -26,6 +26,8 @@
 //!   lands on an earlier keyframe; its extra fragments are dropped. The
 //!   audio is copied or re-encoded alone (E-AC-3 or AAC). Segments far
 //!   behind the player are removed: a remux is large.
+//! - Optimized copies for download — background jobs that write one MP4
+//!   per file and bit rate — are [`optimize`] (SRV-012).
 
 pub(crate) mod api;
 pub mod args;
@@ -33,6 +35,7 @@ pub mod decide;
 pub mod fmp4;
 pub mod hls;
 pub mod keyframes;
+pub mod optimize;
 pub mod probe;
 
 use std::collections::HashMap;
