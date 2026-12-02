@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MPL-2.0
+# systemd --user unit for the self-hosted runner supervisor (ADR-0196).
+# Install: copy tools/ci/self-hosted/ to ~/kinolune-runner/, then
+#   cp ~/kinolune-runner/kinolune-runner.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now kinolune-runner
+# Needs `loginctl enable-linger` for the user (to run without a session).
+[Unit]
+Description=Kinolune ephemeral self-hosted GitHub Actions runners
+After=network-online.target
+
+[Service]
+Type=simple
+Environment=KR_ENV_FILE=%h/.config/kinolune-runner/env
+Environment=GH_CONFIG_DIR=%h/.config/kinolune-runner/gh
+ExecStart=%h/kinolune-runner/supervisor.sh run
+ExecStop=%h/kinolune-runner/supervisor.sh stop
+Nice=10
+Restart=always
+RestartSec=30
+KillMode=mixed
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target
