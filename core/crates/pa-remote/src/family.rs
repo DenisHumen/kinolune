@@ -42,6 +42,9 @@ pub struct FamilyCatalog {
     /// Servers that want a new sign-in or whose certificate changed (their
     /// addresses): the user has to act, so this is not hidden.
     pub needs_sign_in: Vec<String>,
+    /// Address of each server that answered, by server id (SRV-025: the
+    /// app finds its source of a server by the address).
+    pub addresses: std::collections::BTreeMap<String, String>,
 }
 
 impl Family {
@@ -103,6 +106,8 @@ impl Family {
             match answer {
                 Ok(catalog) => {
                     out.online.push(catalog.server_id.clone());
+                    out.addresses
+                        .insert(catalog.server_id.clone(), client.address().to_owned());
                     catalogs.push(catalog);
                 }
                 Err(Error::Unauthorized(_) | Error::Untrusted(_)) => {
