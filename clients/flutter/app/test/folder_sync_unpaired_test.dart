@@ -44,8 +44,9 @@ void main() {
       );
       final services = await demoServices(sync: pc);
       await services.setLocale(Locale(lang));
-      final folder = (await services.sourceManager.list())
-          .firstWhere((s) => s.type.folderSyncable);
+      final folder = (await services.sourceManager.list()).firstWhere(
+        (s) => s.type.folderSyncable,
+      );
       pc.folder = FolderSyncState(
         mode: FolderSyncMode.manual,
         sourceId: folder.id,
@@ -65,8 +66,10 @@ void main() {
 
       // «Подключить к семье»: the code field of «join» gets the focus.
       final pair = find.byKey(const ValueKey('devices-folder-pair'));
-      expect(find.descendant(of: pair, matching: find.text(l.ui064FolderPair)),
-          findsOneWidget);
+      expect(
+        find.descendant(of: pair, matching: find.text(l.ui064FolderPair)),
+        findsOneWidget,
+      );
       await t.tap(pair);
       await settle(t, 6);
       final code = find.byKey(const ValueKey('devices-code'));
@@ -83,8 +86,10 @@ void main() {
       await settle(t, 10);
       expect(pc.paired, isTrue);
       expect(pc.folder.error, isNull);
-      expect(find.byKey(const ValueKey('devices-folder-unpaired')),
-          findsNothing);
+      expect(
+        find.byKey(const ValueKey('devices-folder-unpaired')),
+        findsNothing,
+      );
       expect(find.byKey(const ValueKey('devices-folder-pair')), findsNothing);
       expect(t.takeException(), isNull);
     });
@@ -116,8 +121,9 @@ void main() {
     final pc = FakeDeviceSync(id: 'pc', name: 'PC');
     final services = await demoServices(sync: pc);
     await services.setLocale(const Locale('ru'));
-    final folder = (await services.sourceManager.list())
-        .firstWhere((s) => s.type.folderSyncable);
+    final folder = (await services.sourceManager.list()).firstWhere(
+      (s) => s.type.folderSyncable,
+    );
     pc.folder = FolderSyncState(
       mode: FolderSyncMode.auto,
       sourceId: folder.id,

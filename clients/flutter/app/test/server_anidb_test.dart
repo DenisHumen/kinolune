@@ -211,8 +211,9 @@ void main() {
     expect(find.text(l.serverSetupErrorNetwork), findsOneWidget);
   });
 
-  testWidgets('plain HTTP to another machine: the password is not asked',
-      (t) async {
+  testWidgets('plain HTTP to another machine: the password is not asked', (
+    t,
+  ) async {
     final l = lookupAppLocalizations(const Locale('uk'));
     setSurface(t, const Size(1280, 900));
     final s = _Session(
