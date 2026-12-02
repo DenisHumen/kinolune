@@ -2178,14 +2178,11 @@ impl Inner {
         let mut families: BTreeMap<String, Vec<String>> = BTreeMap::new();
         // Devices alone that offer themselves (SYNC-015).
         for s in mdns.discovery.services_of(ServiceKind::Pairing) {
-            let offer = s
-                .txt
-                .get(TXT_FAMILY)
-                .filter(|_| {
-                    s.txt.get(TXT_JOIN).is_none()
-                        && s.txt.get(TXT_FOR).is_none()
-                        && s.txt.get(TXT_ACK).is_none()
-                });
+            let offer = s.txt.get(TXT_FAMILY).filter(|_| {
+                s.txt.get(TXT_JOIN).is_none()
+                    && s.txt.get(TXT_FOR).is_none()
+                    && s.txt.get(TXT_ACK).is_none()
+            });
             let Some(family) = offer.filter(|f| own.as_deref() != Some(*f)) else {
                 continue;
             };
@@ -2243,15 +2240,13 @@ impl Inner {
         .map_err(|e| ServiceError::new("invalid", e.to_string()))?;
         // Announced in place of an earlier request (same instance).
         let announcement = match old.and_then(|a| a._announcement) {
-            Some(registration) => {
-                match registration.update(&self.ask_announcement(&ask)) {
-                    Ok(()) => Some(registration),
-                    Err(e) => {
-                        tracing::warn!(error = %e, "join: request not announced");
-                        None
-                    }
+            Some(registration) => match registration.update(&self.ask_announcement(&ask)) {
+                Ok(()) => Some(registration),
+                Err(e) => {
+                    tracing::warn!(error = %e, "join: request not announced");
+                    None
                 }
-            }
+            },
             None => mdns.and_then(|mdns| {
                 mdns.advertiser
                     .announce(&self.ask_announcement(&ask))
@@ -2435,7 +2430,15 @@ impl Inner {
         let changed = {
             let mut state = lock(&self.state);
             let before = shown_asks(&state);
-            self.note_ask_locked(&mut state, instance, origin, ask, now, mdns.as_deref(), &mut dropped);
+            self.note_ask_locked(
+                &mut state,
+                instance,
+                origin,
+                ask,
+                now,
+                mdns.as_deref(),
+                &mut dropped,
+            );
             dropped.extend(promote_asks(&mut state, now));
             shown_asks(&state) != before
         };
@@ -2512,7 +2515,9 @@ impl Inner {
             let victim = state
                 .asks
                 .iter()
-                .filter(|(_, seen)| !seen.shown && per_origin[seen.origin.as_str()] > from_origin + 1)
+                .filter(|(_, seen)| {
+                    !seen.shown && per_origin[seen.origin.as_str()] > from_origin + 1
+                })
                 .max_by_key(|(_, seen)| (per_origin[seen.origin.as_str()], seen.first_ms))
                 .map(|(id, _)| id.clone());
             match victim.and_then(|v| state.asks.remove(&v)) {
@@ -2549,7 +2554,12 @@ impl Inner {
     }
 
     /// The mDNS announcement of this device's answer to request `id`.
-    fn ack_announcement(&self, id: &str, ack: &JoinAck, mdns: Option<&Mdns>) -> Option<Announcement> {
+    fn ack_announcement(
+        &self,
+        id: &str,
+        ack: &JoinAck,
+        mdns: Option<&Mdns>,
+    ) -> Option<Announcement> {
         mdns?;
         Some(Announcement {
             kind: ServiceKind::Pairing,

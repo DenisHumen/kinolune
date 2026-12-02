@@ -907,7 +907,9 @@ fn ask_answered(
     origin: Option<std::net::IpAddr>,
 ) -> Vec<(String, String)> {
     let txt = new.service.join_ask_txt().unwrap();
-    member.service.note_join_request_from(instance, origin, &txt);
+    member
+        .service
+        .note_join_request_from(instance, origin, &txt);
     let taken = member
         .service
         .join_acks_txt()
@@ -915,7 +917,9 @@ fn ask_answered(
         .any(|ack| new.service.note_join_ack(ack));
     assert!(taken, "{instance}: answered");
     let txt = new.service.join_ask_txt().unwrap();
-    member.service.note_join_request_from(instance, origin, &txt);
+    member
+        .service
+        .note_join_request_from(instance, origin, &txt);
     txt
 }
 
@@ -998,16 +1002,30 @@ fn join_requests_survive_a_flood() {
     // shows once the user answers one of the shown.
     let other = app("Other", DeviceClass::Desktop, None);
     let others: Vec<String> = (0..MAX_PENDING)
-        .map(|n| stranger_asks(&other, &other.service.offered_family_id(), 300 + n, format!("10.0.0.{n}").parse().unwrap()))
+        .map(|n| {
+            stranger_asks(
+                &other,
+                &other.service.offered_family_id(),
+                300 + n,
+                format!("10.0.0.{n}").parse().unwrap(),
+            )
+        })
         .collect();
     assert_eq!(other.service.join_requests().len(), MAX_PENDING);
     let laptop = app("Laptop", DeviceClass::Desktop, None);
-    laptop.service.join_ask(&other.service.offered_family_id()).unwrap();
+    laptop
+        .service
+        .join_ask(&other.service.offered_family_id())
+        .unwrap();
     ask_answered(&laptop, &other, "Laptop", Some("10.0.1.1".parse().unwrap()));
     assert!(laptop.service.join_ask_code().is_some());
     let requests = other.service.join_requests();
     assert_eq!(requests.len(), MAX_PENDING);
-    assert!(requests.iter().all(|r| r.device_id != laptop.service.device_id()));
+    assert!(
+        requests
+            .iter()
+            .all(|r| r.device_id != laptop.service.device_id())
+    );
     other.service.join_decline(&others[0]);
     assert!(
         other
@@ -1018,7 +1036,12 @@ fn join_requests_survive_a_flood() {
     );
     // Never more known than MAX_KNOWN.
     for n in 0..40 {
-        stranger_asks(&other, &other.service.offered_family_id(), 400 + n, format!("10.0.2.{n}").parse().unwrap());
+        stranger_asks(
+            &other,
+            &other.service.offered_family_id(),
+            400 + n,
+            format!("10.0.2.{n}").parse().unwrap(),
+        );
     }
     assert!(other.service.join_acks_txt().len() <= MAX_KNOWN);
 
@@ -1040,7 +1063,9 @@ fn join_requests_survive_a_flood() {
     let fresh = app("Fresh", DeviceClass::Tv, None);
     fresh.service.join_ask(&family).unwrap();
     let txt = fresh.service.join_ask_txt().unwrap();
-    phone.service.note_join_request_from("Fresh", Some("192.168.1.40".parse().unwrap()), &txt);
+    phone
+        .service
+        .note_join_request_from("Fresh", Some("192.168.1.40".parse().unwrap()), &txt);
     let commitment = txt.iter().find(|(k, _)| k == "c").unwrap().1.clone();
     let forged = vec![
         ("ack".to_owned(), commitment),
@@ -1048,7 +1073,9 @@ fn join_requests_survive_a_flood() {
     ];
     assert!(fresh.service.note_join_ack(&forged));
     let revealed = fresh.service.join_ask_txt().unwrap();
-    phone.service.note_join_request_from("Fresh", Some("192.168.1.40".parse().unwrap()), &revealed);
+    phone
+        .service
+        .note_join_request_from("Fresh", Some("192.168.1.40".parse().unwrap()), &revealed);
     assert!(
         phone
             .service

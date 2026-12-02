@@ -459,10 +459,7 @@ mod tests {
         let code = ask.short_code().unwrap();
         assert_eq!(code.len(), 9);
         assert_eq!(&code[4..5], "-");
-        assert!(
-            code.bytes()
-                .all(|b| b == b'-' || BASE32.contains(&b))
-        );
+        assert!(code.bytes().all(|b| b == b'-' || BASE32.contains(&b)));
         // A second answer is not taken.
         assert!(!ask.take_ack(&JoinAck::new(&[2; 32], &first)));
         assert_eq!(ask.short_code().unwrap(), code);
@@ -479,10 +476,7 @@ mod tests {
         answered(&mut again, &[1; 32]);
         assert_ne!(again.commitment, ask.commitment);
         assert_ne!(again.short_code(), ask.short_code());
-        assert_ne!(
-            again.code().unwrap().expose(),
-            ask.code().unwrap().expose()
-        );
+        assert_ne!(again.code().unwrap().expose(), ask.code().unwrap().expose());
         let mut other_member = ask.clone();
         other_member.member_nonce = None;
         let seen = parse(&other_member.to_txt()).unwrap();
@@ -501,7 +495,13 @@ mod tests {
         let n = ask.nonce.unwrap();
         let m = ask.member_nonce.unwrap();
         assert_ne!(
-            short_code(&ask.key, "ffeeddccbbaa99887766554433221100", &ask.commitment, &n, &m),
+            short_code(
+                &ask.key,
+                "ffeeddccbbaa99887766554433221100",
+                &ask.commitment,
+                &n,
+                &m
+            ),
             ask.short_code().unwrap()
         );
     }
@@ -562,8 +562,7 @@ mod tests {
         assert_eq!(a, JoinAck::new(&[5; 32], &seen));
         assert_ne!(a, JoinAck::new(&[6; 32], &seen));
         let txt = a.to_txt();
-        let back =
-            JoinAck::from_txt(|k| txt.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()));
+        let back = JoinAck::from_txt(|k| txt.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()));
         assert_eq!(back, Some(a));
         assert_eq!(JoinAck::from_txt(|_| None::<&str>), None);
         // An answer to another request is not taken.
