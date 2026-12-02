@@ -61,6 +61,9 @@ uuid.workspace = true
 futures-util = { workspace = true, features = ["sink"] }
 # The app's client of this server (SRV-006): end-to-end tests.
 pa-remote = { path = "../core/crates/pa-remote" }
+# The app's offline copies (SRV-012: an optimized copy downloaded end to end).
+pa-offline = { path = "../core/crates/pa-offline" }
+pa-storage = { path = "../core/crates/pa-storage" }
 pa-scanner = { path = "../core/crates/pa-scanner" }
 pa-sources = { path = "../core/crates/pa-sources" }
 pa-vfs = { path = "../core/crates/pa-vfs" }

@@ -362,6 +362,52 @@ pub struct StreamLink {
     pub content_type: String,
 }
 
+/// The optimized copy of a file for download at one bit rate (SRV-012).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct OptimizedCopy {
+    pub file_id: i64,
+    /// `4000` or `8000`.
+    pub bitrate_kbps: u32,
+    /// `ready`, `queued`, `running`, `paused`, `retrying`, `failed` or
+    /// `none`; see [`OptimizedCopy::is_ready`].
+    pub state: String,
+    /// 0.0..=1.0 while the server makes it.
+    #[serde(default)]
+    pub progress: Option<f64>,
+    /// Size of a ready copy, bytes.
+    #[serde(default)]
+    pub size: Option<u64>,
+    /// About how large it will be, bytes.
+    #[serde(default)]
+    pub estimated_size: Option<u64>,
+    /// The server job making it.
+    #[serde(default)]
+    pub job_id: Option<i64>,
+    /// Why making it failed.
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+impl OptimizedCopy {
+    /// The copy can be downloaded.
+    #[must_use]
+    pub fn is_ready(&self) -> bool {
+        self.state == "ready"
+    }
+
+    /// Making it failed (see `error`).
+    #[must_use]
+    pub fn is_failed(&self) -> bool {
+        self.state == "failed"
+    }
+}
+
+/// Both optimized copies of a file.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub(crate) struct OptimizedList {
+    pub copies: Vec<OptimizedCopy>,
+}
+
 /// A page of files.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct FilePage {
