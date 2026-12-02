@@ -203,12 +203,24 @@ class HomeLiveController extends ChangeNotifier {
     _wake();
   }
 
-  /// No row shows the list any more: stop, and refresh on the next show.
+  int _rows = 0;
+
+  /// A row shows the list.
+  void attach() => _rows++;
+
+  /// A row no longer shows the list. When none does after this frame (not
+  /// a row rebuilt in another place of Home), polling stops and the next
+  /// show refreshes.
   void detach() {
+    _rows--;
     _visible = false;
-    _timer?.cancel();
-    _timer = null;
-    _due = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_rows > 0) return;
+      _timer?.cancel();
+      _timer = null;
+      _due = true;
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _wake() {
@@ -447,7 +459,9 @@ class _LiveShelfState extends State<_LiveShelf>
   void initState() {
     super.initState();
     _slots = [for (final s in widget.controller.streams) _Slot(s)];
-    widget.controller.addListener(_changed);
+    widget.controller
+      ..attach()
+      ..addListener(_changed);
   }
 
   @override
@@ -457,7 +471,9 @@ class _LiveShelfState extends State<_LiveShelf>
       oldWidget.controller
         ..removeListener(_changed)
         ..detach();
-      widget.controller.addListener(_changed);
+      widget.controller
+        ..attach()
+        ..addListener(_changed);
       _slots = [for (final s in widget.controller.streams) _Slot(s)];
       _planCheck();
     }

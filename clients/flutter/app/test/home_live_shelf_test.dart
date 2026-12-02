@@ -231,7 +231,8 @@ void main() {
     });
 
     testWidgets('scrolled away: no request', (t) async {
-      final (_, b) = await _app(t, size: const Size(1280, 500));
+      // Short enough for the row to leave the view entirely.
+      final (_, b) = await _app(t, size: const Size(1280, 320));
       final list = find
           .ancestor(of: find.byKey(_shelf), matching: find.byType(Scrollable))
           .first;
@@ -505,9 +506,11 @@ void main() {
       images['https://frames.test/b']!.complete(
         ImageInfo(image: pixel.clone()),
       );
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 16));
-      await t.pump(const Duration(milliseconds: 100));
+      // The stream reports the frame, the next frame starts the fade.
+      for (var i = 0; i < 3; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      await t.pump(const Duration(milliseconds: 200));
       // Fading in over the old one...
       expect(state.shown, 'https://frames.test/a');
       final fade = t.widget<FadeTransition>(
