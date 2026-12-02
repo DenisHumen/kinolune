@@ -4,7 +4,8 @@
 //! Every user change becomes an [`Op`]: a unique [`OpId`] (UUIDv7), the
 //! [`Hlc`] timestamp of the change and an [`OpBody`]. Ops carry only stable
 //! ids (`profiles.sync_id`, [`MediaKey`], external refs), never local row ids,
-//! paths of files or secrets (ADR-0004, docs/research/04 §1.8).
+//! paths of files or secrets in clear text (ADR-0004, docs/research/04
+//! §1.8); a secret travels only in the E2E container of [`crate::seal`].
 
 use std::fmt;
 use std::str::FromStr;
@@ -236,6 +237,29 @@ pub enum OpBody {
         phase: UploadPhase,
         info: String,
     },
+    /// Twitch sign-in shared by the family's devices (TWI-045,
+    /// [`crate::twitch_auth`]): the account and its token pair sealed with
+    /// the family key (context `twitch-auth:<profile>:<user_id>`). Never in
+    /// clear text: [`OpBody::validate`] refuses a `secret` that is not a
+    /// container, and `user_id`/`login` must have the form of Twitch ids.
+    #[serde(rename = "twitch_auth.set")]
+    TwitchAuthSet {
+        profile: String,
+        user_id: String,
+        login: String,
+        secret: String,
+    },
+    /// "Sign out on all devices": the tombstone of `twitch_auth/<profile>`.
+    #[serde(rename = "twitch_auth.clear")]
+    TwitchAuthClear { profile: String, user_id: String },
+    /// Whether `device` takes the shared Twitch sign-in of `profile`:
+    /// `false` after "sign out on this device" (or on it from Devices).
+    #[serde(rename = "twitch_auth.device")]
+    TwitchAuthDevice {
+        profile: String,
+        device: String,
+        active: bool,
+    },
 }
 
 /// The durable steps of a library upload (LIB-028).
@@ -404,6 +428,12 @@ impl OpBody {
                 return format!("tag\u{1f}{profile}\u{1f}{key}\u{1f}{target}");
             }
             Self::UploadEvent { upload, .. } => ["upload", "", upload],
+            Self::TwitchAuthSet { profile, .. } | Self::TwitchAuthClear { profile, .. } => {
+                ["twitch_auth", "", profile]
+            }
+            Self::TwitchAuthDevice {
+                profile, device, ..
+            } => ["twitch_auth_device", profile, device],
         };
         parts.join("\u{1f}")
     }
@@ -582,6 +612,34 @@ impl OpBody {
                     return Err(Error::Invalid("upload info"));
                 }
                 Ok(())
+            }
+            Self::TwitchAuthSet {
+                profile,
+                user_id,
+                login,
+                secret,
+            } => {
+                check_ref(profile, "profile")?;
+                crate::twitch_auth::check_account(user_id, login)?;
+                if crate::seal::is_sealed(secret) {
+                    Ok(())
+                } else {
+                    Err(Error::Invalid("sealed twitch tokens"))
+                }
+            }
+            Self::TwitchAuthClear { profile, user_id } => {
+                check_ref(profile, "profile")?;
+                crate::twitch_auth::check_user_id(user_id)
+            }
+            Self::TwitchAuthDevice {
+                profile, device, ..
+            } => {
+                check_ref(profile, "profile")?;
+                if crate::hlc::is_valid_device_id(device) {
+                    Ok(())
+                } else {
+                    Err(Error::Invalid("device id"))
+                }
             }
         }
     }

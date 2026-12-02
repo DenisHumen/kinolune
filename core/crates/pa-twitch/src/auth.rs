@@ -30,6 +30,17 @@
 //!   the user enables sending chat messages, [`SCOPE_CLIPS_EDIT`] only on the
 //!   first "Clip" press (TWI-040).
 //!
+//! - **Family devices (TWI-045, ADR-NNNN).** With a [`TokenSync`] hook the
+//!   pair is shared with the user's own paired devices over `pa-sync`,
+//!   sealed with the family key (`pa_sync::twitch_auth`): a new pair (sign
+//!   in, refresh) is published, a pair of another device is taken with
+//!   [`TwitchAuth::adopt`]. The single-use refresh token makes two devices
+//!   race: the loser gets `invalid_grant`, takes the newest pair of the
+//!   family and retries; while the family has not delivered it yet it
+//!   answers [`AuthError::AwaitingSync`] for up to
+//!   [`AuthConfig::peer_grace`] before asking to sign in again. Still never
+//!   in clear text anywhere but the OS secret store and memory.
+//!
 //! [`AuthorizedHelix`] ties this to [`HelixClient`]: it hands the client a
 //! fresh token before each call and, when Helix answers `401`
 //! ([`Error::Unauthorized`]), refreshes once and retries.
@@ -62,6 +73,9 @@ pub const DEFAULT_SCOPES: &[&str] = &[SCOPE_READ_FOLLOWS, SCOPE_READ_CHAT];
 pub const REFRESH_MARGIN: Duration = Duration::from_secs(10 * 60);
 /// How often Twitch wants an app to validate its token.
 pub const VALIDATE_INTERVAL: Duration = Duration::from_secs(60 * 60);
+/// How long a device whose refresh token another family device spent waits
+/// for that device's new pair before asking to sign in again (TWI-045).
+pub const PEER_GRACE: Duration = Duration::from_secs(2 * 60);
 
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 /// Extra wait Twitch asks for on `slow_down` (RFC 8628 §3.5).
@@ -91,6 +105,11 @@ pub enum AuthError {
     /// in the Twitch settings, password change): sign in again.
     #[error("Twitch sign-in expired, please sign in again")]
     ReauthRequired,
+    /// Another of the user's devices refreshed the shared pair and its new
+    /// pair has not arrived yet (TWI-045): try again in a moment; after
+    /// [`AuthConfig::peer_grace`] this becomes [`AuthError::ReauthRequired`].
+    #[error("waiting for the Twitch sign-in from another device")]
+    AwaitingSync,
     /// Any other answer of the identity service.
     #[error("Twitch identity error {status}: {message}")]
     Twitch {
@@ -125,6 +144,9 @@ pub struct AuthConfig {
     pub refresh_margin: Duration,
     /// Interval of [`TwitchAuth::validate_if_due`] ([`VALIDATE_INTERVAL`]).
     pub validate_interval: Duration,
+    /// Wait for another device's pair after a spent refresh token
+    /// ([`PEER_GRACE`]); only with a [`TokenSync`] hook.
+    pub peer_grace: Duration,
 }
 
 impl AuthConfig {
@@ -137,6 +159,7 @@ impl AuthConfig {
             user_agent: format!("Kinolune/{}", env!("CARGO_PKG_VERSION")),
             refresh_margin: REFRESH_MARGIN,
             validate_interval: VALIDATE_INTERVAL,
+            peer_grace: PEER_GRACE,
         }
     }
 }
@@ -224,6 +247,101 @@ impl Tokens {
         register_known(&SecretString::new(self.access.secret()));
         register_known(&self.refresh);
     }
+
+    fn same_pair(&self, other: &Tokens) -> bool {
+        self.access == other.access && self.refresh.expose() == other.refresh.expose()
+    }
+
+    fn from_stored(stored: Stored) -> Self {
+        Self {
+            access: AccessToken::new(stored.access_token),
+            refresh: SecretString::new(stored.refresh_token),
+            expires_at: stored.expires_at,
+            scopes: stored.scopes,
+            user_id: stored.user_id,
+            login: stored.login,
+        }
+    }
+}
+
+fn stored_json(tokens: &Tokens) -> AuthResult<String> {
+    serde_json::to_string(&StoredRef {
+        v: STORED_VERSION,
+        access_token: tokens.access.secret(),
+        refresh_token: tokens.refresh.expose(),
+        expires_at: tokens.expires_at,
+        scopes: &tokens.scopes,
+        user_id: &tokens.user_id,
+        login: &tokens.login,
+    })
+    .map_err(|_| AuthError::Decode("tokens".to_owned()))
+}
+
+/// A token pair to hand to the user's other devices (TWI-045): `pa-sync`
+/// seals [`SharedTokens::to_payload`] with the family key, the receiver
+/// reads it back with [`SharedTokens::from_payload`] and passes it to
+/// [`TwitchAuth::adopt`]. `Debug` shows only the account.
+#[derive(Clone)]
+pub struct SharedTokens {
+    tokens: Tokens,
+}
+
+impl std::fmt::Debug for SharedTokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SharedTokens")
+            .field("user_id", &self.tokens.user_id)
+            .field("login", &self.tokens.login)
+            .field("expires_at", &self.tokens.expires_at)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for SharedTokens {
+    fn eq(&self, other: &Self) -> bool {
+        self.tokens.same_pair(&other.tokens)
+    }
+}
+
+impl SharedTokens {
+    /// Twitch user id of the pair.
+    pub fn user_id(&self) -> &str {
+        &self.tokens.user_id
+    }
+
+    /// Login of the pair.
+    pub fn login(&self) -> &str {
+        &self.tokens.login
+    }
+
+    /// The account of the pair (no secrets).
+    pub fn account(&self) -> Account {
+        self.tokens.account()
+    }
+
+    /// The pair as the bytes to seal (the JSON of the secret store).
+    pub fn to_payload(&self) -> AuthResult<SecretString> {
+        stored_json(&self.tokens).map(SecretString::new)
+    }
+
+    /// A pair from opened bytes of another device. The tokens are
+    /// registered with [`redact`] at once.
+    pub fn from_payload(payload: &[u8]) -> AuthResult<Self> {
+        let stored: Stored = serde_json::from_slice(payload)
+            .map_err(|_| AuthError::Decode("shared tokens".to_owned()))?;
+        let tokens = Tokens::from_stored(stored);
+        tokens.register();
+        Ok(Self { tokens })
+    }
+}
+
+/// The hook between [`TwitchAuth`] and the family sync (TWI-045). The app
+/// implements it over `pa_sync::twitch_auth`; calls must not block long
+/// (they run on the async workers).
+pub trait TokenSync: Send + Sync {
+    /// This device has a new pair (sign-in or refresh): share it.
+    fn publish(&self, tokens: &SharedTokens);
+    /// The newest pair the family knows for `user_id`, if any.
+    fn latest(&self, user_id: &str) -> Option<SharedTokens>;
 }
 
 #[derive(Serialize)]
@@ -284,6 +402,16 @@ struct ErrorBody {
 struct State {
     tokens: Option<Tokens>,
     validated_at: Option<SystemTime>,
+    /// Since when the refresh token is spent by another device and its
+    /// new pair has not arrived (TWI-045).
+    spent_since: Option<SystemTime>,
+}
+
+/// How one refresh request ended.
+enum Refresh {
+    Fresh(Tokens),
+    /// Twitch says the refresh token is no longer valid.
+    Spent,
 }
 
 /// Twitch sign-in of this device: Device Code Flow, refresh, validation,
@@ -295,6 +423,7 @@ pub struct TwitchAuth {
     store: Arc<dyn SecretStore>,
     state: Mutex<State>,
     refresh_lock: tokio::sync::Mutex<()>,
+    sync: Mutex<Option<Arc<dyn TokenSync>>>,
 }
 
 impl std::fmt::Debug for TwitchAuth {
@@ -331,6 +460,7 @@ impl TwitchAuth {
             store,
             state: Mutex::new(State::default()),
             refresh_lock: tokio::sync::Mutex::new(()),
+            sync: Mutex::new(None),
         }
     }
 
@@ -363,16 +493,10 @@ impl TwitchAuth {
         let Some(value) = self.blocking(move |s| s.get(&key)).await? else {
             return Ok(None);
         };
+        // serde messages may quote the value: never pass them on.
         let stored: Stored = serde_json::from_str(value.expose())
-            .map_err(|e| AuthError::Decode(format!("stored tokens: {e}")))?;
-        let tokens = Tokens {
-            access: AccessToken::new(stored.access_token),
-            refresh: SecretString::new(stored.refresh_token),
-            expires_at: stored.expires_at,
-            scopes: stored.scopes,
-            user_id: stored.user_id,
-            login: stored.login,
-        };
+            .map_err(|_| AuthError::Decode("stored tokens".to_owned()))?;
+        let tokens = Tokens::from_stored(stored);
         let account = tokens.account();
         self.replace(Some(tokens));
         Ok(Some(account))
@@ -477,8 +601,13 @@ impl TwitchAuth {
         };
         self.persist(&tokens).await?;
         let account = tokens.account();
-        self.replace(Some(tokens));
-        self.lock().validated_at = Some(self.clock.now());
+        self.replace(Some(tokens.clone()));
+        {
+            let mut state = self.lock();
+            state.validated_at = Some(self.clock.now());
+            state.spent_since = None;
+        }
+        self.publish(&tokens);
         Ok(Some(account))
     }
 
@@ -585,14 +714,119 @@ impl TwitchAuth {
         self.forget_tokens(&tokens).await
     }
 
+    // ----- family devices (TWI-045) ----------------------------------------
+
+    /// Connects (or with `None` disconnects) the family sync hook.
+    pub fn set_token_sync(&self, sync: Option<Arc<dyn TokenSync>>) {
+        *self.sync.lock().unwrap_or_else(PoisonError::into_inner) = sync;
+    }
+
+    /// The current pair to share, if signed in.
+    pub fn export(&self) -> Option<SharedTokens> {
+        self.lock()
+            .tokens
+            .clone()
+            .map(|tokens| SharedTokens { tokens })
+    }
+
+    /// Takes a pair another family device published: stores it and uses it
+    /// from now on. The same pair again changes nothing (`Ok(false)`).
+    /// Waits for a running refresh, so it never undoes it.
+    pub async fn adopt(&self, shared: SharedTokens) -> AuthResult<bool> {
+        let _guard = self.refresh_lock.lock().await;
+        let same = self
+            .lock()
+            .tokens
+            .as_ref()
+            .is_some_and(|t| t.same_pair(&shared.tokens));
+        if same {
+            return Ok(false);
+        }
+        self.install(shared.tokens).await?;
+        Ok(true)
+    }
+
+    /// "Sign out on this device": deletes the local copy without revoking
+    /// it (the other devices keep using the shared pair).
+    pub async fn forget_local(&self) -> AuthResult<()> {
+        let _guard = self.refresh_lock.lock().await;
+        let Some(tokens) = self.lock().tokens.clone() else {
+            return Ok(());
+        };
+        self.forget_tokens(&tokens).await
+    }
+
     // ----- internals -----------------------------------------------------
+
+    fn token_sync(&self) -> Option<Arc<dyn TokenSync>> {
+        self.sync
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn publish(&self, tokens: &Tokens) {
+        if let Some(sync) = self.token_sync() {
+            sync.publish(&SharedTokens {
+                tokens: tokens.clone(),
+            });
+        }
+    }
+
+    /// Stores and uses a pair of another device.
+    async fn install(&self, tokens: Tokens) -> AuthResult<()> {
+        self.replace(Some(tokens.clone()));
+        self.lock().spent_since = None;
+        self.persist(&tokens).await
+    }
+
+    /// The family's newest pair for the account of `spent`, if it is
+    /// another pair than the spent one.
+    fn newer_from_family(&self, spent: &Tokens) -> Option<Tokens> {
+        let latest = self.token_sync()?.latest(&spent.user_id)?;
+        (latest.tokens.user_id == spent.user_id
+            && latest.tokens.refresh.expose() != spent.refresh.expose())
+        .then_some(latest.tokens)
+    }
+
+    /// The refresh token is spent and the family has nothing newer: wait
+    /// for it a while (with a sync hook), then sign out and ask again.
+    async fn spent(&self, current: &Tokens) -> AuthResult<Tokens> {
+        if self.token_sync().is_some() {
+            let now = self.clock.now();
+            let since = *self.lock().spent_since.get_or_insert(now);
+            let waited = now.duration_since(since).unwrap_or(Duration::ZERO);
+            if waited < self.config.peer_grace {
+                return Err(AuthError::AwaitingSync);
+            }
+        }
+        self.forget_tokens(current).await?;
+        Err(AuthError::ReauthRequired)
+    }
 
     async fn refresh_if(&self, still_needed: impl Fn(&Tokens) -> bool) -> AuthResult<Tokens> {
         let _guard = self.refresh_lock.lock().await;
-        let current = self.current()?;
-        if !still_needed(&current) {
-            return Ok(current);
+        let mut current = self.current()?;
+        // At most: our pair, then the family's newer pair.
+        for _ in 0..2 {
+            if !still_needed(&current) {
+                return Ok(current);
+            }
+            match self.refresh_once(&current).await? {
+                Refresh::Fresh(fresh) => return Ok(fresh),
+                Refresh::Spent => match self.newer_from_family(&current) {
+                    Some(newer) => {
+                        self.install(newer.clone()).await?;
+                        current = newer;
+                    }
+                    None => return self.spent(&current).await,
+                },
+            }
         }
+        self.spent(&current).await
+    }
+
+    async fn refresh_once(&self, current: &Tokens) -> AuthResult<Refresh> {
         let request = self.form(
             "token",
             &[
@@ -604,9 +838,11 @@ impl TwitchAuth {
         let response = self.send(request).await?;
         if !is_success(&response) {
             let message = error_text(&response).to_ascii_lowercase();
-            if response.status == 401 || message.contains("invalid refresh token") {
-                self.forget_tokens(&current).await?;
-                return Err(AuthError::ReauthRequired);
+            if response.status == 401
+                || message.contains("invalid refresh token")
+                || message.contains("invalid_grant")
+            {
+                return Ok(Refresh::Spent);
             }
             return Err(twitch_error(&response));
         }
@@ -623,11 +859,13 @@ impl TwitchAuth {
             user_id: current.user_id.clone(),
             login: current.login.clone(),
         };
-        // The old refresh token is spent: keep the new pair in memory even
-        // if the store fails, then report the store error.
+        // The old refresh token is spent: keep the new pair in memory and
+        // share it even if the store fails, then report the store error.
         self.replace(Some(fresh.clone()));
+        self.lock().spent_since = None;
+        self.publish(&fresh);
         self.persist(&fresh).await?;
-        Ok(fresh)
+        Ok(Refresh::Fresh(fresh))
     }
 
     async fn validate_token(&self, token: &AccessToken) -> AuthResult<Option<Validation>> {
@@ -655,23 +893,17 @@ impl TwitchAuth {
 
     async fn persist(&self, tokens: &Tokens) -> AuthResult<()> {
         let key = secret_key(&tokens.user_id)?;
-        let doc = serde_json::to_string(&StoredRef {
-            v: STORED_VERSION,
-            access_token: tokens.access.secret(),
-            refresh_token: tokens.refresh.expose(),
-            expires_at: tokens.expires_at,
-            scopes: &tokens.scopes,
-            user_id: &tokens.user_id,
-            login: &tokens.login,
-        })
-        .map_err(|e| AuthError::Decode(e.to_string()))?;
-        let value = SecretString::new(doc);
+        let value = SecretString::new(stored_json(tokens)?);
         self.blocking(move |s| s.set(&key, &value)).await
     }
 
     async fn forget_tokens(&self, tokens: &Tokens) -> AuthResult<()> {
         self.replace(None);
-        self.lock().validated_at = None;
+        {
+            let mut state = self.lock();
+            state.validated_at = None;
+            state.spent_since = None;
+        }
         let key = secret_key(&tokens.user_id)?;
         self.blocking(move |s| s.delete(&key)).await.map(|_| ())
     }
@@ -846,5 +1078,62 @@ impl AuthorizedHelix {
             self.helix.sign_out();
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod family_tests {
+    use super::*;
+    use crate::testing::{FixtureTransport, ManualClock};
+    use pa_secrets::MemoryStore;
+
+    fn payload(access: &str, refresh: &str) -> Vec<u8> {
+        serde_json::json!({
+            "v": 1, "access_token": access, "refresh_token": refresh,
+            "expires_at": 1_764_100_000_u64, "scopes": ["user:read:follows"],
+            "user_id": "141981764", "login": "twitchdev"
+        })
+        .to_string()
+        .into_bytes()
+    }
+
+    fn auth() -> (TwitchAuth, Arc<FixtureTransport>, Arc<MemoryStore>) {
+        let transport = Arc::new(FixtureTransport::new());
+        let store = Arc::new(MemoryStore::new());
+        let auth = TwitchAuth::with_clock(
+            AuthConfig::new(ClientId::new("kinolunetest").unwrap()),
+            transport.clone(),
+            Arc::new(ManualClock::at_unix(1_764_000_000)),
+            store.clone(),
+        );
+        (auth, transport, store)
+    }
+
+    #[test]
+    fn shared_tokens_round_trip_and_hide_in_debug() {
+        let access = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5";
+        let shared = SharedTokens::from_payload(&payload(access, "r1")).unwrap();
+        assert_eq!((shared.user_id(), shared.login()), ("141981764", "twitchdev"));
+        assert!(!format!("{shared:?}").contains(access));
+        let back = SharedTokens::from_payload(shared.to_payload().unwrap().expose().as_bytes())
+            .unwrap();
+        assert_eq!(back, shared);
+        assert!(!redact(&format!("x {access} y")).contains(access), "registered");
+        assert!(SharedTokens::from_payload(b"{not json").is_err());
+    }
+
+    #[tokio::test]
+    async fn adopt_stores_once_and_forget_local_does_not_revoke() {
+        let (auth, transport, store) = auth();
+        let shared = SharedTokens::from_payload(&payload("aaa", "rrr")).unwrap();
+        assert!(auth.adopt(shared.clone()).await.unwrap());
+        assert!(!auth.adopt(shared.clone()).await.unwrap(), "same pair: no-op");
+        assert_eq!(auth.export(), Some(shared));
+        let key = SecretKey::twitch_tokens("141981764").unwrap();
+        assert!(store.get(&key).unwrap().is_some());
+        auth.forget_local().await.unwrap();
+        assert!(auth.account().is_none());
+        assert!(store.get(&key).unwrap().is_none());
+        assert!(transport.requests().is_empty(), "no /oauth2/revoke");
     }
 }

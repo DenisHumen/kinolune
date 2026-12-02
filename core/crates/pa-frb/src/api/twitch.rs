@@ -135,7 +135,8 @@ impl From<tw::Error> for TwitchApiError {
 impl From<tw::AuthError> for TwitchApiError {
     fn from(e: tw::AuthError) -> Self {
         let kind = match &e {
-            tw::AuthError::Transport(_) => TwitchErrorKind::Network,
+            // A family device's new pair is on its way (TWI-045): retry.
+            tw::AuthError::Transport(_) | tw::AuthError::AwaitingSync => TwitchErrorKind::Network,
             tw::AuthError::NotSignedIn => TwitchErrorKind::SignedOut,
             tw::AuthError::ReauthRequired => TwitchErrorKind::ReauthRequired,
             tw::AuthError::AccessDenied => TwitchErrorKind::LoginDenied,

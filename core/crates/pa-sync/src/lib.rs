@@ -4,7 +4,8 @@
 //! - [`hlc`]: hybrid logical clock; timestamps order all ops without a server.
 //! - [`op`]: sync operations with a UUIDv7 [`OpId`] (progress, watched,
 //!   favorites, ratings, playlists, folder rules, settings without secrets,
-//!   Twitch follows, sources, profiles, user categories and tags).
+//!   Twitch follows, sources, profiles, user categories and tags, the
+//!   shared Twitch sign-in).
 //! - [`SyncState`]: last-writer-wins register per field; any order of the
 //!   same ops gives the same state.
 //! - [`outbox`]: the SQLite outbox with idempotent enqueue and retries.
@@ -36,6 +37,11 @@
 //! - [`folder`]: sync through a shared folder of a source (SYNC-007): an
 //!   append-only journal per device in `/.kinolune/state/`, read by the
 //!   others from their cursors, compacted into snapshots.
+//!
+//! - [`twitch_auth`]: Twitch sign-in on all of the family's devices
+//!   (TWI-045): the `twitch_auth/<profile>` register with the token pair
+//!   sealed with the family key, the device flags and what a device does
+//!   after a sync round.
 //!
 //! - [`nodelog`]: a log per node with gapless `seq` and a hash chain,
 //!   version vectors, anti-entropy and digests of the materialised state
@@ -84,6 +90,7 @@ pub mod proto;
 pub mod seal;
 pub mod setup;
 mod state;
+pub mod twitch_auth;
 pub mod upload;
 
 pub use hlc::{Hlc, HlcClock};
