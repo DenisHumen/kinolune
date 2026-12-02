@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MPL-2.0
 --
--- META-011 (ADR-NNNN-anidb-account): files recognised by their ed2k hash
+-- META-011 (ADR-0197-anidb-account): files recognised by their ed2k hash
 -- through AniDB's UDP API with the user's own account. Expand-only
 -- (LIB-002).
 --
