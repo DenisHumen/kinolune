@@ -450,10 +450,10 @@ class _LiveShelfState extends State<_LiveShelf>
   }
 
   @override
-  void didUpdateWidget(_LiveShelf old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.controller, widget.controller)) {
-      old.controller
+  void didUpdateWidget(_LiveShelf oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller
         ..removeListener(_changed)
         ..detach();
       widget.controller.addListener(_changed);
@@ -851,8 +851,8 @@ class LiveFrameState extends State<LiveFrame>
   }
 
   @override
-  void didUpdateWidget(LiveFrame old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(LiveFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
     final url = widget.url;
     if (url == shown || url == incoming) return;
     if (shown == null || _plain(url) || _plain(shown)) {

@@ -23,7 +23,6 @@ import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_models.dart';
-import 'package:kinolune/twitch/twitch_service.dart';
 import 'package:kinolune/widgets/rolling_count.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -413,7 +412,7 @@ void main() {
       final (services, _) = await _app(t);
       final played = <String>[];
       services.twitch.embedPlayer = (context, target) async =>
-          played.add(target.login);
+          played.add('${target.login}');
       await t.tap(_card('pixelheron'));
       await settle(t);
       expect(played, ['pixelheron']);
@@ -437,7 +436,7 @@ void main() {
       );
       final played = <String>[];
       services.twitch.embedPlayer = (context, target) async =>
-          played.add(target.login);
+          played.add('${target.login}');
       final first = find.descendant(
         of: _card('pixelheron'),
         matching: find.byType(AspectRatio),
