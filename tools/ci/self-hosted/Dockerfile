@@ -66,6 +66,9 @@ RUN chown root:root /usr/local/bin/kinolune-job-guard.sh /usr/local/bin/kinolune
  && chown -R root:root /home/runner/bin /home/runner/externals \
  && find /home/runner -maxdepth 1 -type f -name '*.sh' -exec chown root:root {} +
 
+# Debug builds with line tables only and no incremental state: a fresh
+# container never reuses incremental data, and full debuginfo makes every
+# Rust target directory several times larger on the shared disk.
 ENV KR_CACHE=/home/runner/cache \
     ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/bin/kinolune-job-guard.sh
 ENV CARGO_HOME=${KR_CACHE}/cargo \
@@ -80,6 +83,9 @@ ENV CARGO_HOME=${KR_CACHE}/cargo \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
     ImageOS=ubuntu24 \
     NODE_USE_ENV_PROXY=1 \
+    CARGO_INCREMENTAL=0 \
+    CARGO_PROFILE_DEV_DEBUG=line-tables-only \
+    CARGO_PROFILE_TEST_DEBUG=line-tables-only \
     PATH=/home/runner/cache/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 USER runner

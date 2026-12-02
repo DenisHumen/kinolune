@@ -17,7 +17,7 @@
 # Settings (environment, or the file in KR_ENV_FILE):
 #   KR_REPO             owner/repo                         (DenisHumen/kinolune)
 #   KR_MAIN_SLOTS       runners for main                   (1)
-#   KR_PR_SLOTS         runners for pull requests          (4)
+#   KR_PR_SLOTS         runners for pull requests          (3)
 #   KR_CPUSET           CPUs shared by all runners         (16-31: 16 threads)
 #   KR_MEMORY           memory cap per runner              (10g)
 #   KR_TMPFS            size of /tmp in a runner (in RAM)  (4g)
@@ -36,7 +36,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 
 KR_REPO="${KR_REPO:-DenisHumen/kinolune}"
 KR_MAIN_SLOTS="${KR_MAIN_SLOTS:-1}"
-KR_PR_SLOTS="${KR_PR_SLOTS:-4}"
+KR_PR_SLOTS="${KR_PR_SLOTS:-3}"
 KR_CPUSET="${KR_CPUSET:-16-31}"
 KR_MEMORY="${KR_MEMORY:-10g}"
 KR_TMPFS="${KR_TMPFS:-4g}"
@@ -150,8 +150,14 @@ watchdog() {
     sleep 30
     free_gb=$(($(df -Pk "$KR_DISK_PATH" | awk 'NR==2{print $4}') / 1048576))
     if [ "$free_gb" -lt "$KR_DISK_MIN_GB" ]; then
-      log "watchdog: only ${free_gb} GiB free on $KR_DISK_PATH: killing all runners"
-      docker ps --format '{{.Names}}' | grep -E "$RUNNERS" | xargs -r docker kill >/dev/null 2>&1 || true
+      # Kill the runner that wrote the most, one per tick, until there is room.
+      name="$(docker ps --format '{{.Names}}' | grep -E "$RUNNERS" | while read -r n; do
+        printf '%s %s\n' "$(docker container inspect --size -f '{{.SizeRw}}' "$n" 2>/dev/null || echo 0)" "$n"
+      done | sort -rn | awk 'NR==1{print $2}')"
+      if [ -n "$name" ]; then
+        log "watchdog: only ${free_gb} GiB free on $KR_DISK_PATH: killing $name"
+        docker kill "$name" >/dev/null 2>&1 || true
+      fi
       continue
     fi
     docker ps --format '{{.Names}}' | grep -E "$RUNNERS" | while read -r name; do
