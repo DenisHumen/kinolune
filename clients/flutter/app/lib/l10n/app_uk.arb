@@ -2609,5 +2609,6 @@
   "offlineQualityOptimizedHint": "{height}p · близько {size}",
   "offlineQualityNote": "Сервер спершу перекодує фільм у менший MP4, потім телефон його завантажить.",
   "offlineStatePreparing": "Сервер готує копію",
-  "offlineOptimizedLabel": "Оптимізовано · {mbps} Мбіт/с"
+  "offlineOptimizedLabel": "Оптимізовано · {mbps} Мбіт/с",
+  "twitchViewersCount": "{count, plural, one{{shown} глядач} few{{shown} глядачі} many{{shown} глядачів} other{{shown} глядача}}"
 }
