@@ -233,7 +233,38 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             family: server.family().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
+        .layer(middleware::from_fn(security_headers))
         .layer(middleware::from_fn(log_request))
+}
+
+/// Headers every response gets (SRV-017 security review). The server
+/// serves JSON and media only, never pages: nothing may be sniffed into
+/// HTML, framed or run as a script, and a stream link (a credential in the
+/// path) must not leak as `Referer` from a page that embeds it. Answers to
+/// sign-in, refresh and token requests are never cached.
+async fn security_headers(request: Request, next: Next) -> Response {
+    let no_store = request.uri().path().starts_with("/api/v1/auth/");
+    let mut response = next.run(request).await;
+    let h = response.headers_mut();
+    for (name, value) in [
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::X_FRAME_OPTIONS, "DENY"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; frame-ancestors 'none'; sandbox",
+        ),
+    ] {
+        h.entry(name)
+            .or_insert(header::HeaderValue::from_static(value));
+    }
+    if no_store {
+        h.insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("no-store"),
+        );
+    }
+    response
 }
 
 /// What a LAN peer may reach before the first administrator exists: the
@@ -704,5 +735,54 @@ mod tests {
             call(&app, "POST", "/api/v1/auth/challenge", LAN, None).await,
             StatusCode::OK
         );
+    }
+
+    /// Every response carries the hardening headers; sign-in answers are
+    /// never cached (SRV-017).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn security_headers_on_every_response() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = crate::Config {
+            listen: "127.0.0.1:0".parse().unwrap(),
+            tls: crate::config::TlsConfig {
+                enabled: false,
+                ..Default::default()
+            },
+            ..crate::Config::default()
+        };
+        let server = crate::Server::bind(&config, tmp.path()).await.unwrap();
+        let app = router(&server);
+        for (method, path, no_store) in [
+            ("GET", "/health", false),
+            ("GET", "/api/v1/no-such-route", false),
+            ("POST", "/api/v1/auth/login", true),
+        ] {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{}"))
+                .unwrap();
+            request
+                .extensions_mut()
+                .insert(ConnectInfo(PeerAddr("127.0.0.1:40000".parse().unwrap())));
+            let response = app.clone().oneshot(request).await.unwrap();
+            let h = response.headers();
+            assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff", "{path}");
+            assert_eq!(h[header::X_FRAME_OPTIONS], "DENY", "{path}");
+            assert_eq!(h[header::REFERRER_POLICY], "no-referrer", "{path}");
+            assert!(
+                h[header::CONTENT_SECURITY_POLICY]
+                    .to_str()
+                    .unwrap()
+                    .contains("default-src 'none'"),
+                "{path}"
+            );
+            assert_eq!(
+                h.get(header::CACHE_CONTROL).is_some_and(|v| v == "no-store"),
+                no_store,
+                "{path}"
+            );
+        }
     }
 }
