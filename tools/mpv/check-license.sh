@@ -7,10 +7,12 @@
 #   check-license.sh --artifact <out-dir>       static scan of libmpv + FFmpeg in an artifact
 #   check-license.sh --run <out-dir>            compile check_libmpv.c against the artifact
 #                                               and run it (native target only)
+#   check-license.sh --crates <crates.txt>      licences of the Rust crates in libdovi
 #
 # Fails (exit 1) unless mpv is built with -Dgpl=false, none of its GPL-only
-# features is enabled, no GPL/nonfree library is linked, and the bundled FFmpeg
-# passes tools/ffmpeg/check-license.sh ("LGPL version 2.1 or later").
+# features is enabled, no GPL/nonfree library is linked, the bundled FFmpeg
+# passes tools/ffmpeg/check-license.sh ("LGPL version 2.1 or later"), and
+# libdovi (PLAY-014) is inside with only permissive Rust crates.
 set -euo pipefail
 
 PA_MPV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -78,12 +80,37 @@ check_artifact() {
         else bad "no 'mpv features:' line in $out/BUILDINFO.txt"; fi
     done < <(find "$out" \( -name 'libmpv.so*' -o -name 'libmpv*.dylib' -o -name 'libmpv-*.dll' \) -type f -print0)
     [ "$found" = 1 ] || bad "no libmpv shared library found under $out"
+    check_libdovi "$out"
     # No GPL/nonfree library may be referenced by anything we ship.
     while IFS= read -r -d '' f; do
         if LC_ALL=C grep -aqE -- "$MPV_FORBIDDEN_LIBS_RE" "$f"; then
             bad "$(basename "$f") references a GPL/nonfree library: $(LC_ALL=C grep -aEo -- "$MPV_FORBIDDEN_LIBS_RE" "$f" | sort -u | tr '\n' ' ')"
         fi
     done < <(find "$out" \( -name '*.so*' -o -name '*.dylib' -o -name '*.dll' \) -type f -print0)
+}
+
+# libdovi (PLAY-014): in BUILDINFO, in libplacebo's features, in the binary,
+# and every Rust crate it brings is permissive (MIT, Apache-2.0, ...).
+check_libdovi() {
+    local out="$1" info="$1/BUILDINFO.txt" crates="$1/share/licenses/libdovi-crates.txt" f
+    if grep -Eq '^  libdovi [0-9.]+ \(MIT\) sha256=' "$info" 2>/dev/null; then ok "BUILDINFO lists libdovi (MIT)"
+    else bad "BUILDINFO.txt does not list libdovi"; fi
+    if grep -Eq '^libplacebo features: (.* )?libdovi( |$)' "$info" 2>/dev/null; then ok "libplacebo built with libdovi"
+    else bad "libplacebo features in BUILDINFO.txt lack libdovi"; fi
+    [ -s "$out/share/licenses/libdovi-LICENSE" ] || bad "missing share/licenses/libdovi-LICENSE"
+    [ -s "$out/share/licenses/libdovi-crates-LICENSES.txt" ] || bad "missing share/licenses/libdovi-crates-LICENSES.txt"
+    [ -s "$out/share/licenses/rust-std-LICENSE-MIT" ] || bad "missing share/licenses/rust-std-LICENSE-MIT"
+    if [ -s "$crates" ]; then check_crates "$crates"
+    else bad "missing share/licenses/libdovi-crates.txt"; fi
+    # Rust keeps the crate's (remapped) source path for its panic messages.
+    while IFS= read -r -d '' f; do
+        if LC_ALL=C grep -aqF -- "dolby_vision-" "$f"; then ok "$(basename "$f") contains libdovi"
+        else bad "$(basename "$f") does not contain libdovi"; fi
+    done < <(find "$out" \( -name 'libmpv.so*' -o -name 'libmpv*.dylib' -o -name 'libmpv-*.dll' \) -type f -print0)
+}
+
+check_crates() {
+    python3 "$PA_MPV_ROOT/lib/rust_licenses.py" --check "$1" || fail=1
 }
 
 run_check() {
@@ -100,11 +127,12 @@ run_check() {
     CFLAGS="${CFLAGS:-}" LDFLAGS="${LDFLAGS:-}" "$PA_FF_ROOT/check-license.sh" --run "$out" || fail=1
 }
 
-[ $# -eq 2 ] || { sed -n '4,13p' "$0"; exit 2; }
+[ $# -eq 2 ] || { sed -n '4,15p' "$0"; exit 2; }
 case "$1" in
     --config) check_config "$2" ;;
     --artifact) check_artifact "$2" ;;
     --run) run_check "$2" ;;
-    *) sed -n '4,13p' "$0"; exit 2 ;;
+    --crates) check_crates "$2" ;;
+    *) sed -n '4,15p' "$0"; exit 2 ;;
 esac
 exit "$fail"
