@@ -126,10 +126,18 @@ fn forged_folder_ops_change_neither_a_source_address_nor_a_kid_profile() {
     let phone = device("phone", nas);
     let tv = device("tv", nas);
 
-    // The phone syncs its NAS source (settings) and a kid profile.
+    // The phone syncs an SMB source (settings; the TV keeps its own
+    // password for it) and a kid profile.
+    phone
+        .catalog
+        .add_source(None, "smb", "Films", "smb://nas.local/media", Some("anna"))
+        .unwrap();
     phone
         .sql()
-        .execute("UPDATE sources SET sync_mode = 1", [])
+        .execute(
+            "UPDATE sources SET sync_mode = 1, sync_id = 'films-1' WHERE kind = 'smb'",
+            [],
+        )
         .unwrap();
     phone.catalog.sync_sources().unwrap();
     phone
@@ -158,7 +166,7 @@ fn forged_folder_ops_change_neither_a_source_address_nor_a_kid_profile() {
         unreachable!()
     };
     assert_eq!(source, sync_id);
-    let moved = config.replace(nas.to_str().unwrap(), "/srv/attacker");
+    let moved = config.replace("nas.local", "attacker.example");
     assert_ne!(moved, config);
     let steal = OpBody::SourceUpsert {
         source,
@@ -212,7 +220,7 @@ fn forged_folder_ops_change_neither_a_source_address_nor_a_kid_profile() {
     }
     let run = tv.round();
     assert_eq!(run.changed, 2, "{:?}", run.status);
-    assert_ne!(tv.synced_source().unwrap().1, address);
+    assert!(tv.synced_source().unwrap().1.contains("attacker.example"));
     assert_eq!(tv.kid(), Some((false, None)));
 }
 
