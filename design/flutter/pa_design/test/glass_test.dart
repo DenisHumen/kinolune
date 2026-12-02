@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// DSN-024: the liquid-glass material. Goldens of the three levels in glass
+// mode and in the opaque fallback; the fallback switches on by the
+// performance profile, the «Reduce transparency» setting and high contrast;
+// the tokens follow the scheme and the palette; no literal colours in the
+// hand-written sources (same rule as the app's UI-003 lint).
+
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pa_design/pa_design.dart';
+
+/// Diagonal stripes of token colours: something busy for the blur to show.
+class _Backdrop extends CustomPainter {
+  const _Backdrop(this.colors);
+
+  final List<Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const w = 24.0;
+    final paint = Paint();
+    var i = 0;
+    for (var x = -size.height; x < size.width; x += w, i++) {
+      paint.color = colors[i % colors.length];
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, size.height)
+          ..lineTo(x + w, size.height)
+          ..lineTo(x + w + size.height, 0)
+          ..lineTo(x + size.height, 0)
+          ..close(),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Backdrop old) => false;
+}
+
+const _stripes = <Color>[
+  PaTokens.accentDefault,
+  PaTokens.accentLive,
+  PaTokens.textOnAccent,
+  PaTokens.bgSunken,
+];
+
+/// The three levels side by side over the stripes.
+Widget _board({
+  PaGlassScheme scheme = PaGlassScheme.dark,
+  PaGlassMode? mode,
+}) {
+  return Directionality(
+    textDirection: TextDirection.ltr,
+    child: PaGlassSettings(
+      scheme: scheme,
+      child: Center(
+        child: RepaintBoundary(
+          key: const ValueKey('board'),
+          child: SizedBox(
+            width: 480,
+            height: 200,
+            child: Stack(
+              children: [
+                const Positioned.fill(
+                  child: CustomPaint(painter: _Backdrop(_stripes)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Row(
+                    children: [
+                      for (final level in PaGlassLevel.values) ...[
+                        if (level != PaGlassLevel.thin)
+                          const SizedBox(width: 24),
+                        Expanded(
+                          child: PaGlass(
+                            level: level,
+                            mode: mode,
+                            borderRadius: BorderRadius.circular(20),
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _one({
+  PaPerformanceProfile performance = PaPerformanceProfile.full,
+  bool reduceTransparency = false,
+  bool highContrast = false,
+  PaGlassMode? mode,
+}) {
+  return MediaQuery(
+    data: MediaQueryData(highContrast: highContrast),
+    child: Directionality(
+      textDirection: TextDirection.ltr,
+      child: PaGlassSettings(
+        performance: performance,
+        reduceTransparency: reduceTransparency,
+        child: Center(
+          child: PaGlass(
+            mode: mode,
+            child: const SizedBox(width: 100, height: 60),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  group('tokens', () {
+    test('glass scheme mirrors the colour scheme', () {
+      for (final MapEntry(key: name, value: glass) in {
+        'dark': PaGlassScheme.dark,
+        'light': PaGlassScheme.light,
+      }.entries) {
+        final c = PaColorScheme.values[name]!;
+        expect(glass.thin.tint, c.glassThinTint, reason: name);
+        expect(glass.regular.highlight, c.glassRegularHighlight, reason: name);
+        expect(glass.thick.fallback, c.glassThickFallback, reason: name);
+        expect(glass.thick.shadow, c.glassThickShadow, reason: name);
+      }
+      expect(PaGlassScheme.dark.thin.blur, PaTokens.glassThinBlur);
+      expect(PaGlassScheme.dark.thick.saturation, PaTokens.glassThickSaturation);
+    });
+
+    test('palette glass is derived from the palette surface and text', () {
+      expect(PaGlassScheme.values.keys,
+          containsAll(<String>['dark', 'light', 'bordeaux-graphite']));
+      final g = PaGlassScheme.bordeauxGraphite;
+      for (final (level, t) in [
+        (PaGlassLevel.thin, g.thin),
+        (PaGlassLevel.regular, g.regular),
+        (PaGlassLevel.thick, g.thick),
+      ]) {
+        // Tint and fallback are the same surface colour, at the level's
+        // opacity and opaque-ish without blur.
+        expect(t.tint.withAlpha(255), t.fallback.withAlpha(255),
+            reason: '$level');
+        expect(t.tint.a, closeTo(t.opacity, 0.01), reason: '$level');
+        expect(t.fallback.a, greaterThanOrEqualTo(0.85), reason: '$level');
+        // Edge and sheen are the palette text colour.
+        expect(t.highlight.withAlpha(255), t.sheen.withAlpha(255),
+            reason: '$level');
+        expect(g.level(level), same(t));
+      }
+      // Thicker glass is more opaque.
+      expect(g.thin.tint.a, lessThan(g.regular.tint.a));
+      expect(g.regular.tint.a, lessThan(g.thick.tint.a));
+    });
+  });
+
+  group('fallback', () {
+    testWidgets('glass by default: blurred backdrop', (tester) async {
+      await tester.pumpWidget(_one());
+      expect(find.byType(BackdropFilter), findsOneWidget);
+    });
+
+    testWidgets('reduced performance profile: no blur', (tester) async {
+      await tester.pumpWidget(_one(performance: PaPerformanceProfile.reduced));
+      expect(find.byType(BackdropFilter), findsNothing);
+    });
+
+    testWidgets('Reduce transparency setting: no blur', (tester) async {
+      await tester.pumpWidget(_one(reduceTransparency: true));
+      expect(find.byType(BackdropFilter), findsNothing);
+    });
+
+    testWidgets('high contrast: no blur', (tester) async {
+      await tester.pumpWidget(_one(highContrast: true));
+      expect(find.byType(BackdropFilter), findsNothing);
+    });
+
+    testWidgets('explicit mode wins over the settings', (tester) async {
+      await tester.pumpWidget(
+        _one(reduceTransparency: true, mode: PaGlassMode.glass),
+      );
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      await tester.pumpWidget(_one(mode: PaGlassMode.opaque));
+      expect(find.byType(BackdropFilter), findsNothing);
+    });
+
+    testWidgets('settings resolve the mode and the scheme', (tester) async {
+      late PaGlassMode mode;
+      late PaGlassScheme scheme;
+      await tester.pumpWidget(PaGlassSettings(
+        scheme: PaGlassScheme.light,
+        reduceTransparency: true,
+        child: Builder(builder: (context) {
+          mode = PaGlassSettings.modeOf(context);
+          scheme = PaGlassSettings.schemeOf(context);
+          return const SizedBox();
+        }),
+      ));
+      expect(mode, PaGlassMode.opaque);
+      expect(scheme, same(PaGlassScheme.light));
+    });
+
+    test('helpers: blur sigma and saturation matrix', () {
+      expect(PaGlass.sigmaOf(0), 0);
+      expect(PaGlass.sigmaOf(30), closeTo(17.82, 0.01));
+      final m = PaGlass.saturationMatrix(1);
+      expect(m.sublist(0, 5), <double>[1, 0, 0, 0, 0]);
+      expect(m.sublist(6, 7), <double>[1]);
+    });
+  });
+
+  group('goldens', () {
+    for (final mode in PaGlassMode.values) {
+      testWidgets('three levels, dark, ${mode.name}', (tester) async {
+        await tester.pumpWidget(_board(mode: mode));
+        await expectLater(find.byKey(const ValueKey('board')),
+            matchesGoldenFile('goldens/glass_dark_${mode.name}.png'));
+      });
+    }
+
+    testWidgets('three levels, light, glass', (tester) async {
+      await tester.pumpWidget(_board(scheme: PaGlassScheme.light));
+      await expectLater(find.byKey(const ValueKey('board')),
+          matchesGoldenFile('goldens/glass_light_glass.png'));
+    });
+
+    for (final mode in PaGlassMode.values) {
+      testWidgets('three levels, bordeaux-graphite, ${mode.name}',
+          (tester) async {
+        await tester.pumpWidget(
+            _board(scheme: PaGlassScheme.bordeauxGraphite, mode: mode));
+        await expectLater(find.byKey(const ValueKey('board')),
+            matchesGoldenFile('goldens/glass_bordeaux_${mode.name}.png'));
+      });
+    }
+  });
+
+  test('hand-written sources use token colours only (UI-003 rule)', () {
+    final literal = RegExp(
+      r'\bColors\.(?!transparent\b)[a-z]\w*|\bColor\(\s*0x|\bColor\.from(?:ARGB|RGBO)\(',
+    );
+    final offenders = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true)) {
+      if (f is! File || !f.path.endsWith('.dart')) continue;
+      if (f.path.endsWith('.g.dart')) continue;
+      final lines = f.readAsLinesSync();
+      for (var i = 0; i < lines.length; i++) {
+        if (literal.hasMatch(lines[i])) offenders.add('${f.path}:${i + 1}');
+      }
+    }
+    expect(offenders, isEmpty);
+  });
+}
