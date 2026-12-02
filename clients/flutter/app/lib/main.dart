@@ -75,6 +75,7 @@ import 'twitch/live_notifications.dart';
 import 'twitch/live_notifications_platform.dart';
 import 'twitch/remote_config_refresh.dart';
 import 'twitch/twitch_archive.dart';
+import 'twitch/twitch_auth_sync.dart';
 import 'twitch/twitch_backend.dart';
 import 'twitch/twitch_downloads.dart';
 import 'twitch/twitch_native.dart';
@@ -297,6 +298,22 @@ Future<void> main(List<String> args) async {
         );
       } catch (e) {
         debugPrint('Twitch section on local favourites only: $e');
+      }
+      // TWI-045: the Twitch sign-in on all of the family's devices.
+      if ((twitchBackend, sync, library) case (
+        final CoreTwitchBackend backend,
+        final CoreDeviceSync family,
+        final RustLibrary rust,
+      )) {
+        try {
+          twitchAuthSync.value = await CoreTwitchAuthSyncService.open(
+            library: rust.core,
+            twitch: backend.coreTwitch,
+            events: family.events,
+          );
+        } catch (e) {
+          debugPrint('Twitch sign-in stays on this device: $e');
+        }
       }
       // TWI-004: native Twitch playback only in full builds and only while
       // the signed remote config allows it (the player: TWI-014).
