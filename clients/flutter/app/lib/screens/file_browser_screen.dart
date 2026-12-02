@@ -658,6 +658,7 @@ class _Crumb extends StatelessWidget {
   final String label;
   final bool current;
   final VoidCallback onTap;
+
   /// The first crumb shows the icon of its source.
   final SourceType? sourceType;
 

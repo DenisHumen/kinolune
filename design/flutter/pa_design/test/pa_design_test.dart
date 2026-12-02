@@ -64,7 +64,8 @@ void main() {
     expect(tester.getSize(find.byType(PaSourceBadge).last), const Size(32, 32));
     expect(find.bySemanticsLabel('Kinolune'), findsOneWidget);
     final dark = PaColorScheme.dark;
-    expect(PaSourceBadge.glyphColor(PaSourceIcon.kinolune, dark), dark.textLink);
+    expect(
+        PaSourceBadge.glyphColor(PaSourceIcon.kinolune, dark), dark.textLink);
     expect(PaSourceBadge.glyphColor(PaSourceIcon.plex, dark), dark.iconPrimary);
   });
 }
