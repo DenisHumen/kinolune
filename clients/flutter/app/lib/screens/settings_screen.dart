@@ -147,7 +147,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
       // SRV-021: the own Kinolune server — folders, scans, status.
-      if (services.serverSetup != null)
+      if (services.serverSetup != null || services.serverFamily != null)
         _Entry(
           const ServerSettingsSection(),
           terms: [

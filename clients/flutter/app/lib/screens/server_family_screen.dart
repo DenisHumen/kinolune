@@ -120,9 +120,9 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
     return signed;
   }
 
-  void _say(String text) =>
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(text)));
+  void _say(String text) => ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _merge() async {
     final l = context.l10n;
