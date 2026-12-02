@@ -12,8 +12,11 @@
 // node's children, in order. A new [phase] builds the content anew, so its
 // own children are added in order too (a node kept across a change would
 // stay where it was and the new ones would go after it).
-
-import 'dart:math' as math;
+//
+// An empty slot is 1×1 px: the framework drops nodes with an empty rect,
+// and Flutter orders siblings by position, so two empty slots (or an empty
+// slot and the text right under it) at one point could swap places — the
+// QR and family cards of the first onboarding step did on Linux.
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -30,7 +33,10 @@ class StableSemanticsSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Slot(
-    child: KeyedSubtree(key: ValueKey(phase), child: child),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 1, minHeight: 1),
+      child: KeyedSubtree(key: ValueKey(phase), child: child),
+    ),
   );
 }
 
@@ -41,14 +47,8 @@ class _Slot extends SingleChildRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) => RenderStableSlot();
 }
 
-/// A semantics container that is never dropped from the tree: the
-/// framework drops nodes with an empty rect, so an empty slot still
-/// reports a 1×1 rect (it takes no space in the layout).
+/// A semantics container with ordered children of its own.
 class RenderStableSlot extends RenderProxyBox {
-  @override
-  Rect get semanticBounds =>
-      Offset.zero & Size(math.max(size.width, 1), math.max(size.height, 1));
-
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);

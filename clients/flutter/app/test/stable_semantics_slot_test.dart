@@ -63,13 +63,13 @@ SemanticsNode _page(WidgetTester t) {
 
 void main() {
   testWidgets('an empty slot keeps its node between its siblings and takes '
-      'no space', (t) async {
+      '1 px', (t) async {
     final semantics = t.ensureSemantics();
     await t.pumpWidget(const _Page());
     final slot = t.renderObject<RenderStableSlot>(
       find.byType(StableSemanticsSlot),
     );
-    expect(slot.size, Size.zero);
+    expect(slot.size.height, 1);
     final page = _children(_page(t));
     expect(page.map((n) => n.label), ['Title', '', 'Language']);
     expect(page[1].id, slot.debugSemantics!.id);
@@ -103,6 +103,38 @@ void main() {
     t.state<_PageState>(find.byType(_Page)).show(null);
     await t.pump();
     expect(_children(_page(t)).map((n) => n.id), before);
+    semantics.dispose();
+  });
+
+  // Two empty slots at one point (the QR and family cards of the first
+  // onboarding step) swapped places in Flutter's order by position.
+  testWidgets('two empty slots in a row keep their order', (t) async {
+    final semantics = t.ensureSemantics();
+    await t.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const [
+              Text('Title'),
+              StableSemanticsSlot(key: ValueKey('a'), child: SizedBox.shrink()),
+              StableSemanticsSlot(key: ValueKey('b'), child: SizedBox.shrink()),
+              Text('Language'),
+            ],
+          ),
+        ),
+      ),
+    );
+    int id(String key) => t
+        .renderObject<RenderStableSlot>(find.byKey(ValueKey(key)))
+        .debugSemantics!
+        .id;
+    final page = _children(_page(t));
+    expect(page.map((n) => n.label), ['Title', '', '', 'Language']);
+    expect([page[1].id, page[2].id], [id('a'), id('b')]);
     semantics.dispose();
   });
 }
