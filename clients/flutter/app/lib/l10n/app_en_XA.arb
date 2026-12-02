@@ -2572,5 +2572,13 @@
   "serverManageStatusScanning": "[Šçáññíñĝ…····]",
   "serverManageConfigLibrary": "[Ƒŕóɱ ţĥé šéŕṽéŕ'š çóñƒíĝ ƒíļé············]",
   "serverManageNoticeSwitch": "[Ţéļļ áƀóúţ ñéŵ šéŕṽéŕš óñ ţĥé ñéţŵóŕķ···············]",
-  "serverManageNoticeSwitchSubtitle": "[Å ñóţíƒíçáţíóñ ŵĥéñ á ñéŵ Ķíñóļúñé šéŕṽéŕ ŵáíţš ţó ƀé šéţ úþ, áļšó ŵíţĥ ţĥé áþþ çļóšéð···································]"
+  "serverManageNoticeSwitchSubtitle": "[Å ñóţíƒíçáţíóñ ŵĥéñ á ñéŵ Ķíñóļúñé šéŕṽéŕ ŵáíţš ţó ƀé šéţ úþ, áļšó ŵíţĥ ţĥé áþþ çļóšéð···································]",
+  "offlineQualityTitle": "[Ĥóŵ ţó ðóŵñļóáð?·······]",
+  "offlineQualityOriginal": "[Óŕíĝíñáļ····]",
+  "offlineQualityOriginalHint": "[Ţĥé ƒíļé áš íţ íš, ƀéšţ ǫúáļíţý·············]",
+  "offlineQualityOptimized": "[Óþţíɱížéð ······ {mbps} Ṁƀíţ/š···]",
+  "offlineQualityOptimizedHint": "{height}þ · áƀóúţ···· {size}",
+  "offlineQualityNote": "[Ţĥé šéŕṽéŕ ƒíŕšţ çóñṽéŕţš ţĥé ƒíļɱ ţó á šɱáļļéŕ ṀÞ4, ţĥéñ ţĥé þĥóñé ðóŵñļóáðš íţ.·································]",
+  "offlineStatePreparing": "[Ţĥé šéŕṽéŕ íš þŕéþáŕíñĝ ţĥé çóþý·············]",
+  "offlineOptimizedLabel": "[Óþţíɱížéð ······ {mbps} Ṁƀíţ/š···]"
 }

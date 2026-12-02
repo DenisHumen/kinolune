@@ -2572,5 +2572,13 @@
   "serverManageStatusScanning": "Триває сканування…",
   "serverManageConfigLibrary": "З файлу налаштувань сервера",
   "serverManageNoticeSwitch": "Повідомляти про нові сервери в мережі",
-  "serverManageNoticeSwitchSubtitle": "Сповіщення, коли новий сервер Kinolune чекає на налаштування, навіть якщо застосунок закрито"
+  "serverManageNoticeSwitchSubtitle": "Сповіщення, коли новий сервер Kinolune чекає на налаштування, навіть якщо застосунок закрито",
+  "offlineQualityTitle": "Як завантажити?",
+  "offlineQualityOriginal": "Оригінал",
+  "offlineQualityOriginalHint": "Файл як є, найкраща якість",
+  "offlineQualityOptimized": "Оптимізувати · {mbps} Мбіт/с",
+  "offlineQualityOptimizedHint": "{height}p · близько {size}",
+  "offlineQualityNote": "Сервер спершу перекодує фільм у менший MP4, потім телефон його завантажить.",
+  "offlineStatePreparing": "Сервер готує копію",
+  "offlineOptimizedLabel": "Оптимізовано · {mbps} Мбіт/с"
 }
