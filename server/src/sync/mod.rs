@@ -97,8 +97,12 @@ struct Inner {
     next_conn: std::sync::atomic::AtomicU64,
     pairing: Pairing,
     require_pairing: bool,
-    /// The server family this server is in (SRV-022).
-    family: std::sync::OnceLock<Arc<Member>>,
+    /// The server family this server is in (SRV-022); replaced when the
+    /// owner changes the key from an app (SRV-025).
+    family: std::sync::RwLock<Option<Arc<Member>>>,
+    /// Grows with every change of [`Inner::family`]: links of the old key
+    /// close.
+    family_epoch: watch::Sender<u64>,
     /// Clock of the ops this server makes itself (Media API progress).
     clock: Mutex<HlcClock>,
 }
@@ -146,7 +150,8 @@ impl Hub {
                 next_conn: std::sync::atomic::AtomicU64::new(1),
                 pairing,
                 require_pairing: config.require_pairing,
-                family: std::sync::OnceLock::new(),
+                family: std::sync::RwLock::new(None),
+                family_epoch: watch::channel(0).0,
                 clock: Mutex::new(HlcClock::new(hub_id.clone()).map_err(|_| Error::Sync {
                     path: journal_path.clone(),
                     source: JournalError::Corrupt("hub id"),
@@ -158,14 +163,39 @@ impl Hub {
     // --- server family (SRV-022) ----------------------------------------------
 
     /// Puts this hub into a server family: members are let in with the
-    /// family proof and get the accounts. Once.
+    /// family proof and get the accounts. Replaces the family it was in:
+    /// connections of the old one close (SRV-025).
     pub fn join_family(&self, member: Arc<Member>) {
-        let _ = self.inner.family.set(member);
+        self.set_family(Some(member));
+    }
+
+    /// Takes this hub out of its server family; members' connections
+    /// close.
+    pub fn leave_family(&self) {
+        self.set_family(None);
+    }
+
+    fn set_family(&self, member: Option<Arc<Member>>) {
+        *self
+            .inner
+            .family
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = member;
+        self.inner.family_epoch.send_modify(|e| *e += 1);
     }
 
     /// The family of this server, if it is in one.
-    pub fn family(&self) -> Option<&Arc<Member>> {
-        self.inner.family.get()
+    pub fn family(&self) -> Option<Arc<Member>> {
+        self.inner
+            .family
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Changes of the family ([`Hub::join_family`], [`Hub::leave_family`]).
+    pub fn family_changes(&self) -> watch::Receiver<u64> {
+        self.inner.family_epoch.subscribe()
     }
 
     /// Every frame fanned out from now on.
@@ -492,6 +522,10 @@ impl Connection {
         };
         let mut family = self.hub.inner.pairing.events();
         let mut shutdown = self.hub.inner.shutdown.subscribe();
+        let mut family_epoch = self.hub.family_changes();
+        family_epoch.mark_unchanged();
+        // While a member of the server family is connected (SRV-025).
+        let mut _presence = None;
         let nonce = pa_pairing::auth::nonce().map_err(|e| ConnError::Random(e.to_string()))?;
         let hello = self.hub.hello(&nonce);
         self.send(&hello).await?;
@@ -512,7 +546,6 @@ impl Connection {
         let in_family = self
             .hub
             .family()
-            .cloned()
             .filter(|_| remote.nonce.as_deref().is_some_and(family::is_family_nonce));
         if let (Some(member), Some(peer_nonce)) = (in_family, &remote.nonce) {
             // SRV-022: another server of the family. Both sides prove the
@@ -540,6 +573,7 @@ impl Connection {
                     ) =>
                 {
                     self.peer = true;
+                    _presence = Some(member.present(&remote.device_id, None));
                 }
                 Ok(Ok(None)) => return Ok(()),
                 Ok(Err(e)) => return Err(e),
@@ -678,13 +712,20 @@ impl Connection {
                     let _ = self.socket.send(WsMessage::Close(None)).await;
                     return Ok(());
                 }
+                changed = family_epoch.changed(), if self.peer => {
+                    // The owner changed the family key or left (SRV-025):
+                    // a member of the old family is out.
+                    let _ = changed;
+                    tracing::info!(conn = self.id, device = self.device(), "sync: the server family changed");
+                    return self.fail(code::UNAUTHORIZED, "the server family changed").await;
+                }
             }
         }
     }
 
     /// Sends a member of the server family our accounts (SRV-022).
     async fn send_accounts(&mut self) -> Result<(), ConnError> {
-        let Some(member) = self.hub.family().cloned() else {
+        let Some(member) = self.hub.family() else {
             return Ok(());
         };
         let frame = tokio::task::spawn_blocking(move || member.accounts_frame())
@@ -842,7 +883,7 @@ impl Connection {
             | Message::PullEnd(_) => {}
             Message::Unknown => {
                 if self.peer
-                    && let Some(member) = self.hub.family().cloned()
+                    && let Some(member) = self.hub.family()
                     && let Some(frame) = AccountsFrame::parse(text.as_str())
                 {
                     tokio::task::spawn_blocking(move || member.merge_frame(&frame))

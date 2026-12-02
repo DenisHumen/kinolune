@@ -66,6 +66,8 @@ enum Node {
 #[derive(Debug, Default)]
 struct Tree {
     nodes: HashMap<String, Node>,
+    /// Folder of each library at the root, by library id (SRV-025).
+    roots: HashMap<i64, String>,
 }
 
 impl Tree {
@@ -364,6 +366,24 @@ impl ServerFs {
         }
     }
 
+    /// Path in this tree of the file at `path` inside library `library_id`
+    /// of the server (an [`crate::model::ItemSource`]); `None` when the
+    /// server has no such library or file now (SRV-025).
+    ///
+    /// # Errors
+    ///
+    /// The server could not be listed.
+    pub fn path_of(&self, library_id: i64, path: &str) -> pa_vfs::Result<Option<VfsPath>> {
+        let tree = self.tree()?;
+        let Some(root) = tree.roots.get(&library_id) else {
+            return Ok(None);
+        };
+        let Ok(full) = VfsPath::parse(&format!("/{root}/{}", path.trim_start_matches('/'))) else {
+            return Ok(None);
+        };
+        Ok(matches!(tree.nodes.get(full.as_str()), Some(Node::Media { .. })).then_some(full))
+    }
+
     fn tree(&self) -> pa_vfs::Result<Arc<Tree>> {
         let mut cached = lock(&self.tree);
         if let Some((at, tree)) = cached.as_ref()
@@ -371,9 +391,10 @@ impl ServerFs {
         {
             return Ok(Arc::clone(tree));
         }
-        let fetch = || -> Result<Vec<Listing>, Error> {
+        let fetch = || -> Result<(Vec<Listing>, HashMap<i64, String>), Error> {
             let mut names: HashMap<String, usize> = HashMap::new();
             let mut out = Vec::new();
+            let mut roots = HashMap::new();
             for lib in self.client.libraries()? {
                 let mut name = component(&lib.name, lib.id);
                 let n = names.entry(name.to_lowercase()).or_insert(0);
@@ -383,12 +404,15 @@ impl ServerFs {
                 }
                 let files = self.client.all_files(lib.id)?;
                 let sidecars = self.client.all_sidecars(lib.id)?;
+                roots.insert(lib.id, name.clone());
                 out.push((name, files, sidecars));
             }
-            Ok(out)
+            Ok((out, roots))
         };
-        let libraries = fetch().map_err(|e| vfs_error(&e))?;
-        let tree = Arc::new(build(&libraries));
+        let (libraries, roots) = fetch().map_err(|e| vfs_error(&e))?;
+        let mut tree = build(&libraries);
+        tree.roots = roots;
+        let tree = Arc::new(tree);
         *cached = Some((Instant::now(), Arc::clone(&tree)));
         Ok(tree)
     }
@@ -533,7 +557,7 @@ impl Vfs for ServerFs {
         };
         let copy = match copy {
             Ok(c) => c,
-            // A server before API 1.6.
+            // A server before API 1.7.
             Err(Error::Status(405, _)) => {
                 return Err(VfsError::new(
                     ErrorKind::Unsupported,

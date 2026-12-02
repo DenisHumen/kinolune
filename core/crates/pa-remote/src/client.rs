@@ -848,7 +848,7 @@ impl Client {
     /// `bitrate_kbps` (4000 or 8000) for download: a background transcode
     /// into an MP4. Asking again is cheap: it returns the same job while
     /// it runs and the ready copy when it is done. Needs a server with API
-    /// 1.6 ([`Error::NotFound`] or HTTP 405 from an older one).
+    /// 1.7 ([`Error::NotFound`] or HTTP 405 from an older one).
     pub fn optimize(&self, id: i64, bitrate_kbps: u32) -> Result<OptimizedCopy> {
         let url = self.url(&format!("/api/v1/files/{id}/optimize"));
         let body = serde_json::json!({"bitrate_kbps": bitrate_kbps}).to_string();
