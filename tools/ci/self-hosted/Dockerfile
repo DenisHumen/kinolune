@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Ephemeral self-hosted GitHub Actions runner for TRUSTED CI only (ADR-0196).
+# Ephemeral self-hosted GitHub Actions runner for TRUSTED CI only (ADR-NNNN).
 # One container = one job (--ephemeral), then it is destroyed. No sudo, no
 # Docker CLI, no privileges; the supervisor (supervisor.sh) adds the network
 # and resource limits. Toolchains that change often (Rust toolchain, Flutter,
@@ -59,8 +59,15 @@ RUN install -d -o runner -g runner /home/runner/cache
 
 COPY --chmod=0755 sudo-shim.sh /usr/local/bin/sudo
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/kinolune-runner-entrypoint
+# Trust boundary: root-owned hook that refuses every untrusted job before its
+# first step (forks, foreign events, dependency bots, wrong tier).
+COPY --chmod=0755 job-guard.sh /usr/local/bin/kinolune-job-guard.sh
+RUN chown root:root /usr/local/bin/kinolune-job-guard.sh /usr/local/bin/kinolune-runner-entrypoint /usr/local/bin/sudo \
+ && chown -R root:root /home/runner/bin /home/runner/externals \
+ && find /home/runner -maxdepth 1 -type f -name '*.sh' -exec chown root:root {} +
 
-ENV KR_CACHE=/home/runner/cache
+ENV KR_CACHE=/home/runner/cache \
+    ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/bin/kinolune-job-guard.sh
 ENV CARGO_HOME=${KR_CACHE}/cargo \
     RUSTUP_HOME=${KR_CACHE}/rustup \
     PUB_CACHE=${KR_CACHE}/pub \

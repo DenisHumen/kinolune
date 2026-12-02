@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 #
-# `sudo` inside the self-hosted runner image (ADR-0196). The runner has no
+# `sudo` inside the self-hosted runner image (ADR-NNNN). The runner has no
 # privileges at all. Workflows written for GitHub-hosted runners call
 # `sudo apt-get update` / `sudo apt-get install …`: here an update is a no-op
 # and an install succeeds only when every package is already in the image

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# systemd --user unit for the self-hosted runner supervisor (ADR-0196).
+# systemd --user unit for the self-hosted runner supervisor (ADR-NNNN).
 # Install: copy tools/ci/self-hosted/ to ~/kinolune-runner/, then
 #   cp ~/kinolune-runner/kinolune-runner.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload && systemctl --user enable --now kinolune-runner

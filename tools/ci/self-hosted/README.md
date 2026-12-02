@@ -7,30 +7,44 @@
 
 | Файл | Что делает |
 |---|---|
-| `Dockerfile` | Образ раннера: официальный `ghcr.io/actions/actions-runner` (версия и digest закреплены) + системные пакеты сборки из наших workflow, `rustup-init` и Android cmdline-tools (с проверкой sha256), JDK 17. Без `sudo` и Docker CLI. |
-| `sudo-shim.sh` | `sudo` внутри образа. Прав нет: `apt-get update` — пустая операция, `apt-get install` проходит, только если все пакеты уже в образе, остальное выполняется от `runner`. Так workflow для GitHub-hosted раннеров работают без правок. |
-| `entrypoint.sh` | Запуск одного контейнера: готовит кэш, регистрирует раннер `--ephemeral` и выполняет **одну** задачу. Токен регистрации удаляется из окружения до старта задачи. |
-| `proxy/` | Squid — единственный выход из сети раннеров: только порты 80/443 в публичный интернет; частные, loopback, link-local, CGNAT-адреса запрещены. |
-| `supervisor.sh` | Держит `KR_SLOTS` раннеров: для каждого слота берёт свежий токен регистрации, запускает контейнер, ждёт выхода, запускает новый; удаляет «мёртвые» регистрации. `build` — собрать образы, `stop` — удалить наши контейнеры. |
+| `Dockerfile` | Образ раннера: официальный `ghcr.io/actions/actions-runner` (версия и digest закреплены) + системные пакеты сборки из наших workflow, `rustup-init` и Android cmdline-tools (с проверкой sha256), JDK 17. Без `sudo` и Docker CLI; файлы раннера и хук принадлежат root. |
+| `job-guard.sh` | **Граница доверия.** Хук `ACTIONS_RUNNER_HOOK_JOB_STARTED`: выполняется до первого шага каждой задачи и роняет её, если событие недоверенное (см. ниже). Лежит в образе, workflow его не меняет и не отключает. |
+| `sudo-shim.sh` | `sudo` внутри образа. Прав нет: `apt-get update` — пустая операция, `apt-get install` проходит, только если все пакеты уже в образе, остальное выполняется от `runner`. Так workflow для облачных раннеров работают без правок. |
+| `entrypoint.sh` | Запуск одного контейнера: читает одноразовую JIT-конфигурацию из stdin, готовит кэш (переустанавливает `rustup`/`cargo` из образа, удаляет init-скрипты Gradle), выполняет **одну** задачу, проверяет размер кэша. |
+| `proxy/` | Squid — единственный выход из сетей раннеров: порты 80/443, только хосты из списка (GitHub и сервисы Actions, Rust, Flutter/Dart, Android/Gradle/Maven, npm, PyPI); частные, loopback, link-local, CGNAT-адреса запрещены. Контейнер только для чтения. |
+| `supervisor.sh` | Держит слоты двух уровней доверия, для каждой задачи берёт JIT-конфигурацию, запускает контейнер, ждёт выхода, запускает новый. Сторож диска, ежемесячная пересборка прокси, удаление «мёртвых» регистраций. `build` — собрать образы, `stop` — удалить наши контейнеры. |
 | `kinolune-runner.service` | Юнит `systemd --user` для супервизора (`Restart=always`, `Nice=10`). |
+| `../check_self_hosted.py` | Линт workflow (в `workflow-lint.yml`): задача, которая может попасть на этот раннер, не использует секреты, окружения и права на запись, не запускается от `pull_request_target`/`workflow_run`/`issue_comment` и выбирает раннер выражением ниже. |
 
 ## Модель безопасности
 
 Репозиторий публичный: чужой код не должен попасть на сервер сборки.
 
-1. **Только доверенные события.** Метку `kinolune-175` используют лишь задачи от `push` в `main`, `workflow_dispatch`, `schedule` и `pull_request` из веток этого же репозитория. В workflow — условие на уровне задачи, PR из форков идут на GitHub-hosted раннеры:
-   ```yaml
-   runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","kinolune-175"]') || 'ubuntu-24.04' }}
-   ```
-   Никаких `pull_request_target` на этом раннере. В настройках репозитория workflow из форков требуют одобрения для всех внешних участников (`approval_policy: all_external_contributors`).
-2. **Без секретов.** Задачи с подписью релизов, публикацией в GHCR/Docker Hub, cosign, ключами Twitch и любыми другими секретами остаются на GitHub-hosted раннерах. Здесь только `GITHUB_TOKEN` с `permissions: contents: read` (по умолчанию в репозитории — `read`).
-3. **Одноразовые контейнеры.** `--ephemeral`: одна задача — один контейнер, затем `docker run --rm` его удаляет, супервизор создаёт новый с чистой файловой системой. Между задачами переживает только том кэша своего слота (cargo/rustup, pub, Gradle, tool cache, npm, Android SDK); при превышении `KR_CACHE_MAX_GB` он очищается.
-4. **Без прав.** Пользователь `runner` (uid 1001) без `sudo` и групп `sudo`/`docker`; `--cap-drop ALL`, `--security-opt no-new-privileges`; нет сокета Docker, нет `--privileged`, нет USB/adb-устройств, нет монтирования каталогов хоста — только именованный том кэша.
-5. **Сеть.** Контейнеры в `--internal` сети без адреса шлюза на мосту хоста (`com.docker.network.bridge.inhibit_ipv4`): нет маршрута ни в LAN, ни к самому хосту (его sshd, adb, другие сервисы), ни в интернет. Выход — только через прокси (`http(s)_proxy`, для Gradle — `systemProp.*` в `gradle.properties`), который запрещает частные диапазоны `10/8`, `172.16/12`, `192.168/16`, `127/8`, `169.254/16`, `100.64/10` и IPv6 ULA/link-local. Правила iptables на хосте не нужны (их ставит только root).
-6. **Ресурсы.** Все раннеры делят 16 потоков (`--cpuset-cpus`, по умолчанию `16-31`) с пониженным весом (`--cpu-shares 512`), память — `KR_MEMORY` на контейнер (по умолчанию 16g, на сервере 12g) без swap, `--pids-limit`.
-7. **Токен регистрации** супервизор каждый раз получает через API (`POST …/actions/runners/registration-token`, живёт час) и передаёт контейнеру только через окружение при старте. Он не пишется в файлы, логи и репозиторий. Учётная запись `gh` для этого — в отдельном `GH_CONFIG_DIR` (права `0700`) на сервере, вне репозитория; лучше заменить её fine-grained токеном только на этот репозиторий с правом Administration: read & write.
+1. **Граница — хук в образе, а не `runs-on`.** PR из форка запускает *свою* копию workflow и может написать там любой `runs-on`, в том числе `[self-hosted, kinolune-175-pr]`. Поэтому решает `job-guard.sh`: он читает событие из payload, который раннер получил от GitHub, и имя раннера из его регистрации (не из переменных окружения, которые задаёт workflow — это проверено: подмена `GITHUB_REF`, `KR_TIER` и `ACTIONS_RUNNER_HOOK_JOB_STARTED` в `env:` задачи ничего не меняет) и пропускает только:
+   - уровень **main** (метка `kinolune-175-main`): `push`, `workflow_dispatch`, `schedule` на `refs/heads/main`;
+   - уровень **pr** (метка `kinolune-175-pr`): `pull_request`, у которого head и base — этот репозиторий, и `push`/`workflow_dispatch` на другие ветки этого репозитория.
 
-Остаточные риски: доверенная задача может «отравить» кэш своего слота для следующих задач (кэш не используется задачами с секретами и релизами); образ, собранный из публичных реестров, доверяет закреплённым digest и sha256.
+   Всё остальное падает до первого шага: форки, `pull_request_target`, `workflow_run`, `issue_comment`, `merge_group`, теги, а также всё, что запустили Dependabot/Renovate (их PR выполняют сторонний код `build.rs`, Gradle-плагинов). Контейнер одноразовый — отклонённая задача ничего не оставляет.
+2. **Второй рубеж — одобрение запусков из форков.** В репозитории `approval_policy: all_external_contributors`: workflow из форка не стартует, пока мейнтейнер не нажмёт «Approve and run». Одобрять только после чтения изменений в `.github/`; агенты запуски из форков не одобряют никогда (`AGENTS.md`).
+3. **Выбор раннера в workflow.** Задачи ставятся на раннер выражением, которое отправляет форки и Dependabot на облачный раннер, а выключается переменной репозитория:
+   ```yaml
+   runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
+   ```
+   Это удобство (форк не ждёт раннер, который его всё равно отклонит), а не защита.
+4. **Без секретов и прав на запись.** Подпись релизов, публикация в GHCR/Docker Hub, cosign, ключи Twitch/TMDB и любые другие секреты — только на облачных раннерах; `check_self_hosted.py` в CI это проверяет. Задачам здесь — `GITHUB_TOKEN` на чтение (в репозитории по умолчанию `read`, `can_approve_pull_request_reviews: false`, действия — только закреплённые по SHA: `sha_pinning_required: true`). `pull_request_target`-workflow (`progress.yml`) и будущие `workflow_run`/`issue_comment` на этот раннер не ставятся никогда.
+5. **Раздельные кэши по уровням.** У каждого слота свой том кэша (`kinolune-runner-cache-main-N`, `…-pr-N`); том PR-уровня никогда не подключается к main-слоту, так что ветка не может подложить отравленный `cargo`/toolchain задачам `main`. В начале каждой задачи `rustup` и его прокси переустанавливаются из образа, init-скрипты Gradle удаляются, `gradle.properties` пишется заново.
+6. **Одноразовые контейнеры и JIT-регистрация.** Для каждой задачи супервизор получает через API одноразовую JIT-конфигурацию (`generate-jitconfig`: имя и метки фиксирует GitHub, только одна задача, зарегистрировать другие раннеры ею нельзя) и передаёт её в контейнер через stdin — её нет ни в `docker inspect`, ни в списке процессов. После задачи контейнер удаляется (`--rm`), следующий стартует с чистой файловой системой.
+7. **Без прав.** Пользователь `runner` (uid 1001, на хосте такого нет) без `sudo` и групп; `--cap-drop ALL`, `no-new-privileges`; нет сокета Docker, `--privileged`, устройств (USB, adb, GPU), каталогов хоста — только именованный том кэша; `/tmp` — tmpfs.
+8. **Сеть.** У каждого слота своя `--internal` сеть без адреса шлюза на мосту хоста (`inhibit_ipv4`): нет маршрута ни в LAN, ни к хосту (sshd, adb, другие сервисы), ни в интернет, ни к соседним слотам. Выход — только через прокси (см. `proxy/`).
+9. **Ресурсы и диск.** Все раннеры делят 16 потоков (`--cpuset-cpus`, по умолчанию `16-31`) с пониженным весом (`--cpu-shares 512`), память — `KR_MEMORY` на контейнер без swap, `--pids-limit`. Сторож каждые 30 с убивает раннеры, если на диске Docker осталось меньше `KR_DISK_MIN_GB` (150 ГБ) или контейнер записал больше `KR_CONTAINER_MAX_GB` (60 ГБ); кэш больше `KR_CACHE_MAX_GB` (80 ГБ) очищается до и после задачи.
+
+### Остаточные риски
+
+- **Учётные данные супервизора.** Для JIT-конфигураций нужна учётная запись с правом администрирования репозитория. Сейчас это `gh`-вход сопровождающего в отдельном `GH_CONFIG_DIR` (`0700`). Задачи раннера до него не дотягиваются, но любой процесс этого же пользователя на общем сервере может его прочитать. **Нужно владельцу:** fine-grained токен только на `DenisHumen/kinolune` с `Administration: read and write` (и `Metadata: read`), со сроком действия, затем `GH_CONFIG_DIR=~/.config/kinolune-runner/gh gh auth login --with-token --insecure-storage` и перезапуск сервиса. Выпустить такой токен через API нельзя.
+- **Секреты — на уровне репозитория.** Подписи и ключи публикации лежат в секретах репозитория, а не в окружении `release` с правилами. На этом раннере их нет (хук + линт + ревью), но перенос в окружение с политикой веток (`main`, `v*`) требует значений секретов — это может сделать только владелец.
+- **Прокси.** Squid стоит в обычной сети с выходом наружу; от LAN раннеры отделяет только его ACL. Полное решение — правило `DOCKER-USER`, запрещающее подсети прокси ходить в RFC1918, — требует root на сервере (задача владельцу). Смягчение: список разрешённых хостов, контейнер только для чтения, малые лимиты, ежемесячная пересборка.
+- **Учётные данные раннера внутри задачи.** Раннер и шаги задачи работают от одного uid, шаг может прочитать `.credentials` своего раннера. С JIT они годятся только для этой одной задачи.
+- **Доверенный код.** Задача из ветки этого репозитория может отравить кэш своего PR-слота для следующих PR-задач; слоты `main` от этого изолированы. Образ доверяет закреплённым digest и sha256.
 
 ## Установка и обслуживание (на сервере сборки)
 
@@ -38,17 +52,22 @@
 rsync -a tools/ci/self-hosted/ <server>:kinolune-runner/
 ssh <server>
 mkdir -p ~/.config/kinolune-runner/gh && chmod 700 ~/.config/kinolune-runner ~/.config/kinolune-runner/gh
-GH_CONFIG_DIR=~/.config/kinolune-runner/gh gh auth login        # или --with-token
-printf 'KR_SLOTS=3\nKR_CPUSET=16-31\nKR_MEMORY=12g\n' > ~/.config/kinolune-runner/env
+# fine-grained токен (см. «Остаточные риски»); --insecure-storage — файл в 0700, не общий keyring
+GH_CONFIG_DIR=~/.config/kinolune-runner/gh gh auth login -h github.com --with-token --insecure-storage < token-file
+printf 'KR_MAIN_SLOTS=2\nKR_PR_SLOTS=2\nKR_CPUSET=16-31\nKR_MEMORY=12g\n' > ~/.config/kinolune-runner/env
 cd ~/kinolune-runner && nice -n 10 ./supervisor.sh build
 cp kinolune-runner.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now kinolune-runner
 journalctl --user -u kinolune-runner -f
+gh variable set KINOLUNE_SELF_HOSTED --body 1 -R DenisHumen/kinolune   # включить метки в workflow
 ```
 
-Проверка: `gh api repos/DenisHumen/kinolune/actions/runners` — раннеры `kinolune-runner-<слот>-<rand>` в статусе `online`.
+Не делать `gh auth logout` с `GH_CONFIG_DIR`, если вход сохранён в keyring: keyring общий для всех каталогов `gh`, и выход удалит основной вход пользователя.
 
+Проверка: `gh api repos/DenisHumen/kinolune/actions/runners` — раннеры `kinolune-runner-{main,pr}-<слот>-<rand>` в статусе `online`.
+
+- **Выключить.** `gh variable set KINOLUNE_SELF_HOSTED --body 0 -R DenisHumen/kinolune` — новые задачи сразу идут на облачные раннеры (уже стоящие в очереди — перезапустить); на сервере `systemctl --user disable --now kinolune-runner` — контейнеры удаляются, регистрации исчезают.
 - **Обновление раннера.** `--disableupdate`: версию поднимаем сами — новый тег и digest в `RUNNER_IMAGE` (`docker buildx imagetools inspect ghcr.io/actions/actions-runner:<версия>`), `supervisor.sh build`, `systemctl --user restart kinolune-runner`. GitHub перестаёт выдавать задачи слишком старым раннерам — обновлять хотя бы раз в месяц.
-- **Не хватает пакета.** Ошибка `packages not in the image: …` в логе задачи — добавить пакет в `Dockerfile` и пересобрать.
-- **Остановить всё.** `systemctl --user stop kinolune-runner` (контейнеры удаляются, регистрации исчезают при следующем запуске). Наши имена в Docker: `kinolune-runner-*`; чужие контейнеры, тома и сети не трогаем, `prune` не делаем.
-- **Сбросить кэш слота.** Остановить сервис, `docker volume rm kinolune-runner-cache-<n>`, запустить.
+- **Не хватает пакета.** Ошибка `packages not in the image: …` в логе задачи — добавить пакет в `Dockerfile` и пересобрать. **Не пускает прокси** (`TCP_DENIED` в `docker logs kinolune-runner-proxy`) — добавить хост в `proxy/squid.conf`, если он действительно нужен сборке.
+- Наши имена в Docker: `kinolune-runner-*`; чужие контейнеры, тома и сети не трогаем, `prune` не делаем.
+- **Сбросить кэш слота.** Остановить сервис, `docker volume rm kinolune-runner-cache-<уровень>-<n>`, запустить.
