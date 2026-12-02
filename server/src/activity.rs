@@ -14,7 +14,9 @@
 //!   server serves itself (direct play, HLS, transcode) — each holds an
 //!   [`ActivityGuard`] of [`ActivityKind::Playback`] while it runs;
 //! - **recording**: Twitch live recordings and VOD downloads on the server;
-//! - **scan**: library scans.
+//! - **scan**: library scans;
+//! - **transcode**: background transcodes — optimized copies for download
+//!   (SRV-012).
 //!
 //! Work that must not be interrupted holds a guard from [`Activity::begin`]
 //! for as long as it runs; dropping the guard ends it, so a panic or an
@@ -52,6 +54,8 @@ pub enum ActivityKind {
     Recording,
     /// A library scan.
     Scan,
+    /// A background transcode: an optimized copy for download (SRV-012).
+    Transcode,
 }
 
 impl ActivityKind {
@@ -61,6 +65,7 @@ impl ActivityKind {
             Self::Playback => "playback",
             Self::Recording => "recording",
             Self::Scan => "scan",
+            Self::Transcode => "transcode",
         }
     }
 
@@ -69,6 +74,7 @@ impl ActivityKind {
             Self::Playback => 0,
             Self::Recording => 1,
             Self::Scan => 2,
+            Self::Transcode => 3,
         }
     }
 }
@@ -76,7 +82,7 @@ impl ActivityKind {
 /// Running work of the server by kind; cheap to clone.
 #[derive(Clone, Default)]
 pub struct Activity {
-    counts: Arc<Mutex<[usize; 3]>>,
+    counts: Arc<Mutex<[usize; 4]>>,
 }
 
 impl Activity {
@@ -96,7 +102,7 @@ impl Activity {
         self.counts()[kind.index()]
     }
 
-    fn counts(&self) -> std::sync::MutexGuard<'_, [usize; 3]> {
+    fn counts(&self) -> std::sync::MutexGuard<'_, [usize; 4]> {
         self.counts.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -155,6 +161,8 @@ impl Snapshot {
             Some(ActivityKind::Recording)
         } else if activity.count(ActivityKind::Scan) > 0 {
             Some(ActivityKind::Scan)
+        } else if activity.count(ActivityKind::Transcode) > 0 {
+            Some(ActivityKind::Transcode)
         } else {
             None
         };
