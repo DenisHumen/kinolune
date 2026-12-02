@@ -23,7 +23,7 @@ The script installs what it needs and creates the system user `kinolune-server`,
 - **Remove:** `curl -fsSL …/install-server.sh | sudo sh -s -- --uninstall`. Your library and settings stay in `/var/lib/kinolune-server` and `/etc/kinolune-server`. If you install the server again, they come back. To delete them as well, add `--purge --yes`.
 - **Intel/AMD hardware video:** add `--with-vaapi` and the script installs the VA-API drivers.
 - **Log:** `journalctl -u kinolune-server -f`. **Settings:** `/etc/kinolune-server/env`. After you edit it, run `sudo systemctl restart kinolune-server`.
-- **Secrets key.** The server's keys (sign-in signing, device family keys) are encrypted with `/etc/kinolune-server/secrets.key`, which only root can read. It is kept apart from the data: a copy of `/var/lib/kinolune-server` without it opens nothing. Keep a copy of the key apart from your data backups: without it, devices have to be connected to the server again.
+- **Secrets key.** The server's keys (sign-in signing, device family keys) are encrypted with `/etc/kinolune-server/secrets.key`, which only root and the server service can read. It is kept apart from the data: a copy of `/var/lib/kinolune-server` without it opens nothing. Keep a copy of the key apart from your data backups: without it, devices have to be connected to the server again.
 
 Authenticity: the script checks the download against the release's `SHA256SUMS`. If [cosign](https://docs.sigstore.dev/) is installed, it also checks the signature of `SHA256SUMS`.
 
@@ -55,9 +55,8 @@ If a copy of the server's data got into someone else's hands, give the server a 
 
   ```bash
   sudo systemctl stop kinolune-server
-  sudo systemd-run --wait --pipe -p User=kinolune-server \
-    -p LoadCredential=secrets-key:/etc/kinolune-server/secrets.key \
-    -E ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server /usr/local/bin/alpha-media rotate-token-key
+  sudo -u kinolune-server env ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server \
+    ALPHA_MEDIA_SECRETS_KEY_FILE=/etc/kinolune-server/secrets.key alpha-media rotate-token-key
   sudo systemctl start kinolune-server
   ```
 

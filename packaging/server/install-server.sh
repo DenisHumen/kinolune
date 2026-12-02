@@ -15,8 +15,8 @@
 #     /var/lib/kinolune-server and the systemd service kinolune-server
 #     (started now and on every boot);
 #   - keeps the key of the server's secrets (token signing key, family keys)
-#     in /etc/kinolune-server/secrets.key, readable by root only and handed
-#     to the service by systemd, so a copy of the data alone opens nothing;
+#     in /etc/kinolune-server/secrets.key (root, readable by the service
+#     only), outside the data, so a copy of the data alone opens nothing;
 #   - opens port 8487/tcp and mDNS (5353/udp) for the home network only, if
 #     firewalld or ufw is active (the server itself also refuses the internet);
 #   - prints the address and waits until the server answers.
@@ -48,8 +48,8 @@ ENV_FILE=$CONF_DIR/env
 DATA_DIR=/var/lib/$SERVICE
 STAMP=$CONF_DIR/installed-by
 # Key of the server's secrets file (token signing key, family keys), kept
-# out of $DATA_DIR so a copy of the data alone opens nothing (BUG-044). Only
-# root reads it; systemd hands it to the service (LoadCredential=).
+# out of $DATA_DIR so a copy of the data alone opens nothing (BUG-044).
+# Owned by root, readable by the service group only.
 SECRETS_KEY=$CONF_DIR/secrets.key
 SECRETS_DROPIN=/etc/systemd/system/$SERVICE.service.d/secrets-key.conf
 PORT=8487
@@ -442,8 +442,8 @@ fi
 # secrets without it); the server moves an older data directory to it.
 if [ ! -s "$SECRETS_KEY" ]; then
     (umask 077 && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$SECRETS_KEY.new" && echo >> "$SECRETS_KEY.new")
-    chown root:root "$SECRETS_KEY.new"
-    chmod 0600 "$SECRETS_KEY.new"
+    chown root:"$SVC_USER" "$SECRETS_KEY.new"
+    chmod 0640 "$SECRETS_KEY.new"
     mv -f "$SECRETS_KEY.new" "$SECRETS_KEY"
 fi
 install -d -m 0755 "${SECRETS_DROPIN%/*}"
@@ -452,7 +452,7 @@ cat > "$SECRETS_DROPIN" <<DROPIN
 # outside $DATA_DIR. Back it up apart from the data: without it the server
 # cannot open its keys and devices must be paired again.
 [Service]
-LoadCredential=secrets-key:$SECRETS_KEY
+Environment=ALPHA_MEDIA_SECRETS_KEY_FILE=$SECRETS_KEY
 DROPIN
 chmod 0644 "$SECRETS_DROPIN"
 

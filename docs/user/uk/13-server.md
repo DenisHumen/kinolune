@@ -23,7 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/
 - **Видалити** — `curl -fsSL …/install-server.sh | sudo sh -s -- --uninstall`. Медіатека й налаштування лишаться в `/var/lib/kinolune-server` і `/etc/kinolune-server`. Якщо ви встановите сервер знову, вони повернуться. Щоб видалити й їх, додайте `--purge --yes`.
 - **Апаратне відео Intel/AMD:** додайте `--with-vaapi`, і скрипт установить драйвери VA-API.
 - **Журнал:** `journalctl -u kinolune-server -f`. **Налаштування:** `/etc/kinolune-server/env`, після зміни виконайте `sudo systemctl restart kinolune-server`.
-- **Ключ секретів.** Ключі сервера (підпис входу, ключі родини пристроїв) зашифровані ключем `/etc/kinolune-server/secrets.key`, його читає лише root. Він лежить окремо від даних: копія `/var/lib/kinolune-server` без нього нічого не відкриває. Зберігайте копію ключа окремо від резервної копії даних: без ключа пристрої доведеться підключати до сервера заново.
+- **Ключ секретів.** Ключі сервера (підпис входу, ключі родини пристроїв) зашифровані ключем `/etc/kinolune-server/secrets.key`, його читає лише root і сама служба сервера. Він лежить окремо від даних: копія `/var/lib/kinolune-server` без нього нічого не відкриває. Зберігайте копію ключа окремо від резервної копії даних: без ключа пристрої доведеться підключати до сервера заново.
 
 Перевірка справжності: скрипт звіряє архів із `SHA256SUMS` випуску. Якщо встановлено [cosign](https://docs.sigstore.dev/), скрипт перевіряє й підпис `SHA256SUMS`.
 
@@ -55,9 +55,8 @@ KINOLUNE_MEDIA=/шлях/до/медіа docker compose up -d
 
   ```bash
   sudo systemctl stop kinolune-server
-  sudo systemd-run --wait --pipe -p User=kinolune-server \
-    -p LoadCredential=secrets-key:/etc/kinolune-server/secrets.key \
-    -E ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server /usr/local/bin/alpha-media rotate-token-key
+  sudo -u kinolune-server env ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server \
+    ALPHA_MEDIA_SECRETS_KEY_FILE=/etc/kinolune-server/secrets.key alpha-media rotate-token-key
   sudo systemctl start kinolune-server
   ```
 

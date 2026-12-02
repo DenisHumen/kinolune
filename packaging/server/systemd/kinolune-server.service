@@ -15,10 +15,11 @@
 # keep `ReadOnlyPaths` below in sync if you add folders.
 #
 # Key of the secrets file (BUG-044): install-server.sh adds a drop-in with
-#   LoadCredential=secrets-key:/etc/kinolune-server/secrets.key
-# (a root-only file, `openssl rand -hex 32`); the server finds it in
-# $CREDENTIALS_DIRECTORY. Without it the key lives in the data directory,
-# mixed with /etc/machine-id.
+#   Environment=ALPHA_MEDIA_SECRETS_KEY_FILE=/etc/kinolune-server/secrets.key
+# (`openssl rand -hex 32`, root:kinolune-server 0640). A credential works
+# too: LoadCredential=secrets-key:<file> ($CREDENTIALS_DIRECTORY/secrets-key).
+# Without either the key lives in the data directory, mixed with
+# /etc/machine-id.
 [Unit]
 Description=Kinolune media server
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/packaging/server

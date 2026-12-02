@@ -120,6 +120,15 @@ pub fn open_secrets(data_dir: &Path, secrets: &SecretsConfig) -> Result<Encrypte
             e => err(e),
         })?,
     };
+    if secrets.key_file.is_none()
+        && std::env::var_os(crate::config::ENV_CREDENTIALS_DIRECTORY).is_some()
+    {
+        tracing::warn!(
+            credential = crate::config::CREDENTIAL_SECRETS_KEY,
+            "secrets: systemd passes credentials, but none with the secrets key; \
+             the key stays in the data directory"
+        );
+    }
     if !store.protected_from_copies() {
         tracing::warn!(
             "secrets: the key lies next to the secrets and there is no /etc/machine-id, so a \

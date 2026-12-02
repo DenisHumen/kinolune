@@ -10,7 +10,7 @@
 #   5. --uninstall removes the service and keeps the data and the user;
 #   6. installing again brings the old data back.
 # Throughout: the key of the secrets file lives in /etc/kinolune-server
-# (root only, LoadCredential=), never in the data directory (BUG-044), and an
+# (root, service group read-only), never in the data directory (BUG-044), and an
 # older data directory with the key inside moves to it on update.
 #
 #   packaging/server/test/install-smoke.sh <debian|ubuntu|fedora|arch> <kinolune-server-*.tar.gz> [name-prefix]
@@ -128,7 +128,7 @@ if [[ -n $firewall ]]; then
     echo "OK: $firewall opens 8487/tcp and 5353/udp for private networks only"
 fi
 # BUG-044: the secrets key is outside the data, readable by root only.
-[[ $(in_ctr stat -c '%U %a' /etc/kinolune-server/secrets.key) == "root 600" ]] || fail "secrets key not root-only"
+[[ $(in_ctr stat -c '%U %G %a' /etc/kinolune-server/secrets.key) == "root kinolune-server 640" ]] || fail "secrets key: wrong owner or mode"
 in_ctr test -s /var/lib/kinolune-server/secrets.enc || fail "no secrets file"
 in_ctr test ! -e /var/lib/kinolune-server/secrets.key || fail "secrets key inside the data directory"
 key_sum=$(in_ctr sha256sum /etc/kinolune-server/secrets.key)
@@ -167,13 +167,13 @@ key_sum=$(in_ctr sha256sum /etc/kinolune-server/secrets.key)
 echo "OK: running again updated the server, kept the data and moved the key out of it"
 # The documented rotation of the token signing key (docs/user/*/13-server.md).
 in_ctr systemctl stop kinolune-server
-in_ctr systemd-run --wait --pipe -p User=kinolune-server \
-    -p LoadCredential=secrets-key:/etc/kinolune-server/secrets.key \
-    -E ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server /usr/local/bin/alpha-media rotate-token-key | tee "$work/rotate.log"
+in_ctr setpriv --reuid=kinolune-server --regid=kinolune-server --init-groups \
+    env ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server ALPHA_MEDIA_SECRETS_KEY_FILE=/etc/kinolune-server/secrets.key \
+    /usr/local/bin/alpha-media rotate-token-key | tee "$work/rotate.log"
 grep -q 'session(s) ended' "$work/rotate.log" || fail "rotate-token-key"
 in_ctr systemctl start kinolune-server
 health
-echo "OK: rotate-token-key through systemd-run"
+echo "OK: rotate-token-key as the service user"
 
 echo "--- [$distro] 5. uninstall"
 in_ctr sh /root/install-server.sh --uninstall
