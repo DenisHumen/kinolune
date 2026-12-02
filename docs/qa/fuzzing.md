@@ -75,3 +75,4 @@ FUZZ_TOOLCHAIN=nightly-2026-11-30 core/fuzz/run.sh 1800 sync_frame  # одна �
 | Цель | Что | Исправление |
 |---|---|---|
 | `skip_markers` | `EndTicks` около `u64::MAX` в Jellyfin JSON — переполнение при переводе тиков в миллисекунды | `pa-skip`: сначала деление, тест `huge_jellyfin_ticks_do_not_overflow` |
+| `hls_playlist` | огромный `#EXTINF` или `#EXT-X-MEDIA-SEQUENCE` = `u64::MAX` — переполнение при сложении времени и номера сегмента | `pa-twitch`: сложение с насыщением, тест `absurd_numbers_do_not_overflow` |
