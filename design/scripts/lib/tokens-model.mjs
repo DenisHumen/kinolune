@@ -10,7 +10,6 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { flatten, resolve } from './dtcg.mjs';
 import { DESIGN_DIR } from './icons.mjs';
-import { derive, loadRecipe } from './derive.mjs';
 
 export const TOKENS_DIR = path.join(DESIGN_DIR, 'tokens');
 
@@ -79,18 +78,11 @@ export async function buildModel(dir = TOKENS_DIR) {
       });
     } else model.constant.push({ ...info, value: val(tn[0], dn[0]) });
   }
-  // Palettes (palettes/*) override colour roles on top of the default theme and density;
-  // the roles listed in palette.derive.json are computed from them (DSN-024). CSS gets whole
-  // palettes, Dart the glass material (PaGlassScheme); DSN-017 brings the rest.
-  const recipeErrors = [];
-  const recipe = await loadRecipe(dir, recipeErrors);
-  if (recipeErrors.length) throw new Error(recipeErrors.join('\n'));
+  // Palettes (palettes/*) override colour roles on top of the default theme and density.
+  // Only the CSS emitter uses them so far (DSN-017 brings them to the other platforms).
   for (const f of await listOptional(dir, 'palettes')) {
     const pal = await readTree(dir, `palettes/${f}`);
     const set = new Map([...sets[`${tn[0]}/${dn[0]}`], ...pal]);
-    const errs = [];
-    for (const [p, tok] of derive(recipe, set, errs, `palettes/${f}`)) set.set(p, tok);
-    if (errs.length) throw new Error(errs.join('\n'));
     const entries = [];
     for (const e of [...model.constant, ...model.byTheme]) {
       const base = e.value ?? e.values[tn[0]];
