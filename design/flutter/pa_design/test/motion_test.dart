@@ -43,17 +43,18 @@ Widget _host(
   bool osReduce = false,
   bool appReduce = false,
   PaMotionTokens tokens = PaMotionTokens.standard,
-}) => Directionality(
-  textDirection: TextDirection.ltr,
-  child: MediaQuery(
-    data: MediaQueryData(disableAnimations: osReduce),
-    child: PaMotionSettings(
-      tokens: tokens,
-      reduceMotion: appReduce,
-      child: Center(child: child),
-    ),
-  ),
-);
+}) =>
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: MediaQueryData(disableAnimations: osReduce),
+        child: PaMotionSettings(
+          tokens: tokens,
+          reduceMotion: appReduce,
+          child: Center(child: child),
+        ),
+      ),
+    );
 
 Future<PaMotion> _motion(
   WidgetTester tester, {
@@ -305,7 +306,8 @@ void main() {
     });
 
     for (final reduce in [false, true]) {
-      testWidgets('hero flight ${reduce ? 'off' : 'on'} '
+      testWidgets(
+          'hero flight ${reduce ? 'off' : 'on'} '
           '${reduce ? 'with' : 'without'} Reduce Motion', (tester) async {
         await tester.pumpWidget(
           _host(

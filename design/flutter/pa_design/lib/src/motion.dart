@@ -198,7 +198,8 @@ class PaMotion {
 /// `motion.crossfade-art`. Reduce Motion: swapped at once.
 class PaAnimatedSwap extends StatefulWidget {
   /// Crossfades to [child] whenever its key or type changes.
-  const PaAnimatedSwap({super.key, required this.child, this.fit = StackFit.loose});
+  const PaAnimatedSwap(
+      {super.key, required this.child, this.fit = StackFit.loose});
 
   /// The current art. Give it a key that changes with the content.
   final Widget child;
@@ -340,15 +341,15 @@ class _PaSpringScaleState extends State<PaSpringScale>
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _c,
-    child: widget.child,
-    builder: (context, child) => Transform.scale(
-      key: const ValueKey('pa-spring-scale'),
-      scale: _c.value,
-      alignment: widget.alignment,
-      child: child,
-    ),
-  );
+        animation: _c,
+        child: widget.child,
+        builder: (context, child) => Transform.scale(
+          key: const ValueKey('pa-spring-scale'),
+          scale: _c.value,
+          alignment: widget.alignment,
+          child: child,
+        ),
+      );
 }
 
 /// The one hero tag shared by a card and the page it opens («poster →
@@ -404,7 +405,7 @@ class PaHero extends StatelessWidget {
 
 class _CurvedRectTween extends RectTween {
   _CurvedRectTween(Rect? begin, Rect? end, this.curve)
-    : super(begin: begin, end: end);
+      : super(begin: begin, end: end);
 
   final Curve curve;
 
