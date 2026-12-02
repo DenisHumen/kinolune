@@ -82,7 +82,7 @@ struct Sim {
 }
 
 fn title(n: u64) -> MediaKey {
-    format!("tmdb:movie:{n}").parse().unwrap()
+    format!("tmdb:movie:{}", n + 1).parse().unwrap()
 }
 
 fn progress(n: u64, position_ms: u64) -> OpBody {
@@ -125,7 +125,7 @@ impl Sim {
         self.real.load(Ordering::SeqCst)
     }
 
-    fn advance(&mut self, ms: u64) {
+    fn advance(&self, ms: u64) {
         self.real.fetch_add(ms, Ordering::SeqCst);
     }
 
@@ -279,7 +279,8 @@ impl Sim {
         let mut next_measure = self.now() + 30 * SEC;
         let n = self.nodes.len() as u64;
         for step in 0..steps {
-            self.advance(SEC + self.rng.below(20 * SEC));
+            let pause = SEC + self.rng.below(20 * SEC);
+            self.advance(pause);
             if self.now() >= next_measure {
                 self.measure_all();
                 next_measure = self.now() + 30 * SEC;
@@ -392,7 +393,7 @@ fn a_clock_that_jumps_back_an_hour_keeps_the_hlc_monotonic() {
             ("b", ahead(0)),
             ("c", jumps_back(jump_at, HOUR)),
         ]);
-        sim.run(400);
+        sim.run(700);
         assert!(sim.now() > jump_at + HOUR, "the run crosses the jump");
         sim.assert_converged("jump back");
         sim.assert_not_dragged(ORDER_GAP, "jump back");
@@ -424,7 +425,7 @@ fn a_clock_drifting_a_second_a_minute_converges() {
             ("b", ahead(0)),
             ("drift", drifts()),
         ]);
-        sim.run(500);
+        sim.run(800);
         let d = sim.idx("drift");
         let fast = (sim.nodes[d].skew)(sim.now()) - sim.now();
         assert!(fast > 2 * MIN, "the drift added up: {fast} ms");

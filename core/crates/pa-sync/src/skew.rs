@@ -8,7 +8,8 @@
 //!
 //! - **Offset measurement.** Two linked nodes swap a `time` message with
 //!   four stamps, as NTP does ([`Sample::from_stamps`]); the last few
-//!   samples of a peer are smoothed by their median.
+//!   samples of a peer are smoothed by their median, a step larger than
+//!   [`FUTURE_MS`] counts at once.
 //! - **Cluster time.** The physical part of the HLC is this node's clock
 //!   plus the median of the offsets to the peers measured lately, this
 //!   node's own zero included ([`ClusterTime::offset_ms`]). One node with
@@ -284,19 +285,16 @@ impl ClusterTime {
         median(all).unwrap_or(0)
     }
 
-    /// Whether any peer was measured lately: the cluster time is the
-    /// cluster's, not only this node's clock.
-    pub fn measured(&self, physical_ms: u64) -> bool {
-        lock(&self.inner).peers.values().any(|p| p.fresh(physical_ms) && !p.samples.is_empty())
-    }
-
     /// Stamps a local event of `clock` at physical time `physical_ms` on the
-    /// cluster time. If the clock is more than [`FUTURE_MS`] ahead of the
-    /// cluster time and peers were measured (this node's own clock was
-    /// wrong, nobody else can drag it there), it comes back first.
+    /// cluster time. If this node's own clock is more than [`FUTURE_MS`]
+    /// ahead of its peers and the HLC ran ahead with it (it stamped while
+    /// alone), the HLC comes back to the cluster time first. A clock that
+    /// merely jumped back is behind its peers, so its HLC stays monotonic.
     pub fn tick(&self, clock: &mut HlcClock, physical_ms: u64) -> Hlc {
+        let raw = self.raw_offset(&lock(&self.inner), physical_ms);
         let now = self.now_at(physical_ms);
-        if clock.last().wall_ms > now.saturating_add(FUTURE_MS) && self.measured(physical_ms) {
+        let own_clock_ahead = raw < 0 && raw.unsigned_abs() > FUTURE_MS;
+        if own_clock_ahead && clock.last().wall_ms > now.saturating_add(FUTURE_MS) {
             clock.rebase(now);
         }
         clock.tick(now)
@@ -306,6 +304,14 @@ impl ClusterTime {
     pub fn sample(&self, peer: &str, sample: Sample, physical_ms: u64) {
         let mut inner = lock(&self.inner);
         let p = inner.peers.entry(peer.to_owned()).or_default();
+        // A step (a clock set by hand, an NTP step, a jump back) counts at
+        // once instead of waiting for the median to turn.
+        if p
+            .offset()
+            .is_some_and(|o| o.abs_diff(sample.offset_ms) > FUTURE_MS)
+        {
+            p.samples.clear();
+        }
         if p.samples.len() == SAMPLES {
             p.samples.pop_front();
         }
@@ -470,7 +476,7 @@ mod tests {
         let back = -5 * 365 * DAY;
         t.sample("a", s(back), 1_000);
         t.sample("b", s(back + 50), 1_000);
-        assert_eq!(t.offset_ms(1_000), back);
+        assert_eq!(t.offset_ms(1_000), back + 50);
         assert!(t.status_at(1_000).diverged);
         // Two nodes: the earlier clock wins.
         let (two, _) = fixed(1_000);
@@ -493,6 +499,20 @@ mod tests {
         assert_eq!(t.offset_ms(0), 10_000);
         assert_eq!(t.offset_ms(PEER_TTL_MS + 1), 0);
         assert_eq!(t.status_at(PEER_TTL_MS + 1).peers[0].offset_ms, None);
+    }
+
+    #[test]
+    fn a_step_counts_at_once() {
+        let (t, _) = fixed(0);
+        for _ in 0..SAMPLES {
+            t.sample("a", s(0), 0);
+            t.sample("b", s(0), 0);
+        }
+        // This clock jumped back an hour: both peers are an hour ahead now.
+        let hour = 3_600_000;
+        t.sample("a", s(hour), 1);
+        t.sample("b", s(hour), 1);
+        assert_eq!(t.offset_ms(1), hour);
     }
 
     #[test]
