@@ -19,6 +19,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/stable_semantics_slot.dart';
 import 'device_sync.dart';
 
 /// The kind of a device in a sentence.
@@ -414,18 +415,28 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
       _Stage.expired || _Stage.failed => _retry(context),
       _Stage.done => _done(context),
     };
-    if (card == null) return const SizedBox.shrink();
-    return Padding(
-      padding: EdgeInsets.only(bottom: widget.gapAfter),
-      child: DecoratedBox(
-        key: const ValueKey('family-join-offer'),
-        decoration: BoxDecoration(
-          color: KColors.bgElevated.withValues(alpha: .92),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: KColors.stroke),
-        ),
-        child: Padding(padding: const EdgeInsets.all(18), child: card),
-      ),
+    // UI-059: the card shows up once a family is in sight; the slot keeps
+    // its place for screen readers on Linux (Orca).
+    return StableSemanticsSlot(
+      phase: card == null
+          ? null
+          : _stage == _Stage.offer
+          ? 'offer:${_families.map((f) => f.familyId).join(',')}'
+          : _stage,
+      child: card == null
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: EdgeInsets.only(bottom: widget.gapAfter),
+              child: DecoratedBox(
+                key: const ValueKey('family-join-offer'),
+                decoration: BoxDecoration(
+                  color: KColors.bgElevated.withValues(alpha: .92),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: KColors.stroke),
+                ),
+                child: Padding(padding: const EdgeInsets.all(18), child: card),
+              ),
+            ),
     );
   }
 
