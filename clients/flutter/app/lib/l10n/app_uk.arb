@@ -2620,5 +2620,15 @@
   "offlineQualityNote": "Сервер спершу перекодує фільм у менший MP4, потім телефон його завантажить.",
   "offlineStatePreparing": "Сервер готує копію",
   "offlineOptimizedLabel": "Оптимізовано · {mbps} Мбіт/с",
-  "twitchViewersCount": "{count, plural, one{{shown} глядач} few{{shown} глядачі} many{{shown} глядачів} other{{shown} глядача}}"
+  "twitchViewersCount": "{count, plural, one{{shown} глядач} few{{shown} глядачі} many{{shown} глядачів} other{{shown} глядача}}",
+  "settingsAnidbTitle": "Обліковий запис AniDB",
+  "settingsAnidbHint": "Розпізнає аніме за хешем файлу (ed2k) через AniDB — точніше, ніж за назвою. Потрібен ваш безкоштовний обліковий запис на anidb.net. Лише на комп’ютері, не частіше запиту на 4 секунди; пароль зберігається в захищеному сховищі системи.",
+  "settingsAnidbUser": "Логін AniDB",
+  "settingsAnidbPassword": "Пароль AniDB",
+  "settingsAnidbSaved": "Обліковий запис AniDB збережено",
+  "settingsAnidbRemoved": "Обліковий запис AniDB видалено",
+  "reviewHashNoticesLine": "{count, plural, one{AniDB за хешем виправив {count} файл} few{AniDB за хешем виправив {count} файли} many{AniDB за хешем виправив {count} файлів} other{AniDB за хешем виправив {count} файлу}}",
+  "reviewHashNoticesTitle": "Виправлено за хешем AniDB",
+  "reviewHashNoticeBody": "За назвою — «{oldTitle}», за хешем — «{newTitle}»",
+  "reviewHashNoticesDone": "Зрозуміло"
 }
