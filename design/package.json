@@ -22,7 +22,10 @@
     "brand:build": "node scripts/brand-build.mjs",
     "brand:check": "node scripts/brand-build.mjs --check",
     "brand:wordmark": "node scripts/brand-wordmark.mjs",
-    "check": "npm run tokens:validate && npm run tokens:check && npm run icons:lint && npm run icons:check && npm run brand:check",
+    "brand:v2": "node scripts/brand-build-v2.mjs",
+    "brand:v2:check": "node scripts/brand-build-v2.mjs --check",
+    "brand:v2:export": "node scripts/brand-build-v2.mjs --export",
+    "check": "npm run tokens:validate && npm run tokens:check && npm run icons:lint && npm run icons:check && npm run brand:check && npm run brand:v2:check",
     "test": "node --test scripts/test/*.test.mjs"
   },
   "devDependencies": {

@@ -42,6 +42,11 @@ fonts *args:
 brand:
     npm run brand:build
 
+# Logo v2 candidates (DSN-024): `just design brand-v2` rebuilds sources and previews,
+# `just design brand-v2 --export glass-crescent|cinema-light` exports one for every platform
+brand-v2 *args:
+    node scripts/brand-build-v2.mjs {{args}}
+
 # Re-outline the wordmark from Inter Display SemiBold (only when the wordmark changes)
 brand-wordmark font:
     node scripts/brand-wordmark.mjs --font {{font}}
