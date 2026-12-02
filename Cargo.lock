@@ -3581,6 +3581,7 @@ dependencies = [
  "pa-model",
  "pa-pairing",
  "pa-secrets",
+ "pa-twitch",
  "pa-vfs",
  "proptest",
  "rcgen",
