@@ -383,15 +383,18 @@ impl World {
             .replica
             .record(&dev.conn, body, dev.wall_i64(now))
             .map_err(|e| format!("record: {e}"))?;
-        if let Some(last) = &dev.last_own
-            && op.hlc <= *last
-        {
-            return Err(self.fail(format!("own stamp went back: {} after {last}", op.hlc)));
-        }
-        if let Some(seen) = &dev.newest_seen
-            && op.hlc <= *seen
-        {
-            return Err(self.fail(format!("stamp {} not after applied {seen}", op.hlc)));
+        let back = dev
+            .last_own
+            .as_ref()
+            .filter(|last| op.hlc <= **last)
+            .map(|last| format!("own stamp went back: {} after {last}", op.hlc));
+        let before = dev
+            .newest_seen
+            .as_ref()
+            .filter(|seen| op.hlc <= **seen)
+            .map(|seen| format!("stamp {} not after applied {seen}", op.hlc));
+        if let Some(e) = back.or(before) {
+            return Err(self.fail(e));
         }
         let dev = &mut self.devices[d];
         dev.library.apply(&op);
