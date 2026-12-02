@@ -3215,6 +3215,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "pa-recognition",
+ "quick-xml",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3581,6 +3582,7 @@ dependencies = [
  "pa-model",
  "pa-pairing",
  "pa-secrets",
+ "pa-twitch",
  "pa-vfs",
  "proptest",
  "rcgen",

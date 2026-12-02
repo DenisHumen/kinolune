@@ -53,6 +53,7 @@ import 'api/trakt.dart';
 import 'api/trickplay.dart';
 import 'api/twitch.dart';
 import 'api/twitch_archive.dart';
+import 'api/twitch_auth_sync.dart';
 import 'api/twitch_chat.dart';
 import 'api/twitch_chat_replay.dart';
 import 'api/twitch_live.dart';
@@ -160,6 +161,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreTwitchPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_CoreTwitchAuthSyncPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSyncPtr;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreTwitchChatPtr => wire
@@ -309,6 +314,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreTwitch
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch(
+    dynamic raw,
+  );
+
+  @protected
+  CoreTwitchAuthSync
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
     dynamic raw,
   );
 
@@ -465,6 +476,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreTwitch
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch(
+    dynamic raw,
+  );
+
+  @protected
+  CoreTwitchAuthSync
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
     dynamic raw,
   );
 
@@ -637,6 +654,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreTwitch
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch(
+    dynamic raw,
+  );
+
+  @protected
+  CoreTwitchAuthSync
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
     dynamic raw,
   );
 
@@ -1333,6 +1356,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreMatchCandidate dco_decode_core_match_candidate(dynamic raw);
 
   @protected
+  CoreMatchNotice dco_decode_core_match_notice(dynamic raw);
+
+  @protected
   CoreMatchSignals dco_decode_core_match_signals(dynamic raw);
 
   @protected
@@ -1746,6 +1772,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchDeviceLogin dco_decode_core_twitch_device_login(dynamic raw);
 
   @protected
+  CoreTwitchDeviceSignIn dco_decode_core_twitch_device_sign_in(dynamic raw);
+
+  @protected
   CoreTwitchDownload dco_decode_core_twitch_download(dynamic raw);
 
   @protected
@@ -1770,6 +1799,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchSearchHit dco_decode_core_twitch_search_hit(dynamic raw);
+
+  @protected
+  CoreTwitchSharedState dco_decode_core_twitch_shared_state(dynamic raw);
 
   @protected
   CoreTwitchStream dco_decode_core_twitch_stream(dynamic raw);
@@ -2030,6 +2062,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreMatchCandidate> dco_decode_list_core_match_candidate(dynamic raw);
 
   @protected
+  List<CoreMatchNotice> dco_decode_list_core_match_notice(dynamic raw);
+
+  @protected
   List<CoreMusicArtistInfo> dco_decode_list_core_music_artist_info(dynamic raw);
 
   @protected
@@ -2198,6 +2233,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreTwitchClip> dco_decode_list_core_twitch_clip(dynamic raw);
+
+  @protected
+  List<CoreTwitchDeviceSignIn> dco_decode_list_core_twitch_device_sign_in(
+    dynamic raw,
+  );
 
   @protected
   List<CoreTwitchDownload> dco_decode_list_core_twitch_download(dynamic raw);
@@ -2548,6 +2588,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TwitchApiError dco_decode_twitch_api_error(dynamic raw);
 
   @protected
+  TwitchAuthSyncError dco_decode_twitch_auth_sync_error(dynamic raw);
+
+  @protected
   TwitchErrorKind dco_decode_twitch_error_kind(dynamic raw);
 
   @protected
@@ -2716,6 +2759,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchAuthSync
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreTwitchChat
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchChat(
     SseDeserializer deserializer,
@@ -2868,6 +2917,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreTwitch
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreTwitchAuthSync
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
     SseDeserializer deserializer,
   );
 
@@ -3032,6 +3087,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreTwitch
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreTwitchAuthSync
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
     SseDeserializer deserializer,
   );
 
@@ -3924,6 +3985,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreMatchNotice sse_decode_core_match_notice(SseDeserializer deserializer);
+
+  @protected
   CoreMatchSignals sse_decode_core_match_signals(SseDeserializer deserializer);
 
   @protected
@@ -4447,6 +4511,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchDeviceSignIn sse_decode_core_twitch_device_sign_in(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreTwitchDownload sse_decode_core_twitch_download(
     SseDeserializer deserializer,
   );
@@ -4481,6 +4550,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchSearchHit sse_decode_core_twitch_search_hit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreTwitchSharedState sse_decode_core_twitch_shared_state(
     SseDeserializer deserializer,
   );
 
@@ -4835,6 +4909,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreMatchNotice> sse_decode_list_core_match_notice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreMusicArtistInfo> sse_decode_list_core_music_artist_info(
     SseDeserializer deserializer,
   );
@@ -5101,6 +5180,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreTwitchClip> sse_decode_list_core_twitch_clip(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreTwitchDeviceSignIn> sse_decode_list_core_twitch_device_sign_in(
     SseDeserializer deserializer,
   );
 
@@ -5573,6 +5657,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TwitchApiError sse_decode_twitch_api_error(SseDeserializer deserializer);
 
   @protected
+  TwitchAuthSyncError sse_decode_twitch_auth_sync_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TwitchErrorKind sse_decode_twitch_error_kind(SseDeserializer deserializer);
 
   @protected
@@ -5771,6 +5860,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
+    CoreTwitchAuthSync self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchChat(
     CoreTwitchChat self,
     SseSerializer serializer,
@@ -5948,6 +6044,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch(
     CoreTwitch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
+    CoreTwitchAuthSync self,
     SseSerializer serializer,
   );
 
@@ -6152,6 +6255,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch(
     CoreTwitch self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
+    CoreTwitchAuthSync self,
     SseSerializer serializer,
   );
 
@@ -7318,6 +7428,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_match_notice(
+    CoreMatchNotice self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_match_signals(
     CoreMatchSignals self,
     SseSerializer serializer,
@@ -8047,6 +8163,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_twitch_device_sign_in(
+    CoreTwitchDeviceSignIn self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_twitch_download(
     CoreTwitchDownload self,
     SseSerializer serializer,
@@ -8091,6 +8213,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_twitch_search_hit(
     CoreTwitchSearchHit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_shared_state(
+    CoreTwitchSharedState self,
     SseSerializer serializer,
   );
 
@@ -8545,6 +8673,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_match_notice(
+    List<CoreMatchNotice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_music_artist_info(
     List<CoreMusicArtistInfo> self,
     SseSerializer serializer,
@@ -8874,6 +9008,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_twitch_clip(
     List<CoreTwitchClip> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_twitch_device_sign_in(
+    List<CoreTwitchDeviceSignIn> self,
     SseSerializer serializer,
   );
 
@@ -9447,6 +9587,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_twitch_api_error(
     TwitchApiError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_twitch_auth_sync_error(
+    TwitchAuthSyncError self,
     SseSerializer serializer,
   );
 
@@ -10256,6 +10402,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitch =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSyncPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSyncPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSyncPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSyncPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

@@ -60,6 +60,7 @@ export 'src/rust/api/trakt.dart';
 export 'src/rust/api/trickplay.dart';
 export 'src/rust/api/twitch.dart';
 export 'src/rust/api/twitch_archive.dart';
+export 'src/rust/api/twitch_auth_sync.dart';
 export 'src/rust/api/twitch_chat.dart';
 export 'src/rust/api/twitch_chat_replay.dart';
 export 'src/rust/api/twitch_live.dart';

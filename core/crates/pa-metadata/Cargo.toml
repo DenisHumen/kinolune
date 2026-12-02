@@ -2,7 +2,7 @@
 [package]
 name = "pa-metadata"
 version = "0.1.0"
-description = "Metadata provider clients outside the sans-IO core: TMDB, AniList, Shikimori, MusicBrainz, Cover Art Archive, Open Library, trace.moe, OpenSubtitles, Subdl, TVmaze, TheTVDB, Fanart.tv, rate limiting, ProviderCache (META-009, META-010, META-012, META-021, META-031, PLAY-008, PLAY-016, MUS-019)"
+description = "Metadata provider clients outside the sans-IO core: TMDB, AniList, Shikimori, MusicBrainz, Cover Art Archive, Open Library, trace.moe, OpenSubtitles, Subdl, TVmaze, TheTVDB, Fanart.tv, AniDB, rate limiting, ProviderCache (META-009, META-010, META-011, META-012, META-021, META-031, PLAY-008, PLAY-016, MUS-019)"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,17 +14,24 @@ default = ["http"]
 # Live HTTPS transport (ureq + rustls/ring + webpki-roots). Without it the
 # crate still builds with any injected `HttpTransport` (tests, replay).
 http = ["dep:ureq"]
+# The AniDB UDP server emulator (`anidb::emulator`) for tests of callers.
+anidb-emulator = []
 
 [dependencies]
 # Raw deflate of subtitle ZIP archives (Subdl, PLAY-016); already in the tree.
 flate2.workspace = true
 pa-recognition = { path = "../pa-recognition" }
+quick-xml.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 ureq = { workspace = true, optional = true }
+
+[[test]]
+name = "anidb_udp"
+required-features = ["anidb-emulator"]
 
 [dev-dependencies]
 tempfile.workspace = true
