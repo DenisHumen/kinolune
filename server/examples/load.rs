@@ -15,8 +15,9 @@
 //! Direct play streams read the largest file like a player: paced at
 //! `--bitrate-mbps` with a 10 s buffer; an underrun is a moment the buffer
 //! ran dry. Transcodes play the file given by `--transcode-file` (a part of
-//! its path) with the browser profile (H.264 + AAC in MP4 only), so a HEVC
-//! or Matroska file is transcoded; the speed is media seconds made per
+//! its path) with the browser profile (H.264 + AAC in MP4 only, at most
+//! `--max-height`, 1080 by default), so a 4K HEVC Matroska file is
+//! transcoded to 1080p H.264; the speed is media seconds made per
 //! wall-clock second (1.0 = real time).
 
 use std::collections::BTreeMap;
@@ -37,6 +38,7 @@ struct Args {
     bitrate_mbps: f64,
     transcode: usize,
     transcode_file: Option<String>,
+    max_height: u32,
     events: usize,
     rss_pid: Option<u32>,
     json: Option<String>,
@@ -45,7 +47,7 @@ struct Args {
 fn usage() -> ! {
     eprintln!(
         "usage: load --server URL [--fp sha256:HEX] [--user NAME] [--duration S] [--api N] \
-         [--direct N] [--bitrate-mbps F] [--transcode N] [--transcode-file PART] [--events N] \
+         [--direct N] [--bitrate-mbps F] [--transcode N] [--transcode-file PART] [--max-height PX] [--events N] \
          [--rss-pid PID] [--json FILE]   (password in LOAD_PASSWORD)"
     );
     std::process::exit(2)
@@ -62,6 +64,7 @@ fn args() -> Args {
         bitrate_mbps: 80.0,
         transcode: 0,
         transcode_file: None,
+        max_height: 1080,
         events: 10,
         rss_pid: None,
         json: None,
@@ -81,6 +84,7 @@ fn args() -> Args {
             "--bitrate-mbps" => a.bitrate_mbps = value().parse().unwrap_or_else(|_| usage()),
             "--transcode" => a.transcode = value().parse().unwrap_or_else(|_| usage()),
             "--transcode-file" => a.transcode_file = Some(value()),
+            "--max-height" => a.max_height = value().parse().unwrap_or_else(|_| usage()),
             "--events" => a.events = value().parse().unwrap_or_else(|_| usage()),
             "--rss-pid" => a.rss_pid = Some(value().parse().unwrap_or_else(|_| usage())),
             "--json" => a.json = Some(value()),
@@ -352,8 +356,9 @@ fn main() {
         };
         let (client, stop, transcodes) =
             (Arc::clone(&client), Arc::clone(&stop), Arc::clone(&transcodes));
+        let max_height = args.max_height;
         threads.push(std::thread::spawn(move || {
-            let report = transcode(&client, &stop, file.id, session);
+            let report = transcode(&client, &stop, file.id, session, max_height);
             transcodes.lock().unwrap().push(report);
         }));
     }
@@ -462,9 +467,19 @@ fn main() {
 }
 
 /// One HLS transcode played from the start for the test's duration.
-fn transcode(client: &Client, stop: &AtomicBool, file: i64, session: usize) -> serde_json::Value {
+fn transcode(
+    client: &Client,
+    stop: &AtomicBool,
+    file: i64,
+    session: usize,
+    max_height: u32,
+) -> serde_json::Value {
     let t = Instant::now();
-    let playback = match client.playback(file, &ClientProfile::browser(), None, None) {
+    let profile = ClientProfile {
+        max_height: Some(max_height),
+        ..ClientProfile::browser()
+    };
+    let playback = match client.playback(file, &profile, None, None) {
         Ok(p) => p,
         Err(e) => return serde_json::json!({"session": session, "error": e.to_string()}),
     };
