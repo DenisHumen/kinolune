@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+#
+# Entry point of one ephemeral runner container (ADR-NNNN): prepare the warm
+# cache volume, read a single-use just-in-time runner config from stdin (never
+# from the container environment or command line, which other users of the
+# host can see), run exactly one job, enforce the cache size limit, exit.
+set -euo pipefail
+
+: "${npm_config_cache:?}"
+
+# The JIT config arrives as the first line on stdin (`docker run -i`).
+cfg=""
+IFS= read -r cfg || true
+[ -n "$cfg" ] || { echo "no JIT runner config on stdin" >&2; exit 2; }
+exec </dev/null
+
+dirs=("$CARGO_HOME" "$RUSTUP_HOME" "$PUB_CACHE" "$GRADLE_USER_HOME" \
+  "$RUNNER_TOOL_CACHE" "$npm_config_cache")
+
+# Size guard: a cache over the limit is dropped and rebuilt (never grows
+# without bound on a shared disk). Runs before and after the job.
+size_guard() {
+  local max_gb used_gb
+  max_gb="${KR_CACHE_MAX_GB:-80}"
+  used_gb=$(($(du -sk "$KR_CACHE" 2>/dev/null | cut -f1) / 1048576))
+  if [ "$used_gb" -gt "$max_gb" ]; then
+    echo "cache ${used_gb} GiB > ${max_gb} GiB: clearing"
+    find "$KR_CACHE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  fi
+}
+size_guard
+mkdir -p "${dirs[@]}"
+
+# The cache volume is written by earlier jobs of the same tier: do not trust
+# executables or init hooks in it. Reinstall the rustup binary and its
+# proxies (cargo, rustc, …) from the image's checksummed rustup-init, drop
+# Gradle init scripts and rewrite gradle.properties from scratch.
+rustup-init -y --no-modify-path --profile minimal --default-toolchain none >/dev/null 2>&1
+rm -rf "$GRADLE_USER_HOME/init.d" "$GRADLE_USER_HOME/init.gradle" \
+  "$GRADLE_USER_HOME/init.gradle.kts" "$GRADLE_USER_HOME/gradle.properties"
+
+if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
+  mkdir -p "$ANDROID_HOME"
+  cp -a /opt/android-seed/. "$ANDROID_HOME/"
+fi
+
+# Gradle/JVM do not read *_proxy variables.
+if [ -n "${https_proxy:-}" ]; then
+  hp="${https_proxy#*://}"
+  hp="${hp%/}"
+  host="${hp%:*}"
+  port="${hp##*:}"
+  {
+    echo "# kinolune-runner proxy (rewritten for every job)"
+    for s in http https; do
+      echo "systemProp.$s.proxyHost=$host"
+      echo "systemProp.$s.proxyPort=$port"
+      echo "systemProp.$s.nonProxyHosts=localhost|127.0.0.1"
+    done
+  } >"$GRADLE_USER_HOME/gradle.properties"
+fi
+
+# The runner reads ACTIONS_RUNNER_INPUT_* and removes it from its own
+# environment; the variable is set for the child only.
+rc=0
+ACTIONS_RUNNER_INPUT_JITCONFIG="$cfg" ./run.sh || rc=$?
+unset cfg
+size_guard || true
+exit "$rc"

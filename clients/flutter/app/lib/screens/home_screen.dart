@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
 import '../sources/server_family.dart';
@@ -161,6 +162,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const HandoffBanner(),
         // META-034: unsure recognitions, one tap from home.
         const HomeReviewBanner(),
+        // META-011: names an AniDB hash overrode, said once.
+        const HashNoticesBanner(),
         // SRV-021: a Kinolune server without an owner on the network.
         const ServerFoundBanner(),
         _Watch<List<ContinueEntry>>(
