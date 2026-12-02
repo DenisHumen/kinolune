@@ -301,10 +301,11 @@ pub struct TrickplayOptions {
 /// needs to open a file on a slow share and buffer its first seconds.
 pub const CLIENT_START_DELAY: Duration = Duration::from_secs(20);
 
-/// [`TrickplayOptions::read_limit`] for clients: 4 MiB/s, a fraction of
-/// even a weak Wi-Fi link; a two-hour film is still covered coarse to fine
-/// within a minute or two.
-pub const CLIENT_READ_LIMIT: u64 = 4 * 1024 * 1024;
+/// [`TrickplayOptions::read_limit`] for clients: 2 MiB/s, below even a
+/// weak Wi-Fi link that still plays 1080p; coarse to fine, previews cover
+/// the timeline of a two-hour film within a minute or two and are complete
+/// within minutes.
+pub const CLIENT_READ_LIMIT: u64 = 2 * 1024 * 1024;
 
 impl TrickplayOptions {
     /// Options of a playback client: generation in the background of

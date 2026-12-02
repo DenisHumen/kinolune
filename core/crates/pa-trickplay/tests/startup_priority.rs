@@ -20,7 +20,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use pa_trickplay::{Media, Status, Trickplay, TrickplayOptions};
@@ -68,7 +68,7 @@ fn media(key: &str, source: Arc<dyn ByteSource>) -> Media {
     }
 }
 
-/// PLY-640: generation does not touch the file while the player starts.
+/// PLAY-640 (BUG-002): generation does not touch the file while the player starts.
 #[test]
 fn generation_waits_for_the_player() {
     let dir = tempfile::tempdir().unwrap();
@@ -91,7 +91,7 @@ fn generation_waits_for_the_player() {
     session.release();
 }
 
-/// PLY-641: closing the player during the delay ends the session at once,
+/// PLAY-640 (BUG-002): closing the player during the delay ends the session at once,
 /// without reading the file.
 #[test]
 fn closing_during_the_delay_reads_nothing() {
@@ -106,12 +106,16 @@ fn closing_during_the_delay_reads_nothing() {
     let began = Instant::now();
     session.release();
     let status = session.wait(Duration::from_secs(5));
-    assert!(began.elapsed() < Duration::from_secs(2), "{:?}", began.elapsed());
+    assert!(
+        began.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        began.elapsed()
+    );
     assert_eq!(status, Status::Unavailable("cancelled".into()));
     assert_eq!(counted.reads.load(Ordering::Relaxed), 0);
 }
 
-/// PLY-642: the server's background job keeps generating at once.
+/// PLAY-640 (BUG-002): the server's background job keeps generating at once.
 #[test]
 fn server_options_start_at_once() {
     let options = TrickplayOptions::default();
@@ -123,12 +127,51 @@ fn server_options_start_at_once() {
 }
 
 /// A network link shared by every reader of it: each read holds it for a
-/// round trip plus its bytes at `bytes_per_sec`.
+/// round trip plus its bytes at `bytes_per_sec`, readers take turns in
+/// arrival order (a fair queue, as packets of parallel requests share a
+/// wire).
 #[derive(Debug)]
 struct Link {
-    busy: Mutex<()>,
+    /// Next ticket to hand out and the ticket being served.
+    turn: Mutex<(u64, u64)>,
+    next: Condvar,
     rtt: Duration,
     bytes_per_sec: f64,
+}
+
+impl Link {
+    fn new(rtt: Duration, bytes_per_sec: f64) -> Self {
+        Self {
+            turn: Mutex::new((0, 0)),
+            next: Condvar::new(),
+            rtt,
+            bytes_per_sec,
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, (u64, u64)> {
+        self.turn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Runs `f` when it is this caller's turn on the link.
+    fn send<T>(&self, f: impl FnOnce() -> T) -> T {
+        let mut turn = self.lock();
+        let ticket = turn.0;
+        turn.0 += 1;
+        while turn.1 != ticket {
+            turn = self
+                .next
+                .wait(turn)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        drop(turn);
+        let out = f();
+        self.lock().1 += 1;
+        self.next.notify_all();
+        out
+    }
 }
 
 /// One file read over a [`Link`].
@@ -143,14 +186,13 @@ impl ByteSource for OverLink {
         self.file.size()
     }
     fn read_at(&self, offset: u64, buf: &mut [u8]) -> Result<usize> {
-        let _link = self
-            .link
-            .busy
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let n = self.file.read_at(offset, buf)?;
-        std::thread::sleep(self.link.rtt + Duration::from_secs_f64(n as f64 / self.link.bytes_per_sec));
-        Ok(n)
+        self.link.send(|| {
+            let n = self.file.read_at(offset, buf)?;
+            std::thread::sleep(
+                self.link.rtt + Duration::from_secs_f64(n as f64 / self.link.bytes_per_sec),
+            );
+            Ok(n)
+        })
     }
 }
 
@@ -167,7 +209,7 @@ fn time_to_first_frame(source: &dyn ByteSource, bytes: u64) -> Duration {
     began.elapsed()
 }
 
-/// PLY-643: time to the first frame with previews generated at the same
+/// PLAY-640 (BUG-002): time to the first frame with previews generated at the same
 /// moment stays that of the player alone.
 #[test]
 fn first_frame_is_not_delayed_by_previews() {
@@ -185,11 +227,7 @@ fn first_frame_is_not_delayed_by_previews() {
     let path = VfsPath::parse(&format!("/{name}")).unwrap();
     let open = || -> Arc<dyn ByteSource> { Arc::from(vfs.open(&path).unwrap()) };
     // A modest Wi-Fi: 3 ms round trip, 12 MB/s.
-    let link = Arc::new(Link {
-        busy: Mutex::new(()),
-        rtt: Duration::from_millis(3),
-        bytes_per_sec: 12e6,
-    });
+    let link = Arc::new(Link::new(Duration::from_millis(3), 12e6));
     let over = |file| -> Arc<dyn ByteSource> {
         Arc::new(OverLink {
             file,
@@ -206,6 +244,7 @@ fn first_frame_is_not_delayed_by_previews() {
         let service = Trickplay::open(dir.path(), options).unwrap();
         let session = service.prepare(media(label, over(open())));
         let ttff = time_to_first_frame(&*over(open()), start_bytes);
+        eprintln!("{label}: previews {:?}", session.status());
         session.release();
         let _ = session.wait(Duration::from_secs(30));
         ttff

@@ -95,7 +95,9 @@ mod tests {
             self.0
         }
         fn read_at(&self, offset: u64, buf: &mut [u8]) -> Result<usize> {
-            let n = buf.len().min(usize::try_from(self.0.saturating_sub(offset)).unwrap_or(0));
+            let n = buf
+                .len()
+                .min(usize::try_from(self.0.saturating_sub(offset)).unwrap_or(0));
             buf[..n].fill(0);
             Ok(n)
         }

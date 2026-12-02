@@ -17,6 +17,7 @@
 //! `before`: generation at once and unpaced (as before BUG-002);
 //! `client`: [`TrickplayOptions::client`]; `none`: no previews.
 //! `PA_BITRATE` (bytes per second of the film, default size / 600 s),
+//! `PA_FIRST_S` (content read before the first frame, default 1),
 //! `PA_PLAY_S` (default 30) and `PA_AHEAD_S` (default 10) tune the model.
 
 use std::sync::Arc;
@@ -90,10 +91,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let size = player.size();
-    let rate = env_f64("PA_BITRATE").unwrap_or(size as f64 / 600.0).max(1.0);
+    let rate = env_f64("PA_BITRATE")
+        .unwrap_or(size as f64 / 600.0)
+        .max(1.0);
     let play = Duration::from_secs_f64(env_f64("PA_PLAY_S").unwrap_or(30.0));
     let ahead = env_f64("PA_AHEAD_S").unwrap_or(10.0);
-    let first = (rate * 3.0).max(2.0 * 1024.0 * 1024.0) as u64;
+    // mpv starts showing frames with little buffered (`cache-pause-initial`
+    // off): the first `PA_FIRST_S` seconds of content.
+    let first = (rate * env_f64("PA_FIRST_S").unwrap_or(1.0)).max(256.0 * 1024.0) as u64;
 
     let mut buf = vec![0u8; 256 * 1024];
     let mut at = 0u64;
