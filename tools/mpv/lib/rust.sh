@@ -165,13 +165,12 @@ install_libdovi_licenses() { # <dst-dir>
     python3 "$PA_MPV_ROOT/lib/rust_licenses.py" "$BUILD_DIR/libdovi-metadata.json" \
         "$dst/libdovi-crates.txt" "$dst/libdovi-crates-LICENSES.txt" >&2 \
         || die "libdovi: crate licences"
-    # The Rust standard library is linked into the static libdovi too.
+    # The Rust standard library is linked into the static libdovi too: its
+    # licence (MIT OR Apache-2.0) and the notices of its own dependencies.
     std="$(rustc --print sysroot)/share/doc/rust"
-    if [ -f "$std/LICENSE-MIT" ]; then
-        cp "$std/LICENSE-MIT" "$dst/rust-std-LICENSE-MIT"
-        [ -f "$std/LICENSE-APACHE" ] && cp "$std/LICENSE-APACHE" "$dst/rust-std-LICENSE-APACHE"
-        [ -f "$std/COPYRIGHT" ] && cp "$std/COPYRIGHT" "$dst/rust-std-COPYRIGHT"
-    else
-        die "no Rust licence texts in $std"
-    fi
+    [ -f "$std/licenses/MIT.txt" ] && [ -f "$std/COPYRIGHT-library.html" ] \
+        || die "no Rust standard library licence texts in $std"
+    cp "$std/licenses/MIT.txt" "$dst/rust-std-LICENSE-MIT.txt"
+    cp "$std/licenses/Apache-2.0.txt" "$dst/rust-std-LICENSE-Apache-2.0.txt"
+    cp "$std/COPYRIGHT-library.html" "$dst/rust-std-COPYRIGHT-library.html"
 }

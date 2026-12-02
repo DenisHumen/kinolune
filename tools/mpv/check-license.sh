@@ -99,7 +99,7 @@ check_libdovi() {
     else bad "libplacebo features in BUILDINFO.txt lack libdovi"; fi
     [ -s "$out/share/licenses/libdovi-LICENSE" ] || bad "missing share/licenses/libdovi-LICENSE"
     [ -s "$out/share/licenses/libdovi-crates-LICENSES.txt" ] || bad "missing share/licenses/libdovi-crates-LICENSES.txt"
-    [ -s "$out/share/licenses/rust-std-LICENSE-MIT" ] || bad "missing share/licenses/rust-std-LICENSE-MIT"
+    [ -s "$out/share/licenses/rust-std-LICENSE-MIT.txt" ] || bad "missing share/licenses/rust-std-LICENSE-MIT.txt"
     if [ -s "$crates" ]; then check_crates "$crates"
     else bad "missing share/licenses/libdovi-crates.txt"; fi
     # Rust keeps the crate's (remapped) source path for its panic messages.

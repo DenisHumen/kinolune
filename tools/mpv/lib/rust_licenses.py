@@ -39,22 +39,78 @@ ALLOWED = {
     "CC0-1.0",
 }
 
+MIT_TEXT = """Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
 LICENSE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|UNLICENSE|NOTICE|COPYRIGHT)([-._].*)?$", re.I)
 
 
 def licence_ok(expr: str) -> bool:
-    """True if one OR-alternative of the SPDX expression is fully allowed."""
-    if not expr:
+    """True if the SPDX expression can be satisfied with ALLOWED licences only.
+
+    OR needs one allowed side, AND needs both; "X WITH Y" is one licence.
+    The old cargo form "MIT/Apache-2.0" means OR.
+    """
+    toks = re.findall(r"\(|\)|[^\s()]+", expr.replace("/", " OR "))
+    pos = 0
+
+    def peek():
+        return toks[pos] if pos < len(toks) else None
+
+    def take():
+        nonlocal pos
+        pos += 1
+        return toks[pos - 1]
+
+    def atom() -> bool:
+        t = take()
+        if t == "(":
+            v = disj()
+            if take() != ")":
+                raise ValueError(expr)
+            return v
+        if t in ("AND", "OR", "WITH", ")"):
+            raise ValueError(expr)
+        if peek() == "WITH":
+            take()
+            t = f"{t} WITH {take()}"
+        return t in ALLOWED
+
+    def conj() -> bool:
+        v = atom()
+        while peek() == "AND":
+            take()
+            v = atom() and v
+        return v
+
+    def disj() -> bool:
+        v = conj()
+        while peek() == "OR":
+            take()
+            v = conj() or v
+        return v
+
+    try:
+        ok = disj()
+        return ok and pos == len(toks)
+    except (ValueError, IndexError):
         return False
-    # Old-style "MIT/Apache-2.0" means OR.
-    expr = expr.replace("/", " OR ")
-    for alt in re.split(r"\s+OR\s+", expr):
-        alt = alt.strip().strip("()").strip()
-        # Keep "X WITH Y" as one identifier.
-        parts = [p.strip().strip("()").strip() for p in re.split(r"\s+AND\s+", alt)]
-        if parts and all(p in ALLOWED for p in parts):
-            return True
-    return False
 
 
 def check(rows: list[tuple[str, str, str]]) -> int:
@@ -90,6 +146,11 @@ def collect(meta_path: Path, crates_out: Path, licenses_out: Path) -> int:
         if pid in seen:
             continue
         seen.add(pid)
+        # Proc macros (serde_derive and its syn/quote/proc-macro2) run in the
+        # compiler on the build host: nothing of them reaches the binary.
+        if any("proc-macro" in t["kind"] for t in pkgs[pid]["targets"]):
+            seen.discard(pid)
+            continue
         for dep in nodes[pid]["deps"]:
             if any(k.get("kind") is None for k in dep["dep_kinds"]):
                 todo.append(dep["pkg"])
@@ -104,12 +165,18 @@ def collect(meta_path: Path, crates_out: Path, licenses_out: Path) -> int:
             lf = d / p["license_file"]
             if lf.is_file() and lf not in files:
                 files.append(lf)
-        if not files:
-            print(f"libdovi crate licence: FAIL: {p['name']} {p['version']} ships no licence file", file=sys.stderr)
-            return 1
         texts.append(f"{'=' * 78}\n{p['name']} {p['version']} ({lic})\n{'=' * 78}\n")
         for f in files:
             texts.append(f"--- {f.name} ---\n{f.read_text(errors='replace').rstrip()}\n\n")
+        if not files:
+            # Some crates (e.g. crc-catalog) publish no licence file: use the
+            # standard MIT text with the crate's authors, the licence we take.
+            if "MIT" not in re.split(r"[\s()/]+", lic):
+                print(f"libdovi crate licence: FAIL: {p['name']} {p['version']} ships no licence file", file=sys.stderr)
+                return 1
+            authors = ", ".join(p.get("authors") or []) or f"the {p['name']} authors"
+            texts.append(f"--- MIT (no licence file in the crate; standard text) ---\n"
+                         f"Copyright (c) {authors}\n\n{MIT_TEXT}\n")
     crates_out.write_text(
         "# Rust crates statically linked into libmpv through libdovi: name version licence\n"
         + "".join(f"{n} {v} {lic}\n" for n, v, lic in rows)
