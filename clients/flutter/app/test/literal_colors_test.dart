@@ -60,7 +60,6 @@ const _legacy = <String, int>{
   'lib/screens/subtitle_settings_screen.dart': 4,
   'lib/screens/twitch/twitch_archive_library_view.dart': 3,
   'lib/screens/twitch/twitch_archive_screens.dart': 1,
-  'lib/screens/twitch/twitch_channel_screen.dart': 1,
   'lib/screens/twitch/twitch_clip.dart': 5,
   'lib/screens/twitch/twitch_embed_desktop.dart': 3,
   'lib/screens/twitch/twitch_embed_screen.dart': 7,

@@ -24,6 +24,7 @@ import '../../services/external_links.dart';
 import '../../twitch/twitch_models.dart';
 import '../../widgets/qr_code.dart';
 import '../../widgets/settings_tiles.dart' show copyLink;
+import 'channel/clip_player.dart' show playTwitchClip;
 import 'twitch_embed_desktop.dart' show twitchEmbedCovered;
 import 'twitch_play.dart' show showTwitchSignIn;
 import 'twitch_widgets.dart' show formatLength, showOpenOnTwitch;
@@ -254,7 +255,17 @@ class TwitchClipReadyCard extends StatelessWidget {
         TextButton(
           key: const ValueKey('twitch-clip-watch'),
           autofocus: tv,
-          onPressed: () => showOpenOnTwitch(context, clip.url),
+          // TWI-036: the clip plays in the app, like the channel's clips.
+          onPressed: () => playTwitchClip(
+            context,
+            TwitchClip(
+              slug: clip.slug,
+              title: clip.title,
+              viewCount: 0,
+              duration: clip.duration,
+              thumbnailUrl: clip.thumbnailUrl,
+            ),
+          ),
           child: Text(l.twitchClipWatch),
         ),
         TextButton(
