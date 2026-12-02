@@ -30837,14 +30837,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreTwitchSharedState dco_decode_core_twitch_shared_state(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return CoreTwitchSharedState(
       login: dco_decode_opt_String(arr[0]),
       signedInHere: dco_decode_bool(arr[1]),
       offHere: dco_decode_bool(arr[2]),
       shared: dco_decode_bool(arr[3]),
       devices: dco_decode_list_core_twitch_device_sign_in(arr[4]),
+      removedDeviceMaySignIn: dco_decode_bool(arr[5]),
     );
   }
 
@@ -39054,12 +39055,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_offHere = sse_decode_bool(deserializer);
     var var_shared = sse_decode_bool(deserializer);
     var var_devices = sse_decode_list_core_twitch_device_sign_in(deserializer);
+    var var_removedDeviceMaySignIn = sse_decode_bool(deserializer);
     return CoreTwitchSharedState(
       login: var_login,
       signedInHere: var_signedInHere,
       offHere: var_offHere,
       shared: var_shared,
       devices: var_devices,
+      removedDeviceMaySignIn: var_removedDeviceMaySignIn,
     );
   }
 
@@ -47837,6 +47840,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.offHere, serializer);
     sse_encode_bool(self.shared, serializer);
     sse_encode_list_core_twitch_device_sign_in(self.devices, serializer);
+    sse_encode_bool(self.removedDeviceMaySignIn, serializer);
   }
 
   @protected
