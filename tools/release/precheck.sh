@@ -381,6 +381,8 @@ stage_assemble() {
     mkdir -p "$tmp/$tp" "$tmp/$lic/licenses/libmpv" "$tmp/$lic/licenses/libsmb2"
     cp LICENSE packaging/app/THIRD-PARTY-NOTICES.md "$tmp/$lic/"
     packaging/app/fetch-licences.sh "$tmp/$lic/licenses"
+    python3 -B tools/legal/licence_audit.py check
+    python3 -B tools/legal/licence_audit.py notices "$tmp/$lic"
     local lm="LIBMPV_${LINUX_T//-/_}" ls="LIBSMB2_${LINUX_T//-/_}"
     local libmpv=("${!lm}") libsmb2=("${!ls}") abi v d
     for abi in "${ABIS[@]}"; do

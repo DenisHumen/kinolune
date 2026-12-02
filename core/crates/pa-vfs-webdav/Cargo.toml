@@ -13,6 +13,9 @@ publish.workspace = true
 # Contract tests against real servers in Docker (tests/servers/README.md).
 # Off by default: they need the containers to be running.
 server-tests = []
+# Entry points of the fuzz targets (core/fuzz, QA-005) into the private
+# PROPFIND parser. Off by default: no public API change.
+fuzzing = []
 
 [dependencies]
 getrandom.workspace = true
