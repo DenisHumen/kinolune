@@ -680,6 +680,20 @@ fn build_graph(conn: &Connection) -> Graph {
         [],
     )
     .unwrap();
+    // META-011: an AniDB answer by ed2k, a notice and the client's pause.
+    conn.execute_batch(
+        "INSERT INTO anidb_files (ed2k, size_bytes, checked_at_ms, fid, aid, eid, gid, epno,
+                                  anime_title, anime_type, year)
+         VALUES ('0123456789abcdef0123456789abcdef', 1000, 0, 1, 17617, 2, 3, '05',
+                 'Frieren', 'TV Series', 2023);
+         INSERT INTO anidb_files (ed2k, size_bytes, checked_at_ms)
+         VALUES ('fedcba9876543210fedcba9876543210', 1000, 0);
+         INSERT INTO match_notices (file_id, kind, provider, ext_id, old_title, new_title,
+                                    created_at_ms)
+         SELECT id, 'hash_over_title', 'anidb', '17617', 'Old', 'Frieren', 0 FROM files LIMIT 1;
+         INSERT INTO anidb_client (one, paused_until_s, reason) VALUES (1, 0, '');",
+    )
+    .unwrap();
     pa_library::search::sync(conn).unwrap();
     conn.execute("INSERT INTO search_queue VALUES ('work', 31)", [])
         .unwrap();
