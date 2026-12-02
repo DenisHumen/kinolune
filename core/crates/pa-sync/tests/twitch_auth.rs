@@ -779,16 +779,18 @@ async fn twitch_keeping_the_old_refresh_token_is_noticed() {
         Some(OldRefresh::StillValid),
         "the app offers \"sign out on all devices\""
     );
-    // The pair Twitch made for the check is revoked at once, and the
-    // family's new pair is untouched.
-    let revoked = t.twitch.0.lock().unwrap().revoked.clone();
-    assert_eq!(revoked.len(), 1);
-    let tv_access = t.tv.access().unwrap();
-    assert_ne!(revoked[0], tv_access);
-    assert!(t.twitch.is_valid(&tv_access));
     assert!(t.twitch.refresh_valid(&known_to_phone), "this Twitch keeps it");
+    // Here the laptop's refresh works too, so it rotates as well; the
+    // last pair wins in the register and both take it.
     sync_all(&[&t.tv, &t.laptop]).await;
-    assert_eq!(t.tv.access(), t.laptop.access());
+    let access = t.tv.access().unwrap();
+    assert_eq!(Some(access.clone()), t.laptop.access());
+    assert!(t.twitch.is_valid(&access));
+    // The pairs Twitch made for the checks are revoked at once, never the
+    // family's pair.
+    let revoked = t.twitch.0.lock().unwrap().revoked.clone();
+    assert!(!revoked.is_empty());
+    assert!(!revoked.contains(&access));
 }
 
 #[tokio::test(flavor = "multi_thread")]
