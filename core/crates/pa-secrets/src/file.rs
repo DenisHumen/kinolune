@@ -423,8 +423,8 @@ fn read_separate_key(path: &Path) -> Result<Zeroizing<Vec<u8>>> {
     let trimmed = bytes.trim_ascii();
     if trimmed.len() == 2 * KEY_LEN && trimmed.iter().all(u8::is_ascii_hexdigit) {
         let mut key = Zeroizing::new(vec![0u8; KEY_LEN]);
-        for (i, pair) in trimmed.chunks_exact(2).enumerate() {
-            key[i] = (hex_digit(pair[0]) << 4) | hex_digit(pair[1]);
+        for (i, [hi, lo]) in trimmed.as_chunks::<2>().0.iter().enumerate() {
+            key[i] = (hex_digit(*hi) << 4) | hex_digit(*lo);
         }
         return Ok(key);
     }
