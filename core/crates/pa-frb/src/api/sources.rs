@@ -100,6 +100,10 @@ pub struct CoreSourceOptions {
     /// answering, the core finds the server by this name and saves its new
     /// address. `None` on update keeps the stored one.
     pub lan_name: Option<String>,
+    /// NET-025: where the Nextcloud of a source added with the Nextcloud
+    /// sign-in lives (`https://cloud.example`); `None` for other sources.
+    /// Read-only: set by `CoreNextcloud` and kept on update.
+    pub nextcloud_server: Option<String>,
 }
 
 impl From<s::SourceOptions> for CoreSourceOptions {
@@ -125,6 +129,7 @@ impl From<s::SourceOptions> for CoreSourceOptions {
             read_ahead_bytes: o.read_ahead_bytes,
             jellyfin_alt_addresses: o.jellyfin.map(|j| j.alt_addresses).unwrap_or_default(),
             lan_name: o.lan_name,
+            nextcloud_server: o.nextcloud.map(|n| n.server),
         }
     }
 }
@@ -161,6 +166,8 @@ impl TryFrom<CoreSourceOptions> for s::SourceOptions {
             plex: None,
             // Set by `CoreCloud` sign-ins and kept on update.
             cloud: None,
+            // Set by `CoreNextcloud` sign-ins and kept on update.
+            nextcloud: None,
             lan_name: o
                 .lan_name
                 .map(|n| n.trim().to_owned())
@@ -474,6 +481,7 @@ impl CoreSources {
         options.plex = stored.plex;
         // Nor the own OAuth client of a cloud (NET-017).
         options.cloud = stored.cloud;
+        options.nextcloud = stored.nextcloud;
         // The LAN name comes from discovery, not the form (BUG-004).
         if options.lan_name.is_none() {
             options.lan_name = stored.lan_name;

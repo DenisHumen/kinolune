@@ -34,6 +34,7 @@ pub use account::{Account, ExternalStorage, SharedFolder};
 pub use address::{ServerInfo, candidates, discover};
 pub use etag::{EtagCache, NextcloudFs};
 pub use login::{LoginFlow, LoginGrant};
+pub use pa_vfs_webdav::{Fingerprint, TlsTrust, fetch_fingerprint};
 pub use upload::CHUNK_SIZE;
 
 /// `OCS-APIRequest: true`: Nextcloud refuses OCS calls without it (CSRF).

@@ -30,6 +30,7 @@ pub mod lyrics;
 pub mod music;
 pub mod offline;
 pub mod personal_media;
+pub mod nextcloud;
 pub mod plex;
 pub mod profiles;
 pub mod recognition;

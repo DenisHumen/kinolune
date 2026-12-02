@@ -68,6 +68,7 @@ mod jellyfin;
 mod kinolune;
 mod manager;
 mod model;
+mod nextcloud;
 mod playlists;
 mod plex;
 mod relocate;
@@ -92,7 +93,8 @@ pub use jellyfin::{JellyfinAccount, JellyfinPlayback, QuickConnect, ReportEvent}
 pub use kinolune::{KinoluneAccount, kinolune_probe, kinolune_sign_in};
 pub use manager::SourceManager;
 pub use model::{
-    CloudOptions, JellyfinOptions, NewSource, PasswordChange, PlexOptions, SmbEncryption,
+    CloudOptions, JellyfinOptions, NewSource, NextcloudOptions, PasswordChange, PlexOptions,
+    SmbEncryption,
     SmbVersion, Source, SourceKind, SourceOptions, SourceStatus, SourceSync, SourceUpdate,
     SpeedSample,
 };
@@ -110,6 +112,8 @@ pub use pa_remote;
 pub use pa_subsonic;
 /// HTTP links, playlists and `.strm` files (NET-018).
 pub use pa_vfs_http;
+pub use nextcloud::{NextcloudSignIn, nextcloud_discover, nextcloud_password_login};
+pub use pa_nextcloud;
 pub use plex::{PLEX_LINK_URL, PlexAccount, PlexPlayback, PlexQuality, PlexSignIn};
 pub use relocate::{LanResolver, NetworkResolver};
 

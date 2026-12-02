@@ -3534,6 +3534,7 @@ dependencies = [
  "pa-lan-probe",
  "pa-library",
  "pa-model",
+ "pa-nextcloud",
  "pa-plex",
  "pa-remote",
  "pa-runtime",

@@ -40,6 +40,7 @@ export 'src/rust/api/lyrics.dart';
 export 'src/rust/api/music.dart';
 export 'src/rust/api/offline.dart';
 export 'src/rust/api/personal_media.dart';
+export 'src/rust/api/nextcloud.dart';
 export 'src/rust/api/plex.dart';
 export 'src/rust/api/profiles.dart';
 export 'src/rust/api/recognition.dart';

@@ -309,6 +309,27 @@ pub struct SourceOptions {
     /// Cloud storages (NET-017): the user's own OAuth client.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cloud: Option<CloudOptions>,
+    /// A WebDAV source that is a Nextcloud (NET-025), added with the
+    /// browser sign-in: rescans by ETag, chunked uploads. Builds without
+    /// it read the source as plain WebDAV.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nextcloud: Option<NextcloudOptions>,
+}
+
+/// Settings of a Nextcloud source (NET-025); no secrets (the app password
+/// is the source's password in the secret store).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NextcloudOptions {
+    /// Where Nextcloud lives (`https://cloud.example`), for previews and
+    /// the sharing API.
+    pub server: String,
+    /// The user id (may differ from the login name).
+    pub user_id: String,
+    /// Server version when added (`31.0.4`).
+    pub version: String,
+    /// Upload big files with chunked upload v2 (Nextcloud 26+).
+    pub chunked: bool,
 }
 
 /// Settings of a cloud storage source (NET-017); no secrets.
