@@ -102,9 +102,9 @@ check_libdovi() {
     [ -s "$out/share/licenses/rust-std-LICENSE-MIT.txt" ] || bad "missing share/licenses/rust-std-LICENSE-MIT.txt"
     if [ -s "$crates" ]; then check_crates "$crates"
     else bad "missing share/licenses/libdovi-crates.txt"; fi
-    # Rust keeps the crate's (remapped) source path for its panic messages.
+    # Rust keeps the source paths of the crate for its panic messages.
     while IFS= read -r -d '' f; do
-        if LC_ALL=C grep -aqF -- "dolby_vision-" "$f"; then ok "$(basename "$f") contains libdovi"
+        if LC_ALL=C grep -aqF -- "src/rpu/dovi_rpu.rs" "$f"; then ok "$(basename "$f") contains libdovi"
         else bad "$(basename "$f") does not contain libdovi"; fi
     done < <(find "$out" \( -name 'libmpv.so*' -o -name 'libmpv*.dylib' -o -name 'libmpv-*.dll' \) -type f -print0)
 }

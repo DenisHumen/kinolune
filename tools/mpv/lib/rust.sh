@@ -148,6 +148,20 @@ build_libdovi() {
     find "$DEPS_PREFIX/lib" -maxdepth 1 \( -name 'libdovi.so*' -o -name 'libdovi*.dylib' -o -name '*dovi*.dll' \) -delete
     LIBDOVI_TRIPLE="$triple"
     LIBDOVI_SRC="$src"
+    [ "$T_RUNNABLE" = 1 ] && run_check_libdovi
+    return 0
+}
+
+# check_libdovi.c against the installed static libdovi (native targets only):
+# the RPU parser libplacebo calls returns profile and L1 of generated RPUs.
+run_check_libdovi() {
+    local exe="$BUILD_DIR/check_libdovi" flags
+    flags="$(PKG_CONFIG_LIBDIR="$DEPS_PREFIX/lib/pkgconfig" PKG_CONFIG_PATH="" pkg-config --cflags --libs dovi)" \
+        || die "pkg-config: no dovi"
+    # shellcheck disable=SC2086 # flag lists
+    "$CC" $T_CFLAGS "$PA_MPV_ROOT/check_libdovi.c" -o "$exe" $flags $T_LDFLAGS \
+        || die "failed to compile check_libdovi.c"
+    "$exe" >&2 || die "libdovi check failed"
 }
 
 # Licence texts of everything libdovi puts into libmpv: the crate, its normal

@@ -66,12 +66,30 @@ Apple-цели (PLAY-APL-013, [ADR-0183](../../docs/adr/0183-apple-lgpl21-libmpv
 libplacebo собирается статически и вшивается в libmpv: только OpenGL, без Vulkan, D3D11 и
 shaderc/glslang; Dolby Vision (reshaping RPU) — встроенной реализацией libplacebo (`-Ddovi`).
 
+**libdovi (PLAY-014, [ADR о libdovi](../../docs/adr/)).** libplacebo собирается с `-Dlibdovi=enabled`:
+libdovi (C API крейта `dolby_vision` 3.4.0 из dovi_tool, MIT, Rust) читает из RPU профилей 5 и 8
+яркость каждой сцены (L1: `max_pq`, `avg_pq`), и тон-маппинг libplacebo работает по ней, а не по
+статическим MaxCLL/мастерингу. `lib/rust.sh` ставит закреплённый Rust (как `rust-toolchain.toml`) и
+cargo-c в `build/rust` (свой `~/.cargo` не нужен, Docker-образы прежние), cargo-c собирает статическую
+`libdovi.a` + `dovi.pc` с `--locked` (Cargo.lock апстрима из крейта). tvOS — tier 3 у Rust: std
+собирается из `rust-src` того же тулчейна (`build-std`, без nightly). Всё вшито в libmpv, отдельной
+библиотеки нет. Лицензии Rust-крейтов (только обычные зависимости цели) — `share/licenses/libdovi-crates.txt`
+и `libdovi-crates-LICENSES.txt`, плюс лицензия std Rust; гейт пропускает только пермиссивные
+(MIT, Apache-2.0, BSD, Zlib, ISC, Unicode, …). Проверка на Dolby Vision — `tests/dovi`: синтетические
+сэмплы профилей 5 и 8.1 (наш testsrc2 + RPU из JSON, `make_samples.sh`; материалов Dolby нет),
+`check_dovi.py` требует, чтобы `video-params/max-pq-y`/`avg-pq-y` дали L1 обеих сцен:
+
+```sh
+python3 tools/mpv/tests/dovi/check_dovi.py --lib tools/mpv/out/linux-x86_64/lib/libmpv.so.2
+```
+
 GPL-части mpv (`x11`, `dvdnav`, `cdda`, `dvbin`, `jack`, `oss-audio`, `caca`, `direct3d`,
 `rubberband`) при `-Dgpl=false` выключены. Поэтому на Linux **нет X11-окна mpv**: libmpv
 работает только через render API (media_kit, ADR-0009). Собственное окно для HDR
 (PLAY-DSK-003) потребует Wayland (MIT) и Vulkan — это отдельная задача.
 
 Лицензии компонентов: mpv, libplacebo, FFmpeg, fribidi — LGPL-2.1+; libass — ISC; dav1d — BSD-2;
+libdovi и её Rust-крейты — MIT/Apache-2.0/Zlib/Unicode-3.0 (список — `libdovi-crates.txt`);
 MoltenVK — Apache-2.0 и glslang — BSD/MIT/Apache-2.0 плюс сгенерированный Bison парсер под GPL-3.0 с
 исключением Bison (только Apple-цели);
 harfbuzz — MIT; freetype — FTL; fast_float — MIT/Apache-2.0/BSL-1.0; Vulkan-Headers — Apache-2.0 или MIT (только объявления для заглушек Vulkan); glad — MIT (генератор),
@@ -245,9 +263,8 @@ CI — [`.github/workflows/libmpv.yml`](../../.github/workflows/libmpv.yml) (PR 
   (swiftshader/guest GPU на сервере без дисплея).
 - Не проверено: воспроизведение на реальном Android-устройстве, DLL на реальной Windows
   (PLAY-AND-007).
-- Не сделано: libdovi (Rust, MIT) — нужен cargo-c под все таргеты; DV P5 обрабатывает встроенная
-  реализация libplacebo, FFmpeg 9 сам разбирает RPU. iOS/tvOS не собираются: там MPVKit и
-  нативный движок (ADR-0003).
+- libdovi (PLAY-014) собрана для всех 12 целей: см. раздел о libdovi выше и `BUILDINFO.txt`
+  (`static inside libmpv: libdovi …`, `libplacebo features: … libdovi`).
 
 ## Обновление версий
 
