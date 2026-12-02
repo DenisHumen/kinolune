@@ -278,6 +278,7 @@ fn open_before_setup(path: &str) -> bool {
 /// first administrator exists, peers other than the machine itself reach
 /// only [`open_before_setup`] paths (setup needs the one-time code).
 async fn authenticate(State(auth): State<Auth>, mut request: Request, next: Next) -> Response {
+    demote_relayed(&mut request);
     let path = request.uri().path();
     if !auth.has_admin() && !open_before_setup(path) {
         let local = request
@@ -313,6 +314,105 @@ async fn authenticate(State(auth): State<Auth>, mut request: Request, next: Next
         }
     }
     next.run(request).await
+}
+
+/// Stands for "somewhere else" in place of a loopback peer that is not the
+/// machine itself ([`demote_relayed`]): neither loopback nor a LAN address.
+pub(crate) const RELAYED: SocketAddr =
+    SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED), 0);
+
+/// The trust of the machine itself (administration before the first
+/// administrator, `[auth] trust_loopback`, setup without the code) belongs
+/// to programs on the machine, not to whoever reaches its loopback port
+/// (SRV-017; BUG-041, BUG-042 of the QA-010 review):
+///
+/// - a request relayed by a reverse proxy on the machine (`Forwarded`,
+///   `X-Forwarded-For`, `X-Real-IP`) comes from the network;
+/// - a browser page of a foreign site reaches loopback by DNS rebinding
+///   (its `Host` is the site's name) or by a cross-site request (its
+///   `Origin` is the site).
+///
+/// Such a request keeps its connection but loses the loopback address: its
+/// peer becomes [`RELAYED`] for every handler and check after this one.
+fn demote_relayed(request: &mut Request) {
+    let Some(ConnectInfo(PeerAddr(peer))) =
+        request.extensions().get::<ConnectInfo<PeerAddr>>().copied()
+    else {
+        return;
+    };
+    if crate::net::is_local(peer.ip()) && !machine_itself(request.headers()) {
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(PeerAddr(RELAYED)));
+    }
+}
+
+/// Whether a request that arrived on loopback was made by a program on
+/// this machine: no proxy headers, a loopback `Host` and no foreign
+/// `Origin`.
+pub(crate) fn machine_itself(headers: &axum::http::HeaderMap) -> bool {
+    const PROXY: [&str; 3] = ["forwarded", "x-forwarded-for", "x-real-ip"];
+    if PROXY.iter().any(|h| headers.contains_key(*h)) {
+        return false;
+    }
+    let host_ok = |value: Option<&header::HeaderValue>, origin: bool| {
+        let Some(value) = value else {
+            return true;
+        };
+        let Ok(value) = value.to_str() else {
+            return false;
+        };
+        // `Origin: null` (a sandboxed page, a file) is not the machine.
+        let authority = if origin {
+            match value.split_once("://") {
+                Some((_, rest)) => rest,
+                None => return false,
+            }
+        } else {
+            value
+        };
+        loopback_host(authority)
+    };
+    host_ok(headers.get(header::HOST), false) && host_ok(headers.get(header::ORIGIN), true)
+}
+
+/// `localhost`, `*.localhost`, a loopback address literal or this
+/// machine's own host name, with or without a port.
+fn loopback_host(authority: &str) -> bool {
+    let host = if let Some(rest) = authority.strip_prefix('[') {
+        rest.split_once(']').map_or(rest, |(h, _)| h)
+    } else {
+        authority
+            .rsplit_once(':')
+            .filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit()))
+            .map_or(authority, |(h, _)| h)
+    };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    if host == "localhost" || host.ends_with(".localhost") {
+        return true;
+    }
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return crate::net::is_local(ip);
+    }
+    machine_name().is_some_and(|name| host == name || host == format!("{name}.local"))
+}
+
+/// This machine's host name, lower case (`gethostname`).
+fn machine_name() -> Option<&'static str> {
+    static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        let mut buf = [0u8; 256];
+        // SAFETY: the buffer is valid for its length; the result is NUL
+        // terminated or truncated, and read only up to the first NUL.
+        let rc = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) };
+        if rc != 0 {
+            return None;
+        }
+        let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+        let name = String::from_utf8_lossy(&buf[..end]).to_ascii_lowercase();
+        (!name.is_empty() && name != "localhost").then_some(name)
+    })
+    .as_deref()
 }
 
 /// A JSON error response ([`ApiError`]).
@@ -784,5 +884,111 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn the_machine_itself_by_host_origin_and_proxy_headers() {
+        use axum::http::{HeaderMap, HeaderValue};
+        let with = |pairs: &[(&'static str, &'static str)]| {
+            let mut h = HeaderMap::new();
+            for (k, v) in pairs {
+                h.insert(*k, HeaderValue::from_static(v));
+            }
+            machine_itself(&h)
+        };
+        assert!(with(&[]));
+        for host in [
+            "127.0.0.1:8487",
+            "127.0.0.1",
+            "[::1]:8487",
+            "localhost:8487",
+            "LOCALHOST.",
+            "app.localhost",
+        ] {
+            assert!(with(&[("host", host)]), "{host}");
+        }
+        assert!(with(&[("host", "127.0.0.1:8487"), ("origin", "http://localhost:3000")]));
+        // DNS rebinding: a foreign name on loopback.
+        for host in ["evil.example", "evil.example:8487", "192.168.1.5:8487", "[fe80::1]:8487"] {
+            assert!(!with(&[("host", host)]), "{host}");
+        }
+        // A cross-site page posting to loopback.
+        for origin in ["https://evil.example", "null", "http://192.168.1.5:8080"] {
+            assert!(!with(&[("host", "127.0.0.1:8487"), ("origin", origin)]), "{origin}");
+        }
+        for proxy in ["forwarded", "x-forwarded-for", "x-real-ip"] {
+            assert!(!with(&[("host", "127.0.0.1"), (proxy, "203.0.113.7")]), "{proxy}");
+        }
+    }
+
+    /// Before the first administrator, the machine administers without a
+    /// token, but not through a local reverse proxy, a rebound name or a
+    /// cross-site page (BUG-041, BUG-042); setup through them needs the code.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn relayed_loopback_requests_lose_the_machine_trust() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = crate::Config {
+            listen: "127.0.0.1:0".parse().unwrap(),
+            tls: crate::config::TlsConfig {
+                enabled: false,
+                ..Default::default()
+            },
+            ..crate::Config::default()
+        };
+        let server = crate::Server::bind(&config, tmp.path()).await.unwrap();
+        let app = router(&server);
+        let send = |method: &str, path: &str, header: Option<(&'static str, &'static str)>, body: Option<String>| {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::CONTENT_TYPE, "application/json");
+            if let Some((k, v)) = header {
+                request = request.header(k, v);
+            }
+            let mut request = request
+                .body(body.map_or_else(Body::empty, Body::from))
+                .unwrap();
+            request
+                .extensions_mut()
+                .insert(ConnectInfo(PeerAddr("127.0.0.1:40000".parse().unwrap())));
+            let app = app.clone();
+            async move { app.oneshot(request).await.unwrap().status() }
+        };
+        let relayed = [
+            ("x-forwarded-for", "203.0.113.7"),
+            ("forwarded", "for=203.0.113.7"),
+            ("x-real-ip", "203.0.113.7"),
+            ("host", "evil.example:8487"),
+            ("origin", "https://evil.example"),
+        ];
+        for h in relayed {
+            for (method, path) in [
+                ("GET", "/api/v1/users"),
+                ("GET", "/api/v1/devices"),
+                ("POST", "/api/v1/pair/invite"),
+                ("GET", "/api/v1/system/activity"),
+            ] {
+                assert_eq!(
+                    send(method, path, Some(h), None).await,
+                    StatusCode::FORBIDDEN,
+                    "{method} {path} with {h:?}"
+                );
+            }
+            let setup = serde_json::json!({"name": "Admin", "password": "correct horse battery"});
+            assert_eq!(
+                send("POST", "/api/v1/auth/setup", Some(h), Some(setup.to_string())).await,
+                StatusCode::FORBIDDEN,
+                "setup without the code with {h:?}"
+            );
+        }
+        // The machine itself still administers before setup.
+        assert_eq!(
+            send("GET", "/api/v1/users", Some(("host", "127.0.0.1:8487")), None).await,
+            StatusCode::OK
+        );
+        assert_eq!(
+            send("GET", "/api/v1/system/activity", None, None).await,
+            StatusCode::OK
+        );
     }
 }
