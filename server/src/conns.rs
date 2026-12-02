@@ -64,7 +64,9 @@ impl Connections {
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// A slot for a new connection from `ip`, or `None` over a limit.
@@ -209,7 +211,10 @@ mod tests {
         let _b = conns.admit(ip("192.168.1.3")).unwrap();
         let _c = conns.admit(ip("192.168.1.4")).unwrap();
         assert!(conns.admit(ip("192.168.1.5")).is_none(), "total");
-        assert!(conns.admit(ip("127.0.0.1")).is_none(), "total binds loopback too");
+        assert!(
+            conns.admit(ip("127.0.0.1")).is_none(),
+            "total binds loopback too"
+        );
         drop(a1);
         assert_eq!(conns.open(ip("192.168.1.2")), (3, 1));
         let _a3 = conns.admit(ip("192.168.1.2")).unwrap();

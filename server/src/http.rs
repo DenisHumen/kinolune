@@ -879,7 +879,8 @@ mod tests {
                 "{path}"
             );
             assert_eq!(
-                h.get(header::CACHE_CONTROL).is_some_and(|v| v == "no-store"),
+                h.get(header::CACHE_CONTROL)
+                    .is_some_and(|v| v == "no-store"),
                 no_store,
                 "{path}"
             );
@@ -907,17 +908,31 @@ mod tests {
         ] {
             assert!(with(&[("host", host)]), "{host}");
         }
-        assert!(with(&[("host", "127.0.0.1:8487"), ("origin", "http://localhost:3000")]));
+        assert!(with(&[
+            ("host", "127.0.0.1:8487"),
+            ("origin", "http://localhost:3000")
+        ]));
         // DNS rebinding: a foreign name on loopback.
-        for host in ["evil.example", "evil.example:8487", "192.168.1.5:8487", "[fe80::1]:8487"] {
+        for host in [
+            "evil.example",
+            "evil.example:8487",
+            "192.168.1.5:8487",
+            "[fe80::1]:8487",
+        ] {
             assert!(!with(&[("host", host)]), "{host}");
         }
         // A cross-site page posting to loopback.
         for origin in ["https://evil.example", "null", "http://192.168.1.5:8080"] {
-            assert!(!with(&[("host", "127.0.0.1:8487"), ("origin", origin)]), "{origin}");
+            assert!(
+                !with(&[("host", "127.0.0.1:8487"), ("origin", origin)]),
+                "{origin}"
+            );
         }
         for proxy in ["forwarded", "x-forwarded-for", "x-real-ip"] {
-            assert!(!with(&[("host", "127.0.0.1"), (proxy, "203.0.113.7")]), "{proxy}");
+            assert!(
+                !with(&[("host", "127.0.0.1"), (proxy, "203.0.113.7")]),
+                "{proxy}"
+            );
         }
     }
 
@@ -937,7 +952,10 @@ mod tests {
         };
         let server = crate::Server::bind(&config, tmp.path()).await.unwrap();
         let app = router(&server);
-        let send = |method: &str, path: &str, header: Option<(&'static str, &'static str)>, body: Option<String>| {
+        let send = |method: &str,
+                    path: &str,
+                    header: Option<(&'static str, &'static str)>,
+                    body: Option<String>| {
             let mut request = Request::builder()
                 .method(method)
                 .uri(path)
@@ -976,14 +994,26 @@ mod tests {
             }
             let setup = serde_json::json!({"name": "Admin", "password": "correct horse battery"});
             assert_eq!(
-                send("POST", "/api/v1/auth/setup", Some(h), Some(setup.to_string())).await,
+                send(
+                    "POST",
+                    "/api/v1/auth/setup",
+                    Some(h),
+                    Some(setup.to_string())
+                )
+                .await,
                 StatusCode::FORBIDDEN,
                 "setup without the code with {h:?}"
             );
         }
         // The machine itself still administers before setup.
         assert_eq!(
-            send("GET", "/api/v1/users", Some(("host", "127.0.0.1:8487")), None).await,
+            send(
+                "GET",
+                "/api/v1/users",
+                Some(("host", "127.0.0.1:8487")),
+                None
+            )
+            .await,
             StatusCode::OK
         );
         assert_eq!(

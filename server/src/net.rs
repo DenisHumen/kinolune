@@ -252,8 +252,7 @@ mod tests {
         let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = tcp.local_addr().unwrap();
         let conns = Connections::new(1, 1);
-        let mut lan =
-            FilteredListener::new(tcp, Clients::Lan).with_connections(conns.clone());
+        let mut lan = FilteredListener::new(tcp, Clients::Lan).with_connections(conns.clone());
         let first_client = TcpStream::connect(addr).await.unwrap();
         let (first, _) = tokio::time::timeout(Duration::from_secs(5), lan.accept())
             .await

@@ -230,7 +230,10 @@ fn main() {
                 n += 1;
                 let t = Instant::now();
                 let (kind, ok): (&'static str, Result<(), String>) = match n % 5 {
-                    0 => ("health", client.health().map(drop).map_err(|e| e.to_string())),
+                    0 => (
+                        "health",
+                        client.health().map(drop).map_err(|e| e.to_string()),
+                    ),
                     1 => (
                         "libraries",
                         client.libraries().map(drop).map_err(|e| e.to_string()),
@@ -344,7 +347,10 @@ fn main() {
     // --- Transcodes ------------------------------------------------------------
     let transcodes: Arc<Mutex<Vec<serde_json::Value>>> = Arc::default();
     let transcode_file = match &args.transcode_file {
-        Some(part) => files.iter().find(|f| f.path.contains(part.as_str())).cloned(),
+        Some(part) => files
+            .iter()
+            .find(|f| f.path.contains(part.as_str()))
+            .cloned(),
         None => Some(biggest.clone()),
     };
     if args.transcode > 0 && transcode_file.is_none() {
@@ -354,8 +360,11 @@ fn main() {
         let Some(file) = transcode_file.clone() else {
             break;
         };
-        let (client, stop, transcodes) =
-            (Arc::clone(&client), Arc::clone(&stop), Arc::clone(&transcodes));
+        let (client, stop, transcodes) = (
+            Arc::clone(&client),
+            Arc::clone(&stop),
+            Arc::clone(&transcodes),
+        );
         let max_height = args.max_height;
         threads.push(std::thread::spawn(move || {
             let report = transcode(&client, &stop, file.id, session, max_height);
