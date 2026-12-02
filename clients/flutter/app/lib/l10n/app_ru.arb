@@ -2572,5 +2572,15 @@
   "serverManageStatusScanning": "Идёт сканирование…",
   "serverManageConfigLibrary": "Из файла настроек сервера",
   "serverManageNoticeSwitch": "Сообщать о новых серверах в сети",
-  "serverManageNoticeSwitchSubtitle": "Уведомление, когда новый сервер Kinolune ждёт настройки, даже если приложение закрыто"
+  "serverManageNoticeSwitchSubtitle": "Уведомление, когда новый сервер Kinolune ждёт настройки, даже если приложение закрыто",
+  "settingsAnidbTitle": "Аккаунт AniDB",
+  "settingsAnidbHint": "Распознаёт аниме по хэшу файла (ed2k) через AniDB — точнее, чем по имени. Нужен ваш бесплатный аккаунт на anidb.net. Только на компьютере, не чаще запроса в 4 секунды; пароль хранится в защищённом хранилище системы.",
+  "settingsAnidbUser": "Логин AniDB",
+  "settingsAnidbPassword": "Пароль AniDB",
+  "settingsAnidbSaved": "Аккаунт AniDB сохранён",
+  "settingsAnidbRemoved": "Аккаунт AniDB удалён",
+  "hashNoticesLine": "{count, plural, one{AniDB по хэшу исправил {count} файл} few{AniDB по хэшу исправил {count} файла} many{AniDB по хэшу исправил {count} файлов} other{AniDB по хэшу исправил {count} файла}}",
+  "hashNoticesTitle": "Исправлено по хэшу AniDB",
+  "hashNoticeBody": "По имени — «{oldTitle}», по хэшу — «{newTitle}»",
+  "hashNoticesDone": "Понятно"
 }

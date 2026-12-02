@@ -2572,5 +2572,15 @@
   "serverManageStatusScanning": "Триває сканування…",
   "serverManageConfigLibrary": "З файлу налаштувань сервера",
   "serverManageNoticeSwitch": "Повідомляти про нові сервери в мережі",
-  "serverManageNoticeSwitchSubtitle": "Сповіщення, коли новий сервер Kinolune чекає на налаштування, навіть якщо застосунок закрито"
+  "serverManageNoticeSwitchSubtitle": "Сповіщення, коли новий сервер Kinolune чекає на налаштування, навіть якщо застосунок закрито",
+  "settingsAnidbTitle": "Обліковий запис AniDB",
+  "settingsAnidbHint": "Розпізнає аніме за хешем файлу (ed2k) через AniDB — точніше, ніж за назвою. Потрібен ваш безкоштовний обліковий запис на anidb.net. Лише на комп’ютері, не частіше запиту на 4 секунди; пароль зберігається в захищеному сховищі системи.",
+  "settingsAnidbUser": "Логін AniDB",
+  "settingsAnidbPassword": "Пароль AniDB",
+  "settingsAnidbSaved": "Обліковий запис AniDB збережено",
+  "settingsAnidbRemoved": "Обліковий запис AniDB видалено",
+  "hashNoticesLine": "{count, plural, one{AniDB за хешем виправив {count} файл} few{AniDB за хешем виправив {count} файли} many{AniDB за хешем виправив {count} файлів} other{AniDB за хешем виправив {count} файлу}}",
+  "hashNoticesTitle": "Виправлено за хешем AniDB",
+  "hashNoticeBody": "За назвою — «{oldTitle}», за хешем — «{newTitle}»",
+  "hashNoticesDone": "Зрозуміло"
 }
