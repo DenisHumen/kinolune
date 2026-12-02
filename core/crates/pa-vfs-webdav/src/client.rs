@@ -14,7 +14,7 @@ use reqwest::header::{
 };
 use reqwest::{Method, StatusCode, Url};
 
-use crate::auth::{AuthState, parse_challenges};
+use crate::auth::{AuthState, basic_header, parse_challenges};
 use crate::config::{Credentials, WebDavConfig};
 use crate::href::Base;
 use crate::propfind::{self, DavEntry};
@@ -64,6 +64,8 @@ pub(crate) struct Inner {
     pub(crate) partial_put: std::sync::OnceLock<bool>,
     /// The configured request timeout.
     pub(crate) timeout: std::time::Duration,
+    /// Ask for `getetag` in PROPFIND (NET-025).
+    etags: bool,
 }
 
 impl fmt::Debug for WebDavFs {
@@ -93,6 +95,8 @@ pub(crate) struct Req<'a> {
     pub stream: Option<std::cell::Cell<Option<reqwest::blocking::Body>>>,
     /// Overrides the client's request timeout (long uploads).
     pub timeout: Option<std::time::Duration>,
+    /// Headers with run-time names ([`WebDavFs::request`]).
+    pub owned_headers: Vec<(String, String)>,
 }
 
 impl Req<'_> {
@@ -107,6 +111,7 @@ impl Req<'_> {
             bytes: None,
             stream: None,
             timeout: None,
+            owned_headers: Vec::new(),
         }
     }
 }
@@ -132,16 +137,22 @@ impl WebDavFs {
         let http = builder.build().map_err(|e| {
             VfsError::new(ErrorKind::Other, format!("HTTP client: {e}")).with_source(e)
         })?;
+        let auth = config
+            .credentials
+            .as_ref()
+            .filter(|_| config.preemptive_basic)
+            .map(|c| AuthState::Basic(basic_header(c)));
         Ok(Self {
             inner: Arc::new(Inner {
                 base,
                 http,
                 creds: config.credentials,
-                auth: Mutex::new(None),
+                auth: Mutex::new(auth),
                 read_ahead: config.read_ahead,
                 cache_blocks: config.cache_blocks.max(1),
                 partial_put: std::sync::OnceLock::new(),
                 timeout: config.timeout,
+                etags: config.etags,
             }),
         })
     }
@@ -157,7 +168,11 @@ impl WebDavFs {
         let url = self.inner.base.url_of(path, false);
         let mut req = Req::new(Method::from_bytes(b"PROPFIND").expect("valid method"), url);
         req.depth = Some(depth);
-        req.body = Some(propfind::BODY);
+        req.body = Some(if self.inner.etags {
+            propfind::BODY_ETAG
+        } else {
+            propfind::BODY
+        });
         let resp = self.inner.send(&req, path)?;
         let status = resp.status();
         if status != StatusCode::MULTI_STATUS && status != StatusCode::OK {
@@ -226,14 +241,141 @@ impl WebDavFs {
     }
 }
 
-impl Vfs for WebDavFs {
-    fn list(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
+/// A directory entry with its ETag ([`WebDavFs::list_tagged`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaggedEntry {
+    /// The entry, as [`Vfs::list`] returns it.
+    pub entry: DirEntry,
+    /// Its ETag; `None` when the server sent none (or the source was built
+    /// without [`WebDavConfig::with_etags`]).
+    pub etag: Option<String>,
+}
+
+/// The reply of [`WebDavFs::request`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawResponse {
+    /// HTTP status code.
+    pub status: u16,
+    /// Response headers (names in lower case).
+    pub headers: Vec<(String, String)>,
+    /// The body, at most the `max_body` bytes asked for.
+    pub body: Vec<u8>,
+    /// The URL that answered, after redirects.
+    pub url: String,
+}
+
+impl RawResponse {
+    /// The first header `name` (lower case).
+    #[must_use]
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+    }
+
+    /// Whether the status is 2xx.
+    #[must_use]
+    pub fn is_success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+}
+
+impl WebDavFs {
+    /// Lists `dir` like [`Vfs::list`], with the ETag of `dir` itself and of
+    /// every entry (NET-025). Still one PROPFIND.
+    pub fn list_tagged(&self, dir: &VfsPath) -> Result<(Option<String>, Vec<TaggedEntry>)> {
+        self.list_inner(dir)
+    }
+
+    /// The ETag of `path` (one PROPFIND with `Depth: 0`).
+    pub fn etag(&self, path: &VfsPath) -> Result<Option<String>> {
+        let (entries, me) = self.propfind(path, "0")?;
+        Ok(entries[me].1.etag.clone())
+    }
+
+    /// Any request to the source's server (NET-025: Nextcloud's OCS API,
+    /// previews, chunked uploads). `url` is absolute or relative to the
+    /// source root. Login, redirects and TLS work as for file requests;
+    /// the credentials go only to the source's origin. Any status is
+    /// returned as is (no error for 4xx/5xx); at most `max_body` bytes of
+    /// the body are read.
+    pub fn request(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+        max_body: u64,
+    ) -> Result<RawResponse> {
+        self.request_with_timeout(method, url, headers, body, max_body, None)
+    }
+
+    /// [`request`](Self::request) with its own timeout for the whole
+    /// request (a server-side step that takes long, such as joining the
+    /// pieces of an upload).
+    pub fn request_with_timeout(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+        max_body: u64,
+        timeout: Option<std::time::Duration>,
+    ) -> Result<RawResponse> {
+        let url = self.inner.base.url().join(url).map_err(|e| {
+            VfsError::new(ErrorKind::InvalidPath, format!("{url}: {e}"))
+        })?;
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err(VfsError::new(
+                ErrorKind::InvalidPath,
+                format!("{url}: not an http(s) URL"),
+            ));
+        }
+        let method = Method::from_bytes(method.as_bytes())
+            .map_err(|e| VfsError::new(ErrorKind::InvalidPath, format!("{method}: {e}")))?;
+        let what = url.path().to_owned();
+        let mut req = Req::new(method, url);
+        req.owned_headers = headers
+            .iter()
+            .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
+            .collect();
+        req.bytes = body;
+        // Big bodies (upload chunks): allow 1 s per 128 KiB (1 Mbit/s).
+        if let Some(b) = body.filter(|b| b.len() > 1 << 20) {
+            req.timeout =
+                Some(self.inner.timeout + std::time::Duration::from_secs(b.len() as u64 >> 17));
+        }
+        if timeout.is_some() {
+            req.timeout = timeout;
+        }
+        let resp = self.inner.send(&req, &what)?;
+        let status = resp.status().as_u16();
+        let headers = resp
+            .headers()
+            .iter()
+            .filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned())))
+            .collect();
+        let final_url = resp.url().as_str().to_owned();
+        let mut out = Vec::new();
+        resp.take(max_body)
+            .read_to_end(&mut out)
+            .map_err(|e| VfsError::from_io(e, &what))?;
+        Ok(RawResponse {
+            status,
+            headers,
+            body: out,
+            url: final_url,
+        })
+    }
+
+    fn list_inner(&self, dir: &VfsPath) -> Result<(Option<String>, Vec<TaggedEntry>)> {
         let (entries, me) = self.propfind(dir, "1")?;
         if !entries[me].1.is_collection {
             return Err(VfsError::new(ErrorKind::NotADirectory, dir.to_string()));
         }
         let depth = dir.components().count();
-        let mut out: Vec<DirEntry> = Vec::with_capacity(entries.len().saturating_sub(1));
+        let mut out: Vec<TaggedEntry> = Vec::with_capacity(entries.len().saturating_sub(1));
         for (i, (rel, e)) in entries.iter().enumerate() {
             if i == me
                 || e.failed
@@ -245,17 +387,26 @@ impl Vfs for WebDavFs {
             let name = &rel[depth];
             // `..`, empty names and decoded `/` cannot be a VfsPath component.
             let Ok(path) = dir.join(name) else { continue };
-            if out.iter().any(|d| d.name == *name) {
+            if out.iter().any(|d| d.entry.name == *name) {
                 continue;
             }
             let metadata = self.metadata(&path, e)?;
-            out.push(DirEntry {
-                name: name.clone(),
-                path,
-                metadata,
+            out.push(TaggedEntry {
+                entry: DirEntry {
+                    name: name.clone(),
+                    path,
+                    metadata,
+                },
+                etag: e.etag.clone(),
             });
         }
-        Ok(out)
+        Ok((entries[me].1.etag.clone(), out))
+    }
+}
+
+impl Vfs for WebDavFs {
+    fn list(&self, dir: &VfsPath) -> Result<Vec<DirEntry>> {
+        Ok(self.list_inner(dir)?.1.into_iter().map(|t| t.entry).collect())
     }
 
     fn stat(&self, path: &VfsPath) -> Result<Metadata> {
@@ -309,6 +460,9 @@ impl Inner {
             }
             for (name, value) in &req.headers {
                 rb = rb.header(*name, value.as_str());
+            }
+            for (name, value) in &req.owned_headers {
+                rb = rb.header(name.as_str(), value.as_str());
             }
             if let Some(bytes) = req.bytes {
                 rb = rb.body(bytes.to_vec());

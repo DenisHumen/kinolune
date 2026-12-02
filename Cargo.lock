@@ -3233,6 +3233,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-nextcloud"
+version = "0.1.0"
+dependencies = [
+ "pa-vfs",
+ "pa-vfs-webdav",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "pa-offline"
 version = "0.1.0"
 dependencies = [
