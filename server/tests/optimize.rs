@@ -285,7 +285,13 @@ struct Running {
 }
 
 impl Running {
-    async fn call(&self, method: &str, path: &str, token: Option<&str>, body: Option<Value>) -> Reply {
+    async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> Reply {
         http(self.addr, method, path, token, body, None).await
     }
 
@@ -401,8 +407,11 @@ async fn the_phone_downloads_an_optimized_copy_and_plays_it_offline() {
     let watching = Arc::new(AtomicBool::new(true));
     let most = Arc::new(AtomicUsize::new(0));
     let watcher = {
-        let (watching, most, activity) =
-            (Arc::clone(&watching), Arc::clone(&most), server.activity.clone());
+        let (watching, most, activity) = (
+            Arc::clone(&watching),
+            Arc::clone(&most),
+            server.activity.clone(),
+        );
         std::thread::spawn(move || {
             while watching.load(Ordering::SeqCst) {
                 most.fetch_max(activity.count(ActivityKind::Transcode), Ordering::SeqCst);
@@ -565,11 +574,16 @@ async fn the_phone_downloads_an_optimized_copy_and_plays_it_offline() {
         let events = events.lock().unwrap();
         let ours = |kind: &str| kind == "transcode_optimize";
         assert!(
-            matches!(events.first(), Some(pa_remote::Event::Hello { admin: false, .. })),
+            matches!(
+                events.first(),
+                Some(pa_remote::Event::Hello { admin: false, .. })
+            ),
             "{events:?}"
         );
         assert!(
-            events.iter().any(|e| matches!(e, pa_remote::Event::JobAdded { job } if ours(&job.kind))),
+            events
+                .iter()
+                .any(|e| matches!(e, pa_remote::Event::JobAdded { job } if ours(&job.kind))),
             "{events:?}"
         );
         assert!(
@@ -591,16 +605,10 @@ async fn the_phone_downloads_an_optimized_copy_and_plays_it_offline() {
         "duration {duration}"
     );
     let streams = probe["streams"].as_array().unwrap();
-    let video = streams
-        .iter()
-        .find(|s| s["codec_type"] == "video")
-        .unwrap();
+    let video = streams.iter().find(|s| s["codec_type"] == "video").unwrap();
     assert_eq!(video["codec_name"], "h264");
     assert_eq!(video["height"], 360, "a small picture is not scaled up");
-    let audio = streams
-        .iter()
-        .find(|s| s["codec_type"] == "audio")
-        .unwrap();
+    let audio = streams.iter().find(|s| s["codec_type"] == "audio").unwrap();
     assert_eq!(audio["codec_name"], "aac");
     assert_eq!(audio["channels"], 2);
     let frames = ff.play(&copy);
@@ -639,7 +647,12 @@ async fn a_copy_larger_than_the_quota_fails_with_the_reason() {
     let path = format!("/api/v1/files/{id}/optimize");
     // Only the bit rates the server makes.
     let r = server
-        .call("POST", &path, Some(&admin), Some(json!({"bitrate_kbps": 1234})))
+        .call(
+            "POST",
+            &path,
+            Some(&admin),
+            Some(json!({"bitrate_kbps": 1234})),
+        )
         .await;
     assert_eq!(r.status, 400);
     let r = server
@@ -666,13 +679,23 @@ async fn a_copy_larger_than_the_quota_fails_with_the_reason() {
         .await;
     assert_eq!(r.status, 201, "{}", String::from_utf8_lossy(&r.body));
     let r = server
-        .call("POST", &path, Some(&admin), Some(json!({"bitrate_kbps": 4000})))
+        .call(
+            "POST",
+            &path,
+            Some(&admin),
+            Some(json!({"bitrate_kbps": 4000})),
+        )
         .await;
     assert_eq!(r.status, 200);
     let deadline = Instant::now() + Duration::from_secs(60);
     let copy = loop {
         let r = server
-            .call("GET", &format!("/api/v1/files/{id}/optimized"), Some(&admin), None)
+            .call(
+                "GET",
+                &format!("/api/v1/files/{id}/optimized"),
+                Some(&admin),
+                None,
+            )
             .await;
         assert_eq!(r.status, 200);
         let copies = r.json()["copies"].as_array().unwrap().clone();
@@ -682,10 +705,7 @@ async fn a_copy_larger_than_the_quota_fails_with_the_reason() {
         assert!(Instant::now() < deadline, "{copies:?}");
         tokio::time::sleep(Duration::from_millis(100)).await;
     };
-    assert!(
-        copy["error"].as_str().unwrap().contains("quota"),
-        "{copy}"
-    );
+    assert!(copy["error"].as_str().unwrap().contains("quota"), "{copy}");
     let r = server
         .call(
             "GET",

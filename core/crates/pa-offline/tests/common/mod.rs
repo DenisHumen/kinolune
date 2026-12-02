@@ -104,12 +104,7 @@ impl Vfs for Share {
             first: AtomicBool::new(true),
         }))
     }
-    fn prepare(
-        &self,
-        path: &VfsPath,
-        variant: Variant,
-        start: bool,
-    ) -> pa_vfs::Result<Prepared> {
+    fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> pa_vfs::Result<Prepared> {
         self.ctl.check()?;
         self.ctl
             .prepares
@@ -130,11 +125,7 @@ impl Vfs for Share {
             });
         }
         Ok(Prepared::Ready(
-            VfsPath::parse(&format!(
-                "/.optimized/{bitrate_kbps}{}",
-                path.as_str()
-            ))
-            .unwrap(),
+            VfsPath::parse(&format!("/.optimized/{bitrate_kbps}{}", path.as_str())).unwrap(),
         ))
     }
 }

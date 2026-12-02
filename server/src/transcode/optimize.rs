@@ -163,10 +163,7 @@ fn meta_of(source: &Path) -> Option<Meta> {
 /// Parameters of a job: `(file_id, bitrate_kbps)`.
 pub(crate) fn params(params: &Value) -> Result<(i64, u32), String> {
     let obj = params.as_object().ok_or("params must be an object")?;
-    if let Some(unknown) = obj
-        .keys()
-        .find(|k| *k != "file_id" && *k != "bitrate_kbps")
-    {
+    if let Some(unknown) = obj.keys().find(|k| *k != "file_id" && *k != "bitrate_kbps") {
         return Err(format!("unknown parameter {unknown:?}"));
     }
     let file = obj
@@ -260,9 +257,11 @@ impl Optimizer {
 
     /// The media file `id` on disk.
     async fn source(&self, id: i64) -> Result<PathBuf, AuthError> {
-        Ok(stream::file_path(&self.inner.library, &self.inner.media, id)
-            .await?
-            .0)
+        Ok(
+            stream::file_path(&self.inner.library, &self.inner.media, id)
+                .await?
+                .0,
+        )
     }
 
     /// The duration of `source` if FFmpeg can tell it.
@@ -316,7 +315,13 @@ impl Optimizer {
     /// least recently used ones until `need` more bytes fit the quota
     /// (never `keep`, the copy being made). Returns the bytes in use.
     pub fn cleanup(&self, need: u64, keep: Option<&Path>) -> u64 {
-        sweep(&self.inner.dir, self.inner.quota, self.inner.keep, need, keep)
+        sweep(
+            &self.inner.dir,
+            self.inner.quota,
+            self.inner.keep,
+            need,
+            keep,
+        )
     }
 
     /// The state of the copy of `file_id` at `kbps` (`source`: the media
@@ -410,7 +415,9 @@ impl Optimizer {
         if video.is_none() && audio.is_none() {
             return RunOutcome::Fatal("the file has no video or audio".to_owned());
         }
-        let Some(encoder) = tools.encoder.or(video.is_none().then_some(args::Encoder::OpenH264))
+        let Some(encoder) = tools
+            .encoder
+            .or(video.is_none().then_some(args::Encoder::OpenH264))
         else {
             return RunOutcome::Fatal("FFmpeg has no H.264 encoder".to_owned());
         };

@@ -590,7 +590,9 @@ mod tests {
         assert!(line.contains("-vf scale=-2:720:flags=bicubic,format=yuv420p -c:v libopenh264"));
         assert!(line.contains("-b:v 3800k -maxrate 3800k -bufsize 7600k"));
         assert!(line.contains("-c:a aac -ac 2 -b:a 192k"));
-        assert!(line.ends_with("-movflags +faststart -f mp4 -y file:/data/optimized/7-4000.mp4.part"));
+        assert!(
+            line.ends_with("-movflags +faststart -f mp4 -y file:/data/optimized/7-4000.mp4.part")
+        );
         for a in &args {
             assert!(
                 allowed(a, "/media/Movies/a $(b).mkv", "/data/optimized")
