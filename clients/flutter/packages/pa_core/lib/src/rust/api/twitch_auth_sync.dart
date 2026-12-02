@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'twitch.dart';
 
 // These functions are ignored because they are not marked as `pub`: `auth`, `flag`, `mark_active`, `new`, `offer_local`, `record`, `remember`, `set_flag`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Hook`, `TwitchAuthSyncError`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Hook`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `latest`, `publish`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreTwitchAuthSync>>
@@ -112,4 +112,25 @@ class CoreTwitchSharedState {
           offHere == other.offHere &&
           shared == other.shared &&
           devices == other.devices;
+}
+
+/// Error of the family sign-in (no tokens in the message).
+class TwitchAuthSyncError implements FrbException {
+  /// `not_configured` (no Twitch client id), `network`, `twitch`,
+  /// `storage`, `sync`.
+  final String code;
+  final String message;
+
+  const TwitchAuthSyncError({required this.code, required this.message});
+
+  @override
+  int get hashCode => code.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TwitchAuthSyncError &&
+          runtimeType == other.runtimeType &&
+          code == other.code &&
+          message == other.message;
 }

@@ -74,7 +74,7 @@ impl From<pa_catalog::Error> for TwitchAuthSyncError {
     }
 }
 
-type Result<T> = std::result::Result<T, TwitchAuthSyncError>;
+type AuthSyncResult<T> = std::result::Result<T, TwitchAuthSyncError>;
 
 /// One device of the family in Settings → Devices.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,7 +204,7 @@ fn flag(dir: Option<&Path>, name: &str) -> bool {
 impl CoreTwitchAuthSync {
     /// Connects the sign-in of `twitch` with the family sync of `library`.
     /// Without a Twitch client id everything is a no-op.
-    pub fn open(library: &CoreLibrary, twitch: &CoreTwitch) -> Result<CoreTwitchAuthSync> {
+    pub fn open(library: &CoreLibrary, twitch: &CoreTwitch) -> AuthSyncResult<CoreTwitchAuthSync> {
         let catalog = library.catalog();
         let (auth, dir) = twitch.auth_parts();
         let hook = Arc::new(Hook {
@@ -227,7 +227,7 @@ impl CoreTwitchAuthSync {
         })
     }
 
-    fn auth(&self) -> Result<&Arc<tw::TwitchAuth>> {
+    fn auth(&self) -> AuthSyncResult<&Arc<tw::TwitchAuth>> {
         self.auth
             .as_ref()
             .ok_or_else(|| TwitchAuthSyncError::new("not_configured", "no Twitch client id"))
@@ -258,7 +258,7 @@ impl CoreTwitchAuthSync {
     /// local copy after "sign out everywhere" or "sign out on this device"
     /// from another device. Call after each sync round and on start.
     /// Returns the state for the UI.
-    pub fn reconcile(&self) -> Result<CoreTwitchSharedState> {
+    pub fn reconcile(&self) -> AuthSyncResult<CoreTwitchSharedState> {
         let Some(auth) = &self.auth else {
             return Ok(self.state());
         };
@@ -352,7 +352,7 @@ impl CoreTwitchAuthSync {
     /// "Sign out on this device": deletes the local copy (not revoked:
     /// the other devices keep it) and stops taking the shared sign-in
     /// until the user signs in here again.
-    pub fn sign_out_here(&self) -> Result<CoreTwitchSharedState> {
+    pub fn sign_out_here(&self) -> AuthSyncResult<CoreTwitchSharedState> {
         let auth = self.auth()?;
         self.rt.block_on(auth.forget_local())?;
         self.remember(None);
@@ -366,7 +366,7 @@ impl CoreTwitchAuthSync {
 
     /// "Sign out" on another device from Devices: it deletes its copy when
     /// the op reaches it. This device itself: [`Self::sign_out_here`].
-    pub fn sign_out_device(&self, device_id: String) -> Result<CoreTwitchSharedState> {
+    pub fn sign_out_device(&self, device_id: String) -> AuthSyncResult<CoreTwitchSharedState> {
         if self.catalog.sync_device_id().as_deref() == Some(device_id.as_str()) {
             return self.sign_out_here();
         }
@@ -379,7 +379,7 @@ impl CoreTwitchAuthSync {
 
     /// "Sign out on all devices": revokes the token at Twitch and tells
     /// every device to delete its copy.
-    pub fn sign_out_everywhere(&self) -> Result<CoreTwitchSharedState> {
+    pub fn sign_out_everywhere(&self) -> AuthSyncResult<CoreTwitchSharedState> {
         let auth = self.auth()?;
         let user = auth.account().map(|a| a.user_id).or_else(|| {
             self.catalog

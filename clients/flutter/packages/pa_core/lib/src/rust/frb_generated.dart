@@ -19876,7 +19876,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         codec: SseCodec(
           decodeSuccessData:
               sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreTwitchAuthSync,
-          decodeErrorData: sse_decode_library_error,
+          decodeErrorData: sse_decode_twitch_auth_sync_error,
         ),
         constMeta: kCrateApiTwitchAuthSyncCoreTwitchAuthSyncOpenConstMeta,
         argValues: [library_, twitch],
@@ -19913,7 +19913,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_twitch_shared_state,
-          decodeErrorData: sse_decode_library_error,
+          decodeErrorData: sse_decode_twitch_auth_sync_error,
         ),
         constMeta: kCrateApiTwitchAuthSyncCoreTwitchAuthSyncReconcileConstMeta,
         argValues: [that],
@@ -19953,7 +19953,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_twitch_shared_state,
-          decodeErrorData: sse_decode_library_error,
+          decodeErrorData: sse_decode_twitch_auth_sync_error,
         ),
         constMeta:
             kCrateApiTwitchAuthSyncCoreTwitchAuthSyncSignOutDeviceConstMeta,
@@ -19992,7 +19992,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_twitch_shared_state,
-          decodeErrorData: sse_decode_library_error,
+          decodeErrorData: sse_decode_twitch_auth_sync_error,
         ),
         constMeta:
             kCrateApiTwitchAuthSyncCoreTwitchAuthSyncSignOutEverywhereConstMeta,
@@ -20031,7 +20031,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_twitch_shared_state,
-          decodeErrorData: sse_decode_library_error,
+          decodeErrorData: sse_decode_twitch_auth_sync_error,
         ),
         constMeta:
             kCrateApiTwitchAuthSyncCoreTwitchAuthSyncSignOutHereConstMeta,
@@ -32469,6 +32469,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TwitchAuthSyncError dco_decode_twitch_auth_sync_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TwitchAuthSyncError(
+      code: dco_decode_String(arr[0]),
+      message: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   TwitchErrorKind dco_decode_twitch_error_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return TwitchErrorKind.values[raw as int];
@@ -42000,6 +42012,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TwitchAuthSyncError sse_decode_twitch_auth_sync_error(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_code = sse_decode_String(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return TwitchAuthSyncError(code: var_code, message: var_message);
+  }
+
+  @protected
   TwitchErrorKind sse_decode_twitch_error_kind(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -50348,6 +50370,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_twitch_error_kind(self.kind, serializer);
+    sse_encode_String(self.code, serializer);
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_twitch_auth_sync_error(
+    TwitchAuthSyncError self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.code, serializer);
     sse_encode_String(self.message, serializer);
   }

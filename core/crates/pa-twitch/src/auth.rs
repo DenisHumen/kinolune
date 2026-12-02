@@ -1113,12 +1113,18 @@ mod family_tests {
     fn shared_tokens_round_trip_and_hide_in_debug() {
         let access = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5";
         let shared = SharedTokens::from_payload(&payload(access, "r1")).unwrap();
-        assert_eq!((shared.user_id(), shared.login()), ("141981764", "twitchdev"));
+        assert_eq!(
+            (shared.user_id(), shared.login()),
+            ("141981764", "twitchdev")
+        );
         assert!(!format!("{shared:?}").contains(access));
-        let back = SharedTokens::from_payload(shared.to_payload().unwrap().expose().as_bytes())
-            .unwrap();
+        let back =
+            SharedTokens::from_payload(shared.to_payload().unwrap().expose().as_bytes()).unwrap();
         assert_eq!(back, shared);
-        assert!(!redact(&format!("x {access} y")).contains(access), "registered");
+        assert!(
+            !redact(&format!("x {access} y")).contains(access),
+            "registered"
+        );
         assert!(SharedTokens::from_payload(b"{not json").is_err());
     }
 
@@ -1127,7 +1133,10 @@ mod family_tests {
         let (auth, transport, store) = auth();
         let shared = SharedTokens::from_payload(&payload("aaa", "rrr")).unwrap();
         assert!(auth.adopt(shared.clone()).await.unwrap());
-        assert!(!auth.adopt(shared.clone()).await.unwrap(), "same pair: no-op");
+        assert!(
+            !auth.adopt(shared.clone()).await.unwrap(),
+            "same pair: no-op"
+        );
         assert_eq!(auth.export(), Some(shared));
         let key = SecretKey::twitch_tokens("141981764").unwrap();
         assert!(store.get(&key).unwrap().is_some());

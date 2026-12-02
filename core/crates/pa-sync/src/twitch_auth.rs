@@ -52,10 +52,10 @@ use std::fmt;
 
 use zeroize::Zeroizing;
 
+use crate::Error;
 use crate::op::OpBody;
 use crate::seal::{self, SealError, SealKey};
 use crate::state::{Stamp, SyncState};
-use crate::Error;
 
 /// Longest Twitch user id accepted (they are decimal numbers).
 pub const MAX_USER_ID_LEN: usize = 32;
@@ -146,8 +146,7 @@ pub fn set_op(
     payload: &[u8],
 ) -> Result<OpBody, Error> {
     check_account(user_id, login)?;
-    let secret =
-        seal_tokens(key, profile, user_id, payload).map_err(|_| Error::Invalid("seal"))?;
+    let secret = seal_tokens(key, profile, user_id, payload).map_err(|_| Error::Invalid("seal"))?;
     Ok(OpBody::TwitchAuthSet {
         profile: profile.to_owned(),
         user_id: user_id.to_owned(),
@@ -384,8 +383,12 @@ mod tests {
         ));
         assert!(devices(a.state(), "default").iter().all(|d| !d.active));
         let next = SealKey::new("fam", 2, &[5; 32]);
-        a.record(&conn, set_op(&k, "default", "1", "a", b"p2").unwrap(), T0 + 3)
-            .unwrap();
+        a.record(
+            &conn,
+            set_op(&k, "default", "1", "a", b"p2").unwrap(),
+            T0 + 3,
+        )
+        .unwrap();
         assert!(matches!(
             plan(a.state(), &next, "default", "phone", true).unwrap(),
             Action::Reseal

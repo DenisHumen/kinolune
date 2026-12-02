@@ -13,8 +13,8 @@ use pa_sync::seal::SealKey;
 use pa_sync::twitch_auth::{self, Action};
 use pa_sync::{Op, OpBody, Replica, folder, outbox};
 use pa_twitch::testing::ManualClock;
-use pa_twitch::{BoxFuture, HttpRequest, HttpResponse, Transport, TransportError};
 use pa_twitch::{AuthConfig, AuthError, ClientId, SharedTokens, TokenSync, TwitchAuth};
+use pa_twitch::{BoxFuture, HttpRequest, HttpResponse, Transport, TransportError};
 
 const PROFILE: &str = "default";
 const USER_ID: &str = "141981764";
@@ -41,7 +41,10 @@ struct FakeTwitch(Mutex<IdState>);
 
 /// 30 characters of `[a-z0-9]`, like real Twitch tokens.
 fn token(kind: char, n: u32) -> String {
-    format!("{kind}{n:0>5}tok{}", "q7x2m9k4p1z8w3v6r5n0c8h").chars().take(30).collect()
+    format!("{kind}{n:0>5}tok{}", "q7x2m9k4p1z8w3v6r5n0c8h")
+        .chars()
+        .take(30)
+        .collect()
 }
 
 fn json(status: u16, body: serde_json::Value) -> HttpResponse {
@@ -130,7 +133,10 @@ impl FakeTwitch {
                         }),
                     )
                 } else {
-                    json(401, serde_json::json!({"status": 401, "message": "invalid access token"}))
+                    json(
+                        401,
+                        serde_json::json!({"status": 401, "message": "invalid access token"}),
+                    )
                 }
             }
             _ => json(404, serde_json::json!({})),
@@ -301,11 +307,8 @@ impl Device {
     /// "Sign out on this device".
     async fn sign_out_here(&self) {
         self.auth.forget_local().await.unwrap();
-        self.family.record(twitch_auth::device_op(
-            PROFILE,
-            &self.family.device,
-            false,
-        ));
+        self.family
+            .record(twitch_auth::device_op(PROFILE, &self.family.device, false));
     }
 
     /// "Sign out on all devices".
@@ -318,7 +321,9 @@ impl Device {
     fn access(&self) -> Option<String> {
         self.auth
             .export()
-            .map(|t| serde_json::from_str::<serde_json::Value>(t.to_payload().unwrap().expose()).unwrap())
+            .map(|t| {
+                serde_json::from_str::<serde_json::Value>(t.to_payload().unwrap().expose()).unwrap()
+            })
             .map(|v| v["access_token"].as_str().unwrap().to_owned())
     }
 
@@ -428,7 +433,10 @@ fn assert_no_token(t: &Two, traces: &str) {
 async fn sign_in_on_a_signs_in_b_after_one_sync() {
     let (t, crossed) = signed_in_on_a().await;
     let account = t.b.auth.account().expect("B is signed in");
-    assert_eq!((account.user_id.as_str(), account.login.as_str()), (USER_ID, LOGIN));
+    assert_eq!(
+        (account.user_id.as_str(), account.login.as_str()),
+        (USER_ID, LOGIN)
+    );
     assert!(t.b.stored(), "B keeps the pair in its own secret store");
     let token = t.b.auth.access_token().await.unwrap();
     assert!(t.twitch.is_valid(token.secret()), "B's token works");
@@ -480,7 +488,8 @@ async fn a_spent_token_without_news_asks_to_sign_in_after_the_grace() {
         AuthError::AwaitingSync
     );
     // A's pair never arrives (A is off the network).
-    t.clock.advance(pa_twitch::PEER_GRACE + Duration::from_secs(1));
+    t.clock
+        .advance(pa_twitch::PEER_GRACE + Duration::from_secs(1));
     assert_eq!(
         t.b.auth.access_token().await.unwrap_err(),
         AuthError::ReauthRequired
@@ -496,7 +505,10 @@ async fn sign_out_here_leaves_a_and_does_not_come_back() {
     assert!(!t.b.stored());
     sync(&t.a, &t.b).await;
     let a_token = t.a.auth.access_token().await.unwrap();
-    assert!(t.twitch.is_valid(a_token.secret()), "not revoked: A keeps it");
+    assert!(
+        t.twitch.is_valid(a_token.secret()),
+        "not revoked: A keeps it"
+    );
     // A refreshes: a new pair is published, B still does not take it.
     t.clock.advance(Duration::from_secs(EXPIRES_IN - 60));
     t.a.auth.access_token().await.unwrap();
@@ -509,7 +521,11 @@ async fn sign_out_here_leaves_a_and_does_not_come_back() {
     t.b.sign_in().await;
     sync(&t.a, &t.b).await;
     assert!(t.b.auth.account().is_some());
-    assert_eq!(t.a.access(), t.b.access(), "the newest pair is shared again");
+    assert_eq!(
+        t.a.access(),
+        t.b.access(),
+        "the newest pair is shared again"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -563,7 +579,14 @@ async fn an_op_with_a_clear_token_is_refused() {
     }))
     .unwrap();
     let now = t.b.family.now_ms();
-    assert!(t.b.family.replica.lock().unwrap().receive(&op, now).is_err());
+    assert!(
+        t.b.family
+            .replica
+            .lock()
+            .unwrap()
+            .receive(&op, now)
+            .is_err()
+    );
     // Tokens hidden in the id fields are refused too.
     for (user_id, login) in [(token.as_str(), LOGIN), (USER_ID, token.as_str())] {
         let op = OpBody::TwitchAuthClear {

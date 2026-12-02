@@ -2582,6 +2582,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TwitchApiError dco_decode_twitch_api_error(dynamic raw);
 
   @protected
+  TwitchAuthSyncError dco_decode_twitch_auth_sync_error(dynamic raw);
+
+  @protected
   TwitchErrorKind dco_decode_twitch_error_kind(dynamic raw);
 
   @protected
@@ -5638,6 +5641,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TwitchApiError sse_decode_twitch_api_error(SseDeserializer deserializer);
+
+  @protected
+  TwitchAuthSyncError sse_decode_twitch_auth_sync_error(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TwitchErrorKind sse_decode_twitch_error_kind(SseDeserializer deserializer);
@@ -9553,6 +9561,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_twitch_api_error(
     TwitchApiError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_twitch_auth_sync_error(
+    TwitchAuthSyncError self,
     SseSerializer serializer,
   );
 
