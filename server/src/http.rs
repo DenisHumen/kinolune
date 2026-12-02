@@ -80,6 +80,20 @@ pub(crate) struct AppState {
     transcoder: crate::transcode::Transcoder,
     optimizer: crate::transcode::optimize::Optimizer,
     family: crate::family_admin::FamilyControl,
+    anidb: crate::anidb::AnidbControl,
+    previews: crate::trickplay::Previews,
+}
+
+impl FromRef<AppState> for crate::anidb::AnidbControl {
+    fn from_ref(state: &AppState) -> Self {
+        state.anidb.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::trickplay::Previews {
+    fn from_ref(state: &AppState) -> Self {
+        state.previews.clone()
+    }
 }
 
 impl FromRef<AppState> for crate::transcode::optimize::Optimizer {
@@ -213,6 +227,13 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
             crate::family_admin::leave
         ))
         .routes(routes!(crate::family_admin::key))
+        .routes(routes!(
+            crate::anidb::status,
+            crate::anidb::set,
+            crate::anidb::remove
+        ))
+        .routes(routes!(crate::trickplay::trickplay))
+        .routes(routes!(crate::trickplay::frame))
 }
 
 pub(crate) fn router(server: &crate::Server) -> Router {
@@ -231,6 +252,8 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             transcoder: server.transcoder().clone(),
             optimizer: server.optimizer().clone(),
             family: server.family().clone(),
+            anidb: server.anidb().clone(),
+            previews: server.previews().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(log_request))

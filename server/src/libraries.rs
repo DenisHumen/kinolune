@@ -202,6 +202,8 @@ struct Inner {
     roots: Vec<PathBuf>,
     config_paths: Vec<PathBuf>,
     metadata: MetadataConfig,
+    /// AniDB by ed2k with the owner's account (SRV-024).
+    anidb: crate::anidb::AnidbControl,
     cache_dir: PathBuf,
     cancel: CancelToken,
     events: broadcast::Sender<LibraryEvent>,
@@ -234,6 +236,7 @@ impl Libraries {
         activity: Activity,
         config: &crate::Config,
         cache_dir: &Path,
+        anidb: crate::anidb::AnidbControl,
     ) -> Self {
         let mut roots: Vec<PathBuf> = if config.folders.roots.is_empty() {
             default_roots()
@@ -251,6 +254,7 @@ impl Libraries {
                 roots,
                 config_paths: config.libraries.iter().map(|l| l.path.clone()).collect(),
                 metadata: config.metadata.clone(),
+                anidb,
                 cache_dir: cache_dir.join(METADATA_CACHE_DIR),
                 cancel: CancelToken::new(),
                 events,
@@ -262,6 +266,11 @@ impl Libraries {
                 worker: Mutex::new(None),
             }),
         }
+    }
+
+    /// The library views the scans and runs work on.
+    pub fn catalog(&self) -> &Arc<Catalog> {
+        &self.inner.catalog
     }
 
     /// The allowed roots (canonical).
@@ -496,8 +505,9 @@ impl Libraries {
         let (tx, rx) = mpsc::channel::<()>();
         *lock(&self.inner.kick) = Some(tx);
         if !self.inner.metadata.enabled {
+            // The worker still runs for AniDB (SRV-024), if an account is
+            // set: ed2k hashes and AniDB need no other provider.
             tracing::info!("metadata is off: libraries are scanned without providers");
-            return;
         }
         let this = self.clone();
         let period = Duration::from_secs(self.inner.metadata.refresh_hours.max(1) * 3600);
@@ -570,6 +580,42 @@ impl Libraries {
     }
 
     fn metadata_run(&self) {
+        if self.inner.metadata.enabled {
+            self.provider_run();
+        }
+        let anidb = self.inner.anidb.enabled();
+        // ed2k (AniDB) reads whole files: in the background, without the
+        // activity guard too (it resumes where it stopped).
+        if ((self.inner.metadata.enabled && self.inner.metadata.ed2k) || anidb)
+            && !self.inner.cancel.is_cancelled()
+        {
+            match self.inner.catalog.hash_ed2k(
+                &Ed2kOptions::default(),
+                &self.inner.cancel,
+                &mut |_| {},
+            ) {
+                Ok(r) if r.hashed + r.failed > 0 => {
+                    tracing::info!(hashed = r.hashed, failed = r.failed, "ed2k hashes");
+                }
+                Ok(_) => {}
+                Err(e) => tracing::warn!(error = %e, "ed2k"),
+            }
+        }
+        // SRV-024: the hashes by AniDB with the owner's account; the hash
+        // wins over the name. Works the hashes moved are fetched again.
+        if anidb && !self.inner.cancel.is_cancelled() {
+            let report = self.inner.anidb.run(&self.inner.catalog, &self.inner.cancel);
+            if report.is_some_and(|r| r.confirmed + r.corrected > 0) {
+                if self.inner.metadata.enabled && !self.inner.cancel.is_cancelled() {
+                    self.provider_run();
+                }
+                self.emit(LibraryEvent::LibrariesChanged);
+            }
+        }
+    }
+
+    /// Providers for works without metadata (or stale, or failed).
+    fn provider_run(&self) {
         // No activity guard: with provider rate limits a first run can take
         // hours, and it resumes where it stopped after a reboot.
         let mut summary = MetadataSummary::default();
@@ -630,21 +676,6 @@ impl Libraries {
             s.last_metadata = Some(summary.clone());
         }
         self.emit(LibraryEvent::MetadataDone(summary));
-        // ed2k (AniDB) reads whole files: in the background, without the
-        // activity guard too (it resumes where it stopped).
-        if self.inner.metadata.ed2k && !self.inner.cancel.is_cancelled() {
-            match self.inner.catalog.hash_ed2k(
-                &Ed2kOptions::default(),
-                &self.inner.cancel,
-                &mut |_| {},
-            ) {
-                Ok(r) if r.hashed + r.failed > 0 => {
-                    tracing::info!(hashed = r.hashed, failed = r.failed, "ed2k hashes");
-                }
-                Ok(_) => {}
-                Err(e) => tracing::warn!(error = %e, "ed2k"),
-            }
-        }
     }
 
     // --- administration ---------------------------------------------------------

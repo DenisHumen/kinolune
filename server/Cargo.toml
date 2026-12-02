@@ -39,6 +39,11 @@ pa-secrets = { path = "../core/crates/pa-secrets" }
 # SRV-023: new servers on the LAN, the push relay seam (no desktop parts).
 pa-server-notice = { path = "../core/crates/pa-server-notice", default-features = false }
 pa-sync = { path = "../core/crates/pa-sync" }
+# Trickplay previews made on the server (SRV-024): FFmpeg (LGPL) is loaded
+# at run time by pa-probe, never linked.
+pa-probe = { path = "../core/crates/pa-probe" }
+pa-trickplay = { path = "../core/crates/pa-trickplay" }
+pa-vfs = { path = "../core/crates/pa-vfs" }
 rcgen = { workspace = true, features = ["crypto", "pem", "ring"] }
 rustls = { workspace = true, features = ["ring", "std", "tls12"] }
 serde.workspace = true
@@ -58,6 +63,8 @@ utoipa-axum.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+# The AniDB UDP server emulator (SRV-024 tests).
+pa-metadata = { path = "../core/crates/pa-metadata", features = ["anidb-emulator"] }
 futures-util = { workspace = true, features = ["sink"] }
 # The app's client of this server (SRV-006): end-to-end tests.
 pa-remote = { path = "../core/crates/pa-remote" }
@@ -66,7 +73,6 @@ pa-offline = { path = "../core/crates/pa-offline" }
 pa-storage = { path = "../core/crates/pa-storage" }
 pa-scanner = { path = "../core/crates/pa-scanner" }
 pa-sources = { path = "../core/crates/pa-sources" }
-pa-vfs = { path = "../core/crates/pa-vfs" }
 pa-proxy = { path = "../core/crates/pa-proxy" }
 # Path traversal fuzzing of file serving (SRV-007).
 proptest.workspace = true

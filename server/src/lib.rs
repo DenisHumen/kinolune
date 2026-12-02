@@ -24,6 +24,7 @@
 //! announcement, closes sync connections and checkpoints the databases.
 
 pub mod activity;
+pub mod anidb;
 pub mod announce;
 pub mod api;
 pub mod auth;
@@ -43,6 +44,7 @@ pub mod stream;
 pub mod sync;
 pub mod tls;
 pub mod transcode;
+pub mod trickplay;
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -174,6 +176,13 @@ impl Library {
         self.with_mut(move |conn| f(conn)).await
     }
 
+    /// Runs `f` on the connection on this thread (callers already on a
+    /// blocking thread: jobs, background runs).
+    pub fn blocking<T>(&self, f: impl FnOnce(&Connection) -> T) -> T {
+        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        f(&conn)
+    }
+
     /// Newest applied schema version.
     pub async fn schema_version(&self) -> Result<i64, pa_library::rusqlite::Error> {
         self.with(|conn| {
@@ -219,6 +228,10 @@ pub struct Server {
     family_discover: bool,
     transcoder: transcode::Transcoder,
     optimizer: transcode::optimize::Optimizer,
+    /// AniDB with the owner's account (SRV-024).
+    anidb: anidb::AnidbControl,
+    /// Trickplay previews (SRV-024).
+    previews: trickplay::Previews,
 }
 
 impl Server {
@@ -242,12 +255,15 @@ impl Server {
             .map(|a| a.to_string());
         let activity = activity::Activity::default();
         let events = events::Events::default();
-        let (library, media, hub, auth, jobs, tls, family) = {
+        let (library, media, hub, auth, jobs, tls, family, anidb, previews) = {
             let path = path.clone();
             let sync_config = config.sync.clone();
             let auth_config = config.auth.clone();
             let tls_config = config.tls.clone();
             let family_config = config.family.clone();
+            let anidb_config = config.anidb.clone();
+            let trickplay_config = config.trickplay.clone();
+            let transcode_config = config.transcode.clone();
             let data_dir = data_dir.to_owned();
             let activity = activity.clone();
             let events = events.clone();
@@ -285,7 +301,22 @@ impl Server {
                 );
                 let media = media.with_server_id(hub.hub_id());
                 let jobs = jobs::Jobs::open(&path, &media, &activity, &events)?;
-                Ok::<_, Error>((library, media, hub, auth, jobs, tls, family))
+                let anidb = anidb::AnidbControl::open(
+                    hub.pairing().secrets(),
+                    &anidb_config,
+                    tls.is_some(),
+                );
+                let previews = trickplay::Previews::open(
+                    &trickplay_config,
+                    &transcode_config,
+                    &data_dir,
+                    library.clone(),
+                    media.clone(),
+                )?;
+                previews.register(&jobs);
+                Ok::<_, Error>((
+                    library, media, hub, auth, jobs, tls, family, anidb, previews,
+                ))
             })
             .await
             .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))?
@@ -312,6 +343,7 @@ impl Server {
             activity.clone(),
             config,
             &data_dir.join("cache"),
+            anidb.clone(),
         );
         // Transcoding (SRV-008): working files in the cache, emptied now.
         let transcoder = transcode::Transcoder::new(
@@ -331,6 +363,8 @@ impl Server {
         );
         optimizer.register(&jobs);
         Ok(Self {
+            anidb,
+            previews,
             transcoder,
             optimizer,
             listener,
@@ -427,6 +461,16 @@ impl Server {
     /// The server family (SRV-022, SRV-025).
     pub fn family(&self) -> &family_admin::FamilyControl {
         &self.family
+    }
+
+    /// AniDB with the owner's account (SRV-024).
+    pub fn anidb(&self) -> &anidb::AnidbControl {
+        &self.anidb
+    }
+
+    /// Trickplay previews (SRV-024).
+    pub fn previews(&self) -> &trickplay::Previews {
+        &self.previews
     }
 
     /// The transcode manager (SRV-008).
@@ -557,6 +601,24 @@ impl Server {
         // Scans of the libraries manager (SRV-005) show on the event
         // stream as `scan.progress` and `library.updated` (SRV-011).
         let library_events = self.events.forward_libraries(&self.libraries);
+        // SRV-024: after every scan, previews for the new video files.
+        let previews_after_scans = {
+            let mut scans = self.libraries.subscribe();
+            let previews = self.previews.clone();
+            let jobs = self.jobs.clone();
+            tokio::spawn(async move {
+                loop {
+                    match scans.recv().await {
+                        Ok(libraries::LibraryEvent::ScanDone { error: None, .. }) => {
+                            let (p, j) = (previews.clone(), jobs.clone());
+                            let _ = tokio::task::spawn_blocking(move || p.queue_all(&j)).await;
+                        }
+                        Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
+                }
+            })
+        };
         // A device revoked by another family member loses its sessions too.
         let revocations = {
             let auth = self.auth.clone();
@@ -660,6 +722,7 @@ impl Server {
         revocations.abort();
         playback.abort();
         library_events.abort();
+        previews_after_scans.abort();
         {
             let libraries = self.libraries.clone();
             let _ = tokio::task::spawn_blocking(move || libraries.stop()).await;
@@ -672,6 +735,7 @@ impl Server {
         })
         .await
         .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+        self.previews.close();
         self.hub.drain(Duration::from_secs(5)).await;
         self.auth.checkpoint().await;
         if let Err(e) = self.library.checkpoint().await {
