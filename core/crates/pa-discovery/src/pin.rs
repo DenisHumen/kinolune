@@ -115,6 +115,54 @@ pub fn check_pin(pinned: Option<Fingerprint>, announced: Fingerprint) -> PinChec
     }
 }
 
+/// Domain separation of [`setup_proof`].
+const SETUP_PROOF_CONTEXT: &[u8] = b"kinolune setup proof v1\0";
+
+/// The server's proof that it knows the one-time setup code and holds the
+/// certificate `fingerprint` (BUG-046): HMAC-SHA-256 keyed with the setup
+/// code (letters and digits only, upper case: `abcd-efgh` and `ABCDEFGH`
+/// are the same code) over a context string, the client's `nonce` and the
+/// fingerprint.
+///
+/// The client asks for it over the connection pinned to the certificate it
+/// sees and compares it with its own computation before it sends the code
+/// or a password. A man in the middle presents its own certificate and does
+/// not know the code: relaying the question to the real server yields the
+/// proof for the real certificate, which does not match. The code has 80
+/// bits, so a proof cannot be turned back into it offline.
+pub fn setup_proof(code: &str, nonce: &[u8; 32], fingerprint: &Fingerprint) -> [u8; 32] {
+    let key: Vec<u8> = code
+        .bytes()
+        .filter(u8::is_ascii_alphanumeric)
+        .map(|b| b.to_ascii_uppercase())
+        .collect();
+    let mut message = Vec::with_capacity(SETUP_PROOF_CONTEXT.len() + 64);
+    message.extend_from_slice(SETUP_PROOF_CONTEXT);
+    message.extend_from_slice(nonce);
+    message.extend_from_slice(fingerprint.as_bytes());
+    hmac_sha256(&key, &message)
+}
+
+/// HMAC-SHA-256 (RFC 2104).
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    let mut block = [0u8; 64];
+    if key.len() > block.len() {
+        block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let pad = |byte: u8| block.map(|k| k ^ byte);
+    let inner = Sha256::new()
+        .chain_update(pad(0x36))
+        .chain_update(message)
+        .finalize();
+    Sha256::new()
+        .chain_update(pad(0x5c))
+        .chain_update(inner)
+        .finalize()
+        .into()
+}
+
 /// rustls verifier that accepts exactly one server certificate.
 ///
 /// The leaf certificate must have the pinned fingerprint; the host name,
@@ -214,6 +262,39 @@ impl ServerCertVerifier for PinnedVerifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hmac_matches_rfc_4231() {
+        // Test cases 2 and 6 (a short key, a key longer than the block).
+        assert_eq!(
+            hex(&hmac_sha256(b"Jefe", b"what do ya want for nothing?")),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+        assert_eq!(
+            hex(&hmac_sha256(
+                &[0xaa; 131],
+                b"Test Using Larger Than Block-Size Key - Hash Key First"
+            )),
+            "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+        );
+    }
+
+    #[test]
+    fn setup_proof_binds_code_nonce_and_certificate() {
+        let fp = Fingerprint::of_der(b"server certificate");
+        let other = Fingerprint::of_der(b"man in the middle");
+        let nonce = [7u8; 32];
+        let proof = setup_proof("ABCD-EFGH-JKLM-NPQR", &nonce, &fp);
+        // The same code however it is typed.
+        assert_eq!(proof, setup_proof(" abcd efgh-jklm-npqr ", &nonce, &fp));
+        assert_ne!(proof, setup_proof("ABCD-EFGH-JKLM-NPQS", &nonce, &fp));
+        assert_ne!(proof, setup_proof("ABCD-EFGH-JKLM-NPQR", &[8u8; 32], &fp));
+        assert_ne!(proof, setup_proof("ABCD-EFGH-JKLM-NPQR", &nonce, &other));
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
 
     #[test]
     fn display_and_parse_round_trip() {

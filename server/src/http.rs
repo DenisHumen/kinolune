@@ -166,6 +166,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(revoke))
         .routes(routes!(crate::activity::system_activity))
         .routes(routes!(auth_api::setup))
+        .routes(routes!(auth_api::setup_proof))
         .routes(routes!(auth_api::login))
         .routes(routes!(auth_api::login_pin))
         .routes(routes!(auth_api::challenge))
@@ -239,7 +240,10 @@ pub(crate) fn router(server: &crate::Server) -> Router {
 /// What a LAN peer may reach before the first administrator exists: the
 /// trust of the local machine never extends to the network.
 fn open_before_setup(path: &str) -> bool {
-    matches!(path, "/health" | "/healthz" | "/api/v1/auth/setup")
+    matches!(
+        path,
+        "/health" | "/healthz" | "/api/v1/auth/setup" | "/api/v1/auth/setup/proof"
+    )
 }
 
 /// Checks the access token of `/api/` requests that carry one. Requests
