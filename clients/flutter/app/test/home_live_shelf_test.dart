@@ -514,7 +514,7 @@ void main() {
       expect(state.shown, 'https://frames.test/a');
       final fade = t.widget<FadeTransition>(
         find.descendant(
-          of: find.byKey(const ValueKey('incoming')),
+          of: find.byKey(const ValueKey('live-frame-incoming')),
           matching: find.byType(FadeTransition),
         ),
       );
