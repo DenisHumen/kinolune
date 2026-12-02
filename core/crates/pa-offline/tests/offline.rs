@@ -5,7 +5,9 @@
 //! same run and after a retry); a killed process resumes from the `.part`
 //! file; seasons and albums queue one job per item; watched copies are
 //! deleted by the retention rule; Wi-Fi only holds the jobs on a metered
-//! network. Real Samba and WebDAV: `tests/servers.rs`.
+//! network; an optimized copy the source makes first (SRV-012) is
+//! downloaded in place of the original. Real Samba and WebDAV:
+//! `tests/servers.rs`.
 
 mod common;
 
@@ -498,4 +500,96 @@ fn the_folder_does_not_move_under_copies_and_local_items_are_refused() {
             .download(&Selection::Item(film.id), &DownloadOptions::default()),
         Err(pa_offline::Error::Local(_))
     ));
+}
+
+/// SRV-012: the source (a Kinolune server) makes an optimized copy first;
+/// the job waits for it, telling how far it got, then downloads it in
+/// place of the original, and the item plays from it offline.
+#[test]
+fn an_optimized_copy_is_downloaded_in_place_of_the_original() {
+    let (_dir, env, _original) = movie_env(700_000);
+    let small = content(90_000, 42);
+    put(&env.share, &format!(".optimized/4000/{MOVIE}"), &small);
+    env.ctl.prepare_pending.store(3, Ordering::SeqCst);
+    let item = movie(&env);
+    // A share does not make copies; a Kinolune server does.
+    assert!(!env.offline.can_optimize(&Selection::Item(item)).unwrap());
+    env.as_kinolune_server();
+    assert!(env.offline.can_optimize(&Selection::Item(item)).unwrap());
+    let jobs = env
+        .offline
+        .download(
+            &Selection::Item(item),
+            &DownloadOptions {
+                optimize_kbps: Some(4000),
+                ..DownloadOptions::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(jobs.len(), 1);
+    wait_for(&env, jobs[0], JobState::Done);
+    // Asked once, then only looked; subtitles and the poster are copied
+    // as they are.
+    let prepares = env.ctl.prepares.lock().unwrap().clone();
+    assert_eq!(prepares.len(), 4, "{prepares:?}");
+    assert!(prepares[0].1 && prepares[1..].iter().all(|(_, start)| !start));
+    assert!(prepares.iter().all(|(p, _)| p == &format!("/{MOVIE}")));
+    let state = env.offline.state(&item.to_string()).unwrap().unwrap();
+    assert_eq!(state.state, DownloadState::Done);
+    // The stream opener plays the optimized bytes with the share offline.
+    env.ctl.offline.store(true, Ordering::SeqCst);
+    let opener = SourceOpener::new(std::sync::Arc::clone(&env.catalog));
+    let file = opener
+        .open_file(env.source, &VfsPath::parse(MOVIE).unwrap())
+        .unwrap();
+    assert_eq!(read_all(file.as_ref()), small);
+}
+
+/// SRV-012: a copy the source cannot make fails the download with the
+/// source's reason.
+#[test]
+fn a_failed_optimization_fails_the_download() {
+    let (_dir, env, _original) = movie_env(50_000);
+    env.as_kinolune_server();
+    env.ctl.prepare_fails.store(true, Ordering::SeqCst);
+    let item = movie(&env);
+    let jobs = env
+        .offline
+        .download(
+            &Selection::Item(item),
+            &DownloadOptions {
+                optimize_kbps: Some(8000),
+                ..DownloadOptions::default()
+            },
+        )
+        .unwrap();
+    wait_for(&env, jobs[0], JobState::Failed);
+    let error = env.queue.get(jobs[0]).unwrap().error.unwrap();
+    assert!(error.contains("ffmpeg failed"), "{error}");
+}
+
+/// SRV-012: on a source that makes no copies the option is ignored: the
+/// original is downloaded.
+#[test]
+fn other_sources_download_the_original() {
+    let (_dir, env, original) = movie_env(60_000);
+    let item = movie(&env);
+    let jobs = env
+        .offline
+        .download(
+            &Selection::Item(item),
+            &DownloadOptions {
+                optimize_kbps: Some(4000),
+                ..DownloadOptions::default()
+            },
+        )
+        .unwrap();
+    wait_for(&env, jobs[0], JobState::Done);
+    assert!(env.ctl.prepares.lock().unwrap().is_empty());
+    let opener = SourceOpener::new(std::sync::Arc::clone(&env.catalog));
+    env.ctl.offline.store(true, Ordering::SeqCst);
+    let file = opener
+        .open_file(env.source, &VfsPath::parse(MOVIE).unwrap())
+        .unwrap();
+    assert_eq!(read_all(file.as_ref()), original);
 }

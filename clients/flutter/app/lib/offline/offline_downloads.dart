@@ -61,6 +61,8 @@ class OfflineDownload {
     this.error,
     this.watched = false,
     this.createdAt,
+    this.preparing,
+    this.optimizeKbps,
   });
 
   final int? jobId;
@@ -82,6 +84,13 @@ class OfflineDownload {
   final bool watched;
   final DateTime? createdAt;
 
+  /// The server makes the optimized copy first (SRV-012): how far it got,
+  /// 0–1; null once it downloads (or for an original).
+  final double? preparing;
+
+  /// Bit rate of the optimized copy, kbit/s; null: the original files.
+  final int? optimizeKbps;
+
   /// 0–1 when the size is known.
   double? get progress {
     final total = bytesTotal;
@@ -102,6 +111,9 @@ class OfflineDownload {
     error: error,
     watched: watched,
     createdAt: createdAt,
+    // Bytes move: the server's part is over.
+    preparing: done > 0 ? null : preparing,
+    optimizeKbps: optimizeKbps,
   );
 
   OfflineDownload withState(OfflineState s) => OfflineDownload(
@@ -117,6 +129,8 @@ class OfflineDownload {
     error: error,
     watched: watched,
     createdAt: createdAt,
+    preparing: preparing,
+    optimizeKbps: optimizeKbps,
   );
 
   List<OfflineAction> get actions => switch (state) {
@@ -160,24 +174,30 @@ class OfflineSettings {
 /// What to download.
 enum OfflineTargetKind { item, season, album, playlist, musicPlaylist }
 
+/// Bit rates of optimized copies a Kinolune server makes (SRV-012),
+/// kbit/s, best first.
+const offlineOptimizeBitrates = [8000, 4000];
+
 @immutable
 class OfflineTarget {
-  const OfflineTarget.item(this.id, {this.versionFileId})
+  const OfflineTarget.item(this.id, {this.versionFileId, this.optimizeKbps})
     : kind = OfflineTargetKind.item,
       season = null;
-  const OfflineTarget.season(this.id, int this.season)
+  const OfflineTarget.season(this.id, int this.season, {this.optimizeKbps})
     : kind = OfflineTargetKind.season,
       versionFileId = null;
   const OfflineTarget.album(this.id)
     : kind = OfflineTargetKind.album,
       season = null,
-      versionFileId = null;
+      versionFileId = null,
+      optimizeKbps = null;
   const OfflineTarget.playlist(this.id, {bool music = false})
     : kind = music
           ? OfflineTargetKind.musicPlaylist
           : OfflineTargetKind.playlist,
       season = null,
-      versionFileId = null;
+      versionFileId = null,
+      optimizeKbps = null;
 
   final OfflineTargetKind kind;
 
@@ -185,6 +205,10 @@ class OfflineTarget {
   final String id;
   final int? season;
   final int? versionFileId;
+
+  /// Download the server's optimized copy at this bit rate (SRV-012)
+  /// instead of the original; ignored for sources that make none.
+  final int? optimizeKbps;
 }
 
 /// Why a download was refused.
@@ -206,6 +230,10 @@ enum OfflineNetwork { unmetered, metered, offline }
 abstract interface class OfflineBackend {
   /// Queues the copies; returns how many downloads were added.
   Future<int> download(OfflineTarget target);
+
+  /// Whether [target] is on a Kinolune server, which makes optimized
+  /// copies for download (SRV-012).
+  Future<bool> canOptimize(OfflineTarget target);
   Future<List<OfflineDownload>> downloads();
   Future<void> control(OfflineDownload d, OfflineAction action);
 
@@ -338,10 +366,8 @@ class CoreOfflineBackend implements OfflineBackend {
     }
   }
 
-  @override
-  Future<int> download(OfflineTarget t) => _call(() async {
-    final ids = await _core.download(
-      target: core.CoreOfflineTarget(
+  static core.CoreOfflineTarget _target(OfflineTarget t) =>
+      core.CoreOfflineTarget(
         kind: switch (t.kind) {
           OfflineTargetKind.item => 'item',
           OfflineTargetKind.season => 'season',
@@ -352,10 +378,18 @@ class CoreOfflineBackend implements OfflineBackend {
         id: t.id,
         season: t.season,
         versionFileId: t.versionFileId,
-      ),
-    );
+        optimizeKbps: t.optimizeKbps,
+      );
+
+  @override
+  Future<int> download(OfflineTarget t) => _call(() async {
+    final ids = await _core.download(target: _target(t));
     return ids.length;
   });
+
+  @override
+  Future<bool> canOptimize(OfflineTarget t) =>
+      _call(() => _core.canOptimize(target: _target(t)));
 
   @override
   Future<List<OfflineDownload>> downloads() => _call(() async {
@@ -374,6 +408,8 @@ class CoreOfflineBackend implements OfflineBackend {
           error: d.error,
           watched: d.watched,
           createdAt: DateTime.fromMillisecondsSinceEpoch(d.createdAtMs),
+          preparing: d.preparing,
+          optimizeKbps: d.optimizeKbps,
         ),
     ];
   });
@@ -566,6 +602,15 @@ class OfflineController extends ChangeNotifier {
     final n = await backend.download(target);
     await refresh();
     return n;
+  }
+
+  /// Whether [target] can be downloaded as an optimized copy (SRV-012).
+  Future<bool> canOptimize(OfflineTarget target) async {
+    try {
+      return await backend.canOptimize(target);
+    } on OfflineException {
+      return false;
+    }
   }
 
   /// Downloads several items one by one (a season in the display order);

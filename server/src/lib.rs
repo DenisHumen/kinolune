@@ -218,6 +218,7 @@ pub struct Server {
     /// Find family members by mDNS.
     family_discover: bool,
     transcoder: transcode::Transcoder,
+    optimizer: transcode::optimize::Optimizer,
 }
 
 impl Server {
@@ -318,8 +319,20 @@ impl Server {
             data_dir.join("cache").join("transcode"),
             activity.clone(),
         );
+        // Optimized copies for download (SRV-012): jobs of the queue, files
+        // in `optimized/` of the data directory.
+        let optimizer = transcode::optimize::Optimizer::new(
+            &config.transcode,
+            data_dir.join("optimized"),
+            transcoder.clone(),
+            library.clone(),
+            media.clone(),
+            activity.clone(),
+        );
+        optimizer.register(&jobs);
         Ok(Self {
             transcoder,
+            optimizer,
             listener,
             library,
             media,
@@ -406,12 +419,17 @@ impl Server {
         &self.events
     }
 
+    /// Optimized copies for download (SRV-012).
+    pub fn optimizer(&self) -> &transcode::optimize::Optimizer {
+        &self.optimizer
+    }
+
     /// The server family (SRV-022, SRV-025).
     pub fn family(&self) -> &family_admin::FamilyControl {
         &self.family
     }
 
-    /// The transcoder (SRV-008).
+    /// The transcode manager (SRV-008).
     pub fn transcoder(&self) -> &transcode::Transcoder {
         &self.transcoder
     }

@@ -2611,5 +2611,13 @@
   "familySourcesPick": "{count, plural, one{Є на {count} сервері} few{Є на {count} серверах — виберіть, звідки дивитися} many{Є на {count} серверах — виберіть, звідки дивитися} other{Є на {count} сервера — виберіть, звідки дивитися}}",
   "familySourcesShow": "{count, plural, one{Є на {count} сервері} few{Є на {count} серверах} many{Є на {count} серверах} other{Є на {count} сервера}}",
   "familySourceGone": "Цей сервер зараз недоступний",
-  "familyServerUnnamed": "Сервер"
+  "familyServerUnnamed": "Сервер",
+  "offlineQualityTitle": "Як завантажити?",
+  "offlineQualityOriginal": "Оригінал",
+  "offlineQualityOriginalHint": "Файл як є, найкраща якість",
+  "offlineQualityOptimized": "Оптимізувати · {mbps} Мбіт/с",
+  "offlineQualityOptimizedHint": "{height}p · близько {size}",
+  "offlineQualityNote": "Сервер спершу перекодує фільм у менший MP4, потім телефон його завантажить.",
+  "offlineStatePreparing": "Сервер готує копію",
+  "offlineOptimizedLabel": "Оптимізовано · {mbps} Мбіт/с"
 }
