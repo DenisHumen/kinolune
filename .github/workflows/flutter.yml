@@ -130,10 +130,8 @@ jobs:
             echo "::warning::$PWD has no test/ directory"
           elif grep -Eq '^\s*flutter_test:' pubspec.yaml; then
             flutter test
-            # The app has full-flavor-only UI (ADR-0041): test that flavor too.
-            if [ "$(basename "$PWD")" = app ] && [ -f lib/flavor.dart ]; then
-              flutter test --dart-define=KINOLUNE_FLAVOR=full
-            fi
+            # The app's full flavor (ADR-0041) runs in its own job, app-full:
+            # both flavors in one job no longer fit the timeout (2026-12-02).
           else
             dart test
           fi
@@ -240,10 +238,38 @@ jobs:
             echo "::warning::flutter build failed, retry $try"; sleep 30
           done
 
+  app-full:
+    # Full-flavor tests of the app (ADR-0041), in parallel with check.
+    name: check (clients/flutter/app, full flavor)
+    needs: discover
+    if: ${{ contains(needs.discover.outputs.projects, 'clients/flutter/app') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: clients/flutter/app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: (cd "$GITHUB_WORKSPACE" && node design/scripts/fonts-fetch.mjs)
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - name: Tests (full flavor)
+        run: flutter test --dart-define=KINOLUNE_FLAVOR=full
+
   flutter-green:
     name: flutter-green
     if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    needs: [discover, check, linux, android]
+    needs: [discover, check, app-full, linux, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
