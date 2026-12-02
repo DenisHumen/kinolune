@@ -1519,6 +1519,15 @@ Direct play (SRV-007): плеер открывает файл сервера п�
 
 Автотесты: SRC-190 — `server/tests/transcode.rs` (настоящий FFmpeg: плейлист заранее, перемотка с абсолютным `tfdt` быстрее 3 с, остановка по простою; заглушка FFmpeg: лимит слотов, `DELETE`), whitelist аргументов — proptest в `server/src/transcode/args.rs`; замер 4K HEVC — в PR SRV-008. SRC-191 — `server/tests/transcode.rs` (`direct_play` для подходящего профиля, `pa-remote` с профилем `libmpv`).
 
+Remux и транскод только звука (SRV-010): плееру, который декодирует видео, но не открывает MKV (AVPlayer на Apple TV и iPhone), сервер отдаёт то же видео без перекодирования в HLS fMP4; TrueHD и DTS превращаются в E-AC-3 5.1.
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| SRC-240 | Фильм своего сервера 4K HEVC Dolby Vision (профиль 8.1 или 5) в MKV на Apple TV 4K через AVPlayer → телевизор показывает значок Dolby Vision, картинка в исходном 4K; перемотка в любую точку — кадр быстрее 1 с; на сервере ffmpeg почти не грузит CPU (docker stats: единицы процентов) | — | — | ⬜ | ⬜ | ⬜ | — | — | — |
+| SRC-241 | Тот же фильм с дорожкой TrueHD или DTS на Apple TV или iPhone → звук есть (E-AC-3 5.1, на ресивере — Dolby Digital Plus), видео не перекодируется; переключить дорожку на AC-3/E-AC-3 → звук копируется как есть | — | — | ⬜ | ⬜ | ⬜ | — | — | — |
+
+Автотесты: SRC-240 — `server/tests/transcode.rs` (`remuxes_for_avplayer_and_transcodes_only_the_audio`: в сегментах те же пакеты видео, что в файле, сегменты на ключевых кадрах, перемотка), индекс ключевых кадров — `server/src/transcode/keyframes.rs`, сборка сегментов — `server/src/transcode/fmp4.rs`; замер на 4K с DV — в PR SRV-010 (`measure_remux`). SRC-241 — `server/tests/transcode.rs` (тот же тест: AC-3 → E-AC-3 5.1 при копии видео).
+
 ### Настройка своего сервера из приложения (SRV-021)
 
 Нужен свой сервер `alpha-media` в той же сети, ещё без владельца (свежая установка: SRV-020 печатает код настройки; он же в `setup-code.txt` в папке данных и в журнале сервера), с папками фильмов и сериалов внутри разрешённых корней (`/media`, `/mnt`, `/srv`, `/data`, домашняя папка или `[folders] roots`).
