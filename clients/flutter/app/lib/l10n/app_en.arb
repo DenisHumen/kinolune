@@ -9574,6 +9574,59 @@
       }
     }
   },
+  "settingsAnidbTitle": "AniDB account",
+  "@settingsAnidbTitle": {
+    "description": "Settings: heading of the optional AniDB account (META-011, desktop only)."
+  },
+  "settingsAnidbHint": "Recognises anime by the file's hash (ed2k) through AniDB — more exact than the name. Needs your own free account at anidb.net. Desktop only, at most one request every 4 seconds; the password stays in the system's secure storage.",
+  "@settingsAnidbHint": {
+    "description": "Settings: hint under the AniDB account heading."
+  },
+  "settingsAnidbUser": "AniDB user name",
+  "@settingsAnidbUser": {
+    "description": "Settings: AniDB user name field."
+  },
+  "settingsAnidbPassword": "AniDB password",
+  "@settingsAnidbPassword": {
+    "description": "Settings: AniDB password field."
+  },
+  "settingsAnidbSaved": "AniDB account saved",
+  "@settingsAnidbSaved": {
+    "description": "Settings: snack bar after saving the AniDB account."
+  },
+  "settingsAnidbRemoved": "AniDB account removed",
+  "@settingsAnidbRemoved": {
+    "description": "Settings: snack bar after clearing the AniDB account."
+  },
+  "reviewHashNoticesLine": "{count, plural, one{AniDB corrected {count} file by its hash} other{AniDB corrected {count} files by their hash}}",
+  "@reviewHashNoticesLine": {
+    "description": "Home: one line when AniDB hashes overrode file names (META-011).",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewHashNoticesTitle": "Corrected by AniDB hash",
+  "@reviewHashNoticesTitle": {
+    "description": "Dialog title listing files whose AniDB hash overrode the name."
+  },
+  "reviewHashNoticeBody": "The name said «{oldTitle}», the hash says «{newTitle}»",
+  "@reviewHashNoticeBody": {
+    "description": "One corrected file: the work from the name and the work from the hash.",
+    "placeholders": {
+      "oldTitle": {
+        "type": "String"
+      },
+      "newTitle": {
+        "type": "String"
+      }
+    }
+  },
+  "reviewHashNoticesDone": "Got it",
+  "@reviewHashNoticesDone": {
+    "description": "Dialog button: mark the hash notices as seen."
+  },
   "nextcloudIntro": "Enter the address of your Nextcloud. Its login page opens in the browser: sign in there and allow access. You do not type your Nextcloud password into Kinolune.",
   "nextcloudAddress": "Server address",
   "nextcloudAddressHint": "cloud.example.com",

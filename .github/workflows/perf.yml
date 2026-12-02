@@ -2,34 +2,40 @@
 #
 # QA-006: UI performance budgets on Linux desktop under Xvfb (software
 # rendering on a shared runner). Informational, never gating: the job does
-# not fail on a regression, it adds `::warning` annotations to the PR and a
+# not fail on a regression, it adds `::warning` annotations to the run and a
 # table to the job summary when a tracked number is more than 20 % worse
 # than perf/baseline/linux-ci.json (docs/dev/performance.md). Not part of
 # flutter-green.
 #
-# Safe for PRs from forks: `pull_request` only, read-only token, no secrets,
-# every third-party action pinned to a full commit SHA.
+# Read-only token, no secrets, every third-party action pinned to a full
+# commit SHA.
 
 name: Perf
 
 on:
-  pull_request:
-    # Like flutter.yml: once when the PR is opened or marked ready.
-    types: [opened, reopened, ready_for_review]
+  # Not on PRs (2026-12-02): the job is informational, took 22-25 min of
+  # every Flutter PR and the landing waited for it. It runs on every push to
+  # main that touches the app, nightly, and by hand on a branch:
+  # gh workflow run perf.yml --ref <branch>.
+  push:
+    branches: [main]
     paths:
       - "clients/flutter/**"
       - "design/flutter/**"
       - "core/crates/pa-library/**"
       - "core/crates/pa-frb/**"
       - ".github/workflows/perf.yml"
+  schedule:
+    - cron: "23 2 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Per branch: a manual re-run replaces the PR run; main and tags are never cancelled.
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   # Keep in sync with flutter.yml.
