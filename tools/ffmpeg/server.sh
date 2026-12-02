@@ -80,8 +80,13 @@ done
 "$out/ffmpeg" -hide_banner -version >/dev/null 2>&1 \
     || LD_LIBRARY_PATH="$out/lib" "$out/ffmpeg" -hide_banner -version >/dev/null \
     || die "ffmpeg does not start"
-LD_LIBRARY_PATH="$out/lib" "$out/ffmpeg" -hide_banner -L 2>/dev/null | grep -q 'GNU Lesser General Public' \
-    || die "ffmpeg -L does not report the LGPL"
+# Read the whole output first: `grep -q` stops reading at the first match,
+# ffmpeg then dies of SIGPIPE and `pipefail` fails the check.
+license=$(LD_LIBRARY_PATH="$out/lib" "$out/ffmpeg" -hide_banner -L 2>/dev/null || true)
+case $license in
+    *'GNU Lesser General Public'*) ;;
+    *) die "ffmpeg -L does not report the LGPL" ;;
+esac
 
 cp "$src/COPYING.LGPLv2.1" "$out/licenses/ffmpeg-COPYING.LGPLv2.1"
 cp "$src/LICENSE.md" "$out/licenses/ffmpeg-LICENSE.md"
