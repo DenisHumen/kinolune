@@ -1491,6 +1491,7 @@ project_alpha/
   - Что: MKV → HLS fMP4 (`-c copy`) для AVPlayer; TrueHD и DTS → E-AC-3 или AAC для мобильных устройств.
   - deps: SRV-008 · size: M · parallel: yes · веха: M4 · ref: 04 §1.5 (транскодинг п.2–3), 02 §2.2
   - done when: Apple TV через AVPlayer играет remux с DV (вместе с PLAY-APL-002).
+  - Сделано без галочки (ADR-NNNN, API 1.6): remux копией — индекс ключевых кадров (Matroska `Cues`, иначе `ffprobe`), плейлист по ключевым кадрам, фрагменты FFmpeg на каждом ключевом кадре склеиваются сервером по `tfdt`; TrueHD/DTS → E-AC-3 5.1 при копии видео; HEVC `hvc1` (DV 5 — `dvh1`), `dvvC`/`colr` сохраняются. Замер на сервере сборки: 4K HEVC 10 бит, 12 мин — перемотка 0,17–0,21 с, FFmpeg ≈ 1 % ядра на поток, пакеты видео совпадают с файлом. Осталось для галочки: живая проверка Apple TV 4K с DV через AVPlayer (вместе с PLAY-APL-002).
 - [x] **SRV-011** API задач и события WebSocket
   - Что: `POST /api/v1/jobs` и управление задачами; события job.progress, job.done, scan.progress, now playing, library updated.
   - deps: SRV-006, CORE-011 · size: M · parallel: yes · веха: M4 · ref: 04 §1.10

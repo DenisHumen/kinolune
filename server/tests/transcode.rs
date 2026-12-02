@@ -958,11 +958,13 @@ async fn remuxes_for_avplayer_and_transcodes_only_the_audio() {
             );
         }
         // Two fragments (keyframes every 2 s) joined: one `styp`, no
-        // `sidx`, then `moof` + `mdat` pairs.
-        assert_eq!(
-            top_boxes(body),
-            ["styp", "moof", "mdat", "moof", "mdat"][..(if n == 5 { 3 } else { 5 })]
-        );
+        // `sidx`, then `moof` + `mdat` pairs. The last segment is one
+        // fragment, served as FFmpeg wrote it (its `sidx` are right).
+        if n == 5 {
+            assert_eq!(top_boxes(body), ["styp", "sidx", "sidx", "moof", "mdat"]);
+        } else {
+            assert_eq!(top_boxes(body), ["styp", "moof", "mdat", "moof", "mdat"]);
+        }
         let (v, a) = ff.first_pts(&init, body, tmp.path());
         assert!((v - from).abs() < 0.01, "segment {n} starts at {v}");
         assert!((a - from).abs() < 0.1, "audio of segment {n} starts at {a}");
