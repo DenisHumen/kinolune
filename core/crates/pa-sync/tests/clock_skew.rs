@@ -555,9 +555,7 @@ fn a_restart_remembers_the_stamps_it_applied() {
         2_000
     );
     // Its own stamps survive an acked outbox too.
-    for op_id in [second.op_id] {
-        pa_sync::outbox::ack(&tv_conn, op_id).unwrap();
-    }
+    pa_sync::outbox::ack(&tv_conn, second.op_id).unwrap();
     assert_eq!(
         pa_sync::outbox::newest_hlc(&tv_conn).unwrap(),
         Some(second.hlc)
