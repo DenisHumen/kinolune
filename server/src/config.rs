@@ -97,6 +97,10 @@ pub const ENV_METADATA: &str = "ALPHA_MEDIA_METADATA";
 pub const ENV_TMDB_KEY: &str = "ALPHA_MEDIA_TMDB_KEY";
 /// See [`ENV_LISTEN`]: [`FamilyConfig::key`] (SRV-022).
 pub const ENV_FAMILY_KEY: &str = "ALPHA_MEDIA_FAMILY_KEY";
+/// See [`ENV_LISTEN`]: [`TranscodeConfig::ffmpeg`].
+pub const ENV_FFMPEG: &str = "ALPHA_MEDIA_FFMPEG";
+/// See [`ENV_LISTEN`]: [`TranscodeConfig::enabled`] (`on` or `off`).
+pub const ENV_TRANSCODE: &str = "ALPHA_MEDIA_TRANSCODE";
 
 /// Server configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -129,6 +133,40 @@ pub struct Config {
     pub metadata: MetadataConfig,
     /// Family of equal servers (SRV-022): shared key and peers.
     pub family: FamilyConfig,
+    /// FFmpeg transcoding (SRV-008).
+    pub transcode: TranscodeConfig,
+}
+
+/// FFmpeg transcoding (`[transcode]`, SRV-008).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TranscodeConfig {
+    /// Transcode for clients that cannot play a file directly. Off: every
+    /// client gets the file as it is (direct play).
+    pub enabled: bool,
+    /// The `ffmpeg` program. Unset: next to the server binary, then
+    /// `/usr/lib/kinolune-server/ffmpeg` (our LGPL build, Docker image),
+    /// then `ffmpeg` on `PATH`. A `lib/` folder next to it is put on
+    /// `LD_LIBRARY_PATH`.
+    pub ffmpeg: Option<PathBuf>,
+    /// The `ffprobe` program. Unset: next to `ffmpeg`.
+    pub ffprobe: Option<PathBuf>,
+    /// FFmpeg processes running at once; more viewers wait for a free one.
+    pub max_transcodes: usize,
+    /// Seconds without requests after which a transcode stops.
+    pub idle_secs: u64,
+}
+
+impl Default for TranscodeConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            ffmpeg: None,
+            ffprobe: None,
+            max_transcodes: 2,
+            idle_secs: 60,
+        }
+    }
 }
 
 /// Family of equal servers (`[family]`, SRV-022, ADR-NNNN): servers with the
@@ -289,6 +327,14 @@ pub struct DiscoveryConfig {
     pub enabled: bool,
     /// Display name (TXT `name` and instance name); the host name if absent.
     pub name: Option<String>,
+    /// Watch the LAN for other, not yet set up Kinolune servers and tell
+    /// the administrators' apps (`server.discovered`, SRV-023). On by
+    /// default; works only while the announcement is on.
+    pub watch_new_servers: bool,
+    /// Push relay to tell "a new server appeared" while not set up
+    /// (Kinolune+, SRV-023). Empty: off (the default); the prototype relay
+    /// exists only in a test container.
+    pub push_relay: Option<String>,
 }
 
 impl Default for DiscoveryConfig {
@@ -296,6 +342,8 @@ impl Default for DiscoveryConfig {
         Self {
             enabled: true,
             name: None,
+            watch_new_servers: true,
+            push_relay: None,
         }
     }
 }
@@ -315,6 +363,7 @@ impl Default for Config {
             folders: FoldersConfig::default(),
             metadata: MetadataConfig::default(),
             family: FamilyConfig::default(),
+            transcode: TranscodeConfig::default(),
         }
     }
 }
@@ -455,6 +504,12 @@ impl Config {
                 crate::family::MIN_KEY_LEN
             )));
         }
+        if let Some(path) = var(ENV_FFMPEG).filter(|p| !p.trim().is_empty()) {
+            self.transcode.ffmpeg = Some(PathBuf::from(path));
+        }
+        if let Some(value) = var(ENV_TRANSCODE) {
+            self.transcode.enabled = parse_switch(ENV_TRANSCODE, &value)?;
+        }
         Ok(())
     }
 
@@ -526,6 +581,18 @@ mod tests {
         assert_eq!(config.tls.cert, Some(PathBuf::from("/c.pem")));
         assert_eq!(config.discovery.name.as_deref(), Some("Den"));
         assert!(config.discovery.enabled);
+        // SRV-023: watching on, the relay off unless configured.
+        assert!(config.discovery.watch_new_servers);
+        assert_eq!(config.discovery.push_relay, None);
+        let config = Config::from_toml(
+            "[discovery]\nwatch_new_servers = false\npush_relay = \"https://relay.test\"\n",
+        )
+        .unwrap();
+        assert!(!config.discovery.watch_new_servers);
+        assert_eq!(
+            config.discovery.push_relay.as_deref(),
+            Some("https://relay.test")
+        );
 
         let mut config = Config::default();
         config

@@ -3,9 +3,11 @@
 //! `playing` or `paused` heartbeat → busy until its TTL runs out, `stopped`
 //! → idle at once; running work
 //! (recording, scan) → busy until it ends; a request that is not from the
-//! machine itself → refused.
+//! machine itself → refused. A real `library_scan` job reports busy while it
+//! runs (one shared activity for jobs and the endpoint).
 
 use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
@@ -239,4 +241,108 @@ async fn refused_from_the_network() {
         assert_eq!(report(local).await, idle());
     })
     .await;
+}
+
+/// A connector that holds the scan in `connect` until [`Gate::open`]
+/// (then it connects through the server's own connector): the scan job
+/// runs for as long as the test needs.
+#[derive(Debug)]
+struct Gate {
+    inner: Arc<dyn pa_catalog::Connector>,
+    entered: Mutex<mpsc::Sender<()>>,
+    open: Arc<(Mutex<bool>, Condvar)>,
+}
+
+impl pa_catalog::Connector for Gate {
+    fn connect(
+        &self,
+        source: &pa_catalog::Source,
+    ) -> Result<Arc<dyn pa_vfs::Vfs>, pa_catalog::Error> {
+        let _ = self.entered.lock().unwrap().send(());
+        let (open, changed) = &*self.open;
+        let guard = open.lock().unwrap();
+        let (guard, _) = changed
+            .wait_timeout_while(guard, Duration::from_secs(30), |open| !*open)
+            .unwrap();
+        drop(guard);
+        self.inner.connect(source)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_running_scan_job_is_busy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("media");
+    std::fs::create_dir_all(root.join("Movies")).unwrap();
+    std::fs::write(root.join("Movies/The Matrix 1999.mkv"), [0u8; 4096]).unwrap();
+    let data = tmp.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let server = Server::bind(&config("127.0.0.1:0"), &data).await.unwrap();
+    let addr = server.local_addr().unwrap();
+    let catalog = server.media().catalog().clone();
+    let jobs = server.jobs().clone();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    // The startup scan of the (empty) libraries is over.
+    wait_for(addr, &idle()).await;
+    let (entered_tx, entered) = mpsc::channel();
+    let open = Arc::new((Mutex::new(false), Condvar::new()));
+    let library = {
+        let open = Arc::clone(&open);
+        tokio::task::spawn_blocking(move || {
+            let id = catalog
+                .add_source(None, "local", "Films", root.to_str().unwrap(), None)
+                .unwrap()
+                .id;
+            catalog.set_connector(Arc::new(Gate {
+                inner: catalog.connector(),
+                entered: Mutex::new(entered_tx),
+                open,
+            }));
+            id
+        })
+        .await
+        .unwrap()
+    };
+    let queue = jobs.queue().clone();
+    tokio::task::spawn_blocking(move || {
+        jobs.submit(&pa_jobs::NewJob::new(
+            pa_jobs::kinds::LIBRARY_SCAN,
+            json!({"library_id": library}),
+        ))
+        .unwrap();
+    })
+    .await
+    .unwrap();
+
+    // The scan is inside its job, holding the guard: the endpoint sees it.
+    tokio::task::spawn_blocking(move || entered.recv_timeout(WAIT).expect("scan started"))
+        .await
+        .unwrap();
+    assert_eq!(
+        report(addr).await,
+        json!({"busy": true, "sessions": 0, "reason": "scan"})
+    );
+    let running =
+        tokio::task::spawn_blocking(move || queue.list(&[pa_jobs::JobState::Running]).unwrap())
+            .await
+            .unwrap();
+    assert!(
+        running
+            .iter()
+            .any(|j| j.kind == pa_jobs::kinds::LIBRARY_SCAN),
+        "the scan job runs: {running:?}"
+    );
+
+    // Let it finish: idle again.
+    {
+        let (open, changed) = &*open;
+        *open.lock().unwrap() = true;
+        changed.notify_all();
+    }
+    wait_for(addr, &idle()).await;
+    stop.send(()).unwrap();
+    task.await.unwrap().unwrap();
 }

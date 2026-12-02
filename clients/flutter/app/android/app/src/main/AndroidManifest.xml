@@ -76,6 +76,8 @@
                 <data android:scheme="kinolune" android:host="search"/>
                 <!-- NET-017: a cloud sign-in returning to the app (own OAuth client registered with it). -->
                 <data android:scheme="kinolune" android:host="oauth"/>
+                <!-- SRV-023: «Найден новый сервер» (kinolune://setup?server=<id>). -->
+                <data android:scheme="kinolune" android:host="setup"/>
             </intent-filter>
             <!-- PLAY-AND-009: voice search ("search for … on Kinolune") opens Search with the query. -->
             <intent-filter>

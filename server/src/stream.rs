@@ -60,6 +60,8 @@ pub(crate) enum Target {
     File(i64),
     /// A sidecar (`group_assets.id`).
     Sidecar(i64),
+    /// A transcode session (SRV-008, [`crate::transcode`]).
+    Hls(i64),
 }
 
 /// A checked stream token.
@@ -102,6 +104,7 @@ impl Streams {
         let (kind, id) = match target {
             Target::File(id) => (0u8, id),
             Target::Sidecar(id) => (1u8, id),
+            Target::Hls(id) => (2u8, id),
         };
         let mut payload = Vec::with_capacity(18 + session_id.len() + MAC_LEN);
         payload.push(VERSION);
@@ -134,6 +137,7 @@ impl Streams {
         let target = match payload[1] {
             0 => Target::File(id),
             1 => Target::Sidecar(id),
+            2 => Target::Hls(id),
             _ => return Err(BAD),
         };
         let session_id = String::from_utf8(payload[18..].to_vec()).map_err(|_| BAD)?;
@@ -239,7 +243,7 @@ pub struct StreamLink {
     pub content_type: String,
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
@@ -249,6 +253,7 @@ fn now_ms() -> i64 {
 async fn locate(library: &Library, target: Target) -> Result<Option<(i64, String)>, AuthError> {
     let row = library
         .with(move |conn| match target {
+            Target::Hls(_) => Ok(None),
             Target::File(id) => conn
                 .query_row(
                     "SELECT source_id, path FROM files WHERE id = ?1 AND missing_since_ms IS NULL",
@@ -271,13 +276,39 @@ async fn locate(library: &Library, target: Target) -> Result<Option<(i64, String
     Ok(row)
 }
 
-async fn link(
+/// The canonical path of media file `id` inside its library root and its
+/// relative path (whose last segment is the file name).
+pub(crate) async fn file_path(
     library: &Library,
     media: &Media,
-    who: Option<Extension<Principal>>,
+    id: i64,
+) -> Result<(std::path::PathBuf, String), AuthError> {
+    let Some((source, rel)) = locate(library, Target::File(id)).await? else {
+        return Err(AuthError::NotFound("no such file"));
+    };
+    let path = {
+        let rel = rel.clone();
+        media
+            .run(move |c| {
+                Ok(c.sources()?
+                    .into_iter()
+                    .find(|s| s.id == source)
+                    .and_then(|s| s.local_root)
+                    .and_then(|root| crate::media::inside(&root, &rel)))
+            })
+            .await?
+            .ok_or(AuthError::NotFound("file is not reachable"))?
+    };
+    Ok((path, rel))
+}
+
+/// Makes a stream link of `target` for `principal`.
+pub(crate) async fn make_link(
+    library: &Library,
+    media: &Media,
+    principal: &Principal,
     target: Target,
-) -> Result<Response, AuthError> {
-    let principal = user(who)?;
+) -> Result<StreamLink, AuthError> {
     let Some((source, rel)) = locate(library, target).await? else {
         return Err(AuthError::NotFound("no such file"));
     };
@@ -303,12 +334,22 @@ async fn link(
     } else {
         encode_segment(&name)
     };
-    let link = StreamLink {
+    Ok(StreamLink {
         url: format!("{STREAM_PREFIX}{token}/{name}"),
         expires_ms,
         size,
         content_type: content_type(&name).to_owned(),
-    };
+    })
+}
+
+async fn link(
+    library: &Library,
+    media: &Media,
+    who: Option<Extension<Principal>>,
+    target: Target,
+) -> Result<Response, AuthError> {
+    let principal = user(who)?;
+    let link = make_link(library, media, &principal, target).await?;
     Ok(private(Json(link).into_response()))
 }
 
@@ -405,7 +446,7 @@ pub(crate) async fn stream(
     };
     let guard = match claims.target {
         Target::File(_) => Some(activity.begin(ActivityKind::Playback)),
-        Target::Sidecar(_) => None,
+        Target::Sidecar(_) | Target::Hls(_) => None,
     };
     send(&media, source, rel, &headers, guard).await
 }

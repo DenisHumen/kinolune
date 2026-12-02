@@ -62,6 +62,7 @@ curl -k https://localhost:8487/health
 - **NVIDIA:** через CDI — поставьте `nvidia-container-toolkit`, выполните `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`, затем `docker run --device nvidia.com/gpu=all …` или блок `deploy` в compose (закомментирован в примере).
 - **Первый запуск:** пока нет владельца, сервер создаёт одноразовый код настройки в `/var/lib/kinolune-server/setup-code.txt`, пишет путь в лог (`docker logs kinolune-server`) и отвечает `"setup_required": true` на `/health`. Показать код: `docker exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt` (в compose — `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`). Приложение спросит код при добавлении сервера (ADR-0162, ADR-0188); `install-server.sh` печатает его сам.
 - **Обновление:** `docker compose pull && docker compose up -d`.
+- **Транскодирование (SRV-008):** в образе есть наш FFmpeg под LGPL-2.1+ — `ffmpeg` и `ffprobe` в `/usr/lib/kinolune-server` (сборка `tools/ffmpeg/server.sh`, H.264 — OpenH264, звук — AAC; GPL-энкодеров x264/x265 нет). Он добавляет к образу ≈ 36 МБ (без сжатия ≈ 31 → 67 МБ). Сервер перекодирует только для плееров, которые файл не откроют (браузер, Chromecast, AVPlayer, слабая сеть); остальным отдаёт файл как есть. Настройки — `[transcode]` в конфиге: `enabled`, `max_transcodes` (2), `idle_secs` (60), `ffmpeg`, `ffprobe`; выключить — `ALPHA_MEDIA_TRANSCODE=off`. Рабочие файлы — в `/var/lib/kinolune-server/cache/transcode`, очищаются при запуске.
 
 ### Проверка подписи
 
@@ -89,6 +90,8 @@ docker build -f packaging/server/Dockerfile -t kinolune-server .   # из кор
 | `kinolune-server-<версия>-aarch64-unknown-linux-gnu.tar.gz` | то же для arm64 |
 
 Контрольные суммы — `SHA256SUMS`. Если сомневаетесь — берите musl.
+
+FFmpeg в архивы пока не входит (только в образ Docker): для транскодирования сервер из архива берёт `ffmpeg` и `ffprobe` из `PATH` или из `[transcode] ffmpeg` / `ALPHA_MEDIA_FFMPEG`. Свою LGPL-сборку можно сделать `tools/ffmpeg/server.sh <папка>` (нужны dav1d, openh264, libva, libdrm, zlib с заголовками).
 
 ## systemd (Linux)
 

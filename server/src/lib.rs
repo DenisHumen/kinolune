@@ -36,10 +36,12 @@ pub mod libraries;
 pub mod logging;
 pub mod media;
 pub mod net;
+pub mod notice;
 pub mod pairing;
 pub mod stream;
 pub mod sync;
 pub mod tls;
+pub mod transcode;
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -214,6 +216,7 @@ pub struct Server {
     family_peers: Vec<family::Peer>,
     /// Find family members by mDNS.
     family_discover: bool,
+    transcoder: transcode::Transcoder,
 }
 
 impl Server {
@@ -300,7 +303,8 @@ impl Server {
             ),
             None => tracing::warn!("TLS is off: serving plain HTTP"),
         }
-        let activity = activity::Activity::default();
+        // One shared `activity` (made above): the scan jobs hold their guards
+        // in the same instance `/api/v1/system/activity` reads.
         let libraries = libraries::Libraries::new(
             &media,
             library.clone(),
@@ -308,7 +312,14 @@ impl Server {
             config,
             &data_dir.join("cache"),
         );
+        // Transcoding (SRV-008): working files in the cache, emptied now.
+        let transcoder = transcode::Transcoder::new(
+            config.transcode.clone(),
+            data_dir.join("cache").join("transcode"),
+            activity.clone(),
+        );
         Ok(Self {
+            transcoder,
             listener,
             library,
             media,
@@ -406,6 +417,11 @@ impl Server {
         &self.events
     }
 
+    /// The transcode manager (SRV-008).
+    pub fn transcoder(&self) -> &transcode::Transcoder {
+        &self.transcoder
+    }
+
     /// Starts the mDNS announcement unless it is off or pointless (loopback
     /// address). Failures are logged, not fatal: the server is still
     /// reachable by address.
@@ -484,12 +500,45 @@ impl Server {
                     }
                 })
             });
+        // SRV-023: tell the administrators about other new servers on the
+        // LAN; a fresh server may tell the push relay (Kinolune+, off).
+        let new_servers = if announcer.is_some() && self.discovery.watch_new_servers {
+            let mdns = self.mdns.clone();
+            let id = self.server_id().to_owned();
+            let events = self.events.clone();
+            let auth = self.auth.clone();
+            match tokio::task::spawn_blocking(move || {
+                notice::NewServers::start(&mdns, &id, events, auth)
+            })
+            .await
+            .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+            {
+                Ok(watch) => Some(watch),
+                Err(e) => {
+                    tracing::warn!(error = %e, "cannot watch the LAN for new servers");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        if let Some(url) = self
+            .discovery
+            .push_relay
+            .clone()
+            .filter(|u| !u.trim().is_empty())
+            && !self.auth.has_admin()
+        {
+            tokio::task::spawn_blocking(move || notice::announce_to_relay(&url));
+        }
         let scheme = if self.tls.is_some() { "https" } else { "http" };
         tracing::info!(%addr, scheme, clients = ?self.clients, version = VERSION, "listening");
         if self.clients == net::Clients::Any {
             tracing::warn!("clients = \"any\": connections from the internet are accepted too");
         }
         let app = http::router(&self);
+        // Transcodes: pause the ones far ahead, stop idle ones (SRV-008).
+        let housekeeping = self.transcoder.start_housekeeping();
         // Jobs run from now on; `playback.now` follows the sync hub.
         let driver = self.jobs.start();
         let playback = self.events.forward_playback(&self.hub);
@@ -594,6 +643,9 @@ impl Server {
             watch.abort();
             let _ = watch.await;
         }
+        if let Some(new_servers) = new_servers {
+            let _ = tokio::task::spawn_blocking(move || new_servers.stop()).await;
+        }
         if let Some(announcer) = announcer.and_then(|a| std::sync::Arc::try_unwrap(a).ok()) {
             tokio::task::spawn_blocking(move || announcer.stop())
                 .await
@@ -610,6 +662,8 @@ impl Server {
         if let Some(links) = family_links {
             links.stop().await;
         }
+        housekeeping.abort();
+        self.transcoder.shutdown().await;
         revocations.abort();
         playback.abort();
         library_events.abort();

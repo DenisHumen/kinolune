@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "kinolune-push-relay"
+version = "0.1.0"
+description = "Prototype of the Kinolune+ push relay for \"new server found\" (SRV-023); runs only in a test container with fake APNs/FCM"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true, features = ["http1", "json", "tokio"] }
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+# Deliveries to APNs/FCM (the fake gateway in tests).
+ureq.workspace = true
+
+[dev-dependencies]
+pa-server-notice = { path = "../../../core/crates/pa-server-notice", default-features = false }
+
+[[bin]]
+name = "kinolune-push-relay"
+path = "src/main.rs"

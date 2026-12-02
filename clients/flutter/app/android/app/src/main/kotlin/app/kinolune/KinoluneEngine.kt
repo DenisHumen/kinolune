@@ -17,6 +17,7 @@ import android.view.WindowManager
 import app.kinolune.cast.CastBridge
 import app.kinolune.downloads.BackgroundDownloads
 import app.kinolune.player.media.MediaBridge
+import app.kinolune.servers.ServerNoticeWorker
 import app.kinolune.tv.TvBridge
 import app.kinolune.updates.UpdateBridge
 import io.flutter.embedding.engine.FlutterEngine
@@ -129,6 +130,16 @@ object KinoluneEngine {
                 "powerSaveMode" -> {
                     val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
                     result.success(power.isPowerSaveMode)
+                }
+                // SRV-023: the LAN check for new servers while the app is closed.
+                "serverNotices" -> {
+                    val args = call.arguments as? Map<*, *>
+                    ServerNoticeWorker.schedule(
+                        app,
+                        args?.get("on") as? Boolean ?: false,
+                        args?.get("dataDir") as? String,
+                    )
+                    result.success(null)
                 }
                 "multicastLock" -> {
                     setMulticastLock(app, call.arguments as? Boolean ?: false)

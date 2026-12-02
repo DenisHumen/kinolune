@@ -7,7 +7,8 @@
 // before anyone listens and waits for the listener.
 //
 // Payloads: `twitch/channel/<login>` (TWI-009 "X is live") opens the
-// channel; others are ignored.
+// channel; `kinolune://setup?server=<id>` (SRV-023) the setup of a new
+// server found on the LAN; others are ignored.
 
 /// The router of notification taps.
 class NotificationTaps {

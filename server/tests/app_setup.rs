@@ -94,6 +94,7 @@ async fn the_app_finds_a_new_server_and_sets_it_up() {
         discovery: DiscoveryConfig {
             enabled: true,
             name: Some("Living room".to_owned()),
+            ..DiscoveryConfig::default()
         },
         folders: FoldersConfig {
             roots: vec![root.clone()],

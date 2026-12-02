@@ -151,6 +151,7 @@ class _CoreSession implements ServerSession {
         'updated' => ServerEventKind.updated,
         'lagged' => ServerEventKind.lagged,
         'disconnected' => ServerEventKind.disconnected,
+        'server_found' => ServerEventKind.serverFound,
         _ => ServerEventKind.other,
       },
       libraryId: e.libraryId,
@@ -160,6 +161,8 @@ class _CoreSession implements ServerSession {
       total: e.total?.toInt(),
       progress: e.progress,
       error: e.error,
+      serverId: e.serverId,
+      serverName: e.serverName,
     ),
   );
 
