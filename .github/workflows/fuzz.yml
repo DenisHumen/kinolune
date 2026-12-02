@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# QA-005: cargo-fuzz over the parsers of untrusted input (core/fuzz,
+# docs/qa/fuzzing.md). A PR that touches a fuzzed parser runs every target
+# for a minute from the seed corpus of the tests; every night each target
+# runs 30 minutes from the corpus kept in the Actions cache. A crash fails
+# the job and uploads the input as an artifact: it goes into
+# core/fuzz/regressions/<target>/ and into a regression test of the crate.
+#
+# Safe for PRs from forks: `pull_request` only, read-only token, no secrets,
+# every third-party action pinned to a full commit SHA.
+
+name: Fuzz
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - "core/fuzz/**"
+      - "core/crates/pa-recognition/src/**"
+      - "core/crates/pa-vfs-http/src/**"
+      - "core/crates/pa-twitch/src/playback/**"
+      - "core/crates/pa-sync/src/proto.rs"
+      - "core/crates/pa-vfs-webdav/src/**"
+      - "core/crates/pa-skip/src/import.rs"
+      - "core/crates/pa-lyrics/src/**"
+      - ".github/workflows/fuzz.yml"
+  schedule:
+    - cron: "41 1 * * *" # nightly, 30 minutes per target
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds per target"
+        default: "1800"
+
+permissions:
+  contents: read
+
+concurrency:
+  # Per branch: a manual re-run replaces the PR run; main and tags are never cancelled.
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  # libFuzzer needs nightly; pinned so a nightly regression does not fail
+  # unrelated PRs. Keep in sync with docs/qa/fuzzing.md.
+  FUZZ_TOOLCHAIN: nightly-2026-11-30
+  CARGO_FUZZ_VERSION: "0.13.2"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fuzz:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    name: Fuzz ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - recognition_path
+          - m3u_playlist
+          - hls_playlist
+          - sync_frame
+          - webdav_propfind
+          - skip_markers
+          - lyrics_text
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install nightly and cargo-fuzz
+        run: |
+          rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+          cargo +"$FUZZ_TOOLCHAIN" install cargo-fuzz --locked --version "$CARGO_FUZZ_VERSION"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core/fuzz
+          key: ${{ matrix.target }}
+          # PRs only restore: each PR saved 4 x ~300 MB into the 10 GB budget.
+          save-if: ${{ github.event_name != 'pull_request' }}
+      - name: Restore the corpus
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: core/fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - name: Fuzz
+        env:
+          TARGET: ${{ matrix.target }}
+          SECONDS_PER_TARGET: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '1800' }}
+        run: core/fuzz/run.sh "$SECONDS_PER_TARGET" "$TARGET"
+      - name: Minimize the corpus
+        if: ${{ success() && github.event_name != 'pull_request' }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo +"$FUZZ_TOOLCHAIN" fuzz cmin --fuzz-dir core/fuzz "$TARGET" "core/fuzz/corpus/$TARGET"
+      - name: Save the corpus
+        if: ${{ success() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: core/fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+      - name: Upload the crash
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crash-${{ matrix.target }}
+          path: core/fuzz/artifacts/${{ matrix.target }}/
+          if-no-files-found: ignore

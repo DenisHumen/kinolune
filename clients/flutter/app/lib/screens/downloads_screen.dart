@@ -684,12 +684,16 @@ class _DownloadTile extends StatelessWidget {
     final details = [
       offlineStateText(l, item, wifiOnly: wifiOnly),
       ?item.version,
+      if (item.optimizeKbps case final kbps?)
+        l.offlineOptimizedLabel((kbps / 1000).toStringAsFixed(0)),
       if (item.state == OfflineState.done)
         size(item.bytesDone)
       else if (total != null && total > 0)
         l.offlineProgressBytes(size(item.bytesDone), size(total)),
       if (item.state == OfflineState.running && progress != null)
-        formatOfflinePercent(locale, progress),
+        formatOfflinePercent(locale, progress)
+      else if (item.preparing case final p? when p > 0)
+        formatOfflinePercent(locale, p),
     ].join(' · ');
     final key = item.jobId != null ? 'j${item.jobId}' : 'c${item.copyId}';
     final done = item.state == OfflineState.done;

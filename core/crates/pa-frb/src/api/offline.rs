@@ -71,6 +71,9 @@ pub struct CoreOfflineTarget {
     pub season: Option<i64>,
     /// The version (`files.id`) of a single movie or episode.
     pub version_file_id: Option<i64>,
+    /// A Kinolune server source (SRV-012): download its optimized copy at
+    /// this bit rate (4000 or 8000 kbit/s) instead of the original files.
+    pub optimize_kbps: Option<u32>,
 }
 
 /// A download or a copy, for the downloads screen and the item pages.
@@ -94,6 +97,11 @@ pub struct CoreOfflineDownload {
     pub error: Option<String>,
     pub watched: bool,
     pub created_at_ms: i64,
+    /// The server makes the optimized copy first (SRV-012): how far it
+    /// got, 0.0..=1.0.
+    pub preparing: Option<f64>,
+    /// Bit rate of the optimized copy, kbit/s; `None`: the original.
+    pub optimize_kbps: Option<u32>,
 }
 
 fn signed(n: u64) -> i64 {
@@ -115,6 +123,8 @@ impl From<Download> for CoreOfflineDownload {
             error: d.error,
             watched: d.watched,
             created_at_ms: d.created_at_ms,
+            preparing: d.preparing,
+            optimize_kbps: d.optimize_kbps,
         }
     }
 }
@@ -164,6 +174,23 @@ fn item_ref(id: &str) -> Result<ItemRef, CoreOfflineError> {
         .map_err(|_| CoreOfflineError::new("invalid", format!("bad item id {id:?}")))
 }
 
+/// The selection of a target.
+fn selection(target: &CoreOfflineTarget) -> Result<Selection, CoreOfflineError> {
+    Ok(match target.kind.as_str() {
+        "item" => Selection::Item(item_ref(&target.id)?),
+        "season" => Selection::Season {
+            show: item_ref(&target.id)?,
+            season: target
+                .season
+                .ok_or_else(|| CoreOfflineError::new("invalid", "no season"))?,
+        },
+        "album" => Selection::Album(parse_id(&target.id, "album:")?),
+        "playlist" => Selection::Playlist(parse_id(&target.id, "playlist:")?),
+        "music_playlist" => Selection::MusicPlaylist(parse_id(&target.id, "playlist:")?),
+        k => return Err(CoreOfflineError::new("invalid", format!("kind {k:?}"))),
+    })
+}
+
 impl CoreOffline {
     /// Opens offline copies on `library`'s database with copies in
     /// `folder` (created if needed; kept when copies exist in another
@@ -192,25 +219,19 @@ impl CoreOffline {
     /// Queues the copies of `target`; returns the new job ids (empty if
     /// everything is on the device or downloading already).
     pub fn download(&self, target: CoreOfflineTarget) -> Result<Vec<i64>, CoreOfflineError> {
-        let selection = match target.kind.as_str() {
-            "item" => Selection::Item(item_ref(&target.id)?),
-            "season" => Selection::Season {
-                show: item_ref(&target.id)?,
-                season: target
-                    .season
-                    .ok_or_else(|| CoreOfflineError::new("invalid", "no season"))?,
-            },
-            "album" => Selection::Album(parse_id(&target.id, "album:")?),
-            "playlist" => Selection::Playlist(parse_id(&target.id, "playlist:")?),
-            "music_playlist" => Selection::MusicPlaylist(parse_id(&target.id, "playlist:")?),
-            k => return Err(CoreOfflineError::new("invalid", format!("kind {k:?}"))),
-        };
         Ok(self.offline.download(
-            &selection,
+            &selection(&target)?,
             &DownloadOptions {
                 version_file_id: target.version_file_id,
+                optimize_kbps: target.optimize_kbps,
             },
         )?)
+    }
+
+    /// Whether `target` can be downloaded as an optimized copy: its items
+    /// are on a Kinolune server (SRV-012).
+    pub fn can_optimize(&self, target: CoreOfflineTarget) -> Result<bool, CoreOfflineError> {
+        Ok(self.offline.can_optimize(&selection(&target)?)?)
     }
 
     /// Downloads in the queue and copies on the device, newest first.

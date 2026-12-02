@@ -42,13 +42,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # One group per branch, so a manual re-run (workflow_dispatch on the branch)
+  # replaces the PR run instead of running next to it. Runs on main are never
+  # cancelled: they keep main's verdict and are the only runs that save caches.
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   # Keep in sync with release-app.yml.
   FLUTTER_VERSION: "3.50.0"
   APP_DIR: clients/flutter/app
+  # Test files run in parallel. flutter test defaults to cores / 2, which is 2
+  # on a 4-vCPU runner; 4 measured 25-47 % faster (2026-12-02).
+  TEST_CONCURRENCY: "4"
 
 jobs:
   discover:
@@ -88,9 +94,9 @@ jobs:
     needs: discover
     if: ${{ (needs.discover.outputs.has_projects == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-24.04
-    # The app's tests take 16-19 min and were cancelled at 20 (2026-11-16);
-    # by 2026-11-19 app and pa_core took 25-30 min and hit 30 on busy runners.
-    timeout-minutes: 45
+    # Format, analyze and the packages' tests; the app's tests are in app-tests.
+    # pa_core and pa_library build the Rust core in their hook: ~6-7 min.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -125,15 +131,16 @@ jobs:
       - name: flutter analyze
         run: flutter analyze
       - name: Tests
+        env:
+          PROJECT: ${{ matrix.project }}
         run: |
-          if [ ! -d test ]; then
+          if [ "$PROJECT" = "$APP_DIR" ]; then
+            # The app's tests run in the app-tests shards, both flavors.
+            echo "app tests: see the app-tests jobs"
+          elif [ ! -d test ]; then
             echo "::warning::$PWD has no test/ directory"
           elif grep -Eq '^\s*flutter_test:' pubspec.yaml; then
-            flutter test
-            # The app has full-flavor-only UI (ADR-0041): test that flavor too.
-            if [ "$(basename "$PWD")" = app ] && [ -f lib/flavor.dart ]; then
-              flutter test --dart-define=KINOLUNE_FLAVOR=full
-            fi
+            flutter test --concurrency="$TEST_CONCURRENCY"
           else
             dart test
           fi
@@ -240,10 +247,100 @@ jobs:
             echo "::warning::flutter build failed, retry $try"; sleep 30
           done
 
+  app-tests:
+    # The app's tests (both flavors, ADR-0041) in shards of whole files,
+    # balanced by tools/ci/flutter-test-timings.tsv. One job per flavor took
+    # 18-25 min and hit the 45-min timeout (2026-12-02). `--total-shards` is
+    # not used: it splits tests inside every file, so every shard would still
+    # compile all ~180 files.
+    name: app tests (${{ matrix.flavor }} ${{ matrix.shard }}/3)
+    needs: discover
+    if: ${{ (needs.discover.outputs.has_app == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [store, full]
+        # Keep the count in the job name and SHARDS below in sync.
+        shard: [1, 2, 3]
+    env:
+      SHARDS: "3"
+      SHARD: ${{ matrix.shard }}
+      # Both halves of the flavor: Dart (dart-define) and the Rust core built
+      # by the pa_core hook (docs/dev/flavors.md).
+      KINOLUNE_FLAVOR: ${{ matrix.flavor }}
+      CARGO_KINOLUNE_FLAVOR: ${{ matrix.flavor }}
+    defaults:
+      run:
+        working-directory: clients/flutter/app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: (cd "$GITHUB_WORKSPACE" && node design/scripts/fonts-fetch.mjs)
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      # The pa_core hook builds the Rust core (pa-frb, release) into this
+      # target dir on every run: ~6 min cold. With the dependencies restored
+      # only the workspace crates rebuild (126 -> 51 s at -j16, 2026-12-02).
+      # Keyed by the lockfile, not the sources: a checkout touches every
+      # source file anyway. ~440 MB per flavor (zstd). Saved on main only:
+      # no PR writes, no poisoning, and PR caches would only fill the budget.
+      - name: Restore the core build of the pa_core hook
+        id: hook-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: clients/flutter/app/.dart_tool/hooks_runner/shared/pa_core/build
+          key: flutter-hook-pa-frb-${{ runner.os }}-${{ matrix.flavor }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'clients/flutter/app/pubspec.lock') }}
+          restore-keys: flutter-hook-pa-frb-${{ runner.os }}-${{ matrix.flavor }}-
+      - run: flutter pub get
+      - name: Tests (${{ matrix.flavor }}, shard ${{ matrix.shard }} of 3)
+        run: |
+          mapfile -t files < <(python3 "$GITHUB_WORKSPACE/tools/ci/flutter_shard.py" list --dir . --shards "$SHARDS" --index "$SHARD")
+          echo "${#files[@]} test files in this shard"
+          mkdir -p build
+          flutter test --concurrency="$TEST_CONCURRENCY" \
+            --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" \
+            --file-reporter "json:build/test-report.json" \
+            "${files[@]}"
+      - name: Save the core build of the pa_core hook
+        if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 && steps.hook-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: clients/flutter/app/.dart_tool/hooks_runner/shared/pa_core/build
+          key: flutter-hook-pa-frb-${{ runner.os }}-${{ matrix.flavor }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'clients/flutter/app/pubspec.lock') }}
+      # Failed goldens: the Linux-rendered images, to review or adopt.
+      - name: Upload golden failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: golden-failures-app-${{ matrix.flavor }}-${{ matrix.shard }}
+          path: clients/flutter/app/test/**/failures/
+          if-no-files-found: ignore
+          retention-days: 7
+      # Per-file timings to rebalance the shards:
+      # tools/ci/flutter_shard.py timings test-report-*.json > tools/ci/flutter-test-timings.tsv
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report-app-${{ matrix.flavor }}-${{ matrix.shard }}
+          path: clients/flutter/app/build/test-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
   flutter-green:
     name: flutter-green
     if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    needs: [discover, check, linux, android]
+    needs: [discover, check, app-tests, linux, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

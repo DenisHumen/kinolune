@@ -20,8 +20,8 @@ use crate::jobs::{EventStream, Job, JobAction, JobList, OpenError};
 use crate::model::ClientProfile;
 use crate::model::{
     Account, Accounts, Details, File, FilePage, Health, ImageKind, Item, ItemPage, ItemQuery,
-    Libraries, Library, Playback, PlaybackMethod, Profile, Progress, ProgressList, ProgressUpdate,
-    Search, Sidecar, SidecarPage, StreamLink, Tokens,
+    Libraries, Library, OptimizedCopy, OptimizedList, Playback, PlaybackMethod, Profile, Progress,
+    ProgressList, ProgressUpdate, Search, Sidecar, SidecarPage, StreamLink, Tokens,
 };
 use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 
@@ -840,6 +840,46 @@ impl Client {
     /// Bytes `offset..offset + len` of sidecar `id` (fewer at the end).
     pub fn read_sidecar(&self, id: i64, offset: u64, len: u64) -> Result<Vec<u8>> {
         self.range(&format!("/api/v1/sidecars/{id}"), offset, len)
+    }
+
+    // --- optimized copies (SRV-012) ---------------------------------------------
+
+    /// Asks the server for an optimized copy of media file `id` at
+    /// `bitrate_kbps` (4000 or 8000) for download: a background transcode
+    /// into an MP4. Asking again is cheap: it returns the same job while
+    /// it runs and the ready copy when it is done. Needs a server with API
+    /// 1.7 ([`Error::NotFound`] or HTTP 405 from an older one).
+    pub fn optimize(&self, id: i64, bitrate_kbps: u32) -> Result<OptimizedCopy> {
+        let url = self.url(&format!("/api/v1/files/{id}/optimize"));
+        let body = serde_json::json!({"bitrate_kbps": bitrate_kbps}).to_string();
+        read_json(self.send(&|h| {
+            h.post(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+
+    /// The optimized copies of media file `id`, one per bit rate.
+    pub fn optimized(&self, id: i64) -> Result<Vec<OptimizedCopy>> {
+        Ok(self
+            .get_json::<OptimizedList>(&format!("/api/v1/files/{id}/optimized"))?
+            .copies)
+    }
+
+    /// Bytes `offset..offset + len` of the ready optimized copy of media
+    /// file `id` (fewer at the end).
+    pub fn read_optimized(
+        &self,
+        id: i64,
+        bitrate_kbps: u32,
+        offset: u64,
+        len: u64,
+    ) -> Result<Vec<u8>> {
+        self.range(
+            &format!("/api/v1/files/{id}/optimized/{bitrate_kbps}"),
+            offset,
+            len,
+        )
     }
 
     // --- progress and profiles ---------------------------------------------------

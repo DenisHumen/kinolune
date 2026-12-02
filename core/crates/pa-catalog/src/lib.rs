@@ -104,6 +104,7 @@
 //! movie), `s<work>` (a show or anime), `e<episode>`, `t<track>`.
 
 pub mod airing;
+pub mod anidb;
 pub mod anime_db;
 pub mod anime_order;
 mod audiobooks;
@@ -158,6 +159,7 @@ mod sources;
 pub mod subtitle_search;
 mod subtitles;
 mod sync;
+mod twitch_auth;
 pub mod uri;
 pub mod video_frames;
 pub mod watch;

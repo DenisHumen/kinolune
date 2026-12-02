@@ -154,3 +154,4 @@ server-manage-error  # error text of Settings → Server (SRV-021)
 server-library-*  # dynamic prefix; row of a server library; its buttons are cited as SRC-180, SRC-181
 settings-section-server  # section container of Settings → Server (SRV-021)
 settings-server-none  # «Сервера пока нет» text (SRV-021)
+rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
