@@ -324,6 +324,11 @@ void main() {
     );
     expect(qr, greaterThanOrEqualTo(0), reason: '$labels');
     expect(qr, lessThan(language), reason: '$labels');
+    // UI-059: the code before «Waiting…», as on screen.
+    final code = labels.indexWhere((s) => s.contains(en.newDeviceQrCode('')));
+    final waiting = labels.indexWhere((s) => s == en.newDeviceQrWaiting);
+    expect(code, greaterThan(qr), reason: '$labels');
+    expect(code, lessThan(waiting), reason: '$labels');
     // UI-059: the QR card and the family card show up later; each sits in
     // a node kept from the first frame, so Orca on Linux reads it in place.
     expect(

@@ -30,22 +30,17 @@ class _PageState extends State<_Page> {
       container: true,
       explicitChildNodes: true,
       child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Title'),
-        StableSemanticsSlot(
-          phase: card,
-          child: card == null
-              ? const SizedBox.shrink()
-              : Column(
-                  children: [
-                    Text('$card heading'),
-                    Text('$card body'),
-                  ],
-                ),
-        ),
-        const Text('Language'),
-      ],
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Title'),
+          StableSemanticsSlot(
+            phase: card,
+            child: card == null
+                ? const SizedBox.shrink()
+                : Column(children: [Text('$card heading'), Text('$card body')]),
+          ),
+          const Text('Language'),
+        ],
       ),
     ),
   );

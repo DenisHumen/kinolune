@@ -29,8 +29,9 @@ class StableSemanticsSlot extends StatelessWidget {
   final Object? phase;
 
   @override
-  Widget build(BuildContext context) =>
-      _Slot(child: KeyedSubtree(key: ValueKey(phase), child: child));
+  Widget build(BuildContext context) => _Slot(
+    child: KeyedSubtree(key: ValueKey(phase), child: child),
+  );
 }
 
 class _Slot extends SingleChildRenderObjectWidget {
