@@ -2613,7 +2613,9 @@ impl Inner {
     }
 
     fn join_requests(&self) -> Vec<JoinRequestInfo> {
-        if let Some(mdns) = lock(&self.mdns).clone() {
+        // The guard must not live through the loop: `note_ask` locks it.
+        let mdns = lock(&self.mdns).clone();
+        if let Some(mdns) = mdns {
             let services = mdns.discovery.services_of(ServiceKind::Pairing);
             for s in services.iter().filter(|s| s.txt.get(TXT_JOIN).is_some()) {
                 self.note_ask(&s.instance, s.primary_address(), |k| s.txt.get(k));
