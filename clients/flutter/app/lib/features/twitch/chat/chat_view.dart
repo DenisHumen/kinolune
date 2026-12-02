@@ -18,6 +18,11 @@
 //   readable from 3 m.
 // * TWI-024: lines that mention the user are tinted; a long press (or a
 //   right click) on a line opens its actions (mention, block).
+// * TWI-049: a reply shows a one-line quote of its parent; a viewer's
+//   first message in the channel carries a mark; a tap on a line opens
+//   the viewer card; the list holds still while the mouse is over it
+//   (setting) and says so; optional time before every line; the same
+//   view lists only the mentions (the "Mentions" tab).
 
 import 'dart:io';
 
@@ -83,9 +88,18 @@ class TwitchChatView extends StatefulWidget {
     required this.controller,
     this.pauseAnimations = false,
     this.onLineAction,
+    this.onLineTap,
+    this.mentionsOnly = false,
   });
 
   final ChatController controller;
+
+  /// Tap on a user's line: the viewer card (TWI-049).
+  final void Function(ChatLine line)? onLineTap;
+
+  /// Lists the mentions of the user instead of the whole chat: no pause,
+  /// newest at the bottom.
+  final bool mentionsOnly;
 
   /// Long press or right click on a user's line (TWI-024: mention, block).
   final void Function(ChatLine line)? onLineAction;
@@ -108,7 +122,16 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   ChatStyle? _style;
   double _dpr = 1;
 
+  /// Paused by the mouse over the list (not by a scroll).
+  var _hoverPaused = false;
+
+  /// The mentions as a list when [TwitchChatView.mentionsOnly].
+  List<ChatLine> _mentions = const [];
+
   ChatController get _c => widget.controller;
+
+  int get _count => widget.mentionsOnly ? _mentions.length : _c.length;
+  ChatLine _at(int i) => widget.mentionsOnly ? _mentions[i] : _c[i];
 
   @override
   void initState() {
@@ -146,9 +169,26 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     super.dispose();
   }
 
-  void _changed() => setState(() {});
+  void _changed() => setState(() {
+    if (widget.mentionsOnly) _mentions = _c.mentions.toList();
+  });
+
+  void _hover(bool inside) {
+    if (widget.mentionsOnly || !_c.settings.pauseOnHover) return;
+    if (inside) {
+      if (_c.following && _c.length > 0) {
+        _hoverPaused = true;
+        _c.pause();
+      }
+    } else if (_hoverPaused) {
+      _hoverPaused = false;
+      final o = _scroll.hasClients ? _scroll.offset : 0;
+      if (o <= 1) _c.resume();
+    }
+  }
 
   void _scrolled() {
+    if (widget.mentionsOnly) return;
     final o = _scroll.offset;
     if (o > _pauseOffset) {
       _c.pause();
@@ -159,6 +199,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
 
   void _toNewest() {
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    _hoverPaused = false;
     _c.resume();
   }
 
@@ -177,14 +218,17 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   Widget build(BuildContext context) {
     final style = _style!;
     final l = context.l10n;
-    final count = _c.length;
+    if (widget.mentionsOnly && _mentions.length != _c.mentions.length) {
+      _mentions = _c.mentions.toList();
+    }
+    final count = _count;
     Widget list;
     if (count == 0) {
       list = Center(
         child: Padding(
           padding: style.padding,
           child: Text(
-            switch (_c.connection) {
+            widget.mentionsOnly ? l.twitchChatUxNoMentions : switch (_c.connection) {
               ChatConnection.connecting => l.twitchChatConnecting,
               ChatConnection.connected => l.twitchChatWaiting,
               ChatConnection.reconnecting => l.twitchChatReconnecting,
@@ -205,12 +249,19 @@ class _TwitchChatViewState extends State<TwitchChatView> {
           // Lines keep their element (and layout) when new ones arrive.
           final id = (key as ValueKey<String>).value;
           for (var i = 0; i < count && i < 200; i++) {
-            if (_c[count - 1 - i].id == id) return i;
+            if (_at(count - 1 - i).id == id) return i;
           }
           return null;
         },
-        itemBuilder: (context, i) => _line(_c[count - 1 - i], style),
+        itemBuilder: (context, i) => _line(_at(count - 1 - i), style),
       );
+      if (!widget.mentionsOnly) {
+        list = MouseRegion(
+          onEnter: (_) => _hover(true),
+          onExit: (_) => _hover(false),
+          child: list,
+        );
+      }
     }
     final banner = switch (_c.connection) {
       ChatConnection.reconnecting when count > 0 => l.twitchChatReconnecting,
@@ -237,15 +288,19 @@ class _TwitchChatViewState extends State<TwitchChatView> {
                 right: style.padding.right,
                 child: _Pill(text: '+${_c.skipped}', style: style),
               ),
-            if (!_c.following && _c.unseen > 0)
+            if (!widget.mentionsOnly && !_c.following && count > 0)
               Positioned(
                 bottom: style.fontSize,
                 left: 0,
                 right: 0,
                 child: Center(
                   child: _NewMessages(
-                    text: l.twitchChatNewMessages(_c.unseen),
+                    key: const ValueKey('twitch-chat-new-messages'),
+                    text: _c.unseen > 0
+                        ? l.twitchChatNewMessages(_c.unseen)
+                        : l.twitchChatUxPaused,
                     style: style,
+                    paused: _c.unseen == 0,
                     onPressed: _toNewest,
                   ),
                 ),
@@ -257,10 +312,12 @@ class _TwitchChatViewState extends State<TwitchChatView> {
   }
 
   Widget _line(ChatLine line, ChatStyle style) {
+    final times = _c.settings.showTimestamps;
     final built = _built[line];
     if (built != null &&
         built.fate == line.fate &&
         built.images == _c.imagesVersion &&
+        built.times == times &&
         identical(built.style, style)) {
       return built.widget;
     }
@@ -270,19 +327,21 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       ),
       child: line.kind == ChatLineKind.system
           ? _systemLine(line, style)
-          : _messageLine(line, style),
+          : _messageLine(line, style, times),
     );
     if (line.kind == ChatLineKind.message && line.login.isNotEmpty) {
       void action() => widget.onLineAction?.call(line);
+      final tap = widget.onLineTap;
       content = GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTap: tap == null ? null : () => tap(line),
         onLongPress: action,
         onSecondaryTap: action,
         child: content,
       );
     }
     final w = KeyedSubtree(key: ValueKey(line.id), child: content);
-    _built[line] = _BuiltLine(w, line.fate, _c.imagesVersion, style);
+    _built[line] = _BuiltLine(w, line.fate, _c.imagesVersion, style, times);
     return w;
   }
 
@@ -306,11 +365,21 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     );
   }
 
-  Widget _messageLine(ChatLine line, ChatStyle style) {
+  Widget _messageLine(ChatLine line, ChatStyle style, bool times) {
     final l = context.l10n;
     final nameColor = _names!.of(line.color, line.login);
     final removed = line.fate != ChatLineFate.shown;
+    final time = times ? chatTime(line.timeMs) : null;
     final spans = <InlineSpan>[
+      if (time != null)
+        TextSpan(
+          text: '$time ',
+          style: TextStyle(
+            color: style.secondary,
+            fontSize: style.fontSize * .8,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       for (final b in line.badges)
         if (_badge(b, style) case final w?)
           WidgetSpan(
@@ -379,36 +448,48 @@ class _TwitchChatViewState extends State<TwitchChatView> {
     }
     Widget body = Text.rich(TextSpan(children: spans), style: style.body);
     final notice = line.noticeText;
-    final reply = line.replyTo;
     final mention = line.mention && !removed;
-    if (notice != null || reply != null || line.highlighted || mention) {
+    final first = line.firstMessage && !removed;
+    final quote = line.isReply ? _quote(line, style) : null;
+    if (notice != null ||
+        quote != null ||
+        line.highlighted ||
+        mention ||
+        first) {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (first)
+            Padding(
+              padding: EdgeInsets.only(bottom: style.lineGap / 2),
+              child: Text(
+                l.twitchChatUxFirstMessage,
+                key: const ValueKey('twitch-chat-first-message'),
+                style: style.body.copyWith(
+                  color: KColors.accentSoft,
+                  fontSize: style.fontSize * .8,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           if (notice != null)
             Text(
               notice,
               style: style.body.copyWith(fontWeight: FontWeight.w600),
             ),
-          if (reply != null)
-            Text(
-              l.twitchChatReplyingTo(reply),
-              style: style.body.copyWith(
-                color: style.secondary,
-                fontSize: style.fontSize * .85,
-              ),
-            ),
+          ?quote,
           body,
         ],
       );
-      if (notice != null || line.highlighted || mention) {
-        // A mention of the user stands out from announcements.
+      if (notice != null || line.highlighted || mention || first) {
+        // A mention of the user stands out from announcements and first
+        // messages.
         final tint = mention ? KColors.live : KColors.accent;
         body = DecoratedBox(
           key: mention ? const ValueKey('twitch-chat-mention') : null,
           decoration: BoxDecoration(
-            color: tint.withValues(alpha: .18),
+            color: tint.withValues(alpha: first && !mention ? .10 : .18),
             border: BorderDirectional(
               start: BorderSide(
                 color: mention ? KColors.live : KColors.accentSoft,
@@ -427,6 +508,53 @@ class _TwitchChatViewState extends State<TwitchChatView> {
       }
     }
     return body;
+  }
+
+  /// One line above a reply: `↳ @Parent: text of the parent`. The text
+  /// comes from the parent on screen, else from Twitch's quote.
+  Widget _quote(ChatLine line, ChatStyle style) {
+    final l = context.l10n;
+    final id = line.replyParentId;
+    final parent = id == null ? null : _c.lineById(id);
+    final name = parent != null
+        ? (parent.displayName.isEmpty ? parent.login : parent.displayName)
+        : (line.replyTo ?? line.replyParentLogin ?? '');
+    final text = parent?.plainText ?? line.replyParentBody ?? '';
+    final small = style.body.copyWith(
+      color: style.secondary,
+      fontSize: style.fontSize * .85,
+    );
+    return Padding(
+      key: const ValueKey('twitch-chat-reply-quote'),
+      padding: EdgeInsets.only(bottom: style.lineGap / 2),
+      child: Row(
+        children: [
+          Icon(
+            Icons.subdirectory_arrow_right_rounded,
+            size: style.fontSize,
+            color: style.secondary,
+            semanticLabel: l.twitchChatReplyingTo(name),
+          ),
+          SizedBox(width: style.fontSize * .25),
+          Flexible(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '@$name',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  if (text.isNotEmpty) TextSpan(text: ': $text'),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: small,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget? _badge(ChatBadge b, ChatStyle style) {
@@ -465,12 +593,21 @@ const _marks = <String, (int, IconData)>{
   'staff': (0xFF2D2D2D, Icons.build_rounded),
 };
 
+/// `HH:mm` of a line's server time in local time; null when unknown.
+String? chatTime(int? ms) {
+  if (ms == null || ms <= 0) return null;
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(t.hour)}:${two(t.minute)}';
+}
+
 class _BuiltLine {
-  _BuiltLine(this.widget, this.fate, this.images, this.style);
+  _BuiltLine(this.widget, this.fate, this.images, this.style, this.times);
   final Widget widget;
   final ChatLineFate fate;
   final int images;
   final ChatStyle style;
+  final bool times;
 }
 
 class _Banner extends StatelessWidget {
@@ -517,13 +654,18 @@ class _Pill extends StatelessWidget {
 
 class _NewMessages extends StatelessWidget {
   const _NewMessages({
+    super.key,
     required this.text,
     required this.style,
     required this.onPressed,
+    this.paused = false,
   });
   final String text;
   final ChatStyle style;
   final VoidCallback onPressed;
+
+  /// Nothing new yet: "Chat paused" with a pause mark.
+  final bool paused;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -541,7 +683,7 @@ class _NewMessages extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.arrow_downward_rounded,
+              paused ? Icons.pause_rounded : Icons.arrow_downward_rounded,
               size: style.fontSize * 1.1,
               color: PaTokens.textOnAccent,
             ),

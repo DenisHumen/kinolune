@@ -2098,6 +2098,112 @@
       }
     }
   },
+  "twitchChatUxView": "Chat view",
+  "@twitchChatUxView": {
+    "description": "Chat settings: section with how lines look and scroll."
+  },
+  "twitchChatUxShowTimestamps": "Time before messages",
+  "@twitchChatUxShowTimestamps": {
+    "description": "Chat settings switch: show HH:mm before every line."
+  },
+  "twitchChatUxPauseOnHover": "Pause while the mouse is over the chat",
+  "@twitchChatUxPauseOnHover": {
+    "description": "Chat settings switch."
+  },
+  "twitchChatUxPauseOnHoverHint": "The chat stops scrolling so you can read and click; new messages wait below.",
+  "@twitchChatUxPauseOnHoverHint": {
+    "description": "Hint under the pause-on-hover switch."
+  },
+  "twitchChatUxNoMentions": "Messages that mention you or your highlight words will appear here.",
+  "@twitchChatUxNoMentions": {
+    "description": "Empty Mentions tab of the chat."
+  },
+  "twitchChatUxPaused": "Chat paused",
+  "@twitchChatUxPaused": {
+    "description": "Button over the chat while it is paused (mouse over it or scrolled up) and nothing new came yet."
+  },
+  "twitchChatUxFirstMessage": "First message",
+  "@twitchChatUxFirstMessage": {
+    "description": "Mark above a viewer's first message in the channel."
+  },
+  "twitchChatUxViewerLines": "{count, plural, =0{No messages this session} one{{count} message this session} other{{count} messages this session}}",
+  "@twitchChatUxViewerLines": {
+    "description": "Viewer card: how many lines this viewer wrote while the chat was open.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "twitchChatUxViewerSession": "Messages this session",
+  "@twitchChatUxViewerSession": {
+    "description": "Viewer card: title of the list of the viewer's lines."
+  },
+  "twitchChatUxReply": "Reply",
+  "@twitchChatUxReply": {
+    "description": "Viewer card button: answer the tapped message."
+  },
+  "twitchChatUxMention": "Mention",
+  "@twitchChatUxMention": {
+    "description": "Viewer card button: put @name into the input."
+  },
+  "twitchChatUxHideForMe": "Hide for me",
+  "@twitchChatUxHideForMe": {
+    "description": "Viewer card button: hide this viewer's messages for the user only."
+  },
+  "twitchChatUxBadgeBroadcaster": "Streamer",
+  "@twitchChatUxBadgeBroadcaster": {
+    "description": "Viewer card: role badge."
+  },
+  "twitchChatUxBadgeModerator": "Moderator",
+  "@twitchChatUxBadgeModerator": {
+    "description": "Viewer card: role badge."
+  },
+  "twitchChatUxBadgeVip": "VIP",
+  "@twitchChatUxBadgeVip": {
+    "description": "Viewer card: role badge."
+  },
+  "twitchChatUxBadgeSubscriber": "Subscriber",
+  "@twitchChatUxBadgeSubscriber": {
+    "description": "Viewer card: role badge."
+  },
+  "twitchChatUxReplyingTo": "Replying to",
+  "@twitchChatUxReplyingTo": {
+    "description": "Bar above the chat input while replying, followed by @name and the quoted text."
+  },
+  "twitchChatUxCancelReply": "Cancel reply",
+  "@twitchChatUxCancelReply": {
+    "description": "Tooltip of × on the reply bar."
+  },
+  "twitchChatUxReplyTo": "Reply to @{name}",
+  "@twitchChatUxReplyTo": {
+    "description": "Line actions menu item.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Some_User"
+      }
+    }
+  },
+  "twitchChatUxTabChat": "Chat",
+  "@twitchChatUxTabChat": {
+    "description": "Chat tab: all messages."
+  },
+  "twitchChatUxTabMentions": "Mentions",
+  "@twitchChatUxTabMentions": {
+    "description": "Chat tab: only messages mentioning the user."
+  },
+  "twitchChatUxTabMentionsUnread": "Mentions · {count}",
+  "@twitchChatUxTabMentionsUnread": {
+    "description": "Chat tab with the number of unread mentions.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
   "twitchChatChannelLabel": "Twitch channel",
   "@twitchChatChannelLabel": {
     "description": "Field for the channel whose chat to open."
