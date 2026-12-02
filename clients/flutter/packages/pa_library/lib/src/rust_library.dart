@@ -148,6 +148,8 @@ class RustLibrary
   String? _tvdbKey;
   String? _tvdbPin;
   String? _fanartKey;
+  String? _anidbUser;
+  String? _anidbPassword;
   String _language = defaultMetadataLanguage;
 
   /// Metadata language until [setMetadataLanguage] says otherwise.
@@ -327,6 +329,31 @@ class RustLibrary
       await _core.resetMetadata(all: false);
     }
     if (_watchSub != null) _queueFinish();
+  }
+
+  /// The user's AniDB account from Settings (META-011); null or empty:
+  /// none. With it, a desktop recognises files by their ed2k hash through
+  /// AniDB in the metadata run, and the hash wins over the name. The core
+  /// asks AniDB only on desktops.
+  Future<void> setAnidbAccount({String? user, String? password}) async {
+    final u = user?.trim();
+    final old = (_anidbUser, _anidbPassword);
+    _anidbUser = (u == null || u.isEmpty) ? null : u;
+    _anidbPassword = (password == null || password.isEmpty) ? null : password;
+    if (old == (_anidbUser, _anidbPassword)) return;
+    if (_anidbUser != null && _anidbPassword != null && _watchSub != null) {
+      _queueFinish();
+    }
+  }
+
+  /// Notices the user has not seen yet (META-011): a file whose name said
+  /// one work and whose AniDB hash another; the hash won.
+  Future<List<CoreMatchNotice>> matchNotices() => _core.matchNotices();
+
+  /// Marks notices as seen; an empty list marks all of them.
+  Future<void> markMatchNoticesSeen(List<int> ids) async {
+    await _core.markMatchNoticesSeen(ids: Int64List.fromList(ids));
+    _changes.add(null);
   }
 
   @override
@@ -638,6 +665,8 @@ class RustLibrary
         animeDataUpdates: _animeDataUpdates,
         retryFailed: retryFailed,
         animeFrameSearch: _animeFrameSearch,
+        anidbUsername: _anidbUser,
+        anidbPassword: _anidbPassword,
       );
 
   /// Fetches the metadata of works waiting for it soon, after the scans

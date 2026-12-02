@@ -40,6 +40,8 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+# The AniDB UDP server emulator for the META-011 tests.
+pa-metadata = { path = "../pa-metadata", features = ["anidb-emulator"] }
 pa-discovery = { path = "../pa-discovery" }
 pa-imagecache = { path = "../pa-imagecache", default-features = false }
 pa-sync = { path = "../pa-sync", features = ["lan"] }

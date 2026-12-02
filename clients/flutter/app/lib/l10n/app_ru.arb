@@ -2654,5 +2654,15 @@
   "offlineQualityNote": "Сервер сначала перекодирует фильм в MP4 поменьше, потом телефон его скачает.",
   "offlineStatePreparing": "Сервер готовит копию",
   "offlineOptimizedLabel": "Оптимизировано · {mbps} Мбит/с",
-  "twitchViewersCount": "{count, plural, one{{shown} зритель} few{{shown} зрителя} many{{shown} зрителей} other{{shown} зрителя}}"
+  "twitchViewersCount": "{count, plural, one{{shown} зритель} few{{shown} зрителя} many{{shown} зрителей} other{{shown} зрителя}}",
+  "settingsAnidbTitle": "Аккаунт AniDB",
+  "settingsAnidbHint": "Распознаёт аниме по хэшу файла (ed2k) через AniDB — точнее, чем по имени. Нужен ваш бесплатный аккаунт на anidb.net. Только на компьютере, не чаще запроса в 4 секунды; пароль хранится в защищённом хранилище системы.",
+  "settingsAnidbUser": "Логин AniDB",
+  "settingsAnidbPassword": "Пароль AniDB",
+  "settingsAnidbSaved": "Аккаунт AniDB сохранён",
+  "settingsAnidbRemoved": "Аккаунт AniDB удалён",
+  "reviewHashNoticesLine": "{count, plural, one{AniDB по хэшу исправил {count} файл} few{AniDB по хэшу исправил {count} файла} many{AniDB по хэшу исправил {count} файлов} other{AniDB по хэшу исправил {count} файла}}",
+  "reviewHashNoticesTitle": "Исправлено по хэшу AniDB",
+  "reviewHashNoticeBody": "По имени — «{oldTitle}», по хэшу — «{newTitle}»",
+  "reviewHashNoticesDone": "Понятно"
 }
