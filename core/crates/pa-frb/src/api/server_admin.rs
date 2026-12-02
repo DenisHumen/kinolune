@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use flutter_rust_bridge::frb;
-use pa_remote::admin::{Content, NewLibrary};
+use pa_remote::admin::{Content, FamilyManaged, NewLibrary};
 use pa_remote::{Client, Config, Event, Fingerprint, Trust};
 
 use crate::frb_generated::StreamSink;
@@ -142,6 +142,27 @@ pub struct CoreServerLibrary {
     pub files: u64,
     pub last_scan_finished_ms: Option<i64>,
     pub last_error: Option<String>,
+}
+
+/// Another member of a server family as one server sees it (SRV-025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerFamilyMember {
+    /// `None` for a peer address not reached yet.
+    pub server_id: Option<String>,
+    pub address: Option<String>,
+    pub connected: bool,
+    pub last_seen_ms: Option<i64>,
+}
+
+/// The server family of a server (SRV-025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerFamilyStatus {
+    pub server_id: String,
+    /// Public id of the family; `None` outside a family.
+    pub family_id: Option<String>,
+    /// `none`, `api` (set from an app) or `config` (read-only here).
+    pub managed: String,
+    pub members: Vec<CoreServerFamilyMember>,
 }
 
 /// The libraries and what the server does now.
@@ -298,6 +319,9 @@ fn client(address: &str, fingerprint: Option<&str>) -> AdminResult<Client> {
 pub struct CoreServerAdmin {
     client: Arc<Client>,
     user: String,
+    /// The session of a source (SRV-025): signing out would sign the
+    /// source out, so [`CoreServerAdmin::sign_out`] leaves it.
+    borrowed: bool,
 }
 
 impl CoreServerAdmin {
@@ -317,6 +341,7 @@ impl CoreServerAdmin {
         Ok(Self {
             client: Arc::new(client),
             user: name.trim().to_owned(),
+            borrowed: false,
         })
     }
 
@@ -332,6 +357,7 @@ impl CoreServerAdmin {
         Ok(Self {
             client: Arc::new(client),
             user: name.trim().to_owned(),
+            borrowed: false,
         })
     }
 
@@ -417,9 +443,75 @@ impl CoreServerAdmin {
         Ok(self.client.rescan(id)?)
     }
 
-    /// Ends the session on the server (best effort).
+    /// Ends the session on the server (best effort); a source's session
+    /// stays.
     pub fn sign_out(&self) {
-        self.client.logout();
+        if !self.borrowed {
+            self.client.logout();
+        }
+    }
+
+    /// The session of a source's `client` (SRV-025).
+    pub(crate) fn from_client(client: Arc<Client>, user: String) -> Self {
+        Self {
+            client,
+            user,
+            borrowed: true,
+        }
+    }
+
+    /// The server family of this server (SRV-025).
+    pub fn family_status(&self) -> AdminResult<CoreServerFamilyStatus> {
+        let s = self.client.family_status()?;
+        Ok(CoreServerFamilyStatus {
+            server_id: s.server_id,
+            family_id: s.family_id,
+            managed: match s.managed {
+                FamilyManaged::None => "none",
+                FamilyManaged::Api => "api",
+                FamilyManaged::Config => "config",
+                FamilyManaged::Other => "other",
+            }
+            .into(),
+            members: s
+                .members
+                .into_iter()
+                .map(|m| CoreServerFamilyMember {
+                    server_id: m.server_id,
+                    address: m.address,
+                    connected: m.connected,
+                    last_seen_ms: m.last_seen_ms,
+                })
+                .collect(),
+        })
+    }
+
+    /// Puts this server into the family of `key` with `peers`
+    /// (`host:port`); replaces the family it was in. Only over HTTPS.
+    pub fn family_join(&self, key: String, peers: Vec<String>) -> AdminResult<()> {
+        self.client.join_family(&key, &peers)?;
+        Ok(())
+    }
+
+    /// The family key of this server, to give it to another one; `None`
+    /// outside a family. Stays in memory; only over HTTPS.
+    pub fn family_key(&self) -> AdminResult<Option<String>> {
+        Ok(self.client.family_key()?)
+    }
+
+    /// Takes this server out of its family.
+    pub fn family_leave(&self) -> AdminResult<()> {
+        Ok(self.client.leave_family()?)
+    }
+
+    /// `host:port` of this server, as other members link to it.
+    #[frb(sync)]
+    pub fn peer_address(&self) -> String {
+        let a = self.client.address();
+        a.split_once("://")
+            .map_or(a, |(_, rest)| rest)
+            .trim_end_matches('/')
+            .to_owned()
     }
 
     /// The live events of the server until the stream `id` is closed

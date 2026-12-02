@@ -78,6 +78,7 @@ pub(crate) struct AppState {
     events: Events,
     libraries: Libraries,
     transcoder: crate::transcode::Transcoder,
+    family: crate::family_admin::FamilyControl,
 }
 
 impl FromRef<AppState> for crate::transcode::Transcoder {
@@ -131,6 +132,12 @@ impl FromRef<AppState> for Library {
 impl FromRef<AppState> for Hub {
     fn from_ref(state: &AppState) -> Self {
         state.hub.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::family_admin::FamilyControl {
+    fn from_ref(state: &AppState) -> Self {
+        state.family.clone()
     }
 }
 
@@ -190,6 +197,12 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(jobs::get_job, jobs::delete_job))
         .routes(routes!(jobs::control_job))
         .routes(routes!(events::event_socket))
+        .routes(routes!(
+            crate::family_admin::status,
+            crate::family_admin::join,
+            crate::family_admin::leave
+        ))
+        .routes(routes!(crate::family_admin::key))
 }
 
 pub(crate) fn router(server: &crate::Server) -> Router {
@@ -206,6 +219,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             events: server.events().clone(),
             libraries: server.libraries().clone(),
             transcoder: server.transcoder().clone(),
+            family: server.family().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(log_request))

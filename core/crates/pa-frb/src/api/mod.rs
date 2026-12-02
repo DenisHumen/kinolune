@@ -38,6 +38,7 @@ pub mod review;
 pub mod scrobble;
 pub mod secrets;
 pub mod server_admin;
+pub mod server_family;
 pub mod skip;
 pub mod sources;
 pub mod storage;

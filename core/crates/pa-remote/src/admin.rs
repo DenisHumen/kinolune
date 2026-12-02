@@ -212,6 +212,133 @@ impl Client {
     }
 }
 
+/// Where the family of a server comes from (`managed`, SRV-025).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FamilyManaged {
+    /// In no family.
+    #[default]
+    None,
+    /// Set from an app: can be changed here.
+    Api,
+    /// The server's config file: read-only here.
+    Config,
+    /// A kind of a newer server.
+    #[serde(other)]
+    Other,
+}
+
+/// Another member as a server sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FamilyMember {
+    /// Its server id; `None` for a peer address not reached yet.
+    #[serde(default)]
+    pub server_id: Option<String>,
+    /// `host:port` the server links to, if it does.
+    #[serde(default)]
+    pub address: Option<String>,
+    /// Linked right now.
+    #[serde(default)]
+    pub connected: bool,
+    #[serde(default)]
+    pub last_seen_ms: Option<i64>,
+}
+
+/// The server family of a server (`GET /api/v1/family`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FamilyStatus {
+    pub server_id: String,
+    /// Public id of the family; `None` outside a family.
+    #[serde(default)]
+    pub family_id: Option<String>,
+    #[serde(default)]
+    pub managed: FamilyManaged,
+    #[serde(default)]
+    pub peers: Vec<String>,
+    #[serde(default)]
+    pub members: Vec<FamilyMember>,
+}
+
+#[derive(Deserialize)]
+struct FamilyKeyBody {
+    key: String,
+}
+
+/// A new family key: 32 random bytes as 64 hex characters.
+///
+/// # Panics
+///
+/// When the system has no random source.
+#[must_use]
+pub fn new_family_key() -> String {
+    use std::fmt::Write as _;
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("system random source");
+    bytes.iter().fold(String::with_capacity(64), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+impl Client {
+    /// The family key never travels over plain HTTP.
+    fn family_channel(&self) -> Result<()> {
+        if self.address().starts_with("https://") {
+            Ok(())
+        } else {
+            Err(Error::Forbidden(
+                "the family key travels only over HTTPS".into(),
+            ))
+        }
+    }
+
+    /// The server family of this server (SRV-025).
+    pub fn family_status(&self) -> Result<FamilyStatus> {
+        self.get_json("/api/v1/family")
+    }
+
+    /// Puts this server into the family of `key`, linking to `peers`
+    /// (`host:port`); replaces the family it was in. Only over HTTPS.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Forbidden`] over plain HTTP or for a non-owner,
+    /// `Status(409)` when the family is in the server's config file.
+    pub fn join_family(&self, key: &str, peers: &[String]) -> Result<FamilyStatus> {
+        self.family_channel()?;
+        let url = self.url("/api/v1/family");
+        let body = serde_json::json!({ "key": key, "peers": peers }).to_string();
+        read_json(self.send(&|h| {
+            h.put(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+
+    /// The family key of this server, to give it to another one; `None`
+    /// outside a family. Only over HTTPS.
+    pub fn family_key(&self) -> Result<Option<String>> {
+        self.family_channel()?;
+        let url = self.url("/api/v1/family/key");
+        let response = self.send(&|h| h.get(&url))?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        Ok(Some(read_json::<FamilyKeyBody>(response)?.key))
+    }
+
+    /// Takes this server out of its family.
+    pub fn leave_family(&self) -> Result<()> {
+        let url = self.url("/api/v1/family");
+        let response = self.send(&|h| h.delete(&url))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(status_error(response))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,5 +372,37 @@ mod tests {
                 .unwrap();
         assert_eq!(odd.content, Content::Other);
         assert!(odd.editable());
+    }
+
+    #[test]
+    fn family_bodies() {
+        let key = new_family_key();
+        assert_eq!(key.len(), 64);
+        assert_ne!(key, new_family_key());
+        let status: FamilyStatus = serde_json::from_value(serde_json::json!({
+            "server_id": "a", "family_id": "0123456789abcdef", "managed": "api",
+            "peers": ["nas:8487"], "members": [{"server_id": "b", "address": "nas:8487",
+            "connected": true, "last_seen_ms": 5}, {"server_id": null, "connected": false}]
+        }))
+        .unwrap();
+        assert_eq!(status.managed, FamilyManaged::Api);
+        assert!(status.members[0].connected);
+        assert_eq!(status.members[1].server_id, None);
+        let none: FamilyStatus =
+            serde_json::from_value(serde_json::json!({"server_id": "a", "managed": "later"}))
+                .unwrap();
+        assert_eq!(none.managed, FamilyManaged::Other);
+    }
+
+    #[test]
+    fn the_key_never_goes_over_plain_http() {
+        let client =
+            Client::new(&crate::Config::new("http://127.0.0.1:9", crate::Trust::System).unwrap())
+                .unwrap();
+        assert!(matches!(
+            client.join_family("k", &[]),
+            Err(Error::Forbidden(_))
+        ));
+        assert!(matches!(client.family_key(), Err(Error::Forbidden(_))));
     }
 }

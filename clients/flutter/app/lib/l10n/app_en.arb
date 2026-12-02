@@ -9352,5 +9352,146 @@
   "serverManageNoticeSwitchSubtitle": "A notification when a new Kinolune server waits to be set up, also with the app closed",
   "@serverManageNoticeSwitchSubtitle": {
     "description": "Subtitle of the new-server notice switch."
+  },
+  "settingsServerFamily": "Merge servers",
+  "@settingsServerFamily": {
+    "description": "Settings tile that opens the server family wizard."
+  },
+  "settingsServerFamilySubtitle": "One library of all your servers",
+  "@settingsServerFamilySubtitle": {
+    "description": "Subtitle of the merge-servers tile."
+  },
+  "familyIntro": "Servers of one family show one shared library and share progress and accounts. None of them is the main one: switching any off does not bother the others. The family key goes only over a protected connection.",
+  "@familyIntro": {
+    "description": "Intro of the merge-servers wizard."
+  },
+  "familyPickHint": "Pick two servers or more",
+  "@familyPickHint": {
+    "description": "Hint above the server checkboxes."
+  },
+  "familyNeedTwo": "Merging needs two Kinolune servers or more. Add another one in Sources.",
+  "@familyNeedTwo": {
+    "description": "Shown with fewer than two servers."
+  },
+  "familyMerge": "Merge",
+  "@familyMerge": {
+    "description": "Button that merges the picked servers."
+  },
+  "familyMerging": "Merging…",
+  "@familyMerging": {
+    "description": "Shown while merging."
+  },
+  "familyMerged": "The servers are merged",
+  "@familyMerged": {
+    "description": "Snackbar after merging."
+  },
+  "familyNotInFamily": "Not in a family",
+  "@familyNotInFamily": {
+    "description": "State of a server outside a family."
+  },
+  "familyInFamily": "In the family",
+  "@familyInFamily": {
+    "description": "State of a server inside the shown family."
+  },
+  "familyOtherFamily": "In another family",
+  "@familyOtherFamily": {
+    "description": "State of a server in a different family."
+  },
+  "familyFromConfig": "The family is set in the server's settings file",
+  "@familyFromConfig": {
+    "description": "A server whose family cannot be changed from the app."
+  },
+  "familyMembers": "Family",
+  "@familyMembers": {
+    "description": "Header of the family members list."
+  },
+  "familyConnected": "Connected",
+  "@familyConnected": {
+    "description": "A member linked with the others."
+  },
+  "familyNotConnected": "Not connected yet",
+  "@familyNotConnected": {
+    "description": "A member not linked yet."
+  },
+  "familyOffline": "Switched off or out of reach",
+  "@familyOffline": {
+    "description": "A server that does not answer."
+  },
+  "familyRemove": "Remove",
+  "@familyRemove": {
+    "description": "Button that removes a member."
+  },
+  "familyRemoveConfirm": "Remove “{name}” from the family? The other servers get a new key.",
+  "@familyRemoveConfirm": {
+    "description": "Confirms removing a member.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "familyRemoved": "The server is removed from the family",
+  "@familyRemoved": {
+    "description": "Snackbar after removing a member."
+  },
+  "familyOwnerTitle": "Owner of “{name}”",
+  "@familyOwnerTitle": {
+    "description": "Title of the owner sign-in dialog.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "familyOwnerBody": "To change the family, sign in as the owner of this server.",
+  "@familyOwnerBody": {
+    "description": "Body of the owner sign-in dialog."
+  },
+  "familyOwnerName": "Owner's name",
+  "@familyOwnerName": {
+    "description": "Field label."
+  },
+  "familyOwnerPassword": "Password",
+  "@familyOwnerPassword": {
+    "description": "Field label."
+  },
+  "familySignIn": "Sign in",
+  "@familySignIn": {
+    "description": "Button of the owner sign-in dialog."
+  },
+  "familyFailed": "Could not change the family on “{name}”",
+  "@familyFailed": {
+    "description": "Error for one server.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "familySourcesPick": "{count, plural, one{On {count} server} other{On {count} servers — pick where to watch from}}",
+  "@familySourcesPick": {
+    "description": "Above the sources of a movie.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "familySourcesShow": "{count, plural, one{On {count} server} other{On {count} servers}}",
+  "@familySourcesShow": {
+    "description": "Above the sources of a show.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "familySourceGone": "This server is out of reach right now",
+  "@familySourceGone": {
+    "description": "Snackbar when a source cannot be played."
+  },
+  "familyServerUnnamed": "Server",
+  "@familyServerUnnamed": {
+    "description": "Name of a server without a name."
   }
 }
