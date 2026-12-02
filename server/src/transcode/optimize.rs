@@ -796,12 +796,14 @@ mod tests {
         MediaInfo {
             container: "mkv".into(),
             duration_s: 3600.0,
+            start_s: 0.0,
             bitrate_kbps: Some(20_000),
             video: Some(VideoInfo {
                 codec: "hevc".into(),
                 width: height * 16 / 9,
                 height,
                 hdr: false,
+                dovi_profile: None,
             }),
             audio: vec![
                 AudioInfo {
