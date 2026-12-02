@@ -393,6 +393,32 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
                 upgrade("/api/v1/events"),
                 call("GET", "/api/v1/events", 400),
             ],
+        ), // Server family from an app (SRV-025): join, read the key, leave.
+        // `server/tests/family_admin.rs` covers the flows.
+        (
+            "GET /api/v1/family",
+            vec![call("GET", "/api/v1/family", 200)],
+        ),
+        (
+            "PUT /api/v1/family",
+            vec![
+                json("PUT", "/api/v1/family", r#"{"key":"short"}"#, 400),
+                json("PUT", "/api/v1/family", "[]", 400),
+                json(
+                    "PUT",
+                    "/api/v1/family",
+                    r#"{"key":"a contract test family key","peers":["127.0.0.1:9"]}"#,
+                    200,
+                ),
+            ],
+        ),
+        (
+            "GET /api/v1/family/key",
+            vec![call("GET", "/api/v1/family/key", 200)],
+        ),
+        (
+            "DELETE /api/v1/family",
+            vec![call("DELETE", "/api/v1/family", 204)],
         ),
     ]
 }

@@ -6,8 +6,8 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `invalid`, `is_timeout`, `of`, `plain`, `wait`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `from_client`, `invalid`, `is_timeout`, `of`, `plain`, `wait`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 /// Asks the server at `address` who it is and whether it is set up, sending
 /// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
@@ -38,9 +38,26 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// stream says `disconnected` and `connected` around it.
   Stream<CoreServerEvent> eventsListen({required PlatformInt64 id});
 
+  /// Puts this server into the family of `key` with `peers`
+  /// (`host:port`); replaces the family it was in. Only over HTTPS.
+  Future<void> familyJoin({required String key, required List<String> peers});
+
+  /// The family key of this server, to give it to another one; `None`
+  /// outside a family. Stays in memory; only over HTTPS.
+  Future<String?> familyKey();
+
+  /// Takes this server out of its family.
+  Future<void> familyLeave();
+
+  /// The server family of this server (SRV-025).
+  Future<CoreServerFamilyStatus> familyStatus();
+
   /// The folders inside `path` (inside a root; the server refuses
   /// anything outside).
   Future<CoreServerFolderListing> folders({required String path});
+
+  /// `host:port` of this server, as other members link to it.
+  String peerAddress();
 
   /// Removes library `id` from the server (the files stay on its disk).
   Future<void> removeLibrary({required PlatformInt64 id});
@@ -82,7 +99,8 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
     password: password,
   );
 
-  /// Ends the session on the server (best effort).
+  /// Ends the session on the server (best effort); a source's session
+  /// stays.
   Future<void> signOut();
 
   /// The libraries with the state of scans.
@@ -188,6 +206,75 @@ class CoreServerEvent {
           error == other.error &&
           serverId == other.serverId &&
           serverName == other.serverName;
+}
+
+/// Another member of a server family as one server sees it (SRV-025).
+class CoreServerFamilyMember {
+  /// `None` for a peer address not reached yet.
+  final String? serverId;
+  final String? address;
+  final bool connected;
+  final PlatformInt64? lastSeenMs;
+
+  const CoreServerFamilyMember({
+    this.serverId,
+    this.address,
+    required this.connected,
+    this.lastSeenMs,
+  });
+
+  @override
+  int get hashCode =>
+      serverId.hashCode ^
+      address.hashCode ^
+      connected.hashCode ^
+      lastSeenMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerFamilyMember &&
+          runtimeType == other.runtimeType &&
+          serverId == other.serverId &&
+          address == other.address &&
+          connected == other.connected &&
+          lastSeenMs == other.lastSeenMs;
+}
+
+/// The server family of a server (SRV-025).
+class CoreServerFamilyStatus {
+  final String serverId;
+
+  /// Public id of the family; `None` outside a family.
+  final String? familyId;
+
+  /// `none`, `api` (set from an app) or `config` (read-only here).
+  final String managed;
+  final List<CoreServerFamilyMember> members;
+
+  const CoreServerFamilyStatus({
+    required this.serverId,
+    this.familyId,
+    required this.managed,
+    required this.members,
+  });
+
+  @override
+  int get hashCode =>
+      serverId.hashCode ^
+      familyId.hashCode ^
+      managed.hashCode ^
+      members.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerFamilyStatus &&
+          runtimeType == other.runtimeType &&
+          serverId == other.serverId &&
+          familyId == other.familyId &&
+          managed == other.managed &&
+          members == other.members;
 }
 
 /// A folder on the server.
