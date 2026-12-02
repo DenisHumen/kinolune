@@ -218,6 +218,7 @@ class _TwitchScreenState extends State<TwitchScreen> {
         following: following,
         mode: mode,
         forceCollapsed: forceCollapsed,
+        liveKnown: home?.liveKnown ?? false,
         seeds: {
           for (final e in home?.favorites ?? const <TwitchFavoriteEntry>[])
             e.channel.login: ?e.live,
@@ -239,16 +240,29 @@ class _TwitchScreenState extends State<TwitchScreen> {
       child: _slivers(context, d, l, twitch, railTab: !beside && !d.isTv),
     );
     if (!beside) return content;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _rail(
-          twitch,
-          TwitchRailMode.side,
-          forceCollapsed: screen.width < railCollapseBelow,
-        ),
-        Expanded(child: content),
-      ],
+    // Tab goes through the rail, then the section: a tall rail beside a
+    // short title row would otherwise fall out of the reading order.
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FocusTraversalOrder(
+            order: const NumericFocusOrder(1),
+            child: _rail(
+              twitch,
+              TwitchRailMode.side,
+              forceCollapsed: screen.width < railCollapseBelow,
+            ),
+          ),
+          Expanded(
+            child: FocusTraversalOrder(
+              order: const NumericFocusOrder(2),
+              child: FocusTraversalGroup(child: content),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

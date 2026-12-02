@@ -81,6 +81,7 @@ class TwitchFollowedRail extends StatefulWidget {
     this.seeds = const {},
     this.following = true,
     this.mode = TwitchRailMode.side,
+    this.liveKnown = true,
     this.forceCollapsed = false,
     this.preferences,
     this.onWatch,
@@ -98,6 +99,10 @@ class TwitchFollowedRail extends StatefulWidget {
   /// The list is the follows (true) or the favourites (false): the title.
   final bool following;
   final TwitchRailMode mode;
+
+  /// Helix is reachable (signed in): without it the rail asks nothing and
+  /// shows the channels as they are.
+  final bool liveKnown;
 
   /// A narrow window: avatars only, whatever is remembered.
   final bool forceCollapsed;
@@ -199,9 +204,11 @@ class _TwitchFollowedRailState extends State<TwitchFollowedRail> {
   void _sync({TwitchFollowedRail? old}) {
     final stats = _stats;
     final want = <String, TwitchChannel>{
-      if (stats != null && _isShown)
+      if (stats != null && _isShown && widget.liveKnown)
         for (final c in widget.channels)
-          if (c.userId != null || c.login.isNotEmpty) c.login: c,
+          // A favourite added by name gets its id from Home's refresh;
+          // until then nothing is asked for it.
+          if (c.userId case final id? when id.isNotEmpty) c.login: c,
     };
     final oldIds = old == null
         ? null
