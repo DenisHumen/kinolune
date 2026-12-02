@@ -159,6 +159,7 @@ mod sources;
 pub mod subtitle_search;
 mod subtitles;
 mod sync;
+mod twitch_auth;
 pub mod uri;
 pub mod video_frames;
 pub mod watch;

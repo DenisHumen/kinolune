@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Twitch sign-in on all of the user's paired devices for Dart (TWI-045,
+//! ADR-NNNN): [`CoreTwitchAuthSync`] connects the sign-in of
+//! [`CoreTwitch`] with the family sync of [`CoreLibrary`]'s catalog.
+//!
+//! - A new pair on this device (sign-in, refresh) goes out as
+//!   `twitch_auth.set`, sealed with the family key; a pair of another
+//!   device is taken in [`CoreTwitchAuthSync::reconcile`], which the app
+//!   calls after each sync round (`libraryChanged`) and on start.
+//! - "Sign out on this device", "on a chosen device" and "on all devices"
+//!   ([`CoreTwitchAuthSync::sign_out_here`], `sign_out_device`,
+//!   `sign_out_everywhere`).
+//! - [`CoreTwitchAuthSync::devices`] for Settings → Devices.
+//!
+//! Free and local: only the user's own devices over `pa-sync`, never our
+//! servers. Tokens cross this API never: Dart sees only ids and logins.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
+
+use flutter_rust_bridge::frb;
+use pa_catalog::Catalog;
+use pa_catalog::pa_sync::twitch_auth::{self, Action};
+use pa_twitch as tw;
+
+use super::library::CoreLibrary;
+use super::twitch::CoreTwitch;
+
+/// The profile whose sign-in is shared: Twitch in the app is per device,
+/// on the first profile (`CoreTwitch` uses profile row 1), whose sync id
+/// is `default`.
+const PROFILE: &str = "default";
+/// Same file as `CoreTwitch`: the user id of the signed-in account (no
+/// secret), so a taken pair is restored after a restart.
+const ACCOUNT_FILE: &str = "twitch-account";
+/// Present while this device does not take the shared sign-in ("signed
+/// out on this device"); removed by a sign-in here.
+const OFF_FILE: &str = "twitch-shared-off";
+/// Present once this device offered a sign-in made before TWI-045.
+const OFFERED_FILE: &str = "twitch-shared-offered";
+
+/// Error of the family sign-in (no tokens in the message).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TwitchAuthSyncError {
+    /// `not_configured` (no Twitch client id), `network`, `twitch`,
+    /// `storage`, `sync`.
+    pub code: String,
+    pub message: String,
+}
+
+impl TwitchAuthSyncError {
+    fn new(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.to_owned(),
+            message: message.into(),
+        }
+    }
+}
+
+impl From<tw::AuthError> for TwitchAuthSyncError {
+    fn from(e: tw::AuthError) -> Self {
+        let code = match &e {
+            tw::AuthError::Transport(_) | tw::AuthError::AwaitingSync => "network",
+            tw::AuthError::Secrets(_) => "storage",
+            _ => "twitch",
+        };
+        Self::new(code, e.to_string())
+    }
+}
+
+impl From<pa_catalog::Error> for TwitchAuthSyncError {
+    fn from(e: pa_catalog::Error) -> Self {
+        Self::new("sync", e.to_string())
+    }
+}
+
+type AuthSyncResult<T> = std::result::Result<T, TwitchAuthSyncError>;
+
+/// One device of the family in Settings → Devices.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreTwitchDeviceSignIn {
+    /// Sync device id (as `CoreSyncDevice::id`).
+    pub device_id: String,
+    /// Twitch is signed in there with the shared account.
+    pub active: bool,
+}
+
+/// What the family's shared sign-in looks like from this device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreTwitchSharedState {
+    /// Login of the shared account, if any device is signed in.
+    pub login: Option<String>,
+    /// This device is signed in (its own copy).
+    pub signed_in_here: bool,
+    /// This device does not take the shared sign-in ("signed out here").
+    pub off_here: bool,
+    /// The device has a family: sharing works.
+    pub shared: bool,
+    /// The devices that said whether they take it.
+    pub devices: Vec<CoreTwitchDeviceSignIn>,
+}
+
+/// The `pa_twitch::TokenSync` hook over the catalog.
+struct Hook {
+    catalog: Weak<Catalog>,
+    dir: Option<PathBuf>,
+}
+
+impl Hook {
+    fn record(&self, body: pa_catalog::pa_sync::OpBody) -> bool {
+        self.catalog
+            .upgrade()
+            .and_then(|c| c.record_twitch_auth(body).ok())
+            .unwrap_or(false)
+    }
+
+    /// This device takes the shared sign-in (writes `true` once).
+    fn mark_active(&self) {
+        let Some(catalog) = self.catalog.upgrade() else {
+            return;
+        };
+        let me = catalog.with_twitch_auth(|state, _, me| {
+            let flag = state
+                .twitch_auth_devices
+                .get(&(PROFILE.to_owned(), me.to_owned()))
+                .map(|r| r.value);
+            (me.to_owned(), flag)
+        });
+        if let Some((me, flag)) = me
+            && flag != Some(true)
+        {
+            let _ = catalog.record_twitch_auth(twitch_auth::device_op(PROFILE, &me, true));
+        }
+    }
+}
+
+impl tw::TokenSync for Hook {
+    fn publish(&self, tokens: &tw::SharedTokens) {
+        // A pair made here means the user signed in here: lift "off".
+        if let Some(dir) = &self.dir {
+            let _ = std::fs::remove_file(dir.join(OFF_FILE));
+            let _ = std::fs::write(dir.join(ACCOUNT_FILE), tokens.user_id());
+        }
+        let Some(catalog) = self.catalog.upgrade() else {
+            return;
+        };
+        let Some(key) = catalog.with_twitch_auth(|_, k, _| k.cloned()).flatten() else {
+            return;
+        };
+        let Ok(payload) = tokens.to_payload() else {
+            return;
+        };
+        let Ok(body) = twitch_auth::set_op(
+            &key,
+            PROFILE,
+            tokens.user_id(),
+            tokens.login(),
+            payload.expose().as_bytes(),
+        ) else {
+            return;
+        };
+        if self.record(body) {
+            self.mark_active();
+        }
+    }
+
+    fn latest(&self, user_id: &str) -> Option<tw::SharedTokens> {
+        let catalog = self.catalog.upgrade()?;
+        catalog
+            .with_twitch_auth(|state, key, _| {
+                let account = twitch_auth::shared_account(state, PROFILE)?;
+                if account.user_id != user_id {
+                    return None;
+                }
+                let opened = twitch_auth::open_tokens(key?, PROFILE, account).ok()?;
+                tw::SharedTokens::from_payload(&opened).ok()
+            })
+            .flatten()
+    }
+}
+
+/// The family sync of the Twitch sign-in.
+#[frb(opaque)]
+pub struct CoreTwitchAuthSync {
+    catalog: Arc<Catalog>,
+    auth: Option<Arc<tw::TwitchAuth>>,
+    hook: Arc<Hook>,
+    dir: Option<PathBuf>,
+    rt: tokio::runtime::Runtime,
+}
+
+impl Drop for CoreTwitchAuthSync {
+    fn drop(&mut self) {
+        if let Some(auth) = &self.auth {
+            auth.set_token_sync(None);
+        }
+    }
+}
+
+fn flag(dir: Option<&Path>, name: &str) -> bool {
+    dir.is_some_and(|d| d.join(name).exists())
+}
+
+impl CoreTwitchAuthSync {
+    /// Connects the sign-in of `twitch` with the family sync of `library`.
+    /// Without a Twitch client id everything is a no-op.
+    pub fn open(library: &CoreLibrary, twitch: &CoreTwitch) -> AuthSyncResult<CoreTwitchAuthSync> {
+        let catalog = library.catalog();
+        let (auth, dir) = twitch.auth_parts();
+        let hook = Arc::new(Hook {
+            catalog: Arc::downgrade(&catalog),
+            dir: dir.clone(),
+        });
+        if let Some(auth) = &auth {
+            auth.set_token_sync(Some(hook.clone()));
+        }
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| TwitchAuthSyncError::new("storage", e.to_string()))?;
+        Ok(Self {
+            catalog,
+            auth,
+            hook,
+            dir,
+            rt,
+        })
+    }
+
+    fn auth(&self) -> AuthSyncResult<&Arc<tw::TwitchAuth>> {
+        self.auth
+            .as_ref()
+            .ok_or_else(|| TwitchAuthSyncError::new("not_configured", "no Twitch client id"))
+    }
+
+    fn remember(&self, user_id: Option<&str>) {
+        if let Some(dir) = &self.dir {
+            let path = dir.join(ACCOUNT_FILE);
+            let _ = match user_id {
+                Some(id) => std::fs::write(path, id),
+                None => std::fs::remove_file(path),
+            };
+        }
+    }
+
+    fn set_flag(&self, name: &str, on: bool) {
+        if let Some(dir) = &self.dir {
+            let path = dir.join(name);
+            let _ = if on {
+                std::fs::write(path, b"1")
+            } else {
+                std::fs::remove_file(path)
+            };
+        }
+    }
+
+    /// Applies what the family decided: takes a newer pair, deletes the
+    /// local copy after "sign out everywhere" or "sign out on this device"
+    /// from another device. Call after each sync round and on start.
+    /// Returns the state for the UI.
+    pub fn reconcile(&self) -> AuthSyncResult<CoreTwitchSharedState> {
+        let Some(auth) = &self.auth else {
+            return Ok(self.state());
+        };
+        let has_local = auth.account().is_some();
+        if flag(self.dir.as_deref(), OFF_FILE) {
+            // "Signed out here": the family's pair is not taken.
+            return Ok(self.state());
+        }
+        let planned = self.catalog.with_twitch_auth(|state, key, me| {
+            let known = state.twitch_auth.contains_key(PROFILE);
+            let action = key.map(|k| twitch_auth::plan(state, k, PROFILE, me, has_local));
+            (known, action)
+        });
+        let Some((known, Some(action))) = planned else {
+            // No family (or no key yet): local sign-in only.
+            return Ok(self.state());
+        };
+        match action {
+            Ok(Action::Adopt { tokens, .. }) => {
+                let shared = tw::SharedTokens::from_payload(&tokens)?;
+                let user = shared.user_id().to_owned();
+                self.rt.block_on(auth.adopt(shared))?;
+                self.remember(Some(&user));
+                self.hook.mark_active();
+            }
+            Ok(Action::Forget { everywhere }) => {
+                self.rt.block_on(auth.forget_local())?;
+                self.remember(None);
+                if !everywhere {
+                    // Signed out here from another device: stays out.
+                    self.set_flag(OFF_FILE, true);
+                }
+            }
+            Ok(Action::Reseal) => self.offer_local(),
+            Ok(Action::Nothing) => {
+                // A sign-in made before TWI-045 goes out once.
+                if has_local && !known && !flag(self.dir.as_deref(), OFFERED_FILE) {
+                    self.offer_local();
+                    self.set_flag(OFFERED_FILE, true);
+                }
+            }
+            // Another family's or a tampered container: ignore it.
+            Err(_) => {}
+        }
+        Ok(self.state())
+    }
+
+    fn offer_local(&self) {
+        if let Some(shared) = self.auth.as_ref().and_then(|a| a.export()) {
+            tw::TokenSync::publish(&*self.hook, &shared);
+        }
+    }
+
+    /// The shared sign-in as this device sees it (no network).
+    #[frb(sync)]
+    pub fn state(&self) -> CoreTwitchSharedState {
+        let signed_in_here = self.auth.as_ref().is_some_and(|a| a.account().is_some());
+        let read = self.catalog.with_twitch_auth(|state, key, me| {
+            let login = twitch_auth::shared_account(state, PROFILE).map(|a| a.login.clone());
+            let mut devices: Vec<CoreTwitchDeviceSignIn> = twitch_auth::devices(state, PROFILE)
+                .into_iter()
+                .map(|d| CoreTwitchDeviceSignIn {
+                    device_id: d.device,
+                    active: d.active,
+                })
+                .collect();
+            // This device knows the truth about itself.
+            devices.retain(|d| d.device_id != me);
+            devices.push(CoreTwitchDeviceSignIn {
+                device_id: me.to_owned(),
+                active: signed_in_here,
+            });
+            (login, devices, key.is_some())
+        });
+        let (login, devices, shared) = read.unwrap_or((None, Vec::new(), false));
+        let login = login.or_else(|| {
+            self.auth
+                .as_ref()
+                .and_then(|a| a.account())
+                .map(|a| a.login)
+        });
+        CoreTwitchSharedState {
+            login,
+            signed_in_here,
+            off_here: flag(self.dir.as_deref(), OFF_FILE),
+            shared,
+            devices,
+        }
+    }
+
+    /// "Sign out on this device": deletes the local copy (not revoked:
+    /// the other devices keep it) and stops taking the shared sign-in
+    /// until the user signs in here again.
+    pub fn sign_out_here(&self) -> AuthSyncResult<CoreTwitchSharedState> {
+        let auth = self.auth()?;
+        self.rt.block_on(auth.forget_local())?;
+        self.remember(None);
+        self.set_flag(OFF_FILE, true);
+        if let Some(me) = self.catalog.sync_device_id() {
+            self.catalog
+                .record_twitch_auth(twitch_auth::device_op(PROFILE, &me, false))?;
+        }
+        Ok(self.state())
+    }
+
+    /// "Sign out" on another device from Devices: it deletes its copy when
+    /// the op reaches it. This device itself: [`Self::sign_out_here`].
+    pub fn sign_out_device(&self, device_id: String) -> AuthSyncResult<CoreTwitchSharedState> {
+        if self.catalog.sync_device_id().as_deref() == Some(device_id.as_str()) {
+            return self.sign_out_here();
+        }
+        let body = twitch_auth::device_op(PROFILE, &device_id, false);
+        body.validate()
+            .map_err(|e| TwitchAuthSyncError::new("sync", e.to_string()))?;
+        self.catalog.record_twitch_auth(body)?;
+        Ok(self.state())
+    }
+
+    /// "Sign out on all devices": revokes the token at Twitch and tells
+    /// every device to delete its copy.
+    pub fn sign_out_everywhere(&self) -> AuthSyncResult<CoreTwitchSharedState> {
+        let auth = self.auth()?;
+        let user = auth.account().map(|a| a.user_id).or_else(|| {
+            self.catalog
+                .with_twitch_auth(|state, _, _| {
+                    twitch_auth::shared_account(state, PROFILE).map(|a| a.user_id.clone())
+                })
+                .flatten()
+        });
+        if auth.account().is_none()
+            && let Some(shared) = user
+                .as_deref()
+                .and_then(|u| tw::TokenSync::latest(&*self.hook, u))
+        {
+            // Signed out here, but the family's pair must still be revoked.
+            self.rt.block_on(auth.adopt(shared))?;
+        }
+        self.rt.block_on(auth.sign_out())?;
+        self.remember(None);
+        if let Some(user) = user {
+            self.catalog
+                .record_twitch_auth(twitch_auth::clear_op(PROFILE, &user))?;
+        }
+        Ok(self.state())
+    }
+}
