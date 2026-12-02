@@ -126,6 +126,9 @@ _libdovi_env() { # <triple> <src>
 build_libdovi() {
     local src triple
     src="$(mpv_unpack libdovi "$SRC_DIR")"
+    # The build tree may sit inside a Cargo workspace (our repository root):
+    # an empty [workspace] table keeps the crate its own root.
+    printf '\n[workspace]\n' >> "$src/Cargo.toml"
     triple="$(rust_triple "$TARGET")"
     ensure_rust
     if _rust_tier3 "$triple"; then
