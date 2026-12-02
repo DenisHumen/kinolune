@@ -10,6 +10,9 @@ pub struct MediaInfo {
     pub container: String,
     /// Duration, seconds (0 when unknown).
     pub duration_s: f64,
+    /// Start time of the file's timeline, seconds (0 for most files;
+    /// MPEG-TS often starts later). FFmpeg runs with `-start_at_zero`.
+    pub start_s: f64,
     /// Overall bit rate, kbit/s.
     pub bitrate_kbps: Option<u32>,
     /// The first video stream (cover art is skipped).
@@ -27,6 +30,9 @@ pub struct VideoInfo {
     pub height: u32,
     /// HDR transfer (PQ or HLG).
     pub hdr: bool,
+    /// Dolby Vision profile of the stream (5, 7, 8, …), from its
+    /// configuration record.
+    pub dovi_profile: Option<u8>,
 }
 
 /// An audio stream.
@@ -56,6 +62,7 @@ struct Format {
     #[serde(default)]
     format_name: String,
     duration: Option<String>,
+    start_time: Option<String>,
     bit_rate: Option<String>,
 }
 
@@ -70,9 +77,18 @@ struct Stream {
     channels: Option<u32>,
     color_transfer: Option<String>,
     #[serde(default)]
+    side_data_list: Vec<SideData>,
+    #[serde(default)]
     disposition: Disposition,
     #[serde(default)]
     tags: Tags,
+}
+
+#[derive(Deserialize, Default)]
+struct SideData {
+    #[serde(default)]
+    side_data_type: String,
+    dv_profile: Option<u8>,
 }
 
 #[derive(Deserialize, Default)]
@@ -115,6 +131,13 @@ pub fn parse(json: &[u8], ext: &str) -> Result<MediaInfo, String> {
         .and_then(|d| d.parse::<f64>().ok())
         .filter(|d| d.is_finite() && *d > 0.0)
         .unwrap_or(0.0);
+    let start_s = probe
+        .format
+        .start_time
+        .as_deref()
+        .and_then(|d| d.parse::<f64>().ok())
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .unwrap_or(0.0);
     let bitrate_kbps = probe
         .format
         .bit_rate
@@ -133,6 +156,11 @@ pub fn parse(json: &[u8], ext: &str) -> Result<MediaInfo, String> {
                 s.color_transfer.as_deref(),
                 Some("smpte2084" | "arib-std-b67")
             ),
+            dovi_profile: s
+                .side_data_list
+                .iter()
+                .find(|d| d.side_data_type == "DOVI configuration record")
+                .and_then(|d| d.dv_profile),
         });
     let audio = probe
         .streams
@@ -150,6 +178,7 @@ pub fn parse(json: &[u8], ext: &str) -> Result<MediaInfo, String> {
     Ok(MediaInfo {
         container: container(&probe.format.format_name, ext),
         duration_s,
+        start_s,
         bitrate_kbps,
         video,
         audio,
@@ -163,7 +192,9 @@ mod tests {
     const MKV: &str = r#"{
       "streams": [
         {"index":0,"codec_name":"hevc","codec_type":"video","width":3840,"height":2160,
-         "color_transfer":"smpte2084","disposition":{"default":1,"attached_pic":0}},
+         "color_transfer":"smpte2084","disposition":{"default":1,"attached_pic":0},
+         "side_data_list":[{"side_data_type":"DOVI configuration record","dv_version_major":1,
+           "dv_profile":8,"dv_level":6,"dv_bl_signal_compatibility_id":1}]},
         {"index":1,"codec_name":"truehd","codec_type":"audio","channels":8,
          "disposition":{"default":1},"tags":{"language":"eng"}},
         {"index":2,"codec_name":"ac3","codec_type":"audio","channels":6,
@@ -172,7 +203,8 @@ mod tests {
         {"index":4,"codec_name":"mjpeg","codec_type":"video","width":600,"height":900,
          "disposition":{"attached_pic":1}}
       ],
-      "format": {"format_name":"matroska,webm","duration":"7260.512000","bit_rate":"61234567"}
+      "format": {"format_name":"matroska,webm","duration":"7260.512000",
+                 "start_time":"0.000000","bit_rate":"61234567"}
     }"#;
 
     #[test]
@@ -186,6 +218,8 @@ mod tests {
             (video.codec.as_str(), video.width, video.height, video.hdr),
             ("hevc", 3840, 2160, true)
         );
+        assert_eq!(video.dovi_profile, Some(8));
+        assert_eq!(info.start_s, 0.0);
         assert_eq!(info.audio.len(), 2);
         assert_eq!(info.audio[1].index, 1);
         assert_eq!(info.audio[1].codec, "ac3");
@@ -207,6 +241,11 @@ mod tests {
         let info = parse(br#"{"format":{},"streams":[]}"#, "mkv").unwrap();
         assert_eq!(info.duration_s, 0.0);
         assert!(info.video.is_none() && info.audio.is_empty());
+        let ts = br#"{"format":{"format_name":"mpegts","start_time":"600.0"},
+            "streams":[{"codec_type":"video","codec_name":"h264"}]}"#;
+        let info = parse(ts, "m2ts").unwrap();
+        assert_eq!(info.start_s, 600.0);
+        assert_eq!(info.video.unwrap().dovi_profile, None);
         assert!(parse(b"not json", "mkv").is_err());
     }
 }

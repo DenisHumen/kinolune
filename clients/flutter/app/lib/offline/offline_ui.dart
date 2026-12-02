@@ -46,6 +46,7 @@ String offlineStateText(
     _ when d.state == OfflineState.paused => l.offlineStatePaused,
     _ => l.offlineStateWaiting,
   },
+  OfflineState.running when d.preparing != null => l.offlineStatePreparing,
   OfflineState.running => l.offlineStateRunning,
   OfflineState.retrying => l.offlineStateRetrying,
   OfflineState.failed => l.offlineStateFailed,
@@ -102,8 +103,82 @@ Future<void> runOfflineDownload(
   }
 }
 
+/// `8`, `4`: Mbit/s of a bit rate in kbit/s.
+String _mbps(int kbps) => (kbps / 1000).toStringAsFixed(0);
+
+/// Picture height of an optimized copy at [kbps] (the server's rule:
+/// 1080p at 8 Mbit/s, 720p below).
+int _optimizedHeight(int kbps) => kbps >= 8000 ? 1080 : 720;
+
+/// The download sheet of a title on a Kinolune server (SRV-012): the
+/// original, or an optimized copy at 8 or 4 Mbit/s. Returns 0 for the
+/// original, the bit rate for a copy, null when dismissed.
+Future<int?> chooseOfflineQuality(
+  BuildContext context, {
+  int? durationMs,
+  int? originalBytes,
+}) {
+  final l = context.l10n;
+  final locale = Localizations.localeOf(context);
+  return showModalBottomSheet<int>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Column(
+        key: const ValueKey('offline-quality-sheet'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
+            child: Text(
+              l.offlineQualityTitle,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          ListTile(
+            key: const ValueKey('offline-quality-original'),
+            leading: const Icon(Icons.high_quality_rounded),
+            title: Text(l.offlineQualityOriginal),
+            subtitle: Text(
+              [
+                l.offlineQualityOriginalHint,
+                if (originalBytes != null && originalBytes > 0)
+                  formatOfflineSize(l, locale, originalBytes),
+              ].join(' · '),
+            ),
+            onTap: () => Navigator.pop(context, 0),
+          ),
+          for (final kbps in offlineOptimizeBitrates)
+            ListTile(
+              key: ValueKey('offline-quality-$kbps'),
+              leading: const Icon(Icons.compress_rounded),
+              title: Text(l.offlineQualityOptimized(_mbps(kbps))),
+              subtitle: Text(
+                durationMs != null && durationMs > 0
+                    ? l.offlineQualityOptimizedHint(
+                        '${_optimizedHeight(kbps)}',
+                        formatOfflineSize(l, locale, durationMs * kbps ~/ 8),
+                      )
+                    : '${_optimizedHeight(kbps)}p',
+              ),
+              onTap: () => Navigator.pop(context, kbps),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+            child: Text(
+              l.offlineQualityNote,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Downloads [item] (a movie, an episode, a track, or every episode of a
-/// show); a movie with several versions asks which one.
+/// show); a movie with several versions asks which one, and a title on a
+/// Kinolune server asks for the original or an optimized copy (SRV-012).
 Future<void> downloadItem(
   BuildContext context,
   LibraryItem item, {
@@ -140,9 +215,36 @@ Future<void> downloadItem(
     version = int.tryParse(chosen.id);
   }
   if (!context.mounted) return;
+  int? optimize;
+  final offline = Services.read(context).offline;
+  if (offline != null &&
+      item.kind != ItemKind.track &&
+      await offline.canOptimize(OfflineTarget.item(item.id))) {
+    if (!context.mounted) return;
+    final size = version == null
+        ? (playable.isEmpty ? null : playable.first.sizeBytes)
+        : playable
+              .where((v) => int.tryParse(v.id) == version)
+              .firstOrNull
+              ?.sizeBytes;
+    final quality = await chooseOfflineQuality(
+      context,
+      durationMs: item.durationMs,
+      originalBytes: size,
+    );
+    if (quality == null || !context.mounted) return;
+    if (quality > 0) optimize = quality;
+  }
+  if (!context.mounted) return;
   await runOfflineDownload(
     context,
-    (o) => o.download(OfflineTarget.item(item.id, versionFileId: version)),
+    (o) => o.download(
+      OfflineTarget.item(
+        item.id,
+        versionFileId: version,
+        optimizeKbps: optimize,
+      ),
+    ),
   );
 }
 
@@ -208,6 +310,10 @@ class OfflineButton extends StatelessWidget {
           OfflineState.done => (
             Icons.download_done_rounded,
             l.offlineDownloaded,
+          ),
+          OfflineState.running when d!.preparing != null => (
+            Icons.downloading_rounded,
+            l.offlineStatePreparing,
           ),
           OfflineState.running => (
             Icons.downloading_rounded,

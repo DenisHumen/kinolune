@@ -15,6 +15,10 @@ use crate::copy::{CopyConfig, CopyHandler};
 use crate::plan::{CopyPlan, plan_in_group};
 use crate::{Error, KIND, TARGET};
 
+/// Source kind of a Kinolune server (`pa-sources`), the source that makes
+/// optimized copies.
+const OPTIMIZING_KIND: &str = "kinolune";
+
 /// What to download.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Selection {
@@ -36,6 +40,10 @@ pub struct DownloadOptions {
     /// The version (`files.id`) of a single movie or episode; the default
     /// version otherwise.
     pub version_file_id: Option<i64>,
+    /// Ask the source (a Kinolune server, SRV-012) for an optimized copy
+    /// at this bit rate, kbit/s, and download it instead of the original
+    /// video files.
+    pub optimize_kbps: Option<u32>,
 }
 
 /// State of a download.
@@ -127,6 +135,12 @@ pub struct Download {
     pub error: Option<String>,
     pub watched: bool,
     pub created_at_ms: i64,
+    /// The source makes an optimized copy first (SRV-012): how far it got,
+    /// 0.0..=1.0 (`Some(0.0)` when it does not tell).
+    pub preparing: Option<f64>,
+    /// Bit rate of the optimized copy downloaded, kbit/s; `None`: the
+    /// original files.
+    pub optimize_kbps: Option<u32>,
 }
 
 /// Settings of offline copies.
@@ -396,6 +410,13 @@ impl Offline {
         } else {
             NetworkPolicy::Any
         };
+        // Only a Kinolune server makes optimized copies (SRV-012); other
+        // sources give their files as they are.
+        let optimizing: HashSet<i64> = if options.optimize_kbps.is_some() {
+            self.optimizing_sources()?
+        } else {
+            HashSet::new()
+        };
         let mut jobs = Vec::new();
         let mut seen = HashSet::new();
         for (item, group) in items {
@@ -408,11 +429,23 @@ impl Offline {
             } else {
                 None
             };
-            let plan = match plan_in_group(&self.inner.catalog, item.id, version, group) {
+            let mut plan = match plan_in_group(&self.inner.catalog, item.id, version, group) {
                 Ok(p) => p,
                 Err(Error::Local(_) | Error::Unplayable(_)) if !single => continue,
                 Err(e) => return Err(e),
             };
+            if let Some(kbps) = options
+                .optimize_kbps
+                .filter(|_| optimizing.contains(&plan.source_id))
+            {
+                // The copy's size is the server's to tell.
+                plan.optimize_kbps = Some(kbps);
+                for f in &mut plan.files {
+                    if f.role.required() {
+                        f.size = None;
+                    }
+                }
+            }
             let mut job = NewJob::new(KIND, serde_json::to_value(&plan)?)
                 .priority(priority::USER_WAITING)
                 .network(network)
@@ -428,6 +461,31 @@ impl Offline {
             jobs.push(self.inner.storage.enqueue(&self.inner.queue, &job)?);
         }
         Ok(jobs)
+    }
+
+    /// Sources that make optimized copies for download: Kinolune servers.
+    fn optimizing_sources(&self) -> Result<HashSet<i64>, Error> {
+        Ok(self
+            .inner
+            .catalog
+            .sources()?
+            .into_iter()
+            .filter(|s| s.kind == OPTIMIZING_KIND)
+            .map(|s| s.id)
+            .collect())
+    }
+
+    /// Whether `selection` can be downloaded as optimized copies: its items
+    /// are on a Kinolune server (SRV-012).
+    pub fn can_optimize(&self, selection: &Selection) -> Result<bool, Error> {
+        let sources = self.optimizing_sources()?;
+        if sources.is_empty() {
+            return Ok(false);
+        }
+        Ok(self
+            .items_of(selection)?
+            .iter()
+            .any(|(item, _)| sources.contains(&item.source_id)))
     }
 
     fn jobs(&self) -> Result<Vec<Job>, Error> {
@@ -472,6 +530,13 @@ impl Offline {
                 continue;
             }
             let plan: Option<CopyPlan> = serde_json::from_value(j.params.clone()).ok();
+            let optimize_kbps = plan.as_ref().and_then(|p| p.optimize_kbps);
+            let preparing = j
+                .checkpoint
+                .as_ref()
+                .and_then(|c| c.get("preparing"))
+                .and_then(serde_json::Value::as_f64)
+                .filter(|_| state.is_active());
             out.push(Download {
                 job_id: Some(j.id),
                 copy_id: None,
@@ -490,6 +555,8 @@ impl Offline {
                     .flatten(),
                 watched: false,
                 created_at_ms: j.created_at_ms,
+                preparing,
+                optimize_kbps,
             });
         }
         for c in copies {
@@ -506,6 +573,8 @@ impl Offline {
                 error: None,
                 watched: c.watched_at_ms.is_some(),
                 created_at_ms: c.created_at_ms,
+                preparing: None,
+                optimize_kbps: None,
             });
         }
         out.sort_by_key(|d| std::cmp::Reverse(d.created_at_ms));

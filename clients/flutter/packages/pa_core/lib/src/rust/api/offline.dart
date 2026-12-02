@@ -7,11 +7,15 @@ import '../frb_generated.dart';
 import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `item_ref`, `new`, `parse_id`, `signed`
+// These functions are ignored because they are not marked as `pub`: `item_ref`, `new`, `parse_id`, `selection`, `signed`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreOffline>>
 abstract class CoreOffline implements RustOpaqueInterface {
+  /// Whether `target` can be downloaded as an optimized copy: its items
+  /// are on a Kinolune server (SRV-012).
+  Future<bool> canOptimize({required CoreOfflineTarget target});
+
   /// Marks watched copies and applies the retention rules; returns how
   /// many copies went to the trash.
   Future<int> cleanup();
@@ -96,6 +100,13 @@ class CoreOfflineDownload {
   final bool watched;
   final PlatformInt64 createdAtMs;
 
+  /// The server makes the optimized copy first (SRV-012): how far it
+  /// got, 0.0..=1.0.
+  final double? preparing;
+
+  /// Bit rate of the optimized copy, kbit/s; `None`: the original.
+  final int? optimizeKbps;
+
   const CoreOfflineDownload({
     this.jobId,
     this.copyId,
@@ -109,6 +120,8 @@ class CoreOfflineDownload {
     this.error,
     required this.watched,
     required this.createdAtMs,
+    this.preparing,
+    this.optimizeKbps,
   });
 
   @override
@@ -124,7 +137,9 @@ class CoreOfflineDownload {
       waitingFor.hashCode ^
       error.hashCode ^
       watched.hashCode ^
-      createdAtMs.hashCode;
+      createdAtMs.hashCode ^
+      preparing.hashCode ^
+      optimizeKbps.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -142,7 +157,9 @@ class CoreOfflineDownload {
           waitingFor == other.waitingFor &&
           error == other.error &&
           watched == other.watched &&
-          createdAtMs == other.createdAtMs;
+          createdAtMs == other.createdAtMs &&
+          preparing == other.preparing &&
+          optimizeKbps == other.optimizeKbps;
 }
 
 /// Error of an offline call; Dart receives it as an exception.
@@ -260,16 +277,25 @@ class CoreOfflineTarget {
   /// The version (`files.id`) of a single movie or episode.
   final PlatformInt64? versionFileId;
 
+  /// A Kinolune server source (SRV-012): download its optimized copy at
+  /// this bit rate (4000 or 8000 kbit/s) instead of the original files.
+  final int? optimizeKbps;
+
   const CoreOfflineTarget({
     required this.kind,
     required this.id,
     this.season,
     this.versionFileId,
+    this.optimizeKbps,
   });
 
   @override
   int get hashCode =>
-      kind.hashCode ^ id.hashCode ^ season.hashCode ^ versionFileId.hashCode;
+      kind.hashCode ^
+      id.hashCode ^
+      season.hashCode ^
+      versionFileId.hashCode ^
+      optimizeKbps.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -279,5 +305,6 @@ class CoreOfflineTarget {
           kind == other.kind &&
           id == other.id &&
           season == other.season &&
-          versionFileId == other.versionFileId;
+          versionFileId == other.versionFileId &&
+          optimizeKbps == other.optimizeKbps;
 }

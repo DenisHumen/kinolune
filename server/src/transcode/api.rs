@@ -48,10 +48,12 @@ pub struct PlaybackRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Playback {
     /// `direct_play`: `url` is a stream link of the file (SRV-007);
+    /// `remux` (the file's video and audio copied, SRV-010) and
     /// `transcode`: `url` is an HLS playlist (fMP4 segments).
     pub method: Method,
-    /// What the profile decided before the server's limits: `remux` is
-    /// served as `transcode` until the server remuxes (SRV-010).
+    /// What the profile decided before the server's limits: a `remux`
+    /// is served as `transcode` when the file has no keyframe index or
+    /// its video codec does not fit fMP4.
     pub decided: Method,
     /// Why the file is not played directly (empty for direct play).
     pub reasons: Vec<Reason>,
@@ -91,8 +93,11 @@ fn transcode_error(e: TranscodeError) -> Response {
 ///
 /// The client sends what its player can open; the server answers with a
 /// direct-play stream link when the file fits, otherwise with an HLS
-/// playlist of a transcode (H.264 + AAC in fMP4, 4-second segments; a
-/// seek anywhere restarts the transcoder there). A server without FFmpeg
+/// playlist in fMP4: a remux when only the container does not fit (video
+/// and audio copied, segments on the file's keyframes), else a transcode
+/// (H.264, or the copied video with only the audio re-encoded to E-AC-3
+/// or AAC; 4-second segments). A seek anywhere restarts FFmpeg there. A
+/// server without FFmpeg
 /// answers with direct play when the file fits and 503 when it does not.
 #[utoipa::path(
     post,
@@ -156,13 +161,22 @@ pub(crate) async fn playback(
         return direct(Vec::new(), duration_ms).await;
     }
     let decided = decision.method;
-    let decision = decide::executable(decision, &info);
+    // Copied video needs the file's keyframes (SRV-010).
+    let keyframes = if decide::copies_video(&decision) {
+        transcoder.keyframes(&path, &info).await
+    } else {
+        None
+    };
+    let decision = decide::executable(decision, &info, keyframes.is_some());
     let session = match transcoder
         .open(
             &principal.session_id,
-            id,
-            path,
-            &info,
+            super::Source {
+                file_id: id,
+                input: path,
+                info: &info,
+                keyframes: keyframes.as_deref().map(Vec::as_slice),
+            },
             decision,
             request.start_ms.unwrap_or(0),
         )
@@ -225,8 +239,8 @@ fn bytes(content_type: &'static str, body: Vec<u8>) -> Response {
 /// Serves a part of a transcode.
 ///
 /// `index.m3u8` (the whole playlist, written in advance), `init.mp4` (fMP4
-/// init segment) or `<n>.m4s` (segment `n`, 4 s from `n × 4` s of the
-/// file). A segment far from the transcoder's position restarts it there;
+/// init segment) or `<n>.m4s` (segment `n` of the playlist: 4 s from
+/// `n × 4` s of the file, or from a keyframe for a remux). A segment far from the transcoder's position restarts it there;
 /// the answer waits until the segment is ready. No other credentials: the
 /// token in the path is the permission.
 #[utoipa::path(

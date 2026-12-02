@@ -83,8 +83,9 @@ mod util;
 
 pub use auth::{
     Account, AuthConfig, AuthError, AuthResult, AuthorizedHelix, DEFAULT_ID_BASE_URL,
-    DEFAULT_SCOPES, DeviceAuthorization, REFRESH_MARGIN, SCOPE_CLIPS_EDIT, SCOPE_READ_CHAT,
-    SCOPE_READ_FOLLOWS, SCOPE_WRITE_CHAT, TwitchAuth, VALIDATE_INTERVAL, Validation,
+    DEFAULT_SCOPES, DeviceAuthorization, PEER_GRACE, REFRESH_MARGIN, SCOPE_CLIPS_EDIT,
+    SCOPE_READ_CHAT, SCOPE_READ_FOLLOWS, SCOPE_WRITE_CHAT, SharedTokens, TokenSync, TwitchAuth,
+    VALIDATE_INTERVAL, Validation,
 };
 pub use cache::{MAX_CACHE_TTL, TtlCache};
 pub use channel_api::format_rfc3339_ms;

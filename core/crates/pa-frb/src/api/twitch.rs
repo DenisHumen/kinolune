@@ -135,7 +135,8 @@ impl From<tw::Error> for TwitchApiError {
 impl From<tw::AuthError> for TwitchApiError {
     fn from(e: tw::AuthError) -> Self {
         let kind = match &e {
-            tw::AuthError::Transport(_) => TwitchErrorKind::Network,
+            // A family device's new pair is on its way (TWI-045): retry.
+            tw::AuthError::Transport(_) | tw::AuthError::AwaitingSync => TwitchErrorKind::Network,
             tw::AuthError::NotSignedIn => TwitchErrorKind::SignedOut,
             tw::AuthError::ReauthRequired => TwitchErrorKind::ReauthRequired,
             tw::AuthError::AccessDenied => TwitchErrorKind::LoginDenied,
@@ -681,6 +682,17 @@ impl CoreTwitch {
 
     fn db(&self) -> MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The sign-in of this device and the data dir, for the family sync of
+    /// the sign-in (TWI-045, [`super::twitch_auth_sync`]).
+    #[frb(ignore)]
+    pub(crate) fn auth_parts(&self) -> (Option<Arc<tw::TwitchAuth>>, Option<PathBuf>) {
+        let auth = match &self.api {
+            Some(Api::Signed(api)) => Some(api.auth().clone()),
+            _ => None,
+        };
+        (auth, self.data_dir.clone())
     }
 
     fn call<T, F, Fut>(&self, op: F) -> TwitchResult<T>
