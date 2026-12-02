@@ -62,6 +62,31 @@ pub struct DirEntry {
     pub metadata: Metadata,
 }
 
+/// A copy of a file that a source makes on request (SRV-012): a media
+/// server transcodes a film into a small file for download.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Variant {
+    /// An MP4 at about this bit rate (video and audio), kbit/s.
+    Optimized {
+        /// `4000` or `8000` on a Kinolune server.
+        bitrate_kbps: u32,
+    },
+}
+
+/// Where a [`Variant`] stands.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum Prepared {
+    /// Ready: read it at this path of the same source.
+    Ready(VfsPath),
+    /// The source is making it; ask again later.
+    Pending {
+        /// 0.0..=1.0, when the source tells.
+        progress: Option<f64>,
+    },
+}
+
 /// A browsable media source: a local folder, an SMB share, an NFS export,
 /// a WebDAV collection, an SFTP directory.
 ///
@@ -101,6 +126,24 @@ pub trait Vfs: Send + Sync + fmt::Debug {
     fn as_write(&self) -> Option<&dyn VfsWrite> {
         None
     }
+
+    /// Asks the source for `variant` of the file at `path` (SRV-012).
+    /// With `start` the source starts making it (again, after a failure)
+    /// unless it is there or being made; without, it only tells how far it
+    /// got. Once it is [`Prepared::Ready`] it is read like any file of the
+    /// source.
+    ///
+    /// Errors: [`Unsupported`](crate::ErrorKind::Unsupported) for sources
+    /// that do not make variants (the default),
+    /// [`NotFound`](crate::ErrorKind::NotFound), or the error that stopped
+    /// the source making it.
+    fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
+        let _ = (variant, start);
+        Err(crate::VfsError::new(
+            crate::ErrorKind::Unsupported,
+            format!("{path}: this source does not make copies"),
+        ))
+    }
 }
 
 impl<T: Vfs + ?Sized> Vfs for Box<T> {
@@ -116,6 +159,9 @@ impl<T: Vfs + ?Sized> Vfs for Box<T> {
     fn as_write(&self) -> Option<&dyn VfsWrite> {
         (**self).as_write()
     }
+    fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
+        (**self).prepare(path, variant, start)
+    }
 }
 
 impl<T: Vfs + ?Sized> Vfs for std::sync::Arc<T> {
@@ -130,5 +176,8 @@ impl<T: Vfs + ?Sized> Vfs for std::sync::Arc<T> {
     }
     fn as_write(&self) -> Option<&dyn VfsWrite> {
         (**self).as_write()
+    }
+    fn prepare(&self, path: &VfsPath, variant: Variant, start: bool) -> Result<Prepared> {
+        (**self).prepare(path, variant, start)
     }
 }

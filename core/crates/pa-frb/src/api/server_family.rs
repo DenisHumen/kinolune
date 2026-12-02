@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: MPL-2.0
+//! One library of all the user's own servers in the app (SRV-025,
+//! ADR-0193 «Семья серверов»).
+//!
+//! The servers are the Kinolune sources of the app (each signed in with
+//! its own refresh token, SRV-006). [`server_family_catalog`] asks all of
+//! them through `pa_remote::Family` and unites the answers: a work on two
+//! servers is one entry with two sources; a server that does not answer
+//! is left out silently and comes back on the next call. Posters are read
+//! from the servers into the app's cache folder once.
+//!
+//! "Settings → Servers → Merge servers" uses [`server_family_admin`]: the
+//! owner's session of a source (the account the source signed in with),
+//! over the same pinned TLS connection, and the family calls of
+//! [`CoreServerAdmin`].
+//!
+//! Every call blocks on the network.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use pa_remote::model::{ImageKind, ItemKind, ListKind};
+use pa_remote::union::UnitedItem;
+use pa_remote::{Client, Family, FamilyCatalog};
+use pa_sources::SourceKind;
+
+use super::server_admin::{CoreServerAdmin, CoreServerAdminError};
+
+type AdminResult<T> = Result<T, CoreServerAdminError>;
+use super::sources::CoreSources;
+
+/// Poster width asked from the server.
+const POSTER_WIDTH: u32 = 342;
+/// Posters read at once.
+const POSTER_THREADS: usize = 6;
+
+/// Where a work is stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreFamilySource {
+    /// The server.
+    pub server_id: String,
+    /// The app's Kinolune source of that server, if the app has one.
+    pub source_id: Option<i64>,
+    /// Name of that source (the server as the user named it).
+    pub server_name: String,
+    /// Library on the server.
+    pub library_id: i64,
+    /// Path inside the library.
+    pub path: String,
+}
+
+/// An entry of the united catalog.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoreFamilyItem {
+    /// `tmdb:movie:<id>`, `tmdb:tv:<id>` or the global id of the item.
+    pub key: String,
+    /// `movie`, `show`, `episode` or `track`.
+    pub kind: String,
+    pub title: String,
+    pub original_title: Option<String>,
+    pub year: Option<i64>,
+    pub overview: Option<String>,
+    pub tmdb_id: Option<i64>,
+    pub duration_ms: Option<i64>,
+    pub added_ms: Option<i64>,
+    /// Poster in the app's cache folder, if the server has one.
+    pub poster_path: Option<String>,
+    /// Every server that has it now, in order.
+    pub sources: Vec<CoreFamilySource>,
+}
+
+/// A server of the user as the app sees it now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreFamilyServer {
+    pub source_id: i64,
+    pub name: String,
+    /// `https://host:port`.
+    pub address: String,
+    /// Known once it answered.
+    pub server_id: Option<String>,
+    /// `online`, `offline` (left out silently) or `sign_in` (the user has
+    /// to sign it in again).
+    pub state: String,
+}
+
+/// The united catalog of the user's servers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoreFamilyCatalog {
+    pub items: Vec<CoreFamilyItem>,
+    pub servers: Vec<CoreFamilyServer>,
+}
+
+struct Member {
+    source_id: i64,
+    name: String,
+    address: String,
+    fs: Option<Arc<pa_remote::ServerFs>>,
+}
+
+fn members(sources: &CoreSources) -> AdminResult<Vec<Member>> {
+    let list = sources.inner.list().map_err(|e| CoreServerAdminError {
+        code: "other".into(),
+        message: e.to_string(),
+    })?;
+    Ok(list
+        .into_iter()
+        .filter(|s| s.kind == SourceKind::Kinolune && s.enabled)
+        .map(|s| {
+            let fs = sources.inner.kinolune(s.id).ok();
+            Member {
+                source_id: s.id,
+                name: s.name,
+                address: fs
+                    .as_ref()
+                    .map_or_else(|| s.uri.clone(), |f| f.client().address().to_owned()),
+                fs,
+            }
+        })
+        .collect())
+}
+
+fn kind_name(kind: ItemKind) -> &'static str {
+    match kind {
+        ItemKind::Movie => "movie",
+        ItemKind::Show => "show",
+        ItemKind::Episode => "episode",
+        ItemKind::Track => "track",
+        _ => "other",
+    }
+}
+
+/// File name of a cached poster: only characters safe in any file system.
+fn poster_file(dir: &Path, server_id: &str, id: &str) -> PathBuf {
+    let clean = |s: &str| -> String {
+        s.chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect()
+    };
+    dir.join(format!("{}-{}.jpg", clean(server_id), clean(id)))
+}
+
+/// Reads the posters the cache lacks; a poster that fails is left out.
+fn posters(
+    items: &[UnitedItem],
+    clients: &HashMap<String, Arc<Client>>,
+    dir: &Path,
+) -> Vec<Option<String>> {
+    let _ = std::fs::create_dir_all(dir);
+    let jobs: Vec<_> = items
+        .iter()
+        .map(|u| {
+            if !u.item.has_poster {
+                return None;
+            }
+            // The metadata shown is that of the first online copy.
+            let server = u.sources.first()?.server_id.clone();
+            let id = match u.item.uid.split_once(':') {
+                Some((_, id)) if !u.item.uid.is_empty() => id.to_owned(),
+                _ => u.item.id.clone(),
+            };
+            Some((server, id))
+        })
+        .collect();
+    let mut out = vec![None; jobs.len()];
+    let chunk = jobs.len().div_ceil(POSTER_THREADS).max(1);
+    std::thread::scope(|scope| {
+        for (slots, jobs) in out.chunks_mut(chunk).zip(jobs.chunks(chunk)) {
+            scope.spawn(move || {
+                for (slot, job) in slots.iter_mut().zip(jobs) {
+                    let Some((server, id)) = job else { continue };
+                    let path = poster_file(dir, server, id);
+                    if !path.exists() {
+                        let Some(client) = clients.get(server) else {
+                            continue;
+                        };
+                        match client.image(id, ImageKind::Poster, Some(POSTER_WIDTH)) {
+                            Ok(bytes) => {
+                                let tmp = path.with_extension("part");
+                                if std::fs::write(&tmp, bytes).is_err()
+                                    || std::fs::rename(&tmp, &path).is_err()
+                                {
+                                    continue;
+                                }
+                            }
+                            Err(_) => continue,
+                        }
+                    }
+                    *slot = Some(path.to_string_lossy().into_owned());
+                }
+            });
+        }
+    });
+    out
+}
+
+fn assemble(
+    members: &[Member],
+    catalog: FamilyCatalog,
+    poster_dir: Option<&Path>,
+) -> CoreFamilyCatalog {
+    let by_address: HashMap<&str, &Member> =
+        members.iter().map(|m| (m.address.as_str(), m)).collect();
+    let source_of = |server_id: &str| -> Option<&Member> {
+        catalog
+            .addresses
+            .get(server_id)
+            .and_then(|a| by_address.get(a.as_str()).copied())
+    };
+    let clients: HashMap<String, Arc<Client>> = catalog
+        .addresses
+        .iter()
+        .filter_map(|(id, address)| {
+            let m = by_address.get(address.as_str())?;
+            Some((id.clone(), Arc::clone(m.fs.as_ref()?.client())))
+        })
+        .collect();
+    let posters = match poster_dir {
+        Some(dir) => posters(&catalog.items, &clients, dir),
+        None => vec![None; catalog.items.len()],
+    };
+    let items = catalog
+        .items
+        .iter()
+        .zip(posters)
+        .map(|(u, poster_path)| CoreFamilyItem {
+            key: u.key.clone(),
+            kind: kind_name(u.item.kind).to_owned(),
+            title: u.item.title.clone(),
+            original_title: u.item.original_title.clone(),
+            year: u.item.year,
+            overview: u.item.overview.clone(),
+            tmdb_id: u.item.tmdb_id,
+            duration_ms: u.item.duration_ms,
+            added_ms: u.item.added_ms,
+            poster_path,
+            sources: u
+                .sources
+                .iter()
+                .map(|s| {
+                    let m = source_of(&s.server_id);
+                    CoreFamilySource {
+                        server_id: s.server_id.clone(),
+                        source_id: m.map(|m| m.source_id),
+                        server_name: m.map(|m| m.name.clone()).unwrap_or_default(),
+                        library_id: s.library_id,
+                        path: s.path.clone(),
+                    }
+                })
+                .collect(),
+        })
+        .collect();
+    let servers = members
+        .iter()
+        .map(|m| {
+            let server_id = catalog
+                .addresses
+                .iter()
+                .find(|(_, a)| a.as_str() == m.address)
+                .map(|(id, _)| id.clone());
+            let state = if server_id.is_some() {
+                "online"
+            } else if m.fs.is_none() || catalog.needs_sign_in.contains(&m.address) {
+                "sign_in"
+            } else {
+                "offline"
+            };
+            CoreFamilyServer {
+                source_id: m.source_id,
+                name: m.name.clone(),
+                address: m.address.clone(),
+                server_id,
+                state: state.into(),
+            }
+        })
+        .collect();
+    CoreFamilyCatalog { items, servers }
+}
+
+fn family(members: &[Member]) -> Family {
+    Family::new(
+        members
+            .iter()
+            .filter_map(|m| m.fs.as_ref().map(|f| Arc::clone(f.client())))
+            .collect(),
+    )
+}
+
+fn list_kind(kind: &str) -> ListKind {
+    if kind == "shows" || kind == "show" {
+        ListKind::Shows
+    } else {
+        ListKind::Movies
+    }
+}
+
+/// `movies` or `shows` of all the user's servers that answer, united.
+/// Posters go to `poster_dir` (`None`: no posters).
+pub fn server_family_catalog(
+    sources: &CoreSources,
+    kind: String,
+    poster_dir: Option<String>,
+) -> Result<CoreFamilyCatalog, CoreServerAdminError> {
+    let members = members(sources)?;
+    let catalog = family(&members).catalog(list_kind(&kind));
+    Ok(assemble(
+        &members,
+        catalog,
+        poster_dir.as_deref().map(Path::new),
+    ))
+}
+
+/// Search on all the user's servers that answer, united.
+pub fn server_family_search(
+    sources: &CoreSources,
+    text: String,
+    limit: u32,
+    poster_dir: Option<String>,
+) -> Result<CoreFamilyCatalog, CoreServerAdminError> {
+    let members = members(sources)?;
+    let found = family(&members).search(text.trim(), limit.clamp(1, 200));
+    Ok(assemble(
+        &members,
+        found,
+        poster_dir.as_deref().map(Path::new),
+    ))
+}
+
+/// Path inside source `source_id` of a file of the united catalog, for the
+/// app's stream proxy (`fileStreamUri`); `None` when the server no longer
+/// has it.
+pub fn server_family_file(
+    sources: &CoreSources,
+    source_id: i64,
+    library_id: i64,
+    path: String,
+) -> Result<Option<String>, CoreServerAdminError> {
+    let fs = sources
+        .inner
+        .kinolune(source_id)
+        .map_err(|e| CoreServerAdminError {
+            code: "unauthorized".into(),
+            message: e.to_string(),
+        })?;
+    let found = fs
+        .path_of(library_id, &path)
+        .map_err(|e| CoreServerAdminError {
+            code: "network".into(),
+            message: e.message().to_owned(),
+        })?;
+    Ok(found.map(|p| p.as_str().trim_start_matches('/').to_owned()))
+}
+
+/// The session of source `source_id` for "Merge servers": the account the
+/// source signed in with. Family calls answer `forbidden` unless it is the
+/// owner signed in with a password; the app then asks for the owner's
+/// password ([`CoreServerAdmin::sign_in`]).
+pub fn server_family_admin(
+    sources: &CoreSources,
+    source_id: i64,
+) -> Result<CoreServerAdmin, CoreServerAdminError> {
+    let source = sources
+        .inner
+        .get(source_id)
+        .map_err(|e| CoreServerAdminError {
+            code: "not_found".into(),
+            message: e.to_string(),
+        })?;
+    let fs = sources
+        .inner
+        .kinolune(source_id)
+        .map_err(|e| CoreServerAdminError {
+            code: "unauthorized".into(),
+            message: e.to_string(),
+        })?;
+    Ok(CoreServerAdmin::from_client(
+        Arc::clone(fs.client()),
+        source.username.unwrap_or_default(),
+    ))
+}
+
+/// A new family key (64 hex characters): stays in memory, goes to the
+/// servers only over their pinned TLS sessions.
+#[flutter_rust_bridge::frb(sync)]
+pub fn server_family_new_key() -> String {
+    pa_remote::admin::new_family_key()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn poster_files_are_safe_names() {
+        let p = poster_file(Path::new("/c"), "1b2c-3d", "m/../12");
+        assert_eq!(p, Path::new("/c/1b2c_3d-m____12.jpg"));
+    }
+
+    #[test]
+    fn kinds() {
+        assert_eq!(list_kind("shows"), ListKind::Shows);
+        assert_eq!(list_kind("movies"), ListKind::Movies);
+        assert_eq!(kind_name(ItemKind::Show), "show");
+    }
+
+    #[test]
+    fn an_offline_server_is_reported_not_raised() {
+        let members = vec![Member {
+            source_id: 7,
+            name: "NAS".into(),
+            address: "https://nas:8487".into(),
+            fs: None,
+        }];
+        let out = assemble(&members, FamilyCatalog::default(), None);
+        assert!(out.items.is_empty());
+        assert_eq!(out.servers[0].state, "sign_in");
+        assert_eq!(out.servers[0].server_id, None);
+    }
+}

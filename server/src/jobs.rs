@@ -49,7 +49,7 @@ use crate::http::PeerAddr;
 use crate::media::Media;
 
 /// Job types a client may create.
-pub const CREATABLE: &[&str] = &[kinds::LIBRARY_SCAN];
+pub const CREATABLE: &[&str] = &[kinds::LIBRARY_SCAN, kinds::TRANSCODE_OPTIMIZE];
 /// How often a running job's progress is stored and sent.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 /// Most jobs in one list.
@@ -368,11 +368,13 @@ pub enum JobPriority {
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CreateJob {
-    /// Job type: `library_scan`.
+    /// Job type: `library_scan` or `transcode_optimize` (SRV-012).
     #[serde(rename = "type")]
     pub kind: String,
     /// Input of the job. `library_scan`: `{"library_id": <id>}` for one
-    /// library, `{}` for all.
+    /// library, `{}` for all. `transcode_optimize`: `{"file_id": <id>,
+    /// "bitrate_kbps": 4000 | 8000}` (an optimized copy for download; any
+    /// user asks for one with `POST /api/v1/files/{id}/optimize`).
     #[serde(default = "empty_object")]
     #[schema(value_type = Object)]
     pub params: Value,
@@ -462,7 +464,7 @@ where
 
 /// Creates a job.
 ///
-/// Queues a job of a known type (`library_scan`). If a job of the same type
+/// Queues a job of a known type (`library_scan`, `transcode_optimize`). If a job of the same type
 /// and parameters is already pending (queued, waiting, running, paused or
 /// retrying), returns that one with 200 instead. Progress follows on the
 /// event stream (`/api/v1/events`). For an administrator signed in with a
@@ -480,7 +482,7 @@ where
         (status = 400, description = "Unknown type or invalid parameters", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Not an administrator", body = ApiError),
-        (status = 404, description = "No such library", body = ApiError),
+        (status = 404, description = "No such library or file", body = ApiError),
         (status = 422, description = "Malformed body"),
     )
 )]
@@ -488,6 +490,7 @@ pub(crate) async fn create_job(
     ConnectInfo(PeerAddr(peer)): ConnectInfo<PeerAddr>,
     State(jobs): State<Jobs>,
     State(media): State<Media>,
+    State(library): State<crate::Library>,
     State(auth): State<Auth>,
     who: Option<Extension<Principal>>,
     Json(body): Json<CreateJob>,
@@ -499,6 +502,19 @@ pub(crate) async fn create_job(
             body.kind,
             CREATABLE.join(", ")
         )));
+    }
+    if body.kind == kinds::TRANSCODE_OPTIMIZE {
+        // {"file_id": <int>, "bitrate_kbps": 4000 | 8000} (SRV-012).
+        let (file, kbps) =
+            crate::transcode::optimize::params(&body.params).map_err(AuthError::Invalid)?;
+        crate::stream::file_path(&library, &media, file).await?;
+        let job = NewJob::new(body.kind, json!({"file_id": file, "bitrate_kbps": kbps}))
+            .priority(match body.priority {
+                JobPriority::Background => priority::BACKGROUND,
+                JobPriority::UserWaiting => priority::USER_WAITING,
+            })
+            .max_attempts(2);
+        return submitted(jobs, job, who.as_ref()).await;
     }
     let Some(params) = body.params.as_object() else {
         return Err(AuthError::Invalid("params must be an object".to_owned()));
@@ -527,13 +543,23 @@ pub(crate) async fn create_job(
         }
     }
     let params = library.map_or_else(empty_object, |id| json!({"library_id": id}));
-    let mut job = NewJob::new(body.kind, params)
+    let job = NewJob::new(body.kind, params)
         .priority(match body.priority {
             JobPriority::Background => priority::BACKGROUND,
             JobPriority::UserWaiting => priority::USER_WAITING,
         })
         .max_attempts(3);
-    if let Some(Extension(p)) = &who
+    submitted(jobs, job, who.as_ref()).await
+}
+
+/// Queues `job` (made by `who`): 201 with a new job, 200 with the same one
+/// pending already.
+async fn submitted(
+    jobs: Jobs,
+    mut job: NewJob,
+    who: Option<&Extension<Principal>>,
+) -> Result<Response, AuthError> {
+    if let Some(Extension(p)) = who
         && let Some(device) = &p.device_id
     {
         job = job.created_by_device(device.clone());

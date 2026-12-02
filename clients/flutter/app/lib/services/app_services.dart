@@ -44,6 +44,7 @@ import '../sources/cloud_link.dart';
 import '../sources/discovery.dart';
 import '../sources/jellyfin_link.dart';
 import '../sources/kinolune_link.dart';
+import '../sources/server_family.dart';
 import '../sources/server_admin.dart';
 import '../sources/plex_link.dart';
 import '../sources/subsonic_link.dart';
@@ -83,6 +84,7 @@ class AppServices extends ChangeNotifier {
     this.kinolune,
     this.serverSetup,
     this.serverNotices,
+    this.serverFamily,
     this.trakt,
     this.cloud,
     this.discovery = const NoSourceDiscovery(),
@@ -123,7 +125,15 @@ class AppServices extends ChangeNotifier {
            reviewInbox ??
            (library is RustLibrary ? RustReviewInbox(library) : null),
        preferences = preferences ?? MemoryPreferences(),
-       queries = queries ?? LibraryQueries.forLibrary(library),
+       // SRV-025: the united catalog of the user's servers joins the
+       // library screens.
+       queries = switch (serverFamily) {
+         final family? => FamilyLibraryQueries(
+           queries ?? LibraryQueries.forLibrary(library),
+           family,
+         ),
+         null => queries ?? LibraryQueries.forLibrary(library),
+       },
        clock = clock ?? DateTime.now,
        sourceManager = sourceManager ?? LibrarySourceManager(library),
        availability = availability ?? NoAvailability(),
@@ -481,6 +491,10 @@ class AppServices extends ChangeNotifier {
   /// Setting up the own server from the app (SRV-021): owner, folders,
   /// scans; null without the Rust core.
   final ServerSetupLink? serverSetup;
+
+  /// One library of all the user's own servers (SRV-025); null without
+  /// the Rust core.
+  final ServerFamily? serverFamily;
 
   /// Owner sessions of this run (SRV-021), in memory only.
   final serverSessions = ServerSessions();
@@ -1864,6 +1878,7 @@ class AppServices extends ChangeNotifier {
 
   @override
   void dispose() {
+    serverFamily?.dispose();
     unawaited(_syncSub?.cancel());
     unawaited(_recognitionSub?.cancel());
     recognitionStatus.dispose();
