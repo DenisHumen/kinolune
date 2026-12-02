@@ -298,7 +298,19 @@ jobs:
           cp "$swift" tools/bindings/PACore/Sources/PACore/PACore.swift
           ls tools/bindings/PACore
       - name: FFmpeg for test media (generated here, never shipped)
-        run: brew install ffmpeg && ffmpeg -hide_banner -version | head -1
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_CURL_RETRIES: "5"
+        run: |
+          # Bottles come from ghcr.io, which the runners sometimes cannot
+          # resolve for a minute (BUG-039): retry with a growing pause.
+          for try in 1 2 3 4 5; do
+            brew install ffmpeg && break
+            [ "$try" -lt 5 ] || { echo "::error::brew install ffmpeg failed 5 times"; exit 1; }
+            echo "::warning::brew install ffmpeg failed, retry $try"; sleep $((try * 30))
+          done
+          ffmpeg -hide_banner -version | head -1
       - name: Contract fixtures and QA-002 MKVs
         run: |
           "$PKG/scripts/make-fixtures.sh" "$RUNNER_TEMP/fixtures"
@@ -343,7 +355,19 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Sample video (FFmpeg for test data only, never shipped)
-        run: brew install ffmpeg && "$EXAMPLE/tool/make_sample.sh"
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_CURL_RETRIES: "5"
+        run: |
+          # Bottles come from ghcr.io, which the runners sometimes cannot
+          # resolve for a minute (BUG-039): retry with a growing pause.
+          for try in 1 2 3 4 5; do
+            brew install ffmpeg && break
+            [ "$try" -lt 5 ] || { echo "::error::brew install ffmpeg failed 5 times"; exit 1; }
+            echo "::warning::brew install ffmpeg failed, retry $try"; sleep $((try * 30))
+          done
+          "$EXAMPLE/tool/make_sample.sh"
       - name: Build the example (Swift Package Manager)
         working-directory: ${{ env.EXAMPLE }}
         run: |
