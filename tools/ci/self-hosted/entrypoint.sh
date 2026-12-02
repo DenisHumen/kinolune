@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 #
-# Entry point of one ephemeral runner container (ADR-NNNN): prepare the warm
+# Entry point of one ephemeral runner container (ADR-0197): prepare the warm
 # cache volume, read a single-use just-in-time runner config from stdin (never
 # from the container environment or command line, which other users of the
 # host can see), run exactly one job, enforce the cache size limit, exit.
@@ -43,6 +43,11 @@ rm -rf "$GRADLE_USER_HOME/init.d" "$GRADLE_USER_HOME/init.gradle" \
 if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
   mkdir -p "$ANDROID_HOME"
   cp -a /opt/android-seed/. "$ANDROID_HOME/"
+fi
+# Same as the GitHub-hosted image: SDK licences accepted, so Gradle can
+# fetch the NDK and platforms the build asks for.
+if [ ! -f "$ANDROID_HOME/licenses/android-sdk-license" ]; then
+  yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 fi
 
 # Gradle/JVM do not read *_proxy variables.

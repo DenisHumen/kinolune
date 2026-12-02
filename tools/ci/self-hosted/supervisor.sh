@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 #
-# Supervisor of the ephemeral self-hosted runners (ADR-NNNN). Keeps two tiers
+# Supervisor of the ephemeral self-hosted runners (ADR-0197). Keeps two tiers
 # of runner containers alive, each slot with its own cache volume and its own
 # internal network:
 #   main  label kinolune-175-main: push/dispatch/schedule on main
@@ -16,15 +16,15 @@
 #
 # Settings (environment, or the file in KR_ENV_FILE):
 #   KR_REPO             owner/repo                         (DenisHumen/kinolune)
-#   KR_MAIN_SLOTS       runners for main                   (2)
-#   KR_PR_SLOTS         runners for pull requests          (2)
+#   KR_MAIN_SLOTS       runners for main                   (1)
+#   KR_PR_SLOTS         runners for pull requests          (4)
 #   KR_CPUSET           CPUs shared by all runners         (16-31: 16 threads)
-#   KR_MEMORY           memory cap per runner              (12g)
+#   KR_MEMORY           memory cap per runner              (10g)
 #   KR_TMPFS            size of /tmp in a runner (in RAM)  (4g)
 #   KR_CACHE_MAX_GB     cache volume size guard            (80)
 #   KR_DISK_PATH        filesystem of the Docker root      (/)
 #   KR_DISK_MIN_GB      kill all runners below this free   (150)
-#   KR_CONTAINER_MAX_GB kill a runner whose layer is above (60)
+#   KR_CONTAINER_MAX_GB kill a runner whose layer is above (100)
 #   GH_CONFIG_DIR       gh login that may manage runners of KR_REPO
 #                       (fine-grained token: Administration read/write on
 #                       this repository only, see README)
@@ -35,15 +35,15 @@ here="$(cd "$(dirname "$0")" && pwd)"
 [ -n "${KR_ENV_FILE:-}" ] && [ -f "$KR_ENV_FILE" ] && . "$KR_ENV_FILE"
 
 KR_REPO="${KR_REPO:-DenisHumen/kinolune}"
-KR_MAIN_SLOTS="${KR_MAIN_SLOTS:-2}"
-KR_PR_SLOTS="${KR_PR_SLOTS:-2}"
+KR_MAIN_SLOTS="${KR_MAIN_SLOTS:-1}"
+KR_PR_SLOTS="${KR_PR_SLOTS:-4}"
 KR_CPUSET="${KR_CPUSET:-16-31}"
-KR_MEMORY="${KR_MEMORY:-12g}"
+KR_MEMORY="${KR_MEMORY:-10g}"
 KR_TMPFS="${KR_TMPFS:-4g}"
 KR_CACHE_MAX_GB="${KR_CACHE_MAX_GB:-80}"
 KR_DISK_PATH="${KR_DISK_PATH:-/}"
 KR_DISK_MIN_GB="${KR_DISK_MIN_GB:-150}"
-KR_CONTAINER_MAX_GB="${KR_CONTAINER_MAX_GB:-60}"
+KR_CONTAINER_MAX_GB="${KR_CONTAINER_MAX_GB:-100}"
 IMAGE="kinolune-runner:local"
 PROXY_IMAGE="kinolune-runner-proxy:local"
 NET_OUT="kinolune-runner-egress"

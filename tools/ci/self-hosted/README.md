@@ -36,7 +36,7 @@
 6. **Одноразовые контейнеры и JIT-регистрация.** Для каждой задачи супервизор получает через API одноразовую JIT-конфигурацию (`generate-jitconfig`: имя и метки фиксирует GitHub, только одна задача, зарегистрировать другие раннеры ею нельзя) и передаёт её в контейнер через stdin — её нет ни в `docker inspect`, ни в списке процессов. После задачи контейнер удаляется (`--rm`), следующий стартует с чистой файловой системой.
 7. **Без прав.** Пользователь `runner` (uid 1001, на хосте такого нет) без `sudo` и групп; `--cap-drop ALL`, `no-new-privileges`; нет сокета Docker, `--privileged`, устройств (USB, adb, GPU), каталогов хоста — только именованный том кэша; `/tmp` — tmpfs.
 8. **Сеть.** У каждого слота своя `--internal` сеть без адреса шлюза на мосту хоста (`inhibit_ipv4`): нет маршрута ни в LAN, ни к хосту (sshd, adb, другие сервисы), ни в интернет, ни к соседним слотам. Выход — только через прокси (см. `proxy/`).
-9. **Ресурсы и диск.** Все раннеры делят 16 потоков (`--cpuset-cpus`, по умолчанию `16-31`) с пониженным весом (`--cpu-shares 512`), память — `KR_MEMORY` на контейнер без swap, `--pids-limit`. Сторож каждые 30 с убивает раннеры, если на диске Docker осталось меньше `KR_DISK_MIN_GB` (150 ГБ) или контейнер записал больше `KR_CONTAINER_MAX_GB` (60 ГБ); кэш больше `KR_CACHE_MAX_GB` (80 ГБ) очищается до и после задачи.
+9. **Ресурсы и диск.** Все раннеры делят 16 потоков (`--cpuset-cpus`, по умолчанию `16-31`) с пониженным весом (`--cpu-shares 512`), память — `KR_MEMORY` на контейнер без swap, `--pids-limit`. Сторож каждые 30 с убивает раннеры, если на диске Docker осталось меньше `KR_DISK_MIN_GB` (150 ГБ) или контейнер записал больше `KR_CONTAINER_MAX_GB` (100 ГБ); кэш больше `KR_CACHE_MAX_GB` (80 ГБ) очищается до и после задачи.
 
 ### Остаточные риски
 
@@ -54,7 +54,7 @@ ssh <server>
 mkdir -p ~/.config/kinolune-runner/gh && chmod 700 ~/.config/kinolune-runner ~/.config/kinolune-runner/gh
 # fine-grained токен (см. «Остаточные риски»); --insecure-storage — файл в 0700, не общий keyring
 GH_CONFIG_DIR=~/.config/kinolune-runner/gh gh auth login -h github.com --with-token --insecure-storage < token-file
-printf 'KR_MAIN_SLOTS=2\nKR_PR_SLOTS=2\nKR_CPUSET=16-31\nKR_MEMORY=12g\n' > ~/.config/kinolune-runner/env
+printf 'KR_MAIN_SLOTS=1\nKR_PR_SLOTS=4\nKR_CPUSET=16-31\nKR_MEMORY=10g\n' > ~/.config/kinolune-runner/env
 cd ~/kinolune-runner && nice -n 10 ./supervisor.sh build
 cp kinolune-runner.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now kinolune-runner

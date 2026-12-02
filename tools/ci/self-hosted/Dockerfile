@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Ephemeral self-hosted GitHub Actions runner for TRUSTED CI only (ADR-NNNN).
+# Ephemeral self-hosted GitHub Actions runner for TRUSTED CI only (ADR-0197).
 # One container = one job (--ephemeral), then it is destroyed. No sudo, no
 # Docker CLI, no privileges; the supervisor (supervisor.sh) adds the network
 # and resource limits. Toolchains that change often (Rust toolchain, Flutter,
@@ -79,6 +79,7 @@ ENV CARGO_HOME=${KR_CACHE}/cargo \
     npm_config_cache=${KR_CACHE}/npm \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
     ImageOS=ubuntu24 \
+    NODE_USE_ENV_PROXY=1 \
     PATH=/home/runner/cache/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 USER runner
