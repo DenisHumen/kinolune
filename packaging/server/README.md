@@ -78,6 +78,10 @@ cosign verify ghcr.io/denishumen/kinolune-server:latest \
 docker build -f packaging/server/Dockerfile -t kinolune-server .   # из корня репозитория
 ```
 
+### Логотип образа
+
+Аватар контейнера — знак v2 «Стеклянный полумесяц» (DSN-027) на весь квадрат, в безопасной зоне круглой обрезки: [`design/brand/export/container/`](../../design/brand/export/container/) (`avatar.svg`, `avatar-512.png`, `avatar-1024.png`). Образ несёт метку `io.artifacthub.package.logo-url` со ссылкой на `avatar-512.png`; у OCI нет стандартной метки логотипа. Аватар на Docker Hub и в GHCR (он берётся у владельца репозитория или организации) загружается вручную в настройках — это делает владелец.
+
 ## Бинарники
 
 В GitHub Releases (`server-v<версия>`) и артефактах CI (`.github/workflows/server.yml`):

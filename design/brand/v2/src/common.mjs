@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Shared geometry and helpers for the Kinolune logo v2 concepts (DSN-024).
+// Shared geometry and helpers for the Kinolune logo v2 concepts (DSN-027).
 // Everything is plain SVG on a 1024 grid; scripts/brand-build-v2.mjs renders it.
 
 import { readFileSync } from 'node:fs';

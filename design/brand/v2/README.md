@@ -1,14 +1,16 @@
-# Логотип v2 в стиле Apple: два финалиста (DSN-024)
+# Логотип v2 в стиле Apple: два финалиста (DSN-027)
 
 Запрос владельца 2026-12-02: новый знак «как будто делали дизайнеры», в стиле Apple, для иконок приложения на всех платформах и для контейнера сервера (Docker Hub, GHCR). ASCII-лого для fastfetch будет позже, не в этой задаче.
 
-В первом туре было четыре концепции, их оценивали три независимых судьи. Здесь доработаны два финалиста с учётом всех замечаний. **Нужен выбор владельца.** Настоящие иконки приложения (`design/brand/src`, `export/`) пока не тронуты; их переключит отдельный PR после выбора.
+В первом туре было четыре концепции, их оценивали три независимых судьи. Здесь доработаны два финалиста с учётом всех замечаний.
+
+> **Выбор владельца 2026-12-02: вариант A «Стеклянный полумесяц» (`glass-crescent`).** Из него собраны все иконки приложений, пакетов и контейнера сервера (`design/brand/export/`, копии — `npm run brand:apply`), см. [`../README.md`](../README.md). Вариант B «Лунный проектор» остаётся запасным знаком для промо, сайта и заставок; для иконок приложения он не используется.
 
 ![Сравнение финалистов](board.png)
 
 ## Варианты
 
-| | A · Стеклянный полумесяц | B · Лунный проектор |
+| | A · Стеклянный полумесяц — **выбран** | B · Лунный проектор — запасной (промо) |
 |---|---|---|
 | Иконка | ![A](glass-crescent/png/app-icon-light-180.png) | ![B](cinema-light/png/app-icon-light-180.png) |
 | Смысл | Полумесяц («lune») из матового жидкого стекла держит кнопку «плей» («кино»). Сразу читается как «ночной кинотеатр» | Полумесяц — отражатель проектора: из лампы в его чаше к экрану идёт конус лунного света. «Lune» — луна, «кино» — луч |
@@ -46,7 +48,7 @@ v2/
 │   ├── png/                                 # рендеры 180/64/32/16, слои, локапы
 │   ├── preview.png                          # лист: все виды, размеры, слои, обои, телефон
 │   ├── notes.md                             # идея, построение, цвета, что исправлено
-│   └── export/                              # экспорт для платформ (в .gitignore до выбора)
+│   └── export/                              # экспорт B для промо (в .gitignore); экспорт A — design/brand/export/
 └── board.png                # сравнение двух вариантов
 ```
 
@@ -57,9 +59,10 @@ v2/
 ```bash
 cd design
 npm run brand:v2                                  # исходники, png/, preview.png, board.png
-npm run brand:v2:export -- glass-crescent         # → brand/v2/glass-crescent/export/
+npm run brand:v2:export -- glass-crescent         # → brand/export/ (текущий знак, закоммичен)
+npm run brand:apply                               # копии в приложениях и пакетах
 npm run brand:v2:export -- cinema-light --out DIR # в любой каталог
-npm run brand:v2:check                            # CI: SVG-исходники не устарели
+npm run brand:v2:check                            # CI: SVG-исходники и brand/export не устарели
 ```
 
 | Платформа | Что получается | Из каких слоёв |
@@ -67,7 +70,7 @@ npm run brand:v2:check                            # CI: SVG-исходники �
 | **iOS / iPadOS** (`apple/ios/AppIcon.appiconset`) | `AppIcon-1024.png`, `-dark`, `-tinted` + `Contents.json` (одна иконка 1024 с видами luminosity dark/tinted, Xcode 16+) | фон + стекло + глиф на полный квадрат; маску накладывает система |
 | **Liquid Glass / Icon Composer** (`apple/icon-composer/<вид>/`) | `background`, `glass`, `glyph` в SVG и PNG 1024 для каждого вида | слои как есть. В Icon Composer: фон → Background, `glass` → группа со стеклом (Liquid Glass включён), `glyph` → верхняя группа. Файл `.icon` собирается на Mac в Icon Composer, без него — шаг ручной |
 | **macOS** (`apple/macos/AppIcon.iconset`) | 16…512 @1x/@2x; `iconutil -c icns AppIcon.iconset` на Mac | плитка 824 на холсте 1024 с тенью (сетка Apple); 16 и 32 px — из мастера 16–32 px |
-| **tvOS** (`apple/tvos/`) | layered image: `app-icon` 400×240 @1x/@2x и `app-store` 1280×768, слои back/middle/front | back = фон (на весь холст), middle = стекло, front = глиф — даёт параллакс при фокусе |
+| **tvOS** (`apple/tvos/Assets.xcassets`) | каталог Xcode `App Icon & Top Shelf Image.brandassets`: layered `App Icon` 400×240 @1x/@2x и `App Icon - App Store` 1280×768, слои Back/Middle/Front, Top Shelf 1920×720 и Wide 2320×720 @1x/@2x | back = фон (на весь холст), middle = стекло, front = глиф — даёт параллакс при фокусе |
 | **Android** (`android/res/`) | adaptive: `ic_launcher_foreground` (стекло + глиф, в безопасной зоне 66 dp), `ic_launcher_background` (фон), `ic_launcher_monochrome` (символ, Android 13 themed); legacy `ic_launcher`, `ic_launcher_round`; `tv_banner` 320×180; `play-store-512.png` | как у v1, имена файлов те же — замена без правки манифеста |
 | **Windows** (`windows/app.ico`) | 16, 24, 32, 48, 64, 256 | ≤ 32 px — мастер 16–32 px, крупнее — плитка с полем |
 | **Linux** (`linux/icons/hicolor/`) | PNG 16…512, `scalable/app.kinolune.svg`, `symbolic/app.kinolune-symbolic.svg`, `.desktop` | плитка с полем; symbolic — символ одной заливкой #2e3436 (GNOME/KDE перекрашивают сами) |
@@ -92,5 +95,5 @@ npm run brand:v2:check                            # CI: SVG-исходники �
 
 ## Что проверено и что нет
 
-- Проверено: рендеры resvg 1024/180/64/32/16 во всех трёх видах, на тёмных и светлых обоях, крупно по пикселям; экспорт обоих вариантов (99 файлов) собирается одной командой; `brand:v2:check` и `reuse lint` зелёные.
+- Проверено: рендеры resvg 1024/180/64/32/16 во всех трёх видах, на тёмных и светлых обоях, крупно по пикселям; экспорт обоих вариантов (121 файл) собирается одной командой; после выбора — сборка Linux и Android с иконками A (`docs/screenshots/progress/dsn-027/`); `brand:v2:check` и `reuse lint` зелёные.
 - Не проверено: вид на настоящих устройствах (iPhone, Mac, Android-лаунчеры с разными масками, телевизор), сборка `.icon` в Icon Composer и `.icns` через `iconutil` — нужен Mac. Подписи на `preview.png` и `board.png` рисуются системным шрифтом, поэтому эти два файла не сверяются побайтно.

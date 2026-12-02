@@ -2,81 +2,114 @@
 
 # Бренд Kinolune
 
-Краткий брендбук (DSN-006). Рабочее имя продукта — **Kinolune** (ADR-0011, DEC-004). Пока товарные знаки не проверены вручную, имя в UI задаётся одной константой, а репозиторий и пакеты не переименовываются.
+Краткий брендбук. Рабочее имя продукта — **Kinolune** (ADR-0011, DEC-004). Пока товарные знаки не проверены вручную, имя в UI задаётся одной константой, а репозиторий и пакеты не переименовываются.
 
-![Превью всех ассетов](preview.png)
+**Текущий знак — логотип v2 «Стеклянный полумесяц»** (DSN-027). Владелец выбрал его 2026-12-02 из двух финалистов (PR #513); все иконки приложений, пакетов и контейнера сервера собраны из него. Второй финалист, «Лунный проектор» (`v2/cinema-light/`), остаётся запасным знаком для промо, сайта и заставок; для иконок приложения он не используется. Знак v1 (DSN-006) лежит в [`v1/`](v1/) как история; из него пока собраны только иконки ОС (`distro/`), их переведут на v2 отдельным проходом вместе с логотипом fastfetch.
 
-> Логотип v2 в стиле Apple (DSN-024): два финалиста на выбор владельца — [`v2/README.md`](v2/README.md). Пока выбор не сделан, действует знак v1 ниже.
+![Превью знака v2: все виды, размеры, слои](v2/glass-crescent/preview.png)
 
 ## Идея знака
 
-«Кино» + «lune» (луна): **полумесяц держит кнопку «плей»**. Две простые геометрические фигуры — круг минус круг и скруглённый треугольник. Знак читается от 16 px (вкладка браузера, трей) до экрана телевизора; на 16–32 px используется вариант с крупным знаком и меньшими полями (`app-icon-small.svg`).
+«Кино» + «lune» (луна): **полумесяц из матового жидкого стекла держит сплошную кнопку «плей»**, как экран, который светится вечером в тёмной комнате. Свет падает сверху слева, поле идёт от бордо к графиту. Подробно о построении и о том, что поправили после первого тура, — [`v2/glass-crescent/notes.md`](v2/glass-crescent/notes.md).
 
-## Цвета
+- **Плитка:** скругление с непрерывной кривизной (squircle), как у иконок Apple: радиус 22,37 % стороны, сглаживание угла 60 %. Это не обычный `rx`.
+- **Сетка 1024.** Луна — круг r 318 минус круг r 258; «плей» — равносторонний треугольник со скруглёнными углами. Пара центрируется по оптическому центру.
+- **Три слоя:** фон, стекло (полупрозрачный полумесяц), глиф («плей»). Из них собираются Liquid Glass / Icon Composer, параллакс tvOS и adaptive-иконка Android.
+- **Виды:** основной (светлый в терминах iOS), тёмный, tinted (только серые, тонирует система). Для 16–32 px у каждого вида свой мастер без размытий и бликов: луна толще, зазор до «плея» больше.
+- **Символ** одной заливкой (`monochrome.svg`): тематическая иконка Android 13+, symbolic Linux, монохромные виджеты.
 
-| Роль | Цвет | Где |
+## Цвета (палитра v2 «Бордо и графит»)
+
+Знак построен на палитре [`docs/design/palette-v2.md`](../../docs/design/palette-v2.md). Ни кислотных, ни холодных цветов; градиенты очень мягкие, против полос — лёгкое зерно.
+
+| Роль | Цвет | Где в знаке |
 |---|---|---|
-| Ночь, верх градиента | `#14203A` | фон иконки, баннер TV |
-| Ночь, низ градиента | `#070B16` | фон иконки, баннер TV |
-| Луна | `#F3EFE4` | полумесяц, словесный знак на тёмном |
-| Акцент «лунный бирюзовый» | `#49D1D8` = `color.lune.400` | «плей» на тёмном, ссылки и фокус в UI |
-| Акцент на светлом | `#00777D` = `color.lune.600` | «плей» на светлом, `accent.default` (белый текст 5,3:1) |
-| Чернила | `#16161C` | словесный знак на светлом |
+| `bg` | `#161214` | низ поля иконки, фон баннера TV, Top Shelf, заставка Android |
+| бордо (производный) | `#5C2333` → `#381722` | верх и середина поля |
+| `accent` | `#C27580` | кнопка «плей» (`#F6CBD0` → `#DE96A1` → `#B9606E`) и свет «лампы» |
+| `accent2` | `#C8B6A6` | стеклянный полумесяц (`#FFF4EA` 58 % → `#C8B6A6` 14 %) |
+| `text` | `#EFE6E6` | словесный знак на тёмном |
+| чернила | `#1E1619` | словесный знак на светлом |
 
-Акцент UI — рампа `color.lune.100…800` в [`../tokens/primitive.tokens.json`](../tokens/primitive.tokens.json) (OKLCH, тон 200). Все пары текста и фона проходят WCAG AA (`just design check`). Сознательно не фиолетово-оранжевый (Infuse) и не цвета других медиаплееров. Красный остаётся только для LIVE.
+Контраст на 16 px (WCAG): луна к полю ≈ 10,9:1, «плей» к полю ≈ 7,7:1. Таблица цветов всех трёх видов — в [`notes.md`](v2/glass-crescent/notes.md#цвета). Акцент интерфейса пока прежний (`color.lune.*` в токенах); переход UI на палитру v2 — задача редизайна (DSN-017 и далее), а не этой.
 
 ## Шрифт и словесный знак
 
-Словесный знак — **Inter Display SemiBold** (OFL-1.1), трекинг −1 %, переведён в кривые скриптом [`../scripts/brand-wordmark.mjs`](../scripts/brand-wordmark.mjs) — от установленных шрифтов ничего не зависит. Других шрифтов в бренде нет; в интерфейсе — Inter (см. [`../fonts/`](../fonts/README.md)).
+Словесный знак — **Inter Display SemiBold** (OFL-1.1), трекинг −1 %, переведён в кривые скриптом [`../scripts/brand-wordmark.mjs`](../scripts/brand-wordmark.mjs) в [`src/wordmark.svg`](src/wordmark.svg) — от установленных шрифтов ничего не зависит. Он общий для v1 и v2. Локап v2 — плитка иконки + словесный знак (как в App Store), а не голый знак перед словом.
 
 ## Правила использования
 
-- Знак и словесный знак не растягивать, не поворачивать, не перекрашивать в произвольные цвета, не добавлять обводки и тени.
-- Охранное поле вокруг знака — не меньше ¼ его высоты.
-- Минимальный размер: знак — 16 px; локап «знак + Kinolune» — 96 px по ширине.
-- На тёмном фоне — `lockup-dark`, на светлом — `lockup-light`. На фото и арте — только на затемнении (`scrim/*`).
-- Монохромный вариант (тематические иконки Android 13+, symbolic-иконка Linux) — одна заливка, оба элемента одним цветом.
-- Чужие логотипы рядом со знаком (Plex, Jellyfin, Twitch и т. п.) — только по их brand guidelines (DSN-007). Ассеты Infuse/Firecore, Dolby, DTS, Fedora не используем.
+- Знак, плитку и словесный знак не растягивать, не поворачивать, не перекрашивать в произвольные цвета, не добавлять обводки и тени поверх собственных.
+- Охранное поле вокруг плитки или знака — не меньше ¼ его высоты.
+- Минимальный размер: иконка — 16 px (только из мастера 16–32 px, не уменьшением большой); локап — 96 px по ширине.
+- На тёмном фоне — `lockup-dark`, на светлом — `lockup-light`; голый знак — `mark` на тёмном, `mark-on-light` на светлом. На фото и арте — только на затемнении (`../placeholders/` → `scrim/*`).
+- Монохромный вариант — одна заливка, луна и «плей» одним цветом.
+- Запасной знак «Лунный проектор» — только промо, сайт и заставки; рядом с иконкой приложения не ставить.
+- Чужие логотипы рядом со знаком (Plex, Jellyfin, Twitch и т. п.) — только по их brand guidelines (DSN-007). Ассеты Apple (SF Symbols, шаблоны иконок), Infuse/Firecore, Dolby, DTS, Fedora не используем: всё нарисовано с нуля кодом.
 
 ## Файлы
 
 ```
 brand/
-├── src/                 # мастер-файлы (правятся руками)
-│   ├── mark.svg         # знак, сетка 1024; пути с id "moon" и "play"
-│   └── wordmark.svg     # словесный знак в кривых (генерирует brand-wordmark.mjs)
-├── export/              # всё ниже генерирует scripts/brand-build.mjs — руками не править
-│   ├── svg/             # app-icon, app-icon-small, app-icon-full-bleed, lockup-dark/light, tv-banner
-│   ├── android/res/     # mipmap-*/ic_launcher{,_round,_foreground,_background,_monochrome}.png,
-│   │                    # mipmap-anydpi-v26/*.xml (adaptive + themed), drawable-xhdpi/tv_banner.png
+├── src/wordmark.svg       # словесный знак в кривых (общий для v1 и v2)
+├── v2/                    # логотип v2 (DSN-027), подробно — v2/README.md
+│   ├── src/               # исходники (правятся руками): common.mjs, glass-crescent.mjs, cinema-light.mjs
+│   ├── glass-crescent/    # ТЕКУЩИЙ знак: SVG видов, слои, mark, monochrome, lockup, png/, preview.png, notes.md
+│   ├── cinema-light/      # запасной знак (промо, сайт, заставки)
+│   └── board.png          # сравнение двух финалистов
+├── export/                # иконки всех платформ из glass-crescent — генерирует brand-build-v2.mjs, руками не править
+│   ├── apple/ios/         # AppIcon.appiconset: 1024 светлый, тёмный, tinted + Contents.json
+│   ├── apple/icon-composer/{light,dark,tinted}/   # background, glass, glyph (SVG + PNG 1024) для Icon Composer
+│   ├── apple/macos/       # AppIcon.iconset 16…512 @1x/@2x (`iconutil -c icns` на Mac)
+│   ├── apple/tvos/        # Assets.xcassets: App Icon & Top Shelf Image.brandassets (слои Back/Middle/Front)
+│   ├── android/res/       # mipmap-*/ic_launcher{,_round,_foreground,_background,_monochrome}.png,
+│   │                      # mipmap-anydpi-v26/*.xml (adaptive + themed), drawable-xhdpi/tv_banner.png
 │   ├── android/play-store-512.png
-│   ├── linux/           # icons/hicolor/{16…512, scalable, symbolic}/apps/app.kinolune.*, app.kinolune.desktop
-│   ├── windows/app.ico  # 16–256 px
-│   ├── web/             # favicon.svg, favicon.ico, icon-192/512.png, apple-touch-icon.png
-│   └── logo/            # lockup-dark.png, lockup-light.png
-└── preview.png          # сводный лист для ревью
+│   ├── linux/             # icons/hicolor/{16…512, scalable, symbolic}/apps/app.kinolune.*, app.kinolune.desktop
+│   ├── windows/app.ico    # 16, 24, 32, 48, 64, 256
+│   ├── web/               # favicon.svg, favicon.ico, icon-192/512, maskable-512, apple-touch-icon
+│   ├── container/         # avatar.svg, avatar-512.png, avatar-1024.png (Docker Hub, GHCR)
+│   └── logo/              # mark, mark-on-light, monochrome, lockup-dark/light (SVG + PNG)
+└── v1/                    # знак v1 (DSN-006), история; только иконки ОС в distro/
+    ├── src/mark.svg
+    ├── export/            # генерирует brand-build.mjs
+    └── preview.png
 ```
 
-Плейсхолдеры для отсутствующего арта — в [`../placeholders/`](../placeholders/README.md).
+Где лежат копии (их обновляет `npm run brand:apply`, CI сверяет `brand:apply:check`):
+
+| Куда | Что |
+|---|---|
+| `clients/flutter/app/android/app/src/main/res/` | mipmap-иконки (adaptive + themed), `tv_banner`; цвет заставки `ic_launcher_background` = `bg` |
+| `clients/flutter/app/macos/Runner/Assets.xcassets/AppIcon.appiconset/` | `app_icon_16…1024.png` из `apple/macos` |
+| `clients/flutter/app/windows/runner/resources/app_icon.ico` | `windows/app.ico` (он же иконка установщика) |
+| `clients/flutter/app/assets/brand/mark.svg` | `logo/mark.svg` — знак в `KinoluneLogo` (боковая панель, «О программе», первый запуск) |
+| `clients/apple/TVApp/Resources/Assets.xcassets/` | `apple/tvos/Assets.xcassets` (иконка и Top Shelf tvOS) |
+| `packaging/app/linux/icons/`, `packaging/app/linux/app.kinolune.svg` | hicolor PNG, scalable и symbolic для AppImage, deb и rpm |
+
+Без копий, по путям в `export/`: README (`logo/lockup-*.png`), сайт (`docs/site/scripts/sync-assets.mjs`: `logo/lockup-dark.svg`, `web/favicon.*`, `web/apple-touch-icon.png`), метка образа сервера `io.artifacthub.package.logo-url` (`container/avatar-512.png`, см. `packaging/server/README.md`).
 
 ## Как пересобрать
 
 ```bash
-just design setup     # один раз: npm ci (resvg-js, opentype.js — версии закреплены)
-just design brand     # перегенерировать export/, placeholders/export/ и preview.png
-just design check     # CI: токены, контраст, иконки и «экспорт бренда не устарел»
+cd design
+npm ci                                       # один раз: resvg-js, opentype.js — версии закреплены
+npm run brand:v2:export -- glass-crescent    # → brand/export (иконки всех платформ)
+npm run brand:apply                          # копии в приложениях и пакетах
+npm run brand:v2                             # исходники v2, png/, preview.png, board.png (после правки v2/src)
+npm run check                                # CI: токены, иконки, «экспорт и копии не устарели»
 ```
 
-Растеризация — [resvg](https://github.com/linebender/resvg) через `@resvg/resvg-js` (MPL-2.0), без платных и системных инструментов; результат побайтно воспроизводим, CI сверяет его с закоммиченными файлами (`npm run brand:check`). Экспорт лежит в обычном git, не в LFS: он маленький (~0,7 МиБ) и нужен сборкам приложения без `git lfs pull`.
+`just design brand` делает всё сразу (v1 и плейсхолдеры, экспорт v2, копии). Растеризация — [resvg](https://github.com/linebender/resvg) через `@resvg/resvg-js` (MPL-2.0), без платных и системных инструментов; `brand/export` побайтно воспроизводим, CI сверяет его с закоммиченными файлами (`npm run brand:v2:check`). Экспорт лежит в обычном git, не в LFS (≈ 16 МиБ вместе со слоями Apple): он нужен сборкам без `git lfs pull`. Подписи на `preview.png` и `board.png` рисуются системным шрифтом, поэтому их не сверяют.
+
+Запасной знак для промо: `npm run brand:v2:export -- cinema-light --out <каталог>`.
 
 Словесный знак меняется редко: возьмите `extras/ttf/InterDisplay-SemiBold.ttf` из закреплённого архива Inter 4.1 (`../fonts/fonts.lock.json`, SHA-256 сверяется) и запустите `just design brand-wordmark <путь к ttf>`, затем `just design brand`.
 
-## Подключение в приложение
-
-- **Android:** скопировать `export/android/res/` в `clients/flutter/app/android/app/src/main/res/`; в манифесте `android:icon="@mipmap/ic_launcher"`, `android:roundIcon="@mipmap/ic_launcher_round"`, для Android TV — `android:banner="@drawable/tv_banner"` у `<application>`.
-- **Linux:** `export/linux/icons/` → `$PREFIX/share/icons/`, `app.kinolune.desktop` → `$PREFIX/share/applications/`. Имя иконки `app.kinolune` совпадает с `APPLICATION_ID` и `StartupWMClass`, поэтому окно получает иконку в доке GNOME и KDE.
-- **Веб:** `export/web/*` в корень сайта или веб-админки.
-
 ## Что ещё не сделано
 
-Слои tvOS (layered image) и Liquid Glass (`.icon` из Icon Composer), ассеты MSIX, AppStream metainfo и иллюстрации пустых состояний — задача DSN-013 (не нужны для релиза 0.1).
+- Файл `.icon` (Icon Composer) и `.icns` (`iconutil`) собираются на Mac из `apple/icon-composer/` и `apple/macos/AppIcon.iconset` — шаг ручной. Flutter-приложению для macOS хватает `AppIcon.appiconset`.
+- iOS-раннера у Flutter-приложения пока нет; когда появится, `apple/ios/AppIcon.appiconset` копируется в него как есть.
+- AppStream metainfo для Linux и ассеты MSIX — нет самих пакетов этих форматов.
+- Иконки ОС (`distro/`) и логотип fastfetch — отдельный проход после v2.
+- Аватары Docker Hub и GHCR загружает владелец вручную из `export/container/`.

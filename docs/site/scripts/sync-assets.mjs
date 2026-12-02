@@ -12,7 +12,7 @@ const repo = join(site, '..', '..');
 
 const files = [
   ['design/tokens/generated/web/tokens.css', 'src/generated/tokens.css'],
-  ['design/brand/export/svg/lockup-dark.svg', 'public/assets/lockup-dark.svg'],
+  ['design/brand/export/logo/lockup-dark.svg', 'public/assets/lockup-dark.svg'],
   ['design/brand/export/web/favicon.svg', 'public/favicon.svg'],
   ['design/brand/export/web/favicon.ico', 'public/favicon.ico'],
   ['design/brand/export/web/apple-touch-icon.png', 'public/apple-touch-icon.png'],

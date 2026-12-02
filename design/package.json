@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "license": "MPL-2.0",
   "type": "module",
-  "description": "Design tokens, icon and font pipeline for project_alpha (DSN-002, DSN-003, DSN-004, DSN-005, DSN-006).",
+  "description": "Design tokens, icon and font pipeline for project_alpha (DSN-002, DSN-003, DSN-004, DSN-005, DSN-006, DSN-027).",
   "engines": {
     "node": ">=20"
   },
@@ -25,7 +25,9 @@
     "brand:v2": "node scripts/brand-build-v2.mjs",
     "brand:v2:check": "node scripts/brand-build-v2.mjs --check",
     "brand:v2:export": "node scripts/brand-build-v2.mjs --export",
-    "check": "npm run tokens:validate && npm run tokens:check && npm run icons:lint && npm run icons:check && npm run brand:check && npm run brand:v2:check",
+    "brand:apply": "node scripts/brand-apply.mjs",
+    "brand:apply:check": "node scripts/brand-apply.mjs --check",
+    "check": "npm run tokens:validate && npm run tokens:check && npm run icons:lint && npm run icons:check && npm run brand:check && npm run brand:v2:check && npm run brand:apply:check",
     "test": "node --test scripts/test/*.test.mjs"
   },
   "devDependencies": {

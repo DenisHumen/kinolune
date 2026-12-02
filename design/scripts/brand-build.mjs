@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MPL-2.0
 //
-// Kinolune brand assets (DSN-006): every platform icon, the TV banner, the favicon,
-// lockups and placeholder PNGs are generated from the SVG masters
-//   design/brand/src/mark.svg       crescent + play mark (ids "moon", "play")
+// Kinolune brand v1 (DSN-006, LEGACY since logo v2 / DSN-027) and the artwork placeholders.
+// The current app icons come from scripts/brand-build-v2.mjs into design/brand/export/.
+// This script still generates, from the SVG masters
+//   design/brand/v1/src/mark.svg    v1 crescent + play mark (ids "moon", "play")
 //   design/brand/src/wordmark.svg   outlined Inter Display SemiBold (scripts/brand-wordmark.mjs)
 //   design/placeholders/*.svg       artwork placeholders
-// into design/brand/export/ and design/placeholders/export/ with resvg (MPL-2.0,
-// pinned in package-lock.json), so the PNGs are byte-for-byte reproducible.
+// the v1 export in design/brand/v1/export/ (only the OS image still copies it, until the
+// distro pass of the logo) and design/placeholders/export/ with resvg (MPL-2.0, pinned in
+// package-lock.json), so the PNGs are byte-for-byte reproducible.
 //
 //   node scripts/brand-build.mjs           regenerate everything
 //   node scripts/brand-build.mjs --check   fail if anything on disk is stale (CI)
@@ -19,7 +21,8 @@ import { Resvg } from '@resvg/resvg-js';
 
 const DESIGN = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BRAND = path.join(DESIGN, 'brand');
-const EXPORT = path.join(BRAND, 'export');
+const V1 = path.join(BRAND, 'v1');
+const EXPORT = path.join(V1, 'export');
 const PLACEHOLDERS = path.join(DESIGN, 'placeholders');
 const PH_EXPORT = path.join(PLACEHOLDERS, 'export');
 
@@ -56,7 +59,7 @@ function element(svg, id) {
 }
 
 export async function loadMasters() {
-  const mark = await readFile(path.join(BRAND, 'src', 'mark.svg'), 'utf8');
+  const mark = await readFile(path.join(V1, 'src', 'mark.svg'), 'utf8');
   const word = await readFile(path.join(BRAND, 'src', 'wordmark.svg'), 'utf8');
   const moon = element(mark, 'moon');
   const play = element(mark, 'play');
@@ -276,7 +279,7 @@ export async function buildAll() {
   }
 
   // One sheet to eyeball everything (PR reviews, README).
-  put(path.join(BRAND, 'preview.png'), png(previewSheet(m, out), 1200));
+  put(path.join(V1, 'preview.png'), png(previewSheet(m, out), 1200));
   return out;
 }
 
@@ -323,8 +326,8 @@ async function checkTokens() {
   const errs = [];
   if (lune['400'].$value.hex.toLowerCase() !== COLORS.accent) errs.push(`COLORS.accent ${COLORS.accent} != color.lune.400 ${lune['400'].$value.hex}`);
   if (lune['600'].$value.hex.toLowerCase() !== COLORS.accentOnLight) errs.push(`COLORS.accentOnLight ${COLORS.accentOnLight} != color.lune.600 ${lune['600'].$value.hex}`);
-  const mark = await readFile(path.join(BRAND, 'src', 'mark.svg'), 'utf8');
-  if (!mark.includes(`fill="${COLORS.accent}"`) || !mark.includes(`fill="${COLORS.moon}"`)) errs.push('brand/src/mark.svg colours differ from COLORS');
+  const mark = await readFile(path.join(V1, 'src', 'mark.svg'), 'utf8');
+  if (!mark.includes(`fill="${COLORS.accent}"`) || !mark.includes(`fill="${COLORS.moon}"`)) errs.push('brand/v1/src/mark.svg colours differ from COLORS');
   return errs;
 }
 

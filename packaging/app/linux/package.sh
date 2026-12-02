@@ -123,7 +123,7 @@ chmod +x "$tools/appimagetool-$arch"
 
 appdir="$work/AppDir"
 mkdir -p "$appdir/usr/lib/kinolune" "$appdir/usr/share/applications" \
-    "$appdir/usr/share/icons/hicolor/scalable/apps" "$appdir/usr/share/doc/kinolune"
+    "$appdir/usr/share/icons" "$appdir/usr/share/doc/kinolune"
 cp -a "$bundle/." "$appdir/usr/lib/kinolune/"
 add_docs "$appdir/usr/share/doc/kinolune"
 sed "s/@EXEC@/$exe/" "$here/AppRun" > "$appdir/AppRun"
@@ -131,7 +131,8 @@ chmod +x "$appdir/AppRun"
 cp "$here/$APP_ID.desktop" "$appdir/$APP_ID.desktop"
 cp "$here/$APP_ID.desktop" "$appdir/usr/share/applications/$APP_ID.desktop"
 cp "$here/$APP_ID.svg" "$appdir/$APP_ID.svg"
-cp "$here/$APP_ID.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+# hicolor PNG 16…512, scalable and symbolic (logo v2, DSN-027; design/brand, `npm run brand:apply`).
+cp -a "$here/icons/." "$appdir/usr/share/icons/"
 ln -s "$APP_ID.svg" "$appdir/.DirIcon"
 
 appimage="$out/kinolune-${version}-${arch}.AppImage"

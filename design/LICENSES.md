@@ -40,7 +40,7 @@
 
 | Файл / каталог | Что | Лицензия | Примечание |
 |---|---|---|---|
-| `brand/src/mark.svg`, `placeholders/*.svg` и всё сгенерированное в `brand/export/`, `placeholders/export/`, `brand/preview.png` | Знак, иконки, баннер, плейсхолдеры (DSN-006) | MPL-2.0, project_alpha contributors | Собственная геометрия, без стороннего арта |
+| `brand/v2/src/*.mjs` и всё сгенерированное в `brand/v2/`, `brand/export/` и копиях в приложениях (`scripts/brand-apply.mjs`); `brand/v1/src/mark.svg`, `placeholders/*.svg` и всё сгенерированное в `brand/v1/export/`, `placeholders/export/`, `brand/v1/preview.png` | Знак v2 и иконки всех платформ (DSN-027); знак v1, баннер, плейсхолдеры (DSN-006) | MPL-2.0, project_alpha contributors | Собственная геометрия, без стороннего арта |
 | `brand/src/wordmark.svg` | Словесный знак: глифы Inter Display SemiBold 4.1, переведённые в кривые | MPL-2.0 (рисунок); глифы — из шрифта под OFL-1.1 | OFL разрешает использовать шрифт в логотипах и графике; переведённые в кривые надписи — не «Font Software». Сам шрифт в репозиторий не кладём |
 
 Инструменты сборки бренда (только dev-зависимости, в продукт не входят): `@resvg/resvg-js` (MPL-2.0), `opentype.js` (MIT).
