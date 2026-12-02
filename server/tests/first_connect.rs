@@ -139,13 +139,16 @@ async fn the_setup_code_unmasks_a_man_in_the_middle() {
         assert_ne!(impostor, pin);
 
         // 1. Through the man in the middle: refused before anything secret.
-        let app = Client::new(&ClientConfig::new(&relayed, Trust::Pinned(impostor)).unwrap())
-            .unwrap();
+        let app =
+            Client::new(&ClientConfig::new(&relayed, Trust::Pinned(impostor)).unwrap()).unwrap();
         let err = app.setup("Owner", PASSWORD, Some(&code)).unwrap_err();
         assert!(matches!(err, Error::Untrusted(_)), "{err:?}");
         {
             let seen = seen.lock().unwrap();
-            assert!(contains(&seen, "/api/v1/auth/setup/proof"), "the proof was asked");
+            assert!(
+                contains(&seen, "/api/v1/auth/setup/proof"),
+                "the proof was asked"
+            );
             assert!(!contains(&seen, &code), "the setup code never left the app");
             assert!(!contains(&seen, PASSWORD), "nor the password");
             assert!(!contains(&seen, "\"Owner\""), "nor the name");
