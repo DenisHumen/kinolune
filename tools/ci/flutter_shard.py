@@ -94,6 +94,7 @@ def cmd_timings(reports):
         if key in start and key in end:
             rel = path[path.index("test/"):] if "test/" in path else path
             out[rel] = max(out.get(rel, 0.0), (end[key] - start[key]) / 1000)
+    print("# SPDX-License-Identifier: MPL-2.0")
     print("# seconds<TAB>test file; written by tools/ci/flutter_shard.py timings")
     for rel, seconds in sorted(out.items()):
         print(f"{seconds:.1f}\t{rel}")
