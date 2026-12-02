@@ -103,11 +103,8 @@ class TwitchCatchUpPolicy {
   final double fastRate;
 
   /// [rate] is 1× or one of ours (not a speed the user chose).
-  bool isOurs(double rate) => [
-    1.0,
-    slowRate,
-    fastRate,
-  ].any((r) => (r - rate).abs() < 1e-3);
+  bool isOurs(double rate) =>
+      [1.0, slowRate, fastRate].any((r) => (r - rate).abs() < 1e-3);
 
   /// The rate for [latency] while playing at [current]. Hysteresis: starts
   /// above `target + startMargin` and, once running, goes on until the
@@ -278,7 +275,8 @@ class TwitchLatencyView {
         ? TwitchLatencyLevel.behind
         : TwitchLatencyLevel.live;
     final behindEdge =
-        s.rewound || (latency != null && latency > target + kTwitchGoLiveMargin);
+        s.rewound ||
+        (latency != null && latency > target + kTwitchGoLiveMargin);
     return TwitchLatencyView(
       latency: latency,
       target: target,
@@ -331,15 +329,8 @@ class TwitchLatencyView {
       other.inAd == inAd;
 
   @override
-  int get hashCode => Object.hash(
-    latency,
-    target,
-    level,
-    showGoLive,
-    catchingUp,
-    rate,
-    inAd,
-  );
+  int get hashCode =>
+      Object.hash(latency, target, level, showGoLive, catchingUp, rate, inAd);
 }
 
 /// The «Догонять автоматически» switch and the offer to catch up after a

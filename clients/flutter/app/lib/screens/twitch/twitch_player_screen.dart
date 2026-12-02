@@ -1647,7 +1647,7 @@ class TwitchLatencyIndicator extends StatelessWidget {
           ],
           Flexible(
             child: Text(
-              [label, if (rate != null) rate].join(' · '),
+              [label, ?rate].join(' · '),
               key: const ValueKey('twitch-latency'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

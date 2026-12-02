@@ -226,14 +226,8 @@ void main() {
     test('stable mode aims at 8 s', () {
       final s = TwitchCatchUpPolicy.forMode(LiveLatencyMode.stable);
       expect(s.target, const Duration(seconds: 8));
-      expect(
-        s.rate(latency: _ms(10000), inAd: false, current: 1.0),
-        1.0,
-      );
-      expect(
-        s.rate(latency: _ms(11500), inAd: false, current: 1.0),
-        1.05,
-      );
+      expect(s.rate(latency: _ms(10000), inAd: false, current: 1.0), 1.0);
+      expect(s.rate(latency: _ms(11500), inAd: false, current: 1.0), 1.05);
     });
 
     test('the stored switch', () {
@@ -410,10 +404,7 @@ void main() {
         dot(t),
         TwitchLatencyIndicator.levelColor(TwitchLatencyLevel.live),
       );
-      expect(
-        find.bySemanticsLabel('3 s behind the broadcast'),
-        findsOneWidget,
-      );
+      expect(find.bySemanticsLabel('3 s behind the broadcast'), findsOneWidget);
       semantics.dispose();
     });
 
@@ -461,10 +452,7 @@ void main() {
       expect(find.text('Delay 40.0 s'), findsOneWidget);
       final text = t.widget<Text>(find.byKey(const ValueKey('twitch-latency')));
       expect(text.style!.fontSize, 20);
-      expect(
-        dot(t),
-        TwitchLatencyIndicator.levelColor(TwitchLatencyLevel.far),
-      );
+      expect(dot(t), TwitchLatencyIndicator.levelColor(TwitchLatencyLevel.far));
       expect(find.byKey(const ValueKey('twitch-go-live')), findsOneWidget);
     });
 
@@ -475,7 +463,10 @@ void main() {
         const Size(1440, 900),
         _status(
           latency: 12,
-          ad: const LiveAd(id: 'stitched-ad-1', remaining: Duration(seconds: 15)),
+          ad: const LiveAd(
+            id: 'stitched-ad-1',
+            remaining: Duration(seconds: 15),
+          ),
         ),
       );
       expect(find.byKey(const ValueKey('twitch-go-live')), findsNothing);

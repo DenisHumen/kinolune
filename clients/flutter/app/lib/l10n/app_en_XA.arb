@@ -2664,5 +2664,13 @@
   "reviewHashNoticesLine": "{count, plural, one{ÅñíÐƁ çóŕŕéçţéð······ {count} ƒíļé ƀý íţš ĥášĥ·······} other{ÅñíÐƁ çóŕŕéçţéð······ {count} ƒíļéš ƀý ţĥéíŕ ĥášĥ········}}",
   "reviewHashNoticesTitle": "[Çóŕŕéçţéð ƀý ÅñíÐƁ ĥášĥ··········]",
   "reviewHashNoticeBody": "[Ţĥé ñáɱé šáíð «······{oldTitle}», ţĥé ĥášĥ šáýš «········{newTitle}»]",
-  "reviewHashNoticesDone": "[Ĝóţ íţ···]"
+  "reviewHashNoticesDone": "[Ĝóţ íţ···]",
+  "twitchLatencyShort": "[≈ {seconds} š·]",
+  "twitchLatencySemantics": "[{seconds} š ƀéĥíñð ţĥé ƀŕóáðçášţ·········]",
+  "twitchLatencyCatchingUp": "[çáţçĥíñĝ úþ·····]",
+  "twitchLatencyAutoCatchUp": "[Çáţçĥ úþ áúţóɱáţíçáļļý·········]",
+  "twitchLatencyAutoCatchUpHint": "[Þļáýš šļíĝĥţļý ƒášţéŕ (úþ ţó 1.1×) úñţíļ ƀáçķ áţ ţĥé ļíṽé éðĝé. Ñéṽéŕ ðúŕíñĝ áðš.·································]",
+  "twitchLatencyBehindOffer": "[Ɓéĥíñð ţĥé ƀŕóáðçášţ ƀý·········· {time}]",
+  "twitchLatencyCatchUpAction": "[Çáţçĥ úþ····]",
+  "twitchLatencyDismiss": "[Ðíšɱíšš···]"
 }
