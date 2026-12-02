@@ -14,6 +14,7 @@ import '../l10n/l10n.dart';
 import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
+import '../sources/server_family.dart';
 import '../sync/handoff_ui.dart';
 import '../theme/kinolune_theme.dart';
 import '../trakt/trakt_shelf.dart';
@@ -56,10 +57,19 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final lib = Services.of(context).library;
+    final services = Services.of(context);
+    final lib = services.library;
     if (!identical(lib, _lib)) {
       _lib = lib;
-      _feed = HomeFeed(lib);
+      final family = services.serverFamily;
+      // SRV-025: the servers' titles join the rows.
+      _feed = family == null
+          ? HomeFeed(lib)
+          : HomeFeed(
+              lib,
+              catalog: FamilyHomeCatalog(homeCatalogFor(lib), family),
+              extraChanges: family.changes,
+            );
       _movies = lib.movies();
       _shows = lib.shows();
       _tracks = lib.tracks();
@@ -79,17 +89,26 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final family = Services.of(context).serverFamily;
     return StreamBuilder<List<LibraryItem>>(
       stream: _movies,
       builder: (context, moviesSnap) => StreamBuilder<List<LibraryItem>>(
         stream: _shows,
         builder: (context, showsSnap) => StreamBuilder<List<LibraryItem>>(
           stream: _tracks,
-          builder: (context, tracksSnap) => _build(
-            context,
-            moviesSnap.data ?? const [],
-            showsSnap.data ?? const [],
-            tracksSnap.data ?? const [],
+          builder: (context, tracksSnap) => ListenableBuilder(
+            // SRV-025: one library of the user's servers.
+            listenable: family ?? const _NoChanges(),
+            builder: (context, _) => _build(
+              context,
+              family?.merge(ItemKind.movie, moviesSnap.data ?? const []) ??
+                  moviesSnap.data ??
+                  const [],
+              family?.merge(ItemKind.show, showsSnap.data ?? const []) ??
+                  showsSnap.data ??
+                  const [],
+              tracksSnap.data ?? const [],
+            ),
           ),
         ),
       ),
@@ -707,4 +726,15 @@ class _Hero extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A listenable that never changes (no server family).
+class _NoChanges implements Listenable {
+  const _NoChanges();
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
 }

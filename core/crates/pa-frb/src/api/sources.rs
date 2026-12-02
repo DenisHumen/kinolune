@@ -378,7 +378,7 @@ fn key_of(input: &CoreSourceInput) -> Option<String> {
 /// The source manager of one library database.
 #[frb(opaque)]
 pub struct CoreSources {
-    inner: s::SourceManager,
+    pub(crate) inner: s::SourceManager,
     /// The library database, to tell its sync service about changes.
     db_path: std::path::PathBuf,
     backend: String,

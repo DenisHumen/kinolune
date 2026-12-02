@@ -1,0 +1,637 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// One library of all the user's own Kinolune servers (SRV-025, ADR-0193
+// «Семья серверов»). The core asks every server the app has as a source
+// (`pa_remote::Family` over FRB) and unites the answers: a work on two
+// servers is one card with two sources. A server that does not answer is
+// left out silently — its titles disappear and come back on the next
+// refresh, no error on screen. The library screens (movies, shows, home
+// shelves, search) show the union through [FamilyLibraryQueries],
+// [FamilyHomeCatalog] and [ServerFamily.merge].
+//
+// "Settings → Servers → Merge servers" (server_family_screen.dart) gives
+// the servers one family key over the owner's pinned TLS sessions
+// ([FamilyAdmin]). The user's own servers on the LAN are free: nothing here
+// goes through our cloud.
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../integration/library.dart';
+import '../library/library_queries.dart';
+import '../screens/home_feed.dart';
+
+/// How a server of the user answers now.
+enum FamilyServerState {
+  online,
+
+  /// Did not answer: its titles are hidden silently.
+  offline,
+
+  /// Wants a new sign-in (the user has to act).
+  signIn,
+}
+
+/// A server of the user: one of the app's Kinolune sources.
+@immutable
+class FamilyServer {
+  const FamilyServer({
+    required this.sourceId,
+    required this.name,
+    required this.address,
+    required this.state,
+    this.serverId,
+  });
+
+  /// The app's source of the server.
+  final String sourceId;
+  final String name;
+
+  /// `https://host:port`.
+  final String address;
+  final FamilyServerState state;
+
+  /// Known once it answered.
+  final String? serverId;
+
+  /// `host:port`, as other members of a family link to it.
+  String get peerAddress {
+    final i = address.indexOf('://');
+    final rest = i < 0 ? address : address.substring(i + 3);
+    return rest.endsWith('/') ? rest.substring(0, rest.length - 1) : rest;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is FamilyServer &&
+      other.sourceId == sourceId &&
+      other.name == name &&
+      other.address == address &&
+      other.state == state &&
+      other.serverId == serverId;
+
+  @override
+  int get hashCode => Object.hash(sourceId, name, address, state, serverId);
+}
+
+/// One server that has a title.
+@immutable
+class FamilySource {
+  const FamilySource({
+    required this.serverId,
+    required this.serverName,
+    required this.libraryId,
+    required this.path,
+    this.sourceId,
+  });
+
+  final String serverId;
+
+  /// The app's source of that server, if any.
+  final String? sourceId;
+  final String serverName;
+  final int libraryId;
+
+  /// Path inside the server's library.
+  final String path;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FamilySource &&
+      other.serverId == serverId &&
+      other.sourceId == sourceId &&
+      other.serverName == serverName &&
+      other.libraryId == libraryId &&
+      other.path == path;
+
+  @override
+  int get hashCode =>
+      Object.hash(serverId, sourceId, serverName, libraryId, path);
+}
+
+/// A title of the united catalog.
+@immutable
+class FamilyTitle {
+  const FamilyTitle({
+    required this.key,
+    required this.kind,
+    required this.title,
+    required this.sources,
+    this.originalTitle,
+    this.year,
+    this.overview,
+    this.tmdbId,
+    this.durationMs,
+    this.addedAt,
+    this.posterPath,
+  });
+
+  /// `tmdb:movie:<id>` or the global id of the item.
+  final String key;
+  final ItemKind kind;
+  final String title;
+  final String? originalTitle;
+  final int? year;
+  final String? overview;
+  final int? tmdbId;
+  final int? durationMs;
+  final DateTime? addedAt;
+
+  /// Poster in the app's cache folder.
+  final String? posterPath;
+
+  /// Every server that has it now.
+  final List<FamilySource> sources;
+
+  /// Id of its card ([isFamilyItem]).
+  String get itemId => '$familyItemPrefix$key';
+
+  /// The card of the library screens.
+  LibraryItem toItem() => LibraryItem(
+    id: itemId,
+    kind: kind,
+    title: title,
+    originalTitle: originalTitle,
+    year: year,
+    overview: overview,
+    posterUrl: posterPath == null ? null : Uri.file(posterPath!).toString(),
+    filePath: sources.isEmpty ? '' : sources.first.path,
+    durationMs: durationMs,
+    tmdbId: tmdbId,
+    addedAt: addedAt,
+  );
+}
+
+/// The united catalog of one kind, as last read.
+@immutable
+class FamilyCatalogSnapshot {
+  const FamilyCatalogSnapshot({required this.titles, required this.servers});
+
+  static const empty = FamilyCatalogSnapshot(titles: [], servers: []);
+
+  final List<FamilyTitle> titles;
+  final List<FamilyServer> servers;
+}
+
+/// Ids of the cards of the united catalog start with this.
+const familyItemPrefix = 'family:';
+
+/// Whether [item] is a card of the united catalog (not of the app's own
+/// library): it opens the sources sheet, not a detail page.
+bool isFamilyItem(LibraryItem item) => item.id.startsWith(familyItemPrefix);
+
+/// A family member as one server sees it.
+@immutable
+class FamilyMemberState {
+  const FamilyMemberState({
+    this.serverId,
+    this.address,
+    this.connected = false,
+  });
+
+  final String? serverId;
+  final String? address;
+  final bool connected;
+}
+
+/// Where the family of a server comes from.
+enum FamilyManaged { none, api, config, other }
+
+/// The server family of one server.
+@immutable
+class FamilyStatus {
+  const FamilyStatus({
+    required this.serverId,
+    this.familyId,
+    this.managed = FamilyManaged.none,
+    this.members = const [],
+  });
+
+  final String serverId;
+
+  /// Public id of the family; null outside one.
+  final String? familyId;
+  final FamilyManaged managed;
+  final List<FamilyMemberState> members;
+}
+
+/// Why a family call failed: `forbidden` (not the owner), `unauthorized`,
+/// `conflict` (the family is in the server's config file), `network`…
+class FamilyException implements Exception {
+  const FamilyException(this.code, [this.message = '']);
+
+  final String code;
+  final String message;
+
+  @override
+  String toString() => 'FamilyException($code): $message';
+}
+
+/// The owner's session on one server, over its pinned TLS connection.
+abstract class FamilyAdmin {
+  Future<FamilyStatus> status();
+
+  /// Puts the server into the family of [key], linking to [peers]
+  /// (`host:port`); a different key replaces its family.
+  Future<void> join(String key, List<String> peers);
+
+  /// The key of its family, null outside one.
+  Future<String?> key();
+
+  Future<void> leave();
+
+  /// Ends a session signed in with a password (a source's session stays).
+  void close();
+}
+
+/// The core side of the family.
+abstract class ServerFamilyLink {
+  /// Movies or shows of every server that answers, united.
+  Future<FamilyCatalogSnapshot> catalog(ItemKind kind);
+
+  /// Search on every server that answers, united.
+  Future<FamilyCatalogSnapshot> search(String text, {int limit = 40});
+
+  /// What the player opens for [source]; null when it cannot be played.
+  Future<String?> streamUri(FamilySource source);
+
+  /// The session of source [sourceId] (the account it signed in with).
+  Future<FamilyAdmin> admin(String sourceId);
+
+  /// The owner's session signed in with a password.
+  Future<FamilyAdmin> signIn(
+    FamilyServer server, {
+    required String user,
+    required String password,
+  });
+
+  /// A new family key; it never leaves the app except to the servers.
+  String newKey();
+}
+
+/// The united catalog for the screens: read lazily per kind, refreshed on
+/// demand and (in the app) every minute; a change notifies.
+class ServerFamily extends ChangeNotifier {
+  ServerFamily(this.link);
+
+  final ServerFamilyLink link;
+
+  final _catalogs = <ItemKind, FamilyCatalogSnapshot>{};
+  final _loading = <ItemKind, Future<void>>{};
+  List<FamilyServer> _servers = const [];
+  Timer? _timer;
+  bool _disposed = false;
+
+  /// The user's servers as last seen.
+  List<FamilyServer> get servers => _servers;
+
+  /// Titles of [kind] as last read; starts a first read.
+  List<FamilyTitle> titles(ItemKind kind) {
+    final c = _catalogs[kind];
+    if (c == null) unawaited(refresh(kind));
+    return c?.titles ?? const [];
+  }
+
+  /// Reads [kind] again (now, or joins a read that runs).
+  Future<void> refresh(ItemKind kind) => _loading[kind] ??= () async {
+    try {
+      final next = await link.catalog(kind);
+      if (_disposed) return;
+      final before = _catalogs[kind];
+      _catalogs[kind] = next;
+      final serversChanged = !listEquals(next.servers, _servers);
+      _servers = next.servers;
+      if (before == null ||
+          serversChanged ||
+          !_sameTitles(before.titles, next.titles)) {
+        notifyListeners();
+      }
+    } catch (e) {
+      // Silently: the screens keep what they have (a first read that
+      // failed counts as empty, so it is not asked again on every build).
+      _catalogs[kind] ??= FamilyCatalogSnapshot.empty;
+      debugPrint('Server family: $e');
+    } finally {
+      _loading.remove(kind);
+    }
+  }();
+
+  /// Reads movies and shows again.
+  Future<void> refreshAll() async {
+    await Future.wait([refresh(ItemKind.movie), refresh(ItemKind.show)]);
+  }
+
+  /// Refreshes every [period] (the app; tests call [refreshAll]).
+  void startAutoRefresh([Duration period = const Duration(minutes: 1)]) {
+    _timer?.cancel();
+    _timer = Timer.periodic(period, (_) => unawaited(refreshAll()));
+  }
+
+  static bool _sameTitles(List<FamilyTitle> a, List<FamilyTitle> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].key != b[i].key ||
+          a[i].posterPath != b[i].posterPath ||
+          !listEquals(a[i].sources, b[i].sources)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Keeps titles found by the search, so their cards open
+  /// ([titleOf]).
+  void remember(Iterable<FamilyTitle> titles) {
+    for (final t in titles) {
+      _found[t.itemId] = t;
+    }
+  }
+
+  final _found = <String, FamilyTitle>{};
+
+  /// The title of card [itemId], if it is one of the united catalog.
+  FamilyTitle? titleOf(String itemId) {
+    if (_found[itemId] case final t?) return t;
+    for (final c in _catalogs.values) {
+      for (final t in c.titles) {
+        if (t.itemId == itemId) return t;
+      }
+    }
+    return null;
+  }
+
+  /// Addresses of servers that do not answer now.
+  Set<String> get offlineAddresses => {
+    for (final s in _servers)
+      if (s.state == FamilyServerState.offline) s.address,
+  };
+
+  /// Ticks on every change, for streams that follow the catalog.
+  Stream<void> changes() => Stream.multi((c) {
+    void tick() => c.add(null);
+    addListener(tick);
+    c.onCancel = () => removeListener(tick);
+  });
+
+  /// Whether the union changes anything: the user has a server.
+  bool get active => _servers.isNotEmpty;
+
+  /// [base] items of the app's library with the united catalog: items of
+  /// a server that is off are left out, titles that only the servers have
+  /// are added (one card per work). Order: [base] first.
+  List<LibraryItem> merge(ItemKind kind, List<LibraryItem> base) {
+    final titles = this.titles(kind);
+    if (!active && titles.isEmpty) return base;
+    final kept = visible(base);
+    final extra = [
+      for (final t in titles)
+        if (!kept.any((i) => _same(i, t))) t.toItem(),
+    ];
+    return extra.isEmpty && kept.length == base.length
+        ? base
+        : [...kept, ...extra];
+  }
+
+  /// [items] without those of a server that is off (a file of the app's
+  /// library on that server: its path starts with the server's address).
+  List<LibraryItem> visible(List<LibraryItem> items) {
+    final off = offlineAddresses;
+    if (off.isEmpty) return items;
+    return [
+      for (final i in items)
+        if (!off.any((a) => i.filePath.startsWith('$a/'))) i,
+    ];
+  }
+
+  /// Titles of [kind] the app's library does not have as [base].
+  List<LibraryItem> extra(ItemKind kind, List<LibraryItem> base) => [
+    for (final t in titles(kind))
+      if (!base.any((i) => _same(i, t))) t.toItem(),
+  ];
+
+  /// An item of the app's library is the same work as [t]: same TMDB id,
+  /// or (no id) the same file of the same server.
+  bool _same(LibraryItem i, FamilyTitle t) {
+    if (i.kind != t.kind) return false;
+    if (t.tmdbId != null) return i.tmdbId == t.tmdbId;
+    return t.sources.any((s) {
+      final server = _servers.where((x) => x.serverId == s.serverId);
+      return server.any(
+        (x) =>
+            i.filePath.startsWith('${x.address}/') &&
+            i.filePath.endsWith('/${s.path}'),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+/// [LibraryQueries] of the app's library with the united catalog of the
+/// user's servers (SRV-025). Without a server it only passes through.
+class FamilyLibraryQueries implements LibraryQueries {
+  FamilyLibraryQueries(this.base, this.family);
+
+  final LibraryQueries base;
+  final ServerFamily family;
+
+  /// Largest page asked from [base] while merging.
+  static const _all = 1 << 20;
+
+  @override
+  bool get supportsFilters => base.supportsFilters;
+
+  bool _passThrough(LibraryQuery q) {
+    family.titles(q.kind); // starts the first read
+    return !family.active && family.titles(q.kind).isEmpty;
+  }
+
+  /// Titles of the servers that match [q]: only filters a title of a
+  /// server can answer (year, watch state); file filters, genres, labels
+  /// and ratings leave them out.
+  List<LibraryItem> _extra(LibraryQuery q, List<LibraryItem> base) {
+    final f = q.filter;
+    if (f.genres.isNotEmpty ||
+        f.categories.isNotEmpty ||
+        f.tags.isNotEmpty ||
+        f.ratings.isNotEmpty) {
+      return const [];
+    }
+    return applyQuery(
+      LibraryQuery(q.kind, filter: f),
+      family.extra(q.kind, base),
+      const {},
+    );
+  }
+
+  List<LibraryItem> _merge(LibraryQuery q, List<LibraryItem> all) {
+    final kept = family.visible(all);
+    final extra = _extra(q, all);
+    if (extra.isEmpty) return kept;
+    final merged = [...kept, ...extra];
+    // Sorts the core keeps alone (last played, rating) keep its order.
+    final s = q.sort;
+    if (s.field == SortField.lastWatched || s.field == SortField.userRating) {
+      return merged;
+    }
+    return applyQuery(LibraryQuery(q.kind, sort: s), merged, const {});
+  }
+
+  LibraryPage _page(List<LibraryItem> items, int offset, int limit) {
+    final start = offset.clamp(0, items.length);
+    final end = (start + limit).clamp(start, items.length);
+    return LibraryPage(
+      items: items.sublist(start, end),
+      total: items.length,
+      offset: start,
+    );
+  }
+
+  @override
+  Future<LibraryPage> query(
+    LibraryQuery query, {
+    int offset = 0,
+    int limit = 100,
+  }) async {
+    if (_passThrough(query)) {
+      return base.query(query, offset: offset, limit: limit);
+    }
+    final all = await base.query(query, limit: _all);
+    return _page(_merge(query, all.items), offset, limit);
+  }
+
+  @override
+  Stream<LibraryPage> watchQuery(
+    LibraryQuery query, {
+    int offset = 0,
+    int limit = 100,
+  }) => Stream.multi((c) {
+    List<LibraryItem>? last;
+    var passThrough = _passThrough(query);
+    StreamSubscription<LibraryPage>? sub;
+    void emit() {
+      final l = last;
+      if (l != null) c.add(_page(_merge(query, l), offset, limit));
+    }
+
+    void listen() {
+      unawaited(sub?.cancel());
+      sub = passThrough
+          ? base
+                .watchQuery(query, offset: offset, limit: limit)
+                .listen(c.add, onError: c.addError)
+          : base.watchQuery(query, limit: _all).listen((p) {
+              last = p.items;
+              emit();
+            }, onError: c.addError);
+    }
+
+    void onFamily() {
+      final now = _passThrough(query);
+      if (now != passThrough) {
+        passThrough = now;
+        last = null;
+        listen();
+      } else if (!passThrough) {
+        emit();
+      }
+    }
+
+    listen();
+    family.addListener(onFamily);
+    c.onCancel = () {
+      family.removeListener(onFamily);
+      return sub?.cancel();
+    };
+  });
+
+  @override
+  Future<List<AlphabetEntry>> alphabetIndex(LibraryQuery query) async {
+    if (_passThrough(query)) return base.alphabetIndex(query);
+    final all = await base.query(
+      LibraryQuery(
+        query.kind,
+        filter: query.filter,
+        sort: LibrarySort(
+          descending:
+              query.sort.field == SortField.title && query.sort.descending,
+        ),
+      ),
+      limit: _all,
+    );
+    return alphabetOf(
+      _merge(
+        LibraryQuery(
+          query.kind,
+          filter: query.filter,
+          sort: LibrarySort(
+            descending:
+                query.sort.field == SortField.title && query.sort.descending,
+          ),
+        ),
+        all.items,
+      ),
+    );
+  }
+
+  @override
+  Future<LibraryFacets?> facets(ItemKind kind) => base.facets(kind);
+
+  @override
+  Future<ViewPrefs> viewPrefs(String view) => base.viewPrefs(view);
+
+  @override
+  Future<void> setViewPrefs(ViewPrefs prefs) => base.setViewPrefs(prefs);
+
+  @override
+  Stream<Map<String, ItemBadge>> badges(ItemKind kind) => base.badges(kind);
+}
+
+/// The Home rows of the app's library with the united catalog (SRV-025):
+/// "recently added" takes the servers' titles in, rows leave out items of
+/// a server that is off.
+class FamilyHomeCatalog implements HomeCatalog {
+  FamilyHomeCatalog(this.base, this.family);
+
+  final HomeCatalog base;
+  final ServerFamily family;
+
+  @override
+  Future<List<LibraryItem>> recentlyAdded(ItemKind kind, int limit) async {
+    final own = family.visible(await base.recentlyAdded(kind, limit));
+    final extra = family.extra(kind, own);
+    if (extra.isEmpty) return own;
+    final all = [...own, ...extra]
+      ..sort(
+        (a, b) => (b.addedAt?.millisecondsSinceEpoch ?? 0).compareTo(
+          a.addedAt?.millisecondsSinceEpoch ?? 0,
+        ),
+      );
+    return all.take(limit).toList();
+  }
+
+  @override
+  Future<List<LibraryItem>> genreItems(String genre, int limit) async =>
+      family.visible(await base.genreItems(genre, limit));
+
+  @override
+  Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(
+    int limit,
+  ) async => [
+    for (final (s, items) in await base.pinnedShelves(limit))
+      (s, family.visible(items)),
+  ];
+
+  @override
+  Future<List<String>> topGenres(int count) => base.topGenres(count);
+
+  @override
+  Future<List<LibraryItem>> recentlyWatchedShows(int limit) async =>
+      family.visible(await base.recentlyWatchedShows(limit));
+}

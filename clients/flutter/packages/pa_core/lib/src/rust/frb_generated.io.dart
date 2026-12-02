@@ -40,6 +40,7 @@ import 'api/review.dart';
 import 'api/scrobble.dart';
 import 'api/secrets.dart';
 import 'api/server_admin.dart';
+import 'api/server_family.dart';
 import 'api/skip.dart';
 import 'api/sources.dart';
 import 'api/storage.dart';
@@ -1164,6 +1165,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFacets dco_decode_core_facets(dynamic raw);
 
   @protected
+  CoreFamilyCatalog dco_decode_core_family_catalog(dynamic raw);
+
+  @protected
+  CoreFamilyItem dco_decode_core_family_item(dynamic raw);
+
+  @protected
+  CoreFamilyServer dco_decode_core_family_server(dynamic raw);
+
+  @protected
+  CoreFamilySource dco_decode_core_family_source(dynamic raw);
+
+  @protected
   CoreFileEntry dco_decode_core_file_entry(dynamic raw);
 
   @protected
@@ -1525,6 +1538,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerEvent dco_decode_core_server_event(dynamic raw);
+
+  @protected
+  CoreServerFamilyMember dco_decode_core_server_family_member(dynamic raw);
+
+  @protected
+  CoreServerFamilyStatus dco_decode_core_server_family_status(dynamic raw);
 
   @protected
   CoreServerFolder dco_decode_core_server_folder(dynamic raw);
@@ -1954,6 +1973,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreExtra> dco_decode_list_core_extra(dynamic raw);
 
   @protected
+  List<CoreFamilyItem> dco_decode_list_core_family_item(dynamic raw);
+
+  @protected
+  List<CoreFamilyServer> dco_decode_list_core_family_server(dynamic raw);
+
+  @protected
+  List<CoreFamilySource> dco_decode_list_core_family_source(dynamic raw);
+
+  @protected
   List<CoreFileEntry> dco_decode_list_core_file_entry(dynamic raw);
 
   @protected
@@ -2096,6 +2124,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSeasonRuntime> dco_decode_list_core_season_runtime(dynamic raw);
+
+  @protected
+  List<CoreServerFamilyMember> dco_decode_list_core_server_family_member(
+    dynamic raw,
+  );
 
   @protected
   List<CoreServerFolder> dco_decode_list_core_server_folder(dynamic raw);
@@ -3701,6 +3734,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreFacets sse_decode_core_facets(SseDeserializer deserializer);
 
   @protected
+  CoreFamilyCatalog sse_decode_core_family_catalog(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreFamilyItem sse_decode_core_family_item(SseDeserializer deserializer);
+
+  @protected
+  CoreFamilyServer sse_decode_core_family_server(SseDeserializer deserializer);
+
+  @protected
+  CoreFamilySource sse_decode_core_family_source(SseDeserializer deserializer);
+
+  @protected
   CoreFileEntry sse_decode_core_file_entry(SseDeserializer deserializer);
 
   @protected
@@ -4136,6 +4183,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerEvent sse_decode_core_server_event(SseDeserializer deserializer);
+
+  @protected
+  CoreServerFamilyMember sse_decode_core_server_family_member(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerFamilyStatus sse_decode_core_server_family_status(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreServerFolder sse_decode_core_server_folder(SseDeserializer deserializer);
@@ -4689,6 +4746,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreExtra> sse_decode_list_core_extra(SseDeserializer deserializer);
 
   @protected
+  List<CoreFamilyItem> sse_decode_list_core_family_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreFamilyServer> sse_decode_list_core_family_server(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreFamilySource> sse_decode_list_core_family_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreFileEntry> sse_decode_list_core_file_entry(
     SseDeserializer deserializer,
   );
@@ -4919,6 +4991,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSeasonRuntime> sse_decode_list_core_season_runtime(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreServerFamilyMember> sse_decode_list_core_server_family_member(
     SseDeserializer deserializer,
   );
 
@@ -6976,6 +7053,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_facets(CoreFacets self, SseSerializer serializer);
 
   @protected
+  void sse_encode_core_family_catalog(
+    CoreFamilyCatalog self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_family_item(
+    CoreFamilyItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_family_server(
+    CoreFamilyServer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_family_source(
+    CoreFamilySource self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_file_entry(CoreFileEntry self, SseSerializer serializer);
 
   @protected
@@ -7587,6 +7688,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_server_event(
     CoreServerEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_family_member(
+    CoreServerFamilyMember self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_family_status(
+    CoreServerFamilyStatus self,
     SseSerializer serializer,
   );
 
@@ -8335,6 +8448,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_family_item(
+    List<CoreFamilyItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_family_server(
+    List<CoreFamilyServer> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_family_source(
+    List<CoreFamilySource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_file_entry(
     List<CoreFileEntry> self,
     SseSerializer serializer,
@@ -8616,6 +8747,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_season_runtime(
     List<CoreSeasonRuntime> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_server_family_member(
+    List<CoreServerFamilyMember> self,
     SseSerializer serializer,
   );
 

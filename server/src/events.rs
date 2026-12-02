@@ -7,8 +7,8 @@
 //! | `type` | When | Who gets it |
 //! |---|---|---|
 //! | `hello` | first frame of every connection | everybody |
-//! | `job.added`, `job.state`, `job.done`, `job.removed` | a job was queued, changed state, finished (`done`, `failed`, `cancelled`) or was deleted | administrators |
-//! | `job.progress` | a running job reported progress (at most every 250 ms per job) | administrators |
+//! | `job.added`, `job.state`, `job.done`, `job.removed` | a job was queued, changed state, finished (`done`, `failed`, `cancelled`) or was deleted | administrators; `transcode_optimize` jobs (SRV-012, not `job.removed`) — every signed-in user |
+//! | `job.progress` | a running job reported progress (at most every 250 ms per job) | administrators; of `transcode_optimize` jobs — every signed-in user |
 //! | `scan.progress` | a library scan moved on (step, counts; at most every 250 ms) | administrators |
 //! | `library.updated` | a scan finished: lists, counts and search changed | every signed-in user |
 //! | `playback.now` | a device reported what it plays (`pb.update` of the sync hub) | administrators |
@@ -50,7 +50,8 @@ const PING_INTERVAL: Duration = Duration::from_secs(30);
 pub struct JobInfo {
     /// Job id.
     pub id: i64,
-    /// Job type: `library_scan`; more types come with later tasks.
+    /// Job type: `library_scan`, `transcode_optimize` (SRV-012); more
+    /// types come with later tasks.
     #[serde(rename = "type")]
     pub kind: String,
     /// `queued`, `waiting_resources`, `running`, `paused`, `retrying`,
@@ -287,10 +288,16 @@ pub enum ServerEvent {
 impl ServerEvent {
     /// True if only administrators get it.
     fn admin_only(&self) -> bool {
-        !matches!(
-            self,
-            Self::Hello(_) | Self::LibraryUpdated(_) | Self::Lagged(_)
-        )
+        match self {
+            Self::Hello(_) | Self::LibraryUpdated(_) | Self::Lagged(_) => false,
+            // Optimized copies for download are asked for by any user
+            // (SRV-012): they follow their progress.
+            Self::JobAdded(c) | Self::JobState(c) | Self::JobDone(c) => {
+                c.job.kind != crate::transcode::optimize::KIND
+            }
+            Self::JobProgress(p) => p.job_type != crate::transcode::optimize::KIND,
+            _ => true,
+        }
     }
 }
 
@@ -589,5 +596,20 @@ mod tests {
             })
             .admin_only()
         );
+    }
+
+    #[test]
+    fn members_see_their_optimized_copies() {
+        let progress = |kind: &str| {
+            ServerEvent::JobProgress(JobProgress {
+                id: 1,
+                job_type: kind.into(),
+                progress: Some(0.5),
+                bytes_done: 0,
+                bytes_total: None,
+            })
+        };
+        assert!(!progress("transcode_optimize").admin_only());
+        assert!(progress("library_scan").admin_only());
     }
 }

@@ -318,6 +318,24 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "DELETE /api/v1/hls/{token}",
             vec![call("DELETE", "/api/v1/hls/bm90LWEtdG9rZW4", 401)],
         ),
+        // Optimized copies for download (SRV-012): a signed-in user.
+        (
+            "POST /api/v1/files/{id}/optimize",
+            vec![json(
+                "POST",
+                "/api/v1/files/1/optimize",
+                r#"{"bitrate_kbps":4000}"#,
+                401,
+            )],
+        ),
+        (
+            "GET /api/v1/files/{id}/optimized",
+            vec![call("GET", "/api/v1/files/1/optimized", 401)],
+        ),
+        (
+            "GET /api/v1/files/{id}/optimized/{bitrate_kbps}",
+            vec![call("GET", "/api/v1/files/1/optimized/4000", 401)],
+        ),
         (
             "GET /api/v1/profile",
             vec![call("GET", "/api/v1/profile", 401)],
@@ -393,6 +411,32 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
                 upgrade("/api/v1/events"),
                 call("GET", "/api/v1/events", 400),
             ],
+        ), // Server family from an app (SRV-025): join, read the key, leave.
+        // `server/tests/family_admin.rs` covers the flows.
+        (
+            "GET /api/v1/family",
+            vec![call("GET", "/api/v1/family", 200)],
+        ),
+        (
+            "PUT /api/v1/family",
+            vec![
+                json("PUT", "/api/v1/family", r#"{"key":"short"}"#, 400),
+                json("PUT", "/api/v1/family", "[]", 400),
+                json(
+                    "PUT",
+                    "/api/v1/family",
+                    r#"{"key":"a contract test family key","peers":["127.0.0.1:9"]}"#,
+                    200,
+                ),
+            ],
+        ),
+        (
+            "GET /api/v1/family/key",
+            vec![call("GET", "/api/v1/family/key", 200)],
+        ),
+        (
+            "DELETE /api/v1/family",
+            vec![call("DELETE", "/api/v1/family", 204)],
         ),
     ]
 }

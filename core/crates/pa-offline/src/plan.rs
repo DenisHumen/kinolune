@@ -64,6 +64,11 @@ pub struct CopyPlan {
     /// Retention group of the copy.
     pub group: String,
     pub files: Vec<CopyFile>,
+    /// Download the source's optimized copy at this bit rate, kbit/s,
+    /// instead of the video files (SRV-012): the source makes it first
+    /// ([`pa_vfs::Vfs::prepare`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optimize_kbps: Option<u32>,
 }
 
 impl CopyPlan {
@@ -236,6 +241,7 @@ pub(crate) fn plan_in_group(
             None => group(catalog, &found)?,
         },
         files,
+        optimize_kbps: None,
     })
 }
 
@@ -262,6 +268,7 @@ mod tests {
             version: None,
             group: "movies".into(),
             files: vec![],
+            optimize_kbps: None,
         };
         assert_eq!(plan.folder(7), "Брат [m1-7]");
         assert_ne!(plan.folder(7), plan.folder(8));
