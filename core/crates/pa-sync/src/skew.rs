@@ -306,8 +306,7 @@ impl ClusterTime {
         let p = inner.peers.entry(peer.to_owned()).or_default();
         // A step (a clock set by hand, an NTP step, a jump back) counts at
         // once instead of waiting for the median to turn.
-        if p
-            .offset()
+        if p.offset()
             .is_some_and(|o| o.abs_diff(sample.offset_ms) > FUTURE_MS)
         {
             p.samples.clear();
@@ -439,10 +438,13 @@ mod tests {
     fn ntp_formulas() {
         // Peer 1000 ms ahead, 10 ms each way, 2 ms to answer.
         let got = Sample::from_stamps(100, 1110, 1112, 122).unwrap();
-        assert_eq!(got, Sample {
-            offset_ms: 1000,
-            rtt_ms: 20
-        });
+        assert_eq!(
+            got,
+            Sample {
+                offset_ms: 1000,
+                rtt_ms: 20
+            }
+        );
         // Peer 5 years behind.
         let back = 5 * 365 * DAY;
         let t1 = 2_000_000_000_000_u64;

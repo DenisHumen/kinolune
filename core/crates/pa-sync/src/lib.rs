@@ -237,7 +237,12 @@ impl Replica {
     /// [`Replica::receive`], then saves the clock in `conn`
     /// ([`outbox::save_clock`]): after a restart this device's next stamp
     /// still orders after every op it applied (SYNC-018).
-    pub fn receive_saved(&mut self, conn: &Connection, op: &Op, now_ms: i64) -> Result<bool, Error> {
+    pub fn receive_saved(
+        &mut self,
+        conn: &Connection,
+        op: &Op,
+        now_ms: i64,
+    ) -> Result<bool, Error> {
         let changed = self.receive(op, now_ms)?;
         outbox::save_clock(conn, &self.clock.last())?;
         Ok(changed)

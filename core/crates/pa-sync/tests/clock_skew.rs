@@ -302,19 +302,17 @@ const ORDER_GAP: u64 = 10 * SEC;
 #[test]
 fn a_day_ahead_and_a_day_behind_converge() {
     for seed in 1..=8 {
-        let mut sim = Sim::new(seed, vec![
-            ("a", ahead(0)),
-            ("b", ahead(DAY)),
-            ("c", behind(DAY)),
-        ]);
+        let mut sim = Sim::new(
+            seed,
+            vec![("a", ahead(0)), ("b", ahead(DAY)), ("c", behind(DAY))],
+        );
         sim.run(300);
         sim.assert_converged("±1 day");
         sim.assert_later_wins(ORDER_GAP, "±1 day");
         sim.assert_not_dragged(ORDER_GAP, "±1 day");
         // Every node runs on the cluster time of the majority.
         for n in &sim.nodes {
-            let off = i64::try_from(sim.now()).unwrap()
-                - i64::try_from(n.time.now()).unwrap();
+            let off = i64::try_from(sim.now()).unwrap() - i64::try_from(n.time.now()).unwrap();
             assert!(off.abs() < 3_000, "{} is {off} ms off", n.id);
         }
         let a = sim.idx("a");
@@ -328,18 +326,25 @@ fn a_day_ahead_and_a_day_behind_converge() {
 #[test]
 fn five_years_ahead_does_not_win_later_writes() {
     for seed in 1..=8 {
-        let mut sim = Sim::new(seed, vec![
-            ("a", ahead(0)),
-            ("b", ahead(0)),
-            ("c", ahead(0)),
-            ("future", ahead(YEARS_5)),
-        ]);
+        let mut sim = Sim::new(
+            seed,
+            vec![
+                ("a", ahead(0)),
+                ("b", ahead(0)),
+                ("c", ahead(0)),
+                ("future", ahead(YEARS_5)),
+            ],
+        );
         sim.run(300);
         sim.assert_converged("+5 years");
         sim.assert_later_wins(ORDER_GAP, "+5 years");
         sim.assert_not_dragged(ORDER_GAP, "+5 years");
         for n in &sim.nodes {
-            assert!(n.time.conflicts().is_empty(), "{}: no op from the future", n.id);
+            assert!(
+                n.time.conflicts().is_empty(),
+                "{}: no op from the future",
+                n.id
+            );
         }
     }
 }
@@ -358,18 +363,18 @@ fn five_years_ahead_with_two_nodes() {
 #[test]
 fn a_write_of_the_future_node_loses_to_a_later_one_in_any_order() {
     for later_first in [false, true] {
-        let mut sim = Sim::new(3, vec![
-            ("a", ahead(0)),
-            ("b", ahead(0)),
-            ("future", ahead(YEARS_5)),
-        ]);
+        let mut sim = Sim::new(
+            3,
+            vec![("a", ahead(0)), ("b", ahead(0)), ("future", ahead(YEARS_5))],
+        );
         sim.measure_all();
         let (a, f) = (sim.idx("a"), sim.idx("future"));
         let early = sim.write(f, progress(1, 111), 0);
         sim.advance(2 * SEC);
         let late = sim.write(a, progress(1, 222), 0);
         // Deliver the two in both orders.
-        sim.wire.sort_by_key(|w| (w.2.op_id == late.op_id) != later_first);
+        sim.wire
+            .sort_by_key(|w| (w.2.op_id == late.op_id) != later_first);
         let wire = std::mem::take(&mut sim.wire);
         for (_, to, op) in wire {
             let node = &mut sim.nodes[to];
@@ -388,11 +393,14 @@ fn a_write_of_the_future_node_loses_to_a_later_one_in_any_order() {
 fn a_clock_that_jumps_back_an_hour_keeps_the_hlc_monotonic() {
     for seed in 1..=8 {
         let jump_at = T0 + 30 * MIN;
-        let mut sim = Sim::new(seed, vec![
-            ("a", ahead(0)),
-            ("b", ahead(0)),
-            ("c", jumps_back(jump_at, HOUR)),
-        ]);
+        let mut sim = Sim::new(
+            seed,
+            vec![
+                ("a", ahead(0)),
+                ("b", ahead(0)),
+                ("c", jumps_back(jump_at, HOUR)),
+            ],
+        );
         sim.run(700);
         assert!(sim.now() > jump_at + HOUR, "the run crosses the jump");
         sim.assert_converged("jump back");
@@ -406,11 +414,10 @@ fn a_clock_that_jumps_back_an_hour_keeps_the_hlc_monotonic() {
             last = Some(op.hlc.clone());
         }
         // Once measured again, its writes are ordered by real time.
-        let mut after = Sim::new(seed, vec![
-            ("a", ahead(0)),
-            ("b", ahead(0)),
-            ("c", behind(HOUR)),
-        ]);
+        let mut after = Sim::new(
+            seed,
+            vec![("a", ahead(0)), ("b", ahead(0)), ("c", behind(HOUR))],
+        );
         after.run(200);
         after.assert_converged("an hour behind");
         after.assert_later_wins(ORDER_GAP, "an hour behind");
@@ -420,11 +427,10 @@ fn a_clock_that_jumps_back_an_hour_keeps_the_hlc_monotonic() {
 #[test]
 fn a_clock_drifting_a_second_a_minute_converges() {
     for seed in 1..=8 {
-        let mut sim = Sim::new(seed, vec![
-            ("a", ahead(0)),
-            ("b", ahead(0)),
-            ("drift", drifts()),
-        ]);
+        let mut sim = Sim::new(
+            seed,
+            vec![("a", ahead(0)), ("b", ahead(0)), ("drift", drifts())],
+        );
         sim.run(800);
         let d = sim.idx("drift");
         let fast = (sim.nodes[d].skew)(sim.now()) - sim.now();
@@ -438,15 +444,18 @@ fn a_clock_drifting_a_second_a_minute_converges() {
 #[test]
 fn all_skews_at_once_converge() {
     for seed in 1..=16 {
-        let mut sim = Sim::new(seed, vec![
-            ("a", ahead(0)),
-            ("b", ahead(0)),
-            ("c", ahead(0)),
-            ("day", ahead(DAY)),
-            ("night", behind(DAY)),
-            ("future", ahead(YEARS_5)),
-            ("drift", drifts()),
-        ]);
+        let mut sim = Sim::new(
+            seed,
+            vec![
+                ("a", ahead(0)),
+                ("b", ahead(0)),
+                ("c", ahead(0)),
+                ("day", ahead(DAY)),
+                ("night", behind(DAY)),
+                ("future", ahead(YEARS_5)),
+                ("drift", drifts()),
+            ],
+        );
         sim.run(400);
         sim.assert_converged("all skews");
         sim.assert_later_wins(ORDER_GAP, "all skews");
@@ -456,11 +465,10 @@ fn all_skews_at_once_converge() {
 
 #[test]
 fn clocks_diverge_warning_within_a_minute() {
-    let mut sim = Sim::new(5, vec![
-        ("a", ahead(0)),
-        ("b", ahead(0)),
-        ("future", ahead(YEARS_5)),
-    ]);
+    let mut sim = Sim::new(
+        5,
+        vec![("a", ahead(0)), ("b", ahead(0)), ("future", ahead(YEARS_5))],
+    );
     let (a, f) = (sim.idx("a"), sim.idx("future"));
     assert!(!sim.nodes[a].time.diverged("future"));
     // The links come up: the first `time` round is right after the
@@ -479,18 +487,22 @@ fn clocks_diverge_warning_within_a_minute() {
 fn an_op_from_the_future_is_applied_flagged_and_does_not_drag() {
     // `future` wrote while it had not met anyone: its op is stamped five
     // years ahead. It still arrives, but goes to the conflict log.
-    let mut sim = Sim::new(9, vec![
-        ("a", ahead(0)),
-        ("b", ahead(0)),
-        ("future", ahead(YEARS_5)),
-    ]);
+    let mut sim = Sim::new(
+        9,
+        vec![("a", ahead(0)), ("b", ahead(0)), ("future", ahead(YEARS_5))],
+    );
     let (a, f) = (sim.idx("a"), sim.idx("future"));
     let lone = sim.write(f, progress(7, 777), 0);
     assert!(lone.hlc.wall_ms > sim.now() + FUTURE_MS);
     sim.deliver_due();
     sim.assert_converged("op from the future");
     let st = sim.nodes[a].replica.state();
-    assert_eq!(st.progress[&("default".to_owned(), title(7))].value.position_ms, 777);
+    assert_eq!(
+        st.progress[&("default".to_owned(), title(7))]
+            .value
+            .position_ms,
+        777
+    );
     let log = sim.nodes[a].time.conflicts();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].op_id, lone.op_id);
@@ -537,12 +549,17 @@ fn a_restart_remembers_the_stamps_it_applied() {
     state.apply(&second);
     state.apply(&first);
     assert_eq!(
-        state.progress[&("default".to_owned(), movie)].value.position_ms,
+        state.progress[&("default".to_owned(), movie)]
+            .value
+            .position_ms,
         2_000
     );
     // Its own stamps survive an acked outbox too.
     for op_id in [second.op_id] {
         pa_sync::outbox::ack(&tv_conn, op_id).unwrap();
     }
-    assert_eq!(pa_sync::outbox::newest_hlc(&tv_conn).unwrap(), Some(second.hlc));
+    assert_eq!(
+        pa_sync::outbox::newest_hlc(&tv_conn).unwrap(),
+        Some(second.hlc)
+    );
 }

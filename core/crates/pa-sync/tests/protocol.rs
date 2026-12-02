@@ -257,9 +257,7 @@ fn protocol_1_reads_protocol_2_frames() {
                 let h: Hello = serde_json::from_value(value).unwrap();
                 assert_eq!(h.device_id, "phone");
             }
-            _ => assert!(
-                ["vv", "want", "digest", "time"].contains(&value["t"].as_str().unwrap())
-            ),
+            _ => assert!(["vv", "want", "digest", "time"].contains(&value["t"].as_str().unwrap())),
         }
     }
 }

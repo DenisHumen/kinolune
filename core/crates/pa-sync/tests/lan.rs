@@ -611,7 +611,11 @@ impl Clocked {
     }
 }
 
-async fn wait_clocked(devs: &mut [&mut Clocked], what: &str, cond: impl Fn(&[&mut Clocked]) -> bool) {
+async fn wait_clocked(
+    devs: &mut [&mut Clocked],
+    what: &str,
+    cond: impl Fn(&[&mut Clocked]) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         for d in devs.iter_mut() {
@@ -642,11 +646,15 @@ async fn a_clock_five_years_ahead_is_flagged_within_a_minute_and_loses_later_wri
     // The links measure the offsets right after the handshake: the hub
     // shows «часы расходятся» for the phone, the phone knows it is off and
     // runs on the cluster time.
-    wait_clocked(&mut [&mut pc, &mut tv, &mut phone], "clocks measured", |d| {
-        d[0].time.diverged("phone")
-            && d[2].time.status().diverged
-            && d[2].time.now().abs_diff(pa_sync::hlc::system_ms()) < 3_000
-    })
+    wait_clocked(
+        &mut [&mut pc, &mut tv, &mut phone],
+        "clocks measured",
+        |d| {
+            d[0].time.diverged("phone")
+                && d[2].time.status().diverged
+                && d[2].time.now().abs_diff(pa_sync::hlc::system_ms()) < 3_000
+        },
+    )
     .await;
     assert!(started.elapsed() < Duration::from_secs(60));
     assert!(!pc.time.status().diverged);
