@@ -280,7 +280,13 @@ fn measure(a: &App, b: &App, key: &MediaKey, base: u64, n: usize, out: &mut Samp
         a.library.save(key, position);
         a.service.flush();
         a.service
-            .heartbeat("default", key, position, Some(DURATION_MS), PlayState::Paused)
+            .heartbeat(
+                "default",
+                key,
+                position,
+                Some(DURATION_MS),
+                PlayState::Paused,
+            )
             .unwrap();
         let shown = banner(&events, position, Duration::from_secs(5))
             .unwrap_or_else(|| panic!("no paused update at {position} on the other device"));
@@ -288,7 +294,10 @@ fn measure(a: &App, b: &App, key: &MediaKey, base: u64, n: usize, out: &mut Samp
         // The offer on B reads the update B holds.
         let remote = b.service.remote_playback("default", key).unwrap();
         assert_eq!(remote.position_ms, position);
-        assert!(handoff::is_current(&remote, u64::try_from(now_ms()).unwrap()));
+        assert!(handoff::is_current(
+            &remote,
+            u64::try_from(now_ms()).unwrap()
+        ));
         while b.library.position(key) != Some(position) {
             assert!(
                 start.elapsed() < Duration::from_secs(5),
@@ -331,10 +340,14 @@ fn pause_on_one_device_shows_on_another_within_a_second() {
         pc.service
             .peer_up(a.service.device_id(), class, a.service.sync_addr().unwrap());
     }
-    wait("phone and TV link to the hub", Duration::from_secs(15), || {
-        phone.service.hub().as_deref() == Some(pc_id.as_str())
-            && tv.service.hub().as_deref() == Some(pc_id.as_str())
-    });
+    wait(
+        "phone and TV link to the hub",
+        Duration::from_secs(15),
+        || {
+            phone.service.hub().as_deref() == Some(pc_id.as_str())
+                && tv.service.hub().as_deref() == Some(pc_id.as_str())
+        },
+    );
     // The TV learns about the phone through the hub's roster.
     wait("everyone knows everyone", Duration::from_secs(10), || {
         [&pc, &phone, &tv]
@@ -346,7 +359,14 @@ fn pause_on_one_device_shows_on_another_within_a_second() {
     let mut samples = Samples::default();
     // Warm-up: the first links settle (TLS sessions, caches).
     let mut warm = Samples::default();
-    measure(&phone, &tv, &"tmdb:movie:1".parse().unwrap(), 10_000, 5, &mut warm);
+    measure(
+        &phone,
+        &tv,
+        &"tmdb:movie:1".parse().unwrap(),
+        10_000,
+        5,
+        &mut warm,
+    );
     let started = Instant::now();
     measure(&phone, &tv, &key, 100_000, SAMPLES, &mut samples);
     measure(&tv, &phone, &key, 200_000, SAMPLES, &mut samples);

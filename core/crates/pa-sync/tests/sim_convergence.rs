@@ -44,7 +44,7 @@ use pa_sync::{Hlc, Op, OpBody, OpId, Replica, SyncState, outbox};
 /// Scenarios run by default (the done-when).
 const SCENARIOS: u64 = 10_000;
 /// Seed of scenario 0; scenario `i` uses `BASE_SEED + i`.
-const BASE_SEED: u64 = 0x5_1C0_0012;
+const BASE_SEED: u64 = 0x51C0_0012;
 /// Wall time all clocks start from (plus their skew).
 const T0: u64 = 1_763_000_000_000;
 /// One simulation step.
@@ -103,7 +103,7 @@ fn key(rng: &mut Rng) -> MediaKey {
 fn body(rng: &mut Rng) -> OpBody {
     let profile = rng.pick(&PROFILES).to_owned();
     match rng.below(10) {
-        0 | 1 | 2 => OpBody::ProgressUpsert {
+        0..=2 => OpBody::ProgressUpsert {
             profile,
             key: key(rng),
             kind: MediaKind::Movie,
@@ -126,7 +126,9 @@ fn body(rng: &mut Rng) -> OpBody {
         6 => OpBody::Rating {
             profile,
             target: rng.pick(&["tmdb:tv:1399", "file:ab12"]).to_owned(),
-            rating: rng.chance(800).then(|| u8::try_from(rng.below(11)).unwrap()),
+            rating: rng
+                .chance(800)
+                .then(|| u8::try_from(rng.below(11)).unwrap()),
         },
         7 => OpBody::Setting {
             key: rng.pick(&["player.a", "player.b"]).to_owned(),
@@ -514,7 +516,9 @@ impl World {
                     self.devices[d].online = !self.devices[d].online;
                 }
                 if self.rng.chance(2) {
-                    self.devices[d].restart(self.now).map_err(|e| self.fail(e))?;
+                    self.devices[d]
+                        .restart(self.now)
+                        .map_err(|e| self.fail(e))?;
                     let id = d;
                     self.net.retain(|m| m.to != id);
                 }
@@ -844,7 +848,9 @@ fn a_restart_forgets_applied_stamps() {
     if let Some(hlc) = outbox::newest_hlc(&tv_conn).unwrap() {
         let _ = tv.clock_mut().observe(&hlc, T0);
     }
-    let second = tv.record(&tv_conn, progress(2_000), behind + 1_000).unwrap();
+    let second = tv
+        .record(&tv_conn, progress(2_000), behind + 1_000)
+        .unwrap();
     let mut state = SyncState::default();
     state.apply(&first);
     state.apply(&second);
