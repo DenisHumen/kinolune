@@ -1497,6 +1497,7 @@ project_alpha/
   - Что: MKV → HLS fMP4 (`-c copy`) для AVPlayer; TrueHD и DTS → E-AC-3 или AAC для мобильных устройств.
   - deps: SRV-008 · size: M · parallel: yes · веха: M4 · ref: 04 §1.5 (транскодинг п.2–3), 02 §2.2
   - done when: Apple TV через AVPlayer играет remux с DV (вместе с PLAY-APL-002).
+  - Сделано без галочки (ADR-NNNN, API 1.8): remux копией — индекс ключевых кадров (Matroska `Cues`, иначе `ffprobe`), плейлист по ключевым кадрам, фрагменты FFmpeg на каждом ключевом кадре склеиваются сервером по `tfdt`; TrueHD/DTS → E-AC-3 5.1 при копии видео; HEVC `hvc1` (DV 5 — `dvh1`), `dvvC`/`colr` сохраняются. Замер на сервере сборки: 4K HEVC 10 бит, 12 мин — перемотка 0,17–0,21 с, FFmpeg ≈ 1 % ядра на поток, пакеты видео совпадают с файлом. Осталось для галочки: живая проверка Apple TV 4K с DV через AVPlayer (вместе с PLAY-APL-002).
 - [x] **SRV-011** API задач и события WebSocket
   - Что: `POST /api/v1/jobs` и управление задачами; события job.progress, job.done, scan.progress, now playing, library updated.
   - deps: SRV-006, CORE-011 · size: M · parallel: yes · веха: M4 · ref: 04 §1.10
@@ -2259,10 +2260,11 @@ project_alpha/
   - Что: integration_test: онбординг → WebDAV из docker-compose → скан → Detail → воспроизведение (mock-движок) → прогресс в «Продолжить».
   - deps: UI-005, CI-012 · size: M · parallel: yes · веха: M1 · ref: —
   - done when: e2e выполняется в CI на Linux-десктопе и эмуляторе Android.
-- [ ] **QA-005** Фаззинг
+- [x] **QA-005** Фаззинг
   - Что: cargo-fuzz для парсера имён, NFO, M3U и LRC, HLS-плейлистов, ответов SMB и WebDAV, сообщений синхронизации; ночной прогон.
   - deps: META-005, NET-004, SYNC-002 · size: M · parallel: yes · веха: M3 · ref: 04 §5.3
   - done when: ночной фаззинг 30 мин на цель без паник; найденные кейсы попадают в регрессионные тесты.
+  - Сделано 2026-12-02: `core/fuzz` (свой workspace, nightly) — 7 целей: `recognition_path`, `m3u_playlist`, `hls_playlist`, `sync_frame`, `webdav_propfind`, `skip_markers`, `lyrics_text`; семена из тестов (`core/fuzz/seeds.py`), `core/fuzz/run.sh`, `.github/workflows/fuzz.yml` (PR — 60 с на цель, ночью — 30 мин на цель, корпус в кэше Actions), `docs/qa/fuzzing.md`. Найдено и исправлено с регрессионными тестами: переполнение тиков Jellyfin (`pa-skip`), переполнение времени и номера сегмента HLS (`pa-twitch`). На сервере сборки каждая цель прошла 30 мин без паник. NFO (парсера ещё нет), субтитры (разбирает плеер), LRC (Dart) и SMB (libsmb2, C) — вне cargo-fuzz, причины в `docs/qa/fuzzing.md`. Не проверено: первый ночной прогон в CI.
 - [x] **QA-006** Бюджеты производительности UI
   - Что: сетка на 10 000 элементов — 60 fps на среднем телефоне и Android TV-стике; холодный старт меньше 2 с на десктопе; профили и пороги в CI (там, где измеримо).
   - deps: UI-008 · size: M · parallel: yes · веха: M1 · ref: 02 §1.1, 01 §4.6 (fallback)
@@ -2440,10 +2442,11 @@ project_alpha/
   - deps: DEC-003 · size: S · parallel: yes · веха: M10 · ref: S §4
   - done when: тексты согласованы и использованы в PKG-015 и UI-016.
   - Сделано частично: черновик `docs/legal/store-donations.md` — правила App Store (3.1.1, 3.1.1(a), 3.2.1(vi), 3.2.2(iv)), Google Play (Payments policy, FAQ о чаевых) и Microsoft Store (10.8.1–10.8.2), тексты «О программе» для store-флейвора (сейчас без донатов по ADR-0011) и черновик текста IAP-чаевых ru/uk/en. Осталось для галочки: согласование с юристом и владельцем, использование в PKG-015.
-- [ ] **LEGAL-009** Аудит лицензий зависимостей и ассетов
+- [x] **LEGAL-009** Аудит лицензий зависимостей и ассетов
   - Что: cargo-about, flutter licenses и SwiftPM → `THIRD_PARTY_NOTICES`; запрет GPL в клиентах; совместимость с MPL; проверка ассетов (нет Infuse, Firecore, SF вне Apple), лицензии иконок и шрифтов, brand guidelines Plex, Jellyfin, Emby, Twitch и TMDB.
   - deps: CI-003 · size: M · parallel: yes · веха: M1 · ref: 02 §3, 01 §4.8, §5.2, CLAUDE.md
   - done when: notices генерируются автоматически в каждом релизе; чек-лист ассетов пройден.
+  - Сделано: `tools/legal/licence_audit.py` (политика `tools/legal/policy.toml`, лицензии pub-пакетов `tools/legal/pub-licences.toml`) — гейт `check` в CI `legal.yml` и в релизе (Rust по `.cargo/deny.toml`, Dart/Flutter, SwiftPM, нативные библиотеки из `versions.sh`, ассеты), `notices` кладёт `RUST-CRATES.md` (тексты лицензий крейтов ядра) и `DEPENDENCIES.md` в архив лицензий каждого релиза (`release-app.yml`, `precheck.sh`); таблица `docs/legal/dependency-licences.md`, записка и чек-лист ассетов `docs/legal/licence-audit.md` — нарушений нет. Вопросы владельцу: OpenH264 (ADR-0191), notices крейтов в приложении для сторов, патенты кодеков.
 - [ ] **LEGAL-010** Юридические вопросы дистрибутива
   - Что: соблюдение товарного знака Fedora, перечень пакетов RPM Fusion, принятие NVIDIA EULA пользователем, ссылки на SRPM и NEVRA в SBOM.
   - deps: DIST-001 · size: M · parallel: yes · веха: M8 · ref: 05 §7

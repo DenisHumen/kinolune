@@ -72,6 +72,29 @@ pub fn probe(input: &Path) -> Vec<OsString> {
     args
 }
 
+/// `ffprobe` arguments listing the packets of the first video stream of
+/// `input` (time and flags; keyframes are `K`), for the keyframe index
+/// of a remux when the file has no Matroska cues.
+#[must_use]
+pub fn keyframes(input: &Path) -> Vec<OsString> {
+    let mut args: Vec<OsString> = [
+        "-v",
+        "error",
+        "-hide_banner",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "packet=pts_time,flags",
+        "-of",
+        "csv=p=0",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    args.push(file_url(input));
+    args
+}
+
 /// `file:<path>`: the input can only be a local file, whatever its name.
 fn file_url(path: &Path) -> OsString {
     let mut url = OsString::from("file:");
@@ -88,11 +111,52 @@ pub struct Run<'a> {
     pub encoder: Encoder,
     /// First segment of this run.
     pub start_segment: u32,
+    /// Where that segment starts on the file's timeline, ms.
+    pub start_ms: u64,
+    /// Sample entry of copied video (`hvc1`, `dvh1`); `None`: FFmpeg's.
+    pub video_tag: Option<VideoTag>,
+    /// Keep the Dolby Vision configuration of copied video (`dvcC`/`dvvC`
+    /// in the init segment: FFmpeg writes it only with `-strict
+    /// unofficial`).
+    pub dolby_vision: bool,
     /// Session directory: segments, init segment, FFmpeg's own playlist.
     pub dir: &'a Path,
     /// Run number within the session (names the init segment).
     pub generation: u64,
 }
+
+/// Sample entry of copied HEVC video. Apple players open HEVC in HLS only
+/// as `hvc1` (parameter sets in the sample entry); Dolby Vision profile 5
+/// has no HDR10 base and must be `dvh1`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoTag {
+    Hvc1,
+    Dvh1,
+}
+
+impl VideoTag {
+    /// The tag for copied video of `codec` with Dolby Vision `profile`.
+    #[must_use]
+    pub fn of(codec: &str, dovi_profile: Option<u8>) -> Option<Self> {
+        match (codec, dovi_profile) {
+            ("hevc", Some(5)) => Some(Self::Dvh1),
+            ("hevc", _) => Some(Self::Hvc1),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Hvc1 => "hvc1",
+            Self::Dvh1 => "dvh1",
+        }
+    }
+}
+
+/// HLS segment length FFmpeg is given when it copies the video: shorter
+/// than any GOP, so it cuts a fragment on every keyframe and the server
+/// joins them into the playlist's segments ([`super::hls::Timeline`]).
+const FRAGMENT_SECS: &str = "0.1";
 
 /// Forced keyframes: one every [`SEGMENT_SECS`] from the first frame.
 const KEYFRAMES: &str = "expr:gte(t,n_forced*4)";
@@ -110,12 +174,19 @@ fn lit(args: &mut Vec<OsString>, list: &[&'static str]) {
 /// The FFmpeg command line of `run` (without the program).
 #[must_use]
 pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
-    let start_ms = u64::from(run.start_segment) * u64::from(SEGMENT_SECS) * 1000;
+    let start_ms = run.start_ms;
+    let copy = run.decision.video == Some(VideoPlan::Copy);
     let mut a = Vec::with_capacity(64);
     lit(
         &mut a,
         &["-hide_banner", "-nostdin", "-nostats", "-loglevel", "error"],
     );
+    // Copied video starts on a keyframe at or before the seek point;
+    // re-encoded audio starts there too (not exactly at `-ss`), so the
+    // first fragment has audio and every stream of it lines up.
+    if copy {
+        lit(&mut a, &["-noaccurate_seek"]);
+    }
     // Seek before the input (fast, then exact), keep the file's timeline
     // so every run writes the same timestamps for the same segment.
     if start_ms > 0 {
@@ -147,7 +218,15 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
         ],
     );
     match run.decision.video {
-        Some(VideoPlan::Copy) => lit(&mut a, &["-c:v", "copy"]),
+        Some(VideoPlan::Copy) => {
+            lit(&mut a, &["-c:v", "copy"]);
+            if let Some(tag) = run.video_tag {
+                lit(&mut a, &["-tag:v", tag.name()]);
+            }
+            if run.dolby_vision {
+                lit(&mut a, &["-strict", "unofficial"]);
+            }
+        }
         Some(VideoPlan::H264 {
             height,
             bitrate_kbps,
@@ -196,11 +275,25 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
             a.push("-b:a".into());
             a.push(format!("{bitrate_kbps}k").into());
         }
+        Some(AudioPlan::Eac3 {
+            channels,
+            bitrate_kbps,
+            ..
+        }) => {
+            lit(&mut a, &["-c:a", "eac3", "-ac"]);
+            a.push(channels.to_string().into());
+            a.push("-b:a".into());
+            a.push(format!("{bitrate_kbps}k").into());
+        }
         None => {}
     }
     // Bit-exact headers: every run writes the same init segment.
     lit(&mut a, &["-fflags", "+bitexact", "-f", "hls", "-hls_time"]);
-    a.push(SEGMENT_SECS.to_string().into());
+    if copy {
+        a.push(FRAGMENT_SECS.into());
+    } else {
+        a.push(SEGMENT_SECS.to_string().into());
+    }
     lit(
         &mut a,
         &[
@@ -219,15 +312,37 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
     );
     a.push(format!("init-{}.mp4", run.generation).into());
     a.push("-start_number".into());
-    a.push(run.start_segment.to_string().into());
-    a.push("-hls_segment_filename".into());
-    a.push(run.dir.join("%d.m4s").into_os_string());
+    if copy {
+        // Fragments of this run, numbered from 0; joined into `<n>.m4s`.
+        a.push("0".into());
+        a.push("-hls_segment_filename".into());
+        a.push(
+            run.dir
+                .join(fragment_pattern(run.generation))
+                .into_os_string(),
+        );
+    } else {
+        a.push(run.start_segment.to_string().into());
+        a.push("-hls_segment_filename".into());
+        a.push(run.dir.join("%d.m4s").into_os_string());
+    }
     a.push(
         run.dir
             .join(format!("ffmpeg-{}.m3u8", run.generation))
             .into_os_string(),
     );
     a
+}
+
+/// File name pattern of the fragments of copy run `generation`.
+fn fragment_pattern(generation: u64) -> String {
+    format!("f{generation}-%d.m4s")
+}
+
+/// File name of fragment `n` of copy run `generation`.
+#[must_use]
+pub fn fragment_name(generation: u64, n: u32) -> String {
+    format!("f{generation}-{n}.m4s")
 }
 
 /// Arguments of an optimized copy for download (SRV-012): one MP4 file
@@ -318,6 +433,16 @@ pub fn optimize(run: &Optimize<'_>) -> Vec<OsString> {
             a.push("-b:a".into());
             a.push(format!("{bitrate_kbps}k").into());
         }
+        Some(AudioPlan::Eac3 {
+            channels,
+            bitrate_kbps,
+            ..
+        }) => {
+            lit(&mut a, &["-c:a", "eac3", "-ac"]);
+            a.push(channels.to_string().into());
+            a.push("-b:a".into());
+            a.push(format!("{bitrate_kbps}k").into());
+        }
         None => {}
     }
     // The index in front: a player opens the file before it has all of it.
@@ -388,6 +513,21 @@ mod tests {
         "-hls_fmp4_init_filename",
         "-start_number",
         "-hls_segment_filename",
+        // SRV-010: remux and E-AC-3.
+        "-noaccurate_seek",
+        "-tag:v",
+        "hvc1",
+        "dvh1",
+        "-strict",
+        "unofficial",
+        "eac3",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "packet=pts_time,flags",
+        "-of",
+        "csv=p=0",
+        "-v",
         // Optimized copies (SRV-012).
         "-progress",
         "pipe:1",
@@ -407,12 +547,13 @@ mod tests {
         if arg == format!("file:{input}") || arg == format!("{dir}/%d.m4s") {
             return true;
         }
-        let shapes: [(&str, &str); 5] = [
+        let shapes: [(&str, &str); 6] = [
             ("0:a:", ""),
             ("scale=-2:", ":flags=bicubic,format=yuv420p"),
             ("init-", ".mp4"),
             (&format!("{dir}/ffmpeg-"), ".m3u8"),
             ("", "k"),
+            (&format!("{dir}/f"), "-%d.m4s"),
         ];
         shapes.iter().any(|(pre, post)| {
             arg.strip_prefix(pre)
@@ -454,6 +595,9 @@ mod tests {
             decision: &d,
             encoder: Encoder::OpenH264,
             start_segment: 150,
+            start_ms: 600_000,
+            video_tag: None,
+            dolby_vision: false,
             dir: Path::new("/data/cache/transcode/7"),
             generation: 3,
         }));
@@ -489,11 +633,64 @@ mod tests {
             decision: &d,
             encoder: Encoder::X264,
             start_segment: 0,
+            start_ms: 0,
+            video_tag: None,
+            dolby_vision: false,
             dir: Path::new("/d"),
             generation: 0,
         }));
         assert!(!args.contains(&"-ss".to_owned()));
         assert!(args.join(" ").contains("-c:v libx264 -preset veryfast"));
+        assert!(!args.contains(&"-noaccurate_seek".to_owned()));
+    }
+
+    #[test]
+    fn a_remux_copies_the_video_and_cuts_on_every_keyframe() {
+        let d = decision(
+            Some(VideoPlan::Copy),
+            Some(AudioPlan::Eac3 {
+                stream: 0,
+                channels: 6,
+                bitrate_kbps: 640,
+            }),
+        );
+        let args = strings(&transcode(&Run {
+            input: Path::new("/m/film.mkv"),
+            decision: &d,
+            encoder: Encoder::OpenH264,
+            start_segment: 12,
+            start_ms: 56_667,
+            video_tag: VideoTag::of("hevc", Some(8)),
+            dolby_vision: true,
+            dir: Path::new("/t/2"),
+            generation: 4,
+        }));
+        let line = args.join(" ");
+        assert!(
+            line.contains("-noaccurate_seek -ss 56.667 -copyts -start_at_zero -i file:/m/film.mkv")
+        );
+        assert!(
+            line.contains("-c:v copy -tag:v hvc1 -strict unofficial -c:a eac3 -ac 6 -b:a 640k")
+        );
+        assert!(line.contains("-hls_time 0.1 "));
+        assert!(
+            line.contains(
+                "-start_number 0 -hls_segment_filename /t/2/f4-%d.m4s /t/2/ffmpeg-4.m3u8"
+            )
+        );
+        assert!(!line.contains("-force_key_frames"));
+        for a in &args {
+            assert!(allowed(a, "/m/film.mkv", "/t/2"), "{a}");
+        }
+        assert_eq!(fragment_name(4, 17), "f4-17.m4s");
+        assert_eq!(VideoTag::of("hevc", Some(5)), Some(VideoTag::Dvh1));
+        assert_eq!(VideoTag::of("hevc", None), Some(VideoTag::Hvc1));
+        assert_eq!(VideoTag::of("h264", Some(9)), None);
+        let kf = strings(&keyframes(Path::new("/m/a|b.mkv")));
+        assert_eq!(kf.last().unwrap(), "file:/m/a|b.mkv");
+        for a in &kf[..kf.len() - 1] {
+            assert!(allowed(a, "", ""), "{a}");
+        }
     }
 
     #[test]
@@ -536,6 +733,13 @@ mod tests {
                     bitrate_kbps
                 }
             )),
+            (0u32..64, 1u32..9, 1u32..2000).prop_map(|(stream, channels, bitrate_kbps)| Some(
+                AudioPlan::Eac3 {
+                    stream,
+                    channels,
+                    bitrate_kbps
+                }
+            )),
         ]
     }
 
@@ -545,8 +749,11 @@ mod tests {
             v in video(),
             au in audio(),
             start in 0u32..100_000,
+            start_ms in 0u64..100_000_000,
             generation in 0u64..1000,
             x264 in any::<bool>(),
+            tag in prop_oneof![Just(None), Just(Some(VideoTag::Hvc1)), Just(Some(VideoTag::Dvh1))],
+            dolby_vision in any::<bool>(),
             name in "[^\0/]{1,40}",
         ) {
             let input = format!("/media/{name}");
@@ -556,6 +763,9 @@ mod tests {
                 decision: &d,
                 encoder: if x264 { Encoder::X264 } else { Encoder::OpenH264 },
                 start_segment: start,
+                start_ms,
+                video_tag: tag,
+                dolby_vision,
                 dir: Path::new("/srv/t/1"),
                 generation,
             });
