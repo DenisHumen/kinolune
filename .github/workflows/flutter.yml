@@ -54,7 +54,8 @@ jobs:
   discover:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Discover Flutter projects
-    runs-on: ubuntu-24.04
+    # Self-hosted runner for trusted events (ADR-0197): starts at once while the GitHub-hosted queue is busy.
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       projects: ${{ steps.find.outputs.projects }}
@@ -276,7 +277,8 @@ jobs:
     name: flutter-green
     if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     needs: [discover, check, app-full, linux, android]
-    runs-on: ubuntu-24.04
+    # Self-hosted runner for trusted events (ADR-0197): starts at once while the GitHub-hosted queue is busy.
+    runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - name: Check that every job passed or was skipped
