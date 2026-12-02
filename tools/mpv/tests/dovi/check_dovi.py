@@ -4,11 +4,12 @@
 
 Plays the profile 5 and 8.1 samples from make_samples.sh in libmpv (ctypes,
 vo=null: no GPU or display) and watches video-params/max-pq-y and
-video-params/avg-pq-y. mpv fills them per frame from the raw RPU with
-libplacebo's pl_hdr_metadata_from_dovi_rpu(), which is a no-op without libdovi;
-they are the per-scene brightness (L1) that libplacebo's tone mapping uses.
+video-params/avg-pq-y: the per-scene brightness (L1) that libplacebo's tone
+mapping uses. mpv takes it from FFmpeg's AVDOVIMetadata and, with libdovi in
+libplacebo (PLAY-014), again from the raw RPU (pl_hdr_metadata_from_dovi_rpu).
 Each sample has two shots with different L1 values: both must show up, in
-order, with the exact values from testdata/p5.json and p81.json.
+order, with the exact values from testdata/p5.json and p81.json. libdovi
+itself is checked at build time by tools/mpv/check_libdovi.c.
 
     check_dovi.py --lib out/linux-x86_64/lib/libmpv.so.2 [--media DIR]
 
@@ -143,8 +144,7 @@ def main() -> int:
         if ok:
             print(f"ok: {sample}: L1 per shot (max-pq-y, avg-pq-y) = {fmt(want)}")
         else:
-            print(f"FAIL: {sample}: expected {fmt(want)}, libmpv reported [{fmt(got)}]"
-                  + ("" if got else " (none: libplacebo without libdovi?)"))
+            print(f"FAIL: {sample}: expected {fmt(want)}, libmpv reported [{fmt(got)}]")
             fail = 1
     return fail
 

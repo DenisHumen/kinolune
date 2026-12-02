@@ -75,9 +75,12 @@ cargo-c в `build/rust` (свой `~/.cargo` не нужен, Docker-образ�
 собирается из `rust-src` того же тулчейна (`build-std`, без nightly). Всё вшито в libmpv, отдельной
 библиотеки нет. Лицензии Rust-крейтов (только обычные зависимости цели) — `share/licenses/libdovi-crates.txt`
 и `libdovi-crates-LICENSES.txt`, плюс лицензия std Rust; гейт пропускает только пермиссивные
-(MIT, Apache-2.0, BSD, Zlib, ISC, Unicode, …). Проверка на Dolby Vision — `tests/dovi`: синтетические
-сэмплы профилей 5 и 8.1 (наш testsrc2 + RPU из JSON, `make_samples.sh`; материалов Dolby нет),
-`check_dovi.py` требует, чтобы `video-params/max-pq-y`/`avg-pq-y` дали L1 обеих сцен:
+(MIT, Apache-2.0, BSD, Zlib, ISC, Unicode, …). В сборке (Linux, macOS arm64) `check_libdovi.c` гоняет через
+статическую libdovi вызовы libplacebo: RPU профилей 5 и 8.1 с известным L1 → NAL → разбор. Путь DV
+целиком — `tests/dovi`: синтетические сэмплы профилей 5 и 8.1 (наш testsrc2 + RPU из JSON,
+`make_samples.sh`; материалов Dolby нет), `check_dovi.py` требует, чтобы `video-params/max-pq-y`/`avg-pq-y`
+дали L1 обеих сцен. Важно: на FFmpeg 9 L1 приходит и из `AVDOVIMetadata` самого FFmpeg, так что этот
+тест проходит и без libdovi; libdovi — второй, независимый разбор RPU (ADR о libdovi).
 
 ```sh
 python3 tools/mpv/tests/dovi/check_dovi.py --lib tools/mpv/out/linux-x86_64/lib/libmpv.so.2
