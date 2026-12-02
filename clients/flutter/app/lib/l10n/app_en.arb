@@ -1385,6 +1385,24 @@
   "devicesLeave": "Leave",
   "devicesLeaveTitle": "Stop syncing this device?",
   "devicesLeaveBody": "This device forgets its paired devices. Its own progress stays.",
+  "devicesTwitchTitle": "Twitch on your devices",
+  "devicesTwitchAccount": "Signed in as {login}. Sign in on one device and all of your devices are signed in.",
+  "@devicesTwitchAccount": {
+    "description": "TWI-045: Settings → Devices, the shared Twitch account.",
+    "placeholders": {
+      "login": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesTwitchActive": "Twitch: signed in",
+  "devicesTwitchInactive": "Twitch: signed out",
+  "devicesTwitchOffHere": "You signed out of Twitch on this device. Sign in here again to get the sign-in from your other devices.",
+  "devicesTwitchSignOutHere": "Sign out here",
+  "devicesTwitchSignOutThere": "Sign out there",
+  "devicesTwitchSignOutAll": "Sign out on all devices",
+  "devicesTwitchSignOutAllTitle": "Sign out of Twitch on all devices?",
+  "devicesTwitchSignOutAllBody": "Twitch revokes the sign-in and all of your devices forget it. You can sign in again on any of them.",
   "devicesAddTitle": "Add a device",
   "devicesAddBody": "Show a code here, then scan it or type it on the other device. Both must be on the same network.",
   "devicesShowCode": "Show code",

@@ -91,6 +91,12 @@ impl Catalog {
         Ok(())
     }
 
+    /// The family's sealing key, if the device has a family (TWI-045 seals
+    /// the shared Twitch sign-in with it).
+    pub(crate) fn seal_key(&self) -> Option<SealKey> {
+        self.source_sync_lock().seal.clone()
+    }
+
     /// Records ops for the label changes of the main library (categories,
     /// their items, tags, ratings; SYNC-013) not sent yet, and writes the
     /// parked label ops of other devices whose profile, category or item is

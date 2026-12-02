@@ -302,6 +302,8 @@ pub fn for_folder(op: &Op) -> Option<Op> {
     match &mut op.body {
         OpBody::SourceUpsert { secret, .. } => *secret = None,
         OpBody::ProfileUpsert { pin, .. } => *pin = None,
+        // Sealed Twitch tokens (TWI-045) never go into a shared folder.
+        OpBody::TwitchAuthSet { .. } => return None,
         OpBody::Setting { key, .. } if is_secret_setting(key) => return None,
         _ => {}
     }
