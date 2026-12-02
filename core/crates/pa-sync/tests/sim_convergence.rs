@@ -410,19 +410,16 @@ impl World {
         Ok(())
     }
 
-    /// The outbox goes to the hub; what is not acked is retried with the
-    /// outbox's backoff.
+    /// The outbox goes to the hub, all of it that is not acked yet (as the
+    /// LAN service's `pending` does), after compaction.
     fn flush(&mut self, d: usize) -> Result<(), String> {
-        let now = self.now;
-        let hub = self.hub_of(d);
-        let dev = &self.devices[d];
-        let wall = dev.wall_i64(now);
-        outbox::compact(&dev.conn).map_err(|e| e.to_string())?;
-        let due = outbox::due(&dev.conn, wall, 256).map_err(|e| e.to_string())?;
-        let Some(hub) = hub.filter(|h| *h != d) else {
+        let Some(hub) = self.hub_of(d).filter(|h| *h != d) else {
             // The hub itself, or offline: nobody to send to.
             return Ok(());
         };
+        let dev = &self.devices[d];
+        outbox::compact(&dev.conn).map_err(|e| e.to_string())?;
+        let due = outbox::due(&dev.conn, i64::MAX, 256).map_err(|e| e.to_string())?;
         let mut frames = Vec::new();
         for p in due {
             let seq = *dev
@@ -435,8 +432,6 @@ impl World {
                 to: seq,
             };
             frames.extend(dev.log.range(&range));
-            outbox::fail(&dev.conn, p.op.op_id, wall, "waiting for ack")
-                .map_err(|e| e.to_string())?;
         }
         for e in frames {
             let h = e.hash();
@@ -694,6 +689,7 @@ fn ten_thousand_random_scenarios_converge() {
     let threads = std::thread::available_parallelism()
         .map_or(4, usize::from)
         .min(16);
+    let started = std::time::Instant::now();
     let next = Mutex::new(seeds.iter());
     let times = Mutex::new(Vec::with_capacity(seeds.len()));
     let failures = Mutex::new(Vec::new());
@@ -718,8 +714,10 @@ fn ten_thousand_random_scenarios_converge() {
     times.sort_unstable();
     if !times.is_empty() {
         println!(
-            "{} scenarios converged; time to converge after healing: p50 {} ms, p95 {} ms, max {} ms",
+            "{} scenarios converged in {:?} on {threads} threads; time to converge after healing: \
+             p50 {} ms, p95 {} ms, max {} ms",
             times.len(),
+            started.elapsed(),
             percentile(&times, 50),
             percentile(&times, 95),
             times[times.len() - 1],
