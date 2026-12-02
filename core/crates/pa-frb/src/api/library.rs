@@ -420,8 +420,9 @@ pub fn is_legacy_v0_library(path: String) -> Result<bool> {
     Ok(c::is_legacy_v0(path)?)
 }
 
-/// Settings of a metadata run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Settings of a metadata run. `Debug` never shows keys or the AniDB
+/// password.
+#[derive(Clone, PartialEq, Eq)]
 pub struct CoreMetadataSettings {
     /// The user's own TMDB key (v3 key or v4 token); `None` uses the key
     /// built into the app, if any. Without any key only anime is matched
@@ -456,6 +457,64 @@ pub struct CoreMetadataSettings {
     /// frames of anime the run could not recognise go to trace.moe. Off by
     /// default; off: no frame is read or sent.
     pub anime_frame_search: bool,
+    /// The user's AniDB account (META-011), from Settings on a desktop:
+    /// files with an ed2k hash are recognised through AniDB's UDP API
+    /// with it, and the hash wins over the name. `None` (or on a phone):
+    /// AniDB is not asked. Never logged.
+    pub anidb_username: Option<String>,
+    /// Password of [`anidb_username`](Self::anidb_username).
+    pub anidb_password: Option<String>,
+}
+
+impl std::fmt::Debug for CoreMetadataSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let set = |k: &Option<String>| k.as_ref().map(|_| "<set>");
+        f.debug_struct("CoreMetadataSettings")
+            .field("tmdb_api_key", &set(&self.tmdb_api_key))
+            .field("tvdb_api_key", &set(&self.tvdb_api_key))
+            .field("tvdb_pin", &set(&self.tvdb_pin))
+            .field("fanart_api_key", &set(&self.fanart_api_key))
+            .field("language", &self.language)
+            .field("cache_dir", &self.cache_dir)
+            .field("anime_db_bundled", &self.anime_db_bundled)
+            .field("anime_data_updates", &self.anime_data_updates)
+            .field("retry_failed", &self.retry_failed)
+            .field("anime_frame_search", &self.anime_frame_search)
+            .field("anidb_username", &self.anidb_username)
+            .field("anidb_password", &set(&self.anidb_password))
+            .finish()
+    }
+}
+
+/// The AniDB account of `settings`, only where AniDB may be asked: the
+/// desktop (the media server builds its own client, SRV-024). Phones never
+/// ask: AniDB counts limits per device, and hashing is a desktop job.
+fn anidb_account(settings: &CoreMetadataSettings) -> Option<c::pa_metadata::anidb::AnidbAccount> {
+    if !cfg!(any(target_os = "linux", target_os = "macos", target_os = "windows")) {
+        return None;
+    }
+    c::pa_metadata::anidb::AnidbAccount::new(
+        settings.anidb_username.as_deref()?,
+        settings.anidb_password.as_deref()?,
+    )
+}
+
+/// A notice for the user (META-011): the file's name said one work, its
+/// hash (AniDB) another, and the hash won.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreMatchNotice {
+    pub id: i64,
+    /// Path of the file, relative to its source.
+    pub path: String,
+    /// `anidb`.
+    pub provider: String,
+    /// The id the hash named (AniDB `aid`).
+    pub ext_id: String,
+    /// The work the name gave.
+    pub old_title: Option<String>,
+    /// The work the hash named.
+    pub new_title: String,
+    pub created_at_ms: i64,
 }
 
 /// What recognition still owes (LIB-024, `pa_catalog::pending`).
@@ -1178,6 +1237,14 @@ impl CoreLibrary {
             }
             Err(e) => last.error = Some(e.to_string()),
         }
+        // META-011: files with an ed2k hash, by AniDB with the user's
+        // account; the hash wins over the name.
+        if let Some(account) = anidb_account(&settings)
+            && last.error.is_none()
+            && !token.is_cancelled()
+        {
+            self.identify_by_anidb(account, &providers, &options, &token, &sink, &mut last);
+        }
         // META-031: anime still unrecognised, by its frames — only with the
         // user's consent, and only after a run that was not stopped.
         if settings.anime_frame_search && last.error.is_none() && !token.is_cancelled() {
@@ -1187,6 +1254,100 @@ impl CoreLibrary {
             crate::bus::library_changed(self.catalog.path(), CoreLibraryChange::Metadata, None);
         }
         let _ = sink.add(last);
+    }
+
+    /// The AniDB stage of [`fetch_metadata`](Self::fetch_metadata):
+    /// reported as the anime stage; works the hashes changed are fetched
+    /// again at once. A refused login is reported as the run's error; a
+    /// ban or a busy AniDB only stops the stage (the next run goes on).
+    fn identify_by_anidb(
+        &self,
+        account: c::pa_metadata::anidb::AnidbAccount,
+        providers: &c::MetadataProviders,
+        options: &c::MetadataOptions,
+        token: &c::CancelToken,
+        sink: &StreamSink<CoreMetadataUpdate>,
+        last: &mut CoreMetadataUpdate,
+    ) {
+        use c::pa_metadata::anidb::udp::{AnidbError, AnidbUdp};
+        let clock = Arc::new(c::pa_metadata::clock::SystemClock::default());
+        let client = match AnidbUdp::connect(account, 0, clock) {
+            Ok(client) => client,
+            // No socket (offline, no DNS): the next run tries again.
+            Err(_) => return,
+        };
+        let report = self.catalog.identify_by_anidb(
+            &client,
+            &c::anidb::AnidbRunOptions::default(),
+            token,
+            &mut |done, total| {
+                let _ = sink.add(CoreMetadataUpdate {
+                    processed: last.processed,
+                    total: last.total,
+                    done: false,
+                    matched: 0,
+                    not_found: 0,
+                    failed: 0,
+                    error: None,
+                    stage: CoreMetadataStage::Anime,
+                    stage_done: count(done),
+                    stage_total: count(total),
+                    waiting: Vec::new(),
+                });
+            },
+        );
+        client.logout();
+        match report {
+            Ok(r) => {
+                if r.confirmed + r.corrected > 0 {
+                    crate::bus::library_changed(
+                        self.catalog.path(),
+                        CoreLibraryChange::Metadata,
+                        None,
+                    );
+                    if let Ok(again) =
+                        self.catalog
+                            .fetch_metadata_with(providers, options, token, &mut |_| {})
+                    {
+                        last.matched += count(again.matched);
+                    }
+                }
+                if r.paused_until.is_none()
+                    && let Some(e) = r.error.filter(|e| e != "cancelled")
+                {
+                    // A refused login or client: the user should know.
+                    let refused = e == AnidbError::BadCredentials.to_string()
+                        || e.starts_with("AniDB refused the client");
+                    if refused {
+                        last.error = Some(format!("AniDB: {e}"));
+                    }
+                }
+            }
+            Err(e) => last.error = Some(format!("AniDB: {e}")),
+        }
+    }
+
+    /// Notices the user has not seen yet (META-011), newest first.
+    pub fn match_notices(&self) -> Result<Vec<CoreMatchNotice>> {
+        Ok(self
+            .catalog
+            .match_notices()?
+            .into_iter()
+            .map(|n| CoreMatchNotice {
+                id: n.id,
+                path: n.path,
+                provider: n.provider,
+                ext_id: n.ext_id,
+                old_title: n.old_title,
+                new_title: n.new_title,
+                created_at_ms: n.created_at_ms,
+            })
+            .collect())
+    }
+
+    /// Marks notices as seen; an empty list marks all.
+    pub fn mark_match_notices_seen(&self, ids: Vec<i64>) -> Result<u32> {
+        Ok(u32::try_from(self.catalog.mark_match_notices_seen(&ids)?).unwrap_or(u32::MAX))
     }
 
     /// The frame stage of [`fetch_metadata`](Self::fetch_metadata): reported
