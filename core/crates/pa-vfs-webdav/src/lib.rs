@@ -38,6 +38,9 @@ mod source;
 mod tls;
 mod write;
 
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
+
 pub use client::WebDavFs;
 pub use config::{Credentials, DEFAULT_READ_AHEAD, WebDavConfig};
 pub use pa_discovery::Fingerprint;

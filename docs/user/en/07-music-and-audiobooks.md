@@ -6,6 +6,8 @@
 
 Music from your sources appears in Music by itself. Albums, artists and covers come from the file tags; what is missing (genres, label, artist details, covers) comes from MusicBrainz and the Cover Art Archive.
 
+Music from Plex, Jellyfin, Emby and Subsonic media servers (Navidrome, for example) lands there too. The server's playlists show up in Playlists, but you change them on the server itself.
+
 - **Home** — Recently played, Frequently played, Mixes ("From your favorites", "Mix: <genre>"), Recently added albums, Artists.
 - **Library** — Playlists, Artists, Albums, Tracks, Genres, Composers, Folders. The Downloaded, Hi-Res and Lossless chips filter the list.
 - **Shuffle all** — all your music in random order.
@@ -17,31 +19,90 @@ Tapping a track plays the whole list from that track. The track menu (long-press
 - **New playlist** — an empty playlist; add tracks from the track menu.
 - **Import M3U** and **Export M3U** — exchange playlists with other players.
 - **New smart playlist** — a playlist built from rules: genre, year, play count, format (for example "Genre contains jazz" and "Format is Lossless"). Choose "All rules" or "Any rule", a sort order and a track limit. New tracks join it by themselves.
-- Download playlist and Download album — offline copies for network sources.
+- **Download playlist** and **Download album** — copies on the device for network sources and media servers. They play without a connection.
+
+### Mini-player
+
+While music plays, the mini-player is visible in every section. It hides only while a video plays.
+
+- On a phone — a capsule above the bottom tabs.
+- On a computer or tablet — a bar at the bottom: Previous, pause, Next, a seek bar with the time and the file format.
+- On a TV — a strip at the bottom: move to it with the remote, OK opens the player, the Play/Pause button pauses.
 
 ### Now Playing
 
-The mini-player sits at the bottom; tap it for Now Playing: cover, seek bar, shuffle, repeat (all / one), and the **Queue** and **History** tabs. Queue items can be dragged, swiped away or removed with the cross; "Save as playlist" keeps the queue.
+Tap the mini-player for Now Playing: cover, seek bar, shuffle, repeat (all / one), and the **Queue** and **History** tabs. Queue items can be dragged, swiped away or removed with the cross; "Save as playlist" keeps the queue.
+
+Under the title you see the file format, for example "FLAC · 24/96".
+
+**Audio output** opens the system picker for where the sound goes (headphones, a speaker, Bluetooth). The button is there on Android, macOS and Windows; on Linux and iOS pick the output in the system settings.
 
 The queue, position and modes survive a restart; each profile has its own queue. Playing a video pauses the music; after the player you can press "Resume".
 
 On Android music plays in the background with a notification and lock-screen controls, and keeps going even if you swipe the app away from Recents.
 
-Settings → Music: "Gapless playback" and "Volume levelling (ReplayGain)" — per track, per album or automatic.
+### Lyrics
+
+The **Lyrics** button in Now Playing shows the lyrics of the track.
+
+- If the lyrics have line times, the current line is highlighted and the lyrics scroll by themselves. Tap a line (or pick it with the remote) to jump to that point of the song.
+- "Full screen lyrics" shows large lyrics without the rest of the player.
+- If no lyrics are found anywhere, you see "Lyrics not found".
+
+Where the lyrics come from, in this order:
+
+1. The file's tags.
+2. An `.lrc` file next to the track with the same name: `Song.flac` → `Song.lrc`. This works on network folders too.
+3. The internet, from LRCLIB. Only the artist, title, album and length of the track are sent. To turn it off: Settings → Music → "Look up lyrics online". Lyrics found online are kept on the device.
+
+### Continue on another device
+
+You can move the music to another device with Kinolune: it carries on from the same track and the same second, with the same queue.
+
+- On the Music screen or in Now Playing pick "Continue on <device>" to send the music there.
+- "Take from <device>" does the opposite and brings the music to you.
+
+The devices must be paired (Settings → Devices), and the tracks must be in the other device's library. Pairing is covered in [Devices](10-devices-and-tv.md).
+
+### Music settings
+
+The music settings are among the advanced settings: Settings → "Show advanced settings" → Music.
+
+- **Gapless playback** — live and mixed albums play without gaps between tracks.
+- **Volume levelling (ReplayGain)** — per track, per album or automatic.
+- **Equalizer** — 10 bands, presets (Flat, Bass boost, Vocal, Rock, Jazz, Classical and more) and Preamp. It is off by default. Each profile has its own equalizer.
+- **Look up lyrics online** — see Lyrics above.
+
+### Scrobbling: Last.fm and ListenBrainz
+
+Scrobbling sends what you listen to into your own account. Kinolune sends nothing until you connect a service yourself.
+
+Where: Settings → "Show advanced settings" → Scrobbling.
+
+- **Last.fm.** Connect opens a Last.fm page in the browser. Allow Kinolune there and press Done. If Kinolune asks for an API key, create one at `last.fm/api/account/create` and enter its key and shared secret.
+- **ListenBrainz.** Paste the user token from `listenbrainz.org/settings`. Listens on ListenBrainz are public.
+
+A track counts once half of it or 4 minutes have played. Tracks shorter than 30 seconds do not count. Without a connection the listens wait and are sent later. Disconnect removes the link to the service.
+
+### Bit-perfect and DSD
+
+Bit-perfect output (the sound reaches the DAC unchanged) and a dedicated DSD mode are still in progress. For now the sound goes through the system mixer.
+
+The equalizer and ReplayGain always change the sound, so with them on the output is not bit-perfect.
 
 ## Audiobooks
 
-The **Books** section appears by itself once the library has audiobooks:
+The **Books** section appears by itself when the library has audiobooks:
 
-- a folder with the parts of a book (subfolders such as `CD1` or `Part 1` belong to the same book);
+- a folder with the parts of a book (subfolders like `CD1` or "Part 1" belong to the same book);
 - a file with chapters (`.m4b`).
 
-Folders like `Author - Title (Narrator)` and series like `Series/02 - Title` are recognised best. Kinolune looks for a description and cover on Open Library when the folder has no cover of its own. If the book is not matched confidently, its page says Kinolune is not sure which book it is, and no online data is filled in.
+Folders named `Author - Title (Narrator)` and series books `Series/02 - Title` are recognised best. Kinolune looks up the description and cover in Open Library when the folder has no cover of its own. If the book is not found with confidence, the page says "We are not sure which book this is…" and nothing from the internet is used.
 
-![Audiobook player (the app is shown in Russian)](../../screenshots/progress/mus-018/03-book-player-desktop.png)
+![Book player](../../screenshots/progress/mus-018/03-book-player-desktop.png)
 
-- **Continue listening** — started books with the time left.
-- The book page: author, narrator, series, chapters. "Play", "Resume from 40:00" or "Listen again".
-- The book player: chapter jumps, "Back 30 seconds" and "Forward 30 seconds", **Speed** (0.5×–3×, remembered), **Sleep timer** (5–60 minutes or "End of chapter"), and the chapter list.
+- **Continue listening** — books you started, with the time left.
+- Book page: author, narrator, series, chapters. "Play", "Continue from 40:00" or "Listen again".
+- Book player: chapter navigation, "Back 30 seconds" and "Forward 30 seconds", **Speed** (0.5×–3×, remembered), **Sleep timer** (5–60 minutes or "End of chapter"), and the Chapters list.
 
-Your place in a book is saved automatically. A book and music never play at the same time, and audiobooks do not show up in Music.
+Your place in a book is saved by itself. A book and music never play at the same time, and audiobooks do not appear in Music.

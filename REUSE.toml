@@ -44,6 +44,9 @@ path = [
   "**/go.sum",
   "Cargo.lock",
   "tools/qa/media/hdrmeta/Cargo.lock",
+  "core/fuzz/Cargo.lock",
+  # Crash inputs found by fuzzing (QA-005), raw bytes.
+  "core/fuzz/regressions/**",
   "**/pubspec.lock",
   ".config/xcode-version",
   ".config/mise.toml",

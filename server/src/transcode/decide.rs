@@ -14,9 +14,14 @@ pub const MAX_TRANSCODE_HEIGHT: u32 = 1080;
 pub const AAC_STEREO_KBPS: u32 = 192;
 /// AAC bit rate of a 5.1 transcode, kbit/s.
 pub const AAC_SURROUND_KBPS: u32 = 384;
+/// E-AC-3 bit rate of a 5.1 transcode, kbit/s (streaming services use
+/// 640–768).
+pub const EAC3_SURROUND_KBPS: u32 = 640;
 
 /// Audio codecs an fMP4 HLS segment can carry as they are.
 const FMP4_AUDIO: &[&str] = &["aac", "ac3", "eac3", "mp3", "flac", "opus", "alac"];
+/// Video codecs an fMP4 HLS segment can carry as they are (SRV-010).
+const FMP4_VIDEO: &[&str] = &["h264", "hevc", "av1"];
 
 /// What a player can open directly. Codec and container names are FFmpeg's
 /// (`h264`, `hevc`, `av1`, `vp9`; `aac`, `ac3`, `eac3`, `dts`, `truehd`,
@@ -45,9 +50,10 @@ pub enum Method {
     /// The file as it is, by a stream link (SRV-007).
     DirectPlay,
     /// The same video and audio in HLS fMP4 (`-c copy`): the container
-    /// is the problem. Served as a transcode until SRV-010.
+    /// is the problem (SRV-010).
     Remux,
-    /// HLS fMP4 with re-encoded video or audio.
+    /// HLS fMP4 with re-encoded video or audio (the video may be copied
+    /// while only the audio is re-encoded).
     Transcode,
 }
 
@@ -100,6 +106,16 @@ pub enum AudioPlan {
         /// kbit/s.
         bitrate_kbps: u32,
     },
+    /// Re-encoded to E-AC-3 (Dolby Digital Plus): surround for players
+    /// that take it but not TrueHD or DTS, such as AVPlayer (SRV-010).
+    Eac3 {
+        /// Position among the audio streams of the file.
+        stream: u32,
+        /// 6 (5.1; 7.1 is mixed down).
+        channels: u32,
+        /// kbit/s.
+        bitrate_kbps: u32,
+    },
 }
 
 impl AudioPlan {
@@ -107,7 +123,16 @@ impl AudioPlan {
     #[must_use]
     pub fn stream(self) -> u32 {
         match self {
-            Self::Copy { stream } | Self::Aac { stream, .. } => stream,
+            Self::Copy { stream } | Self::Aac { stream, .. } | Self::Eac3 { stream, .. } => stream,
+        }
+    }
+
+    /// Bit rate of a re-encoded stream, kbit/s.
+    #[must_use]
+    pub fn bitrate_kbps(self) -> Option<u32> {
+        match self {
+            Self::Copy { .. } => None,
+            Self::Aac { bitrate_kbps, .. } | Self::Eac3 { bitrate_kbps, .. } => Some(bitrate_kbps),
         }
     }
 }
@@ -193,6 +218,12 @@ pub fn decide(info: &MediaInfo, profile: &ClientProfile, audio: Option<u32>) -> 
     let audio_plan = audio.map(|a| {
         if audio_ok && FMP4_AUDIO.contains(&a.codec.as_str()) {
             AudioPlan::Copy { stream: a.index }
+        } else if a.channels > 2 && has(&profile.audio_codecs, "eac3") {
+            AudioPlan::Eac3 {
+                stream: a.index,
+                channels: 6,
+                bitrate_kbps: EAC3_SURROUND_KBPS,
+            }
         } else if a.channels > 2 && has(&profile.audio_codecs, "aac") {
             AudioPlan::Aac {
                 stream: a.index,
@@ -219,10 +250,9 @@ pub fn decide(info: &MediaInfo, profile: &ClientProfile, audio: Option<u32>) -> 
         height &= !1;
         let mut bitrate_kbps = default_bitrate(height);
         if let Some(max) = profile.max_bitrate_kbps {
-            let audio_kbps = match audio_plan {
-                Some(AudioPlan::Aac { bitrate_kbps, .. }) => bitrate_kbps,
-                _ => AAC_STEREO_KBPS,
-            };
+            let audio_kbps = audio_plan
+                .and_then(AudioPlan::bitrate_kbps)
+                .unwrap_or(AAC_STEREO_KBPS);
             bitrate_kbps = bitrate_kbps.min(max.saturating_sub(audio_kbps).max(300));
         }
         VideoPlan::H264 {
@@ -245,25 +275,40 @@ pub fn decide(info: &MediaInfo, profile: &ClientProfile, audio: Option<u32>) -> 
     }
 }
 
-/// The decision as the server runs it today: remuxing with `-c copy`
-/// needs a keyframe index for the playlist (SRV-010), so copied video is
-/// re-encoded for now; copied audio stays.
+/// The decision as the server runs it. Copied video needs the file's
+/// keyframes for the playlist (`keyframes`: the index is known) and a
+/// codec fMP4 carries; otherwise the video is re-encoded. The method is
+/// `remux` only when nothing is re-encoded.
 #[must_use]
-pub fn executable(mut decision: Decision, info: &MediaInfo) -> Decision {
+pub fn executable(mut decision: Decision, info: &MediaInfo, keyframes: bool) -> Decision {
     if decision.method == Method::DirectPlay {
         return decision;
     }
-    if let (Some(VideoPlan::Copy), Some(v)) = (decision.video, &info.video) {
+    if let (Some(VideoPlan::Copy), Some(v)) = (decision.video, &info.video)
+        && !(keyframes && FMP4_VIDEO.contains(&v.codec.as_str()))
+    {
         let height = (v.height.clamp(2, MAX_TRANSCODE_HEIGHT)) & !1;
         decision.video = Some(VideoPlan::H264 {
             height,
             bitrate_kbps: default_bitrate(height),
         });
     }
-    if decision.video.is_some() || decision.method == Method::Remux {
-        decision.method = Method::Transcode;
-    }
+    let copy_video = matches!(decision.video, None | Some(VideoPlan::Copy));
+    let copy_audio = matches!(decision.audio, None | Some(AudioPlan::Copy { .. }));
+    // Audio alone is cut on the 4-second grid, which the remux path does
+    // not do: music always runs as a transcode.
+    decision.method = if copy_video && copy_audio && decision.video.is_some() {
+        Method::Remux
+    } else {
+        Method::Transcode
+    };
     decision
+}
+
+/// Whether `decision` copies the video (a remux timeline).
+#[must_use]
+pub fn copies_video(decision: &Decision) -> bool {
+    decision.video == Some(VideoPlan::Copy)
 }
 
 #[cfg(test)]
@@ -301,12 +346,14 @@ mod tests {
         MediaInfo {
             container: "mkv".into(),
             duration_s: 7200.0,
+            start_s: 0.0,
             bitrate_kbps: Some(60_000),
             video: Some(VideoInfo {
                 codec: "hevc".into(),
                 width: 3840,
                 height: 2160,
                 hdr: true,
+                dovi_profile: Some(8),
             }),
             audio: vec![
                 AudioInfo {
@@ -381,8 +428,13 @@ mod tests {
         assert_eq!(d.reasons, vec![Reason::Container]);
         assert_eq!(d.video, Some(VideoPlan::Copy));
         assert_eq!(d.audio, Some(AudioPlan::Copy { stream: 1 }));
-        // Until SRV-010 a remux runs as a transcode with the audio kept.
-        let run = executable(d, &remux_4k());
+        // With the keyframe index the server copies both.
+        let run = executable(d.clone(), &remux_4k(), true);
+        assert_eq!(run.method, Method::Remux);
+        assert_eq!(run.video, Some(VideoPlan::Copy));
+        assert!(copies_video(&run));
+        // Without one the video is re-encoded, the audio kept.
+        let run = executable(d, &remux_4k(), false);
         assert_eq!(run.method, Method::Transcode);
         assert_eq!(
             run.video,
@@ -392,10 +444,43 @@ mod tests {
             })
         );
         assert_eq!(run.audio, Some(AudioPlan::Copy { stream: 1 }));
-        // Video kept, audio transcoded: the TrueHD track for AVPlayer.
+        // Video kept, audio transcoded: the TrueHD track for AVPlayer
+        // becomes 5.1 E-AC-3.
         let d = decide(&remux_4k(), &avplayer, Some(0));
         assert_eq!(d.method, Method::Transcode);
         assert_eq!(d.video, Some(VideoPlan::Copy));
+        assert_eq!(
+            d.audio,
+            Some(AudioPlan::Eac3 {
+                stream: 0,
+                channels: 6,
+                bitrate_kbps: EAC3_SURROUND_KBPS
+            })
+        );
+        let run = executable(d, &remux_4k(), true);
+        assert_eq!(run.method, Method::Transcode);
+        assert_eq!(run.video, Some(VideoPlan::Copy));
+        // A codec fMP4 does not carry is re-encoded even with an index.
+        let mut vc1 = remux_4k();
+        vc1.video.as_mut().unwrap().codec = "vc1".into();
+        let mut p = avplayer.clone();
+        p.video_codecs.push("vc1".into());
+        let d = decide(&vc1, &p, Some(1));
+        assert_eq!(d.video, Some(VideoPlan::Copy));
+        assert!(matches!(
+            executable(d, &vc1, true).video,
+            Some(VideoPlan::H264 { .. })
+        ));
+        // A DTS track for a phone without E-AC-3: stereo AAC.
+        let mut dts = remux_4k();
+        dts.audio[0].codec = "dts".into();
+        dts.audio[0].channels = 6;
+        let phone = ClientProfile {
+            audio_codecs: names(&["aac"]),
+            max_height: None,
+            ..browser()
+        };
+        let d = decide(&dts, &phone, Some(0));
         assert!(matches!(d.audio, Some(AudioPlan::Aac { channels: 6, .. })));
     }
 
@@ -410,7 +495,7 @@ mod tests {
             d.video,
             Some(VideoPlan::H264 {
                 height: 1080,
-                bitrate_kbps: 3_000 - AAC_SURROUND_KBPS
+                bitrate_kbps: 3_000 - EAC3_SURROUND_KBPS
             })
         );
         // A tiny cap still gets a picture.
@@ -441,7 +526,13 @@ mod tests {
         let d = decide(&song, &browser(), None);
         assert_eq!(d.video, None);
         assert!(matches!(d.audio, Some(AudioPlan::Aac { .. })));
-        assert_eq!(executable(d, &song).method, Method::Transcode);
+        assert_eq!(executable(d.clone(), &song, true).method, Method::Transcode);
+        // Even a copied audio track alone is a transcode.
+        let d = Decision {
+            audio: Some(AudioPlan::Copy { stream: 0 }),
+            ..d
+        };
+        assert_eq!(executable(d, &song, true).method, Method::Transcode);
     }
 
     #[test]

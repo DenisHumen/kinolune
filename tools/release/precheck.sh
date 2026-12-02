@@ -22,7 +22,7 @@
 #   --github-wait    like --github and wait for both runs.
 #   --only LIST      run only these stages (comma-separated, see below).
 #   --keep-going     do not stop at the first failed stage.
-#   --jobs N         CPU limit and parallel jobs (default: half the CPUs, at most 16; PA_PRECHECK_JOBS).
+#   --jobs N         CPU limit and parallel jobs (default: 25, or the CPU count if lower; PA_PRECHECK_JOBS).
 #   --cache DIR      caches and run outputs (default PA_PRECHECK_CACHE or
 #                    ${XDG_CACHE_HOME:-~/.cache}/kinolune-precheck).
 #
@@ -381,6 +381,8 @@ stage_assemble() {
     mkdir -p "$tmp/$tp" "$tmp/$lic/licenses/libmpv" "$tmp/$lic/licenses/libsmb2"
     cp LICENSE packaging/app/THIRD-PARTY-NOTICES.md "$tmp/$lic/"
     packaging/app/fetch-licences.sh "$tmp/$lic/licenses"
+    python3 -B tools/legal/licence_audit.py check
+    python3 -B tools/legal/licence_audit.py notices "$tmp/$lic"
     local lm="LIBMPV_${LINUX_T//-/_}" ls="LIBSMB2_${LINUX_T//-/_}"
     local libmpv=("${!lm}") libsmb2=("${!ls}") abi v d
     for abi in "${ABIS[@]}"; do
@@ -477,7 +479,7 @@ GITHUB=0
 GITHUB_WAIT=0
 ONLY=""
 KEEP_GOING=0
-half=$(( $(nproc 2>/dev/null || echo 8) / 2 )); (( half < 1 )) && half=1; (( half > 16 )) && half=16
+half=$(nproc 2>/dev/null || echo 8); (( half > 25 )) && half=25
 JOBS="${PA_PRECHECK_JOBS:-$half}"
 CACHE="${PA_PRECHECK_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/kinolune-precheck}"
 while [ $# -gt 0 ]; do

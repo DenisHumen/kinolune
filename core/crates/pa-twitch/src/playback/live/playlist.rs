@@ -49,7 +49,7 @@ impl Segment {
     /// Program date-time of the end of the segment, Unix ms.
     pub fn end_date_time(&self) -> Option<i64> {
         self.program_date_time
-            .map(|start| start + secs_to_ms(self.duration))
+            .map(|start| start.saturating_add(secs_to_ms(self.duration)))
     }
 }
 
@@ -76,7 +76,8 @@ impl DateRange {
 
     /// End, Unix ms, when the duration is known.
     pub fn end(&self) -> Option<i64> {
-        self.duration.map(|d| self.start + secs_to_ms(d))
+        self.duration
+            .map(|d| self.start.saturating_add(secs_to_ms(d)))
     }
 }
 
@@ -99,13 +100,14 @@ pub struct AdBreak {
 impl AdBreak {
     /// End, Unix ms, when the duration is known.
     pub fn end(&self) -> Option<i64> {
-        self.duration.map(|d| self.start + secs_to_ms(d))
+        self.duration
+            .map(|d| self.start.saturating_add(secs_to_ms(d)))
     }
 
     /// Whether the program date-time `at` (Unix ms) is inside the break.
     /// A break without a duration covers only its start.
     pub fn contains(&self, at: i64) -> bool {
-        at >= self.start && at < self.end().unwrap_or(self.start + 1)
+        at >= self.start && at < self.end().unwrap_or(self.start.saturating_add(1))
     }
 }
 
@@ -207,7 +209,7 @@ impl MediaPlaylist {
                     ad: false,
                     map: map.clone(),
                 });
-                next_seq = Some(seq + 1);
+                next_seq = Some(seq.saturating_add(1));
             } else if line.starts_with('#') {
                 // Other tags: kept by `rewrite`, not needed here.
             } else if let Some((duration, title)) = pending.take() {
@@ -229,13 +231,13 @@ impl MediaPlaylist {
                     ad: false,
                     map: map.clone(),
                 });
-                next_seq = Some(seq + 1);
+                next_seq = Some(seq.saturating_add(1));
             }
         }
         let breaks = out.ad_breaks();
         for s in &mut out.segments {
             let in_break = s.program_date_time.is_some_and(|start| {
-                let mid = start + secs_to_ms(s.duration) / 2;
+                let mid = start.saturating_add(secs_to_ms(s.duration) / 2);
                 breaks.iter().any(|b| b.contains(mid))
             });
             s.ad = in_break || s.title.starts_with("Amazon");
@@ -332,7 +334,9 @@ impl MediaPlaylist {
     }
 }
 
-/// Seconds → milliseconds, rounded.
+/// Seconds → milliseconds, rounded. The playlist comes from the network:
+/// times are added with saturation, an absurd `#EXTINF` (`1e300`) or
+/// media sequence (`u64::MAX`) must not overflow (QA-005 fuzzing).
 pub(crate) fn secs_to_ms(secs: f64) -> i64 {
     (secs * 1000.0).round() as i64
 }
@@ -413,6 +417,30 @@ mod tests {
 
     fn t0() -> i64 {
         crate::util::parse_rfc3339_ms(T0).unwrap()
+    }
+
+    /// QA-005: huge `#EXTINF` durations and a media sequence at `u64::MAX`
+    /// panicked on overflow (found by the `hls_playlist` fuzz target).
+    #[test]
+    fn absurd_numbers_do_not_overflow() {
+        let text = format!(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:{}\n\
+             #EXT-X-DATERANGE:ID=\"stitched-ad-1\",START-DATE=\"{T0}\",DURATION=1e300\n\
+             #EXT-X-PROGRAM-DATE-TIME:{T0}\n\
+             #EXTINF:200000000000409927646082434424,live\nseg1.ts\n\
+             #EXTINF:1e300,live\nseg2.ts\n\
+             #EXT-X-TWITCH-PREFETCH:seg3.ts\n",
+            u64::MAX
+        );
+        let p = MediaPlaylist::parse(&text).unwrap();
+        assert_eq!(p.segments.len(), 3);
+        assert_eq!(p.segments[1].program_date_time, Some(i64::MAX));
+        assert_eq!(p.segments[2].sequence, u64::MAX);
+        assert_eq!(p.edge(), Some(i64::MAX));
+        let breaks = p.ad_breaks();
+        assert_eq!(breaks[0].end(), Some(i64::MAX));
+        assert!(breaks[0].contains(t0()));
+        let _ = p.rewrite(&text, LiveMode::Stable, |s| s.uri.clone(), str::to_owned);
     }
 
     /// A made-up Twitch-style low-latency playlist: two content segments,

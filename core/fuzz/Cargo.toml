@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# QA-005: cargo-fuzz targets for the parsers of untrusted input (04 §5.3).
+# Its own workspace (the empty `[workspace]` below): libFuzzer needs nightly
+# and sanitizer flags, so the crate stays out of the stable workspace, its
+# `cargo test` and clippy. How to run: docs/qa/fuzzing.md.
+
+[package]
+name = "pa-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+# Native Twitch playback (HLS parsers) is compiled in full builds only.
+pa-flavor = { path = "../crates/pa-flavor", features = ["full"] }
+pa-recognition = { path = "../crates/pa-recognition" }
+pa-skip = { path = "../crates/pa-skip" }
+pa-sync = { path = "../crates/pa-sync" }
+pa-twitch = { path = "../crates/pa-twitch", default-features = false }
+pa-vfs-http = { path = "../crates/pa-vfs-http" }
+pa-vfs-webdav = { path = "../crates/pa-vfs-webdav", features = ["fuzzing"] }
+pa-lyrics = { path = "../crates/pa-lyrics" }
+url = "2.5"
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "recognition_path"
+path = "fuzz_targets/recognition_path.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "m3u_playlist"
+path = "fuzz_targets/m3u_playlist.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hls_playlist"
+path = "fuzz_targets/hls_playlist.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sync_frame"
+path = "fuzz_targets/sync_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "webdav_propfind"
+path = "fuzz_targets/webdav_propfind.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "skip_markers"
+path = "fuzz_targets/skip_markers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lyrics_text"
+path = "fuzz_targets/lyrics_text.rs"
+test = false
+doc = false
+bench = false

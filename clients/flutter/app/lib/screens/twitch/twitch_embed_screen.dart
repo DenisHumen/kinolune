@@ -46,6 +46,7 @@ import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
+import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_embed.dart';
 import '../../twitch/twitch_service.dart';
 import '../../widgets/error_boundary.dart';
@@ -599,10 +600,53 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
                 backgroundColor: Colors.black,
                 foregroundColor: Colors.white,
                 toolbarHeight: 44,
-                title: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    // TWI-044: LIVE and the live viewer count; a crowded
+                    // phone bar keeps the count only and never overflows.
+                    if (widget.target.isLive &&
+                        login != null &&
+                        login.isNotEmpty) ...[
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!_phone) ...[
+                                const LiveBadge(),
+                                const SizedBox(width: 8),
+                              ],
+                              LiveViewerCount(
+                                key: const ValueKey('twitch-embed-viewers'),
+                                login: login,
+                                userId: _services.twitch
+                                    .channelOf(login)
+                                    .userId,
+                                stream: _services.twitch.liveOf(
+                                  _services.twitch.channelOf(login),
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                color: KColors.onArt,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 actions: [
                   // TWI-040: a clip of the last seconds (store and full).
