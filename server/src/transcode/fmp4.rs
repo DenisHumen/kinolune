@@ -125,6 +125,62 @@ fn first_offset(trun: &[u8]) -> Option<i64> {
     })
 }
 
+/// Joins fragment files into one segment on `out`: the `styp` of the
+/// first, then the `moof` and `mdat` pairs of all of them in order. The
+/// `sidx` boxes FFmpeg writes index one fragment each, wrong for the
+/// joined segment, so they are left out (HLS does not need them).
+pub fn join<R: std::io::Read, W: std::io::Write>(
+    parts: impl IntoIterator<Item = R>,
+    out: &mut W,
+) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Read as _};
+    for (i, mut part) in parts.into_iter().enumerate() {
+        loop {
+            let mut header = [0u8; 8];
+            match part.read_exact(&mut header) {
+                Ok(()) => {}
+                Err(e) if e.kind() == ErrorKind::UnexpectedEof => break,
+                Err(e) => return Err(e),
+            }
+            let size32 = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
+            let kind = [header[4], header[5], header[6], header[7]];
+            let mut large = [0u8; 8];
+            let (size, head_len) = match size32 {
+                1 => {
+                    part.read_exact(&mut large)?;
+                    (u64::from_be_bytes(large), 16)
+                }
+                // To the end of the file: only the last box can be so.
+                0 => (u64::MAX, 8),
+                n => (u64::from(n), 8),
+            };
+            if size < head_len {
+                return Err(Error::new(ErrorKind::InvalidData, "bad box size"));
+            }
+            let keep = match &kind {
+                b"sidx" => false,
+                b"styp" => i == 0,
+                _ => true,
+            };
+            let want = size.saturating_sub(head_len);
+            let mut body = (&mut part).take(want);
+            let copied = if keep {
+                out.write_all(&header)?;
+                if head_len == 16 {
+                    out.write_all(&large)?;
+                }
+                std::io::copy(&mut body, out)?
+            } else {
+                std::io::copy(&mut body, &mut std::io::sink())?
+            };
+            if size != u64::MAX && copied != want {
+                return Err(Error::new(ErrorKind::UnexpectedEof, "truncated box"));
+            }
+        }
+    }
+    out.flush()
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -240,6 +296,40 @@ pub(crate) mod tests {
         // No video in the fragment.
         let audio_only = Track { id: 7, ..track };
         assert_eq!(fragment_start_ms(&frag, audio_only), None);
+    }
+
+    #[test]
+    fn joined_fragments_keep_one_styp_and_no_sidx() {
+        let sidx = mp4box(b"sidx", &[0u8; 24]);
+        let frag = |d: u64| {
+            let f = fragment(d, 0);
+            // styp, sidx, sidx, moof, mdat — as FFmpeg's HLS muxer writes.
+            let styp_len = 8 + 16;
+            [&f[..styp_len], &sidx, &sidx, &f[styp_len..]].concat()
+        };
+        let (a, b) = (frag(1000), frag(2000));
+        let mut out = Vec::new();
+        join([a.as_slice(), b.as_slice()], &mut out).unwrap();
+        let kinds: Vec<[u8; 4]> = boxes(&out).map(|(k, _)| k).collect();
+        assert_eq!(
+            kinds,
+            vec![*b"styp", *b"moof", *b"mdat", *b"moof", *b"mdat"]
+        );
+        let track = Track {
+            id: 2,
+            timescale: 1000,
+        };
+        assert_eq!(fragment_start_ms(&out, track), Some(1000));
+        // Truncated input is an error, not a panic.
+        let mut out = Vec::new();
+        assert!(join([&a[..a.len() - 3]], &mut out).is_err());
+        assert!(
+            join(
+                [&[0u8, 0, 0, 4, b'x', b'x', b'x', b'x'][..]],
+                &mut Vec::new()
+            )
+            .is_err()
+        );
     }
 
     #[test]

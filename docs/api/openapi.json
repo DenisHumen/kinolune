@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.5"
+    "version": "1.6"
   },
   "paths": {
     "/api/v1/auth/challenge": {
@@ -835,7 +835,7 @@
           "media"
         ],
         "summary": "Decides how to play a media file.",
-        "description": "The client sends what its player can open; the server answers with a\ndirect-play stream link when the file fits, otherwise with an HLS\nplaylist of a transcode (H.264 + AAC in fMP4, 4-second segments; a\nseek anywhere restarts the transcoder there). A server without FFmpeg\nanswers with direct play when the file fits and 503 when it does not.",
+        "description": "The client sends what its player can open; the server answers with a\ndirect-play stream link when the file fits, otherwise with an HLS\nplaylist in fMP4: a remux when only the container does not fit (video\nand audio copied, segments on the file's keyframes), else a transcode\n(H.264, or the copied video with only the audio re-encoded to E-AC-3\nor AAC; 4-second segments). A seek anywhere restarts FFmpeg there. A\nserver without FFmpeg\nanswers with direct play when the file fits and 503 when it does not.",
         "operationId": "createPlayback",
         "parameters": [
           {
@@ -1173,7 +1173,7 @@
           "media"
         ],
         "summary": "Serves a part of a transcode.",
-        "description": "`index.m3u8` (the whole playlist, written in advance), `init.mp4` (fMP4\ninit segment) or `<n>.m4s` (segment `n`, 4 s from `n × 4` s of the\nfile). A segment far from the transcoder's position restarts it there;\nthe answer waits until the segment is ready. No other credentials: the\ntoken in the path is the permission.",
+        "description": "`index.m3u8` (the whole playlist, written in advance), `init.mp4` (fMP4\ninit segment) or `<n>.m4s` (segment `n` of the playlist: 4 s from\n`n × 4` s of the file, or from a keyframe for a remux). A segment far from the transcoder's position restarts it there;\nthe answer waits until the segment is ready. No other credentials: the\ntoken in the path is the permission.",
         "operationId": "getHls",
         "parameters": [
           {
@@ -3863,6 +3863,42 @@
                 "minimum": 0
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Re-encoded to E-AC-3 (Dolby Digital Plus): surround for players\nthat take it but not TrueHD or DTS, such as AVPlayer (SRV-010).",
+            "required": [
+              "stream",
+              "channels",
+              "bitrate_kbps",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "eac3"
+                ]
+              },
+              "bitrate_kbps": {
+                "type": "integer",
+                "format": "int32",
+                "description": "kbit/s.",
+                "minimum": 0
+              },
+              "channels": {
+                "type": "integer",
+                "format": "int32",
+                "description": "6 (5.1; 7.1 is mixed down).",
+                "minimum": 0
+              },
+              "stream": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Position among the audio streams of the file.",
+                "minimum": 0
+              }
+            }
           }
         ],
         "description": "What happens to the audio."
@@ -5664,7 +5700,7 @@
           },
           "decided": {
             "$ref": "#/components/schemas/Method",
-            "description": "What the profile decided before the server's limits: `remux` is\nserved as `transcode` until the server remuxes (SRV-010)."
+            "description": "What the profile decided before the server's limits: a `remux`\nis served as `transcode` when the file has no keyframe index or\nits video codec does not fit fMP4."
           },
           "duration_ms": {
             "type": [
@@ -5682,7 +5718,7 @@
           },
           "method": {
             "$ref": "#/components/schemas/Method",
-            "description": "`direct_play`: `url` is a stream link of the file (SRV-007);\n`transcode`: `url` is an HLS playlist (fMP4 segments)."
+            "description": "`direct_play`: `url` is a stream link of the file (SRV-007);\n`remux` (the file's video and audio copied, SRV-010) and\n`transcode`: `url` is an HLS playlist (fMP4 segments)."
           },
           "reasons": {
             "type": "array",

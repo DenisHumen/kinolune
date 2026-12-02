@@ -362,11 +362,12 @@ async fn finish_segment(s: &Session, n: u32, files: Vec<PathBuf>) {
         let parts = files.clone();
         let out = tmp.clone();
         let joined = tokio::task::spawn_blocking(move || -> std::io::Result<()> {
-            let mut out = std::fs::File::create(&out)?;
-            for part in &parts {
-                std::io::copy(&mut std::fs::File::open(part)?, &mut out)?;
-            }
-            out.sync_data()
+            let files = parts
+                .iter()
+                .map(|p| std::fs::File::open(p).map(std::io::BufReader::new))
+                .collect::<std::io::Result<Vec<_>>>()?;
+            let mut out = std::io::BufWriter::new(std::fs::File::create(&out)?);
+            fmp4::join(files, &mut out)
         })
         .await
         .unwrap_or_else(|e| Err(std::io::Error::other(e)));
