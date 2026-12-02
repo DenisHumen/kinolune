@@ -42,6 +42,15 @@ class DevicesScreen extends StatefulWidget {
 
 class _DevicesScreenState extends State<DevicesScreen> {
   final _code = TextEditingController();
+  final _codeFocus = FocusNode();
+
+  /// The «join with a code» panel: «Подключить к семье» of the folder
+  /// panel scrolls here (UI-064).
+  final _joinPanel = GlobalKey();
+
+  /// Bumped when this device may have joined a family: the folder panel
+  /// tries again at once (UI-064).
+  int _family = 0;
   SyncInvite? _invite;
   bool _busy = false;
   DeviceSync? _sync;
@@ -60,7 +69,20 @@ class _DevicesScreenState extends State<DevicesScreen> {
     // Leaving the screen closes an open invitation.
     if (_invite != null) unawaited(_sync?.cancelInvite());
     _code.dispose();
+    _codeFocus.dispose();
     super.dispose();
+  }
+
+  /// UI-064: shows the ways to join the family and focuses the code.
+  Future<void> _showJoin() async {
+    final target = _joinPanel.currentContext;
+    if (target == null) return;
+    await Scrollable.ensureVisible(
+      target,
+      duration: const Duration(milliseconds: 250),
+      alignment: .1,
+    );
+    if (mounted) _codeFocus.requestFocus();
   }
 
   void _onEvent(SyncEvent e) {
@@ -69,13 +91,16 @@ class _DevicesScreenState extends State<DevicesScreen> {
     switch (e.kind) {
       case SyncEventKind.paired:
         _snack(l.devicesPaired(e.name ?? ''));
-        setState(() => _invite = null);
+        setState(() {
+          _invite = null;
+          _family++;
+        });
       case SyncEventKind.inviteClosed:
         setState(() => _invite = null);
       case SyncEventKind.pairingFailed:
         _snack(l.devicesPairingFailed);
       case SyncEventKind.devicesChanged:
-        setState(() {});
+        setState(() => _family++);
       case SyncEventKind.libraryChanged ||
           SyncEventKind.playback ||
           SyncEventKind.takeover ||
@@ -134,7 +159,10 @@ class _DevicesScreenState extends State<DevicesScreen> {
     final l = context.l10n;
     final host = await services.sync.join(input);
     _code.clear();
-    if (mounted) _snack(l.devicesJoined(host.name));
+    if (mounted) {
+      setState(() => _family++);
+      _snack(l.devicesJoined(host.name));
+    }
   });
 
   Future<void> _scan() async {
@@ -239,7 +267,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           FamilyJoinOffer(
                             gapAfter: 20,
                             onJoined: () {
-                              if (mounted) setState(() {});
+                              if (mounted) setState(() => _family++);
                             },
                           ),
                         _Panel(
@@ -310,6 +338,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                           ],
                         ),
                         _Panel(
+                          key: _joinPanel,
                           title: l.devicesJoinTitle,
                           subtitle: l.devicesJoinBody,
                           children: [
@@ -323,6 +352,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                                   child: TextField(
                                     key: const ValueKey('devices-code'),
                                     controller: _code,
+                                    focusNode: _codeFocus,
                                     keyboardType: TextInputType.number,
                                     maxLength: 7,
                                     decoration: InputDecoration(
@@ -350,7 +380,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                             ),
                           ],
                         ),
-                        const _FolderSyncPanel(),
+                        _FolderSyncPanel(onPair: _showJoin, family: _family),
                         if (me != null || sync.fingerprint.isNotEmpty)
                           Text(
                             l.devicesFingerprint(sync.fingerprint),
@@ -374,7 +404,13 @@ class _DevicesScreenState extends State<DevicesScreen> {
 /// (advanced) picks another folder or turns it off; «Автоматически» gives
 /// the choice back to the app.
 class _FolderSyncPanel extends StatefulWidget {
-  const _FolderSyncPanel();
+  const _FolderSyncPanel({required this.onPair, this.family = 0});
+
+  /// «Подключить к семье» when the folder waits for a family (UI-064).
+  final VoidCallback onPair;
+
+  /// Changes when this device may have joined a family.
+  final int family;
 
   @override
   State<_FolderSyncPanel> createState() => _FolderSyncPanelState();
@@ -392,6 +428,19 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
     if (!_loaded) {
       _loaded = true;
       unawaited(_load());
+    }
+  }
+
+  @override
+  void didUpdateWidget(_FolderSyncPanel old) {
+    super.didUpdateWidget(old);
+    // UI-064: once this device is in a family the folder works: a round
+    // right away instead of «not in the family» for half a minute.
+    final sync = Services.read(context).sync;
+    if (old.family != widget.family &&
+        _state.error == FolderSyncError.unpaired &&
+        sync.paired) {
+      unawaited(_run(sync.folderSyncNow));
     }
   }
 
@@ -441,6 +490,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
       FolderSyncError.unavailable => l.devicesFolderErrorUnavailable,
       FolderSyncError.denied => l.devicesFolderErrorDenied,
       FolderSyncError.full => l.devicesFolderErrorFull,
+      FolderSyncError.unpaired => null,
       FolderSyncError.other => l.devicesFolderErrorOther,
     };
   }
@@ -549,6 +599,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
     final sync = services.sync;
     final state = _state;
     final error = state.enabled ? _error(state.error) : null;
+    final unpaired = state.enabled && state.error == FolderSyncError.unpaired;
     return _Panel(
       title: l.devicesFolderTitle,
       subtitle: l.devicesFolderBody,
@@ -590,6 +641,33 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
               ),
             ),
           ),
+        // UI-064: the folder moves only the family's changes (BUG-040).
+        if (unpaired) ...[
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.group_off_outlined, color: theme.colorScheme.tertiary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l.ui064FolderUnpaired,
+                      key: const ValueKey('devices-folder-unpaired'),
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                    Text(
+                      l.ui064FolderUnpairedHint,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
         if (state.enabled && state.readOnly)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -603,6 +681,14 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
           spacing: 12,
           runSpacing: 12,
           children: [
+            if (unpaired)
+              KButton(
+                key: const ValueKey('devices-folder-pair'),
+                primary: true,
+                label: l.ui064FolderPair,
+                icon: Icons.group_add_outlined,
+                onPressed: widget.onPair,
+              ),
             KButton(
               key: const ValueKey('devices-folder-change'),
               label: l.devicesFolderChange,
@@ -626,7 +712,12 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
 }
 
 class _Panel extends StatelessWidget {
-  const _Panel({required this.title, required this.children, this.subtitle});
+  const _Panel({
+    super.key,
+    required this.title,
+    required this.children,
+    this.subtitle,
+  });
 
   final String title;
   final String? subtitle;

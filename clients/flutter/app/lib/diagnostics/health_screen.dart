@@ -194,6 +194,17 @@ HealthItem syncHealth(
   final f = folder;
   if (f != null && f.enabled) {
     final error = f.error;
+    // UI-064: not a failure — this device only has to join the family.
+    if (error == FolderSyncError.unpaired) {
+      return HealthItem(
+        id: 'sync', // l10n-ignore
+        level: HealthLevel.warning,
+        status: l.ui064FolderUnpaired,
+        text: l.ui064FolderUnpairedHint,
+        fix: ErrorFix.openSync,
+        fixLabel: l.ui064FolderPair,
+      );
+    }
     if (error != null) {
       return HealthItem(
         id: 'sync', // l10n-ignore
@@ -203,6 +214,7 @@ HealthItem syncHealth(
           FolderSyncError.unavailable => l.devicesFolderErrorUnavailable,
           FolderSyncError.denied => l.devicesFolderErrorDenied,
           FolderSyncError.full => l.devicesFolderErrorFull,
+          FolderSyncError.unpaired => l.ui064FolderUnpaired,
           FolderSyncError.other => l.devicesFolderErrorOther,
         },
         fix: ErrorFix.openSync,

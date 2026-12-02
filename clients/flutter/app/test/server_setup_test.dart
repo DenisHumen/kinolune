@@ -151,6 +151,27 @@ class FakeSession implements ServerSession {
     return _events.stream;
   }
 
+  /// UI-064: null — a server without AniDB (older than API 1.9).
+  ServerAnidb? anidbState;
+
+  @override
+  Future<ServerAnidb?> anidb() async => anidbState;
+
+  @override
+  Future<ServerAnidb> setAnidb({
+    required String username,
+    required String password,
+  }) async {
+    calls.add('anidb set $username');
+    return anidbState = ServerAnidb(enabled: true, username: username);
+  }
+
+  @override
+  Future<void> removeAnidb() async {
+    calls.add('anidb remove');
+    anidbState = const ServerAnidb();
+  }
+
   @override
   Future<void> signOut() async => calls.add('signOut');
 }
