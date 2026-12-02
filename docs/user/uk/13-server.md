@@ -23,6 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/
 - **Видалити** — `curl -fsSL …/install-server.sh | sudo sh -s -- --uninstall`. Медіатека й налаштування лишаться в `/var/lib/kinolune-server` і `/etc/kinolune-server`. Якщо ви встановите сервер знову, вони повернуться. Щоб видалити й їх, додайте `--purge --yes`.
 - **Апаратне відео Intel/AMD:** додайте `--with-vaapi`, і скрипт установить драйвери VA-API.
 - **Журнал:** `journalctl -u kinolune-server -f`. **Налаштування:** `/etc/kinolune-server/env`, після зміни виконайте `sudo systemctl restart kinolune-server`.
+- **Ключ секретів.** Ключі сервера (підпис входу, ключі родини пристроїв) зашифровані ключем `/etc/kinolune-server/secrets.key`, його читає лише root. Він лежить окремо від даних: копія `/var/lib/kinolune-server` без нього нічого не відкриває. Зберігайте копію ключа окремо від резервної копії даних: без ключа пристрої доведеться підключати до сервера заново.
 
 Перевірка справжності: скрипт звіряє архів із `SHA256SUMS` випуску. Якщо встановлено [cosign](https://docs.sigstore.dev/), скрипт перевіряє й підпис `SHA256SUMS`.
 
@@ -33,14 +34,34 @@ curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
+openssl rand -hex 32 > kinolune-secrets.key
 KINOLUNE_MEDIA=/шлях/до/медіа docker compose up -d
 ```
+
+`kinolune-secrets.key` — ключ, яким зашифровано ключі сервера (підпис входу, ключі родини пристроїв). Docker передає його серверу як секрет, у томі даних його немає: вкрадена чи скопійована резервна копія тому нічого не відкриває. Створіть ключ один раз і зберігайте його копію окремо від резервних копій тому. Якщо ключ втрачено, пристрої доведеться підключати до сервера заново.
 
 - Папку з медіа можна вказати й у файлі `.env` поруч із `compose.yaml`: `KINOLUNE_MEDIA=/volume1/video`.
 - Сервер працює в мережі хоста (`network_mode: host`), щоб застосунки знаходили його самі.
 - **Оновити:** `docker compose pull && docker compose up -d`. **Журнал:** `docker compose logs -f`.
 - **Код налаштування.** Під час першого запуску сервер пише в журнал (`docker compose logs kinolune-server`), що код лежить у `/var/lib/kinolune-server/setup-code.txt`. Показати код: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. Застосунок спитає його, коли ви додасте сервер.
 - Апаратне відео (`/dev/dri`) типово вимкнене. Щоб увімкнути, розкоментуйте блок `devices` у `compose.yaml`.
+- **Сервер установлено раніше, без ключа?** Завантажте новий `compose.yaml`, створіть ключ (`openssl rand -hex 32 > kinolune-secrets.key`) і виконайте `docker compose up -d`. Сервер сам перешифрує секрети новим ключем і видалить старий ключ із тому.
+
+## Якщо ключі могли витекти
+
+Якщо копія даних сервера потрапила в чужі руки, видайте серверу новий ключ підпису входу. Усі пристрої вийдуть, і ввійти доведеться знову.
+
+- Linux:
+
+  ```bash
+  sudo systemctl stop kinolune-server
+  sudo systemd-run --wait --pipe -p User=kinolune-server \
+    -p LoadCredential=secrets-key:/etc/kinolune-server/secrets.key \
+    -E ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server /usr/local/bin/alpha-media rotate-token-key
+  sudo systemctl start kinolune-server
+  ```
+
+- Docker: `docker compose stop && docker compose run --rm kinolune-server rotate-token-key && docker compose start`.
 
 ## Підключення
 

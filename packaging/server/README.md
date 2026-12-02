@@ -37,18 +37,30 @@ curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
+openssl rand -hex 32 > kinolune-secrets.key       # ключ секретов, один раз (BUG-044)
 KINOLUNE_MEDIA=/srv/media docker compose up -d   # путь к медиа; можно в файле .env
 docker compose logs -f
 ```
+
+**Ключ секретов (BUG-044).** Ключ подписи токенов и ключи семьи устройств сервер хранит в зашифрованном `secrets.enc` в томе данных. Ключ шифрования — `kinolune-secrets.key` рядом с `compose.yaml`: Compose передаёт его как Docker secret (`/run/secrets/kinolune-secrets-key`, переменная `ALPHA_MEDIA_SECRETS_KEY_FILE`), в томе его нет, и копия тома (бэкап NAS, общий `docker volume`) секреты не открывает. Подходит 64 hex-цифры (`openssl rand -hex 32`), 32 байта (`head -c 32 /dev/urandom`) или фраза от 32 символов. Файл должен читаться пользователем образа (uid 10001): обычные права 0644 подходят, строже — `sudo chown 10001 kinolune-secrets.key && sudo chmod 0400 kinolune-secrets.key`. Другое место файла — `KINOLUNE_SECRETS_KEY=/путь` (или в `.env`). Храните копию ключа отдельно от резервной копии тома: без него сервер не откроет свои ключи, и устройства придётся подключать заново.
+
+**Обновление со старого `compose.yaml` (без ключа):** скачайте новый `compose.yaml`, создайте ключ и `docker compose up -d` — при первом запуске сервер перешифрует секреты ключом и удалит старый `secrets.key` из тома (в логе: `moved to the separate key file`). Если ключ потом убрать, сервер не стартует и подскажет `ALPHA_MEDIA_SECRETS_KEY_FILE` — новые пустые секреты он не создаёт.
+
+**Ротация ключа подписи токенов** (если копия тома могла утечь): `docker compose stop && docker compose run --rm kinolune-server rotate-token-key && docker compose start` — все сессии завершаются, все входят заново; учётные записи, медиатека и семья устройств сохраняются. Пока сервер работает, команда откажется (`stop it first`).
 
 Пока нет первого выпуска сервера, используйте `:edge`: `KINOLUNE_IMAGE=ghcr.io/denishumen/kinolune-server:edge docker compose up -d`. Аппаратное видео (`/dev/dri`) в `compose.yaml` закомментировано: иначе Compose не стартует на машине без GPU.
 
 ### docker run
 
 ```bash
+sudo install -d -m 0755 /etc/kinolune-server
+openssl rand -hex 32 | sudo tee /etc/kinolune-server/secrets.key >/dev/null
+sudo chown 10001 /etc/kinolune-server/secrets.key && sudo chmod 0400 /etc/kinolune-server/secrets.key
 docker run -d --name kinolune-server --restart unless-stopped \
   --network host \
   -v kinolune-data:/var/lib/kinolune-server \
+  -v /etc/kinolune-server/secrets.key:/run/secrets/kinolune-secrets-key:ro \
+  -e ALPHA_MEDIA_SECRETS_KEY_FILE=/run/secrets/kinolune-secrets-key \
   -v /srv/media:/media:ro \
   --device /dev/dri --group-add "$(stat -c %g /dev/dri/renderD128)" \
   ghcr.io/denishumen/kinolune-server:latest
@@ -56,6 +68,7 @@ curl -k https://localhost:8487/health
 ```
 
 - **`--network host`** нужен для mDNS: multicast не проходит через bridge-сеть Docker. Без него сервер работает (`-p 8487:8487`), но приложения не найдут его сами — адрес придётся ввести вручную.
+- **Ключ секретов** — файл вне тома данных (`ALPHA_MEDIA_SECRETS_KEY_FILE`), см. выше про Compose. Без него ключ лежит в томе рядом с секретами, а `/etc/machine-id` в контейнере нет — сервер предупредит об этом в логе.
 - **Данные** (медиатека, настройки, сертификат TLS, секреты) — в томе `/var/lib/kinolune-server`. Если вместо тома монтируете папку, отдайте её пользователю образа: `sudo chown -R 10001:10001 /путь/к/данным`.
 - **Медиа** монтируйте только на чтение (`:ro`) в `/media` (можно несколько папок: `/media/films`, `/media/series`).
 - **Аппаратное видео Intel/AMD (VA-API):** `--device /dev/dri` и группа-владелец `/dev/dri/renderD128` (`--group-add`; в compose — `RENDER_GID`/`VIDEO_GID`, узнать: `ls -ln /dev/dri`).
@@ -111,6 +124,7 @@ curl -k https://localhost:8487/health
 - Дайте пользователю доступ на чтение к медиа: например, `sudo setfacl -R -m u:kinolune-server:rX /srv/media` (или общая группа).
 - Настройки: переменные `ALPHA_MEDIA_*` в `/etc/kinolune-server/env` (например `ALPHA_MEDIA_LOG=debug`), файл конфигурации — `ExecStart=/usr/local/bin/alpha-media --config /etc/kinolune-server/server.toml` через `systemctl edit kinolune-server`. Все параметры: `alpha-media --help`.
 - Логи: `journalctl -u kinolune-server -f`.
+- **Ключ секретов (BUG-044):** `install-server.sh` создаёт `/etc/kinolune-server/secrets.key` (только root, 0600) и drop-in `kinolune-server.service.d/secrets-key.conf` с `LoadCredential=secrets-key:/etc/kinolune-server/secrets.key`; systemd отдаёт ключ службе через `$CREDENTIALS_DIRECTORY`, сам пользователь `kinolune-server` файл прочитать не может. При ручной установке сделайте так же (`sudo systemctl edit kinolune-server`). Без ключа сервер работает по-старому: ключ в каталоге данных, смешанный с `/etc/machine-id`. Ротация ключа подписи токенов: `sudo systemctl stop kinolune-server && sudo systemd-run --wait --pipe -p User=kinolune-server -p LoadCredential=secrets-key:/etc/kinolune-server/secrets.key -E ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server /usr/local/bin/alpha-media rotate-token-key && sudo systemctl start kinolune-server`.
 - Откройте в firewall 8487/tcp и 5353/udp для домашней сети (например `sudo firewall-cmd --add-service=mdns --add-port=8487/tcp --permanent`).
 
 ## launchd (macOS)

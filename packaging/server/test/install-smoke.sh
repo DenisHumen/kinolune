@@ -9,6 +9,9 @@
 #   4. running the script again updates the server and keeps the data;
 #   5. --uninstall removes the service and keeps the data and the user;
 #   6. installing again brings the old data back.
+# Throughout: the key of the secrets file lives in /etc/kinolune-server
+# (root only, LoadCredential=), never in the data directory (BUG-044), and an
+# older data directory with the key inside moves to it on update.
 #
 #   packaging/server/test/install-smoke.sh <debian|ubuntu|fedora|arch> <kinolune-server-*.tar.gz> [name-prefix]
 #
@@ -124,6 +127,12 @@ if [[ -n $firewall ]]; then
     grep -qiE 'anywhere|0\.0\.0\.0/0' "$work/fw.txt" && fail "$firewall: port opened to everybody"
     echo "OK: $firewall opens 8487/tcp and 5353/udp for private networks only"
 fi
+# BUG-044: the secrets key is outside the data, readable by root only.
+[[ $(in_ctr stat -c '%U %a' /etc/kinolune-server/secrets.key) == "root 600" ]] || fail "secrets key not root-only"
+in_ctr test -s /var/lib/kinolune-server/secrets.enc || fail "no secrets file"
+in_ctr test ! -e /var/lib/kinolune-server/secrets.key || fail "secrets key inside the data directory"
+key_sum=$(in_ctr sha256sum /etc/kinolune-server/secrets.key)
+echo "OK: the secrets key is in /etc/kinolune-server, not in the data"
 in_ctr sh -c 'echo keep > /var/lib/kinolune-server/smoke-marker'
 
 echo "--- [$distro] 3. reboot"
@@ -133,6 +142,14 @@ health
 echo "OK: the service came back after a reboot"
 
 echo "--- [$distro] 4. update"
+# An install from before BUG-044: no key file, the key inside the data.
+in_ctr systemctl stop kinolune-server
+in_ctr rm -f /etc/systemd/system/kinolune-server.service.d/secrets-key.conf /etc/kinolune-server/secrets.key \
+    /var/lib/kinolune-server/secrets.enc /var/lib/kinolune-server/devices.json
+in_ctr systemctl daemon-reload
+in_ctr systemctl start kinolune-server
+health
+in_ctr test -s /var/lib/kinolune-server/secrets.key || fail "the old layout did not come up"
 # Pretend an older server is installed: --version says 0.0.0-old.
 # shellcheck disable=SC2016 # expands inside the container
 in_ctr sh -c 'mv /usr/local/bin/alpha-media /usr/local/bin/alpha-media.real && printf "%s\n" "#!/bin/sh" "[ \"\$1\" = --version ] && { echo alpha-media 0.0.0-old; exit 0; }" "exec /usr/local/bin/alpha-media.real \"\$@\"" > /usr/local/bin/alpha-media && chmod 0755 /usr/local/bin/alpha-media'
@@ -143,7 +160,20 @@ in_ctr sh -c 'head -c 2 /usr/local/bin/alpha-media' | grep -q '#!' && fail "bina
 in_ctr rm -f /usr/local/bin/alpha-media.real
 health
 in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data lost on update"
-echo "OK: running again updated the server and kept the data"
+in_ctr test ! -e /var/lib/kinolune-server/secrets.key || fail "the key stayed in the data after the update"
+in_ctr test -s /etc/kinolune-server/secrets.key || fail "no secrets key after the update"
+in_ctr journalctl -u kinolune-server --no-pager | grep -q 'moved to the separate key file' || fail "no migration in the log"
+key_sum=$(in_ctr sha256sum /etc/kinolune-server/secrets.key)
+echo "OK: running again updated the server, kept the data and moved the key out of it"
+# The documented rotation of the token signing key (docs/user/*/13-server.md).
+in_ctr systemctl stop kinolune-server
+in_ctr systemd-run --wait --pipe -p User=kinolune-server \
+    -p LoadCredential=secrets-key:/etc/kinolune-server/secrets.key \
+    -E ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server /usr/local/bin/alpha-media rotate-token-key | tee "$work/rotate.log"
+grep -q 'session(s) ended' "$work/rotate.log" || fail "rotate-token-key"
+in_ctr systemctl start kinolune-server
+health
+echo "OK: rotate-token-key through systemd-run"
 
 echo "--- [$distro] 5. uninstall"
 in_ctr sh /root/install-server.sh --uninstall
@@ -159,6 +189,8 @@ echo "--- [$distro] 6. reinstall"
 in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz >/dev/null
 health
 in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data not back"
+[[ $(in_ctr sha256sum /etc/kinolune-server/secrets.key) == "$key_sum" ]] || fail "the secrets key changed on reinstall"
 in_ctr sh /root/install-server.sh --uninstall --purge --yes >/dev/null
 in_ctr test ! -e /var/lib/kinolune-server || fail "--purge left the data"
+in_ctr test ! -e /etc/kinolune-server/secrets.key || fail "--purge left the secrets key"
 echo "OK [$distro]: install, reboot, update, uninstall, reinstall, purge"

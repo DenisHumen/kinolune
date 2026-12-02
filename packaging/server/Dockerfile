@@ -14,6 +14,9 @@
 #
 # Runtime layout (same as the systemd unit, packaging/server/README.md):
 #   /var/lib/kinolune-server  data (library, settings, TLS, secrets) — volume
+#   /run/secrets/…            key of the secrets file, outside the volume
+#                             (ALPHA_MEDIA_SECRETS_KEY_FILE, a Docker secret;
+#                             BUG-044, docker/compose.yaml)
 #   /media                    your media, mount read-only
 #   8487/tcp                  HTTPS API (self-signed, pinned by clients)
 #   5353/udp                  mDNS announce — needs `network_mode: host`
