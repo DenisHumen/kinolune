@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 #
-# Job-started hook of the self-hosted runner (ADR-NNNN), installed root-owned
+# Job-started hook of the self-hosted runner (ADR-0197), installed root-owned
 # at /usr/local/bin/kinolune-job-guard.sh and enabled by
 # ACTIONS_RUNNER_HOOK_JOB_STARTED in the image. It runs before the first step
 # of every job; a non-zero exit fails the job before any workflow code runs.

@@ -26,5 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Self-hosted runner jobs stay secret-free (ADR-0197)
+        run: python3 tools/ci/check_self_hosted.py
       - name: zizmor (medium and above)
         run: pipx run zizmor==1.32.0 --offline --min-severity medium .github/workflows

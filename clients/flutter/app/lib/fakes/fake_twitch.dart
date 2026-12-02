@@ -27,7 +27,9 @@ class FakeTwitchBackend implements TwitchBackend {
     List<TwitchProgressEntry>? progress,
     List<TwitchCategory>? top,
     Map<String, List<TwitchStream>>? categoryLive,
+    Map<String, int>? followers,
   }) : top = top ?? categories ?? const [],
+       followers = followers ?? const {},
        categoryLive = categoryLive ?? const {},
        channels = channels ?? const [],
        live = live ?? const [],
@@ -288,6 +290,24 @@ class FakeTwitchBackend implements TwitchBackend {
         75,
         chapters: [chap(games[1], 0, null)],
       ),
+      // TWI-036: an upload and an older, more watched highlight, so the
+      // channel page's filters and «Популярные» have something to show.
+      vod(
+        '9108',
+        channels[0],
+        'How I plan a campaign',
+        200,
+        18,
+        type: TwitchVideoType.upload,
+      ),
+      vod(
+        '9110',
+        channels[0],
+        'Siege highlights, week 1',
+        400,
+        9,
+        type: TwitchVideoType.highlight,
+      ),
     ];
     final clips = [
       TwitchClip(
@@ -307,6 +327,25 @@ class FakeTwitchBackend implements TwitchBackend {
         createdAt: ago(80),
         thumbnailUrl: kDemoArtScheme,
         creatorName: 'moss_bit',
+      ),
+      // TWI-036: one clip per period of the channel page.
+      TwitchClip(
+        slug: 'heronmonthlyclutch',
+        title: 'Clutch defence of the gate',
+        viewCount: 30210,
+        duration: const Duration(seconds: 41),
+        createdAt: ago(24 * 20),
+        thumbnailUrl: kDemoArtScheme,
+        creatorName: 'teacup_fan',
+      ),
+      TwitchClip(
+        slug: 'heronfirstcampaign',
+        title: 'The very first campaign',
+        viewCount: 99120,
+        duration: const Duration(seconds: 33),
+        createdAt: ago(24 * 200),
+        thumbnailUrl: kDemoArtScheme,
+        creatorName: 'old_guard',
       ),
     ];
     TwitchScheduleSegment seg(String id, String title, int inHours, String g) =>
@@ -357,8 +396,19 @@ class FakeTwitchBackend implements TwitchBackend {
       categoryLive: byCategory,
       follows: const ['7001', '7002', '7003', '7004', '7005', '7006'],
       progress: progress,
+      followers: const {'7001': 128904, '7002': 5120, '7004': 74400},
     );
   }
+
+  /// Followers' totals by user id (`channels/followers`, TWI-036); a
+  /// channel without an entry: Twitch did not say.
+  final Map<String, int> followers;
+
+  /// Clip lists asked for, as `<user id>:<since ms or all>` (TWI-036).
+  final List<String> clipQueries = [];
+
+  /// Video lists asked for, as `<user id>:<type or all>:<sort>`.
+  final List<String> videoQueries = [];
 
   final DateTime now;
   bool signedIn;
@@ -567,9 +617,15 @@ class FakeTwitchBackend implements TwitchBackend {
     String userId, {
     TwitchVideoType? type,
     int limit = 20,
+    TwitchVideoSort sort = TwitchVideoSort.time,
   }) async {
     _helix('videos');
-    return _videosOf(userId, type).take(limit).toList();
+    videoQueries.add('$userId:${type?.name ?? 'all'}:${sort.name}');
+    final all = _videosOf(userId, type).toList();
+    if (sort == TwitchVideoSort.views) {
+      all.sort((a, b) => b.viewCount.compareTo(a.viewCount));
+    }
+    return all.take(limit).toList();
   }
 
   Iterable<TwitchVideo> _videosOf(String userId, TwitchVideoType? type) => [
@@ -584,9 +640,24 @@ class FakeTwitchBackend implements TwitchBackend {
   }
 
   @override
-  Future<List<TwitchClip>> clips(String userId, {int limit = 20}) async {
+  Future<List<TwitchClip>> clips(
+    String userId, {
+    int limit = 20,
+    DateTime? since,
+  }) async {
     _helix('clips');
-    return userId == '7001' ? allClips : const [];
+    clipQueries.add('$userId:${since?.millisecondsSinceEpoch ?? 'all'}');
+    if (userId != '7001') return const [];
+    return [
+      for (final c in allClips)
+        if (since == null || (c.createdAt?.isAfter(since) ?? false)) c,
+    ]..sort((a, b) => b.viewCount.compareTo(a.viewCount));
+  }
+
+  @override
+  Future<int?> followersTotal(String userId) async {
+    _helix('followers');
+    return followers[userId];
   }
 
   @override
