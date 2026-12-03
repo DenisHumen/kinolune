@@ -274,13 +274,6 @@ pub struct CoreChatMessage {
     pub bits: Option<u32>,
     /// Display name of the author this message replies to.
     pub reply_to: Option<String>,
-    /// Id of the message this one replies to (TWI-049: the quote; the
-    /// view finds the parent on screen by it).
-    pub reply_parent_id: Option<String>,
-    /// Login of the parent's author.
-    pub reply_parent_login: Option<String>,
-    /// Text of the parent, as Twitch quotes it.
-    pub reply_parent_body: Option<String>,
     /// System text of a sub, raid or announcement notice.
     pub notice_text: Option<String>,
     /// Highlighted with channel points or an announcement.
@@ -1004,10 +997,7 @@ pub(crate) fn message(line: tc::ChatLine, prefs: &tc::ImagePrefs) -> CoreChatMes
         fragments,
         is_action: m.is_action,
         bits: m.bits,
-        reply_to: m.reply.as_ref().map(|r| r.parent_display_name.clone()),
-        reply_parent_id: m.reply.as_ref().map(|r| r.parent_message_id.clone()),
-        reply_parent_login: m.reply.as_ref().map(|r| r.parent_user_login.clone()),
-        reply_parent_body: m.reply.map(|r| r.parent_body),
+        reply_to: m.reply.map(|r| r.parent_display_name),
         notice_text: m.notice.map(|n| n.system_text),
         highlighted,
         first_message: m.is_first_message,
@@ -1083,34 +1073,5 @@ mod tests {
             out.fragments[1].emote_key.as_deref(),
             Some("twitch:emote:25")
         );
-    }
-
-    #[test]
-    fn replies_carry_the_parent() {
-        let m = tc::ChatMessage {
-            id: "child".into(),
-            text: "@luna yes".into(),
-            reply: Some(tc::ReplyInfo {
-                parent_message_id: "parent-1".into(),
-                parent_user_login: "luna".into(),
-                parent_display_name: "Luna".into(),
-                parent_body: "anyone here?".into(),
-                ..Default::default()
-            }),
-            ..Default::default()
-        };
-        let rendered = tc::ChannelAssets::cdn_only().render(&m);
-        let out = message(
-            tc::ChatLine {
-                message: Box::new(m),
-                rendered,
-                mention: false,
-            },
-            &tc::ImagePrefs::default(),
-        );
-        assert_eq!(out.reply_to.as_deref(), Some("Luna"));
-        assert_eq!(out.reply_parent_id.as_deref(), Some("parent-1"));
-        assert_eq!(out.reply_parent_login.as_deref(), Some("luna"));
-        assert_eq!(out.reply_parent_body.as_deref(), Some("anyone here?"));
     }
 }

@@ -422,16 +422,6 @@ class CoreChatMessage {
   /// Display name of the author this message replies to.
   final String? replyTo;
 
-  /// Id of the message this one replies to (TWI-049: the quote; the
-  /// view finds the parent on screen by it).
-  final String? replyParentId;
-
-  /// Login of the parent's author.
-  final String? replyParentLogin;
-
-  /// Text of the parent, as Twitch quotes it.
-  final String? replyParentBody;
-
   /// System text of a sub, raid or announcement notice.
   final String? noticeText;
 
@@ -456,9 +446,6 @@ class CoreChatMessage {
     required this.isAction,
     this.bits,
     this.replyTo,
-    this.replyParentId,
-    this.replyParentLogin,
-    this.replyParentBody,
     this.noticeText,
     required this.highlighted,
     required this.firstMessage,
@@ -478,9 +465,6 @@ class CoreChatMessage {
       isAction.hashCode ^
       bits.hashCode ^
       replyTo.hashCode ^
-      replyParentId.hashCode ^
-      replyParentLogin.hashCode ^
-      replyParentBody.hashCode ^
       noticeText.hashCode ^
       highlighted.hashCode ^
       firstMessage.hashCode ^
@@ -502,9 +486,6 @@ class CoreChatMessage {
           isAction == other.isAction &&
           bits == other.bits &&
           replyTo == other.replyTo &&
-          replyParentId == other.replyParentId &&
-          replyParentLogin == other.replyParentLogin &&
-          replyParentBody == other.replyParentBody &&
           noticeText == other.noticeText &&
           highlighted == other.highlighted &&
           firstMessage == other.firstMessage &&

@@ -362,6 +362,39 @@ pub struct StreamLink {
     pub content_type: String,
 }
 
+/// Trickplay previews of a file on the server (SRV-024).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct TrickplayInfo {
+    /// `searching`, `generating`, `ready` or `unavailable`.
+    pub state: String,
+    /// `sidecar_bif`, `jellyfin`, `cache` or `generated`.
+    #[serde(default)]
+    pub origin: Option<String>,
+    /// Time between thumbnails, ms.
+    #[serde(default)]
+    pub interval_ms: Option<u64>,
+    #[serde(default)]
+    pub done: Option<u64>,
+    #[serde(default)]
+    pub total: Option<u64>,
+    /// Why there are none.
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// One trickplay preview from the server (SRV-024).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrickplayFrame {
+    /// A JPEG: the thumbnail, or a Jellyfin sheet to crop.
+    pub jpeg: Vec<u8>,
+    /// The thumbnail's time, ms.
+    pub position_ms: u64,
+    /// The tile inside a sheet: `(x, y, width, height)`.
+    pub crop: Option<(u32, u32, u32, u32)>,
+    /// Equal ids, equal images (a client may keep a decoded sheet).
+    pub image_id: Option<u64>,
+}
+
 /// The optimized copy of a file for download at one bit rate (SRV-012).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct OptimizedCopy {

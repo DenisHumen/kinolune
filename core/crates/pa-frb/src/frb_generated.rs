@@ -31308,9 +31308,6 @@ impl SseDecode for crate::api::twitch_chat::CoreChatMessage {
         let mut var_isAction = <bool>::sse_decode(deserializer);
         let mut var_bits = <Option<u32>>::sse_decode(deserializer);
         let mut var_replyTo = <Option<String>>::sse_decode(deserializer);
-        let mut var_replyParentId = <Option<String>>::sse_decode(deserializer);
-        let mut var_replyParentLogin = <Option<String>>::sse_decode(deserializer);
-        let mut var_replyParentBody = <Option<String>>::sse_decode(deserializer);
         let mut var_noticeText = <Option<String>>::sse_decode(deserializer);
         let mut var_highlighted = <bool>::sse_decode(deserializer);
         let mut var_firstMessage = <bool>::sse_decode(deserializer);
@@ -31327,9 +31324,6 @@ impl SseDecode for crate::api::twitch_chat::CoreChatMessage {
             is_action: var_isAction,
             bits: var_bits,
             reply_to: var_replyTo,
-            reply_parent_id: var_replyParentId,
-            reply_parent_login: var_replyParentLogin,
-            reply_parent_body: var_replyParentBody,
             notice_text: var_noticeText,
             highlighted: var_highlighted,
             first_message: var_firstMessage,
@@ -35693,12 +35687,14 @@ impl SseDecode for crate::api::twitch_auth_sync::CoreTwitchSharedState {
         let mut var_shared = <bool>::sse_decode(deserializer);
         let mut var_devices =
             <Vec<crate::api::twitch_auth_sync::CoreTwitchDeviceSignIn>>::sse_decode(deserializer);
+        let mut var_removedDeviceMaySignIn = <bool>::sse_decode(deserializer);
         return crate::api::twitch_auth_sync::CoreTwitchSharedState {
             login: var_login,
             signed_in_here: var_signedInHere,
             off_here: var_offHere,
             shared: var_shared,
             devices: var_devices,
+            removed_device_may_sign_in: var_removedDeviceMaySignIn,
         };
     }
 }
@@ -42887,9 +42883,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::twitch_chat::CoreChatMessage 
             self.is_action.into_into_dart().into_dart(),
             self.bits.into_into_dart().into_dart(),
             self.reply_to.into_into_dart().into_dart(),
-            self.reply_parent_id.into_into_dart().into_dart(),
-            self.reply_parent_login.into_into_dart().into_dart(),
-            self.reply_parent_body.into_into_dart().into_dart(),
             self.notice_text.into_into_dart().into_dart(),
             self.highlighted.into_into_dart().into_dart(),
             self.first_message.into_into_dart().into_dart(),
@@ -48538,6 +48531,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::twitch_auth_sync::CoreTwitchS
             self.off_here.into_into_dart().into_dart(),
             self.shared.into_into_dart().into_dart(),
             self.devices.into_into_dart().into_dart(),
+            self.removed_device_may_sign_in.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -50844,9 +50838,6 @@ impl SseEncode for crate::api::twitch_chat::CoreChatMessage {
         <bool>::sse_encode(self.is_action, serializer);
         <Option<u32>>::sse_encode(self.bits, serializer);
         <Option<String>>::sse_encode(self.reply_to, serializer);
-        <Option<String>>::sse_encode(self.reply_parent_id, serializer);
-        <Option<String>>::sse_encode(self.reply_parent_login, serializer);
-        <Option<String>>::sse_encode(self.reply_parent_body, serializer);
         <Option<String>>::sse_encode(self.notice_text, serializer);
         <bool>::sse_encode(self.highlighted, serializer);
         <bool>::sse_encode(self.first_message, serializer);
@@ -53753,6 +53744,7 @@ impl SseEncode for crate::api::twitch_auth_sync::CoreTwitchSharedState {
             self.devices,
             serializer,
         );
+        <bool>::sse_encode(self.removed_device_may_sign_in, serializer);
     }
 }
 
