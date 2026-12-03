@@ -16,12 +16,8 @@ on:
   pull_request:
     # Like flutter.yml: once when the PR is opened or marked ready.
     types: [opened, reopened, ready_for_review]
-    paths:
-      - "clients/flutter/packages/pa_player/lib/src/engine/**"
-      - "clients/flutter/packages/pa_player/test/netem_libmpv_test.dart"
-      - "clients/flutter/packages/pa_player/pubspec.yaml"
-      - "tools/qa/netem/**"
-      - ".github/workflows/netem.yml"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   push:
     branches: [main]
     paths:
@@ -45,8 +41,24 @@ env:
   FLUTTER_VERSION: "3.50.0"
 
 jobs:
-  netem:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    # Drafts skip the gate too: every job below needs a non-draft PR.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    uses: ./.github/workflows/affected.yml
+    with:
+      patterns: |
+        clients/flutter/packages/pa_player/lib/src/engine/**
+        clients/flutter/packages/pa_player/test/netem_libmpv_test.dart
+        clients/flutter/packages/pa_player/pubspec.yaml
+        tools/qa/netem/**
+        .github/workflows/netem.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+
+  netem:
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: Player on a bad network (netem)
     runs-on: ubuntu-24.04
     timeout-minutes: 25

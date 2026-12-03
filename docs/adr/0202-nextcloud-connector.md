@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# ADR-NNNN. Коннектор Nextcloud поверх WebDAV
+# ADR-0202. Коннектор Nextcloud поверх WebDAV
 
 - **Статус:** Принят
 - **Дата:** 2026-12-02

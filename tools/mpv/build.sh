@@ -16,6 +16,7 @@
 #   PA_MPV_CACHE        download cache  (default: tools/mpv/.cache)
 #   PA_MPV_WORK         build tree      (default: tools/mpv/build)
 #   PA_MPV_OUT          artifacts       (default: tools/mpv/out)
+#   PA_MPV_RUST         Rust toolchain for libdovi (default: $PA_MPV_WORK/rust)
 #   PA_MPV_EXTRA_FLAGS  extra mpv meson options (still licence-checked)
 #   PA_FF_EXTRA_FLAGS   extra FFmpeg configure flags (still licence-checked)
 #   ANDROID_NDK_HOME    Android NDK for android-* targets
@@ -44,6 +45,8 @@ export PA_MPV_ROOT PA_FF_ROOT PA_FF_CACHE
 . "$PA_MPV_ROOT/versions.sh"
 # shellcheck source=lib/mpv.sh
 . "$PA_MPV_ROOT/lib/mpv.sh"
+# shellcheck source=lib/rust.sh
+. "$PA_MPV_ROOT/lib/rust.sh"
 
 # Targets with a libmpv build. The Apple ones (macOS, iOS, tvOS and their
 # simulators) also feed AlphaPlayerKit's xcframeworks (PLAY-APL-013).
@@ -57,6 +60,8 @@ install_licenses() {
     cp "$SRC_DIR/mpv/LICENSE.LGPL" "$dst/mpv-LICENSE.LGPL"
     cp "$SRC_DIR/mpv/Copyright" "$dst/mpv-Copyright"
     cp "$SRC_DIR/libplacebo/LICENSE" "$dst/libplacebo-LICENSE"
+    cp "$SRC_DIR/libdovi/LICENSE" "$dst/libdovi-LICENSE"
+    install_libdovi_licenses "$dst"
     cp "$SRC_DIR/libplacebo/3rdparty/fast_float/LICENSE-MIT" "$dst/fast_float-LICENSE-MIT"
     cp "$SRC_DIR/libplacebo/3rdparty/glad/LICENSE" "$dst/glad-LICENSE"
     cp "$SRC_DIR/libplacebo/3rdparty/Vulkan-Headers/LICENSE.md" "$dst/Vulkan-Headers-LICENSE.md"
@@ -92,6 +97,7 @@ write_buildinfo() {
         echo "components:"
         echo "  shared: libmpv, FFmpeg libav*/libsw*"
         echo "  static inside libmpv: libplacebo, libass (+ freetype, harfbuzz, fribidi), fast_float"
+        echo "  static inside libmpv: libdovi $LIBDOVI_VERSION (Rust $RUST_VERSION, $LIBDOVI_TRIPLE, cargo-c $CARGO_C_VERSION)"
         echo "  static inside FFmpeg: dav1d, libass (+ deps)"
         if [ "$T_OS" = darwin ]; then
             echo "  static inside libmpv (Apple): glslang, MoltenVK (Vulkan on Metal)"
@@ -112,6 +118,8 @@ write_buildinfo() {
         (cd "$PA_FF_ROOT/patches" && find . -name '*.patch' | sort | sed 's|^\./|  ffmpeg-recipe/|') || true
         (cd "$PA_MPV_ROOT/patches" && find . -name '*.patch' | sort | sed 's|^\./|  |') || true
         echo
+        echo "libplacebo features: $(libplacebo_features)"
+        echo "libdovi crates: $(grep -vc '^#' "$OUT_DIR/share/licenses/libdovi-crates.txt") (share/licenses/libdovi-crates.txt)"
         echo "mpv features: $(grep -F '#define FULLCONFIG' "$h" | cut -d'"' -f2)"
         echo "mpv options: $MPV_FLAGS"
         echo "ffmpeg configure: $(grep -F '#define FFMPEG_CONFIGURATION' "$BUILD_DIR/config.h" | cut -d'"' -f2-)"
@@ -179,6 +187,7 @@ build_target() {
     build_deps
     build_ffmpeg            # installs into OUT_DIR (wipes it first)
     build_apple_vulkan     # Apple only: Vulkan headers, MoltenVK, glslang
+    build_libdovi          # Rust: static libdovi + dovi.pc (PLAY-014)
     build_libplacebo
     build_libdisplay_info
     flatten_static_pc
