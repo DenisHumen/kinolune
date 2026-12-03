@@ -631,6 +631,7 @@ project_alpha/
   - Что: guessit + наивный поиск TMDB, hunch + TMDB, Jellyfin в Docker (только TMDB, затем с AniDB-плагином) на дереве mkv-заглушек (ffmpeg генерирует нужные длительность и языки).
   - deps: META-002, META-003 · size: M · parallel: yes · веха: M2 · ref: 03 §6.3
   - done when: отчёт «где все проваливаются» по категориям лежит в eval-репо.
+  - Сделано частично 2026-12-03: guessit 4.5.5 + наивный поиск и hunch 2.0.4 + тот же поиск на записанных разборах путей корпуса (`external/baselines/record.sh`, оценка офлайн: `pa-eval run --recognizer search|recorded`), сравнение с медиатекой и скорером Kinolune по категориям A1–A17 — `tools/recognition-eval/baselines/v0/meta004.md` и `meta004-categories.md`; поиск — синтетический TMDB по каталогу корпуса. Осталось: прогон Jellyfin в Docker (только TMDB, затем с AniDB) — инструменты готовы (`jellyfin.py`: заглушки ffmpeg, скан через API, конвертер), нужен выход контейнера к TMDB; пересчёт на записанной плёнке TMDB вместе с META-028.
 - [x] **META-005** Парсер имён: токенизатор и N-best гипотезы
   - Что: форк или вендоринг hunch (MIT) в `pa-recognition/parse`; токенизатор (скобки `[] () {} 【】`, разделители) → классификаторы токенов → `ParsedName` с весами; без кода под LGPL и GPL.
   - deps: REPO-001 · size: L · parallel: yes · веха: M1 · ref: 03 §2.2, §4.2 [3]

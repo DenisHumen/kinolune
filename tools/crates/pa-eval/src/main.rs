@@ -2,10 +2,11 @@
 //! `pa-eval` CLI.
 //!
 //! ```text
-//! pa-eval run [--recognizer naive|parser|abstain|scorer|tmdb] [--tape TAPE.jsonl]
+//! pa-eval run [--recognizer naive|parser|abstain|scorer|tmdb|search|recorded] [--tape TAPE.jsonl]
 //!             [--synthetic-tmdb RECORDS.jsonl]... [--record-tmdb OUT.jsonl] [--threshold X]
 //!             [--anime AOD.jsonl] [--catalog RECORDS.jsonl]... [--signals OUT.jsonl]
-//!             [--anime-lists ANIME-LIST.xml]
+//!             [--anime-lists ANIME-LIST.xml] [--parses PARSES.jsonl] [--predictions PRED.jsonl]
+//!             [--name NAME]
 //!             [--kinds movie,show] [--no-validate] [--json OUT.json] [--md OUT.md]
 //!             [--misses OUT.jsonl] CORPUS.jsonl...
 //! pa-eval compare --baseline BASE.json --current CUR.json
@@ -30,6 +31,7 @@ use std::collections::BTreeSet;
 use std::process::ExitCode;
 use std::time::Instant;
 
+use pa_eval::baseline::{ParsedSearch, Recorded, load_parses, load_predictions};
 use pa_eval::provider::{Provider, ProviderError, ProviderRequest, RecordingProvider};
 use pa_eval::recognizer::{Abstain, Naive, Parser};
 use pa_eval::scorer::{Scorer, SignalLine};
@@ -55,10 +57,11 @@ impl Provider for MissLog {
 }
 
 const USAGE: &str = "usage:
-  pa-eval run [--recognizer naive|parser|abstain|scorer|tmdb] [--tape TAPE.jsonl]
+  pa-eval run [--recognizer naive|parser|abstain|scorer|tmdb|search|recorded] [--tape TAPE.jsonl]
               [--synthetic-tmdb RECORDS.jsonl]... [--record-tmdb OUT.jsonl] [--threshold X]
               [--anime AOD.jsonl] [--catalog RECORDS.jsonl]... [--signals OUT.jsonl]
               [--anime-lists ANIME-LIST.xml] [--kinds movie,show] [--no-validate] [--json OUT.json] [--md OUT.md]
+              [--parses PARSES.jsonl] [--predictions PRED.jsonl] [--name NAME]
               [--misses OUT.jsonl] CORPUS.jsonl...
   pa-eval compare --baseline BASE.json --current CUR.json
               [--max-silent-regression-pp 0.2] [--md OUT.md]
@@ -160,6 +163,9 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
             "--record-tmdb",
             "--kinds",
             "--anime-lists",
+            "--parses",
+            "--predictions",
+            "--name",
         ],
         &["--no-validate"],
     )?;
@@ -220,6 +226,25 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
                 None => Scorer::new(index),
             });
             Box::new(Abstain)
+        }
+        // META-004: a recorded external parse (`--parses`, guessit or
+        // hunch) or the product parser, plus a naive TMDB search, top-1.
+        "search" => match opt(&opts, "--parses") {
+            Some(path) => Box::new(ParsedSearch::recorded(
+                opt(&opts, "--name").unwrap_or("search"),
+                load_parses(&read(path)?).map_err(|e| format!("{path}: {e}"))?,
+            )),
+            None => Box::new(ParsedSearch::product(
+                opt(&opts, "--name").unwrap_or("parser+search"),
+            )),
+        },
+        // META-004: recorded predictions of another system (Jellyfin…).
+        "recorded" => {
+            let path = opt(&opts, "--predictions").ok_or("--recognizer recorded needs --predictions")?;
+            Box::new(Recorded::new(
+                opt(&opts, "--name").unwrap_or("recorded"),
+                load_predictions(&read(path)?).map_err(|e| format!("{path}: {e}"))?,
+            ))
         }
         other => return Err(format!("unknown recognizer {other}")),
     };
