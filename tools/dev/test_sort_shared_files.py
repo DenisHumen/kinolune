@@ -112,8 +112,8 @@ def git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True)
 
 
-class GitMerge(unittest.TestCase):
-    """What the sorted order buys: parallel additions no longer collide."""
+class Repo(unittest.TestCase):
+    """A scratch repository with an .arb file and the catalog allowlist."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -123,6 +123,9 @@ class GitMerge(unittest.TestCase):
         git(self.repo, "config", "user.name", "t")
         self.arb = self.repo / ssf.ARB_DIR / "app_en.arb"
         self.arb.parent.mkdir(parents=True)
+        allow = self.repo / ssf.ALLOWLIST
+        allow.parent.mkdir(parents=True)
+        allow.write_text("# h\n\na  # x\n", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -142,6 +145,10 @@ class GitMerge(unittest.TestCase):
         return git(self.repo, "merge", "-q", "--no-edit", "main")
 
     keys = [(f"k{i:02d}", str(i)) for i in range(0, 40, 2)]
+
+
+class GitMerge(Repo):
+    """What the sorted order buys: parallel additions no longer collide."""
 
     def test_appending_conflicts(self):
         r = self.branches(arb(*self.keys), arb(*self.keys, ("musicX", "x")),
@@ -169,6 +176,104 @@ class GitMerge(unittest.TestCase):
         )
         self.assertEqual(ssf.canonical(ssf.ARB, out), out)
         self.assertEqual(git(self.repo, "diff", "--name-only", "--diff-filter=U").stdout, "")
+
+
+class Recipe(Repo):
+    """The lander recipe of docs/dev/shared-files.md must never commit a lost
+    change or a conflict marker (review of #568)."""
+
+    TOOL = HERE / "sort-shared-files"
+    ADD = ["clients/flutter/app/lib/l10n", "tools/qa/catalog_allowlist.txt"]
+
+    def run_recipe(self) -> subprocess.CompletedProcess[str]:
+        script = f"""
+set -u
+git merge -q --no-edit main || "{sys.executable}" "{self.TOOL}" --root . --resolve || exit 2
+"{sys.executable}" "{self.TOOL}" --root . --fix || exit 2
+git add -- {' '.join(self.ADD)} || exit 2
+if git rev-parse -q --verify MERGE_HEAD >/dev/null || ! git diff --quiet --cached; then
+  git commit -q -s -m merged || exit 2
+fi
+"""
+        return subprocess.run(["bash", "-c", script], cwd=self.repo, capture_output=True, text=True)
+
+    def head(self) -> str:
+        return git(self.repo, "rev-parse", "HEAD").stdout
+
+    def test_same_key_conflict_stops_without_commit(self):
+        base = ssf.canonical(ssf.ARB, arb(*self.keys, ("m", "M")))
+        r = self.branches(base, base.replace('"M"', '"M-pr"'), base.replace('"M"', '"M-main"'))
+        self.assertNotEqual(r.returncode, 0)
+        git(self.repo, "merge", "--abort")
+        before = self.head()
+        r = self.run_recipe()
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual(self.head(), before)
+        rel = f"{ssf.ARB_DIR}/app_en.arb"
+        self.assertIn(rel, git(self.repo, "diff", "--name-only", "--diff-filter=U").stdout)
+        text = self.arb.read_text()
+        self.assertIn("M-main", text)  # git's markers keep both sides
+        self.assertIn("M-pr", text)
+        self.assertNotEqual(ssf.main(["--check", "--root", str(self.repo), rel]), 0)
+
+    def test_other_conflicts_are_not_committed(self):
+        doc = self.repo / "docs" / "ROADMAP.md"
+        doc.parent.mkdir()
+        doc.write_text("line1\nline2\n")
+        r = self.branches(arb(*self.keys), arb(*self.keys, ("zzMusic", "x")),
+                          arb(*self.keys, ("zzHome", "y")))
+        self.assertNotEqual(r.returncode, 0)
+        git(self.repo, "merge", "--abort")
+        doc.write_text("line1\nline2-pr\n")
+        git(self.repo, "commit", "-q", "-am", "pr doc")
+        git(self.repo, "checkout", "-q", "main")
+        doc.write_text("line1\nline2-main\n")
+        git(self.repo, "commit", "-q", "-am", "main doc")
+        git(self.repo, "checkout", "-q", "pr")
+        before = self.head()
+        r = self.run_recipe()
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("docs/ROADMAP.md", r.stderr)
+        self.assertEqual(self.head(), before)
+        self.assertEqual(git(self.repo, "diff", "--name-only", "--diff-filter=U").stdout.split(),
+                         ["docs/ROADMAP.md"])  # the .arb file itself was resolved
+
+    def test_resolve_exit_codes(self):
+        doc = self.repo / "notes.md"
+        doc.write_text("a\n")
+        self.branches(arb(*self.keys), arb(*self.keys, ("zzMusic", "x")),
+                      arb(*self.keys, ("zzHome", "y")))
+        git(self.repo, "merge", "--abort")
+        doc.write_text("pr\n")
+        git(self.repo, "commit", "-q", "-am", "pr notes")
+        git(self.repo, "checkout", "-q", "main")
+        doc.write_text("main\n")
+        git(self.repo, "commit", "-q", "-am", "main notes")
+        git(self.repo, "checkout", "-q", "pr")
+        git(self.repo, "merge", "-q", "--no-edit", "main")
+        self.assertEqual(ssf.resolve(self.repo), 3)
+        self.assertEqual(ssf.canonical(ssf.ARB, self.arb.read_text()), self.arb.read_text())
+
+    def test_clean_append_is_sorted_and_committed(self):
+        base = ssf.canonical(ssf.ARB, arb(*self.keys))
+        r = self.branches(base, base[:-3] + ',\n  "aaNew": "n"\n}\n',
+                          ssf.canonical(ssf.ARB, arb(*self.keys, ("k31", "y"))))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.run_recipe()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        text = git(self.repo, "show", f"HEAD:{ssf.ARB_DIR}/app_en.arb").stdout
+        self.assertEqual(ssf.canonical(ssf.ARB, text), text)
+        self.assertEqual(git(self.repo, "status", "--porcelain").stdout, "")
+
+
+class Markers(unittest.TestCase):
+    def test_conflict_markers_are_refused(self):
+        for kind, text in (
+            (ssf.ALLOW, "# h\n\n<<<<<<< HEAD\na  # x\n=======\nb  # y\n>>>>>>> main\n"),
+            (ssf.ARB, '{\n<<<<<<< HEAD\n  "a": "A"\n=======\n  "a": "B"\n>>>>>>> main\n}\n'),
+        ):
+            with self.assertRaises(ssf.FormatError):
+                ssf.canonical(kind, text)
 
 
 class RepoFiles(unittest.TestCase):

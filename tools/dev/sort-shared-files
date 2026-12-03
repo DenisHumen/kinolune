@@ -24,8 +24,14 @@ Usage:
   tools/dev/sort-shared-files --fix       # sort in place
   tools/dev/sort-shared-files --resolve   # after a conflicting `git merge`:
       merge the unmerged files above entry by entry (base/ours/theirs from
-      the git index), write them sorted and `git add` them; a key both
-      sides changed differently is left for a human (exit 2).
+      the git index), write them sorted and `git add` them. Exit codes:
+        0  no unmerged path is left in the repository;
+        2  a file above needs a human (a key both sides changed differently,
+           a deletion, an unknown layout): it is left untouched, with git's
+           conflict markers, so --fix/--check fail on it and it stays
+           unmerged;
+        3  the files above are resolved, but other files still conflict
+           (listed); resolve them before committing.
 
 Standard library only (Python >= 3.10).
 """
@@ -51,6 +57,16 @@ class FormatError(ValueError):
     """The file is not in the layout this tool can reorder losslessly."""
 
 
+_MARKERS = ("<<<<<<<", "|||||||", "=======", ">>>>>>>")
+
+
+def _no_conflict_markers(text: str) -> None:
+    """Never sort (and so never let anyone stage) a half-merged file."""
+    for k, line in enumerate(text.splitlines(), 1):
+        if line.startswith(_MARKERS):
+            raise FormatError(f"line {k}: git conflict marker; finish the merge first")
+
+
 @dataclass(frozen=True)
 class Doc:
     header: str
@@ -71,6 +87,7 @@ _JSON = json.JSONDecoder()
 
 def parse_arb(text: str) -> Doc:
     """`{\\n  "k": v,\\n  ...\\n}\\n`, two-space indent, one entry per item."""
+    _no_conflict_markers(text)
     if not text.startswith("{\n") or not text.endswith("\n}\n"):
         raise FormatError("expected `{` on the first line and `}` on the last")
     entries: list[Entry] = []
@@ -114,6 +131,7 @@ def order_arb(entries: list[Entry]) -> list[Entry]:
 
 def parse_allowlist(text: str) -> Doc:
     """Leading comment/blank lines are the header; then one `id  # why` per line."""
+    _no_conflict_markers(text)
     if text and not text.endswith("\n"):
         raise FormatError("missing newline at the end of the file")
     lines = text.splitlines(keepends=True)
@@ -176,7 +194,8 @@ def canonical(kind: Kind, text: str) -> str:
 
 def merge3(kind: Kind, base: str | None, ours: str, theirs: str) -> tuple[str, list[str]]:
     """Entry-level three-way merge. Returns the sorted text and the keys
-    that both sides changed differently (kept as ours)."""
+    that both sides changed differently. When that list is not empty the
+    text must not be used: it holds ours for those keys."""
     b = kind.parse(base) if base is not None else Doc("", [])
     o, t = kind.parse(ours), kind.parse(theirs)
     bd, od, td = dict(b.entries), dict(o.entries), dict(t.entries)
@@ -205,10 +224,14 @@ def _git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
     )
 
 
+def _unmerged(root: Path) -> list[str]:
+    out = _git(root, "diff", "--name-only", "-z", "--diff-filter=U").stdout
+    return list(dict.fromkeys(p for p in out.split("\0") if p))
+
+
 def resolve(root: Path) -> int:
-    unmerged = _git(root, "diff", "--name-only", "--diff-filter=U").stdout.split()
     left = 0
-    for rel in unmerged:
+    for rel in _unmerged(root):
         kind = kind_of(rel)
         if kind is None:
             continue
@@ -226,15 +249,25 @@ def resolve(root: Path) -> int:
             print(f"{rel}: {e}", file=sys.stderr)
             left += 1
             continue
-        (root / rel).write_bytes(text.encode("utf-8"))
         if conflicts:
-            print(f"{rel}: both sides changed {', '.join(conflicts)}; kept ours, check by hand",
-                  file=sys.stderr)
+            # Leave git's conflicted copy (with markers) and the index alone:
+            # writing either side here would silently drop the other one.
+            print(f"{rel}: both sides changed {', '.join(conflicts)}; "
+                  "left unmerged with conflict markers, resolve by hand", file=sys.stderr)
             left += 1
             continue
+        (root / rel).write_bytes(text.encode("utf-8"))
         _git(root, "add", "--", rel)
         print(f"resolved {rel}")
-    return 2 if left else 0
+    if left:
+        return 2
+    others = _unmerged(root)
+    if others:
+        print("still unmerged (not files this tool merges):", file=sys.stderr)
+        for rel in others:
+            print(f"  {rel}", file=sys.stderr)
+        return 3
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
