@@ -36,6 +36,7 @@ import '../library/library_queries.dart';
 import '../library/live_uploads.dart';
 import '../network/network_controller.dart';
 import '../notices/in_app_notices.dart';
+import '../notices/notifier.dart';
 import '../offline/offline_downloads.dart';
 import '../profiles/profile_avatar.dart' show AvatarRef, isStandardAvatar;
 import '../profiles/profile_controller.dart';
@@ -117,7 +118,9 @@ class AppServices extends ChangeNotifier {
     this.network,
     this.liveUploadLink,
     Haptics? haptics,
+    Notifier? notifier,
   }) : haptics = haptics ?? Haptics.instance,
+       _notifierOverride = notifier,
        personal =
            personal ??
            (library is RustLibrary ? RustPersonalMedia(library) : null),
@@ -303,8 +306,18 @@ class AppServices extends ChangeNotifier {
     return int.parse(added.id);
   }
 
-  /// In-app notice banners (UI-026): the queue; lib/notices/ feeds it.
+  /// In-app notice banners (UI-026): the queue; lib/notices/ feeds it
+  /// through [notifier].
   final InAppNotices notices = InAppNotices();
+
+  final Notifier? _notifierOverride;
+
+  /// Every notification of the app goes through here (SUB-005): banners
+  /// into [notices], system notifications through the platform notifier of
+  /// [liveNotifications]. Tests pass their own.
+  late final Notifier notifier =
+      _notifierOverride ??
+      LocalNotifier(banners: notices, system: () => liveNotifications.notifier);
 
   /// "Wi-Fi only" of offline downloads, kept in [preferences].
   Future<void> setOfflineWifiOnly(bool on) async {
@@ -671,7 +684,7 @@ class AppServices extends ChangeNotifier {
     sync: sync,
     player: music,
     libraryTracks: () async => (await libraryTrackRequests(library))?.values,
-    notices: notices,
+    notifier: notifier,
   );
 
   /// Smart playlists of the active profile (MUS-003): rules in

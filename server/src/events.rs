@@ -12,6 +12,7 @@
 //! | `scan.progress` | a library scan moved on (step, counts; at most every 250 ms) | administrators |
 //! | `library.updated` | a scan finished: lists, counts and search changed | every signed-in user |
 //! | `playback.now` | a device reported what it plays (`pb.update` of the sync hub) | administrators |
+//! | `storage.alert` | a storage target ran short of space and its jobs were paused, or it has enough space again (`state` = `ok`; SRV-015, `storage.rs`) | administrators |
 //! | `server.discovered` | this server noticed another, not yet set up Kinolune server on the LAN (SRV-023, `notice.rs`) | administrators |
 //! | `events.lagged` | the connection fell behind and missed events: reload the state over REST | everybody |
 //!
@@ -280,6 +281,9 @@ pub enum ServerEvent {
     /// A new, not yet set up server on the LAN.
     #[serde(rename = "server.discovered")]
     ServerDiscovered(ServerDiscovered),
+    /// A storage target ran short of space, or recovered (SRV-015).
+    #[serde(rename = "storage.alert")]
+    StorageAlert(crate::storage::StorageAlert),
     /// Events were dropped for this connection.
     #[serde(rename = "events.lagged")]
     Lagged(Lagged),

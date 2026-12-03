@@ -40,6 +40,16 @@ pub const MUSICBRAINZ: Attribution = Attribution {
     logo_guidelines_url: Some("https://metabrainz.org/projects"),
 };
 
+/// AcoustID: the data is CC BY-SA 3.0 (the mapping to MusicBrainz is
+/// CC0); only used after the user's consent (MUS-017).
+pub const ACOUSTID: Attribution = Attribution {
+    provider: crate::acoustid::PROVIDER,
+    name: "AcoustID",
+    notice: "Music recognised by sound with AcoustID (data CC BY-SA 3.0).",
+    url: "https://acoustid.org/",
+    logo_guidelines_url: None,
+};
+
 /// Cover Art Archive: images are not licensed by the archive; shown and
 /// cached on the device only.
 pub const COVER_ART_ARCHIVE: Attribution = Attribution {
@@ -94,6 +104,7 @@ pub const FANART_TV: Attribution = Attribution {
 pub const ALL: &[Attribution] = &[
     TMDB,
     MUSICBRAINZ,
+    ACOUSTID,
     COVER_ART_ARCHIVE,
     OPEN_LIBRARY,
     TVMAZE,
