@@ -22,8 +22,10 @@ import 'account_backend.dart';
 import 'account_controller.dart';
 
 /// Saves the exported data; returns whether it was saved.
-typedef AccountExportSaver =
-    Future<bool> Function(BuildContext context, List<int> bytes);
+typedef AccountExportSaver = Future<bool> Function(
+  BuildContext context,
+  List<int> bytes,
+);
 
 Future<bool> _saveWithPicker(BuildContext context, List<int> bytes) async {
   final uri = await FilePicker.saveFile(
@@ -60,9 +62,11 @@ class AccountScreen extends StatefulWidget {
 class _AccountScreenState extends State<AccountScreen> {
   AccountController get _c => widget.controller;
 
-  void _say(String text) => ScaffoldMessenger.maybeOf(
-    context,
-  )?.showSnackBar(SnackBar(content: Text(text)));
+  /// Shows [text] now, replacing an older message instead of queueing
+  /// behind it.
+  void _say(String text) => ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _signIn(AccountProvider provider) async {
     final ok = await _c.signIn(provider, widget.openUrl ?? openExternalLink);
@@ -115,7 +119,13 @@ class _AccountScreenState extends State<AccountScreen> {
     if (sure != true || !mounted) return;
     final ok = await _c.deleteAccount();
     if (!mounted) return;
-    _say(ok ? l.accountDeleted : accountErrorText(l, _c.error ?? 'server'));
+    _say(
+      !ok
+          ? accountErrorText(l, _c.error ?? 'server')
+          : _c.storeSubscriptionMayContinue
+          ? l.accountDeletedStoreNote
+          : l.accountDeleted,
+    );
   }
 
   @override
@@ -189,8 +199,7 @@ class _AccountScreenState extends State<AccountScreen> {
             key: const ValueKey('account-open-browser'),
             icon: Icons.open_in_new,
             title: l.accountOpenBrowser,
-            onTap: () =>
-                unawaited((widget.openUrl ?? openExternalLink)(url)),
+            onTap: () => unawaited((widget.openUrl ?? openExternalLink)(url)),
           ),
         ],
         SettingsTile(

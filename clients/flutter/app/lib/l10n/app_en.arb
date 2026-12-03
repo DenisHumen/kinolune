@@ -166,6 +166,10 @@
   "@accountDeleted": {
     "description": "Snackbar after the account was deleted."
   },
+  "accountDeletedStoreNote": "Account deleted. Cancel the Kinolune+ subscription in the store where you bought it",
+  "@accountDeletedStoreNote": {
+    "description": "Snackbar after the account was deleted while a store subscription may still be running (Apple and Google do not let the app cancel it)."
+  },
   "accountErrorDenied": "Sign-in was cancelled",
   "@accountErrorDenied": {
     "description": "Error: the user cancelled in the browser."

@@ -8,6 +8,10 @@
 // URL yet, so ordinary builds have no accounts at all. Everything free works
 // without an account.
 //
+// The backend itself lives in a private repository; the app talks to it
+// only through [AccountBackend], and tests use fakes of that interface (or
+// a fake server on loopback), never the real service.
+//
 // The sign-in goes through the system browser on every platform: the app
 // asks the backend for a sign-in page, opens it, and polls until the user
 // has finished there (like a device-code flow). No provider SDK and no
@@ -52,13 +56,38 @@ class CloudAccount {
   /// What the account screen shows after "Signed in as".
   String get label => email ?? name ?? id;
 
+  /// The saved form ([toJson]).
   factory CloudAccount.fromJson(Map<String, Object?> j) => CloudAccount(
     id: j['id']! as String,
-    provider: AccountProvider.fromWire(j['provider'] as String?) ??
+    provider:
+        AccountProvider.fromWire(j['provider'] as String?) ??
         AccountProvider.google,
     email: j['email'] as String?,
     name: j['name'] as String?,
   );
+
+  /// The backend's `GET v1/account`: `{account_id, identities: [{provider,
+  /// email?}]}`. The first identity names the provider; [fallback] is the
+  /// provider the user just signed in with.
+  factory CloudAccount.fromWire(
+    Map<String, Object?> j, {
+    AccountProvider fallback = AccountProvider.google,
+  }) {
+    final id = j['account_id'];
+    if (id is! String || id.isEmpty) {
+      throw const AccountException('server', 'no account id');
+    }
+    final first = switch (j['identities']) {
+      [final Map<String, Object?> i, ...] => i,
+      _ => const <String, Object?>{},
+    };
+    return CloudAccount(
+      id: id,
+      provider:
+          AccountProvider.fromWire(first['provider'] as String?) ?? fallback,
+      email: first['email'] as String?,
+    );
+  }
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -96,14 +125,19 @@ class AccountSubscription {
     this.expiresAtMs,
     this.willRenew = false,
     this.store,
+    this.token,
+    this.tokenExpiresAtMs,
   });
 
   static const none = AccountSubscription();
 
   final SubscriptionStatus status;
 
-  /// `monthly`, `annual`…; null without a subscription.
+  /// `plus`, `monthly`, `annual`…; null without a subscription.
   final String? plan;
+
+  /// Features of the plan; empty with an entitling [status] means the
+  /// whole Kinolune+ plan (every feature `Entitlements` knows).
   final List<String> features;
 
   /// End of the paid (or trial) period, Unix ms.
@@ -112,6 +146,27 @@ class AccountSubscription {
 
   /// Where it was bought: `app_store`, `play`, `web`; null without one.
   final String? store;
+
+  /// The signed entitlement token of the backend (Ed25519, verified offline
+  /// by `pa-plus-token` once the core wires it, SUB-032); kept with the
+  /// session, never shown.
+  final String? token;
+
+  /// When [token] must be fetched again, Unix ms.
+  final int? tokenExpiresAtMs;
+
+  /// The backend's `GET v1/entitlement`: `{token, plan: free|plus,
+  /// until_ms?, exp_ms}`. `plus` is the whole plan until `until_ms`.
+  factory AccountSubscription.fromWire(Map<String, Object?> j) {
+    final plus = j['plan'] == 'plus';
+    return AccountSubscription(
+      status: plus ? SubscriptionStatus.active : SubscriptionStatus.none,
+      plan: plus ? 'plus' : null,
+      expiresAtMs: plus ? (j['until_ms'] as num?)?.toInt() : null,
+      token: j['token'] as String?,
+      tokenExpiresAtMs: (j['exp_ms'] as num?)?.toInt(),
+    );
+  }
 
   factory AccountSubscription.fromJson(Map<String, Object?> j) =>
       AccountSubscription(
@@ -124,6 +179,8 @@ class AccountSubscription {
         expiresAtMs: (j['expires_at_ms'] as num?)?.toInt(),
         willRenew: j['will_renew'] == true,
         store: j['store'] as String?,
+        token: j['token'] as String?,
+        tokenExpiresAtMs: (j['token_expires_at_ms'] as num?)?.toInt(),
       );
 
   Map<String, Object?> toJson() => {
@@ -133,6 +190,8 @@ class AccountSubscription {
     'expires_at_ms': ?expiresAtMs,
     'will_renew': willRenew,
     'store': ?store,
+    'token': ?token,
+    'token_expires_at_ms': ?tokenExpiresAtMs,
   };
 }
 
@@ -141,11 +200,13 @@ class BrowserSignIn {
   const BrowserSignIn({
     required this.requestId,
     required this.url,
+    this.provider = AccountProvider.google,
     this.interval = const Duration(seconds: 2),
     this.expiresIn = const Duration(minutes: 10),
   });
 
   final String requestId;
+  final AccountProvider provider;
 
   /// The page to open (our backend, which redirects to Apple or Google).
   final Uri url;
@@ -171,10 +232,12 @@ class AccountException implements Exception {
   final String? message;
 
   @override
-  String toString() => 'AccountException($code${message == null ? '' : ': $message'})';
+  String toString() =>
+      'AccountException($code${message == null ? '' : ': $message'})';
 }
 
-/// Our account backend (SUB-024). The API is described in ADR-NNNN.
+/// Our account backend (SUB-024, private repository). The calls the app
+/// makes are described in ADR-NNNN.
 abstract class AccountBackend {
   /// Starts a browser sign-in with [provider].
   Future<BrowserSignIn> startBrowserSignIn(AccountProvider provider);
@@ -197,8 +260,10 @@ abstract class AccountBackend {
   Future<void> signOut(String token);
 
   /// Deletes the account and everything the backend keeps about it
-  /// (App Store 5.1.1(v)). Local data on the devices stays.
-  Future<void> deleteAccount(String token);
+  /// (App Store 5.1.1(v)). Local data on the devices stays. Returns whether
+  /// a store subscription may still be running: Apple and Google do not let
+  /// us cancel it, the user does that in the store.
+  Future<bool> deleteAccount(String token);
 
   /// Everything the backend keeps about the account, as JSON (GDPR art. 20).
   Future<Uint8List> exportData(String token);
@@ -229,7 +294,9 @@ class HttpAccountBackend implements AccountBackend {
   }
 
   Uri _url(String path) {
-    final base = baseUrl.path.endsWith('/') ? baseUrl : baseUrl.replace(path: '${baseUrl.path}/');
+    final base = baseUrl.path.endsWith('/')
+        ? baseUrl
+        : baseUrl.replace(path: '${baseUrl.path}/');
     return base.resolve(path);
   }
 
@@ -274,6 +341,8 @@ class HttpAccountBackend implements AccountBackend {
     401 => throw const AccountException('unauthorized'),
     403 => throw const AccountException('denied'),
     410 => throw const AccountException('expired'),
+    // `provider_disabled`: this sign-in is not configured on the backend.
+    503 => throw const AccountException('not_configured'),
     _ => throw AccountException('server', 'HTTP $status'),
   };
 
@@ -293,13 +362,21 @@ class HttpAccountBackend implements AccountBackend {
     if (status < 200 || status > 299) _fail(status);
   }
 
-  static AccountSession _session(Map<String, Object?> j) {
-    final token = j['token'];
-    final account = j['account'];
-    if (token is! String || account is! Map<String, Object?>) {
+  /// A sign-in answer: `{account_id, session, session_expires_ms}`. The
+  /// e-mail comes with the next `GET v1/account`.
+  static AccountSession _session(
+    Map<String, Object?> j,
+    AccountProvider provider,
+  ) {
+    final token = j['session'];
+    final id = j['account_id'];
+    if (token is! String || token.isEmpty || id is! String || id.isEmpty) {
       throw const AccountException('server', 'no session');
     }
-    return AccountSession(token: token, account: CloudAccount.fromJson(account));
+    return AccountSession(
+      token: token,
+      account: CloudAccount(id: id, provider: provider),
+    );
   }
 
   @override
@@ -311,6 +388,7 @@ class HttpAccountBackend implements AccountBackend {
     }
     return BrowserSignIn(
       requestId: j['request_id']! as String,
+      provider: provider,
       url: url,
       interval: Duration(seconds: (j['interval_s'] as num?)?.toInt() ?? 2),
       expiresIn: Duration(seconds: (j['expires_in_s'] as num?)?.toInt() ?? 600),
@@ -326,7 +404,7 @@ class HttpAccountBackend implements AccountBackend {
     );
     if (status == 202) return null;
     if (status != 200) _fail(status);
-    return _session(_json(bytes));
+    return _session(_json(bytes), request.provider);
   }
 
   @override
@@ -337,32 +415,41 @@ class HttpAccountBackend implements AccountBackend {
   }) async => _session(
     await _call(
       'POST',
-      'v1/auth/${provider.wire}/id-token',
+      'v1/auth/${provider.wire}',
       body: {'id_token': idToken, 'nonce': ?nonce},
     ),
+    provider,
   );
 
   @override
   Future<CloudAccount> account(String token) async =>
-      CloudAccount.fromJson(await _call('GET', 'v1/account', token: token));
+      CloudAccount.fromWire(await _call('GET', 'v1/account', token: token));
 
   @override
   Future<AccountSubscription> subscription(String token) async =>
-      AccountSubscription.fromJson(
-        await _call('GET', 'v1/account/subscription', token: token),
+      AccountSubscription.fromWire(
+        await _call('GET', 'v1/entitlement', token: token),
       );
 
   @override
   Future<void> signOut(String token) =>
-      _callEmpty('POST', 'v1/auth/sign-out', token);
+      _callEmpty('POST', 'v1/auth/logout', token);
 
   @override
-  Future<void> deleteAccount(String token) =>
-      _callEmpty('DELETE', 'v1/account', token);
+  Future<bool> deleteAccount(String token) async {
+    final (status, bytes) = await _send('DELETE', 'v1/account', token: token);
+    if (status == 204) return false;
+    if (status < 200 || status > 299) _fail(status);
+    return _json(bytes)['store_subscription_may_continue'] == true;
+  }
 
   @override
   Future<Uint8List> exportData(String token) async {
-    final (status, bytes) = await _send('GET', 'v1/account/export', token: token);
+    final (status, bytes) = await _send(
+      'GET',
+      'v1/account/export',
+      token: token,
+    );
     if (status != 200) _fail(status);
     return bytes;
   }

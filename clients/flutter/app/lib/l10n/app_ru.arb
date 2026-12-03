@@ -55,6 +55,7 @@
   "accountDeleteHint": "Удаляет аккаунт и всё, что хранит сервис. Локальные данные останутся.",
   "accountDeleteTitle": "Удалить аккаунт?",
   "accountDeleted": "Аккаунт удалён",
+  "accountDeletedStoreNote": "Аккаунт удалён. Отмените подписку Kinolune+ в магазине, где оформили её",
   "accountErrorDenied": "Вход отменён",
   "accountErrorExpired": "Время на вход истекло. Попробуйте ещё раз.",
   "accountErrorNetwork": "Нет связи с сервисом аккаунтов",

@@ -55,6 +55,7 @@
   "accountDeleteHint": "Видаляє обліковий запис і все, що зберігає сервіс. Локальні дані залишаться.",
   "accountDeleteTitle": "Видалити обліковий запис?",
   "accountDeleted": "Обліковий запис видалено",
+  "accountDeletedStoreNote": "Обліковий запис видалено. Скасуйте підписку Kinolune+ у магазині, де оформили її",
   "accountErrorDenied": "Вхід скасовано",
   "accountErrorExpired": "Час на вхід минув. Спробуйте ще раз.",
   "accountErrorNetwork": "Немає зв'язку із сервісом облікових записів",

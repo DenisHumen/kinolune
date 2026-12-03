@@ -62,8 +62,13 @@ class _Backend implements AccountBackend {
   @override
   Future<void> signOut(String token) async => calls.add('signOut');
 
+  bool storeContinues = false;
+
   @override
-  Future<void> deleteAccount(String token) async => calls.add('delete');
+  Future<bool> deleteAccount(String token) async {
+    calls.add('delete');
+    return storeContinues;
+  }
 
   @override
   Future<Uint8List> exportData(String token) async =>
@@ -120,7 +125,10 @@ void main() {
   ) async {
     await t.pumpWidget(screen());
     expect(find.byKey(const ValueKey('account-sign-in-apple')), findsOneWidget);
-    expect(find.byKey(const ValueKey('account-sign-in-google')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('account-sign-in-google')),
+      findsOneWidget,
+    );
     expect(find.textContaining('Everything free works'), findsWidgets);
   });
 
@@ -153,7 +161,10 @@ void main() {
       find.text('Signed in as hidden@privaterelay.example'),
       findsOneWidget,
     );
-    expect(find.textContaining('Kinolune+ is active, renews on'), findsOneWidget);
+    expect(
+      find.textContaining('Kinolune+ is active, renews on'),
+      findsOneWidget,
+    );
     expect(
       find.text('Included: push notifications, cloud sync'),
       findsOneWidget,
@@ -163,9 +174,7 @@ void main() {
     expect(entitlements.allowed(), ['push', 'cloud_sync']);
   });
 
-  testWidgets('no subscription: the purchase hook shows when given', (
-    t,
-  ) async {
+  testWidgets('no subscription: the purchase hook shows when given', (t) async {
     var asked = 0;
     await t.pumpWidget(screen(subscribe: () => asked++));
     await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
@@ -181,7 +190,10 @@ void main() {
     await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
     await t.pumpAndSettle();
     expect(find.text('Sign-in was cancelled'), findsOneWidget);
-    expect(find.byKey(const ValueKey('account-sign-in-google')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('account-sign-in-google')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('export, sign out', (t) async {
@@ -225,6 +237,23 @@ void main() {
     expect(backend.calls, contains('delete'));
     expect(find.text('Account deleted'), findsOneWidget);
     expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
+  });
+
+  testWidgets('delete with a store subscription says to cancel it there', (
+    t,
+  ) async {
+    backend.storeContinues = true;
+    await t.pumpWidget(screen());
+    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('account-delete')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('account-delete-confirm')));
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('Cancel the Kinolune+ subscription in the store'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the slot is empty before the launch', (t) async {

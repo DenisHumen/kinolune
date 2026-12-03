@@ -41,10 +41,22 @@ void main() {
   tearDown(() => server.close());
 
   test('only HTTPS or loopback may carry account tokens', () {
-    expect(HttpAccountBackend.isAllowedBase(Uri.parse('https://a.example/')), isTrue);
-    expect(HttpAccountBackend.isAllowedBase(Uri.parse('http://127.0.0.1:9/')), isTrue);
-    expect(HttpAccountBackend.isAllowedBase(Uri.parse('http://localhost/')), isTrue);
-    expect(HttpAccountBackend.isAllowedBase(Uri.parse('http://a.example/')), isFalse);
+    expect(
+      HttpAccountBackend.isAllowedBase(Uri.parse('https://a.example/')),
+      isTrue,
+    );
+    expect(
+      HttpAccountBackend.isAllowedBase(Uri.parse('http://127.0.0.1:9/')),
+      isTrue,
+    );
+    expect(
+      HttpAccountBackend.isAllowedBase(Uri.parse('http://localhost/')),
+      isTrue,
+    );
+    expect(
+      HttpAccountBackend.isAllowedBase(Uri.parse('http://a.example/')),
+      isFalse,
+    );
     expect(HttpAccountBackend.isAllowedBase(Uri.parse('')), isFalse);
   });
 
@@ -58,37 +70,44 @@ void main() {
   });
 
   test('browser sign-in, subscription into Entitlements, sign out', () async {
-    server.subscription = {
-      'status': 'active',
-      'plan': 'monthly',
-      'features': ['push', 'cloud_sync'],
-      'expires_at_ms': DateTime.now().add(const Duration(days: 30)).millisecondsSinceEpoch,
-      'will_renew': true,
-      'store': 'web',
-    };
+    final until = DateTime.now()
+        .add(const Duration(days: 30))
+        .millisecondsSinceEpoch;
+    server.entitlement = {'plan': 'plus', 'until_ms': until};
     final c = controller();
     expect(c.phase, AccountPhase.signedOut);
     expect(await c.signIn(AccountProvider.google, open), isTrue);
-    expect(opened.single.toString(), 'https://accounts.example.org/sign-in/req-1');
+    expect(
+      opened.single.toString(),
+      'https://accounts.example.org/sign-in/req-1',
+    );
     expect(c.phase, AccountPhase.signedIn);
     expect(c.account!.label, 'viewer@example.org');
+    expect(c.account!.provider, AccountProvider.google);
     expect(c.subscription.status, SubscriptionStatus.active);
-    expect(c.allowedFeatures, ['push', 'cloud_sync']);
-    expect(server.requests, containsAllInOrder([
-      'POST v1/auth/google/browser',
-      'POST v1/auth/browser/poll',
-      'POST v1/auth/browser/poll',
-      'GET v1/account',
-      'GET v1/account/subscription',
-    ]));
+    expect(c.subscription.expiresAtMs, until);
+    // `plus` is the whole plan: every feature Entitlements knows.
+    expect(c.allowedFeatures, entitlements.plan);
+    expect(
+      server.requests,
+      containsAllInOrder([
+        'POST v1/auth/google/browser',
+        'POST v1/auth/browser/poll',
+        'POST v1/auth/browser/poll',
+        'GET v1/account',
+        'GET v1/entitlement',
+      ]),
+    );
     final saved = jsonDecode((await store.read(AccountController.sessionKey))!);
     expect(saved['token'], FakeAccountServer.token);
+    // The signed entitlement token is kept for offline checks (SUB-032).
+    expect(saved['subscription']['token'], 'kl1.fake-entitlement');
 
     await c.signOut();
     expect(c.phase, AccountPhase.signedOut);
     expect(c.allowedFeatures, isEmpty);
     expect(await store.read(AccountController.sessionKey), isNull);
-    expect(server.requests.last, 'POST v1/auth/sign-out');
+    expect(server.requests.last, 'POST v1/auth/logout');
   });
 
   test('a cancelled browser sign-in reports denied', () async {
@@ -105,33 +124,36 @@ void main() {
     expect(c.subscription.status, SubscriptionStatus.none);
     expect(c.allowedFeatures, isEmpty);
 
-    server.subscription = {
-      'status': 'trial',
-      'features': ['ai'],
-      'expires_at_ms': 1,
-    };
+    server.entitlement = {'plan': 'plus', 'until_ms': 1};
     await c.refresh();
-    expect(c.subscription.status, SubscriptionStatus.trial);
-    // The trial ended long ago: Entitlements allows nothing.
+    expect(c.subscription.status, SubscriptionStatus.active);
+    // The period ended long ago: Entitlements allows nothing.
+    expect(c.allowedFeatures, isEmpty);
+
+    server.entitlement = {'plan': 'free'};
+    await c.refresh();
+    expect(c.subscription.status, SubscriptionStatus.none);
     expect(c.allowedFeatures, isEmpty);
   });
 
   test('offline restore keeps the last grant until it expires', () async {
-    server.subscription = {
-      'status': 'active',
-      'features': ['push'],
-      'expires_at_ms': DateTime.now().add(const Duration(days: 3)).millisecondsSinceEpoch,
+    server.entitlement = {
+      'plan': 'plus',
+      'until_ms': DateTime.now()
+          .add(const Duration(days: 3))
+          .millisecondsSinceEpoch,
     };
     await controller().signIn(AccountProvider.google, open);
+    final base = server.baseUrl;
     await server.close();
 
     entitlements = MemoryEntitlements();
-    final c = controller();
+    final c = controller(backend: HttpAccountBackend(base));
     await c.restore();
     expect(c.phase, AccountPhase.signedIn);
     expect(c.offline, isTrue);
     expect(c.error, 'network');
-    expect(c.allowedFeatures, ['push']);
+    expect(c.allowedFeatures, entitlements.plan);
   });
 
   test('an ended session signs out locally', () async {
@@ -149,16 +171,18 @@ void main() {
     await c.signIn(AccountProvider.google, open);
     final bytes = await c.exportData();
     final j = jsonDecode(utf8.decode(bytes!)) as Map;
-    expect((j['account'] as Map)['id'], 'acc-1');
+    expect((j['account'] as Map)['account_id'], 'acc-1');
   });
 
   test('delete removes the account on the backend and resets', () async {
-    server.subscription = {'status': 'active', 'features': ['push']};
+    server.entitlement = {'plan': 'plus'};
+    server.storeSubscriptionContinues = true;
     final c = controller();
     await c.signIn(AccountProvider.google, open);
-    expect(c.allowedFeatures, ['push']);
+    expect(c.allowedFeatures, entitlements.plan);
     expect(await c.deleteAccount(), isTrue);
     expect(server.deleted, isTrue);
+    expect(c.storeSubscriptionMayContinue, isTrue);
     expect(c.phase, AccountPhase.signedOut);
     expect(c.allowedFeatures, isEmpty);
     expect(await store.read(AccountController.sessionKey), isNull);
@@ -176,10 +200,31 @@ void main() {
   test('native identity token sign-in', () async {
     final c = controller();
     expect(
-      await c.signInWithIdToken(AccountProvider.apple, 'fake-id-token'), // gitleaks:allow
+      await c.signInWithIdToken(
+        AccountProvider.apple,
+        'fake-id-token',
+      ), // gitleaks:allow
       isTrue,
     );
-    expect(server.requests.first, 'POST v1/auth/apple/id-token');
+    expect(server.requests.first, 'POST v1/auth/apple');
     expect(c.phase, AccountPhase.signedIn);
+    // The e-mail and provider come from `GET v1/account`.
+    expect(c.account!.label, 'viewer@example.org');
+  });
+
+  test('malformed answers are server errors, not crashes', () {
+    expect(
+      () => CloudAccount.fromWire(const {'identities': []}),
+      throwsA(isA<AccountException>()),
+    );
+    final a = CloudAccount.fromWire(const {
+      'account_id': 'a',
+      'identities': [],
+    }, fallback: AccountProvider.apple);
+    expect(a.provider, AccountProvider.apple);
+    expect(a.label, 'a');
+    final free = AccountSubscription.fromWire(const {'plan': 'free'});
+    expect(free.status.entitles, isFalse);
+    expect(free.expiresAtMs, isNull);
   });
 }

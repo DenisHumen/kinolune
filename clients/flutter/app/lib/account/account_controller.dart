@@ -26,6 +26,9 @@ abstract class EntitlementsPort {
   /// Features available now (stable names).
   List<String> allowed();
 
+  /// Every feature a subscription can include: the whole Kinolune+ plan.
+  List<String> allFeatures();
+
   /// The backend granted [features] until [expiresAtMs]; returns the
   /// features available now.
   List<String> grant(List<String> features, int? expiresAtMs);
@@ -42,6 +45,9 @@ class CoreEntitlements implements EntitlementsPort {
   List<String> allowed() => core.entitlementsAllowed();
 
   @override
+  List<String> allFeatures() => core.entitlementsAllFeatures();
+
+  @override
   List<String> grant(List<String> features, int? expiresAtMs) =>
       core.entitlementsGrant(
         features: features,
@@ -56,8 +62,22 @@ class CoreEntitlements implements EntitlementsPort {
 /// [EntitlementsPort] in memory (tests, builds without the core). Mirrors
 /// the core: an expired grant allows nothing.
 class MemoryEntitlements implements EntitlementsPort {
-  MemoryEntitlements({int Function()? nowMs})
+  MemoryEntitlements({int Function()? nowMs, this.plan = _plan})
     : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
+
+  // The order of ADR-0136 §2, as the core reports it.
+  static const _plan = [
+    'remote_relay',
+    'cloud_sync',
+    'push',
+    'provider_quota',
+    'ai',
+    'beta_channel',
+    'cosmetics',
+  ];
+
+  /// What [allFeatures] reports.
+  final List<String> plan;
 
   final int Function() _nowMs;
   List<String> _features = const [];
@@ -66,6 +86,9 @@ class MemoryEntitlements implements EntitlementsPort {
   @override
   List<String> allowed() =>
       _expiresAtMs != null && _nowMs() >= _expiresAtMs! ? const [] : _features;
+
+  @override
+  List<String> allFeatures() => plan;
 
   @override
   List<String> grant(List<String> features, int? expiresAtMs) {
@@ -136,6 +159,7 @@ class AccountController extends ChangeNotifier {
   bool _busy = false;
   String? _error;
   bool _offline = false;
+  bool _storeSubscriptionMayContinue = false;
 
   AccountPhase get phase => _phase;
   CloudAccount? get account => _account;
@@ -153,6 +177,10 @@ class AccountController extends ChangeNotifier {
   /// The last refresh could not reach the backend; the shown status is the
   /// last known one.
   bool get offline => _offline;
+
+  /// After [deleteAccount]: a store subscription may still be running and
+  /// must be cancelled in the store.
+  bool get storeSubscriptionMayContinue => _storeSubscriptionMayContinue;
 
   /// Features `Entitlements` allows now.
   List<String> get allowedFeatures => _entitlements.allowed();
@@ -181,7 +209,10 @@ class AccountController extends ChangeNotifier {
 
   /// Opens the sign-in page of [provider] with [openUrl] and waits until
   /// the user finishes there. Returns whether the user is now signed in.
-  Future<bool> signIn(AccountProvider provider, AccountUrlOpener openUrl) async {
+  Future<bool> signIn(
+    AccountProvider provider,
+    AccountUrlOpener openUrl,
+  ) async {
     final backend = _backend;
     if (backend == null || _phase == AccountPhase.signedIn) return false;
     final attempt = ++_attempt;
@@ -318,10 +349,12 @@ class AccountController extends ChangeNotifier {
     if (backend == null || token == null) return false;
     _busy = true;
     _error = null;
+    _storeSubscriptionMayContinue = false;
     notifyListeners();
     try {
-      await backend.deleteAccount(token);
+      final storeContinues = await backend.deleteAccount(token);
       await _forget();
+      _storeSubscriptionMayContinue = storeContinues;
       return true;
     } on AccountException catch (e) {
       if (e.code == 'unauthorized') {
@@ -360,7 +393,10 @@ class AccountController extends ChangeNotifier {
   void _applyGrant() {
     final s = _subscription;
     if (s.status.entitles) {
-      _entitlements.grant(s.features, s.expiresAtMs);
+      _entitlements.grant(
+        s.features.isEmpty ? _entitlements.allFeatures() : s.features,
+        s.expiresAtMs,
+      );
     } else {
       _entitlements.reset();
     }
