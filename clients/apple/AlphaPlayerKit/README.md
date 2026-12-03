@@ -38,7 +38,7 @@ try engine.openMedia(request: OpenRequest(
 
 ## Файлы источников без HTTP (PLAY-APL-003)
 
-[ADR-NNNN](../../../docs/adr/NNNN-apple-bytesource-bridge.md). Приложение отдаёт движкам URL loopback-прокси ядра (`pa-proxy`, ADR-0038). Если этот прокси работает в той же копии ядра, что и `PACore` (`stream_is_local`), файл читается прямо из ядра (SMB, WebDAV, SFTP и др.), иначе — по HTTP, как раньше.
+[ADR-0221](../../../docs/adr/0221-apple-bytesource-bridge.md). Приложение отдаёт движкам URL loopback-прокси ядра (`pa-proxy`, ADR-0038). Если этот прокси работает в той же копии ядра, что и `PACore` (`stream_is_local`), файл читается прямо из ядра (SMB, WebDAV, SFTP и др.), иначе — по HTTP, как раньше.
 
 - `MPVEngine` — протокол mpv `pa-core://` (`mpv_stream_cb_add_ro`): для локальных URL прокси mpv получает `pa-core://<URL>`, чтение идёт через `CoreByteStream` (блоки по 512 КиБ из `CoreByteSource`). `MPVEngineConfiguration.byteSources`: `.core` (по умолчанию), `.disabled` или свой `ByteSourceResolver` (тесты).
 - Свой движок (PLAY-APL-005) — `CoreAVIO.readPacket`/`CoreAVIO.seek` для `avio_alloc_context` поверх `CoreByteStream` (`AVSEEK_SIZE`, `AVERROR_EOF`, `AVERROR_EXIT` после `cancel()`).

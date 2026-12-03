@@ -1,4 +1,4 @@
-# ADR-NNNN: Мост ByteSource для Apple-движков — libmpv через `stream_cb`, свой движок через AVIO, AVPlayer через `pa-proxy`
+# ADR-0221: Мост ByteSource для Apple-движков — libmpv через `stream_cb`, свой движок через AVIO, AVPlayer через `pa-proxy`
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-03
