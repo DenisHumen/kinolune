@@ -217,7 +217,11 @@ async fn the_server_makes_a_missing_key_file_when_asked() {
     let mut with_create = config(Some(&key));
     with_create.secrets.create_key_file = true;
     // Without the switch a missing key file is an error.
-    assert!(Server::bind(&config(Some(&key)), data.path()).await.is_err());
+    assert!(
+        Server::bind(&config(Some(&key)), data.path())
+            .await
+            .is_err()
+    );
     assert!(!key.exists());
 
     let server = Server::bind(&with_create, data.path()).await.unwrap();
