@@ -87,7 +87,31 @@ MOLTENVK_URL="https://github.com/KhronosGroup/MoltenVK/releases/download/v${MOLT
 MOLTENVK_SHA256=562a15a29bc358446a56a4091c5f7e08f604184187c1d34f712148b61ef17276
 MOLTENVK_LICENSE="Apache-2.0"
 
+# PLAY-014: libdovi (Dolby Vision RPU parser, Rust, crate dolby_vision of
+# dovi_tool) as a static library inside libplacebo (-Dlibdovi=enabled): it
+# reads the per-scene brightness (L1) of profile 5/8 RPUs for libplacebo's
+# tone mapping. The crate tarball carries upstream's Cargo.lock, so every
+# Rust dependency is pinned by its crates.io checksum (cargo --locked).
+LIBDOVI_VERSION=3.4.0
+LIBDOVI_URL="https://static.crates.io/crates/dolby_vision/dolby_vision-${LIBDOVI_VERSION}.crate"
+LIBDOVI_SHA256=9a5f4ca7214c0353837ad9f9f7ac48df4da212aa0333b1adf5a515f1bae1e171
+LIBDOVI_LICENSE="MIT"
+
+# Build tools for libdovi (not shipped, not part of the source bundle): the
+# Rust toolchain of the workspace (rust-toolchain.toml), installed by rustup
+# into the build tree, and cargo-c (prebuilt release binaries) for the static
+# library, its header and dovi.pc. Hashes per build host.
+RUST_VERSION=1.99.0
+RUSTUP_VERSION=1.29.3
+RUSTUP_SHA256_X86_64_LINUX=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+RUSTUP_SHA256_AARCH64_LINUX=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282
+RUSTUP_SHA256_AARCH64_DARWIN=63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f
+CARGO_C_VERSION=0.10.28
+CARGO_C_SHA256_X86_64_LINUX=debde8114216946e3f48cd8ec0c92e79734ec728baacd73e99d2889b56f18b3b
+CARGO_C_SHA256_AARCH64_LINUX=8a04c74e5e430a8d508142cdbe6174583b9f268f16904484484d75bbffcb01c0
+CARGO_C_SHA256_AARCH64_DARWIN=6fe6bafcf55d357eed1afa7c2114a793d264993898f60d46e4bef4558b2b2ed4
+
 # Packages added by this build (FFmpeg and its deps come from tools/ffmpeg).
-PA_MPV_PACKAGES="glad jinja markupsafe fast_float vulkan_headers glslang libplacebo libdisplay_info mpv mediakit_helper"
+PA_MPV_PACKAGES="glad jinja markupsafe fast_float vulkan_headers glslang libdovi libplacebo libdisplay_info mpv mediakit_helper"
 # Binary inputs of Apple targets (not sources).
 PA_MPV_APPLE_BINARIES="moltenvk"

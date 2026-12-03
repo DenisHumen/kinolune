@@ -78,7 +78,9 @@ class CoreSourceManager extends SourceManager {
 
   static ManagedSource _source(CoreManagedSource s) => ManagedSource(
     id: '${s.id}',
-    type: SourceType.fromCoreKind(s.kind) ?? SourceType.local,
+    type: s.options.nextcloudServer != null
+        ? SourceType.nextcloud
+        : SourceType.fromCoreKind(s.kind) ?? SourceType.local,
     name: s.name,
     address: s.uri,
     username: s.username,
@@ -112,7 +114,10 @@ class CoreSourceManager extends SourceManager {
       smbVersion: d.smb.version,
       smbSigningRequired: d.smb.signingRequired,
       smbEncryption: d.smb.encryption,
-      tlsPin: d.type == SourceType.webdav || d.type == SourceType.ftp
+      tlsPin:
+          d.type == SourceType.webdav ||
+              d.type == SourceType.nextcloud ||
+              d.type == SourceType.ftp
           ? d.tlsPin
           : null,
       sshHostKey: d.type == SourceType.sftp ? d.sshHostKey : null,
@@ -140,7 +145,8 @@ class CoreSourceManager extends SourceManager {
     // PlexLink).
     if (!SourceType.available.contains(draft.type) ||
         draft.type.mediaServer ||
-        draft.type.plexServer) {
+        draft.type.plexServer ||
+        draft.type.nextcloudServer) {
       throw SourceException(SourceErrorCode.unsupported, draft.type.name);
     }
     final pwd = draft.password;

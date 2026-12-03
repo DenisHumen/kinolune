@@ -256,14 +256,12 @@ impl Hub {
         Ok(stored)
     }
 
-    /// A stamp of the server's own clock for an op made now. Blocking-safe.
+    /// A stamp of the server's own clock for an op made now, on the
+    /// cluster time of this process (SYNC-018). Blocking-safe.
     pub(crate) fn tick(&self) -> pa_sync::hlc::Hlc {
-        let now = u64::try_from(now_ms()).unwrap_or(0);
-        self.inner
-            .clock
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .tick(now)
+        let time = pa_sync::skew::ClusterTime::global();
+        let mut clock = self.inner.clock.lock().unwrap_or_else(|e| e.into_inner());
+        time.tick(&mut clock, time.physical_ms())
     }
 
     /// Journals ops this server made itself (progress through the Media
@@ -789,6 +787,8 @@ impl Connection {
     }
 
     async fn handle(&mut self, text: Utf8Bytes) -> Result<(), ConnError> {
+        // SYNC-018: when a `time` ask came, before decoding.
+        let came_ms = pa_sync::hlc::system_ms();
         let msg = match proto::decode(text.as_str()) {
             Ok(msg) => msg,
             Err(e) => {
@@ -822,6 +822,13 @@ impl Connection {
                 self.hub.publish(self.id, text)
             }
             Message::Op(frame) => self.store(frame).await?,
+            // SYNC-018: a device or a member measures its clock offset to
+            // this server; answered point to point, never relayed.
+            Message::Time(t) => {
+                if let Some(answer) = t.answer(came_ms, pa_sync::hlc::system_ms()) {
+                    self.send(&Message::Time(answer)).await?;
+                }
+            }
             Message::Pull(pull) => {
                 let reply = self.hub.blocking(move |j| j.pull(&pull)).await;
                 match reply {

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 # gen-l10n (UI-020). Strings live in lib/l10n/app_<locale>.arb; English is the
 # template. Keys carry a feature prefix (nav, home, library, settings…), new
-# keys are only appended (ROADMAP §0.5). test/l10n_test.dart fails CI on a
+# keys go to their sorted position: tools/dev/sort-shared-files --fix
+# (ROADMAP §0.5, docs/dev/shared-files.md). test/l10n_test.dart fails CI on a
 # missing translation or a stale pseudo-locale file.
 arb-dir: lib/l10n
 template-arb-file: app_en.arb

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "pa-nextcloud"
+version = "0.1.0"
+description = "Nextcloud (and ownCloud) on top of pa-vfs-webdav (NET-025): Login Flow v2, WebDAV address from status.php, shared folders and external storages, ETag rescans, previews, chunked upload v2 with resume"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Contract tests against Nextcloud in Docker (tests/nextcloud/run.sh). Off
+# by default: they need the container to be running.
+server-tests = []
+
+[dependencies]
+pa-vfs = { path = "../pa-vfs" }
+pa-vfs-webdav = { path = "../pa-vfs-webdav" }
+serde.workspace = true
+serde_json.workspace = true
+# The id of a chunked upload: a hash of the target and the first chunk, so
+# a broken upload resumes after a restart.
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

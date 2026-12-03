@@ -19,13 +19,8 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    paths:
-      - "clients/flutter/**"
-      - "design/flutter/**"
-      - "design/fonts/**"
-      - "design/scripts/fonts-fetch.mjs"
-      - "packaging/app/**"
-      - ".github/workflows/flutter.yml"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   push:
     branches: [main]
     paths:
@@ -57,8 +52,25 @@ env:
   TEST_CONCURRENCY: "4"
 
 jobs:
-  discover:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    # Drafts skip the gate too: every job below needs a non-draft PR.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    uses: ./.github/workflows/affected.yml
+    with:
+      patterns: |
+        clients/flutter/**
+        design/flutter/**
+        design/fonts/**
+        design/scripts/fonts-fetch.mjs
+        packaging/app/**
+        .github/workflows/flutter.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+
+  discover:
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: Discover Flutter projects
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
@@ -141,7 +153,11 @@ jobs:
           elif [ ! -d test ]; then
             echo "::warning::$PWD has no test/ directory"
           elif grep -Eq '^\s*flutter_test:' pubspec.yaml; then
-            flutter test --concurrency="$TEST_CONCURRENCY"
+            # Known flaky test files (tools/ci/quarantine.txt) get one retry.
+            mkdir -p build
+            python3 "$GITHUB_WORKSPACE/tools/ci/quarantine.py" flutter \
+              --suite "flutter:$PROJECT" --report build/test-report.json -- \
+              flutter test --concurrency="$TEST_CONCURRENCY" --file-reporter "json:build/test-report.json"
           else
             dart test
           fi
@@ -310,7 +326,10 @@ jobs:
           mapfile -t files < <(python3 "$GITHUB_WORKSPACE/tools/ci/flutter_shard.py" list --dir . --shards "$SHARDS" --index "$SHARD")
           echo "${#files[@]} test files in this shard"
           mkdir -p build
-          flutter test --concurrency="$TEST_CONCURRENCY" \
+          # Known flaky test files (tools/ci/quarantine.txt) get one retry.
+          python3 "$GITHUB_WORKSPACE/tools/ci/quarantine.py" flutter \
+            --suite flutter:clients/flutter/app --report build/test-report.json -- \
+            flutter test --concurrency="$TEST_CONCURRENCY" \
             --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" \
             --file-reporter "json:build/test-report.json" \
             "${files[@]}"
@@ -342,8 +361,9 @@ jobs:
 
   flutter-green:
     name: flutter-green
-    if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    needs: [discover, check, app-tests, linux, android]
+    # Skipped with the rest when the PR does not touch the app (affected.yml).
+    if: ${{ (always()) && needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: [affected, discover, check, app-tests, linux, android]
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5
