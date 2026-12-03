@@ -26,6 +26,11 @@
 //!   lands on an earlier keyframe; its extra fragments are dropped. The
 //!   audio is copied or re-encoded alone (E-AC-3 or AAC). Segments far
 //!   behind the player are removed: a remux is large.
+//! - **Hardware and tone mapping** (SRV-009, [`hwaccel`]): the H.264 of a
+//!   transcode is made by the GPU when a test run of the method passes
+//!   (NVENC, QSV, VA-API, VideoToolbox, AMF, RKMPP, V4L2), else by the
+//!   software encoder; HDR becomes SDR BT.709. A session whose first run
+//!   fails steps down to the CPU decoder, then to software.
 //! - Optimized copies for download — background jobs that write one MP4
 //!   per file and bit rate — are [`optimize`] (SRV-012).
 
@@ -34,6 +39,7 @@ pub mod args;
 pub mod decide;
 pub mod fmp4;
 pub mod hls;
+pub mod hwaccel;
 pub mod keyframes;
 pub mod optimize;
 pub mod probe;
@@ -84,6 +90,10 @@ const FRAGMENT_HEAD: u64 = 1 << 20;
 pub const KEEP_BEHIND: u32 = 8;
 /// Probe results kept in memory.
 const PROBE_CACHE: usize = 512;
+/// Longest test run of a hardware method.
+const HW_TEST_TIMEOUT: Duration = Duration::from_secs(20);
+/// Where render nodes are.
+const DRI_DIR: &str = "/dev/dri";
 
 /// Why a transcode request failed.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -113,6 +123,8 @@ pub struct Tools {
     pub encoder: Option<Encoder>,
     /// `ffmpeg -version`, first line.
     pub version: String,
+    /// Encoders, filters and hardware methods of this FFmpeg (SRV-009).
+    pub caps: hwaccel::Caps,
 }
 
 impl Tools {
@@ -165,6 +177,7 @@ impl Tools {
                 lib_dir,
                 encoder: None,
                 version: String::new(),
+                caps: hwaccel::Caps::default(),
             };
             let Some(version) = tools
                 .output(&tools.ffmpeg, &["-hide_banner", "-version"])
@@ -178,9 +191,37 @@ impl Tools {
                 .await
                 .unwrap_or_default();
             tools.encoder = Encoder::detect(&encoders);
+            let filters = tools
+                .output(&tools.ffmpeg, &["-hide_banner", "-filters"])
+                .await
+                .unwrap_or_default();
+            let hwaccels = tools
+                .output(&tools.ffmpeg, &["-hide_banner", "-hwaccels"])
+                .await
+                .unwrap_or_default();
+            tools.caps = hwaccel::Caps::parse(&encoders, &filters, &hwaccels);
             return Some(tools);
         }
         None
+    }
+
+    /// Runs `ffmpeg` with `args` (a test run): `Err` with what it printed.
+    async fn try_run(&self, args: Vec<OsString>) -> Result<(), String> {
+        let mut cmd = self.command(&self.ffmpeg);
+        cmd.args(args);
+        match tokio::time::timeout(HW_TEST_TIMEOUT, cmd.output()).await {
+            Err(_) => Err("timed out".into()),
+            Ok(Err(e)) => Err(e.to_string()),
+            Ok(Ok(out)) if out.status.success() => Ok(()),
+            Ok(Ok(out)) => {
+                let err = String::from_utf8_lossy(&out.stderr).into_owned();
+                Err(if err.trim().is_empty() {
+                    out.status.to_string()
+                } else {
+                    err
+                })
+            }
+        }
     }
 
     async fn output(&self, program: &Path, args: &[&str]) -> Option<String> {
@@ -211,6 +252,8 @@ struct Proc {
     paused: bool,
     /// The last run ended by itself with success (the whole file).
     finished: bool,
+    /// The last run ended by itself with an error.
+    failed: bool,
     /// Fragments of a copy run being joined into segments.
     assembly: Assembly,
 }
@@ -233,6 +276,7 @@ impl Proc {
             let status = child.try_wait();
             if !matches!(status, Ok(None)) {
                 self.finished = matches!(status, Ok(Some(s)) if s.success());
+                self.failed = !self.finished;
                 self.child = None;
                 self.paused = false;
                 running.store(false, Ordering::Relaxed);
@@ -482,6 +526,14 @@ pub(crate) struct Session {
     video_tag: Option<VideoTag>,
     dolby_vision: bool,
     pub(crate) decision: Decision,
+    /// Hardware chosen when the session opened (SRV-009).
+    hw: Arc<hwaccel::HwChoice>,
+    /// Codec, HDR and size of the source video.
+    source: (String, bool, (u32, u32)),
+    /// How much the hardware does now ([`hwaccel::Level`]).
+    level: Mutex<hwaccel::Level>,
+    /// A segment or init segment was served: the encoder is fixed.
+    produced: AtomicBool,
     running: AtomicBool,
     /// Requests waiting for a segment: the session is not idle.
     waiting: std::sync::atomic::AtomicUsize,
@@ -513,6 +565,44 @@ impl Session {
         }
     }
 
+    /// How the current level makes the video.
+    fn video_setup(&self) -> hwaccel::VideoSetup {
+        let level = *self.level.lock().unwrap_or_else(|e| e.into_inner());
+        let (codec, hdr, _) = &self.source;
+        self.hw.setup(level, codec, *hdr).unwrap_or_default()
+    }
+
+    /// After run `proc` failed before anything was served: gives the
+    /// hardware less to do. False when there is nothing left to drop (or
+    /// the video is copied).
+    fn step_down(&self, proc: &Proc, software: bool) -> bool {
+        if self.copy
+            || !proc.failed
+            || self.produced.load(Ordering::Relaxed)
+            || self.decision.video.is_none()
+        {
+            return false;
+        }
+        let mut level = self.level.lock().unwrap_or_else(|e| e.into_inner());
+        let (codec, hdr, _) = &self.source;
+        let next = match *level {
+            hwaccel::Level::Full => self.hw.first_level(hwaccel::Level::EncodeOnly, codec, *hdr),
+            hwaccel::Level::EncodeOnly => hwaccel::Level::Software,
+            hwaccel::Level::Software => return false,
+        };
+        if next == hwaccel::Level::Software && !software {
+            return false;
+        }
+        tracing::warn!(
+            session = self.id,
+            from = ?*level,
+            to = ?next,
+            "transcode failed on the hardware, trying with less of it"
+        );
+        *level = next;
+        true
+    }
+
     /// The playlist of the session.
     pub(crate) fn playlist(&self) -> String {
         self.timeline.playlist()
@@ -524,6 +614,10 @@ struct Inner {
     dir: PathBuf,
     activity: Activity,
     tools: OnceCell<Option<Tools>>,
+    /// Hardware chosen by the last detection (SRV-009).
+    hw: Mutex<Arc<hwaccel::HwChoice>>,
+    /// One detection at a time.
+    hw_test: tokio::sync::Mutex<()>,
     sessions: Mutex<HashMap<i64, Arc<Session>>>,
     next_id: AtomicI64,
     probes: Mutex<HashMap<FileKey, Arc<MediaInfo>>>,
@@ -562,6 +656,8 @@ impl Transcoder {
                 dir,
                 activity,
                 tools: OnceCell::new(),
+                hw: Mutex::new(Arc::new(hwaccel::HwChoice::default())),
+                hw_test: tokio::sync::Mutex::new(()),
                 sessions: Mutex::new(HashMap::new()),
                 next_id: AtomicI64::new(1),
                 probes: Mutex::new(HashMap::new()),
@@ -588,18 +684,88 @@ impl Transcoder {
             .get_or_init(|| async {
                 let tools = Tools::find(&self.inner.config).await;
                 match &tools {
-                    Some(t) => tracing::info!(
-                        ffmpeg = %t.ffmpeg.display(),
-                        version = t.version,
-                        encoder = t.encoder.map_or("none", Encoder::name),
-                        "transcoding ready"
-                    ),
+                    Some(t) => {
+                        let choice = self.detect(t).await;
+                        tracing::info!(
+                            ffmpeg = %t.ffmpeg.display(),
+                            version = t.version,
+                            encoder = choice.status.encoder.as_deref().unwrap_or("none"),
+                            tonemap = choice.status.tonemap.map_or("none", hwaccel::Tonemap::name),
+                            "transcoding ready"
+                        );
+                        *self.hw() = Arc::new(choice);
+                    }
                     None => tracing::warn!("no FFmpeg found: every client gets direct play"),
                 }
                 tools
             })
             .await
             .as_ref()
+    }
+
+    fn hw(&self) -> std::sync::MutexGuard<'_, Arc<hwaccel::HwChoice>> {
+        self.inner.hw.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Test-runs the hardware methods of `tools` (SRV-009).
+    async fn detect(&self, tools: &Tools) -> hwaccel::HwChoice {
+        let config = &self.inner.config;
+        let detect = hwaccel::Detect {
+            mode: config.hwaccel,
+            device: config.hwaccel_device.as_deref(),
+            nodes: hwaccel::render_nodes(Path::new(DRI_DIR)),
+            tonemap: config.tonemap,
+            software: tools.encoder,
+            caps: &tools.caps,
+        };
+        let run = |args: Vec<OsString>| {
+            let tools = tools.clone();
+            Box::pin(async move { tools.try_run(args).await })
+                as std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>>
+        };
+        let mut choice = hwaccel::select(&detect, &run).await;
+        choice.status.ffmpeg = Some(tools.version.clone());
+        for t in &choice.status.tests {
+            if t.ok {
+                tracing::info!(method = t.method, ms = t.ms, "hardware test run passed");
+            } else {
+                tracing::info!(
+                    method = t.method,
+                    error = t.error.as_deref().unwrap_or_default(),
+                    "hardware test run failed"
+                );
+            }
+        }
+        choice
+    }
+
+    /// What hardware transcoding uses (detection runs on first use).
+    pub async fn hw_status(&self) -> hwaccel::HwStatus {
+        if self.tools().await.is_none() {
+            return self.unavailable_status();
+        }
+        self.hw().status.clone()
+    }
+
+    /// Repeats detection (the administrator's test run); sessions that
+    /// are open keep what they had.
+    pub async fn retest_hw(&self) -> hwaccel::HwStatus {
+        let Some(tools) = self.tools().await else {
+            return self.unavailable_status();
+        };
+        let _one = self.inner.hw_test.lock().await;
+        let choice = self.detect(tools).await;
+        let status = choice.status.clone();
+        *self.hw() = Arc::new(choice);
+        status
+    }
+
+    fn unavailable_status(&self) -> hwaccel::HwStatus {
+        hwaccel::HwStatus {
+            mode: self.inner.config.hwaccel.name().to_owned(),
+            tested_ms: crate::stream::now_ms(),
+            ..hwaccel::HwStatus::default()
+        }
     }
 
     /// What `path` holds (cached by size and modification time).
@@ -728,7 +894,11 @@ impl Transcoder {
             keyframes,
         } = source;
         let tools = self.tools().await.ok_or(TranscodeError::Unavailable)?;
-        if tools.encoder.is_none() && decision.video.is_some_and(|v| v != VideoPlan::Copy) {
+        let hw = Arc::clone(&self.hw());
+        if tools.encoder.is_none()
+            && hw.hw.is_none()
+            && decision.video.is_some_and(|v| v != VideoPlan::Copy)
+        {
             return Err(TranscodeError::Unavailable);
         }
         let copy = decide::copies_video(&decision);
@@ -746,6 +916,11 @@ impl Transcoder {
         // Profile 7 (two layers, Blu-ray) is not playable from fMP4: its
         // HDR10 base plays without the Dolby Vision box.
         let dolby_vision = video.and_then(|v| v.dovi_profile).is_some_and(|p| p != 7);
+        let source = video.map_or_else(
+            || (String::new(), false, (0, 0)),
+            |v| (v.codec.clone(), v.hdr, (v.width, v.height)),
+        );
+        let level = hw.first_level(hwaccel::Level::Full, &source.0, source.1);
         let key = format!(
             "{owner}\n{file_id}\n{:?}\n{:?}",
             decision.video, decision.audio
@@ -771,6 +946,10 @@ impl Transcoder {
                 video_tag,
                 dolby_vision,
                 decision,
+                hw,
+                source,
+                level: Mutex::new(level),
+                produced: AtomicBool::new(false),
                 running: AtomicBool::new(false),
                 waiting: std::sync::atomic::AtomicUsize::new(0),
                 proc: tokio::sync::Mutex::new(Proc::default()),
@@ -891,11 +1070,15 @@ impl Transcoder {
         proc.started = Some(std::time::SystemTime::now());
         proc.frontier = None;
         proc.finished = false;
+        proc.failed = false;
         let encoder = tools.encoder.unwrap_or(Encoder::OpenH264);
+        let video = s.video_setup();
         let argv: Vec<OsString> = args::transcode(&args::Run {
             input: &s.input,
             decision: &s.decision,
             encoder,
+            video: &video,
+            source_size: s.source.2,
             start_segment: n,
             start_ms: s.timeline.start_ms(n),
             video_tag: s.video_tag,
@@ -922,6 +1105,8 @@ impl Transcoder {
             segment = n,
             run = proc.generation,
             remux = s.copy,
+            video = video.label(),
+            hw_decode = video.hw_decode,
             "transcode started"
         );
         proc.child = Some(child);
@@ -970,7 +1155,8 @@ impl Transcoder {
                 self.start(s, &mut proc, n).await?;
             }
         }
-        self.wait_for(s, &path).await?;
+        self.wait_for(s, n, &path).await?;
+        s.produced.store(true, Ordering::Relaxed);
         Ok(path)
     }
 
@@ -988,6 +1174,7 @@ impl Transcoder {
                 let mut proc = s.proc.lock().await;
                 if !proc.alive(&s.running) {
                     let n = s.state().requested;
+                    self.step_down_session(s, &proc).await;
                     self.start(s, &mut proc, n).await?;
                 }
                 proc.generation
@@ -1001,6 +1188,7 @@ impl Transcoder {
             };
             if let Some(g) = (1..=generation).find(complete) {
                 s.state().init = Some(g);
+                s.produced.store(true, Ordering::Relaxed);
                 continue;
             }
             if Instant::now() > deadline {
@@ -1010,7 +1198,7 @@ impl Transcoder {
         }
     }
 
-    async fn wait_for(&self, s: &Session, path: &Path) -> Result<(), TranscodeError> {
+    async fn wait_for(&self, s: &Session, n: u32, path: &Path) -> Result<(), TranscodeError> {
         let deadline = Instant::now() + SEGMENT_WAIT;
         loop {
             if path.is_file() {
@@ -1022,7 +1210,12 @@ impl Transcoder {
                 if path.is_file() {
                     return Ok(());
                 }
-                proc.alive(&s.running)
+                let alive = proc.alive(&s.running);
+                if !alive && self.step_down_session(s, &proc).await {
+                    self.start(s, &mut proc, n).await?;
+                    continue;
+                }
+                alive
             };
             if !alive {
                 // It may have finished just now.
@@ -1039,6 +1232,12 @@ impl Transcoder {
             }
             tokio::time::sleep(Duration::from_millis(40)).await;
         }
+    }
+
+    /// [`Session::step_down`] with what this server has.
+    async fn step_down_session(&self, s: &Session, proc: &Proc) -> bool {
+        let software = self.tools().await.is_some_and(|t| t.encoder.is_some());
+        s.step_down(proc, software)
     }
 
     /// One pass of housekeeping: pause FFmpeg that is far ahead, stop idle
@@ -1088,6 +1287,11 @@ impl Transcoder {
     /// Runs [`tick`](Self::tick) every half second until dropped.
     #[must_use]
     pub fn start_housekeeping(&self) -> tokio::task::JoinHandle<()> {
+        // Find FFmpeg and test the hardware now, not on the first play.
+        let warm = self.clone();
+        tokio::spawn(async move {
+            let _ = warm.tools().await;
+        });
         let this = self.clone();
         tokio::spawn(async move {
             let mut every = tokio::time::interval(Duration::from_millis(500));

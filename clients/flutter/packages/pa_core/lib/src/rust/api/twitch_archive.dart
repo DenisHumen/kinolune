@@ -11,7 +11,7 @@ import 'twitch.dart';
 import 'twitch_live.dart';
 
 // These functions are ignored because they are not marked as `pub`: `new`, `rule_guard`, `store_build`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Default name templates (06 §4.3): `(folder, vod, live)`.
 List<String> archiveDefaultTemplates() =>
@@ -53,6 +53,15 @@ abstract class CoreTwitchDownloads implements RustOpaqueInterface {
   /// the VOD (or this part) is saved or queued already, unless
   /// `allow_duplicate`.
   Future<PlatformInt64> download({required CoreDownloadRequest request});
+
+  /// Exports a saved file into the folder `dest` as TwitchDownloader
+  /// keeps a VOD: the video, `<stem>.json` (chat, title, date, chapters)
+  /// and the cover (TWI-028). Fails with `invalid` (no such file, `dest`
+  /// is its own folder, an unreadable chat or a disk error).
+  Future<CoreTwitchExportReport> exportTwitchDownloader({
+    required PlatformInt64 assetId,
+    required String dest,
+  });
 
   /// Starts recordings by the rules from the events of `live` (the
   /// running "X is live" monitor, TWI-009): a broadcast start or a
@@ -367,6 +376,44 @@ class CoreRecordRule {
           categories == other.categories;
 }
 
+/// A chapter of a saved file (TWI-028).
+class CoreSavedChapter {
+  final PlatformInt64 startMs;
+
+  /// `None`: up to the end of the file.
+  final PlatformInt64? endMs;
+  final String gameId;
+  final String? name;
+  final String? boxArtUrl;
+
+  const CoreSavedChapter({
+    required this.startMs,
+    this.endMs,
+    required this.gameId,
+    this.name,
+    this.boxArtUrl,
+  });
+
+  @override
+  int get hashCode =>
+      startMs.hashCode ^
+      endMs.hashCode ^
+      gameId.hashCode ^
+      name.hashCode ^
+      boxArtUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreSavedChapter &&
+          runtimeType == other.runtimeType &&
+          startMs == other.startMs &&
+          endMs == other.endMs &&
+          gameId == other.gameId &&
+          name == other.name &&
+          boxArtUrl == other.boxArtUrl;
+}
+
 /// A saved file in the library: a download, a recording or an import.
 class CoreSavedFile {
   final PlatformInt64 assetId;
@@ -396,6 +443,15 @@ class CoreSavedFile {
   /// The categories on air in the file, the longest first (TWI-026).
   final List<CoreSavedGame> games;
 
+  /// The chapters in time order, for the offline player (TWI-028).
+  final List<CoreSavedChapter> chapterList;
+
+  /// The chat log of the file (absolute), if it is on disk (TWI-028).
+  final String? chatPath;
+
+  /// The cover saved beside the video, if any (TWI-028).
+  final String? thumbnailPath;
+
   const CoreSavedFile({
     required this.assetId,
     required this.kind,
@@ -415,6 +471,9 @@ class CoreSavedFile {
     required this.chapters,
     required this.hasAdsMarked,
     required this.games,
+    required this.chapterList,
+    this.chatPath,
+    this.thumbnailPath,
   });
 
   @override
@@ -436,7 +495,10 @@ class CoreSavedFile {
       hasChat.hashCode ^
       chapters.hashCode ^
       hasAdsMarked.hashCode ^
-      games.hashCode;
+      games.hashCode ^
+      chapterList.hashCode ^
+      chatPath.hashCode ^
+      thumbnailPath.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -460,7 +522,10 @@ class CoreSavedFile {
           hasChat == other.hasChat &&
           chapters == other.chapters &&
           hasAdsMarked == other.hasAdsMarked &&
-          games == other.games;
+          games == other.games &&
+          chapterList == other.chapterList &&
+          chatPath == other.chatPath &&
+          thumbnailPath == other.thumbnailPath;
 }
 
 /// A category of a saved file (TWI-026): the archive library groups by it.
@@ -626,6 +691,44 @@ class CoreTwitchDownload {
           profileId == other.profileId &&
           createdAtMs == other.createdAtMs &&
           end == other.end;
+}
+
+/// What an export for TwitchDownloader wrote (TWI-028).
+class CoreTwitchExportReport {
+  final String video;
+
+  /// The chat JSON `<stem>.json` (metadata and chapters too).
+  final String chat;
+  final String? thumbnail;
+  final int comments;
+  final int chapters;
+
+  const CoreTwitchExportReport({
+    required this.video,
+    required this.chat,
+    this.thumbnail,
+    required this.comments,
+    required this.chapters,
+  });
+
+  @override
+  int get hashCode =>
+      video.hashCode ^
+      chat.hashCode ^
+      thumbnail.hashCode ^
+      comments.hashCode ^
+      chapters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreTwitchExportReport &&
+          runtimeType == other.runtimeType &&
+          video == other.video &&
+          chat == other.chat &&
+          thumbnail == other.thumbnail &&
+          comments == other.comments &&
+          chapters == other.chapters;
 }
 
 /// Result of an import.

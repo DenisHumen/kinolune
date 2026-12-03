@@ -52,6 +52,10 @@
 //!   behind the `twitch.panels_gql` flag (full builds only), cleans the
 //!   Markdown subset and keeps only `http`/`https` links; store builds show
 //!   the Helix description with its links instead.
+//! - **No sign-in** (TWI-003, prototype): [`public`] resolves the logins of
+//!   the local favourites into user ids, avatars and live status through a
+//!   plain GQL query behind the `twitch.public_gql` flag (full builds
+//!   only); store builds without a sign-in show the favourites alone.
 //!
 //! # Policy (ADR-0011 §5, docs/legal/providers.md §2.4)
 //!
@@ -78,6 +82,7 @@ mod model;
 mod pagination;
 pub mod panels;
 pub mod playback;
+pub mod public;
 mod ratelimit;
 #[cfg(feature = "reqwest")]
 mod reqwest_transport;

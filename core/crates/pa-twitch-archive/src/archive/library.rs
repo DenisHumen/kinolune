@@ -550,6 +550,47 @@ pub struct Entry {
     /// from the chapters of its VOD, else of its live session; a clip has
     /// its own category. Empty when nothing is known.
     pub games: Vec<EntryGame>,
+    /// The chapters of the file in time order (TWI-028): the same source as
+    /// [`Self::games`], for the scrubber of the offline player.
+    pub chapter_list: Vec<EntryChapter>,
+    /// The chat log registered with the file (absolute), if any (TWI-028).
+    pub chat_path: Option<PathBuf>,
+    /// The cover saved beside the video (`<stem>-thumb.jpg` of our
+    /// downloads and recordings, `<stem>.jpg` of yt-dlp…), if any.
+    pub thumbnail_path: Option<PathBuf>,
+}
+
+/// A chapter of a saved file (TWI-028).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryChapter {
+    pub start_ms: u64,
+    /// `None`: up to the end of the file.
+    pub end_ms: Option<u64>,
+    pub game_id: String,
+    /// From `twitch_categories`; `None` when the category is not cached.
+    pub name: Option<String>,
+    pub box_art_url: Option<String>,
+}
+
+/// Names of a cover beside the video `<stem>.<ext>`, in the order tried.
+const THUMBNAIL_SUFFIXES: [&str; 7] = [
+    "-thumb.jpg",
+    "-thumb.png",
+    "-thumb.webp",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".webp",
+];
+
+/// The cover saved beside `video`, if any.
+pub fn thumbnail_beside(video: &Path) -> Option<PathBuf> {
+    let stem = video.file_stem()?.to_str()?;
+    let dir = video.parent()?;
+    THUMBNAIL_SUFFIXES
+        .iter()
+        .map(|s| dir.join(format!("{stem}{s}")))
+        .find(|p| p.is_file())
 }
 
 /// A category of a saved file: what the archive library groups by
@@ -566,20 +607,27 @@ pub struct EntryGame {
     pub start_ms: u64,
 }
 
-/// The categories of a saved file, the longest first (ties: the earlier).
-fn entry_games(conn: &Connection, e: &Entry) -> Result<Vec<EntryGame>, LibraryError> {
+/// The chapters of a saved file in time order (TWI-028) and its
+/// categories, the longest first (ties: the earlier).
+fn entry_chapters(
+    conn: &Connection,
+    e: &Entry,
+) -> Result<(Vec<EntryChapter>, Vec<EntryGame>), LibraryError> {
     if let Some(slug) = e.clip_slug.as_deref().filter(|_| e.kind == AssetKind::Clip) {
         let Some(game_id) = lib::clip(conn, slug)?.and_then(|c| c.game_id) else {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         };
         let known = lib::category(conn, &game_id)?;
-        return Ok(vec![EntryGame {
-            game_id,
-            name: known.as_ref().map(|k| k.name.clone()),
-            box_art_url: known.and_then(|k| k.box_art_url),
-            duration_ms: e.duration_ms.unwrap_or(0),
-            start_ms: 0,
-        }]);
+        return Ok((
+            Vec::new(),
+            vec![EntryGame {
+                game_id,
+                name: known.as_ref().map(|k| k.name.clone()),
+                box_art_url: known.and_then(|k| k.box_art_url),
+                duration_ms: e.duration_ms.unwrap_or(0),
+                start_ms: 0,
+            }],
+        ));
     }
     let mut segments = Vec::new();
     if let Some(v) = &e.video_id {
@@ -590,8 +638,14 @@ fn entry_games(conn: &Connection, e: &Entry) -> Result<Vec<EntryGame>, LibraryEr
     {
         segments = lib::segments(conn, &SegmentOwner::Stream(s.clone()))?;
     }
+    let mut chapters: Vec<EntryChapter> = Vec::new();
     let mut games: Vec<EntryGame> = Vec::new();
     for s in segments {
+        // A chapter past the end of the file (a part of a longer VOD) is
+        // not in it.
+        if e.duration_ms.is_some_and(|d| s.start_ms >= d) {
+            continue;
+        }
         // An open chapter (still on air when saved) runs to the end.
         let end = s.end_ms.or(e.duration_ms).unwrap_or(s.start_ms);
         let length = end.saturating_sub(s.start_ms);
@@ -600,16 +654,27 @@ fn entry_games(conn: &Connection, e: &Entry) -> Result<Vec<EntryGame>, LibraryEr
             g.start_ms = g.start_ms.min(s.start_ms);
         } else {
             games.push(EntryGame {
-                game_id: s.game_id,
+                game_id: s.game_id.clone(),
                 name: None,
                 box_art_url: None,
                 duration_ms: length,
                 start_ms: s.start_ms,
             });
         }
+        chapters.push(EntryChapter {
+            start_ms: s.start_ms,
+            end_ms: s.end_ms,
+            game_id: s.game_id,
+            name: None,
+            box_art_url: None,
+        });
     }
     for g in &mut games {
         if let Some(k) = lib::category(conn, &g.game_id)? {
+            for c in chapters.iter_mut().filter(|c| c.game_id == g.game_id) {
+                c.name = Some(k.name.clone());
+                c.box_art_url.clone_from(&k.box_art_url);
+            }
             g.name = Some(k.name);
             g.box_art_url = k.box_art_url;
         }
@@ -619,7 +684,7 @@ fn entry_games(conn: &Connection, e: &Entry) -> Result<Vec<EntryGame>, LibraryEr
             .cmp(&a.duration_ms)
             .then(a.start_ms.cmp(&b.start_ms))
     });
-    Ok(games)
+    Ok((chapters, games))
 }
 
 /// Saved files, newest first; `kind` filters, files gone from disk
@@ -630,7 +695,7 @@ pub fn entries(conn: &Connection, kind: Option<AssetKind>) -> Result<Vec<Entry>,
         "SELECT a.id, a.kind, a.user_id, st.login, st.display_name, a.video_id, a.stream_id,
                 a.clip_slug, a.title, a.recorded_at_ms, coalesce(a.duration_ms, f.duration_ms),
                 f.size_bytes, s.uri, f.path, a.origin,
-                EXISTS (SELECT 1 FROM twitch_chat_logs c WHERE c.asset_id = a.id),
+                (SELECT c.path FROM twitch_chat_logs c WHERE c.asset_id = a.id),
                 (SELECT count(*) FROM twitch_category_segments g
                   WHERE a.video_id IS NOT NULL AND g.video_id = a.video_id),
                 a.has_ads_marked, a.created_at_ms
@@ -645,10 +710,12 @@ pub fn entries(conn: &Connection, kind: Option<AssetKind>) -> Result<Vec<Entry>,
         let kind: String = r.get(1)?;
         let uri: String = r.get(12)?;
         let rel: String = r.get(13)?;
+        let chat: Option<String> = r.get(15)?;
         Ok((
             kind,
             uri,
             rel,
+            chat,
             Entry {
                 asset_id: r.get(0)?,
                 kind: AssetKind::Vod,
@@ -666,17 +733,20 @@ pub fn entries(conn: &Connection, kind: Option<AssetKind>) -> Result<Vec<Entry>,
                 size_bytes: u64::try_from(r.get::<_, i64>(11)?).unwrap_or(0),
                 path: PathBuf::new(),
                 origin: r.get(14)?,
-                has_chat: r.get(15)?,
+                has_chat: false,
                 chapters: usize::try_from(r.get::<_, i64>(16)?).unwrap_or(0),
                 has_ads_marked: r.get(17)?,
                 created_at_ms: r.get(18)?,
                 games: Vec::new(),
+                chapter_list: Vec::new(),
+                chat_path: None,
+                thumbnail_path: None,
             },
         ))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (kind, uri, rel, mut e) = row?;
+        let (kind, uri, rel, chat, mut e) = row?;
         e.kind = match kind.as_str() {
             "recording" => AssetKind::Recording,
             "clip" => AssetKind::Clip,
@@ -685,13 +755,20 @@ pub fn entries(conn: &Connection, kind: Option<AssetKind>) -> Result<Vec<Entry>,
         let Some(root) = uri_to_path(&uri) else {
             continue;
         };
-        e.path = rel.split('/').fold(root, |p, c| p.join(c));
-        if e.path.is_file() {
-            out.push(e);
+        e.path = rel.split('/').fold(root.clone(), |p, c| p.join(c));
+        if !e.path.is_file() {
+            continue;
         }
+        // The chat may be gone from disk while the video stays.
+        e.chat_path = chat
+            .map(|c| c.split('/').fold(root.clone(), |p, part| p.join(part)))
+            .filter(|p| p.is_file());
+        e.has_chat = e.chat_path.is_some();
+        e.thumbnail_path = thumbnail_beside(&e.path);
+        out.push(e);
     }
     for e in &mut out {
-        e.games = entry_games(conn, e)?;
+        (e.chapter_list, e.games) = entry_chapters(conn, e)?;
     }
     Ok(out)
 }
