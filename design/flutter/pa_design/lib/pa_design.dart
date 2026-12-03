@@ -5,15 +5,21 @@
 /// `PaSourceBadge`), the liquid-glass material (`PaGlass`, `PaGlassScheme`),
 /// motion (`PaMotion`, `PaMotionTokens`, `PaAnimatedSwap`, `PaSpringScale`,
 /// `PaHero`), the card with hover preview (`PaCard`, `PaCardRow`,
-/// `PaCardStyle`, `PaDim`) and the bundled Inter Variable font.
+/// `PaCardStyle`, `PaDim`), the dynamic accent (`PaAccent`, `PaContrast`,
+/// `PaDynamicAccent`, `PaArtAccent`), ambient light (`PaAmbientLight`), the
+/// device performance profile (`PaDeviceFacts`) and the bundled Inter
+/// Variable font.
 library;
 
+export 'src/accent.dart';
+export 'src/ambient.dart';
 export 'src/card.dart';
 export 'src/card_row.dart';
 export 'src/glass.dart';
 export 'src/icon_view.dart';
 export 'src/icons.g.dart';
 export 'src/motion.dart';
+export 'src/performance.dart';
 export 'src/source_badge.dart';
 export 'src/sources.g.dart';
 export 'src/tokens.g.dart';
