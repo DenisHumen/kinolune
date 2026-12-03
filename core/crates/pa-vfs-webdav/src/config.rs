@@ -62,6 +62,15 @@ pub struct WebDavConfig {
     /// How many read-ahead blocks each opened file keeps (several threads
     /// reading different regions, e.g. the demuxer and the index at the end).
     pub cache_blocks: usize,
+    /// Ask for `getetag` in every PROPFIND (NET-025): needed by
+    /// [`WebDavFs::list_tagged`](crate::WebDavFs::list_tagged) to return
+    /// ETags. Off by default: some servers compute ETags expensively.
+    pub etags: bool,
+    /// Send Basic credentials with the first request instead of waiting
+    /// for a `401` challenge (NET-025: Nextcloud app passwords; its web
+    /// routes such as previews redirect to a login page instead of
+    /// answering `401`). Only over the source's origin, as always.
+    pub preemptive_basic: bool,
 }
 
 impl WebDavConfig {
@@ -75,6 +84,8 @@ impl WebDavConfig {
             timeout: Duration::from_secs(60),
             read_ahead: DEFAULT_READ_AHEAD,
             cache_blocks: 4,
+            etags: false,
+            preemptive_basic: false,
         }
     }
 
@@ -89,6 +100,21 @@ impl WebDavConfig {
     #[must_use]
     pub fn with_tls(mut self, tls: TlsTrust) -> Self {
         self.tls = tls;
+        self
+    }
+
+    /// Asks for ETags in PROPFIND replies (see [`etags`](Self::etags)).
+    #[must_use]
+    pub fn with_etags(mut self) -> Self {
+        self.etags = true;
+        self
+    }
+
+    /// Sends Basic credentials preemptively (see
+    /// [`preemptive_basic`](Self::preemptive_basic)).
+    #[must_use]
+    pub fn with_preemptive_basic(mut self) -> Self {
+        self.preemptive_basic = true;
         self
     }
 

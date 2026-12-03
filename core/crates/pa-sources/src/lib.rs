@@ -68,6 +68,7 @@ mod jellyfin;
 mod kinolune;
 mod manager;
 mod model;
+mod nextcloud;
 mod playlists;
 mod plex;
 mod relocate;
@@ -92,10 +93,11 @@ pub use jellyfin::{JellyfinAccount, JellyfinPlayback, QuickConnect, ReportEvent}
 pub use kinolune::{KinoluneAccount, kinolune_probe, kinolune_sign_in};
 pub use manager::SourceManager;
 pub use model::{
-    CloudOptions, JellyfinOptions, NewSource, PasswordChange, PlexOptions, SmbEncryption,
-    SmbVersion, Source, SourceKind, SourceOptions, SourceStatus, SourceSync, SourceUpdate,
-    SpeedSample,
+    CloudOptions, JellyfinOptions, NewSource, NextcloudOptions, PasswordChange, PlexOptions,
+    SmbEncryption, SmbVersion, Source, SourceKind, SourceOptions, SourceStatus, SourceSync,
+    SourceUpdate, SpeedSample,
 };
+pub use nextcloud::{NextcloudSignIn, nextcloud_discover, nextcloud_password_login};
 /// Cloud storages (NET-017), for callers of the cloud sign-ins.
 pub use pa_cloud;
 /// The UPnP/DLNA client (NET-018).
@@ -103,6 +105,8 @@ pub use pa_dlna;
 /// The Jellyfin and Emby client (NET-014, NET-015), for callers of the
 /// media server helpers.
 pub use pa_jellyfin;
+/// The Nextcloud client (NET-025), for callers of the Nextcloud sign-in.
+pub use pa_nextcloud;
 /// The Plex client (NET-012), for callers of the Plex helpers.
 pub use pa_plex;
 pub use pa_remote;

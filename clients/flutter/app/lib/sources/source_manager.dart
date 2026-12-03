@@ -16,6 +16,10 @@ enum SourceType {
   local,
   smb,
   webdav,
+
+  /// A Nextcloud (NET-025): WebDAV underneath, added by signing in in the
+  /// browser (`NextcloudLink`), not with a [SourceDraft].
+  nextcloud,
   nfs,
   sftp,
   ftp,
@@ -44,6 +48,7 @@ enum SourceType {
     local,
     smb,
     webdav,
+    nextcloud,
     sftp,
     ftp,
     plex,
@@ -61,8 +66,8 @@ enum SourceType {
 
   /// `pa-sources` kind string (`local`, `smb`, `webdav`, `sftp`, `ftp`,
   /// `plex`, `jellyfin`, `emby`, `subsonic`, `dlna`, `playlist`, `mega`,
-  /// `gdrive`, `onedrive`, `dropbox`).
-  String get coreKind => name;
+  /// `gdrive`, `onedrive`, `dropbox`). A Nextcloud is stored as `webdav`.
+  String get coreKind => this == nextcloud ? webdav.name : name;
 
   static SourceType? fromCoreKind(String kind) => switch (kind) {
     'local' => local,
@@ -102,6 +107,10 @@ enum SourceType {
   /// plex.tv/link (`PlexLink`), not with a [SourceDraft].
   bool get plexServer => this == plex;
 
+  /// A Nextcloud (NET-025): added by signing in in the browser
+  /// (`NextcloudLink`), not with a [SourceDraft].
+  bool get nextcloudServer => this == nextcloud;
+
   /// The own Kinolune server (SRV-006): added by signing in
   /// (`KinoluneLink`), not with a [SourceDraft].
   bool get ownServer => this == kinolune;
@@ -119,7 +128,7 @@ enum SourceType {
   /// A folder of files the app may write into: it can carry the journals of
   /// sync through a shared folder (SYNC-007).
   bool get folderSyncable =>
-      const {local, smb, webdav, sftp, ftp}.contains(this);
+      const {local, smb, webdav, nextcloud, sftp, ftp}.contains(this);
 }
 
 /// Whether a source syncs to the paired devices (SYNC-010,
@@ -274,6 +283,7 @@ String sourceDisplayAddress(ManagedSource s) {
       !const {
         SourceType.smb,
         SourceType.webdav,
+        SourceType.nextcloud,
         SourceType.sftp,
         SourceType.ftp,
       }.contains(s.type)) {
