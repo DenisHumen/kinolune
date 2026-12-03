@@ -2,7 +2,7 @@
 [package]
 name = "pa-remote"
 version = "0.1.0"
-description = "Client of the user's own Kinolune server (SRV-006): sign-in with rotating refresh tokens, the Media API (libraries, items, details, images, search, files, sidecars, progress, profile) over HTTPS with a pinned certificate, and the server's libraries as a read-only pa-vfs tree, server jobs and the live event stream over WebSocket"
+description = "Client of the user's own Kinolune server (SRV-006): sign-in with rotating refresh tokens, the Media API (libraries, items, details, images, search, files, sidecars, progress, profile) over HTTPS with a pinned certificate, and the server's libraries as a read-only pa-vfs tree, server jobs and the live event stream over WebSocket, and RemoteAccess: LAN, direct and relayed transports outside the home (SUB-006)"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,6 +14,8 @@ publish.workspace = true
 # (SRV-004); only `tls`, without the mDNS browser.
 pa-discovery = { path = "../pa-discovery", default-features = false, features = ["tls"] }
 pa-vfs = { path = "../pa-vfs" }
+# `Entitlements` for our relay in `RemoteAccess` (SUB-006, ADR-0136 §2).
+pa-runtime = { path = "../pa-runtime" }
 # Blocking client (ADR-0013: pa-vfs is synchronous); rustls with the ring
 # provider, no OpenSSL and no aws-lc (deny.toml).
 reqwest = { workspace = true, features = ["blocking", "rustls-no-provider"] }
