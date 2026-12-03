@@ -181,7 +181,7 @@ impl Replica {
     /// `twitch_favorites` ([`twitch::apply_remote_follow`]). Returns whether
     /// the state changed.
     pub fn receive_into(&mut self, conn: &Connection, op: &Op, now_ms: i64) -> Result<bool, Error> {
-        let changed = self.receive(op, now_ms)?;
+        let changed = self.receive_saved(conn, op, now_ms)?;
         if let Some(key) = progress_key(&op.body) {
             // The links hold even for a stale op: they are about content.
             let aliases = op.alias_keys();

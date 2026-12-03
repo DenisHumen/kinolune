@@ -1308,6 +1308,10 @@
   },
   "devicesAddBody": "Show a code here, then scan it or type it on the other device. Both must be on the same network.",
   "devicesAddTitle": "Add a device",
+  "devicesClockDiverged": "Clock is off",
+  "@devicesClockDiverged": {
+    "description": "SYNC-018: next to a device whose clock is more than 10 minutes off the family's time."
+  },
   "devicesCodeField": "6-digit code",
   "devicesCodeHint": "Valid until {time}. On the other device: Settings → Devices.",
   "@devicesCodeHint": {
@@ -6944,6 +6948,26 @@
   "sourcesErrorTimedOut": "The server did not answer in time. The network may be slow or the server busy.",
   "sourcesErrorUnreachable": "The server cannot be reached. Check that it is turned on and on the same network.",
   "sourcesErrorUnsupported": "This kind of source is not supported on this device (a system component may be missing).",
+  "sourcesFirstConnectCodeProves": "The code also checks that this is your server: Kinolune sends the code and the password only after the server proves it knows the code.",
+  "@sourcesFirstConnectCodeProves": {
+    "description": "BUG-046: appended to the setup code hint over HTTPS."
+  },
+  "sourcesFirstConnectPlainHttpAck": "I understand, continue anyway",
+  "@sourcesFirstConnectPlainHttpAck": {
+    "description": "BUG-046: required tick before anything is sent over plain http://."
+  },
+  "sourcesFirstConnectPlainHttpBody": "The password will cross the network as plain text: any device on this network can read it. Turn HTTPS on in the server if you can.",
+  "@sourcesFirstConnectPlainHttpBody": {
+    "description": "BUG-046: signing in to the own server over plain http://."
+  },
+  "sourcesFirstConnectPlainHttpSetupBody": "The setup code and the password will cross the network as plain text, and there is no way to check that it is your server answering. Turn HTTPS on in the server if you can.",
+  "@sourcesFirstConnectPlainHttpSetupBody": {
+    "description": "BUG-046: setting up a new own server over plain http://."
+  },
+  "sourcesFirstConnectProofFailed": "The server did not confirm the setup code. Check the code. If it is right, another device on the network pretends to be the server: nothing was sent, do not go on.",
+  "@sourcesFirstConnectProofFailed": {
+    "description": "BUG-046: the server did not prove the setup code for its certificate (wrong code or a man in the middle)."
+  },
   "sourcesFormAdd": "Add",
   "@sourcesFormAdd": {
     "description": "Submit button when no scan follows."

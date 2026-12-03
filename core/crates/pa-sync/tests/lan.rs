@@ -568,3 +568,114 @@ async fn silent_hub_is_replaced_within_10_s() {
     })
     .await;
 }
+
+/// A device on its own clock (SYNC-018): the node measures offsets into
+/// `time`, the replica stamps and checks ops with it.
+struct Clocked {
+    dev: Dev,
+    time: pa_sync::skew::ClusterTime,
+}
+
+impl Clocked {
+    async fn start(keys: &Keys, id: &str, ahead_ms: u64) -> Self {
+        let time = pa_sync::skew::ClusterTime::with_clock(Arc::new(move || {
+            pa_sync::hlc::system_ms() + ahead_ms
+        }));
+        let config = LanConfig {
+            time: time.clone(),
+            ..config(keys.class(id))
+        };
+        let mut dev = Dev::start_with(keys, id, config).await;
+        dev.replica = Replica::with_time(id, time.clone()).unwrap();
+        Self { dev, time }
+    }
+
+    fn physical(&self) -> i64 {
+        i64::try_from(self.time.physical_ms()).unwrap()
+    }
+
+    fn record(&mut self, body: OpBody) -> pa_sync::Op {
+        let now = self.physical();
+        let op = self.dev.replica.record(&self.dev.conn, body, now).unwrap();
+        self.dev.node.publish(&op).unwrap();
+        op
+    }
+
+    fn pump(&mut self) {
+        let now = self.physical();
+        while let Ok(event) = self.dev.rx.try_recv() {
+            if let LanEvent::Op(op) = event {
+                self.dev.replica.receive(&op, now).unwrap();
+            }
+        }
+    }
+}
+
+async fn wait_clocked(
+    devs: &mut [&mut Clocked],
+    what: &str,
+    cond: impl Fn(&[&mut Clocked]) -> bool,
+) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        for d in devs.iter_mut() {
+            d.pump();
+        }
+        if cond(devs) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting: {what}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_clock_five_years_ahead_is_flagged_within_a_minute_and_loses_later_writes() {
+    const YEARS_5: u64 = 5 * 365 * 24 * 3_600_000;
+    let keys = Keys::new(&[
+        ("pc", DeviceClass::Desktop),
+        ("tv", DeviceClass::Tv),
+        ("phone", DeviceClass::Mobile),
+    ]);
+    let mut pc = Clocked::start(&keys, "pc", 0).await;
+    let mut tv = Clocked::start(&keys, "tv", 0).await;
+    let mut phone = Clocked::start(&keys, "phone", YEARS_5).await;
+    let started = Instant::now();
+    mesh(&keys, &[&pc.dev, &tv.dev, &phone.dev]);
+
+    // The links measure the offsets right after the handshake: the hub
+    // shows «часы расходятся» for the phone, the phone knows it is off and
+    // runs on the cluster time.
+    wait_clocked(
+        &mut [&mut pc, &mut tv, &mut phone],
+        "clocks measured",
+        |d| {
+            d[0].time.diverged("phone")
+                && d[2].time.status().diverged
+                && d[2].time.now().abs_diff(pa_sync::hlc::system_ms()) < 3_000
+        },
+    )
+    .await;
+    assert!(started.elapsed() < Duration::from_secs(60));
+    assert!(!pc.time.status().diverged);
+    assert!(!pc.time.diverged("tv"));
+
+    // The phone writes first, the TV a moment later: the TV wins
+    // everywhere, the phone's clock in 2031 notwithstanding.
+    let early = phone.record(progress(1, 1_000));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let late = tv.record(progress(1, 2_000));
+    assert!(early.hlc < late.hlc);
+    wait_clocked(&mut [&mut pc, &mut tv, &mut phone], "converge", |d| {
+        d.iter().all(|d| {
+            d.dev
+                .replica
+                .state()
+                .progress
+                .get(&("default".to_owned(), title(1)))
+                .is_some_and(|r| r.value.position_ms == 2_000)
+        })
+    })
+    .await;
+    assert!(pc.time.conflicts().is_empty());
+}
