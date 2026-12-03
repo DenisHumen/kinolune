@@ -335,7 +335,10 @@ mod tests {
 
     #[test]
     fn grant_allows_until_expiry() {
-        let grant = Granted::new([Feature::Push, Feature::CloudSync, Feature::Push], Some(1_000));
+        let grant = Granted::new(
+            [Feature::Push, Feature::CloudSync, Feature::Push],
+            Some(1_000),
+        );
         assert_eq!(grant.features(), [Feature::CloudSync, Feature::Push]);
         assert!(grant.allows_at(Feature::Push, 999));
         assert!(!grant.allows_at(Feature::Push, 1_000));
