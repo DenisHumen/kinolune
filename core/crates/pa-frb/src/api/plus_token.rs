@@ -80,7 +80,9 @@ fn verifier(public_keys: &[String]) -> Result<Verifier, PlusTokenError> {
             B64.decode(k.trim().trim_end_matches('='))
                 .ok()
                 .and_then(|b| <[u8; 32]>::try_from(b).ok())
-                .ok_or_else(|| PlusTokenError::new("bad_key", "public key is not 32 bytes base64url"))
+                .ok_or_else(|| {
+                    PlusTokenError::new("bad_key", "public key is not 32 bytes base64url")
+                })
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Verifier::new(&keys)?)
@@ -180,7 +182,9 @@ mod tests {
         let t = s.sign(&claims(Plan::Plus));
         let other = B64.encode(Signer::from_seed(&[4; 32]).public_key());
         let code = |t: &str, keys: Vec<String>| {
-            plus_token_verify(t.into(), keys, NOW, true).unwrap_err().code
+            plus_token_verify(t.into(), keys, NOW, true)
+                .unwrap_err()
+                .code
         };
         assert_eq!(code(&t, vec![]), "no_keys");
         assert_eq!(code(&t, vec!["short".into()]), "bad_key");
