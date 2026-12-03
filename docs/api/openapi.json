@@ -723,6 +723,68 @@
         }
       }
     },
+    "/api/v1/auth/setup/proof": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Proves the server's certificate with the setup code.",
+        "description": "Before a device sends the setup code it asks the server to prove that\nit knows the code and holds the certificate the device sees: a man in\nthe middle with its own certificate cannot (BUG-046). Only while no\nadministrator exists and only over HTTPS.",
+        "operationId": "setupProof",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupProofRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupProofResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid nonce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Set up already, no setup code, or TLS is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/devices": {
       "get": {
         "tags": [
@@ -7363,6 +7425,38 @@
           }
         ],
         "description": "One frame of the event stream, tagged by `type`."
+      },
+      "SetupProofRequest": {
+        "type": "object",
+        "description": "A device's question to a server that is not set up yet (BUG-046).",
+        "required": [
+          "nonce"
+        ],
+        "properties": {
+          "nonce": {
+            "type": "string",
+            "description": "A fresh random nonce of the device: 64 hex characters."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetupProofResponse": {
+        "type": "object",
+        "description": "The server's answer: it knows the setup code and holds its certificate.",
+        "required": [
+          "proof",
+          "fingerprint"
+        ],
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "description": "The certificate the proof is for, `sha256:<64 hex>`."
+          },
+          "proof": {
+            "type": "string",
+            "description": "HMAC-SHA-256 keyed with the setup code (letters and digits, upper\ncase) over `\"kinolune setup proof v1\\0\"`, the nonce and the SHA-256\nof the server's TLS certificate: 64 hex characters."
+          }
+        }
       },
       "SetupRequest": {
         "type": "object",

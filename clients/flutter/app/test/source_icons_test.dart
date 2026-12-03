@@ -29,6 +29,7 @@ void main() {
       SourceType.plex,
       SourceType.jellyfin,
       SourceType.emby,
+      SourceType.nextcloud,
       SourceType.mega,
       SourceType.gdrive,
       SourceType.onedrive,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! AniDB clients (META-011): the UDP API with the user's own account and
 //! the HTTP API, both under AniDB's rules (research 03 §3.2, §4.3,
-//! ADR-0197-anidb-account).
+//! ADR-0204).
 //!
 //! - [`udp`]: `FILE` by ed2k + size → anime, episode and release group.
 //!   Needs the user's AniDB account ([`AnidbAccount`]), runs only on the

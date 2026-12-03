@@ -30,6 +30,12 @@
 //! trust_loopback = false    # true: the server itself may administer
 //!                           # without signing in (SRV-003)
 //!
+//! [secrets]                 # BUG-044: key of the secrets file (token
+//! key_file = "/run/secrets/kinolune-secrets-key"  # signing key, family
+//!                           # keys) outside data_dir: a Docker secret or a
+//!                           # file of root; default: next to the secrets
+//! create_key_file = false   # true: make key_file when it is missing
+//!
 //! [folders]                 # SRV-005: where libraries may be created and
 //! roots = ["/media", "/srv/media"]  # browsed through the API; default:
 //!                           # the existing ones of /media, /mnt, /srv,
@@ -101,6 +107,16 @@ pub const ENV_FAMILY_KEY: &str = "ALPHA_MEDIA_FAMILY_KEY";
 pub const ENV_FFMPEG: &str = "ALPHA_MEDIA_FFMPEG";
 /// See [`ENV_LISTEN`]: [`TranscodeConfig::enabled`] (`on` or `off`).
 pub const ENV_TRANSCODE: &str = "ALPHA_MEDIA_TRANSCODE";
+/// See [`ENV_LISTEN`]: [`SecretsConfig::key_file`].
+pub const ENV_SECRETS_KEY_FILE: &str = "ALPHA_MEDIA_SECRETS_KEY_FILE";
+/// See [`ENV_LISTEN`]: [`SecretsConfig::create_key_file`] (`on` or `off`).
+pub const ENV_SECRETS_KEY_CREATE: &str = "ALPHA_MEDIA_SECRETS_KEY_CREATE";
+/// Set by systemd for a unit with `LoadCredential=`: the key is taken from
+/// [`CREDENTIAL_SECRETS_KEY`] in it when no key file is configured.
+pub const ENV_CREDENTIALS_DIRECTORY: &str = "CREDENTIALS_DIRECTORY";
+/// Name of the systemd credential with the secrets key
+/// (`LoadCredential=secrets-key:/etc/kinolune-server/secrets.key`).
+pub const CREDENTIAL_SECRETS_KEY: &str = "secrets-key";
 
 /// Server configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -139,6 +155,28 @@ pub struct Config {
     pub anidb: AnidbConfig,
     /// Trickplay previews made ahead on the server (SRV-024).
     pub trickplay: TrickplayConfig,
+    /// Where the key of the secrets file comes from (BUG-044).
+    pub secrets: SecretsConfig,
+}
+
+/// Key of the server's secrets file (`[secrets]`, BUG-044).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SecretsConfig {
+    /// A file with the key, outside the data directory: a Docker secret
+    /// (`/run/secrets/…`), a systemd credential, a file of root. Read only;
+    /// 64 hex digits (`openssl rand -hex 32`), 32 raw bytes or a passphrase
+    /// of at least 32 characters. `None`: a random key next to the secrets,
+    /// mixed with `/etc/machine-id` (a copy of the data directory alone then
+    /// opens the secrets where there is no machine id, e.g. in Docker). A
+    /// store with the key next to it moves to the key file on first start.
+    pub key_file: Option<PathBuf>,
+    /// Make `key_file` with a random key when it does not exist yet, readable
+    /// by the server user only (Docker Compose: a volume of its own apart
+    /// from the data volume, so `docker compose up` stays one command). A
+    /// missing key file is an error otherwise. A new key never opens secrets
+    /// made with another one: the server refuses to start instead.
+    pub create_key_file: bool,
 }
 
 /// AniDB UDP (`[anidb]`, SRV-024). The account itself is set from an app
@@ -428,6 +466,7 @@ impl Default for Config {
             transcode: TranscodeConfig::default(),
             anidb: AnidbConfig::default(),
             trickplay: TrickplayConfig::default(),
+            secrets: SecretsConfig::default(),
         }
     }
 }
@@ -573,6 +612,20 @@ impl Config {
         }
         if let Some(value) = var(ENV_TRANSCODE) {
             self.transcode.enabled = parse_switch(ENV_TRANSCODE, &value)?;
+        }
+        if let Some(path) = var(ENV_SECRETS_KEY_FILE).filter(|p| !p.trim().is_empty()) {
+            self.secrets.key_file = Some(PathBuf::from(path));
+        }
+        if let Some(value) = var(ENV_SECRETS_KEY_CREATE) {
+            self.secrets.create_key_file = parse_switch(ENV_SECRETS_KEY_CREATE, &value)?;
+        }
+        if self.secrets.key_file.is_none()
+            && let Some(dir) = var(ENV_CREDENTIALS_DIRECTORY).filter(|d| !d.trim().is_empty())
+        {
+            let path = Path::new(&dir).join(CREDENTIAL_SECRETS_KEY);
+            if path.is_file() {
+                self.secrets.key_file = Some(path);
+            }
         }
         Ok(())
     }
@@ -757,6 +810,65 @@ mod tests {
             config
                 .apply_env(|n| (n == ENV_LOG_FORMAT).then(|| "xml".to_owned()))
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn secrets_key_file() {
+        assert_eq!(Config::default().secrets.key_file, None);
+        let config =
+            Config::from_toml("[secrets]\nkey_file = \"/etc/kinolune-server/secrets.key\"\n")
+                .unwrap();
+        assert_eq!(
+            config.secrets.key_file,
+            Some(PathBuf::from("/etc/kinolune-server/secrets.key"))
+        );
+
+        let mut config = Config::default();
+        config
+            .apply_env(|n| (n == ENV_SECRETS_KEY_FILE).then(|| "/run/secrets/k".to_owned()))
+            .unwrap();
+        assert_eq!(
+            config.secrets.key_file,
+            Some(PathBuf::from("/run/secrets/k"))
+        );
+        assert!(!config.secrets.create_key_file);
+        config
+            .apply_env(|n| (n == ENV_SECRETS_KEY_CREATE).then(|| "on".to_owned()))
+            .unwrap();
+        assert!(config.secrets.create_key_file);
+        assert!(
+            Config::from_toml("[secrets]\ncreate_key_file = true\n")
+                .unwrap()
+                .secrets
+                .create_key_file
+        );
+
+        // systemd LoadCredential=secrets-key:…: used when nothing else is set.
+        let creds = tempfile::tempdir().unwrap();
+        let dir = creds.path().to_str().unwrap().to_owned();
+        let env = |with_file: bool| {
+            let dir = dir.clone();
+            move |n: &str| match n {
+                ENV_CREDENTIALS_DIRECTORY => Some(dir.clone()),
+                ENV_SECRETS_KEY_FILE if with_file => Some("/run/secrets/k".to_owned()),
+                _ => None,
+            }
+        };
+        let mut config = Config::default();
+        config.apply_env(env(false)).unwrap();
+        assert_eq!(config.secrets.key_file, None, "no credential, no key file");
+        std::fs::write(creds.path().join(CREDENTIAL_SECRETS_KEY), "x").unwrap();
+        config.apply_env(env(false)).unwrap();
+        assert_eq!(
+            config.secrets.key_file,
+            Some(creds.path().join(CREDENTIAL_SECRETS_KEY))
+        );
+        let mut config = Config::default();
+        config.apply_env(env(true)).unwrap();
+        assert_eq!(
+            config.secrets.key_file,
+            Some(PathBuf::from("/run/secrets/k"))
         );
     }
 }

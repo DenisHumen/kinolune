@@ -681,6 +681,15 @@ impl Store {
         )
     }
 
+    /// Revokes every session (the token signing key changed); returns how
+    /// many.
+    pub fn revoke_all_sessions(&self, reason: &str, now_ms: i64) -> rusqlite::Result<usize> {
+        self.conn.execute(
+            "UPDATE sessions SET revoked_ms = ?1, revoke_reason = ?2 WHERE revoked_ms IS NULL",
+            params![now_ms, reason],
+        )
+    }
+
     /// Drops refresh tokens expired before `before_ms` and sessions revoked
     /// before it. Their tokens could not be used anyway.
     pub fn prune(&self, before_ms: i64) -> rusqlite::Result<()> {

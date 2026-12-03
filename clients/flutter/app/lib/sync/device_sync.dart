@@ -34,6 +34,7 @@ class SyncDevice {
     required this.fingerprint,
     this.thisDevice = false,
     this.online = false,
+    this.clockDiverged = false,
   });
 
   final String id;
@@ -46,6 +47,11 @@ class SyncDevice {
 
   /// Linked or visible on the LAN now.
   final bool online;
+
+  /// «Часы расходятся» (SYNC-018): its clock is more than 10 minutes off
+  /// the family's time. Sync still works; only the order of conflicting
+  /// edits from it may be off.
+  final bool clockDiverged;
 }
 
 /// An open invitation: the 6-digit [code] and the [qr] payload.
@@ -407,7 +413,16 @@ class RemotePlayback {
 }
 
 /// Why the last round of folder sync failed.
-enum FolderSyncError { unavailable, denied, full, other }
+enum FolderSyncError {
+  unavailable,
+  denied,
+  full,
+
+  /// This device is in no family: the folder carries only signed
+  /// operations of family members (BUG-040), so nothing moves (UI-064).
+  unpaired,
+  other,
+}
 
 /// Who picks the sync folder (SYNC-015).
 enum FolderSyncMode {
@@ -836,6 +851,7 @@ class CoreDeviceSync implements DeviceSync {
     fingerprint: d.fingerprint,
     thisDevice: d.thisDevice,
     online: d.online,
+    clockDiverged: d.clockDiverged,
   );
 
   Future<T> _call<T>(Future<T> Function() f) async {
@@ -877,6 +893,7 @@ class CoreDeviceSync implements DeviceSync {
       'unavailable' => FolderSyncError.unavailable,
       'denied' => FolderSyncError.denied,
       'full' => FolderSyncError.full,
+      'unpaired' => FolderSyncError.unpaired,
       _ => FolderSyncError.other,
     },
     devices: s.devices,

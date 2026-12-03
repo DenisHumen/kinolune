@@ -41,7 +41,7 @@ mod write;
 #[cfg(feature = "fuzzing")]
 pub mod fuzzing;
 
-pub use client::WebDavFs;
+pub use client::{RawResponse, TaggedEntry, WebDavFs};
 pub use config::{Credentials, DEFAULT_READ_AHEAD, WebDavConfig};
 pub use pa_discovery::Fingerprint;
 pub use tls::{TlsTrust, UntrustedCertificate, fetch_fingerprint, is_untrusted_certificate};

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `from_client`, `invalid`, `is_timeout`, `of`, `plain`, `wait`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// Asks the server at `address` who it is and whether it is set up, sending
 /// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
@@ -32,6 +32,10 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
 
   /// `https://host:port`.
   String address();
+
+  /// The AniDB account of this server (SRV-024); `None` for a server
+  /// that does not know AniDB yet.
+  Future<CoreServerAnidb?> anidbStatus();
 
   /// The live events of the server until the stream `id` is closed
   /// (`core_stream_close`). A broken connection is opened again; the
@@ -59,6 +63,9 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
   /// `host:port` of this server, as other members link to it.
   String peerAddress();
 
+  /// Removes the AniDB account of this server.
+  Future<void> removeAnidb();
+
   /// Removes library `id` from the server (the files stay on its disk).
   Future<void> removeLibrary({required PlatformInt64 id});
 
@@ -67,6 +74,14 @@ abstract class CoreServerAdmin implements RustOpaqueInterface {
 
   /// The folders libraries may be created in.
   Future<List<CoreServerFolder>> roots();
+
+  /// Sets the AniDB account of this server; it starts matching by hash at
+  /// once. The password is kept only on the server and travels only over
+  /// HTTPS.
+  Future<CoreServerAnidb> setAnidb({
+    required String username,
+    required String password,
+  });
 
   /// Creates the owner of a server that is not set up yet and signs in as
   /// them. `setup_code`: the one-time code the server's install printed
@@ -135,6 +150,98 @@ class CoreServerAdminError implements FrbException {
           runtimeType == other.runtimeType &&
           code == other.code &&
           message == other.message;
+}
+
+/// The AniDB account of a server and its last run (SRV-024, UI-064). The
+/// password never comes back.
+class CoreServerAnidb {
+  /// An account is set: the server asks AniDB by hash.
+  final bool enabled;
+  final String? username;
+
+  /// The last run since the server started, if any.
+  final CoreServerAnidbRun? lastRun;
+
+  /// Files AniDB moved to another work that nobody has seen yet.
+  final BigInt unseenNotices;
+
+  const CoreServerAnidb({
+    required this.enabled,
+    this.username,
+    this.lastRun,
+    required this.unseenNotices,
+  });
+
+  @override
+  int get hashCode =>
+      enabled.hashCode ^
+      username.hashCode ^
+      lastRun.hashCode ^
+      unseenNotices.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerAnidb &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          username == other.username &&
+          lastRun == other.lastRun &&
+          unseenNotices == other.unseenNotices;
+}
+
+/// One AniDB run of a server.
+class CoreServerAnidbRun {
+  final BigInt files;
+  final BigInt asked;
+  final BigInt confirmed;
+  final BigInt corrected;
+  final BigInt unknown;
+
+  /// AniDB paused the server until then (Unix seconds).
+  final BigInt? pausedUntil;
+
+  /// Why the run stopped early (a refused login, …).
+  final String? error;
+
+  /// When it ended (Unix ms).
+  final PlatformInt64 finishedAtMs;
+
+  const CoreServerAnidbRun({
+    required this.files,
+    required this.asked,
+    required this.confirmed,
+    required this.corrected,
+    required this.unknown,
+    this.pausedUntil,
+    this.error,
+    required this.finishedAtMs,
+  });
+
+  @override
+  int get hashCode =>
+      files.hashCode ^
+      asked.hashCode ^
+      confirmed.hashCode ^
+      corrected.hashCode ^
+      unknown.hashCode ^
+      pausedUntil.hashCode ^
+      error.hashCode ^
+      finishedAtMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerAnidbRun &&
+          runtimeType == other.runtimeType &&
+          files == other.files &&
+          asked == other.asked &&
+          confirmed == other.confirmed &&
+          corrected == other.corrected &&
+          unknown == other.unknown &&
+          pausedUntil == other.pausedUntil &&
+          error == other.error &&
+          finishedAtMs == other.finishedAtMs;
 }
 
 /// One live event of the server, as the setup and the server screen need

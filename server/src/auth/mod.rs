@@ -507,6 +507,33 @@ impl Auth {
         Ok(auth)
     }
 
+    /// Replaces the token signing key in the secrets file of `data_dir` and
+    /// ends every session: all access tokens stop verifying, refresh tokens
+    /// are refused, everyone signs in again (BUG-044: after a copy of the
+    /// data directory may have leaked). Only while the server is stopped —
+    /// a running server keeps the old key and writes it back. Returns how
+    /// many sessions ended. Blocking.
+    pub fn rotate_signing_key(
+        data_dir: &Path,
+        secrets: &crate::config::SecretsConfig,
+    ) -> Result<usize, Error> {
+        use pa_secrets::SecretStore as _;
+        let store = crate::pairing::open_secrets(data_dir, secrets)?;
+        let path = data_dir.join(store::FILE);
+        let err = |e: String| Error::Auth(format!("{}: {e}", path.display()));
+        let sessions = Store::open(&path).map_err(|e| err(e.to_string()))?;
+        let name = SecretKey::new(SIGNING_KEY_SECRET).map_err(|e| err(e.to_string()))?;
+        store
+            .set(&name, &SecretString::new(hex(&random::<32>())))
+            .map_err(|e| err(e.to_string()))?;
+        let ended = sessions
+            .revoke_all_sessions("token signing key rotated", now_ms())
+            .map_err(|e| err(e.to_string()))?;
+        sessions.checkpoint().map_err(|e| err(e.to_string()))?;
+        tracing::info!(sessions_ended = ended, "auth: token signing key rotated");
+        Ok(ended)
+    }
+
     fn signing_key(pairing: &Pairing) -> Result<SigningKey, String> {
         let store = pairing.secrets();
         let name = SecretKey::new(SIGNING_KEY_SECRET).map_err(|e| e.to_string())?;
@@ -960,6 +987,31 @@ impl Auth {
             Ok((UserInfo::from(&user), tokens))
         })
         .await
+    }
+
+    /// Proves to a device that this server knows the setup code and holds
+    /// the certificate `fingerprint` (BUG-046, [`pa_discovery::setup_proof`]):
+    /// the device checks it before it sends the code or a password, so a
+    /// man in the middle with its own certificate is caught. Only while no
+    /// administrator exists; the answer reveals nothing about the code.
+    ///
+    /// # Errors
+    ///
+    /// [`AuthError::Conflict`] once an administrator exists or without a
+    /// setup code (it could not be written: set up from this machine).
+    pub fn setup_proof(
+        &self,
+        nonce: &[u8; 32],
+        fingerprint: &pa_discovery::Fingerprint,
+    ) -> Result<[u8; 32], AuthError> {
+        if self.has_admin() {
+            return Err(AuthError::Conflict("an administrator already exists"));
+        }
+        let code = lock(&self.inner.setup_code).clone();
+        let code = code.ok_or(AuthError::Conflict(
+            "no setup code: set the server up from the machine itself",
+        ))?;
+        Ok(pa_discovery::setup_proof(&code, nonce, fingerprint))
     }
 
     /// All accounts.

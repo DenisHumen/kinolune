@@ -116,13 +116,15 @@ pub struct Hub {
 impl Hub {
     /// A hub with the journal at `journal` that writes progress into
     /// `library`, with the device family in `data_dir` (founded on first
-    /// start; `addr` goes into pairing QR codes). Blocking (opens SQLite).
+    /// start; `addr` goes into pairing QR codes, `secrets` says where the key
+    /// of its secrets file is). Blocking (opens SQLite).
     pub fn open(
         journal: &std::path::Path,
         library: Library,
         config: &SyncConfig,
         data_dir: &std::path::Path,
         addr: Option<String>,
+        secrets: &crate::config::SecretsConfig,
     ) -> Result<Self, Error> {
         let journal_path = journal.to_owned();
         let journal = SqliteJournal::open(journal).map_err(|source| Error::Sync {
@@ -130,7 +132,7 @@ impl Hub {
             source,
         })?;
         let hub_id = journal.hub_id().to_owned();
-        let pairing = Pairing::open(data_dir, journal.hub_id(), addr)?;
+        let pairing = Pairing::open(data_dir, journal.hub_id(), addr, secrets)?;
         let (events, _) = broadcast::channel(FANOUT_CAPACITY);
         let max_connections = config.max_connections.max(1);
         Ok(Self {
@@ -254,14 +256,12 @@ impl Hub {
         Ok(stored)
     }
 
-    /// A stamp of the server's own clock for an op made now. Blocking-safe.
+    /// A stamp of the server's own clock for an op made now, on the
+    /// cluster time of this process (SYNC-018). Blocking-safe.
     pub(crate) fn tick(&self) -> pa_sync::hlc::Hlc {
-        let now = u64::try_from(now_ms()).unwrap_or(0);
-        self.inner
-            .clock
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .tick(now)
+        let time = pa_sync::skew::ClusterTime::global();
+        let mut clock = self.inner.clock.lock().unwrap_or_else(|e| e.into_inner());
+        time.tick(&mut clock, time.physical_ms())
     }
 
     /// Journals ops this server made itself (progress through the Media
@@ -787,6 +787,8 @@ impl Connection {
     }
 
     async fn handle(&mut self, text: Utf8Bytes) -> Result<(), ConnError> {
+        // SYNC-018: when a `time` ask came, before decoding.
+        let came_ms = pa_sync::hlc::system_ms();
         let msg = match proto::decode(text.as_str()) {
             Ok(msg) => msg,
             Err(e) => {
@@ -820,6 +822,13 @@ impl Connection {
                 self.hub.publish(self.id, text)
             }
             Message::Op(frame) => self.store(frame).await?,
+            // SYNC-018: a device or a member measures its clock offset to
+            // this server; answered point to point, never relayed.
+            Message::Time(t) => {
+                if let Some(answer) = t.answer(came_ms, pa_sync::hlc::system_ms()) {
+                    self.send(&Message::Time(answer)).await?;
+                }
+            }
             Message::Pull(pull) => {
                 let reply = self.hub.blocking(move |j| j.pull(&pull)).await;
                 match reply {

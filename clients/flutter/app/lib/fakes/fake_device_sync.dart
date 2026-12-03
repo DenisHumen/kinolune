@@ -158,7 +158,10 @@ class FakeDeviceSync implements DeviceSync {
         mode: folder.mode,
         sourceId: folder.sourceId,
         lastSync: clock(),
-        error: folder.error,
+        // BUG-040: the folder works once this device is in a family.
+        error: folder.error == FolderSyncError.unpaired && paired
+            ? null
+            : folder.error,
         devices: folder.devices,
         readOnly: folder.readOnly,
       );
@@ -212,6 +215,25 @@ class FakeDeviceSync implements DeviceSync {
     host._events.add(const SyncEvent(SyncEventKind.devicesChanged));
     _events.add(const SyncEvent(SyncEventKind.devicesChanged));
     return _asPeer(host._self);
+  }
+
+  /// Marks a device of the family with «часы расходятся» (SYNC-018).
+  void markClockDiverged(String deviceId) {
+    _family = [
+      for (final d in _family)
+        d.id == deviceId
+            ? SyncDevice(
+                id: d.id,
+                name: d.name,
+                kind: d.kind,
+                fingerprint: d.fingerprint,
+                thisDevice: d.thisDevice,
+                online: d.online,
+                clockDiverged: true,
+              )
+            : d,
+    ];
+    _events.add(const SyncEvent(SyncEventKind.devicesChanged));
   }
 
   static SyncDevice _asPeer(SyncDevice d) => SyncDevice(

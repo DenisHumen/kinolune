@@ -418,8 +418,8 @@ fn cut_broken_and_foreign_lines_are_skipped() {
     assert_eq!((r.ops, r.changed), (1, 1));
     assert!(b.replica.state().is_watched("default", &key(0)));
 
-    // Garbage, an op claiming another device, an op from far in the future
-    // (both unsigned: BUG-040).
+    // Garbage, an op claiming another device (unsigned: BUG-040) and a
+    // signed op of `a` from far in the future (SYNC-018).
     let mut c = Device::new("c", 0);
     let spoof = c.record(
         OpBody::Watched {
@@ -442,7 +442,7 @@ fn cut_broken_and_foreign_lines_are_skipped() {
         format!(
             "not json\n{}\n{}\n\u{0}\u{1}\n",
             pa_sync::outbox::encode(&spoof).unwrap(),
-            pa_sync::outbox::encode(&late).unwrap()
+            future.line(&late)
         )
         .as_bytes(),
     );
@@ -454,11 +454,13 @@ fn cut_broken_and_foreign_lines_are_skipped() {
     )
     .unwrap();
     let r = b.sync(&vfs, now, false);
-    assert_eq!(r.ops, 0);
-    assert_eq!(r.skipped, 4);
+    // The op from the future is applied and flagged (SYNC-018), the rest
+    // is skipped.
+    assert_eq!((r.ops, r.changed), (1, 1));
+    assert_eq!(r.skipped, 3);
     assert_eq!(r.newer, 1);
     assert!(!b.replica.state().is_watched("default", &key(1)));
-    assert!(!b.replica.state().is_watched("default", &key(2)));
+    assert!(b.replica.state().is_watched("default", &key(2)));
 
     // The device's next append starts on a new line after a cut one.
     append_raw(dir.path(), "a", b"{\"cut");
