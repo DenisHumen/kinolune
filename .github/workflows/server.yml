@@ -73,6 +73,7 @@ on:
       - "core/crates/pa-twitch-archive/**"
       - "core/crates/pa-twitch-chat/**"
       - "core/crates/pa-twitch-live/**"
+      - "core/crates/pa-update/**"
       - "core/crates/pa-vfs/**"
       - "core/crates/pa-vfs-ftp/**"
       - "core/crates/pa-vfs-http/**"

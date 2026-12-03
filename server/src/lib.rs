@@ -28,6 +28,7 @@ pub mod anidb;
 pub mod announce;
 pub mod api;
 pub mod auth;
+pub mod compat;
 pub mod config;
 pub mod conns;
 pub mod events;
@@ -240,6 +241,8 @@ pub struct Server {
     /// Storage targets, quotas, retention (SRV-015).
     storage: storage::Storage,
     twitch: twitch::TwitchControl,
+    /// Compatibility with the current apps (PKG-001).
+    compat: compat::CompatWatch,
 }
 
 impl Server {
@@ -400,6 +403,7 @@ impl Server {
         );
         optimizer.register(&jobs);
         Ok(Self {
+            compat: compat::CompatWatch::new(&config.updates),
             anidb,
             previews,
             storage,
@@ -500,6 +504,11 @@ impl Server {
     /// The server family (SRV-022, SRV-025).
     pub fn family(&self) -> &family_admin::FamilyControl {
         &self.family
+    }
+
+    /// Compatibility with the current apps (PKG-001): the last check.
+    pub fn compat(&self) -> &compat::CompatWatch {
+        &self.compat
     }
 
     /// AniDB with the owner's account (SRV-024).

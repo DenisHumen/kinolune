@@ -1,0 +1,17 @@
+{
+  "_comment": "TEST ONLY: made-up client-id and hashes, never real Twitch values.",
+  "schema": 1,
+  "serial": 9,
+  "flags": {
+    "twitch.gql_playback": true,
+    "twitch.public_gql": true
+  },
+  "kill_switches": [],
+  "twitch": {
+    "gql_client_id": "test-client-id-not-real",
+    "persisted_queries": {
+      "PlaybackAccessToken": "0000000000000000000000000000000000000000000000000000000000000001"
+    },
+    "player": "native"
+  }
+}

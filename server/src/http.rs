@@ -84,6 +84,13 @@ pub(crate) struct AppState {
     previews: crate::trickplay::Previews,
     storage: crate::storage::Storage,
     twitch: crate::twitch::TwitchControl,
+    compat: crate::compat::CompatWatch,
+}
+
+impl FromRef<AppState> for crate::compat::CompatWatch {
+    fn from_ref(state: &AppState) -> Self {
+        state.compat.clone()
+    }
 }
 
 impl FromRef<AppState> for crate::storage::Storage {
@@ -290,6 +297,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             twitch: server.twitch().clone(),
             previews: server.previews().clone(),
             storage: server.storage().clone(),
+            compat: server.compat().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(security_headers))
@@ -712,8 +720,12 @@ async fn sync_socket(State(hub): State<Hub>, upgrade: WebSocketUpgrade) -> Respo
         (status = 503, description = "The library database does not answer", body = Health),
     )
 )]
-async fn health(State(library): State<Library>, State(auth): State<Auth>) -> Response {
-    health_response(&library, &auth).await
+async fn health(
+    State(library): State<Library>,
+    State(auth): State<Auth>,
+    State(compat): State<crate::compat::CompatWatch>,
+) -> Response {
+    health_response(&library, &auth, &compat).await
 }
 
 /// Same as `/health`.
@@ -729,11 +741,19 @@ async fn health(State(library): State<Library>, State(auth): State<Auth>) -> Res
         (status = 503, description = "The library database does not answer", body = Health),
     )
 )]
-async fn healthz(State(library): State<Library>, State(auth): State<Auth>) -> Response {
-    health_response(&library, &auth).await
+async fn healthz(
+    State(library): State<Library>,
+    State(auth): State<Auth>,
+    State(compat): State<crate::compat::CompatWatch>,
+) -> Response {
+    health_response(&library, &auth, &compat).await
 }
 
-async fn health_response(library: &Library, auth: &Auth) -> Response {
+async fn health_response(
+    library: &Library,
+    auth: &Auth,
+    compat: &crate::compat::CompatWatch,
+) -> Response {
     let (status, db) = match library.schema_version().await {
         Ok(schema) => (
             StatusCode::OK,
@@ -760,6 +780,7 @@ async fn health_response(library: &Library, auth: &Auth) -> Response {
         api: ApiVersion::current(),
         db,
         setup_required: !auth.has_admin(),
+        compat: compat.current(),
     };
     (status, Json(health)).into_response()
 }

@@ -208,6 +208,7 @@ flowchart LR
   pa_server --> pa_twitch_archive
   pa_server --> pa_twitch_chat
   pa_server --> pa_twitch_live
+  pa_server --> pa_update
   pa_server --> pa_vfs
   pa_server_notice --> pa_discovery
   pa_server_notice --> pa_runtime

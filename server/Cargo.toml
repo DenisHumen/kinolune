@@ -29,7 +29,6 @@ twitch = [
     "dep:pa-flavor",
     "pa-flavor/twitch-native",
     "pa-flavor/twitch-archive",
-    "dep:pa-remote-config",
     "dep:pa-twitch",
     "dep:pa-twitch-archive",
     "dep:pa-twitch-chat",
@@ -61,6 +60,9 @@ pa-storage = { path = "../core/crates/pa-storage" }
 # SRV-023: new servers on the LAN, the push relay seam (no desktop parts).
 pa-server-notice = { path = "../core/crates/pa-server-notice", default-features = false }
 pa-sync = { path = "../core/crates/pa-sync" }
+# PKG-001: the app channel's signed releases.json and the compatibility advice.
+pa-update = { path = "../core/crates/pa-update" }
+pa-remote-config = { path = "../core/crates/pa-remote-config" }
 # Trickplay previews made on the server (SRV-024): FFmpeg (LGPL) is loaded
 # at run time by pa-probe, never linked.
 pa-probe = { path = "../core/crates/pa-probe" }
@@ -68,7 +70,6 @@ pa-trickplay = { path = "../core/crates/pa-trickplay" }
 pa-vfs = { path = "../core/crates/pa-vfs" }
 # SRV-016 (feature `twitch`): Twitch sign-in, live monitor and recordings.
 pa-flavor = { path = "../core/crates/pa-flavor", optional = true }
-pa-remote-config = { path = "../core/crates/pa-remote-config", optional = true }
 pa-twitch = { path = "../core/crates/pa-twitch", optional = true }
 pa-twitch-archive = { path = "../core/crates/pa-twitch-archive", optional = true }
 pa-twitch-chat = { path = "../core/crates/pa-twitch-chat", optional = true }

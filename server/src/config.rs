@@ -49,6 +49,13 @@
 //! ed2k = true               # background ed2k hashes of local files
 //! refresh_hours = 6         # how often stale/failed works are retried
 //!
+//! [updates]                 # PKG-001: compatibility with the current apps
+//! compat_check = true       # read the app channel's signed releases.json
+//!                           # from GitHub Pages (a plain GET of a public
+//!                           # file) and show the advice in /health
+//! channel = "stable"        # or "beta"
+//! check_hours = 12          # how often
+//!
 //! [[libraries]]             # read-only through the API; more libraries
 //! name = "Фильмы"           # can be added in the app (stored in the
 //! path = "/media/movies"    # library database)
@@ -107,6 +114,8 @@ pub const ENV_FAMILY_KEY: &str = "ALPHA_MEDIA_FAMILY_KEY";
 pub const ENV_FFMPEG: &str = "ALPHA_MEDIA_FFMPEG";
 /// See [`ENV_LISTEN`]: [`TranscodeConfig::enabled`] (`on` or `off`).
 pub const ENV_TRANSCODE: &str = "ALPHA_MEDIA_TRANSCODE";
+/// See [`ENV_LISTEN`]: [`UpdatesConfig::compat_check`] (`on` or `off`).
+pub const ENV_COMPAT_CHECK: &str = "ALPHA_MEDIA_COMPAT_CHECK";
 /// See [`ENV_LISTEN`]: [`TranscodeConfig::hwaccel`] (SRV-009).
 pub const ENV_HWACCEL: &str = "ALPHA_MEDIA_HWACCEL";
 /// See [`ENV_LISTEN`]: [`SecretsConfig::key_file`].
@@ -167,6 +176,8 @@ pub struct Config {
     pub storage: StorageConfig,
     /// Twitch jobs: sign-in, live monitor, recordings (SRV-016).
     pub twitch: TwitchConfig,
+    /// Compatibility with the current apps by `releases.json` (PKG-001).
+    pub updates: UpdatesConfig,
 }
 
 /// Twitch on the server (`[twitch]`, SRV-016, full builds with the
@@ -205,6 +216,33 @@ impl TwitchConfig {
             .or_else(|| option_env!("KINOLUNE_TWITCH_CLIENT_ID").map(str::to_owned))
             .map(|c| c.trim().to_owned())
             .filter(|c| !c.is_empty())
+    }
+}
+
+/// Compatibility check against the app releases (`[updates]`, PKG-001,
+/// ADR-0212).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UpdatesConfig {
+    /// Read the channel's signed `releases.json` from GitHub Pages: a plain
+    /// `GET` of a public file, nothing about the server is sent.
+    pub compat_check: bool,
+    /// `stable` or `beta`: whose apps the server compares itself with.
+    pub channel: String,
+    /// Hours between two checks (at least one).
+    pub check_hours: u64,
+    /// Another manifest URL (a mirror); the signature is read next to it.
+    pub manifest_url: Option<String>,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self {
+            compat_check: true,
+            channel: "stable".to_owned(),
+            check_hours: 12,
+            manifest_url: None,
+        }
     }
 }
 
@@ -581,6 +619,7 @@ impl Default for Config {
             secrets: SecretsConfig::default(),
             storage: StorageConfig::default(),
             twitch: TwitchConfig::default(),
+            updates: UpdatesConfig::default(),
         }
     }
 }
@@ -695,6 +734,9 @@ impl Config {
         }
         if let Some(value) = var(ENV_TLS) {
             self.tls.enabled = parse_switch(ENV_TLS, &value)?;
+        }
+        if let Some(value) = var(ENV_COMPAT_CHECK) {
+            self.updates.compat_check = parse_switch(ENV_COMPAT_CHECK, &value)?;
         }
         if let Some(value) = var(ENV_MDNS) {
             self.discovery.enabled = parse_switch(ENV_MDNS, &value)?;

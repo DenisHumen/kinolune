@@ -186,6 +186,11 @@ pub struct Health {
     /// No owner yet: the server waits to be set up from an app (SRV-021,
     /// `POST /api/v1/auth/setup`). Also announced as mDNS TXT `setup=1`.
     pub setup_required: bool,
+    /// The server's view of the newest app of its channel, from the signed
+    /// `releases.json` (PKG-001, API 1.12); absent before the first check
+    /// or with `[updates] compat_check = false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<crate::compat::ServerCompat>,
 }
 
 /// A new pairing invitation.

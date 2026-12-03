@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `client`, `content_name`, `content`, `follow`, `from_client`, `invalid`, `is_timeout`, `of`, `plain`, `wait`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// Asks the server at `address` who it is and whether it is set up, sending
 /// nothing secret. `expected_fingerprint` (the mDNS TXT `fp`): the
@@ -18,6 +18,24 @@ Future<CoreServerProbe> serverProbe({
 }) => RustLib.instance.api.crateApiServerAdminServerProbe(
   address: address,
   expectedFingerprint: expectedFingerprint,
+);
+
+/// Asks the server at `address` for its API major (also when it is too far
+/// for this app) and reads the app channel's signed `releases.json`
+/// (`beta`: the beta channel) to say who must update. `release_key`: the
+/// key from `CoreRemoteConfig::release_public_key`, else the built-in one.
+/// The manifest is optional: offline, the advice falls back to the API
+/// majors alone. Blocks on the network.
+Future<CoreServerCompat> serverCompat({
+  required String address,
+  String? expectedFingerprint,
+  String? releaseKey,
+  required bool beta,
+}) => RustLib.instance.api.crateApiServerAdminServerCompat(
+  address: address,
+  expectedFingerprint: expectedFingerprint,
+  releaseKey: releaseKey,
+  beta: beta,
 );
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreServerAdmin>>
@@ -242,6 +260,54 @@ class CoreServerAnidbRun {
           pausedUntil == other.pausedUntil &&
           error == other.error &&
           finishedAtMs == other.finishedAtMs;
+}
+
+/// Compatibility of this app and a server (PKG-001, ADR-0212).
+class CoreServerCompat {
+  /// API major of the server (`/health`).
+  final int serverMajor;
+
+  /// The app's view: `compatible`, `update_app` or `update_server`.
+  final String appAdvice;
+
+  /// `update_app`: the release to update to; `None` when no published
+  /// release knows this server yet.
+  final String? appVersion;
+
+  /// The server's own view of the current apps (from its channel's
+  /// manifest): `compatible`, `update_server`, `ahead_of_apps`,
+  /// `unknown`; `None` for a server that has not checked (or is older).
+  final String? serverAdvice;
+
+  /// The newest app release the server's advice is about.
+  final String? serverAppVersion;
+
+  const CoreServerCompat({
+    required this.serverMajor,
+    required this.appAdvice,
+    this.appVersion,
+    this.serverAdvice,
+    this.serverAppVersion,
+  });
+
+  @override
+  int get hashCode =>
+      serverMajor.hashCode ^
+      appAdvice.hashCode ^
+      appVersion.hashCode ^
+      serverAdvice.hashCode ^
+      serverAppVersion.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreServerCompat &&
+          runtimeType == other.runtimeType &&
+          serverMajor == other.serverMajor &&
+          appAdvice == other.appAdvice &&
+          appVersion == other.appVersion &&
+          serverAdvice == other.serverAdvice &&
+          serverAppVersion == other.serverAppVersion;
 }
 
 /// One live event of the server, as the setup and the server screen need

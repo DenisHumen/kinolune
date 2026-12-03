@@ -10,10 +10,12 @@ export 'package:pa_core/pa_core.dart'
         CoreServerAdminStreams,
         CoreServerAnidb,
         CoreServerAnidbRun,
+        CoreServerCompat,
         CoreServerEvent,
         CoreServerFolder,
         CoreServerFolderListing,
         CoreServerLibrary,
         CoreServerProbe,
         CoreServerStatus,
+        serverCompat,
         serverProbe;
