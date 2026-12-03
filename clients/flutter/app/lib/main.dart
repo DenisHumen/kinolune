@@ -37,6 +37,7 @@ import 'platform/app_links.dart';
 import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
 import 'platform/libmpv_check.dart';
+import 'platform/performance_profile.dart';
 import 'screens/twitch/twitch_embed_screen.dart';
 import 'screens/twitch/twitch_multiview_screen.dart';
 import 'screens/twitch/twitch_player_screen.dart';
@@ -94,6 +95,8 @@ Future<void> main(List<String> args) async {
   installErrorBoundaries();
 
   final formFactor = await detectFormFactor();
+  // DSN-012: Fire TV and weak TV boxes get the liquid glass without blur.
+  final performance = await detectPerformanceProfile();
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
   final dir = await getApplicationSupportDirectory();
@@ -533,6 +536,7 @@ Future<void> main(List<String> args) async {
     KinoluneApp(
       services: services,
       formFactor: formFactor,
+      performance: performance,
       libmpvMissing: libmpvMissing(),
     ),
   );
