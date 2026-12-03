@@ -51,6 +51,12 @@
 //!   version vectors, anti-entropy and digests of the materialised state
 //!   (SYNC-017, ADR-0157 §1–2).
 //!
+//! - [`cluster`]: servers in one cluster (SYNC-019, ADR-0157 §4–6): the
+//!   member list as an add-wins set, who links to whom, the barrier of
+//!   causal stability for compaction and tombstones (a member silent for
+//!   30 days leaves it by itself), mixed versions and the rows of the
+//!   admin's «Кластер» page.
+//!
 //! - [`backend`]: `SyncBackend`, one interface for delivering the journal
 //!   (SUB-004, ADR-0136 §2): the folder, the LAN (`lan::LanBackend`), an
 //!   in-memory reference and the Kinolune+ cloud slot behind
@@ -83,6 +89,7 @@
 //! ```
 
 pub mod backend;
+pub mod cluster;
 pub mod folder;
 pub mod handoff;
 pub mod hlc;
@@ -179,6 +186,12 @@ impl Replica {
     /// The merged state.
     pub fn state(&self) -> &SyncState {
         &self.state
+    }
+
+    /// Forgets the tombstones the whole cluster holds
+    /// ([`nodelog::Compacted::tombstones`], SYNC-019).
+    pub fn forget(&mut self, ops: &std::collections::BTreeSet<OpId>) -> usize {
+        self.state.forget(ops)
     }
 
     /// The clock (e.g. to restore it after restart with

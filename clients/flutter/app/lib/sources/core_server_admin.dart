@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import '../build_info.dart';
 import '../integration/server_admin.dart';
 import 'server_admin.dart';
 
@@ -19,6 +20,28 @@ Future<T> _guard<T>(Future<T> Function() call) async {
 
 class CoreServerSetupLink implements ServerSetupLink {
   const CoreServerSetupLink();
+
+  @override
+  Future<ServerCompat> compat(String address, {String? fingerprint}) =>
+      _guard(() async {
+        final c = await serverCompat(
+          address: address,
+          expectedFingerprint: fingerprint,
+          // The built-in release key of the core.
+          releaseKey: null,
+          // A pre-release build follows the beta channel.
+          beta: kBuildVersion.contains('-'),
+        );
+        return ServerCompat(
+          serverMajor: c.serverMajor,
+          app: ServerCompatAdvice.fromCore(c.appAdvice),
+          appVersion: c.appVersion,
+          server: c.serverAdvice == null
+              ? null
+              : ServerCompatAdvice.fromCore(c.serverAdvice),
+          serverAppVersion: c.serverAppVersion,
+        );
+      });
 
   @override
   Future<ServerProbe> probe(String address, {String? fingerprint}) =>
