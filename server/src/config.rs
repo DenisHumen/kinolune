@@ -116,6 +116,8 @@ pub const ENV_FFMPEG: &str = "ALPHA_MEDIA_FFMPEG";
 pub const ENV_TRANSCODE: &str = "ALPHA_MEDIA_TRANSCODE";
 /// See [`ENV_LISTEN`]: [`UpdatesConfig::compat_check`] (`on` or `off`).
 pub const ENV_COMPAT_CHECK: &str = "ALPHA_MEDIA_COMPAT_CHECK";
+/// See [`ENV_LISTEN`]: [`TranscodeConfig::hwaccel`] (SRV-009).
+pub const ENV_HWACCEL: &str = "ALPHA_MEDIA_HWACCEL";
 /// See [`ENV_LISTEN`]: [`SecretsConfig::key_file`].
 pub const ENV_SECRETS_KEY_FILE: &str = "ALPHA_MEDIA_SECRETS_KEY_FILE";
 /// See [`ENV_LISTEN`]: [`SecretsConfig::create_key_file`] (`on` or `off`).
@@ -344,6 +346,15 @@ pub struct TranscodeConfig {
     pub optimized_quota_gb: u64,
     /// Optimized copies nobody asked for in this many days are removed.
     pub optimized_keep_days: u64,
+    /// Hardware encoding (SRV-009): `auto` (the first method whose test
+    /// run passes), `none` (software only), or one of `nvenc`, `qsv`,
+    /// `vaapi`, `videotoolbox`, `amf`, `rkmpp`, `v4l2m2m`.
+    pub hwaccel: crate::transcode::hwaccel::HwMode,
+    /// Render node for VA-API and QSV. Unset: every `/dev/dri/renderD*`
+    /// in turn.
+    pub hwaccel_device: Option<PathBuf>,
+    /// Tone-map HDR to SDR when a transcode makes H.264 of it.
+    pub tonemap: bool,
 }
 
 impl Default for TranscodeConfig {
@@ -356,6 +367,9 @@ impl Default for TranscodeConfig {
             idle_secs: 60,
             optimized_quota_gb: 50,
             optimized_keep_days: 30,
+            hwaccel: crate::transcode::hwaccel::HwMode::Auto,
+            hwaccel_device: None,
+            tonemap: true,
         }
     }
 }
@@ -708,6 +722,11 @@ impl Config {
         }
         if let Some(value) = var(ENV_TRANSCODE) {
             self.transcode.enabled = parse_switch(ENV_TRANSCODE, &value)?;
+        }
+        if let Some(value) = var(ENV_HWACCEL) {
+            self.transcode.hwaccel = value
+                .parse()
+                .map_err(|e| Error::Config(format!("{ENV_HWACCEL}: {e}")))?;
         }
         if let Some(path) = var(ENV_SECRETS_KEY_FILE).filter(|p| !p.trim().is_empty()) {
             self.secrets.key_file = Some(PathBuf::from(path));

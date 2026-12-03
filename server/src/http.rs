@@ -226,6 +226,8 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(crate::transcode::api::playback))
         .routes(routes!(crate::transcode::api::hls_part))
         .routes(routes!(crate::transcode::api::hls_close))
+        .routes(routes!(crate::transcode::api::hwaccel))
+        .routes(routes!(crate::transcode::api::hwaccel_test))
         .routes(routes!(crate::transcode::optimize::optimize))
         .routes(routes!(crate::transcode::optimize::optimized))
         .routes(routes!(crate::transcode::optimize::optimized_file))

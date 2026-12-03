@@ -64,6 +64,16 @@ test('tvOS brand assets: layered icons and top shelf with the sizes Xcode expect
   assert.deepEqual(pngSize(get(`${BA}/Top Shelf Image.imageset/top-shelf.png`)), [1920, 720]);
 });
 
+test('empty states have no nested <svg> (flutter_svg cannot place them)', () => {
+  for (const sc of ['dark', 'light']) {
+    for (const n of ['library', 'sources', 'search', 'watchlist', 'offline', 'music']) {
+      const s = get(`empty-states/${sc}/${n}.svg`).toString();
+      assert.equal((s.match(/<svg\b/g) || []).length, 1, `${sc}/${n}.svg`);
+      assert.match(s, /id="moon"/);
+    }
+  }
+});
+
 test('container avatar and the in-app mark', () => {
   assert.deepEqual(pngSize(get('container/avatar-512.png')), [512, 512]);
   assert.match(get('logo/mark.svg'), /id="moon"[\s\S]*id="play"/);
@@ -78,6 +88,8 @@ test('every app copy comes from a file of the export', async () => {
     'clients/flutter/app/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png',
     'clients/flutter/app/windows/runner/resources/app_icon.ico',
     'clients/flutter/app/assets/brand/mark.svg',
+    'clients/flutter/app/assets/empty-states/dark/library.svg',
+    'clients/flutter/app/assets/empty-states/light/music.svg',
     'packaging/app/linux/app.kinolune.svg',
   ]) assert.ok(to.includes(t), `no copy to ${t}`);
   assert.ok(!to.some((t) => t.startsWith('distro/')), 'the OS image keeps v1 until its own pass');

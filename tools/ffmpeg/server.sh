@@ -8,9 +8,9 @@
 #
 # Builds the pinned FFmpeg (versions.sh) with FF_SERVER_FLAGS (lib/ffmpeg.sh)
 # against the system libraries of the build host: dav1d (BSD-2-Clause),
-# openh264 (BSD-2-Clause), libva and libdrm (MIT), zlib. The server image
-# (packaging/server/Dockerfile) builds it on the same Alpine as its runtime
-# and copies those shared libraries next to it. The licence gate is the same
+# openh264 (BSD-2-Clause), zimg (WTFPL), libva and libdrm (MIT), zlib. The
+# server image (packaging/server/Dockerfile) builds it on the same Alpine as
+# its runtime and copies those shared libraries next to it. The licence gate is the same
 # as for the client build: the configured tree and the binary must say
 # "LGPL version 2.1 or later" and carry no GPL/nonfree/v3 option.
 #
@@ -68,7 +68,7 @@ for f in "$bdir"/install/lib/lib*.so.*; do
     install -m 0755 "$f" "$out/lib/$soname"
 done
 strip "$out/ffmpeg" "$out/ffprobe" "$out"/lib/*.so.* 2>/dev/null || true
-# System libraries the build links (dav1d, openh264, libva, libdrm, zlib and
+# System libraries the build links (dav1d, openh264, zimg, libva, libdrm, zlib and
 # the C++ runtime of openh264); not the C library itself.
 for lib in $(LD_LIBRARY_PATH="$out/lib" ldd "$out/ffmpeg" "$out/ffprobe" "$out"/lib/*.so.* 2>/dev/null \
              | awk '/=>/ && $3 ~ /^\// {print $3}' | sort -u); do
@@ -94,7 +94,7 @@ cp "$src/LICENSE.md" "$out/licenses/ffmpeg-LICENSE.md"
     echo "Kinolune server FFmpeg (tools/ffmpeg/server.sh, SRV-008)"
     echo "ffmpeg $FFMPEG_VERSION ($FFMPEG_LICENSE) sha256=$FFMPEG_SHA256"
     echo "license: $(grep -F '#define FFMPEG_LICENSE' "$bdir/config.h" | cut -d'"' -f2)"
-    echo "system libraries (in lib/): dav1d (BSD-2-Clause), openh264 (BSD-2-Clause), libva and libdrm (MIT), zlib (Zlib), libstdc++/libgcc_s (GPL-3.0 with the GCC Runtime Library Exception)"
+    echo "system libraries (in lib/): dav1d (BSD-2-Clause), openh264 (BSD-2-Clause), zimg (WTFPL), libva and libdrm (MIT), zlib (Zlib), libstdc++/libgcc_s (GPL-3.0 with the GCC Runtime Library Exception)"
     echo "configure: $(grep -F '#define FFMPEG_CONFIGURATION' "$bdir/config.h" | cut -d'"' -f2-)"
     echo "source: https://github.com/DenisHumen/kinolune/tree/main/tools/ffmpeg"
 } > "$out/BUILDINFO.txt"
