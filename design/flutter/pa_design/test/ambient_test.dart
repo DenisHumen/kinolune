@@ -54,8 +54,8 @@ Widget _ambient({
 /// Ambient light from a poster colour with two glass panels over it.
 Widget _board(PaGlassMode mode) {
   final bg = PaColorScheme.dark.bgBase;
-  final art = PaAccent.muted(
-      PaAccent.ensureContrast(PaTokens.accentLive, bg), saturation: 0.8);
+  final art = PaAccent.muted(PaAccent.ensureContrast(PaTokens.accentLive, bg),
+      saturation: 0.8);
   return Directionality(
     textDirection: TextDirection.ltr,
     child: Center(
@@ -75,8 +75,10 @@ Widget _board(PaGlassMode mode) {
                 padding: const EdgeInsets.all(32),
                 child: Row(
                   children: [
-                    for (final level in [PaGlassLevel.thin, PaGlassLevel.thick])
-                      ...[
+                    for (final level in [
+                      PaGlassLevel.thin,
+                      PaGlassLevel.thick
+                    ]) ...[
                       if (level == PaGlassLevel.thick)
                         const SizedBox(width: 32),
                       Expanded(
@@ -118,11 +120,15 @@ void main() {
 
     test('other TV boxes by memory', () {
       const shield = PaDeviceFacts(
-          manufacturer: 'NVIDIA', model: 'SHIELD Android TV',
-          television: true, memoryMb: 3072);
+          manufacturer: 'NVIDIA',
+          model: 'SHIELD Android TV',
+          television: true,
+          memoryMb: 3072);
       const chromecast = PaDeviceFacts(
-          manufacturer: 'Google', model: 'Chromecast',
-          television: true, memoryMb: 2048);
+          manufacturer: 'Google',
+          model: 'Chromecast',
+          television: true,
+          memoryMb: 2048);
       expect(shield.profile, PaPerformanceProfile.full);
       expect(chromecast.profile, PaPerformanceProfile.reduced);
       // Unknown memory: not a reason by itself.
@@ -131,8 +137,8 @@ void main() {
     });
 
     test('phones: low RAM and battery saver', () {
-      const phone = PaDeviceFacts(manufacturer: 'Google', model: 'Pixel 8',
-          memoryMb: 8192);
+      const phone = PaDeviceFacts(
+          manufacturer: 'Google', model: 'Pixel 8', memoryMb: 8192);
       expect(phone.profile, PaPerformanceProfile.full);
       expect(const PaDeviceFacts(lowRam: true).profile,
           PaPerformanceProfile.reduced);
@@ -140,8 +146,8 @@ void main() {
           PaPerformanceProfile.reduced);
       // An Amazon tablet is not a Fire TV.
       expect(
-          const PaDeviceFacts(manufacturer: 'Amazon', model: 'KFTRWI',
-                  memoryMb: 3072)
+          const PaDeviceFacts(
+                  manufacturer: 'Amazon', model: 'KFTRWI', memoryMb: 3072)
               .profile,
           PaPerformanceProfile.full);
     });

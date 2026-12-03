@@ -37,8 +37,8 @@ Future<Uint8List> _png(Color top, Color rest, double share,
     {int w = 40, int h = 60}) async {
   final rec = ui.PictureRecorder();
   final canvas = Canvas(rec);
-  canvas.drawRect(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-      Paint()..color = rest);
+  canvas.drawRect(
+      Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()), Paint()..color = rest);
   canvas.drawRect(
       Rect.fromLTWH(0, 0, w.toDouble(), h * share), Paint()..color = top);
   final image = await rec.endRecording().toImage(w, h);
@@ -57,18 +57,23 @@ void main() {
     });
 
     test('ensureContrast lightens on dark and darkens on light surfaces', () {
-      final dark = PaColorScheme.dark.bgBase, light = PaColorScheme.light.bgBase;
+      final dark = PaColorScheme.dark.bgBase,
+          light = PaColorScheme.light.bgBase;
       for (final seed in [_bordeaux, _teal, _nearBlack, _grey]) {
         final onDark = PaAccent.ensureContrast(seed, dark);
         expect(PaContrast.ratio(onDark, dark),
-            greaterThanOrEqualTo(PaContrast.text), reason: '$seed on dark');
+            greaterThanOrEqualTo(PaContrast.text),
+            reason: '$seed on dark');
         final onLight = PaAccent.ensureContrast(seed, light);
         expect(PaContrast.ratio(onLight, light),
-            greaterThanOrEqualTo(PaContrast.text), reason: '$seed on light');
+            greaterThanOrEqualTo(PaContrast.text),
+            reason: '$seed on light');
       }
       // Bordeaux on the dark surface: lighter, same hue.
-      final fixed = PaAccent.ensureContrast(_bordeaux, PaColorScheme.dark.bgBase);
-      expect(fixed.computeLuminance(), greaterThan(_bordeaux.computeLuminance()));
+      final fixed =
+          PaAccent.ensureContrast(_bordeaux, PaColorScheme.dark.bgBase);
+      expect(
+          fixed.computeLuminance(), greaterThan(_bordeaux.computeLuminance()));
       expect(HSLColor.fromColor(fixed).hue,
           closeTo(HSLColor.fromColor(_bordeaux).hue, 1.5));
     });
@@ -76,7 +81,8 @@ void main() {
     test('a colour that passes is kept; lightness moves just enough', () {
       final ok = PaAccent.ensureContrast(_white, PaColorScheme.dark.bgBase);
       expect(ok, _white);
-      final fixed = PaAccent.ensureContrast(_bordeaux, PaColorScheme.dark.bgBase);
+      final fixed =
+          PaAccent.ensureContrast(_bordeaux, PaColorScheme.dark.bgBase);
       expect(PaContrast.ratio(fixed, PaColorScheme.dark.bgBase),
           lessThan(PaContrast.text + 0.2));
     });
@@ -116,12 +122,14 @@ void main() {
     });
 
     test('grey, black, white or transparent art has no dominant colour', () {
-      expect(PaAccent.dominant(_rgba([(_grey, 800), (_nearBlack, 200)])), isNull);
+      expect(
+          PaAccent.dominant(_rgba([(_grey, 800), (_nearBlack, 200)])), isNull);
       expect(PaAccent.dominant(_rgba([(_white, 50)])), isNull);
       expect(PaAccent.dominant(_rgba([(_bordeaux.withAlpha(0), 100)])), isNull);
       expect(PaAccent.dominant(Uint8List(0)), isNull);
       // A speck of colour is not enough.
-      expect(PaAccent.dominant(_rgba([(_grey, 1000), (_bordeaux, 10)])), isNull);
+      expect(
+          PaAccent.dominant(_rgba([(_grey, 1000), (_bordeaux, 10)])), isNull);
     });
 
     test('a large image is sampled, not scanned in full', () {
@@ -168,8 +176,8 @@ void main() {
       await tester.pumpWidget(widget);
       expect(got, isNull, reason: 'theme accent until the art is read');
       for (var i = 0; i < 20 && got == null; i++) {
-        await tester.runAsync(() => Future<void>.delayed(
-            const Duration(milliseconds: 20)));
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump();
       }
       // Resampling blends the edge, so compare the hue, not the bytes.
@@ -200,8 +208,8 @@ void main() {
         }),
       ));
       for (var i = 0; i < 10; i++) {
-        await tester.runAsync(() => Future<void>.delayed(
-            const Duration(milliseconds: 20)));
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump();
       }
       expect(got, isNull);

@@ -162,7 +162,12 @@ class _AmbientPainter extends CustomPainter {
       // centre (share of the size), radius (share of the longer side),
       // colour, opacity factor.
       (Offset(0.2 + d * math.sin(t), 0.25 + d * math.cos(t)), 0.65, colour, 1),
-      (Offset(0.85 + d * math.cos(t), 0.8 + d * math.sin(t)), 0.6, secondary, 0.8),
+      (
+        Offset(0.85 + d * math.cos(t), 0.8 + d * math.sin(t)),
+        0.6,
+        secondary,
+        0.8
+      ),
       (Offset(0.6 - d * math.sin(t), 0.1 + d * math.cos(t)), 0.45, colour, 0.6),
     ];
     final longer = size.longestSide;

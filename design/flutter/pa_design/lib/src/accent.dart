@@ -96,7 +96,8 @@ abstract final class PaAccent {
       final i = p * 4;
       if (rgba[i + 3] < 128) continue;
       samples++;
-      final c = _rgb(rgba[i].toDouble(), rgba[i + 1].toDouble(), rgba[i + 2].toDouble());
+      final c = _rgb(
+          rgba[i].toDouble(), rgba[i + 1].toDouble(), rgba[i + 2].toDouble());
       final hsl = HSLColor.fromColor(c);
       if (hsl.saturation < minSaturation ||
           hsl.lightness < minLightness ||
@@ -131,9 +132,11 @@ abstract final class PaAccent {
 
   /// Dominant colour of [image] (see [dominant]).
   static Future<Color?> fromImage(ui.Image image) async {
-    final data = await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+    final data =
+        await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
     if (data == null) return null;
-    return dominant(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+    return dominant(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
   }
 
   /// Dominant colour of [provider], decoded at [size]×[size] px (cheap; the
@@ -250,9 +253,8 @@ class PaDynamicAccent extends InheritedWidget {
   final Color background;
 
   /// The closest dynamic accent, or null.
-  static PaAccentColors? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<PaDynamicAccent>()
-      ?.colors;
+  static PaAccentColors? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PaDynamicAccent>()?.colors;
 
   /// The dynamic accent, or [fallback] with its [PaAccent.onColour].
   static PaAccentColors of(BuildContext context, {required Color fallback}) =>
