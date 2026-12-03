@@ -18,7 +18,7 @@
 
 ```text
 <suite> <test-id> <tracking> <YYYY-MM-DD>
-nextest:pa-server:libraries libraries_are_managed_through_the_api #570 2026-12-02
+nextest:pa-server:libraries libraries_are_managed_through_the_api #566 2026-12-02
 ```
 
 | suite | test-id | что делает CI |

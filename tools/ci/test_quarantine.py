@@ -19,7 +19,7 @@ import quarantine as q  # noqa: E402
 
 LIST = """\
 # comment
-nextest:pa-server:libraries libraries_are_managed_through_the_api #570 2026-12-02
+nextest:pa-server:libraries libraries_are_managed_through_the_api #566 2026-12-02
 nextest:pa-library:lib profiles::tests::pin_hash_round_trip BUG-038 2026-12-01
 flutter:app test/flaky_test.dart BUG-1 2026-12-03
 xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVEngineContractTests/testPlayPause BUG-039 2026-12-01
@@ -53,7 +53,7 @@ class Parse(unittest.TestCase):
         entries, errors = q.parse(LIST)
         self.assertEqual(errors, [])
         self.assertEqual([e.kind for e in entries], ["nextest", "nextest", "flutter", "xcode"])
-        self.assertEqual(entries[0].tracking, "#570")
+        self.assertEqual(entries[0].tracking, "#566")
         self.assertEqual(entries[0].added, dt.date(2026, 12, 2))
 
     def test_errors(self) -> None:
