@@ -331,7 +331,11 @@ void main() {
     final helix = FakeTwitchBackend.demo(now: demoNow);
     final services = await twitchServices(twitch: helix);
     await t.pumpWidget(
-      testApp(services, formFactor: FormFactor.desktop, section: Section.twitch),
+      testApp(
+        services,
+        formFactor: FormFactor.desktop,
+        section: Section.twitch,
+      ),
     );
     await settle(t);
     final context = t.element(_key('twitch-favorite-quietkettle'));

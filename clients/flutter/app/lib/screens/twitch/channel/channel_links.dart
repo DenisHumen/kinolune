@@ -165,8 +165,8 @@ class ChannelPanel {
   final List<PanelBlock> body;
 
   /// The banner's link, then those of the text, without doubles.
-  List<ChannelLink> get links => {?link, ...body.expand((b) => b.links)}
-      .toList();
+  List<ChannelLink> get links =>
+      {?link, ...body.expand((b) => b.links)}.toList();
 }
 
 /// The panels of a channel as the core gives them.
@@ -183,8 +183,9 @@ class ChannelPanelsData {
 /// Loads the GQL panels of the channel with Twitch user id `channelId`;
 /// null: not available (then the Helix description is shown). Set only in
 /// full builds, by the core binding of `pa_twitch::panels`; tests set it.
-typedef ChannelPanelsLoader =
-    Future<ChannelPanelsData?> Function(String channelId);
+typedef ChannelPanelsLoader = Future<ChannelPanelsData?> Function(
+  String channelId,
+);
 
 /// The loader of this app; null until the core provides one.
 ChannelPanelsLoader? channelPanelsLoader;
@@ -262,7 +263,11 @@ List<PanelBlock> descriptionBlocks(String text) {
   return out;
 }
 
-final _url = RegExp(r'https?://[^\s<>"' "']+", caseSensitive: false);
+final _url = RegExp(
+  r'https?://[^\s<>"'
+  "']+",
+  caseSensitive: false,
+);
 
 /// [text] split into text and the links of its bare http(s) URLs; a URL
 /// that fails [ChannelLink.parse] stays text.
@@ -275,7 +280,8 @@ List<PanelRun> autolinkRuns(String text, {bool bold = false}) {
     while (raw.isNotEmpty) {
       final last = raw[raw.length - 1];
       final unbalanced =
-          last == ')' && '('.allMatches(raw).length < ')'.allMatches(raw).length;
+          last == ')' &&
+          '('.allMatches(raw).length < ')'.allMatches(raw).length;
       if ('.,;:!?'.contains(last) || unbalanced) {
         raw = raw.substring(0, raw.length - 1);
       } else {
@@ -460,7 +466,10 @@ class ChannelLinkButtons extends StatelessWidget {
     runSpacing: 8,
     children: [
       for (final link in links)
-        ChannelLinkButton(key: ValueKey('twitch-channel-link-$link'), link: link),
+        ChannelLinkButton(
+          key: ValueKey('twitch-channel-link-$link'),
+          link: link,
+        ),
     ],
   );
 }
@@ -481,7 +490,8 @@ class ChannelLinkButton extends StatelessWidget {
     final d = KDensity.of(context);
     final u = link.url;
     final title =
-        label ?? '${link.domain}${u.path == '/' || u.path.isEmpty ? '' : u.path}';
+        label ??
+        '${link.domain}${u.path == '/' || u.path.isEmpty ? '' : u.path}';
     final where = l.twitchLinksOpensInBrowser(link.domain);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: d.isTv ? 420 : 320),

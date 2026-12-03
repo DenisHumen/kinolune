@@ -2708,5 +2708,12 @@
   "twitchLatencyAutoCatchUpHint": "[Þļáýš šļíĝĥţļý ƒášţéŕ (úþ ţó 1.1×) úñţíļ ƀáçķ áţ ţĥé ļíṽé éðĝé. Ñéṽéŕ ðúŕíñĝ áðš.·································]",
   "twitchLatencyBehindOffer": "[Ɓéĥíñð ţĥé ƀŕóáðçášţ ƀý·········· {time}]",
   "twitchLatencyCatchUpAction": "[Çáţçĥ úþ····]",
-  "twitchLatencyDismiss": "[Ðíšɱíšš···]"
+  "twitchLatencyDismiss": "[Ðíšɱíšš···]",
+  "twitchLinksTab": "[Çĥáññéļ ļíñķš······]",
+  "twitchLinksTabCount": "[Çĥáññéļ ļíñķš:······ {count}]",
+  "twitchLinksOpensInBrowser": "[óþéñš íñ ýóúŕ ƀŕóŵšéŕ ··········· {domain}]",
+  "twitchLinksExtensionsOnTwitch": "[Éẋţéñšíóñš áŕé óñ Ţŵíţçĥ··········]",
+  "twitchLinksEmpty": "[Ţĥé çĥáññéļ ĥáš ñó ļíñķš.··········]",
+  "twitchLinksOpenOnPhone": "[Óþéñ óñ ýóúŕ þĥóñé········]",
+  "twitchLinksQrHint": "[Þóíñţ ýóúŕ þĥóñé'š çáɱéŕá áţ ţĥé çóðé ţó óþéñ ţĥé ļíñķ íñ íţš ƀŕóŵšéŕ.····························]"
 }
