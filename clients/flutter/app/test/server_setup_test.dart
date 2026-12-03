@@ -181,6 +181,13 @@ class FakeSetupLink implements ServerSetupLink {
   bool setUp = false;
   FakeSession? session;
 
+  /// PKG-001: what [compat] answers (not recorded in [calls]).
+  ServerCompat compatAnswer = const ServerCompat(serverMajor: 1);
+
+  @override
+  Future<ServerCompat> compat(String address, {String? fingerprint}) async =>
+      compatAnswer;
+
   @override
   Future<ServerProbe> probe(String address, {String? fingerprint}) async {
     calls.add('probe $address $fingerprint');
@@ -599,6 +606,34 @@ void main() {
       await _tap(tester, 'server-remove-confirm');
       expect(session.calls, contains('remove 1'));
       expect(find.byKey(const ValueKey('server-library-1')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final lang in ['ru', 'en', 'uk']) {
+    testWidgets('Settings → Server in $lang shows who must update '
+        '(PKG-001)', (tester) async {
+      final l = lookupAppLocalizations(Locale(lang));
+      final env = await _services(onboarded: true, locale: Locale(lang));
+      env.setup.compatAnswer = const ServerCompat(
+        serverMajor: 1,
+        server: ServerCompatAdvice.updateServer,
+        serverAppVersion: '2.0.0',
+      );
+      await env.link.signIn(
+        address: _address,
+        fingerprint: _fp,
+        username: 'Denys',
+        password: 'x',
+        name: 'Living room',
+      );
+      await env.services.refreshSources();
+      setSurface(tester, const Size(1280, 900));
+      await tester.pumpWidget(testApp(env.services, section: Section.settings));
+      await settle(tester);
+      final source = env.services.managedSources.single;
+      await _tap(tester, 'settings-server-${source.id}');
+      expect(find.text(l.serverCompatServerOutdated('2.0.0')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

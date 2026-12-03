@@ -24,6 +24,25 @@ pub struct Health {
     /// servers do not say; they count as set up.
     #[serde(default)]
     pub setup_required: bool,
+    /// What the server learned from its channel's `releases.json`
+    /// (PKG-001, API 1.12); absent on older servers and before the first
+    /// check.
+    #[serde(default)]
+    pub compat: Option<ServerCompat>,
+}
+
+/// `compat` of `/health`: the server's view of the current apps.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ServerCompat {
+    /// `compatible`, `update_server`, `ahead_of_apps` or `unknown`; new
+    /// values may come.
+    pub advice: String,
+    /// The newest app release of the server's channel.
+    #[serde(default)]
+    pub app_version: Option<String>,
+    /// When the manifest was read, Unix ms.
+    #[serde(default)]
+    pub checked_ms: Option<u64>,
 }
 
 /// `POST /api/v1/auth/setup`: the new owner, signed in.
