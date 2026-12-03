@@ -4,6 +4,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaGlassSettings, PaPerformanceProfile;
 
 import 'branding.dart';
 import 'fakes/fake_library.dart';
@@ -50,7 +52,12 @@ class KinoluneApp extends StatefulWidget {
     this.initialSection = Section.home,
     this.libmpvMissing = false,
     this.menuBar,
+    this.performance = PaPerformanceProfile.full,
   });
+
+  /// DSN-012: the device performance profile; reduced turns the liquid
+  /// glass opaque (no backdrop blur) and the ambient light still.
+  final PaPerformanceProfile performance;
 
   /// The macOS menu bar (UI-022); null = on macOS only (tests force it).
   final bool? menuBar;
@@ -276,8 +283,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
         FocusManager.instance.highlightStrategy =
             FocusHighlightStrategy.alwaysTraditional;
       }
-      // UI-022: the macOS menu bar (nothing elsewhere).
-      return AppMenuBar(
+      // UI-022: the macOS menu bar (nothing elsewhere). DSN-012: glass
+      // settings of the device for every screen.
+      return PaGlassSettings(
+        performance: widget.performance,
+        child: AppMenuBar(
         enabled: widget.menuBar,
         child: KeepFocusVisible(
           enabled: !tv,
@@ -365,6 +375,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
               );
             },
           ),
+        ),
         ),
       );
     },
