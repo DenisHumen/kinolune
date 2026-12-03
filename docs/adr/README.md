@@ -12,7 +12,7 @@
 | [0004](0004-no-project-servers-local-sync.md) | Без серверов проекта; синхронизация через устройства и хранилища пользователя | Принят | SYNC-*, SRV-*, CORE-014 |
 | [0005](0005-license-mpl2-dco.md) | Лицензия кода MPL-2.0 и DCO вместо CLA | Принят (DEC-002) | REPO-002 |
 | [0006](0006-public-monorepo-layout-ownership.md) | Один публичный монорепо, раскладка каталогов и владение ими | Принят (DEC-001) | REPO-001, REPO-011, META-001 |
-| [0007](0007-store-full-build-flavors.md) | Два флейвора сборки — `store` и `full` | Принят; донаты в store — предложен (DEC-003) | CORE-013, PKG-014, PKG-015 |
+| [0007](0007-store-full-build-flavors.md) | Два флейвора сборки — `store` и `full` | Принят; донаты в store — решены (ADR-0011, [0208](0208-store-payments-policy.md)) | CORE-013, PKG-014, PKG-015 |
 | [0008](0008-android-player-embedding.md) | Встраивание плеера в Android: Activity + Flutter OSD, запасной — нативные контролы | Предложен (нужны замеры на реальном Android TV) | PLAY-AND-001 |
 | [0009](0009-desktop-player-embedding.md) | Встраивание libmpv во Flutter-десктоп: texture по умолчанию, нативное окно для HDR | Предложен (нужны замеры Windows/macOS) | PLAY-DSK-001, PLAY-DSK-009 |
 | [0010](0010-nas-os-phase0.md) | NAS-ОС, фаза 0: bootc-основа, Go для установщика и демонов, медиасервер в образе | Принят | DIST-001 |
@@ -212,6 +212,7 @@
 | [0204](0204-anidb-account.md) | AniDB с аккаунтом пользователя (META-011): UDP `FILE` по ed2k и размеру, HTTP с жёстким кэшем, хэш побеждает имя | Предложен | META-011 |
 | [0205](0205-twitch-auth-sync.md) | Вход в Twitch на всех своих устройствах (TWI-045): одна пара токенов на профиль в LWW-регистре `twitch_auth/<profile>` (`twitch_auth.set`/`.clear`), токены в E2E-контейнере `seal` ключа семьи (контекст `twitch-auth:<profile>:<user_id>`), валидатор не пропускает токен открытым текстом, в общую папку `set` не пишется; обновивший токен публикует новую пару, получивший `invalid_grant` берёт пару семьи и ждёт её до 2 мин; «выйти здесь» — флаг устройства `twitch_auth.device` без отзыва, «выйти везде» — `/oauth2/revoke` и надгробие; бесплатно, без нашего облака | Предложен | TWI-045 |
 | [0206](0206-server-secrets-key-outside-data.md) | Ключ секретов сервера — вне каталога данных (BUG-044) | Предложен | BUG-044 |
+| [0208](0208-store-payments-policy.md) | Деньги в store-сборках: только биллинг стора, ссылок на оплату нет; донаты, чаевые и Kinolune+ через шов `StorePayments` (LEGAL-008) | Принят | LEGAL-008, PKG-015, SUB-016 |
 | [0209](0209-server-storage.md) | Хранилище на сервере: места, квоты, корзина, дашборд, `storage.alert` (SRV-015) | Предложен | SRV-015 |
 
 ## Запланированные ADR
