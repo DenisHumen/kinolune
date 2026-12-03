@@ -56,3 +56,7 @@ const kDonationLinks = <DonationLink>[
   DonationLink('Liberapay', ''),
   DonationLink('Ko-fi', ''),
 ];
+
+/// Name of the paid subscription (ADR-0136, STRATEGY §12). Shown only by
+/// `widgets/kinolune_plus.dart`, and not before the launch (M13).
+const kPlusName = 'Kinolune+';

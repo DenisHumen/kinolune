@@ -17,6 +17,7 @@ import '../licenses.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/kinolune_plus.dart';
 import '../widgets/logo.dart';
 import '../widgets/settings_tiles.dart';
 
@@ -74,6 +75,8 @@ class AboutScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
+              // SUB-002: the account place, hidden until M13.
+              const _Narrow(child: KinolunePlusAccountSlot()),
               _Narrow(child: _BuildSection(info: info)),
               // PKG-018: check and install (full), or the store (store).
               _Narrow(
