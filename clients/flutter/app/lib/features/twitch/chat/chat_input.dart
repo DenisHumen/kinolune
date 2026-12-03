@@ -6,8 +6,6 @@
 // autocomplete from recent chatters and emote autocomplete (`:code`, Tab)
 // from the channel and global sets; a slow-mode countdown after a message;
 // Twitch's reasons for a dropped message in the user's language.
-// TWI-049: a reply bar ("Replying to @name: …", Esc or × cancels) above
-// the field; the message then goes out as a reply to that line.
 
 import 'dart:async';
 import 'dart:io';
@@ -97,19 +95,10 @@ class TwitchChatInputState extends State<TwitchChatInput> {
   }
 
   ChatRoomModes _modes = const ChatRoomModes();
-  ChatLine? _reply;
 
   void _changed() {
-    if (_c.roomModes != _modes || !identical(_c.replyTarget, _reply)) {
-      setState(() {
-        _modes = _c.roomModes;
-        _reply = _c.replyTarget;
-      });
-    }
+    if (_c.roomModes != _modes) setState(() => _modes = _c.roomModes);
   }
-
-  /// Puts the cursor into the field (after "Reply").
-  void focusField() => _focus.requestFocus();
 
   /// Puts `@name ` into the input (the "Mention" action on a line).
   void mention(String name) {
@@ -171,13 +160,7 @@ class TwitchChatInputState extends State<TwitchChatInput> {
       }
       return KeyEventResult.ignored;
     }
-    if (_suggestions.isEmpty) {
-      if (k == LogicalKeyboardKey.escape && _c.replyTarget != null) {
-        _c.cancelReply();
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    }
+    if (_suggestions.isEmpty) return KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
       final d = k == LogicalKeyboardKey.arrowDown ? 1 : -1;
       setState(() {
@@ -207,13 +190,9 @@ class TwitchChatInputState extends State<TwitchChatInput> {
       _error = null;
     });
     final l = context.l10n;
-    final reply = _c.replyTarget;
-    final result = await _feed.send(text, replyTo: reply?.id);
+    final result = await _feed.send(text);
     if (!mounted) return;
     widget.onSendResult?.call(text, result);
-    if (result is ChatSent && identical(_c.replyTarget, reply)) {
-      _c.cancelReply();
-    }
     setState(() {
       _sending = false;
       switch (result) {
@@ -273,10 +252,6 @@ class TwitchChatInputState extends State<TwitchChatInput> {
     if (_suggestions.isNotEmpty) {
       children.add(_suggestionList(style));
     }
-    final reply = _c.replyTarget;
-    if (reply != null && _feed.canSend) {
-      children.add(_replyBar(l, style, small, reply));
-    }
     children.add(
       Padding(
         padding: style.padding.add(
@@ -308,62 +283,6 @@ class TwitchChatInputState extends State<TwitchChatInput> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: children,
-      ),
-    );
-  }
-
-  Widget _replyBar(
-    AppLocalizations l,
-    ChatStyle style,
-    TextStyle small,
-    ChatLine reply,
-  ) {
-    final name = reply.displayName.isEmpty ? reply.login : reply.displayName;
-    final text = reply.plainText;
-    return Container(
-      key: const ValueKey('twitch-chat-reply-bar'),
-      color: KColors.bgElevated2,
-      padding: EdgeInsetsDirectional.only(
-        start: style.padding.left,
-        top: style.lineGap / 2,
-        bottom: style.lineGap / 2,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.reply_rounded,
-            size: style.fontSize * 1.1,
-            color: KColors.accentSoft,
-          ),
-          SizedBox(width: style.fontSize * .4),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: l.twitchChatUxReplyingTo),
-                  TextSpan(
-                    text: ' @$name',
-                    style: TextStyle(
-                      color: style.text,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (text.isNotEmpty) TextSpan(text: ': $text'),
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: small,
-            ),
-          ),
-          IconButton(
-            key: const ValueKey('twitch-chat-reply-cancel'),
-            tooltip: l.twitchChatUxCancelReply,
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close_rounded),
-            onPressed: _c.cancelReply,
-          ),
-        ],
       ),
     );
   }
