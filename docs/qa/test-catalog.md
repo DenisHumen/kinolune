@@ -2466,8 +2466,11 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | DESK-16 | Ссылки kinolune:// зарегистрированы: Windows — установщиком (portable-zip — нет), Linux — app.kinolune.desktop (x-scheme-handler/kinolune), macOS — Info.plist; ссылка из браузера открывает Kinolune | — | — | — | — | — | ⬜ | ⬜ | ⬜ |
 | DESK-17 | Длинные списки и Tab: после круга по длинной подстранице («Стиль субтитров») и боковой панели Tab снова доходит до «Назад» вверху; ряд, прокрученный к последней карточке (серии сезона), Tab входит с первой карточки, Shift+Tab из ряда ниже — с последней | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
 | DESK-18 | Windows и Linux: Ctrl+1…Ctrl+7 → разделы в порядке бокового меню (скрытый раздел — ничего), Ctrl+F → «Поиск», Ctrl+, → «Настройки», Ctrl+O → «Источники»; на ТВ и до выбора профиля — ничего | — | — | — | — | — | — | 🤖 | 🤖 |
+| DESK-19 | Боковая кнопка мыши «Назад» → как «Назад»: сначала закрывается плеер, диалог или страница поверх приложения, затем страница раздела, затем открывается «Главная»; на «Главной» ничего не происходит, приложение не закрывается; на ТВ и до выбора профиля — ничего | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
+| DESK-20 | Windows и Linux: F11 → окно на весь экран (без заголовка и панели задач), ещё раз F11 → обычное окно; в плеере F по-прежнему работает | — | — | — | — | — | — | 🤖 | 🤖 |
+| DESK-21 | Linux: Ctrl+Q закрывает Kinolune, как другие приложения GNOME и KDE; на Windows Ctrl+Q ничего не делает (там Alt+F4) | — | — | — | — | — | — | 🤖 | 🤖 |
 
-Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18 — `test/app_menu_test.dart`.
+Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18…DESK-21 — `test/app_menu_test.dart`.
 
 ### Меню-бар macOS
 

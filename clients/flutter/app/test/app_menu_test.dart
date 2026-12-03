@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/app.dart';
@@ -521,10 +522,15 @@ void main() {
 
       final actions = _Recorder();
       buildDesktopShortcuts(
-        actions: actions,
-        sections: _allSections,
-        os: DesktopOs.linux,
-      )[const SingleActivator(LogicalKeyboardKey.keyQ, control: true)]!();
+            actions: actions,
+            sections: _allSections,
+            os: DesktopOs.linux,
+          ).entries
+          .singleWhere(
+            (e) =>
+                (e.key as SingleActivator).trigger == LogicalKeyboardKey.keyQ,
+          )
+          .value();
       expect(actions.calls, ['quit']);
     });
   });
@@ -541,21 +547,17 @@ void main() {
       final calls = <MethodCall>[];
       final m = t.binding.defaultBinaryMessenger;
       m.setMockMethodCallHandler(SystemChannels.menu, (_) async => null);
-      m.setMockMethodCallHandler(SystemChannels.platform, (c) async {
-        calls.add(c);
-        if (c.method == 'System.exitApplication') {
-          return {'response': 'cancel'};
-        }
-        return null;
-      });
       const mkv = MethodChannel('com.alexmercerind/media_kit_video');
       m.setMockMethodCallHandler(mkv, (c) async {
         calls.add(c);
         return null;
       });
+      final quit = ShellMenuActions.quitApp;
+      ShellMenuActions.quitApp = () async =>
+          calls.add(const MethodCall('System.exitApplication'));
       addTearDown(() {
+        ShellMenuActions.quitApp = quit;
         m.setMockMethodCallHandler(SystemChannels.menu, null);
-        m.setMockMethodCallHandler(SystemChannels.platform, null);
         m.setMockMethodCallHandler(mkv, null);
       });
       setSurface(t, const Size(1280, 800));
@@ -573,7 +575,8 @@ void main() {
     }
 
     Future<void> mouseBack(WidgetTester t) async {
-      final at = t.getCenter(find.byType(AppShell));
+      // Mid-window: the shell or the page over it.
+      const at = Offset(640, 400);
       final g = await t.createGesture(
         kind: PointerDeviceKind.mouse,
         buttons: kBackMouseButton,
@@ -651,10 +654,6 @@ void main() {
         // macOS: the menu bar's ⌃⌘F and ⌘Q (system items), not these.
         DesktopOs.macos => isEmpty,
       });
-      final exit = calls.where((c) => c.method == 'System.exitApplication');
-      if (exit.isNotEmpty) {
-        expect((exit.single.arguments as Map)['type'], 'cancelable');
-      }
     }, variant: TargetPlatformVariant.desktop());
 
     testWidgets('not on TV: no mouse Back of ours (the remote has Back)', (

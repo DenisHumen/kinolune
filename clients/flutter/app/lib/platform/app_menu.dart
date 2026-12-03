@@ -19,8 +19,10 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitType;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -182,11 +184,14 @@ class ShellMenuActions implements AppMenuActions {
     unawaited(setWindowFullscreen(_fullscreen));
   }
 
-  /// Cancelable: the app may still save its state as on closing the window.
   @override
-  void quit() => unawaited(
-    ServicesBinding.instance.exitApplication(AppExitType.cancelable),
-  );
+  void quit() => unawaited(quitApp());
+
+  /// Cancelable: the app may still save its state as on closing the window.
+  /// Tests replace it (the test binding never exits).
+  @visibleForTesting
+  static Future<void> Function() quitApp = () =>
+      ServicesBinding.instance.exitApplication(AppExitType.cancelable);
 
   @override
   void playback(MediaSessionCommand command) => _session.send(command);
