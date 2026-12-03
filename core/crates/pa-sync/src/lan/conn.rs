@@ -203,6 +203,10 @@ where
     let mut anti_entropy = tokio::time::interval(shared.config.anti_entropy);
     anti_entropy.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     anti_entropy.tick().await;
+    // SYNC-018: the clock offset to the peer, at once and then now and
+    // then (a peer that does not know `time` ignores it).
+    let mut measure = tokio::time::interval(shared.config.measure);
+    measure.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             got = next(&mut stream, dead_after) => {
@@ -210,6 +214,7 @@ where
                 shared.lock().on_message(id, &raw, msg);
             }
             _ = anti_entropy.tick() => shared.lock().anti_entropy(id),
+            _ = measure.tick() => shared.lock().measure(id),
         }
     }
 }

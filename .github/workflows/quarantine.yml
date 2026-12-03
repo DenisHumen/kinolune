@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MPL-2.0
+# Quarantine of known flaky tests (docs/dev/flaky-tests.md): the list is well
+# formed, its tests exist and .config/nextest.toml carries its retries; and,
+# informational only, which entries sit there longer than 14 days.
+name: Flaky test quarantine
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+    paths:
+      - "tools/ci/quarantine.txt"
+      - "tools/ci/quarantine.py"
+      - "tools/ci/test_quarantine.py"
+      - ".config/nextest.toml"
+      - ".github/workflows/quarantine.yml"
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * *"   # daily: entries age even when nobody touches the list
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    name: Quarantine list in sync
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests of the quarantine tool
+        run: python3 -m unittest tools/ci/test_quarantine.py
+      - name: List and nextest.toml agree, listed tests exist
+        run: python3 tools/ci/quarantine.py check
+
+  age:
+    # Warnings (annotations + step summary) for entries older than 14 days.
+    # Always exits 0: a failed job would turn the whole workflow run red, and
+    # the lander refuses branches whose latest run of any workflow failed.
+    name: Quarantine age (informational)
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Entries older than 14 days
+        run: python3 tools/ci/quarantine.py stale --days 14

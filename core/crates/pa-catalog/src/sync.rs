@@ -126,7 +126,7 @@ impl Catalog {
         };
         // Orders this device's next ops after it; the durable last-writer-
         // wins check is against the registers in `label_sync`.
-        replica.receive(op, now_ms())?;
+        replica.receive_saved(&conn, op, now_ms())?;
         let tx = conn.transaction()?;
         let changed = crate::label_sync::apply_remote(&tx, op)?;
         tx.commit()?;
@@ -183,7 +183,7 @@ impl Catalog {
         let Some(replica) = sync.as_mut() else {
             return Ok(false);
         };
-        replica.receive(op, now_ms())?;
+        replica.receive_saved(&conn, op, now_ms())?;
         let ctx = self.source_sync_lock();
         let tx = conn.transaction()?;
         let applied = pa_sync::profiles::apply_remote(&tx, ctx.seal.as_ref(), op, now_ms())?;
@@ -205,7 +205,7 @@ impl Catalog {
         };
         // Orders this device's next ops after it; the durable last-writer-
         // wins check is against the stamps in `sources`.
-        replica.receive(op, now_ms())?;
+        replica.receive_saved(&conn, op, now_ms())?;
         let ctx = self.source_sync_lock();
         let tx = conn.transaction()?;
         let applied =

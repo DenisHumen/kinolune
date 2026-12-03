@@ -11,9 +11,9 @@
 #                                         #   analyze and clippy for what changed
 #   tools/dev/test-affected.sh -- test/foo_test.dart   # these Flutter app files only
 #
-# The two matrix files test/text_scale_test.dart and test/l10n_layout_test.dart
-# (every locale x every screen; ~4 and ~3 min alone, the long pole of any
-# selection) are deferred to --full unless --with-slow is given, they are
+# The matrix files test/text_scale_*_test.dart and test/l10n_layout_*_test.dart
+# (every locale x every screen, split per locale and surface group; ~4 and ~3 min
+# in total, the long pole of any selection) are deferred to --full unless --with-slow is given, they are
 # named explicitly, or the change touches .arb strings.
 #
 # Options: --base REF (default origin/main), --flavors store|full|both, --with-slow,
@@ -29,7 +29,6 @@ cd "$ROOT" || exit 2
 . "$HERE/build-env.sh"
 
 BASE=origin/main FLAVORS=store FULL=0 LIST=0 RUST=1 FLUTTER=1 SLOW=0 J=$KINOLUNE_JOBS
-SLOW_FILES="test/text_scale_test.dart test/l10n_layout_test.dart"
 EXPLICIT=()
 while [ $# -gt 0 ]; do
   case $1 in
@@ -102,7 +101,10 @@ flutter_project() { # flutter_project <dir>
       local kept=() f deferred=()
       [ ${#files[@]} -eq 0 ] && mapfile -t files < <(cd "$dir" && find test -name '*_test.dart' | sort)
       for f in "${files[@]}"; do
-        if [[ " $SLOW_FILES " == *" $f "* ]]; then deferred+=("$f"); else kept+=("$f"); fi
+        case $f in
+          test/text_scale*_test.dart | test/l10n_layout*_test.dart) deferred+=("$f") ;;
+          *) kept+=("$f") ;;
+        esac
       done
       [ ${#deferred[@]} -gt 0 ] && echo "deferred to --full: ${deferred[*]}"
       files=("${kept[@]}")

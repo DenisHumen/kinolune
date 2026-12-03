@@ -191,6 +191,66 @@ pub(crate) async fn setup(
     Ok((StatusCode::CREATED, Json(SetupResponse { user, tokens })).into_response())
 }
 
+/// A device's question to a server that is not set up yet (BUG-046).
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetupProofRequest {
+    /// A fresh random nonce of the device: 64 hex characters.
+    pub nonce: String,
+}
+
+/// The server's answer: it knows the setup code and holds its certificate.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SetupProofResponse {
+    /// HMAC-SHA-256 keyed with the setup code (letters and digits, upper
+    /// case) over `"kinolune setup proof v1\0"`, the nonce and the SHA-256
+    /// of the server's TLS certificate: 64 hex characters.
+    pub proof: String,
+    /// The certificate the proof is for, `sha256:<64 hex>`.
+    pub fingerprint: String,
+}
+
+/// Proves the server's certificate with the setup code.
+///
+/// Before a device sends the setup code it asks the server to prove that
+/// it knows the code and holds the certificate the device sees: a man in
+/// the middle with its own certificate cannot (BUG-046). Only while no
+/// administrator exists and only over HTTPS.
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/setup/proof",
+    tag = "auth",
+    operation_id = "setupProof",
+    request_body = SetupProofRequest,
+    responses(
+        (status = 200, description = "The proof", body = SetupProofResponse),
+        (status = 400, description = "Invalid nonce", body = ApiError),
+        (status = 401, description = "Invalid access token", body = ApiError),
+        (status = 409, description = "Set up already, no setup code, or TLS is off", body = ApiError),
+    )
+)]
+pub(crate) async fn setup_proof(
+    State(auth): State<Auth>,
+    State(pairing): State<crate::pairing::Pairing>,
+    body: Bytes,
+) -> Result<Response, AuthError> {
+    let req: SetupProofRequest = parse(&body)?;
+    let nonce = super::unhex32(req.nonce.trim())
+        .ok_or_else(|| AuthError::Invalid("nonce: 64 hex characters".into()))?;
+    let fingerprint = pairing
+        .tls_fingerprint()
+        .and_then(|f| f.parse::<pa_discovery::Fingerprint>().ok())
+        .ok_or(AuthError::Conflict(
+            "TLS is off: there is no certificate to prove",
+        ))?;
+    let proof = auth.setup_proof(&nonce, &fingerprint)?;
+    Ok(Json(SetupProofResponse {
+        proof: super::hex(&proof),
+        fingerprint: fingerprint.to_string(),
+    })
+    .into_response())
+}
+
 /// Signs in with name and password.
 ///
 /// With the access token of a device session in `Authorization`, the new

@@ -65,10 +65,14 @@ class ChatLine {
     this.fragments = const [],
     this.isAction = false,
     this.replyTo,
+    this.replyParentId,
+    this.replyParentLogin,
+    this.replyParentBody,
     this.noticeText,
     this.highlighted = false,
     this.firstMessage = false,
     this.mention = false,
+    this.timeMs,
     this.system,
   });
 
@@ -83,10 +87,14 @@ class ChatLine {
       fragments = const [],
       isAction = false,
       replyTo = null,
+      replyParentId = null,
+      replyParentLogin = null,
+      replyParentBody = null,
       noticeText = null,
       highlighted = false,
       firstMessage = false,
-      mention = false;
+      mention = false,
+      timeMs = null;
 
   final String id;
   final ChatLineKind kind;
@@ -99,13 +107,28 @@ class ChatLine {
   final List<ChatBadge> badges;
   final List<ChatFragment> fragments;
   final bool isAction;
+
+  /// Display name of the author this line replies to.
   final String? replyTo;
+
+  /// Id of the line this one replies to (TWI-049): the quote above the
+  /// reply, taken from the line on screen when it is still there.
+  final String? replyParentId;
+
+  /// Login of the parent's author.
+  final String? replyParentLogin;
+
+  /// Text of the parent as Twitch quotes it (the parent may be gone).
+  final String? replyParentBody;
   final String? noticeText;
   final bool highlighted;
   final bool firstMessage;
 
   /// Names the signed-in user or a highlight keyword (TWI-024).
   final bool mention;
+
+  /// Server time, Unix milliseconds (null: unknown, e.g. a test line).
+  final int? timeMs;
 
   /// Text of a system line, localised by the view.
   final ChatSystemText? system;
@@ -120,6 +143,19 @@ class ChatLine {
     if (login.isEmpty || displayName.toLowerCase() == login) return displayName;
     return '$displayName ($login)';
   }
+
+  /// The name to put after `@`: the display name when it is the login in
+  /// another case, otherwise the login.
+  String get mentionName =>
+      displayName.isNotEmpty && displayName.toLowerCase() == login.toLowerCase()
+      ? displayName
+      : login;
+
+  /// The text without emote images (emote codes in their place).
+  String get plainText => fragments.map((f) => f.text).join();
+
+  /// Is a reply to another line.
+  bool get isReply => replyTo != null || replyParentId != null;
 }
 
 /// System texts the view localises.
@@ -374,11 +410,15 @@ class ManualChatFeed implements ChatFeed {
 
   ChatSendResult sendResult;
   final sent = <String>[];
+
+  /// The parent id of every sent text (null: not a reply), in order.
+  final sentReplyTo = <String?>[];
   ChatSettings? filters;
 
   @override
   Future<ChatSendResult> send(String text, {String? replyTo}) async {
     sent.add(text);
+    sentReplyTo.add(replyTo);
     return sendResult;
   }
 

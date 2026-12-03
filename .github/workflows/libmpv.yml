@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# LGPL-2.1+ libmpv (PLAY-002): mpv -Dgpl=false + libplacebo + libass on top of
+# LGPL-2.1+ libmpv (PLAY-002): mpv -Dgpl=false + libplacebo (+ libdovi,
+# PLAY-014) + libass on top of
 # our LGPL FFmpeg (tools/ffmpeg), for Linux, Windows, Android (3 ABIs), macOS
 # and (PLAY-APL-013, AlphaPlayerKit) iOS, tvOS and their simulators.
 # Runs the licence gate on every artifact and uploads the result. A build is
@@ -15,16 +16,8 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    paths:
-      - "tools/mpv/**"
-      - "tools/ffmpeg/**"
-      # PLAY-AND-004: the Media3 FFmpeg audio extension is built on the Android FFmpeg of this workflow.
-      - "tools/media3-ffmpeg/**"
-      # Inputs of the subtitle golden frames (tools/mpv/tests/subtitles).
-      - "tools/qa/media/pgs.py"
-      - "tools/qa/media/texts.py"
-      - "tools/ci/prebuilt.sh"
-      - ".github/workflows/libmpv.yml"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   workflow_dispatch:
   # release-app.yml (PLAY-013): the app bundles these artifacts. `release`
   # builds only what the app ships (Linux x86_64, Windows x86_64, Android
@@ -37,6 +30,10 @@ on:
   # sources) as `prebuilt-*` workflow artifacts for the release `prebuilt`.
   workflow_call:
     inputs:
+      # Set only when another workflow calls this one: it always builds (affected.yml).
+      called:
+        type: boolean
+        default: true
       release:
         type: boolean
         default: false
@@ -67,8 +64,29 @@ env:
   NINJA_VERSION: "1.11.1.4"
 
 jobs:
-  sources:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    # Drafts skip the gate too: every job below needs a non-draft PR.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    uses: ./.github/workflows/affected.yml
+    with:
+      force: ${{ inputs.called == true }}
+      patterns: |
+        tools/mpv/**
+        tools/ffmpeg/**
+        # PLAY-AND-004: the Media3 FFmpeg audio extension is built on the Android FFmpeg of this workflow.
+        tools/media3-ffmpeg/**
+        # Inputs of the subtitle golden frames (tools/mpv/tests/subtitles).
+        tools/qa/media/pgs.py
+        tools/qa/media/texts.py
+        tools/ci/prebuilt.sh
+        .github/workflows/libmpv.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+
+  sources:
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: Sources and GPL canary
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -107,6 +125,14 @@ jobs:
           printf '%s\n' '#define CONFIGURATION "-Dgpl=true"' '#define FULLCONFIG "ffmpeg gpl libass x11"' \
             '#define HAVE_GPL 1' '#define HAVE_X11 1' > "$d/config.h"
           if tools/mpv/check-license.sh --config "$d"; then echo "::error::GPL config.h passed"; exit 1; fi
+      - name: Licence gate rejects a GPL Rust crate in libdovi
+        run: |
+          # PLAY-014: every crate linked into libmpv through libdovi must be permissive.
+          f="$RUNNER_TEMP/crates.txt"
+          printf '%s\n' 'dolby_vision 3.4.0 MIT' 'gpl_crate 1.0.0 MIT AND GPL-3.0-or-later' > "$f"
+          if tools/mpv/check-license.sh --crates "$f"; then echo "::error::GPL crate passed"; exit 1; fi
+          printf '%s\n' 'dolby_vision 3.4.0 MIT' 'tinyvec 1.11.0 Zlib OR Apache-2.0 OR MIT' > "$f"
+          tools/mpv/check-license.sh --crates "$f"
       - name: Corresponding-source bundle
         run: tools/mpv/build.sh sources
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -189,6 +215,12 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64
           tools/mpv/check-license.sh --run "tools/mpv/out/${TARGET}"
           ldd "tools/mpv/out/${TARGET}/lib/libmpv.so"
+      - name: Dolby Vision L1 metadata reaches libmpv (profiles 5 and 8.1)
+        if: startsWith(matrix.target, 'linux-')
+        run: |
+          # PLAY-014: per-scene L1 brightness of the DV samples reaches mpv's
+          # video-params (vo=null, no GPU); libdovi itself: check_libdovi.c in the build.
+          python3 tools/mpv/tests/dovi/check_dovi.py --lib "tools/mpv/out/${TARGET}/lib/libmpv.so.2"
       - name: Subtitle golden frames (ASS, PGS, VobSub)
         if: matrix.target == 'linux-x86_64'
         run: |

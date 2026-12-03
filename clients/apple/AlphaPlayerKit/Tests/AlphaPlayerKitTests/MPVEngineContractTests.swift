@@ -24,6 +24,10 @@ final class MPVEngineContractTests: XCTestCase {
         if let failure = playerEngineContractRun(name: name, harness: harness) {
             XCTFail("\(name): \(failure)")
         }
+        // Speed checks of the harness (MPVHarness.advance).
+        for problem in harness.problems {
+            XCTFail("\(name): \(problem)")
+        }
     }
 
     func testOpenLoadsItem() throws { try run("open_loads_item") }
