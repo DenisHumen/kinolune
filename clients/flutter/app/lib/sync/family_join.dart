@@ -313,12 +313,18 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   Timer? _timer;
   List<NearbyFamily> _families = const [];
   FamilyJoinAsk? _ask;
+
+  /// The short code once a trusted device answered (BUG-043).
+  String? _code;
   String? _joinedName;
   var _stage = _Stage.offer;
   bool _disposed = false;
 
   /// One wait for «Разрешить» before it starts again.
   static const _round = Duration(seconds: 4);
+
+  /// A wait while the short code is not known yet.
+  static const _firstRound = Duration(milliseconds: 500);
 
   @override
   void didChangeDependencies() {
@@ -365,6 +371,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
       if (_disposed) return;
       setState(() {
         _ask = ask;
+        _code = ask.shortCode;
         _stage = _Stage.waiting;
       });
     } on SyncException {
@@ -374,7 +381,11 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
     while (!_disposed && _stage == _Stage.waiting) {
       final SyncDevice? device;
       try {
-        device = await sync.joinAskWait(_round);
+        // BUG-043: the code comes once a trusted device answered; until
+        // then look again soon.
+        final code = _code ?? sync.joinAskCode();
+        if (code != _code) setState(() => _code = code);
+        device = await sync.joinAskWait(code == null ? _firstRound : _round);
       } on SyncException catch (e) {
         if (_disposed) return;
         setState(
@@ -402,6 +413,7 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
     if (_disposed) return;
     setState(() {
       _ask = null;
+      _code = null;
       _stage = _Stage.offer;
     });
     unawaited(_look());
@@ -488,12 +500,14 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
             color: KColors.textSecondary,
           ),
         ),
-        const SizedBox(height: 10),
-        Text(
-          l.familyJoinCode(ask.shortCode),
-          key: const ValueKey('family-join-my-code'),
-          style: _codeStyle(theme),
-        ),
+        if (_code case final code?) ...[
+          const SizedBox(height: 10),
+          Text(
+            l.familyJoinCode(code),
+            key: const ValueKey('family-join-my-code'),
+            style: _codeStyle(theme),
+          ),
+        ],
         const SizedBox(height: 12),
         Row(
           children: [
