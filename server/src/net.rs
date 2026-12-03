@@ -20,6 +20,8 @@ use std::time::Duration;
 use serde::Deserialize;
 use tokio::net::{TcpListener, TcpStream};
 
+use crate::conns::{Connections, Limited};
+
 /// Which client addresses the server accepts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -86,6 +88,7 @@ fn is_lan_v6(ip: Ipv6Addr) -> bool {
 pub struct FilteredListener {
     inner: TcpListener,
     allows: Box<dyn Fn(IpAddr) -> bool + Send + Sync>,
+    conns: Connections,
 }
 
 impl FilteredListener {
@@ -102,7 +105,15 @@ impl FilteredListener {
         Self {
             inner,
             allows: Box::new(allows),
+            conns: Connections::default(),
         }
+    }
+
+    /// Counts connections in `conns` (SRV-017) instead of its own counters.
+    #[must_use]
+    pub fn with_connections(mut self, conns: Connections) -> Self {
+        self.conns = conns;
+        self
     }
 }
 
@@ -112,13 +123,18 @@ pub(crate) fn refused(peer: SocketAddr) {
 }
 
 impl axum::serve::Listener for FilteredListener {
-    type Io = TcpStream;
+    type Io = Limited<TcpStream>;
     type Addr = SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         loop {
             match self.inner.accept().await {
-                Ok((stream, peer)) if (self.allows)(peer.ip()) => return (stream, peer),
+                Ok((stream, peer)) if (self.allows)(peer.ip()) => {
+                    // Over the connection limit: closed at once (SRV-017).
+                    if let Some(slot) = self.conns.admit(peer.ip()) {
+                        return (Limited::new(stream, slot), peer);
+                    }
+                }
                 Ok((stream, peer)) => {
                     refused(peer);
                     drop(stream);
@@ -227,5 +243,40 @@ mod tests {
             .await
             .unwrap();
         assert!(peer.ip().is_loopback());
+    }
+
+    /// Over the connection limit a new connection is closed at once; a
+    /// closed one frees its slot (SRV-017).
+    #[tokio::test]
+    async fn connections_over_the_limit_are_closed() {
+        let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = tcp.local_addr().unwrap();
+        let conns = Connections::new(1, 1);
+        let mut lan = FilteredListener::new(tcp, Clients::Lan).with_connections(conns.clone());
+        let first_client = TcpStream::connect(addr).await.unwrap();
+        let (first, _) = tokio::time::timeout(Duration::from_secs(5), lan.accept())
+            .await
+            .unwrap();
+        assert_eq!(conns.open(addr.ip()).0, 1);
+        let accepting = tokio::spawn(async move {
+            let (conn, _) = lan.accept().await;
+            conn
+        });
+        let mut second = TcpStream::connect(addr).await.unwrap();
+        let mut buf = [0u8; 1];
+        let read = tokio::time::timeout(Duration::from_secs(5), second.read(&mut buf))
+            .await
+            .expect("the server closes the connection over the limit");
+        assert!(matches!(read, Ok(0) | Err(_)), "connection closed");
+        assert!(!accepting.is_finished());
+        drop((first, first_client));
+        assert_eq!(conns.open(addr.ip()).0, 0);
+        let _third = TcpStream::connect(addr).await.unwrap();
+        let third = tokio::time::timeout(Duration::from_secs(5), accepting)
+            .await
+            .expect("a freed slot admits the next connection")
+            .unwrap();
+        assert_eq!(conns.open(addr.ip()).0, 1);
+        drop(third);
     }
 }

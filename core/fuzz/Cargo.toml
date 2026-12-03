@@ -28,6 +28,8 @@ pa-twitch = { path = "../crates/pa-twitch", default-features = false }
 pa-vfs-http = { path = "../crates/pa-vfs-http" }
 pa-vfs-webdav = { path = "../crates/pa-vfs-webdav", features = ["fuzzing"] }
 pa-lyrics = { path = "../crates/pa-lyrics" }
+# Server parsers of client requests and media files (SRV-017).
+pa-server = { path = "../../server", features = ["fuzzing"] }
 url = "2.5"
 
 [profile.release]
@@ -78,6 +80,41 @@ bench = false
 [[bin]]
 name = "lyrics_text"
 path = "fuzz_targets/lyrics_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_range"
+path = "fuzz_targets/server_range.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_hls_link"
+path = "fuzz_targets/server_hls_link.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_path"
+path = "fuzz_targets/server_path.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_matroska_cues"
+path = "fuzz_targets/server_matroska_cues.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_probe_json"
+path = "fuzz_targets/server_probe_json.rs"
 test = false
 doc = false
 bench = false

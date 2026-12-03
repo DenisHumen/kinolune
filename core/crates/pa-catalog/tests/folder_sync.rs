@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! SYNC-007: three catalogs share one folder source (as a NAS share) and
-//! sync progress and "watched" through journals in it, without pairing,
-//! each going offline and online in any order; LAN acks do not take ops
-//! away from the folder; the journals are not scanned as media.
+//! sync progress and "watched" through journals in it, as one family
+//! (BUG-040: signed ops), each going offline and online in any order; LAN
+//! acks do not take ops away from the folder; the journals are not scanned
+//! as media.
+
+#[path = "support/family.rs"]
+mod family;
 
 use std::path::Path;
 
@@ -116,7 +120,9 @@ fn three_catalogs_sync_through_a_shared_folder_in_any_order() {
                 last = Some(pos);
             }
             1 => {
-                dev.catalog.run_folder_sync(&dev.id).unwrap();
+                dev.catalog
+                    .run_folder_sync(&dev.id, family::trust(&dev.id))
+                    .unwrap();
             }
             _ => {}
         }
@@ -136,7 +142,10 @@ fn three_catalogs_sync_through_a_shared_folder_in_any_order() {
 
     for _ in 0..2 {
         for d in &devices {
-            let run = d.catalog.run_folder_sync(&d.id).unwrap();
+            let run = d
+                .catalog
+                .run_folder_sync(&d.id, family::trust(&d.id))
+                .unwrap();
             assert_eq!(run.status.last_error, None);
             assert_eq!(run.status.devices, 2);
             assert!(!run.status.read_only);
@@ -169,7 +178,13 @@ fn three_catalogs_sync_through_a_shared_folder_in_any_order() {
         .save_progress(matrix(&tv.catalog), 1_000, 8_160_000, now, false)
         .unwrap();
     assert_eq!(tv.catalog.folder_sync_status().unwrap().pending, 0);
-    assert_eq!(tv.catalog.run_folder_sync(&tv.id).unwrap().written, 0);
+    assert_eq!(
+        tv.catalog
+            .run_folder_sync(&tv.id, family::trust(&tv.id))
+            .unwrap()
+            .written,
+        0
+    );
 }
 
 #[test]
@@ -182,7 +197,10 @@ fn an_unreachable_folder_is_a_status_not_an_error() {
     let gone = nas.path().to_path_buf();
     drop(nas);
     assert!(!gone.exists());
-    let run = d.catalog.run_folder_sync(&d.id).unwrap();
+    let run = d
+        .catalog
+        .run_folder_sync(&d.id, family::trust(&d.id))
+        .unwrap();
     assert!(run.status.last_error.is_some(), "{:?}", run.status);
     assert_eq!(run.status.last_sync_ms, None);
 }
