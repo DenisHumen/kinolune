@@ -38,9 +38,17 @@ icons:
 fonts *args:
     node scripts/fonts-fetch.mjs {{args}}
 
-# Brand assets (DSN-006): app icons, TV banner, favicon, lockups, placeholder PNGs from SVG masters
+# Brand assets: logo v2 glass crescent (DSN-027) for every platform into brand/export and its
+# copies in the app trees; logo v1 (legacy, OS image only) and placeholder PNGs (DSN-006)
 brand:
     npm run brand:build
+    npm run brand:v2:export -- glass-crescent
+    npm run brand:apply
+
+# Logo v2 sources and previews (DSN-027): `just design brand-v2` rebuilds sources, previews and the board,
+# `just design brand-v2 --export cinema-light --out DIR` exports the alternate mark for promo
+brand-v2 *args:
+    node scripts/brand-build-v2.mjs {{args}}
 
 # Re-outline the wordmark from Inter Display SemiBold (only when the wordmark changes)
 brand-wordmark font:
