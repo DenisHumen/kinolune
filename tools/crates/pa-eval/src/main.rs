@@ -647,7 +647,9 @@ impl Provider for LiveProviders {
                 Some(c) => pa_eval::positions::tvdb_answer(c, request),
                 None => Err(ProviderError::Unavailable("no TVDB_API_KEY".into())),
             },
-            other => Err(ProviderError::BadRequest(format!("unknown provider {other}"))),
+            other => Err(ProviderError::BadRequest(format!(
+                "unknown provider {other}"
+            ))),
         }
     }
 }

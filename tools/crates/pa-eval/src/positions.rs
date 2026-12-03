@@ -309,7 +309,9 @@ fn range_problems(
     year: Option<u32>,
 ) -> Vec<String> {
     let mut problems = Vec::new();
-    let missing: Vec<u32> = (first..=last).filter(|n| !episodes.contains_key(n)).collect();
+    let missing: Vec<u32> = (first..=last)
+        .filter(|n| !episodes.contains_key(n))
+        .collect();
     if let (Some(a), Some(b)) = (missing.first(), missing.last()) {
         let span = if a == b {
             format!("{a:02}")
@@ -369,7 +371,10 @@ fn tvdb_id(provider: &mut dyn Provider, series: &str) -> Result<Option<u64>, Str
         .param("kind", "tv")
         .param("id", tv_id(series)?);
     match provider.call(&request) {
-        Ok(v) => Ok(v.get("tvdb_id").and_then(Value::as_u64).filter(|id| *id > 0)),
+        Ok(v) => Ok(v
+            .get("tvdb_id")
+            .and_then(Value::as_u64)
+            .filter(|id| *id > 0)),
         Err(ProviderError::NotFound(_)) => Ok(None),
         Err(e) => Err(e.to_string()),
     }

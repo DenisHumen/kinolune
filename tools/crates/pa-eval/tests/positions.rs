@@ -4,8 +4,8 @@
 //! TheTVDB's absolute order, verdicts and the record/replay layer.
 
 use pa_eval::positions::{self, Layered, Plan, Verdict};
-use pa_eval::{Provider, ProviderRequest, Tape};
 use pa_eval::provider::ProviderError;
+use pa_eval::{Provider, ProviderRequest, Tape};
 use serde_json::{Value, json};
 
 fn season(id: u32, season: u32) -> ProviderRequest {
@@ -141,10 +141,7 @@ fn anime_entries_are_checked_in_tmdb_seasons_and_the_absolute_order() {
     let out = positions::check(&plan(), &mut p);
     let v = |aid: u64| {
         let (t, a) = &out.anime[&aid];
-        (
-            t.as_ref().map(|c| c.verdict),
-            a.as_ref().map(|c| c.verdict),
-        )
+        (t.as_ref().map(|c| c.verdict), a.as_ref().map(|c| c.verdict))
     };
     use Verdict::{Disputed, Unchecked, Verified};
     assert_eq!(v(1), (Some(Verified), Some(Verified)));
@@ -188,7 +185,10 @@ fn the_verdict_file_holds_verdicts_and_notes_only() {
         v["shows"]["tv:100"]["seasons"],
         json!({ "1": "verified", "2": "disputed", "3": "disputed", "4": "unchecked" })
     );
-    assert_eq!(v["anime"]["1"], json!({ "tmdb": "verified", "tvdb_absolute": "verified" }));
+    assert_eq!(
+        v["anime"]["1"],
+        json!({ "tmdb": "verified", "tvdb_absolute": "verified" })
+    );
     assert_eq!(v["anime"]["7"], json!({ "tvdb_absolute": "unchecked" }));
     assert_eq!(
         v["summary"]["show_seasons"],
