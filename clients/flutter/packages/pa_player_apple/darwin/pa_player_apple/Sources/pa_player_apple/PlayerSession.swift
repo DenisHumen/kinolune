@@ -44,7 +44,14 @@ final class PlayerSession {
         self.onClosed = onClosed
         let videoView = MPVVideoView(frame: .zero)
         self.videoView = videoView
-        let engine = try MPVEngine(configuration: MPVEngineConfiguration(videoOutput: .metal(videoView.metalLayer)))
+        // PLAY-APL-003: no direct `pa-core://` path here. In the Flutter app
+        // the loopback proxy runs in the FRB copy of the core, not in the
+        // `PACore` copy this plugin links, so no proxy URL can belong to it
+        // (ADR "apple-bytesource-bridge"); every URI goes to mpv as it is.
+        let engine = try MPVEngine(configuration: MPVEngineConfiguration(
+            videoOutput: .metal(videoView.metalLayer),
+            byteSources: .disabled
+        ))
         self.engine = engine
         let nowPlaying = NowPlayingSession(engine: engine, items: request.nowPlaying)
         self.nowPlaying = nowPlaying

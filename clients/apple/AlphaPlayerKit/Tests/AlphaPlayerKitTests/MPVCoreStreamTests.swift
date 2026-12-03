@@ -181,4 +181,128 @@ final class MPVCoreStreamTests: XCTestCase {
         XCTAssertFalse(engine.state().loaded)
         XCTAssertNotNil(engine.state().error)
     }
+
+    // MARK: Wrong copy of the core, stuck core
+
+    /// Opens the engine on `uri` and waits for an error or a load; returns
+    /// how long that took.
+    private func openAndWait(_ engine: MPVEngine, _ uri: String) throws -> TimeInterval {
+        let started = Date()
+        try engine.openMedia(request: OpenRequest(
+            items: [MediaSource(uri: uri, title: nil)],
+            index: 0, startPositionMs: 0, play: true
+        ))
+        waitUntil(timeout: 60, poll: 0.1) {
+            engine.settle(timeout: 1)
+            return engine.state().error != nil || engine.state().loaded
+        }
+        return Date().timeIntervalSince(started)
+    }
+
+    /// The Flutter case: the proxy runs in another copy of the core (FRB),
+    /// so the real resolver of this copy must not call its URL local, and
+    /// mpv reads it over HTTP (here nothing listens: a quick error, no
+    /// hang in `pa-core://`).
+    func testCoreResolverLeavesAProxyOfAnotherCopyToMPV() throws {
+        let foreign = "http://127.0.0.1:9/0123456789abcdef/Films/movie.mkv"
+        XCTAssertFalse(ByteSourceResolver.core.isLocal(foreign))
+        var configuration = MPVEngineConfiguration.headless
+        configuration.byteSources = .core
+        let engine = try MPVEngine(configuration: configuration)
+        defer { try? engine.closeEngine() }
+        let took = try openAndWait(engine, foreign)
+        XCTAssertFalse(engine.state().loaded)
+        XCTAssertNotNil(engine.state().error)
+        XCTAssertLessThan(took, 30, "the load must fail fast, not hang")
+    }
+
+    /// A copy of the core that calls the URI local but does not own the
+    /// stream (`stream_open` -> NotLocal): the load fails with that error.
+    func testLocalURIThatThisCopyCannotOpenFails() throws {
+        var configuration = MPVEngineConfiguration.headless
+        configuration.byteSources = ByteSourceResolver(isLocal: { _ in true }, open: { _ in throw StreamError.NotLocal })
+        let engine = try MPVEngine(configuration: configuration)
+        defer { try? engine.closeEngine() }
+        let took = try openAndWait(engine, "\(FixtureResolver.base)/contract-1.mkv")
+        XCTAssertFalse(engine.state().loaded)
+        guard case let .Source(details)? = engine.state().error else {
+            return XCTFail("expected a source error, got \(String(describing: engine.state().error))")
+        }
+        XCTAssertTrue(details.contains("NotLocal"), details)
+        XCTAssertLessThan(took, 30)
+    }
+
+    /// `open` of the core never returns: the load fails after the timeout
+    /// and closing the engine does not wait for the stuck call.
+    func testStuckOpenTimesOut() throws {
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        var configuration = MPVEngineConfiguration.headless
+        configuration.byteSources = ByteSourceResolver(isLocal: { _ in true }, open: { _ in
+            gate.wait()
+            throw StreamError.NotLocal
+        }, timeout: 1)
+        let engine = try MPVEngine(configuration: configuration)
+        let took = try openAndWait(engine, "\(FixtureResolver.base)/contract-1.mkv")
+        XCTAssertFalse(engine.state().loaded)
+        guard case let .Source(details)? = engine.state().error else {
+            return XCTFail("expected a source error, got \(String(describing: engine.state().error))")
+        }
+        XCTAssertTrue(details.contains("timedOut"), details)
+        XCTAssertLessThan(took, 30)
+        let closing = Date()
+        try engine.closeEngine()
+        XCTAssertLessThan(Date().timeIntervalSince(closing), 10)
+    }
+
+    /// Reads of the core stop answering after the header: the engine gets
+    /// an error within the timeout instead of hanging, and closes quickly.
+    func testStuckReadsTimeOutAndCloseDoesNotHang() throws {
+        let fixtures = try TestMedia.directory("PA_PLAYER_FIXTURES")
+        let gate = DispatchSemaphore(value: 0)
+        defer { for _ in 0 ..< 64 { gate.signal() } }
+        let file = try FileByteSource(url: fixtures.appendingPathComponent("contract-1.mkv"))
+        let stuck = StuckByteSource(file, gate: gate, answering: 0)
+        var configuration = MPVEngineConfiguration.headless
+        configuration.byteSources = ByteSourceResolver(isLocal: { _ in true }, open: { _ in stuck }, timeout: 1)
+        let engine = try MPVEngine(configuration: configuration)
+        let took = try openAndWait(engine, "\(FixtureResolver.base)/contract-1.mkv")
+        XCTAssertFalse(engine.state().loaded)
+        XCTAssertNotNil(engine.state().error)
+        XCTAssertLessThan(took, 30)
+        let closing = Date()
+        try engine.closeEngine()
+        XCTAssertLessThan(Date().timeIntervalSince(closing), 10)
+    }
+}
+
+/// Answers the first `answering` reads from `inner`, then blocks every read
+/// until `gate` is signalled (a stuck SMB server).
+final class StuckByteSource: PositionalByteSource, @unchecked Sendable {
+    private let inner: PositionalByteSource
+    private let gate: DispatchSemaphore
+    private let lock = NSLock()
+    private var left: Int
+
+    init(_ inner: PositionalByteSource, gate: DispatchSemaphore, answering: Int) {
+        self.inner = inner
+        self.gate = gate
+        left = answering
+    }
+
+    func size() -> UInt64 {
+        inner.size()
+    }
+
+    func readAt(offset: UInt64, maxLen: UInt32) throws -> Data {
+        lock.lock()
+        let answer = left > 0
+        if answer { left -= 1 }
+        lock.unlock()
+        if !answer {
+            gate.wait()
+            throw StreamError.Unavailable(details: "stuck")
+        }
+        return try inner.readAt(offset: offset, maxLen: maxLen)
+    }
 }

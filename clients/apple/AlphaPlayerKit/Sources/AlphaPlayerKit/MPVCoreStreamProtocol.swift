@@ -59,8 +59,16 @@ final class MPVCoreStreamProtocol: @unchecked Sendable {
     /// cannot be opened (the reason is kept for `takeOpenError`).
     func open(mpvURI: String) -> CoreByteStream? {
         guard let uri = Self.originalURI(mpvURI) else { return nil }
+        // Bounded like every read: a copy of the core that calls the URI
+        // local but never answers must fail the load, not hang mpv.
+        let resolver = resolver
+        let timeout = resolver.timeout
+        guard let result = PendingCall<PositionalByteSource>.run(timeout: timeout, { try resolver.open(uri) }) else {
+            recordOpenError(String(describing: CoreByteStream.Failure.timedOut(seconds: timeout)), for: uri)
+            return nil
+        }
         do {
-            return CoreByteStream(source: try resolver.open(uri))
+            return CoreByteStream(source: try result.get(), timeout: timeout)
         } catch {
             recordOpenError(String(describing: error), for: uri)
             return nil
@@ -88,7 +96,8 @@ final class MPVCoreStreamProtocol: @unchecked Sendable {
         cookie.map { Unmanaged<CoreByteStream>.fromOpaque($0).takeUnretainedValue() }
     }
 
-    /// Bytes read, 0 at the end, -1 on errors (mpv retries or gives up).
+    /// Bytes read, 0 at the end, -1 on errors, timeouts and after cancel
+    /// (mpv gives up on the stream); never blocks longer than the timeout.
     static let readCallback: mpv_stream_cb_read_fn = { cookie, buffer, count in
         guard let stream = stream(cookie), let buffer else { return -1 }
         let want = Int(clamping: count)

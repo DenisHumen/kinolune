@@ -219,3 +219,49 @@ final class CoreAVIOTests: XCTestCase {
         XCTAssertEqual(CoreAVIO.errorExit, tag("EXIT"))
     }
 }
+
+/// Timeouts and cancel never block the player thread.
+final class CoreByteStreamTimeoutTests: XCTestCase {
+    private func read(_ stream: CoreByteStream, _ count: Int) throws -> Data {
+        var buffer = [UInt8](repeating: 0, count: count)
+        let n = try buffer.withUnsafeMutableBytes { try stream.read(into: $0.baseAddress!, count: count) }
+        return Data(buffer[0 ..< n])
+    }
+
+    func testStuckReadTimesOutAndTheStreamStaysFailed() throws {
+        let gate = DispatchSemaphore(value: 0)
+        defer { for _ in 0 ..< 4 { gate.signal() } }
+        let source = StuckByteSource(MemoryByteSource(count: 10_000), gate: gate, answering: 0)
+        let stream = CoreByteStream(source: source, blockSize: 4096, timeout: 0.3)
+        let started = Date()
+        XCTAssertThrowsError(try read(stream, 100)) { error in
+            XCTAssertEqual(error as? CoreByteStream.Failure, .timedOut(seconds: 0.3))
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        // No second stuck call: the stream fails at once from now on.
+        let again = Date()
+        XCTAssertThrowsError(try read(stream, 100))
+        XCTAssertLessThan(Date().timeIntervalSince(again), 0.2)
+    }
+
+    func testCancelWakesAWaitingReadAtOnce() throws {
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let source = StuckByteSource(MemoryByteSource(count: 10_000), gate: gate, answering: 0)
+        let stream = CoreByteStream(source: source, blockSize: 4096, timeout: 60)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { stream.cancel() }
+        let started = Date()
+        XCTAssertThrowsError(try read(stream, 100)) { error in
+            XCTAssertEqual(error as? CoreByteStream.Failure, .cancelled)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        XCTAssertTrue(stream.isCancelled)
+    }
+
+    func testReadsWithATimeoutReturnTheBytes() throws {
+        let source = MemoryByteSource(count: 10_000)
+        let stream = CoreByteStream(source: source, blockSize: 4096, timeout: 30)
+        XCTAssertEqual(try read(stream, 5000), source.bytes.subdata(in: 0 ..< 4096))
+        XCTAssertEqual(try read(stream, 5000), source.bytes.subdata(in: 4096 ..< 8192))
+    }
+}
