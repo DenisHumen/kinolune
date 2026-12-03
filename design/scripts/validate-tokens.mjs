@@ -10,7 +10,6 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { contrast, flatten, hexToRgb, over, resolve, validateSet } from './lib/dtcg.mjs';
 import { DESIGN_DIR } from './lib/icons.mjs';
-import { RECIPE_FILE, derive, loadRecipe } from './lib/derive.mjs';
 
 const TOKENS_DIR = path.join(DESIGN_DIR, 'tokens');
 
@@ -51,17 +50,10 @@ export async function validate({ report = false, dir = TOKENS_DIR } = {}) {
   for (const f of await tokenFiles('density')) densities[f.replace('.tokens.json', '')] = await load(`density/${f}`, errors);
   // Palettes (palettes/*, DSN-017) override colour roles on top of the dark theme; they are
   // checked like themes: layer rules, resolution and contrast.
-  // Roles listed in palette.derive.json are computed from each palette (DSN-024).
-  const recipe = await loadRecipe(dir, errors);
   for (const f of await listOptional(dir, 'palettes')) {
     const pal = await load(`palettes/${f}`, errors);
-    for (const [p, tok] of pal) {
-      if (tok.type !== 'color') errors.push(`palettes/${f}: ${p}: palettes may only override colours`);
-      else if (recipe.has(p)) errors.push(`palettes/${f}: ${p} is derived by ${RECIPE_FILE}; remove it from the palette`);
-    }
-    const base = new Map([...primitive, ...semantic, ...pal]);
-    const derived = derive(recipe, base, errors, `palettes/${f}`);
-    themes[`palette:${f.replace('.tokens.json', '')}`] = new Map([...themes.dark, ...pal, ...derived]);
+    for (const [p, tok] of pal) if (tok.type !== 'color') errors.push(`palettes/${f}: ${p}: palettes may only override colours`);
+    themes[`palette:${f.replace('.tokens.json', '')}`] = new Map([...themes.dark, ...pal]);
   }
 
   // Layer rules.

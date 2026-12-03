@@ -143,7 +143,9 @@ void main() {
       expect(first, greaterThan(0));
 
       final shell = t.state<AppShellState>(find.byType(AppShell));
-      shell.select(Section.home);
+      // Another section (not Home: its «Сейчас в эфире» row, TWI-046,
+      // asks Helix by itself).
+      shell.select(Section.movies);
       await settle(t);
       expect(_streams(backend), first, reason: 'hidden: no reload');
       shell.select(Section.twitch);

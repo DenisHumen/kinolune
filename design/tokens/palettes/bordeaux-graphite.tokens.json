@@ -302,5 +302,131 @@
       },
       "$description": "accent"
     }
+  },
+  "glass": {
+    "$type": "color",
+    "thin": {
+      "tint": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.1451,
+            0.1098,
+            0.1216
+          ],
+          "hex": "#251c1f",
+          "alpha": 0.45
+        },
+        "$description": "surface @ 45 % (liquid glass)"
+      },
+      "highlight": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.9373,
+            0.902,
+            0.902
+          ],
+          "hex": "#efe6e6",
+          "alpha": 0.12
+        },
+        "$description": "text @ 12 %"
+      },
+      "fallback": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.1451,
+            0.1098,
+            0.1216
+          ],
+          "hex": "#251c1f",
+          "alpha": 0.85
+        },
+        "$description": "surface @ 85 % (no blur)"
+      }
+    },
+    "regular": {
+      "tint": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.1451,
+            0.1098,
+            0.1216
+          ],
+          "hex": "#251c1f",
+          "alpha": 0.5
+        },
+        "$description": "surface @ 50 %"
+      },
+      "highlight": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.9373,
+            0.902,
+            0.902
+          ],
+          "hex": "#efe6e6",
+          "alpha": 0.14
+        },
+        "$description": "text @ 14 %"
+      },
+      "fallback": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.1451,
+            0.1098,
+            0.1216
+          ],
+          "hex": "#251c1f",
+          "alpha": 0.92
+        },
+        "$description": "surface @ 92 % (no blur)"
+      }
+    },
+    "thick": {
+      "tint": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.1451,
+            0.1098,
+            0.1216
+          ],
+          "hex": "#251c1f",
+          "alpha": 0.55
+        },
+        "$description": "surface @ 55 %"
+      },
+      "highlight": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.9373,
+            0.902,
+            0.902
+          ],
+          "hex": "#efe6e6",
+          "alpha": 0.16
+        },
+        "$description": "text @ 16 %"
+      },
+      "fallback": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.1451,
+            0.1098,
+            0.1216
+          ],
+          "hex": "#251c1f",
+          "alpha": 0.95
+        },
+        "$description": "surface @ 95 % (no blur)"
+      }
+    }
   }
 }

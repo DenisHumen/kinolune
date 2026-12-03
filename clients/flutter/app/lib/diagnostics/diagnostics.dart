@@ -159,6 +159,7 @@ const diagnosticsConfigKeys = [
   Preferences.offlineCleanupDefault,
   Preferences.twitchQuality,
   Preferences.twitchLatencyMode,
+  Preferences.twitchAutoCatchUp,
   Preferences.twitchLiveNotifications,
   Preferences.twitchChatPauseAnimations,
 ];
