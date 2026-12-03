@@ -3326,6 +3326,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-plus-token"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "pa-probe"
 version = "0.1.0"
 dependencies = [

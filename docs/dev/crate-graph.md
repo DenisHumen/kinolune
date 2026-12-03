@@ -36,6 +36,7 @@ flowchart LR
     pa_playback["pa-playback"]
     pa_player_io["pa-player-io"]
     pa_plex["pa-plex"]
+    pa_plus_token["pa-plus-token"]
     pa_probe["pa-probe"]
     pa_proxy["pa-proxy"]
     pa_recognition["pa-recognition"]
@@ -319,6 +320,7 @@ flowchart LR
 | `pa-playback` | `core/crates/pa-playback` | 2 | PlayerEngine contract, capability matrix and Auto engine selection, mock engine and engine contract tests (PLAY-003); playback session with progress saves and Up Next (PLAY-005) |
 | `pa-player-io` | `core/crates/pa-player-io` | 0 | ByteSource adapters for players: FFmpeg AVIOContext callbacks and the mpv stream_cb protocol (NET-008) |
 | `pa-plex` | `core/crates/pa-plex` | 4 | Plex client (NET-012, NET-013): plex.tv PIN sign-in (a code entered at plex.tv/link), Plex Home users, servers and their connections (local, remote, relay) with the best one picked automatically, libraries and playlists, the server's libraries as a read-only pa-vfs tree, timeline and scrobble reports, watched marks, Continue Watching and the transcoder on request |
+| `pa-plus-token` | `core/crates/pa-plus-token` | 5 | Kinolune+ entitlement token: Ed25519-signed, short-lived, verified offline by clients (SUB-024) |
 | `pa-probe` | `core/crates/pa-probe` | 3 | Container analysis over libavformat (LGPL FFmpeg loaded at run time) through pa-vfs: duration, codecs, HDR and Dolby Vision, audio, subtitles, chapters, tags, attachments (LIB-006) |
 | `pa-proxy` | `core/crates/pa-proxy` | 1 | Loopback HTTP Range server that streams any pa-vfs ByteSource to players that only take a URL (NET-007) |
 | `pa-recognition` | `core/crates/pa-recognition` | 3 | Media recognition core (sans-IO): filename parser with N-best hypotheses, title normalization and local title index, Provider boundary |
