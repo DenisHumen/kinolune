@@ -10,6 +10,7 @@
 // card and its shadow are not cut at the row's edges. Children are built
 // eagerly: a lazy shelf for very long rows is part of DSN-020.
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'card.dart';

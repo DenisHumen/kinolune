@@ -101,15 +101,11 @@ Widget _app(
             key: _board,
             child: ColoredBox(
               color: PaColorScheme.dark.bgBase,
-              child: Overlay(
-                initialEntries: [
-                  OverlayEntry(
-                    builder: (_) => Align(
-                      alignment: AlignmentDirectional.topStart,
-                      child: child,
-                    ),
-                  ),
-                ],
+              child: Overlay.wrap(
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: child,
+                ),
               ),
             ),
           ),
@@ -117,7 +113,10 @@ Widget _app(
       ),
     );
 
-Widget _row({int n = 4, double gap = PaTokens.cardRowGap, List<FocusNode>? nodes}) =>
+Widget _row(
+        {int n = 4,
+        double gap = PaTokens.cardRowGap,
+        List<FocusNode>? nodes}) =>
     PaCardRow(
       gap: gap,
       children: [
@@ -219,6 +218,7 @@ void main() {
 
       // Moving right hands the lift to the next card.
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(nodes[3].hasFocus, isTrue);
       expect(_scale(tester, 3), closeTo(PaTokens.cardHoverScale, 0.005));
@@ -228,27 +228,23 @@ void main() {
       await tester.pump(_delay + const Duration(seconds: 1));
     });
 
-    testWidgets('the lifted card is on top of its neighbour', (tester) async {
+    testWidgets('the row raises the lifted card over its neighbours',
+        (tester) async {
       await _setScreen(tester);
-      final taps = <int>[];
-      await tester.pumpWidget(_app(PaCardRow(gap: 4, children: [
-        for (var i = 0; i < 3; i++) _pa(i, onTap: () => taps.add(i)),
-      ])));
+      await tester.pumpWidget(_app(_row(n: 3)));
       final mouse = await _mouse(tester);
-      final a = _artRect(tester, 0);
-      final b = _artRect(tester, 1);
-      await mouse.moveTo(a.center);
-      await tester.pump(const Duration(milliseconds: 600));
-      // Card 0 grew past its right edge over card 1.
-      final overlap = Offset(b.left + 1, a.center.dy);
-      expect(overlap.dx, lessThan(a.right + a.width * 0.03));
-      await mouse.moveTo(overlap);
+      PaCardGroup group() => tester
+          .widget<PaCardGroupScope>(find.byType(PaCardGroupScope))
+          .notifier!;
+      expect(group().lifted, isNull);
+      await mouse.moveTo(_artRect(tester, 1).center);
       await tester.pump();
-      await mouse.down(overlap);
-      await mouse.up();
-      await tester.pump();
-      expect(taps, [0]);
+      final lifted = group().lifted;
+      expect(lifted, isA<State>());
+      expect((lifted! as State).widget.key, _card(1));
+      // Painted last: see the card_overlap golden.
       await _leave(tester, mouse);
+      expect(group().lifted, isNull);
     });
 
     testWidgets('states reach the slots', (tester) async {
@@ -272,7 +268,8 @@ void main() {
       await tester.pumpWidget(_app(_pa(0, states: states, enabled: false)));
       expect(states.last, PaCardState.disabled);
       expect(
-        find.descendant(of: find.byKey(_card(0)), matching: find.byType(Opacity)),
+        find.descendant(
+            of: find.byKey(_card(0)), matching: find.byType(Opacity)),
         findsOneWidget,
       );
     });
@@ -352,7 +349,12 @@ void main() {
         height: card.height * PaTokens.cardHoverScale,
       );
       expect(popup.left, closeTo(lifted.right + PaTokens.cardPreviewGap, 0.5));
-      expect(popup.top, closeTo(lifted.top, 0.5));
+      // Level with the lifted card, but never closer to the edge than the
+      // margin.
+      final top = lifted.top < PaTokens.cardPreviewMargin
+          ? PaTokens.cardPreviewMargin
+          : lifted.top;
+      expect(popup.top, closeTo(top, 0.5));
       await _leave(tester, mouse);
     });
 
@@ -384,8 +386,7 @@ void main() {
       await _leave(tester, mouse);
     });
 
-    testWidgets('remote focus held for the delay opens it too',
-        (tester) async {
+    testWidgets('remote focus held for the delay opens it too', (tester) async {
       await _setScreen(tester);
       final nodes = List.generate(4, (_) => FocusNode());
       addTearDown(() {
@@ -423,8 +424,7 @@ void main() {
       expect(find.byKey(_previewRight), findsNothing);
     });
 
-    testWidgets('a phone (touch, no pointer) never opens it',
-        (tester) async {
+    testWidgets('a phone (touch, no pointer) never opens it', (tester) async {
       await _setScreen(tester, const Size(400, 800));
       FocusManager.instance.highlightStrategy =
           FocusHighlightStrategy.alwaysTouch;
@@ -475,10 +475,11 @@ void main() {
       expect(_dim(tester, 1), 0, reason: 'the lifted card stays bright');
 
       // The colour matrix keeps the token saturation and brightness.
-      final m = PaDim.matrix(1, PaTokens.motionDimSaturation,
-          PaTokens.motionDimBrightness);
+      final m = PaDim.matrix(
+          1, PaTokens.motionDimSaturation, PaTokens.motionDimBrightness);
       final grey = 0.2126 + 0.7152 + 0.0722;
-      expect(m[0] + m[1] + m[2], closeTo(grey * PaTokens.motionDimBrightness, 1e-9));
+      expect(m[0] + m[1] + m[2],
+          closeTo(grey * PaTokens.motionDimBrightness, 1e-9));
 
       await mouse.moveTo(const Offset(1, 700));
       await tester.pump();
@@ -529,8 +530,21 @@ void main() {
     testWidgets('hovered', (tester) async {
       final mouse = await board(tester);
       await mouse.moveTo(_artRect(tester, 1).center);
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await expectBoard(tester, 'card_hovered');
+      await _leave(tester, mouse);
+    });
+
+    testWidgets('overlap: the lifted card over both neighbours',
+        (tester) async {
+      await _setScreen(tester, const Size(900, 360));
+      await tester.pumpWidget(_app(_row(n: 3, gap: 0)));
+      final mouse = await _mouse(tester);
+      await mouse.moveTo(_artRect(tester, 1).center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await expectBoard(tester, 'card_overlap');
       await _leave(tester, mouse);
     });
 
@@ -545,6 +559,7 @@ void main() {
       ])));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       node.requestFocus();
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await expectBoard(tester, 'card_focused');
       node.unfocus();
@@ -555,6 +570,7 @@ void main() {
       await _setScreen(tester, const Size(900, 360));
       await tester.pumpWidget(_app(_row(n: 3)));
       final finger = await tester.startGesture(_artRect(tester, 1).center);
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await expectBoard(tester, 'card_pressed');
       await finger.up();

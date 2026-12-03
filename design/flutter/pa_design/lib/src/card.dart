@@ -348,7 +348,8 @@ class PaDim extends StatelessWidget {
   final Widget child;
 
   /// The colour matrix for [amount].
-  static List<double> matrix(double amount, double saturation, double brightness) {
+  static List<double> matrix(
+      double amount, double saturation, double brightness) {
     final s = 1 + (saturation - 1) * amount;
     final b = 1 + (brightness - 1) * amount;
     final m = PaGlass.saturationMatrix(s);
@@ -458,9 +459,8 @@ class PaCard extends StatefulWidget {
 
   /// The state of the closest card for its slots (a title may brighten on
   /// focus), or null outside a card.
-  static PaCardState? stateOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<_PaCardStateScope>()
-      ?.state;
+  static PaCardState? stateOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PaCardStateScope>()?.state;
 
   @override
   State<PaCard> createState() => _PaCardState();
@@ -540,7 +540,9 @@ class _PaCardState extends State<PaCard> with TickerProviderStateMixin {
     final t = _motion.dim;
     if (dimmed && _dim.status != AnimationStatus.forward && _dim.value < 1) {
       _dim.animateTo(1, duration: t.duration, curve: t.curve);
-    } else if (!dimmed && _dim.status != AnimationStatus.reverse && _dim.value > 0) {
+    } else if (!dimmed &&
+        _dim.status != AnimationStatus.reverse &&
+        _dim.value > 0) {
       _dim.animateBack(0, duration: t.duration, curve: t.curve);
     }
   }
@@ -557,8 +559,11 @@ class _PaCardState extends State<PaCard> with TickerProviderStateMixin {
     final shadow = _motion.press;
     if (lifted && _lift.status != AnimationStatus.forward && _lift.value < 1) {
       _lift.animateTo(1, duration: shadow.duration, curve: shadow.curve);
-    } else if (!lifted && _lift.status != AnimationStatus.reverse && _lift.value > 0) {
-      _lift.animateBack(0, duration: _motion.focusOut, curve: _motion.decelerate);
+    } else if (!lifted &&
+        _lift.status != AnimationStatus.reverse &&
+        _lift.value > 0) {
+      _lift.animateBack(0,
+          duration: _motion.focusOut, curve: _motion.decelerate);
     }
 
     if (_wantsPreview) {
@@ -577,7 +582,8 @@ class _PaCardState extends State<PaCard> with TickerProviderStateMixin {
     } else {
       _open?.cancel();
       _open = null;
-      if (_portal.isShowing && _close == null &&
+      if (_portal.isShowing &&
+          _close == null &&
           _preview.status != AnimationStatus.reverse) {
         // A short grace lets the pointer cross the gap to the popup.
         _close = Timer(_motion.tokens.durationFast, () {
@@ -762,11 +768,18 @@ class _PaCardState extends State<PaCard> with TickerProviderStateMixin {
           },
         ),
       },
-      onShowHoverHighlight: (v) {
-        if (v != _hovered) _set(() => _hovered = v);
-      },
       onShowFocusHighlight: _onFocusHighlight,
-      child: card,
+      // Hover is any mouse pointer over the card; FocusableActionDetector's
+      // own hover highlight also waits for the keyboard highlight mode.
+      child: MouseRegion(
+        onEnter: (_) {
+          if (_enabled && !_hovered) _set(() => _hovered = true);
+        },
+        onExit: (_) {
+          if (_hovered) _set(() => _hovered = false);
+        },
+        child: card,
+      ),
     );
 
     card = Semantics(
@@ -789,7 +802,8 @@ class _PaCardState extends State<PaCard> with TickerProviderStateMixin {
 
   Widget _buildPopup(BuildContext context, PaCardStyle style) {
     final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
     if (box == null || overlay == null || !box.hasSize) {
       return const SizedBox.shrink();
     }
@@ -906,8 +920,8 @@ class _PreviewLayout extends SingleChildLayoutDelegate {
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
     final maxW = (constraints.maxWidth - 2 * margin).clamp(0.0, width);
-    final maxH = (constraints.maxHeight - 2 * margin)
-        .clamp(0.0, double.infinity);
+    final maxH =
+        (constraints.maxHeight - 2 * margin).clamp(0.0, double.infinity);
     return BoxConstraints(minWidth: maxW, maxWidth: maxW, maxHeight: maxH);
   }
 
