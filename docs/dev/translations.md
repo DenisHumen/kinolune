@@ -2,7 +2,7 @@
 
 # Переводы силами сообщества (COMM-006)
 
-> Решение — [ADR-NNNN](../adr/NNNN-community-translations-weblate.md). Строки приложения и их
+> Решение — [ADR-0213](../adr/0213-community-translations-weblate.md). Строки приложения и их
 > правила для разработчиков — `clients/flutter/app/l10n.yaml` (UI-020) и
 > [shared-files.md](shared-files.md).
 

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Переводы сообщества через Hosted Weblate (COMM-006)
+# ADR-0213: Переводы сообщества через Hosted Weblate (COMM-006)
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-03
