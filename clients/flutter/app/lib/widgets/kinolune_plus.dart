@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-002 (ADR-0136 §2): the one "Kinolune+" badge of the app and the hidden
+// place for the account in Settings and About. Until the subscription
+// launches (M13) both build nothing: the app has no paid buttons or labels,
+// and everything free works without an account. Features never check "is
+// this user paying" themselves: the core's `Entitlements` decides, and the
+// UI shows this badge only where a feature needs our backend.
+
+import 'package:material_ui/material_ui.dart';
+
+import '../branding.dart';
+
+/// Whether the subscription has launched (M13). Until then nothing paid is
+/// shown, whatever the entitlements say.
+const kKinolunePlusLaunched = false;
+
+/// Test override of [kKinolunePlusLaunched]; null — the build's value.
+@visibleForTesting
+bool? debugKinolunePlusLaunched;
+
+bool get _launched => debugKinolunePlusLaunched ?? kKinolunePlusLaunched;
+
+/// The "Kinolune+" label next to a feature that needs our backend. Shown
+/// only after the launch and only while the feature is not [entitled]
+/// (an entitled user does not need the reminder).
+class KinolunePlusBadge extends StatelessWidget {
+  const KinolunePlusBadge({super.key, this.entitled = false});
+
+  /// Whether `Entitlements` allows the feature for this user.
+  final bool entitled;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_launched || entitled) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('kinolune-plus-badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        kPlusName,
+        style: Theme.of(context)
+            .textTheme
+            .labelSmall
+            ?.copyWith(color: scheme.onPrimaryContainer),
+      ),
+    );
+  }
+}
+
+/// Where the account and the subscription will live in Settings and About.
+/// Builds nothing before the launch (M13).
+class KinolunePlusAccountSlot extends StatelessWidget {
+  const KinolunePlusAccountSlot({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_launched) return const SizedBox.shrink();
+    // SUB-010 fills this in (sign-in, plan, manage). Until then a launched
+    // build shows only the name, so the place is visible in tests.
+    return const Padding(
+      key: ValueKey('kinolune-plus-account'),
+      padding: EdgeInsets.symmetric(vertical: 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: KinolunePlusBadge(),
+      ),
+    );
+  }
+}

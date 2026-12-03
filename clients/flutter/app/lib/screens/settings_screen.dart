@@ -39,6 +39,7 @@ import '../trakt/trakt_settings.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
+import '../widgets/kinolune_plus.dart';
 import '../widgets/secret_storage_text.dart';
 import '../widgets/settings_tiles.dart';
 import '../widgets/scan_status.dart';
@@ -491,6 +492,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PageTitle(l.navSettings),
+              // SUB-002: the account place, hidden until M13.
+              const KinolunePlusAccountSlot(),
               column(search),
               for (final s in body) KeyedSubtree(key: s.key, child: column(s)),
             ],

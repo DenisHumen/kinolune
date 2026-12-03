@@ -40,7 +40,9 @@ mod paths;
 mod runtime;
 mod settings;
 
-pub use entitlements::{Entitlements, Feature, LocalFree};
+pub use entitlements::{
+    EntitlementService, Entitlements, EntitlementsChanged, Feature, LocalFree, allowed_features,
+};
 pub use error::{RuntimeError, SettingsError};
 pub use error_code::{ErrorCode, MAX_CODE_LEN, common as error_codes, is_valid_code};
 pub use events::{EventBus, SubscriptionId};
