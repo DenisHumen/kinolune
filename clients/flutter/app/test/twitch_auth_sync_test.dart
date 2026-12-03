@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // TWI-045: Settings → Devices shows where the shared Twitch sign-in is
-// active and signs out on a chosen device or on all of them.
+// active and signs out on a chosen device or on all of them. BUG-045: a
+// warning when Twitch kept a removed device's refresh token.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
@@ -24,6 +25,7 @@ Future<void> _openDevices(WidgetTester t) async {
 Future<FakeTwitchAuthSync> _pump(
   WidgetTester t, {
   bool twitch = true,
+  bool removedDeviceMaySignIn = false,
   Map<String, bool> devices = const {
     'kdemo-desktop': true,
     'kdemo-tv': true,
@@ -39,6 +41,7 @@ Future<FakeTwitchAuthSync> _pump(
   final auth = FakeTwitchAuthSync(
     thisDevice: 'kdemo-desktop',
     devices: devices,
+    removedDeviceMaySignIn: removedDeviceMaySignIn,
   );
   twitchAuthSync.value = auth;
   addTearDown(() => twitchAuthSync.value = null);
@@ -152,6 +155,33 @@ void main() {
     await settle(t, 4);
     expect(auth.actions, ['everywhere']);
     expect(find.text(_en.devicesTwitchTitle), findsNothing);
+  });
+
+  testWidgets('warns when a removed device may still sign in', (t) async {
+    final warning = find.byKey(
+      const ValueKey('devices-twitch-removed-device-warning'),
+    );
+    final auth = await _pump(t, removedDeviceMaySignIn: true);
+    expect(warning, findsOneWidget);
+    expect(find.text(_en.twitchRevokeRotationWarning), findsOneWidget);
+    final all = find.byKey(const ValueKey('devices-twitch-signout-all'));
+    await t.ensureVisible(all);
+    await t.tap(all);
+    await settle(t, 4);
+    await t.tap(
+      find.byKey(const ValueKey('devices-twitch-signout-all-confirm')),
+    );
+    await settle(t, 4);
+    expect(auth.actions, ['everywhere']);
+    expect(warning, findsNothing);
+  });
+
+  testWidgets('no warning after a clean rotation', (t) async {
+    await _pump(t);
+    expect(
+      find.byKey(const ValueKey('devices-twitch-removed-device-warning')),
+      findsNothing,
+    );
   });
 
   testWidgets('no panel while the Twitch module is off', (t) async {

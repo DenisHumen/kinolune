@@ -40,6 +40,13 @@
 //!   answers [`AuthError::AwaitingSync`] for up to
 //!   [`AuthConfig::peer_grace`] before asking to sign in again. Still never
 //!   in clear text anywhere but the OS secret store and memory.
+//! - **A device removed from the family (BUG-045).** It has opened the
+//!   shared pair before, so a new family key alone does not lock it out:
+//!   the first remaining device rotates the pair ([`TwitchAuth::rotate`]),
+//!   which spends the refresh token the removed device knows, and
+//!   publishes the new pair under the new key. It then checks that Twitch
+//!   really refuses the old refresh token ([`OldRefresh`]); if Twitch
+//!   still accepts it, the app offers "Sign out on all devices".
 //!
 //! [`AuthorizedHelix`] ties this to [`HelixClient`]: it hands the client a
 //! fresh token before each call and, when Helix answers `401`
@@ -407,6 +414,29 @@ struct State {
     spent_since: Option<SystemTime>,
 }
 
+/// What Twitch says about the refresh token of the pair before a
+/// [`TwitchAuth::rotate`] (BUG-045).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OldRefresh {
+    /// Refused: whoever kept the old pair can no longer refresh it.
+    Spent,
+    /// Accepted again: Twitch did not spend it, so a removed device could
+    /// still refresh it. Offer "Sign out on all devices".
+    StillValid,
+    /// Not checked: another family device rotated first (our own refresh
+    /// token was already spent), or the check did not reach Twitch.
+    Unknown,
+}
+
+/// Result of [`TwitchAuth::rotate`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rotation {
+    /// The account, now with the new pair.
+    pub account: Account,
+    /// Whether the old refresh token is dead.
+    pub old_refresh: OldRefresh,
+}
+
 /// How one refresh request ended.
 enum Refresh {
     Fresh(Tokens),
@@ -659,6 +689,82 @@ impl TwitchAuth {
             .map(|t| t.account())
     }
 
+    /// Rotates the pair after a device was removed from the family
+    /// (BUG-045): refreshes now, so the refresh token the removed device
+    /// has opened is spent, and publishes the new pair through the
+    /// [`TokenSync`] hook (which seals it with the new family key). Then
+    /// asks Twitch once more with the old refresh token to learn whether
+    /// it is really dead ([`OldRefresh`]); a pair Twitch hands out for that
+    /// check is revoked at once and never kept.
+    ///
+    /// When another remaining device rotated first, our refresh token is
+    /// spent too: its pair is taken from the family, or
+    /// [`AuthError::AwaitingSync`] until it arrives, like any refresh race.
+    pub async fn rotate(&self) -> AuthResult<Rotation> {
+        let _guard = self.refresh_lock.lock().await;
+        let old = self.current()?;
+        match self.refresh_once(&old).await? {
+            Refresh::Fresh(fresh) => {
+                let old_refresh = self.check_spent(&old).await;
+                Ok(Rotation {
+                    account: fresh.account(),
+                    old_refresh,
+                })
+            }
+            Refresh::Spent => match self.newer_from_family(&old) {
+                Some(newer) => {
+                    self.install(newer.clone()).await?;
+                    Ok(Rotation {
+                        account: newer.account(),
+                        old_refresh: OldRefresh::Unknown,
+                    })
+                }
+                None => self.spent(&old).await.map(|t| Rotation {
+                    account: t.account(),
+                    old_refresh: OldRefresh::Unknown,
+                }),
+            },
+        }
+    }
+
+    /// Asks Twitch to refresh `old` once more, without keeping anything.
+    async fn check_spent(&self, old: &Tokens) -> OldRefresh {
+        let request = self.form(
+            "token",
+            &[
+                ("client_id", self.config.client_id.as_str()),
+                ("grant_type", "refresh_token"),
+                ("refresh_token", old.refresh.expose()),
+            ],
+        );
+        let Ok(response) = self.send(request).await else {
+            return OldRefresh::Unknown;
+        };
+        if is_success(&response) {
+            // Twitch accepted it again: drop the pair it made for the
+            // check (revoking the access token revokes its refresh token).
+            if let Ok(probe) = decode::<TokenResponse>(&response, "refresh") {
+                let access = SecretString::new(probe.access_token);
+                register_known(&access);
+                register_known(&SecretString::new(probe.refresh_token));
+                let revoke = self.form(
+                    "revoke",
+                    &[
+                        ("client_id", self.config.client_id.as_str()),
+                        ("token", access.expose()),
+                    ],
+                );
+                let _ = self.send(revoke).await;
+            }
+            return OldRefresh::StillValid;
+        }
+        if is_spent_refresh(&response) {
+            OldRefresh::Spent
+        } else {
+            OldRefresh::Unknown
+        }
+    }
+
     /// `GET /validate`. On `401` refreshes once and validates the new
     /// token.
     pub async fn validate(&self) -> AuthResult<Validation> {
@@ -837,11 +943,7 @@ impl TwitchAuth {
         );
         let response = self.send(request).await?;
         if !is_success(&response) {
-            let message = error_text(&response).to_ascii_lowercase();
-            if response.status == 401
-                || message.contains("invalid refresh token")
-                || message.contains("invalid_grant")
-            {
+            if is_spent_refresh(&response) {
                 return Ok(Refresh::Spent);
             }
             return Err(twitch_error(&response));
@@ -996,6 +1098,14 @@ fn decode<T: serde::de::DeserializeOwned>(response: &HttpResponse, what: &str) -
     // serde messages may quote the body: never let a token through.
     serde_json::from_slice(&response.body)
         .map_err(|e| AuthError::Decode(redact(&format!("{what}: {e}"))))
+}
+
+/// Twitch refused a refresh token: spent, revoked or expired.
+fn is_spent_refresh(response: &HttpResponse) -> bool {
+    let message = error_text(response).to_ascii_lowercase();
+    response.status == 401
+        || message.contains("invalid refresh token")
+        || message.contains("invalid_grant")
 }
 
 fn error_text(response: &HttpResponse) -> String {

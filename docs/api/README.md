@@ -5,7 +5,7 @@
 | Файл | Что описывает | Источник истины |
 |---|---|---|
 | [`openapi.json`](openapi.json) | HTTP API медиасервера Kinolune (OpenAPI 3.1, `/api/v1`) | код сервера, генерируется ([ADR-0118](../adr/0118-openapi-contract.md)) |
-| [`index.html`](index.html) | просмотр `openapi.json` в браузере (Redoc CE) | этот файл |
+| [сайт: `/<язык>/api/`](https://denishumen.github.io/kinolune/ru/api/) | всё это в браузере: справочник API сервера, события WebSocket, протокол синхронизации | собирается из этой папки ([`docs/site`](../site/)) |
 | [`compat/`](compat/) | замороженные контракты прошлых версий (N-1) | `just server openapi-freeze` |
 | [`sync-protocol.md`](sync-protocol.md) | протокол синхронизации устройств: версии, кадры, совместимость | SYNC-002 |
 | [`remote-config.schema.json`](remote-config.schema.json) | подписанный удалённый конфиг `config/remote-config.json` (флаги Twitch, kill-switch'и, ключ релизов) | `core/crates/pa-remote-config/src/model.rs` |
@@ -16,12 +16,16 @@
 
 `openapi.json` генерируется из `#[utoipa::path]`-обработчиков `server/` — **руками не править**. Новый эндпоинт и перегенерация — по [`server/AGENTS.md`](../../server/AGENTS.md) (`just server openapi`); workflow [`openapi.yml`](../../.github/workflows/openapi.yml) и `rust.yml` проверяют, что файл совпадает с кодом, сервер отвечает по спецификации и замороженные контракты `compat/` не нарушены.
 
-Коротко о текущей версии (`info.version` 1.3):
+Коротко о текущей версии (`info.version` 1.8):
 
 - **Аутентификация** (SRV-003): `POST /api/v1/auth/setup` (первый администратор), `login` (имя и пароль), `challenge` + `device` (вход привязанного устройства его ключом), `pin` и `GET profiles` (профили на привязанном устройстве), `refresh`, `logout`, `GET me`. Защищённые эндпоинты требуют `Authorization: Bearer <токен>` — PASETO v4.public, живёт 15 минут, продлевается через `/api/v1/auth/refresh`.
 - **Пользователи и устройства** (с токеном): `/api/v1/users`, `/api/v1/devices`, приглашение к привязке — `POST /api/v1/pair/invite`.
-- **WebSocket:** привязка `GET /api/v1/pair`, синхронизация `GET /api/v1/sync` (протокол — [`sync-protocol.md`](sync-protocol.md)), живые события `GET /api/v1/events` (SRV-011: JSON-кадры `ServerEvent` с полем `type` — `job.*`, `scan.progress`, `library.updated`, `playback.now`, `server.discovered`, `events.lagged`; схема — `components/schemas/ServerEvent`).
+- **Медиа** (SRV-006): `/api/v1/items[/{id}]`, картинки `/api/v1/items/{id}/images/{kind}`, `/api/v1/search`, `/api/v1/libraries`, файлы и субтитры `/api/v1/files/{id}`, `/api/v1/sidecars/{id}`, прогресс `/api/v1/progress[/{key}]`, профиль `/api/v1/profile`.
+- **Воспроизведение и поток** (SRV-007, SRV-008, SRV-012): `POST /api/v1/files/{id}/stream` — короткоживущая ссылка прямого воспроизведения (`/api/v1/stream/{token}/{name}`), `POST /api/v1/files/{id}/playback` — как играть файл (прямо или HLS в fMP4 `/api/v1/hls/{token}/{name}`, конец транскода — `DELETE /api/v1/hls/{token}`), оптимизированные копии для загрузки — `/api/v1/files/{id}/optimize`, `/optimized[/{bitrate_kbps}]`.
+- **Медиатеки для администратора** (SRV-005): `/api/v1/libraries` (добавить, изменить, удалить, `scan`, `status`), обзор папок `/api/v1/folders[/roots]`.
 - **Задачи** (SRV-011): `POST /api/v1/jobs` (скан библиотеки), `GET /api/v1/jobs[/{id}]`, `POST /api/v1/jobs/{id}/{pause|resume|cancel|retry}`, `DELETE /api/v1/jobs/{id}`; создавать и управлять — администратор.
+- **Семья серверов** (SRV-025): `GET|PUT|DELETE /api/v1/family`, ключ — `GET /api/v1/family/key`.
+- **WebSocket:** привязка `GET /api/v1/pair`, синхронизация `GET /api/v1/sync` (протокол — [`sync-protocol.md`](sync-protocol.md)), живые события `GET /api/v1/events` (SRV-011: JSON-кадры `ServerEvent` с полем `type` — `hello`, `job.*`, `scan.progress`, `library.updated`, `playback.now`, `server.discovered`, `events.lagged`; таблица событий — на странице справочника, раздел «События WebSocket»).
 - **Активность сервера** (SRV-019): `GET /api/v1/system/activity` — занят ли сервер (просмотр, запись, сканирование), чтобы агент обновлений ОС отложил перезагрузку. Только с самой машины сервера (loopback), без токена.
 - **Проверка живости:** `/health`, `/healthz` — без токена.
 - Ошибки — JSON `{"error": "…"}`. Внутри major-версии API только добавления; клиенты и серверы, чьи major отличаются не больше чем на один, работают вместе (ADR-0118).
@@ -30,13 +34,16 @@
 
 ### Просмотр
 
-`index.html` — статическая страница: грузит Redoc CE 2.5.4 с jsDelivr (точная версия, проверка Subresource Integrity) и рендерит лежащий рядом `openapi.json`. При открытии страницы браузер обращается к `cdn.jsdelivr.net`. Локально:
+Справочник генерируется при сборке сайта из `openapi.json` и `sync-protocol.md` ([`docs/site/src/lib/openapi.mjs`](../site/src/lib/openapi.mjs), страницы `docs/site/src/pages/[lang]/api/`): статический HTML без скриптов и без CDN, оформление — токены дизайн-системы. Описания эндпоинтов и полей — на английском (они из doc-комментариев сервера), остальное — на украинском, английском и русском. Сайт публикуется при каждом мерже в `main`, который меняет `docs/api/` или `docs/site/` (workflow `linux-repo.yml`), проверка на PR — `site.yml`: `scripts/check.mjs` роняет сборку на битой ссылке или якоре, в том числе на ссылке на схему, которой нет в `openapi.json`.
+
+Локально (нужен Node.js 22.23 или новее):
 
 ```bash
-cd docs/api && python3 -m http.server 8000   # затем http://localhost:8000/
+cd docs/site && npm ci && npm run build && npm run check && npm run preview
+# затем http://localhost:4321/kinolune/ru/api/
 ```
 
-Открыть файл напрямую (`file://`) не получится: браузер не даст странице прочитать `openapi.json`. Без JavaScript страница показывает ссылку на сам JSON.
+Сам JSON — рядом со страницами: `/kinolune/api/openapi.json`, его можно открыть в любом просмотрщике OpenAPI.
 
 ## Удалённый конфиг
 
@@ -58,4 +65,4 @@ python3 -c 'import json,jsonschema; jsonschema.validate(json.load(open("config/r
 
 ## Публикация
 
-Папка самодостаточна: ссылки внутри `index.html` относительные, её можно выложить на любой статический хостинг. Публикация на сайте — задача SITE-003 (сайт ещё не настроен, SITE-001).
+Страницы на сайте: <https://denishumen.github.io/kinolune/ru/api/> (а также `/uk/api/`, `/en/api/`) — справочник HTTP API, события WebSocket, протокол синхронизации, JSON-схемы для скачивания. Отдельного шага публикации нет: изменился код сервера → `just server openapi` обновил `openapi.json` → после мержа сайт пересобирается. Поиск по документации и пользовательская документация на сайте — SITE-003.

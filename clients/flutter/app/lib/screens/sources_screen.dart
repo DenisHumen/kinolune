@@ -350,7 +350,7 @@ class _SourceCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(sourceTypeIcon(source.type), color: KColors.textSecondary),
+                SourceTypeIcon(source.type, color: KColors.textSecondary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

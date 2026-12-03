@@ -1,5 +1,5 @@
 {
-  "$comment": "Curated MVP icon set (DSN-004). Key = our icon name (file icons/svg/<name>.svg, Icon.<camelCase> in code); value = source icon in lucide-static (ISC). Edit this file, then run `npm run icons:import && npm run icons:build`.",
+  "$comment": "Curated MVP icon set (DSN-004; group \"source\" — DSN-007, mapped to services in icons/sources.json). Key = our icon name (file icons/svg/<name>.svg, Icon.<camelCase> in code); value = source icon in lucide-static (ISC). Edit this file, then run `npm run icons:import && npm run icons:build`.",
   "source": { "package": "lucide-static", "license": "ISC" },
   "strokeWidth": 1.75,
   "icons": {
@@ -99,6 +99,19 @@
     "qr-code": { "lucide": "qr-code", "group": "device" },
     "language": { "lucide": "languages", "group": "device" },
     "theme-light": { "lucide": "sun", "group": "device" },
-    "theme-dark": { "lucide": "moon", "group": "device" }
+    "theme-dark": { "lucide": "moon", "group": "device" },
+
+    "source-folder": { "lucide": "folder-open", "group": "source" },
+    "source-remote-folder": { "lucide": "folder-symlink", "group": "source" },
+    "source-secure-folder": { "lucide": "folder-lock", "group": "source" },
+    "source-transfer-folder": { "lucide": "folder-up", "group": "source" },
+    "source-sync-folder": { "lucide": "folder-sync", "group": "source" },
+    "source-media-server": { "lucide": "monitor-play", "group": "source" },
+    "source-music-server": { "lucide": "disc-3", "group": "source" },
+    "source-upnp": { "lucide": "radio-tower", "group": "source" },
+    "source-playlist": { "lucide": "list-video", "group": "source" },
+    "source-cloud": { "lucide": "cloud", "group": "source" },
+    "source-metadata": { "lucide": "clapperboard", "group": "source" },
+    "source-kinolune": { "lucide": null, "group": "source" }
   }
 }

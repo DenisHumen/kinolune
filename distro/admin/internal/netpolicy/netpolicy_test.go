@@ -17,8 +17,9 @@ func TestClassify(t *testing.T) {
 		"172.16.0.1":         LAN,
 		"172.31.255.254":     LAN,
 		"192.168.1.10":       LAN,
-		"100.64.0.1":         LAN,
-		"100.127.255.254":    LAN,
+		"100.64.0.1":         Public, // CGNAT: the provider's other subscribers (BUG-048)
+		"100.127.255.254":    Public,
+		"::ffff:100.64.0.1":  Public,
 		"169.254.10.1":       LAN,
 		"fe80::1":            LAN,
 		"fd12:3456::1":       LAN,
@@ -55,6 +56,66 @@ func TestAllowed(t *testing.T) {
 	}
 	if Allowed(&net.TCPAddr{IP: net.IPv4zero}, true) {
 		t.Fatal("unspecified peer must be refused")
+	}
+}
+
+// BUG-048: a NAS behind carrier-grade NAT must not show the login form to the
+// provider's other subscribers; Tailscale is opened only explicitly.
+func TestCGNATOnlyExplicitly(t *testing.T) {
+	cgnat := &net.TCPAddr{IP: net.ParseIP("100.100.1.2"), Port: 5000}
+	mapped := &net.TCPAddr{IP: net.ParseIP("::ffff:100.100.1.2"), Port: 5000}
+	if Allowed(cgnat, false) || Allowed(mapped, false) {
+		t.Fatal("a CGNAT peer is served by default")
+	}
+	tailscale, err := ParseNetworks("100.64.0.0/10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !Allowed(cgnat, false, tailscale...) || !Allowed(mapped, false, tailscale...) {
+		t.Fatal("a CGNAT peer is refused with -allow-net 100.64.0.0/10")
+	}
+	pub := &net.TCPAddr{IP: net.ParseIP("203.0.113.9"), Port: 5000}
+	if Allowed(pub, false, tailscale...) {
+		t.Fatal("extra networks opened a public peer outside them")
+	}
+	if Allowed(&net.TCPAddr{IP: net.ParseIP("224.0.0.1")}, false, netip.MustParsePrefix("224.0.0.0/4")) {
+		t.Fatal("extra networks must not admit invalid addresses")
+	}
+}
+
+func TestParseNetworks(t *testing.T) {
+	got, err := ParseNetworks(" 100.64.0.0/10, fd7a:115c:a1e0::/48 203.0.113.7 ::ffff:198.51.100.1 100.64.1.1/10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48", "203.0.113.7/32", "198.51.100.1/32", "100.64.0.0/10"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i].String() != want[i] {
+			t.Errorf("network %d = %v, want %s", i, got[i], want[i])
+		}
+	}
+	if got, err := ParseNetworks(""); err != nil || len(got) != 0 {
+		t.Fatalf("empty list: %v %v", got, err)
+	}
+	for _, bad := range []string{"0.0.0.0/0", "::/0", "100.64.0.0/33", "tailscale", "::ffff:100.64.0.0/106"} {
+		if _, err := ParseNetworks(bad); err == nil {
+			t.Errorf("ParseNetworks(%q) accepted", bad)
+		}
+	}
+}
+
+func TestListenerExtraNetworks(t *testing.T) {
+	a, _ := net.Pipe()
+	cg := &addrConn{Conn: a, remote: &net.TCPAddr{IP: net.ParseIP("100.101.102.103"), Port: 1}}
+	fl := &fakeListener{conns: make(chan net.Conn, 1)}
+	fl.conns <- cg
+	l := &Listener{Listener: fl, Extra: []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10")}}
+	c, err := l.Accept()
+	if err != nil || c != cg {
+		t.Fatalf("Accept = %v, %v; want the Tailscale peer", c, err)
 	}
 }
 

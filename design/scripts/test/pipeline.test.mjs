@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 import { checkValue, contrast, flatten, hexToRgb, over, resolve, validateSet } from '../lib/dtcg.mjs';
-import { SPDX_TAG, camelCase } from '../lib/icons.mjs';
-import { lintSvg } from '../icons-lint.mjs';
+import { SPDX_TAG, camelCase, loadManifest, loadSources } from '../lib/icons.mjs';
+import { lintSources, lintSvg } from '../icons-lint.mjs';
+import { dartSources, swiftSources } from '../icons-build.mjs';
 import { unzipEntry } from '../fonts-fetch.mjs';
 import { validate } from '../validate-tokens.mjs';
 import { camelName } from '../lib/tokens-model.mjs';
@@ -114,4 +115,58 @@ test('unzipEntry reads deflated entries', () => {
   const zip = Buffer.concat([local, Buffer.from(name), comp, central, Buffer.from(name), eocd]);
   assert.equal(unzipEntry(zip, name).toString(), data.toString());
   assert.throws(() => unzipEntry(zip, 'nope'), /not found/);
+});
+
+test('source registry: brands need guidelines recorded in LICENSES.md, official logos need brand_allowed', () => {
+  const icons = new Set(['source-cloud', 'network-share']);
+  const url = 'https://example.org/brand';
+  const ok = {
+    services: {
+      smb: { icon: 'network-share', kind: 'protocol', mark: 'neutral' },
+      acme: { icon: 'source-cloud', kind: 'brand', mark: 'neutral', guidelines: url },
+    },
+  };
+  assert.deepEqual(lintSources(ok, icons, { licenses: `| Acme | — | ${url} |` }), []);
+
+  const bad = {
+    services: {
+      Bad_Id: { icon: 'nope', kind: 'thing', mark: 'shiny' },
+      proto: { icon: 'network-share', kind: 'protocol', mark: 'official' },
+      noLink: { icon: 'source-cloud', kind: 'brand', mark: 'neutral' },
+      unrecorded: { icon: 'source-cloud', kind: 'brand', mark: 'neutral', guidelines: url },
+      logo: { icon: 'source-cloud', kind: 'brand', mark: 'official', guidelines: url, files: ['design/brand/acme.svg'] },
+    },
+  };
+  const out = lintSources(bad, icons, { licenses: '', policy: '' }).join('\n');
+  for (const want of ['kebab-case', 'not in icons/manifest.json', 'kind "thing"', 'mark "shiny"', 'must be "neutral"',
+    'needs a "guidelines" https link', 'missing in design/LICENSES.md', 'not in brand_allowed']) {
+    assert.match(out, new RegExp(want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+});
+
+test('repository source registry is complete and passes the linter', async () => {
+  const { services } = await loadSources();
+  const manifest = await loadManifest();
+  const { readFile } = await import('node:fs/promises');
+  const licenses = await readFile(new URL('../../LICENSES.md', import.meta.url), 'utf8');
+  assert.deepEqual(lintSources({ services }, new Set(Object.keys(manifest.icons)), { licenses }), []);
+  // Every source kind of the app and the services named in DSN-007.
+  for (const id of ['local', 'smb', 'nfs', 'webdav', 'sftp', 'ftp', 'plex', 'jellyfin', 'emby', 'subsonic', 'dlna',
+    'playlist', 'kinolune', 'nextcloud', 'mega', 'google-drive', 'onedrive', 'dropbox', 'twitch', 'tmdb']) {
+    assert.ok(services[id], `sources.json: ${id} missing`);
+  }
+});
+
+test('source code generation: Dart enum and Swift keyword-safe kinds', () => {
+  const services = {
+    'google-drive': { icon: 'source-cloud', kind: 'brand', mark: 'neutral', guidelines: 'https://x.test/b' },
+    smb: { icon: 'network-share', kind: 'protocol', mark: 'neutral' },
+  };
+  const d = dartSources(services);
+  assert.match(d, /googleDrive\('google-drive', PaIcon\.sourceCloud, PaSourceKind\.brand, 'https:\/\/x\.test\/b'\),/);
+  assert.match(d, /smb\('smb', PaIcon\.networkShare, PaSourceKind\.protocol, null\);/);
+  const s = swiftSources(services);
+  assert.match(s, /case `protocol`, brand, own/);
+  assert.match(s, /case \.smb: return \.`protocol`/);
+  assert.match(s, /case \.googleDrive: return "https:\/\/x\.test\/b"/);
 });

@@ -1,0 +1,61 @@
+---
+// SPDX-License-Identifier: MPL-2.0
+// API documentation hub (DOC-004): /uk/api/, /en/api/, /ru/api/.
+import Base from '../../../layouts/Base.astro';
+import { links, locales, useStrings, href } from '../../../i18n/strings.mjs';
+import { spec } from '../../../lib/openapi.mjs';
+
+export function getStaticPaths() {
+  return locales.map((lang) => ({ params: { lang } }));
+}
+
+const { lang } = Astro.params;
+const t = useStrings(lang);
+const sections = [
+  { id: 'server', to: `${lang}/api/server/` },
+  { id: 'events', to: `${lang}/api/server/#events` },
+  { id: 'sync', to: `${lang}/api/sync-protocol/` },
+];
+const jsonSchemas = [
+  ['remote', 'api/remote-config.schema.json'],
+  ['releases', 'api/releases.schema.json'],
+  ['channels', 'api/channels.schema.json'],
+];
+---
+<Base lang={lang} title={t('api.meta.title')} description={t('api.meta.description')} path="api/">
+  <section class="hero">
+    <h1>{t('api.title')}</h1>
+    <p class="lead">{t('api.lead')}</p>
+    <p class="badge">{t('api.ref.version')} {spec.info.version}</p>
+  </section>
+
+  <section class="section">
+    <ul class="cards">
+      {sections.map((s) => (
+        <li class="card glass">
+          <h2 class="card-title"><a href={href(s.to)}>{t(`api.${s.id}.title`)}</a></h2>
+          <p>{t(`api.${s.id}.text`)}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="section">
+    <h2>{t('api.compat.title')}</h2>
+    <p>{t('api.compat.text')}</p>
+    <ul class="linkrow">
+      <li><a class="button" href={href('api/openapi.json')} download>{t('api.json')}</a></li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <h2>{t('api.schemas.title')}</h2>
+    <p>{t('api.schemas.text')}</p>
+    <ul>
+      {jsonSchemas.map(([id, file]) => (
+        <li><a href={href(file)}>{t(`api.schemas.${id}`)}</a></li>
+      ))}
+    </ul>
+    <p class="muted small"><a href={`${links.repo}/tree/main/docs/api`} rel="noopener">docs/api</a></p>
+  </section>
+</Base>
