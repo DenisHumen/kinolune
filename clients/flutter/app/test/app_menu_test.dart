@@ -391,4 +391,107 @@ void main() {
     await settle(t);
     expect(_sentItems(sent.last), contains('Streams'));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  group('Ctrl shortcuts (Windows, Linux)', () {
+    String label(ShortcutActivator a) {
+      final s = a as SingleActivator;
+      expect(s.control, isTrue);
+      expect(s.meta || s.alt || s.shift, isFalse);
+      return s.trigger.keyLabel;
+    }
+
+    test('the menu shortcuts with Ctrl; hidden sections keep their number '
+        'free', () {
+      final actions = _Recorder();
+      final keys = buildDesktopShortcuts(
+        actions: actions,
+        sections: _allSections,
+      );
+      expect(keys.keys.map(label).toSet(), {
+        '1',
+        '2',
+        '3',
+        '5',
+        'F',
+        ',',
+        'O',
+      });
+      for (final entry in keys.entries) {
+        entry.value();
+      }
+      expect(actions.calls, [
+        'section:home',
+        'section:movies',
+        'section:shows',
+        'section:music',
+        'search',
+        'settings',
+        'sources',
+      ]);
+
+      final all = buildDesktopShortcuts(
+        actions: _Recorder(),
+        sections: const [...Section.values],
+      );
+      expect(all.keys.map(label), containsAll(['4', '6', '7']));
+    });
+
+    testWidgets('Ctrl+2, Ctrl+F, Ctrl+, and Ctrl+O act on the shell', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(
+        KinoluneApp(
+          services: await demoServices(),
+          formFactor: FormFactor.desktop,
+          menuBar: false,
+          shortcuts: true,
+        ),
+      );
+      await settle(t);
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+
+      Future<void> ctrl(LogicalKeyboardKey key) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await t.sendKeyEvent(key);
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await settle(t);
+      }
+
+      await ctrl(LogicalKeyboardKey.digit2);
+      expect(shell.section, Section.movies);
+      await ctrl(LogicalKeyboardKey.keyF);
+      expect(shell.section, Section.search);
+      await ctrl(LogicalKeyboardKey.comma);
+      expect(shell.section, Section.settings);
+      await ctrl(LogicalKeyboardKey.keyO);
+      expect(find.byType(SourcesScreen), findsOneWidget);
+      // Streams are off: Ctrl+4 does nothing.
+      await ctrl(LogicalKeyboardKey.digit1);
+      expect(shell.section, Section.home);
+      await ctrl(LogicalKeyboardKey.digit4);
+      expect(shell.section, Section.home);
+    });
+
+    testWidgets('not on TV: the remote has no Ctrl', (t) async {
+      setSurface(t, const Size(1280, 720));
+      await t.pumpWidget(
+        KinoluneApp(
+          services: await demoServices(),
+          formFactor: FormFactor.tv,
+          menuBar: false,
+          shortcuts: true,
+        ),
+      );
+      await settle(t);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settle(t);
+      expect(
+        t.state<AppShellState>(find.byType(AppShell)).section,
+        Section.home,
+      );
+    });
+  });
 }

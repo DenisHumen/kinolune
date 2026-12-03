@@ -50,10 +50,15 @@ class KinoluneApp extends StatefulWidget {
     this.initialSection = Section.home,
     this.libmpvMissing = false,
     this.menuBar,
+    this.shortcuts,
   });
 
   /// The macOS menu bar (UI-022); null = on macOS only (tests force it).
   final bool? menuBar;
+
+  /// Its Ctrl shortcuts without the menu bar (UI-022); null = on Windows
+  /// and Linux, not on TV.
+  final bool? shortcuts;
 
   /// Shows a dismissible banner: libmpv could not be loaded (Linux).
   final bool libmpvMissing;
@@ -276,9 +281,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
         FocusManager.instance.highlightStrategy =
             FocusHighlightStrategy.alwaysTraditional;
       }
-      // UI-022: the macOS menu bar (nothing elsewhere).
+      // UI-022: the macOS menu bar; its Ctrl shortcuts on Windows and
+      // Linux (not on TV: the remote has no Ctrl).
       return AppMenuBar(
         enabled: widget.menuBar,
+        shortcuts: tv ? false : widget.shortcuts,
         child: KeepFocusVisible(
           enabled: !tv,
           child: ListenableBuilder(
