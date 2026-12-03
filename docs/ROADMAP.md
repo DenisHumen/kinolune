@@ -816,10 +816,10 @@ project_alpha/
   - Что: локальная копия `media_kit_libs_android_video` через `dependency_overrides`: Java-обвязка остаётся, скачивание готовых jar убирается; `jniLibs` наполняются `tools/mpv/bundle.sh android` из артефактов `libmpv-android-*` (PLAY-002); `check-native-licences.sh` проверяет APK.
   - deps: PLAY-002 · size: S · parallel: yes · веха: M1 · ref: tools/mpv/README.md
   - done when: release-APK содержит только наши LGPL `libmpv.so`/FFmpeg, видео воспроизводится на устройстве, проверка лицензий зелёная.
-- [ ] **PLAY-014** libdovi в сборке libmpv
+- [x] **PLAY-014** libdovi в сборке libmpv
   - Что: libdovi (MIT, Rust, cargo-c) для всех таргетов `tools/mpv`, libplacebo с `-Dlibdovi=enabled`; сейчас DV-reshaping идёт встроенным кодом libplacebo.
   - deps: PLAY-002 · size: M · parallel: yes · веха: M2 · ref: 02 §2.2
-  - done when: `BUILDINFO.txt` показывает libdovi на всех таргетах, гейт лицензий зелёный.
+  - done when: `BUILDINFO.txt` показывает libdovi на всех таргетах, гейт лицензий зелёный. Сделано: крейт `dolby_vision` 3.4.0 (MIT) по SHA-256 и `--locked`, Rust 1.99.0 + cargo-c 0.10.28 ставит `tools/mpv/lib/rust.sh` в дерево сборки; статическая `libdovi.a` внутри libplacebo/libmpv на всех 12 целях (tvOS — `build-std` на стабильном тулчейне); `BUILDINFO.txt`: `libdovi 3.4.0 (MIT)`, `libplacebo features: … libdovi`; гейт проверяет libdovi в бинарнике и лицензии 23 Rust-крейтов (только пермиссивные), CI-канарейка на GPL-крейт; `check_libdovi.c` (разбор RPU профилей 5/8.1) в сборке Linux и macOS arm64; DV-сэмплы P5/P8.1 и `tests/dovi/check_dovi.py` (L1 в `video-params`) в CI Linux; ADR о libdovi. Замечание: на FFmpeg 9 L1 приходит и через `AVDOVIMetadata`, libdovi — второй разбор RPU.
 - [x] **PLAY-015** Импорт маркеров интро и титров Plex и Jellyfin [P2]
   - Что: маркеры Plex (`intro`/`credits` у эпизода) и Jellyfin (Media Segments API, intro-skipper) для файлов с этих серверов, EDL рядом с файлом; источник `import` в `skip_segments` (ADR-0174), приоритет выше аудио-отпечатка.
   - deps: PLAY-011 · size: M · parallel: yes · веха: M4 · ref: 01 §1.4 (Playback), ADR-0174
