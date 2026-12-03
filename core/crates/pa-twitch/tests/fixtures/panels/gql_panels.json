@@ -1,0 +1,48 @@
+{
+  "_comment": "Made-up channel fake_cozy_caster (7001); shape of a real ChannelPanels answer.",
+  "status": 200,
+  "headers": {},
+  "body": {
+    "data": {
+      "user": {
+        "id": "7001",
+        "panels": [
+          {
+            "id": "901",
+            "type": "DEFAULT",
+            "__typename": "DefaultPanel",
+            "title": "  Support the stream ",
+            "imageURL": "https://panels.example.com/support.png",
+            "linkURL": "https://shop.example.com/cozy",
+            "description": "**Thank you!** Tips go to [my shop](https://shop.example.com/cozy).\n\n- Discord: https://discord.example.gg/cozy\n- <b>Rules</b>: [read](https://rules.example.com)"
+          },
+          {
+            "id": "902",
+            "type": "EXTENSION",
+            "__typename": "ExtensionPanel",
+            "title": null
+          },
+          {
+            "id": "903",
+            "type": "DEFAULT",
+            "__typename": "DefaultPanel",
+            "title": "Bad links",
+            "imageURL": "http://insecure.example.com/banner.png",
+            "linkURL": "javascript:alert(1)",
+            "description": "[free stuff](https://twitch.tv@evil.example/) and [ftp](ftp://files.example.com)"
+          },
+          {
+            "id": "904",
+            "type": "DEFAULT",
+            "__typename": "DefaultPanel",
+            "title": "",
+            "imageURL": "",
+            "linkURL": "",
+            "description": ""
+          },
+          null
+        ]
+      }
+    }
+  }
+}
