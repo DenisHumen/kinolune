@@ -74,6 +74,7 @@ case "$(od -An -tx1 -j18 -N2 "$src/kinolune" | tr -d ' \n')" in
 esac
 
 cp "$app_linux/app.kinolune.desktop" "$stage/"
+cp "$app_linux/app.kinolune.metainfo.xml" "$stage/"
 cp -a "$app_linux/icons" "$stage/icons"
 cp "$key" "$stage/kinolune.asc"
 gpg --batch --yes --dearmor -o "$stage/kinolune.gpg" "$key"
