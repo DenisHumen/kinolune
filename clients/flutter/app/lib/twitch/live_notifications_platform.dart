@@ -14,6 +14,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -80,7 +81,9 @@ Future<String?> fetchLiveFrame(String url, int id) async {
       bytes.add(chunk);
       if (bytes.length > kLiveFrameMaxBytes) return null;
     }
-    final dir = Directory('${(await getTemporaryDirectory()).path}/live-frames');
+    final dir = Directory(
+      '${(await getTemporaryDirectory()).path}/live-frames',
+    );
     await dir.create(recursive: true);
     final file = File('${dir.path}/$id.jpg');
     await file.writeAsBytes(bytes.takeBytes(), flush: true);
@@ -191,20 +194,13 @@ class PluginLiveNotifier implements RichLiveNotifier {
     final frame = frameUrl == null
         ? null
         : await fetchFrame(frameUrl, notice.id);
-    final summary = [
-      ?notice.body,
-      ?notice.category,
-    ].join(' · ');
+    final summary = [?notice.body, ?notice.category].join(' · ');
     try {
       await _plugin.show(
         id: notice.id,
         title: notice.title,
         body: summary.isEmpty ? null : summary,
-        notificationDetails: liveNotificationDetails(
-          notice,
-          l,
-          frame: frame,
-        ),
+        notificationDetails: liveNotificationDetails(notice, l, frame: frame),
         payload: notice.payload,
       );
     } catch (e) {
@@ -274,20 +270,12 @@ NotificationDetails liveNotificationDetails(
           label: l.twitchLiveNotificationMute,
         ),
     ],
-    customHints: [
-      // freedesktop's image-path: GNOME and KDE show the frame.
-      if (frame != null)
-        LinuxNotificationCustomHint<String>(
-          name: 'image-path',
-          value: LinuxHintStringValue(Uri.file(frame).toString()),
-        ),
-    ],
+    // The frame as the notification's image (GNOME and KDE show it).
+    icon: frame == null ? null : FilePathLinuxIcon(frame),
   );
   final darwin = DarwinNotificationDetails(
     presentSound: !notice.quiet,
-    attachments: [
-      if (frame != null) DarwinNotificationAttachment(frame),
-    ],
+    attachments: [if (frame != null) DarwinNotificationAttachment(frame)],
   );
   return NotificationDetails(android: android, linux: linux, macOS: darwin);
 }

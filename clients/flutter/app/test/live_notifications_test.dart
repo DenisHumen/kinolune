@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
+import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/notification_taps.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -257,10 +258,7 @@ void main() {
 
     test('the background check groups what it found', () {
       final channels = FakeTwitchBackend.demo(now: demoNow).channels;
-      final found = [
-        _alert(channels[0], 'x1'),
-        _alert(channels[1], 'y1'),
-      ];
+      final found = [_alert(channels[0], 'x1'), _alert(channels[1], 'y1')];
       final notices = liveNoticesOf(
         en,
         found,
@@ -297,7 +295,10 @@ void main() {
     test('watch, mute and group', () {
       final watch = liveWatchLink('LunaForge');
       expect(watch, 'kinolune://twitch/live/lunaforge');
-      expect(LiveNotificationLink.parse(watch), const LiveWatchLink('lunaforge'));
+      expect(
+        LiveNotificationLink.parse(watch),
+        const LiveWatchLink('lunaforge'),
+      );
       expect(
         LiveNotificationLink.parse(watch, actionId: kLiveActionWatch),
         const LiveWatchLink('lunaforge'),
@@ -308,7 +309,10 @@ void main() {
       );
       // The tap router carries the button inside the link.
       final muted = withNotificationAction(watch, kLiveActionMute)!;
-      expect(LiveNotificationLink.parse(muted), const LiveMuteLink('lunaforge'));
+      expect(
+        LiveNotificationLink.parse(muted),
+        const LiveMuteLink('lunaforge'),
+      );
       expect(withNotificationAction(watch, null), watch);
       expect(
         withNotificationAction('twitch/channel/x', kLiveActionMute),
@@ -356,7 +360,7 @@ void main() {
         kLiveActionWatch,
         kLiveActionMute,
       ]);
-      expect(d.linux!.customHints!.single.name, 'image-path');
+      expect(d.linux!.icon, isA<FilePathLinuxIcon>());
       expect(d.macOS!.attachments, hasLength(1));
 
       final group = liveNoticeOf(
@@ -385,8 +389,7 @@ void main() {
       s.twitch
         ..nativePlayer = player
         ..embedPlayer = player;
-      final channel =
-          (s.twitch.backend as FakeTwitchBackend).channels.first;
+      final channel = (s.twitch.backend as FakeTwitchBackend).channels.first;
       await s.twitch.addFavorite(channel);
       // Before the app listens: as when the tap launched it.
       NotificationTaps.instance.handleResponse(
@@ -416,5 +419,55 @@ void main() {
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
+  });
+
+  testWidgets('Settings: quiet hours switch and span', (t) async {
+    setSurface(t, const Size(1280, 800));
+    final s = await demoServices(advancedSettings: true);
+    await s.twitch.addFavorite(
+      (s.twitch.backend as FakeTwitchBackend).channels.first,
+    );
+    await t.pumpWidget(testApp(s, section: Section.settings));
+    await settle(t, 8);
+    final tile = find.byKey(const ValueKey('settings-twitch-live-quiet-hours'));
+    final page = find
+        .descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await t.scrollUntilVisible(tile, 200, scrollable: page);
+    await settle(t, 3);
+    expect(
+      find.descendant(
+        of: tile,
+        matching: find.text(en.settingsTwitchLiveQuietHoursOff),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-twitch-live-quiet-from')),
+      findsNothing,
+    );
+    await t.tap(tile);
+    await settle(t, 3);
+    expect(s.liveNotifications.quietHours.on, isTrue);
+    expect(
+      find.descendant(
+        of: tile,
+        matching: find.textContaining("alerts arrive silently"),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-twitch-live-quiet-from')),
+      findsOneWidget,
+    );
+    // Notifications off: no quiet hours to set.
+    await s.liveNotifications.setEnabled(false);
+    await settle(t, 3);
+    expect(tile, findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
   });
 }

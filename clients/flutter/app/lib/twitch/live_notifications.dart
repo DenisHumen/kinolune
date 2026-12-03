@@ -221,11 +221,8 @@ const kLiveActionMute = 'mute';
 /// midnight, local time; a span over midnight (23:00–08:00) is the usual.
 @immutable
 class LiveQuietHours {
-  const LiveQuietHours({
-    this.on = false,
-    this.from = 23 * 60,
-    this.to = 8 * 60,
-  }) : assert(from >= 0 && from < 24 * 60 && to >= 0 && to < 24 * 60);
+  const LiveQuietHours({this.on = false, this.from = 23 * 60, this.to = 8 * 60})
+    : assert(from >= 0 && from < 24 * 60 && to >= 0 && to < 24 * 60);
 
   final bool on;
   final int from;
