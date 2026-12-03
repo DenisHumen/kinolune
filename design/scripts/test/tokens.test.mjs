@@ -12,9 +12,6 @@ import { buildModel, TOKENS_DIR } from '../lib/tokens-model.mjs';
 import { emitSwift } from '../lib/emit-swift.mjs';
 import { emitKotlin } from '../lib/emit-kotlin.mjs';
 import { emitCss } from '../lib/emit-css.mjs';
-import { emitDart } from '../lib/emit-dart.mjs';
-import { derive, parseRecipe } from '../lib/derive.mjs';
-import { flatten } from '../lib/dtcg.mjs';
 
 /** Copies design/tokens to a temp dir, lets `edit` change one JSON file, runs `fn(dir)`. */
 async function withTokens(file, edit, fn) {
@@ -125,81 +122,4 @@ test('names that are keywords on a platform are rejected', () => {
   assert.throws(() => emitSwift(model), /reserved word/);
   model.constant[0].p = 'object';
   assert.throws(() => emitKotlin(model), /reserved word/);
-});
-
-test('glass is derived from each palette: swapping one palette file changes it (DSN-024)', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'pa-tokens-'));
-  try {
-    await cp(TOKENS_DIR, dir, { recursive: true });
-    // A second palette that differs from bordeaux-graphite only in surface and text.
-    const src = JSON.parse(await readFile(path.join(dir, 'palettes/bordeaux-graphite.tokens.json'), 'utf8'));
-    src.bg.elevated.$value = srgb('#121820');
-    src.text.primary.$value = srgb('#e6eef7');
-    await writeFile(path.join(dir, 'palettes/test-blue.tokens.json'), JSON.stringify(src));
-    assert.deepEqual((await validate({ dir })).errors, []);
-
-    const m = await buildModel(dir);
-    const glass = (name) => Object.fromEntries(m.palettes.find((x) => x.name === name).entries.filter((e) => e.p.startsWith('glass.')).map((e) => [e.p, e.value]));
-    const red = glass('bordeaux-graphite');
-    const blue = glass('test-blue');
-    // tint and fallback = surface @ opacity / @ 85–95 %, edge and sheen = text @ 12–18 %.
-    assert.equal(red['glass.thin.tint'].hex, '#251c1f');
-    assert.equal(blue['glass.thin.tint'].hex, '#121820');
-    assert.equal(blue['glass.thin.tint'].alpha, 0.45);
-    assert.equal(blue['glass.regular.tint'].alpha, 0.5);
-    assert.equal(blue['glass.thick.fallback'].hex, '#121820');
-    assert.equal(blue['glass.thick.fallback'].alpha, 0.95);
-    assert.equal(red['glass.regular.highlight'].hex, '#efe6e6');
-    assert.equal(blue['glass.regular.highlight'].hex, '#e6eef7');
-    assert.equal(blue['glass.regular.sheen'].hex, '#e6eef7');
-    // The shadow (a composite) follows its derived colour.
-    assert.equal(red['glass.thick.shadow'].color.hex, '#0e0c0d');
-    // Everything not derived from surface/text is the same in both palettes.
-    for (const p of Object.keys(red)) {
-      if (/\.(tint|fallback|highlight|sheen)$/.test(p)) assert.notDeepEqual(red[p], blue[p], p);
-      else assert.deepEqual(red[p], blue[p], p);
-    }
-
-    const dart = emitDart(m);
-    assert.match(dart, /static const bordeauxGraphite = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x73251C1F\)/);
-    assert.match(dart, /static const testBlue = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x73121820\)/);
-    assert.match(dart, /'bordeaux-graphite': bordeauxGraphite, 'test-blue': testBlue/);
-    const css = emitCss(m);
-    assert.match(css, /\[data-palette="test-blue"\] \{[^}]*--pa-glass-thin-tint: #12182073;/);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test('the recipe owns derived roles: a palette may not set them, the opacity token drives the tint', async () => {
-  await withTokens('palettes/bordeaux-graphite.tokens.json', (j) => { j.glass = { thin: { tint: { $type: 'color', $value: srgb('#251c1f', 0.4) } } }; }, async (dir) => {
-    const { errors } = await validate({ dir });
-    assert.ok(errors.some((e) => /glass\.thin\.tint is derived by palette\.derive\.json/.test(e)), errors.join('\n'));
-  });
-  await withTokens('semantic.tokens.json', (j) => { j.glass.regular.opacity.$value = 0.6; }, async (dir) => {
-    const m = await buildModel(dir);
-    const tint = m.palettes[0].entries.find((e) => e.p === 'glass.regular.tint').value;
-    assert.equal(tint.alpha, 0.6);
-  });
-});
-
-test('recipe errors: bad formulas and targets are reported', () => {
-  const errors = [];
-  const recipe = parseRecipe({
-    a: { $derive: { color: '#fff', alpha: 0.5 } },
-    b: { $derive: { color: '{c}', alpha: 2 } },
-    g: { ok: { $derive: { color: '{c}', alpha: '{n}' } }, nope: { $derive: { color: '{c}', alpha: 0.5 } }, num: { $derive: { color: '{c}', alpha: 0.5 } } },
-  }, errors);
-  assert.match(errors.join('\n'), /a: \$derive\.color must be a reference/);
-  assert.match(errors.join('\n'), /b: \$derive\.alpha must be a number in \[0, 1\]/);
-  const set = flatten({
-    c: { $type: 'color', $value: srgb('#102030', 0.5) },
-    n: { $type: 'number', $value: 0.5 },
-    g: { ok: { $type: 'color', $value: '{c}' }, num: { $type: 'number', $value: 1 } },
-  }, 't', []);
-  const derr = [];
-  const out = derive(recipe, set, derr);
-  assert.deepEqual(out.get('g.ok').value, { colorSpace: 'srgb', components: srgb('#102030').components.map((x) => Math.round(x * 10000) / 10000), hex: '#102030', alpha: 0.25 });
-  assert.match(derr.join('\n'), /g\.nope is not a token/);
-  assert.match(derr.join('\n'), /g\.num is number; only colours are derived/);
 });

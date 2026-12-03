@@ -76,20 +76,14 @@ abstract final class PaTokens {
   static const double glassThinBlur = 30.0;
   /// `glass.thin.saturation`
   static const double glassThinSaturation = 1.2;
-  /// `glass.thin.opacity`
-  static const double glassThinOpacity = 0.45;
   /// `glass.regular.blur`
   static const double glassRegularBlur = 45.0;
   /// `glass.regular.saturation`
   static const double glassRegularSaturation = 1.3;
-  /// `glass.regular.opacity`
-  static const double glassRegularOpacity = 0.5;
   /// `glass.thick.blur`
   static const double glassThickBlur = 60.0;
   /// `glass.thick.saturation`
   static const double glassThickSaturation = 1.4;
-  /// `glass.thick.opacity`
-  static const double glassThickOpacity = 0.55;
   /// `motion.focus.response`
   static const Duration motionFocusResponse = Duration(milliseconds: 300);
   /// `motion.focus.damping`
@@ -188,21 +182,12 @@ final class PaColorScheme {
     required this.focusLabel,
     required this.focusRing,
     required this.glassThinTint,
-    required this.glassThinSheen,
-    required this.glassThinShadowColor,
-    required this.glassThinShadow,
     required this.glassThinHighlight,
     required this.glassThinFallback,
     required this.glassRegularTint,
-    required this.glassRegularSheen,
-    required this.glassRegularShadowColor,
-    required this.glassRegularShadow,
     required this.glassRegularHighlight,
     required this.glassRegularFallback,
     required this.glassThickTint,
-    required this.glassThickSheen,
-    required this.glassThickShadowColor,
-    required this.glassThickShadow,
     required this.glassThickHighlight,
     required this.glassThickFallback,
     required this.posterProgressTrack,
@@ -239,21 +224,12 @@ final class PaColorScheme {
     focusLabel: Color(0xFF000000),
     focusRing: Color(0xFF49D1D8),
     glassThinTint: Color(0x14FFFFFF),
-    glassThinSheen: Color(0x1FFFFFFF),
-    glassThinShadowColor: Color(0x3D000000),
-    glassThinShadow: BoxShadow(color: Color(0x3D000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0x1FFFFFFF),
     glassThinFallback: Color(0xD916161C),
     glassRegularTint: Color(0x1FFFFFFF),
-    glassRegularSheen: Color(0x29FFFFFF),
-    glassRegularShadowColor: Color(0x61000000),
-    glassRegularShadow: BoxShadow(color: Color(0x61000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0x29FFFFFF),
     glassRegularFallback: Color(0xE016161C),
     glassThickTint: Color(0x29FFFFFF),
-    glassThickSheen: Color(0x29FFFFFF),
-    glassThickShadowColor: Color(0x73000000),
-    glassThickShadow: BoxShadow(color: Color(0x73000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0x3DFFFFFF),
     glassThickFallback: Color(0xEB16161C),
     posterProgressTrack: Color(0x3DFFFFFF),
@@ -290,21 +266,12 @@ final class PaColorScheme {
     focusLabel: Color(0xFFFFFFFF),
     focusRing: Color(0xFF00777D),
     glassThinTint: Color(0x8CFFFFFF),
-    glassThinSheen: Color(0xA3FFFFFF),
-    glassThinShadowColor: Color(0x14000000),
-    glassThinShadow: BoxShadow(color: Color(0x14000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0xA3FFFFFF),
     glassThinFallback: Color(0xD9FFFFFF),
     glassRegularTint: Color(0xA3FFFFFF),
-    glassRegularSheen: Color(0xD9FFFFFF),
-    glassRegularShadowColor: Color(0x1F000000),
-    glassRegularShadow: BoxShadow(color: Color(0x1F000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0xD9FFFFFF),
     glassRegularFallback: Color(0xE0FFFFFF),
     glassThickTint: Color(0xD9FFFFFF),
-    glassThickSheen: Color(0xD9FFFFFF),
-    glassThickShadowColor: Color(0x29000000),
-    glassThickShadow: BoxShadow(color: Color(0x29000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0xFFFFFFFF),
     glassThickFallback: Color(0xEBFFFFFF),
     posterProgressTrack: Color(0x29000000),
@@ -365,36 +332,18 @@ final class PaColorScheme {
   final Color focusRing;
   /// `glass.thin.tint`
   final Color glassThinTint;
-  /// `glass.thin.sheen`
-  final Color glassThinSheen;
-  /// `glass.thin.shadow-color`
-  final Color glassThinShadowColor;
-  /// `glass.thin.shadow`
-  final BoxShadow glassThinShadow;
   /// `glass.thin.highlight`
   final Color glassThinHighlight;
   /// `glass.thin.fallback`
   final Color glassThinFallback;
   /// `glass.regular.tint`
   final Color glassRegularTint;
-  /// `glass.regular.sheen`
-  final Color glassRegularSheen;
-  /// `glass.regular.shadow-color`
-  final Color glassRegularShadowColor;
-  /// `glass.regular.shadow`
-  final BoxShadow glassRegularShadow;
   /// `glass.regular.highlight`
   final Color glassRegularHighlight;
   /// `glass.regular.fallback`
   final Color glassRegularFallback;
   /// `glass.thick.tint`
   final Color glassThickTint;
-  /// `glass.thick.sheen`
-  final Color glassThickSheen;
-  /// `glass.thick.shadow-color`
-  final Color glassThickShadowColor;
-  /// `glass.thick.shadow`
-  final BoxShadow glassThickShadow;
   /// `glass.thick.highlight`
   final Color glassThickHighlight;
   /// `glass.thick.fallback`
@@ -667,168 +616,4 @@ final class PaDensity {
   final double buttonHeight;
   /// `dialog.radius`
   final double dialogRadius;
-}
-
-/// One level of the liquid-glass material (DSN-024): the `glass.<level>.*` tokens.
-final class PaGlassTokens {
-  const PaGlassTokens({
-    required this.blur,
-    required this.saturation,
-    required this.opacity,
-    required this.tint,
-    required this.sheen,
-    required this.shadowColor,
-    required this.shadow,
-    required this.highlight,
-    required this.fallback,
-  });
-
-  /// `glass.<level>.blur`
-  final double blur;
-  /// `glass.<level>.saturation`
-  final double saturation;
-  /// `glass.<level>.opacity`
-  final double opacity;
-  /// `glass.<level>.tint`
-  final Color tint;
-  /// `glass.<level>.sheen`
-  final Color sheen;
-  /// `glass.<level>.shadow-color`
-  final Color shadowColor;
-  /// `glass.<level>.shadow`
-  final BoxShadow shadow;
-  /// `glass.<level>.highlight`
-  final Color highlight;
-  /// `glass.<level>.fallback`
-  final Color fallback;
-}
-
-/// Liquid-glass material per colour scheme and palette (DSN-024). Palette values are
-/// derived from the palette's roles by design/tokens/palette.derive.json.
-final class PaGlassScheme {
-  const PaGlassScheme._({
-    required this.thin,
-    required this.regular,
-    required this.thick,
-  });
-
-  /// `dark`
-  static const dark = PaGlassScheme._(
-    thin: PaGlassTokens(
-      blur: 30.0,
-      saturation: 1.2,
-      opacity: 0.45,
-      tint: Color(0x14FFFFFF),
-      sheen: Color(0x1FFFFFFF),
-      shadowColor: Color(0x3D000000),
-      shadow: BoxShadow(color: Color(0x3D000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
-      highlight: Color(0x1FFFFFFF),
-      fallback: Color(0xD916161C),
-    ),
-    regular: PaGlassTokens(
-      blur: 45.0,
-      saturation: 1.3,
-      opacity: 0.5,
-      tint: Color(0x1FFFFFFF),
-      sheen: Color(0x29FFFFFF),
-      shadowColor: Color(0x61000000),
-      shadow: BoxShadow(color: Color(0x61000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
-      highlight: Color(0x29FFFFFF),
-      fallback: Color(0xE016161C),
-    ),
-    thick: PaGlassTokens(
-      blur: 60.0,
-      saturation: 1.4,
-      opacity: 0.55,
-      tint: Color(0x29FFFFFF),
-      sheen: Color(0x29FFFFFF),
-      shadowColor: Color(0x73000000),
-      shadow: BoxShadow(color: Color(0x73000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
-      highlight: Color(0x3DFFFFFF),
-      fallback: Color(0xEB16161C),
-    ),
-  );
-
-  /// `light`
-  static const light = PaGlassScheme._(
-    thin: PaGlassTokens(
-      blur: 30.0,
-      saturation: 1.2,
-      opacity: 0.45,
-      tint: Color(0x8CFFFFFF),
-      sheen: Color(0xA3FFFFFF),
-      shadowColor: Color(0x14000000),
-      shadow: BoxShadow(color: Color(0x14000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
-      highlight: Color(0xA3FFFFFF),
-      fallback: Color(0xD9FFFFFF),
-    ),
-    regular: PaGlassTokens(
-      blur: 45.0,
-      saturation: 1.3,
-      opacity: 0.5,
-      tint: Color(0xA3FFFFFF),
-      sheen: Color(0xD9FFFFFF),
-      shadowColor: Color(0x1F000000),
-      shadow: BoxShadow(color: Color(0x1F000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
-      highlight: Color(0xD9FFFFFF),
-      fallback: Color(0xE0FFFFFF),
-    ),
-    thick: PaGlassTokens(
-      blur: 60.0,
-      saturation: 1.4,
-      opacity: 0.55,
-      tint: Color(0xD9FFFFFF),
-      sheen: Color(0xD9FFFFFF),
-      shadowColor: Color(0x29000000),
-      shadow: BoxShadow(color: Color(0x29000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
-      highlight: Color(0xFFFFFFFF),
-      fallback: Color(0xEBFFFFFF),
-    ),
-  );
-
-  /// `bordeaux-graphite`
-  static const bordeauxGraphite = PaGlassScheme._(
-    thin: PaGlassTokens(
-      blur: 30.0,
-      saturation: 1.2,
-      opacity: 0.45,
-      tint: Color(0x73251C1F),
-      sheen: Color(0x24EFE6E6),
-      shadowColor: Color(0x590E0C0D),
-      shadow: BoxShadow(color: Color(0x590E0C0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
-      highlight: Color(0x1FEFE6E6),
-      fallback: Color(0xD9251C1F),
-    ),
-    regular: PaGlassTokens(
-      blur: 45.0,
-      saturation: 1.3,
-      opacity: 0.5,
-      tint: Color(0x80251C1F),
-      sheen: Color(0x29EFE6E6),
-      shadowColor: Color(0x730E0C0D),
-      shadow: BoxShadow(color: Color(0x730E0C0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
-      highlight: Color(0x24EFE6E6),
-      fallback: Color(0xEB251C1F),
-    ),
-    thick: PaGlassTokens(
-      blur: 60.0,
-      saturation: 1.4,
-      opacity: 0.55,
-      tint: Color(0x8C251C1F),
-      sheen: Color(0x2EEFE6E6),
-      shadowColor: Color(0x8C0E0C0D),
-      shadow: BoxShadow(color: Color(0x8C0E0C0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
-      highlight: Color(0x29EFE6E6),
-      fallback: Color(0xF2251C1F),
-    ),
-  );
-
-  static const values = <String, PaGlassScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite};
-
-  /// `glass.thin.*`
-  final PaGlassTokens thin;
-  /// `glass.regular.*`
-  final PaGlassTokens regular;
-  /// `glass.thick.*`
-  final PaGlassTokens thick;
 }

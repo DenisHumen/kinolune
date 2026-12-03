@@ -89,20 +89,14 @@ object PaTokens {
     val glassThinBlur: Float = 30f
     /** `glass.thin.saturation` */
     val glassThinSaturation: Float = 1.2f
-    /** `glass.thin.opacity` */
-    val glassThinOpacity: Float = 0.45f
     /** `glass.regular.blur` */
     val glassRegularBlur: Float = 45f
     /** `glass.regular.saturation` */
     val glassRegularSaturation: Float = 1.3f
-    /** `glass.regular.opacity` */
-    val glassRegularOpacity: Float = 0.5f
     /** `glass.thick.blur` */
     val glassThickBlur: Float = 60f
     /** `glass.thick.saturation` */
     val glassThickSaturation: Float = 1.4f
-    /** `glass.thick.opacity` */
-    val glassThickOpacity: Float = 0.55f
     /** `motion.focus.response` */
     val motionFocusResponse: Long = 300L
     /** `motion.focus.damping` */
@@ -223,36 +217,18 @@ class PaColorScheme private constructor(
     val focusRing: Int,
     /** `glass.thin.tint` */
     val glassThinTint: Int,
-    /** `glass.thin.sheen` */
-    val glassThinSheen: Int,
-    /** `glass.thin.shadow-color` */
-    val glassThinShadowColor: Int,
-    /** `glass.thin.shadow` */
-    val glassThinShadow: PaShadow,
     /** `glass.thin.highlight` */
     val glassThinHighlight: Int,
     /** `glass.thin.fallback` */
     val glassThinFallback: Int,
     /** `glass.regular.tint` */
     val glassRegularTint: Int,
-    /** `glass.regular.sheen` */
-    val glassRegularSheen: Int,
-    /** `glass.regular.shadow-color` */
-    val glassRegularShadowColor: Int,
-    /** `glass.regular.shadow` */
-    val glassRegularShadow: PaShadow,
     /** `glass.regular.highlight` */
     val glassRegularHighlight: Int,
     /** `glass.regular.fallback` */
     val glassRegularFallback: Int,
     /** `glass.thick.tint` */
     val glassThickTint: Int,
-    /** `glass.thick.sheen` */
-    val glassThickSheen: Int,
-    /** `glass.thick.shadow-color` */
-    val glassThickShadowColor: Int,
-    /** `glass.thick.shadow` */
-    val glassThickShadow: PaShadow,
     /** `glass.thick.highlight` */
     val glassThickHighlight: Int,
     /** `glass.thick.fallback` */
@@ -299,21 +275,12 @@ class PaColorScheme private constructor(
             focusLabel = 0xFF000000.toInt(),
             focusRing = 0xFF49D1D8.toInt(),
             glassThinTint = 0x14FFFFFF.toInt(),
-            glassThinSheen = 0x1FFFFFFF.toInt(),
-            glassThinShadowColor = 0x3D000000.toInt(),
-            glassThinShadow = PaShadow(color = 0x3D000000.toInt(), offsetX = 0f, offsetY = 4f, blur = 12f, spread = 0f),
             glassThinHighlight = 0x1FFFFFFF.toInt(),
             glassThinFallback = 0xD916161C.toInt(),
             glassRegularTint = 0x1FFFFFFF.toInt(),
-            glassRegularSheen = 0x29FFFFFF.toInt(),
-            glassRegularShadowColor = 0x61000000.toInt(),
-            glassRegularShadow = PaShadow(color = 0x61000000.toInt(), offsetX = 0f, offsetY = 8f, blur = 24f, spread = 0f),
             glassRegularHighlight = 0x29FFFFFF.toInt(),
             glassRegularFallback = 0xE016161C.toInt(),
             glassThickTint = 0x29FFFFFF.toInt(),
-            glassThickSheen = 0x29FFFFFF.toInt(),
-            glassThickShadowColor = 0x73000000.toInt(),
-            glassThickShadow = PaShadow(color = 0x73000000.toInt(), offsetX = 0f, offsetY = 16f, blur = 40f, spread = 0f),
             glassThickHighlight = 0x3DFFFFFF.toInt(),
             glassThickFallback = 0xEB16161C.toInt(),
             posterProgressTrack = 0x3DFFFFFF.toInt(),
@@ -350,21 +317,12 @@ class PaColorScheme private constructor(
             focusLabel = 0xFFFFFFFF.toInt(),
             focusRing = 0xFF00777D.toInt(),
             glassThinTint = 0x8CFFFFFF.toInt(),
-            glassThinSheen = 0xA3FFFFFF.toInt(),
-            glassThinShadowColor = 0x14000000.toInt(),
-            glassThinShadow = PaShadow(color = 0x14000000.toInt(), offsetX = 0f, offsetY = 4f, blur = 12f, spread = 0f),
             glassThinHighlight = 0xA3FFFFFF.toInt(),
             glassThinFallback = 0xD9FFFFFF.toInt(),
             glassRegularTint = 0xA3FFFFFF.toInt(),
-            glassRegularSheen = 0xD9FFFFFF.toInt(),
-            glassRegularShadowColor = 0x1F000000.toInt(),
-            glassRegularShadow = PaShadow(color = 0x1F000000.toInt(), offsetX = 0f, offsetY = 8f, blur = 24f, spread = 0f),
             glassRegularHighlight = 0xD9FFFFFF.toInt(),
             glassRegularFallback = 0xE0FFFFFF.toInt(),
             glassThickTint = 0xD9FFFFFF.toInt(),
-            glassThickSheen = 0xD9FFFFFF.toInt(),
-            glassThickShadowColor = 0x29000000.toInt(),
-            glassThickShadow = PaShadow(color = 0x29000000.toInt(), offsetX = 0f, offsetY = 16f, blur = 40f, spread = 0f),
             glassThickHighlight = 0xFFFFFFFF.toInt(),
             glassThickFallback = 0xEBFFFFFF.toInt(),
             posterProgressTrack = 0x29000000.toInt(),
