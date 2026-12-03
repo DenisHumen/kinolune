@@ -56,7 +56,7 @@ class PluginRemoteInputNotifier implements RemoteInputNotifier {
         // The plugin keeps the callback of its last initialize: the same
         // router as "X is live" (QA-015), or its taps would be lost.
         onDidReceiveNotificationResponse: (r) =>
-            NotificationTaps.instance.handle(r.payload),
+            NotificationTaps.instance.handleResponse(r.payload, r.actionId),
       );
       return _initialized = true;
     } catch (e) {

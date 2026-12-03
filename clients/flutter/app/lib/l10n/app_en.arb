@@ -2970,6 +2970,68 @@
   "@twitchLiveNotifyOff": {
     "description": "Channel page button: notifications of this favourite are off; tapping turns them on."
   },
+  "twitchLiveNotificationGroupTitle": "{count, plural, one{{count} channel is live} other{{count} channels are live}}",
+  "@twitchLiveNotificationGroupTitle": {
+    "description": "Title of one grouped notification when several favourites went live together (TWI-050).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "twitchLiveNotificationGroupLine": "{name} — {title}",
+  "@twitchLiveNotificationGroupLine": {
+    "description": "One line of a grouped live notification: channel name and stream title (TWI-050).",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Moonlit Pancake"
+      },
+      "title": {
+        "type": "String",
+        "example": "Speedrun night"
+      }
+    }
+  },
+  "twitchLiveNotificationMute": "Mute channel",
+  "@twitchLiveNotificationMute": {
+    "description": "Button of a live notification: turns this channel's live alerts off (TWI-050)."
+  },
+  "twitchLiveNotificationQuietChannel": "Live streams (quiet hours)",
+  "@twitchLiveNotificationQuietChannel": {
+    "description": "Name of the Android notification channel used during quiet hours: silent, no pop-up (TWI-050)."
+  },
+  "settingsTwitchLiveQuietHours": "Quiet hours",
+  "@settingsTwitchLiveQuietHours": {
+    "description": "Settings tile: hours during which live notifications arrive silently (TWI-050)."
+  },
+  "settingsTwitchLiveQuietHoursOff": "Off: alerts with sound at any time",
+  "@settingsTwitchLiveQuietHoursOff": {
+    "description": "Subtitle of the quiet-hours tile while they are off (TWI-050)."
+  },
+  "settingsTwitchLiveQuietHoursOn": "{from}–{to}: alerts arrive silently",
+  "@settingsTwitchLiveQuietHoursOn": {
+    "description": "Subtitle of the quiet-hours tile while they are on: the span, local time (TWI-050).",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "23:00"
+      },
+      "to": {
+        "type": "String",
+        "example": "08:00"
+      }
+    }
+  },
+  "settingsTwitchLiveQuietFrom": "From",
+  "@settingsTwitchLiveQuietFrom": {
+    "description": "Quiet-hours dialog: start time row (TWI-050)."
+  },
+  "settingsTwitchLiveQuietTo": "Until",
+  "@settingsTwitchLiveQuietTo": {
+    "description": "Quiet-hours dialog: end time row (TWI-050)."
+  },
   "settingsTwitchLiveNotifications": "Live notifications",
   "@settingsTwitchLiveNotifications": {
     "description": "Settings switch: \"X is live\" notifications for favourites."
