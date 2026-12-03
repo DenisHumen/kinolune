@@ -40,3 +40,11 @@ player-check-license *args:
 # AlphaPlayerKit tests on Linux with the distro libmpv in Docker (dev only, not the Apple CI)
 player-test-linux *args:
     {{kit}}/scripts/linux-dev-test.sh docker {{args}}
+
+# AlphaAudioKit (MUS-016): XCTest on macOS (gapless by samples) + licence gate
+audio-test:
+    {{root}}/clients/apple/AudioKit/scripts/test.sh
+
+# AlphaAudioKit tests on Linux with the distro libmpv in Docker (dev only, not the Apple CI)
+audio-test-linux *args:
+    {{root}}/clients/apple/AudioKit/scripts/linux-dev-test.sh docker {{args}}
