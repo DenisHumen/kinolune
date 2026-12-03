@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Storage on the server (SRV-015, ADR-0208 «Хранилище на сервере»).
+//! Storage on the server (SRV-015, ADR-0209 «Хранилище на сервере»).
 //!
 //! The server runs the storage manager of the core (`pa-storage`,
 //! CORE-012) over its `library.sqlite3` and its job queue:
