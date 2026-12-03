@@ -391,9 +391,10 @@ def cmd_next(args: argparse.Namespace) -> int:
 
 
 #: Milestones of experimental work (owner, 2026-11-17): Apple Watch and
-#: visionOS (M11), the distro TV shell (M12). They are counted in their
+#: visionOS (M11), the distro TV shell (M12), AI experiments (M17, owner
+#: 2026-12-03: apps first, AI not started yet goes here). They are counted in their
 #: own bar so the main bar shows when the system itself is done.
-EXPERIMENTAL_MILESTONES = frozenset({11, 12})
+EXPERIMENTAL_MILESTONES = frozenset({11, 12, 17})
 
 #: The Kinolune+ subscription launch (M13, owner 2026-11-19, ADR-0136): only
 #: after the main plan is done and there is an audience, so it has its own
@@ -656,7 +657,7 @@ def tree_lines(
             str(len(owner)),
             ", ".join(t.id for t in owner[:6]) + (" …" if len(owner) > 6 else ""),
         ))
-    node("├─ ", "Эксперименты", exp, "M11, M12")
+    node("├─ ", "Эксперименты", exp, "M11, M12, M17")
     node("├─ ", "Подписка", sub, "M13")
     cd, ct = weighted(cloud)
     node("├─ ", CLOUD_LABEL, cloud,
