@@ -199,17 +199,17 @@ class _UpdatesBody extends StatelessWidget {
         // `beta_channel` entitlement.
         if (c.canChooseChannel)
           SettingsChoiceTile<UpdateChannel>(
-          key: const ValueKey('updates-channel'),
-          icon: Icons.alt_route,
-          title: l.updatesChannel,
-          value: c.channel,
-          options: UpdateChannel.values,
-          label: (ch) => switch (ch) {
-            UpdateChannel.stable => l.updatesChannelStable,
-            UpdateChannel.beta => l.updatesChannelBeta,
-          },
-          onChanged: (ch) => unawaited(c.setChannel(ch)),
-        ),
+            key: const ValueKey('updates-channel'),
+            icon: Icons.alt_route,
+            title: l.updatesChannel,
+            value: c.channel,
+            options: UpdateChannel.values,
+            label: (ch) => switch (ch) {
+              UpdateChannel.stable => l.updatesChannelStable,
+              UpdateChannel.beta => l.updatesChannelBeta,
+            },
+            onChanged: (ch) => unawaited(c.setChannel(ch)),
+          ),
       ],
     );
   }
