@@ -23,6 +23,7 @@ import '../../features/twitch/chat/chat_panel.dart';
 import '../../integration/library.dart' show Progress;
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
+import '../../twitch/twitch_archive.dart' show TwitchSavedFile;
 import '../../twitch/twitch_backend.dart';
 import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_service.dart';
@@ -94,28 +95,27 @@ Future<void> playTwitchFile(
   final source = plan.source;
   final uri = source.uri!;
   final archive = services.visibleArchive;
+  TwitchSavedFile? saved;
   if (archive != null && source.route == TwitchSourceRoute.device) {
     try {
-      final saved = await archive.saved();
-      if (!context.mounted) return;
-      for (final f in saved) {
-        if (f.path != uri) continue;
-        return playArchiveFile(
-          context,
-          f,
-          progress: Progress(
-            itemId: source.playKey,
-            positionMs: plan.startMs,
-            durationMs: f.duration?.inMilliseconds ?? 0,
-            updatedAt: services.clock(),
-          ),
-        );
-      }
+      saved = (await archive.saved()).where((f) => f.path == uri).firstOrNull;
     } catch (e) {
       debugPrint('Twitch archive files: $e');
     }
   }
   if (!context.mounted) return;
+  if (saved != null) {
+    return playArchiveFile(
+      context,
+      saved,
+      progress: Progress(
+        itemId: source.playKey,
+        positionMs: plan.startMs,
+        durationMs: saved.duration?.inMilliseconds ?? 0,
+        updatedAt: services.clock(),
+      ),
+    );
+  }
   final writer = ProgressWriter(services.library.saveProgress);
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
