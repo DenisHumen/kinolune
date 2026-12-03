@@ -167,6 +167,8 @@ class AppServices extends ChangeNotifier {
         lookupAppLocalizations(locale.value ?? this.systemLocale()),
         a,
       ),
+      // TWI-050: grouped notifications in the UI language.
+      l10n: () => lookupAppLocalizations(locale.value ?? this.systemLocale()),
     );
     // NET-016: what the music player plays reaches Subsonic servers.
     if (subsonic case final link?) {

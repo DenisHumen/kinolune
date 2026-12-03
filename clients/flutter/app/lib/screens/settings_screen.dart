@@ -36,6 +36,7 @@ import '../services/image_cache_control.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_settings_section.dart';
 import '../trakt/trakt_settings.dart';
+import '../twitch/live_quiet_hours_tiles.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
@@ -1599,6 +1600,8 @@ class _TwitchSection extends StatelessWidget {
             );
           },
         ),
+        // TWI-050: quiet hours, while live notifications are on.
+        LiveQuietHoursTiles(live: services.liveNotifications),
         // TWI-019: folders, quotas, file names and import of downloads and
         // recordings (full builds; never for a profile without Streams).
         if (AppFlavor.twitchArchive &&

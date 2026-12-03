@@ -23,12 +23,23 @@
 // profile. The record consumer (TWI-019: channels with a record rule of any
 // profile) belongs to the household and keeps the watcher running whatever
 // profile is on screen; a profile switch never stops it.
+//
+// TWI-050 made the notification richer, still without any cloud: the
+// stream's current frame, its title and category, a "Watch" button that
+// opens the stream in the app (a `kinolune://twitch/live/<login>` link),
+// "Mute channel" (turns the favourite's bell off), one grouped
+// notification when several channels go live together (one poll, or within
+// [kLiveGroupWindow]) and quiet hours, during which notifications still
+// arrive but silently. Pushes through our server stay Kinolune+ (SUB-013).
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 
 import '../l10n/l10n.dart';
+import '../services/notification_taps.dart' show kNotificationActionParam;
 import '../services/preferences.dart';
 import 'twitch_service.dart';
 
@@ -189,6 +200,296 @@ List<LiveWatch> watchedChannels(TwitchService twitch) => [
 
 bool _always() => true;
 
+// ---------------------------------------------------------------- TWI-050
+
+/// Alerts this close together make one grouped notification: a poll of
+/// `GET /streams` delivers its broadcasts within a second, EventSub ones
+/// that start together within a minute.
+const kLiveGroupWindow = Duration(minutes: 1);
+
+/// Preference key of the quiet hours ([LiveQuietHours.encode]).
+const kLiveQuietHoursKey = 'twitch_live_quiet_hours';
+
+/// Action of the "Watch" button (also a plain tap).
+const kLiveActionWatch = 'watch';
+
+/// Action of the "Mute channel" button.
+const kLiveActionMute = 'mute';
+
+/// Hours during which live notifications arrive silently (no sound, no
+/// pop-up): the shade still has them. [from] and [to] are minutes after
+/// midnight, local time; a span over midnight (23:00–08:00) is the usual.
+@immutable
+class LiveQuietHours {
+  const LiveQuietHours({this.on = false, this.from = 23 * 60, this.to = 8 * 60})
+    : assert(from >= 0 && from < 24 * 60 && to >= 0 && to < 24 * 60);
+
+  final bool on;
+  final int from;
+  final int to;
+
+  static const off = LiveQuietHours();
+
+  /// Whether [local] (a local time) is inside the quiet hours. Equal [from]
+  /// and [to] is an empty span.
+  bool covers(DateTime local) {
+    if (!on || from == to) return false;
+    final m = local.hour * 60 + local.minute;
+    return from < to ? m >= from && m < to : m >= from || m < to;
+  }
+
+  LiveQuietHours copyWith({bool? on, int? from, int? to}) => LiveQuietHours(
+    on: on ?? this.on,
+    from: from ?? this.from,
+    to: to ?? this.to,
+  );
+
+  /// `1,1380,480`: on, from, to.
+  String encode() => '${on ? 1 : 0},$from,$to';
+
+  /// [encode]'s text back; [off] for anything else.
+  static LiveQuietHours parse(String? raw) {
+    final p = (raw ?? '').split(',').map(int.tryParse).toList();
+    if (p.length != 3 || p.any((v) => v == null)) return off;
+    final (on, from, to) = (p[0]!, p[1]!, p[2]!);
+    bool ok(int m) => m >= 0 && m < 24 * 60;
+    if (!ok(from) || !ok(to)) return off;
+    return LiveQuietHours(on: on == 1, from: from, to: to);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveQuietHours &&
+      other.on == on &&
+      other.from == from &&
+      other.to == to;
+
+  @override
+  int get hashCode => Object.hash(on, from, to);
+}
+
+/// The stream's current frame on Twitch's CDN, the one the app shows on its
+/// cards (TWI-043): a fixed URL whose picture changes, so [at] versions it.
+String liveFrameUrl(String login, {DateTime? at, int width = 640}) {
+  final height = width * 9 ~/ 16;
+  final url =
+      'https://static-cdn.jtvnw.net/previews-ttv/live_user_'
+      '${login.toLowerCase()}-${width}x$height.jpg';
+  if (at == null) return url;
+  return '$url?v=${at.millisecondsSinceEpoch ~/ 60000}';
+}
+
+/// What one system notification shows: one broadcast, or several grouped.
+@immutable
+class LiveNotice {
+  const LiveNotice({
+    required this.id,
+    required this.alerts,
+    required this.title,
+    required this.lines,
+    this.body,
+    this.category,
+    this.quiet = false,
+    this.frameUrl,
+  });
+
+  /// Notification id: a later [LiveNotice] with the same id replaces this
+  /// one (a single that became a group keeps its place).
+  final int id;
+
+  /// The broadcasts, oldest first; never empty.
+  final List<LiveAlertInfo> alerts;
+
+  final String title;
+
+  /// The stream's title (one) or the channels' names (a group).
+  final String? body;
+
+  /// The category (game) of one broadcast.
+  final String? category;
+
+  /// A group's lines: "Name — title".
+  final List<String> lines;
+
+  /// Inside the quiet hours: no sound, no pop-up.
+  final bool quiet;
+
+  /// The frame to download and show (the first broadcast's).
+  final String? frameUrl;
+
+  bool get grouped => alerts.length > 1;
+
+  /// The link of a tap: the stream of one, Home's live shelf for a group.
+  String get payload => grouped
+      ? liveGroupLink([for (final a in alerts) a.login])
+      : liveWatchLink(alerts.single.login);
+}
+
+/// `kinolune://twitch/live/<login>`: the same link Watch Next cards and the
+/// command line use (UI-022), so any tap handler opens the stream.
+String liveWatchLink(String login) => Uri(
+  scheme: 'kinolune', // l10n-ignore
+  host: 'twitch',
+  pathSegments: ['live', login.toLowerCase()],
+).toString();
+
+/// `kinolune://twitch/live?c=a,b`: several channels went live.
+String liveGroupLink(List<String> logins) => Uri(
+  scheme: 'kinolune', // l10n-ignore
+  host: 'twitch',
+  pathSegments: const ['live'],
+  queryParameters: {'c': logins.map((l) => l.toLowerCase()).join(',')},
+).toString();
+
+final _login = RegExp(r'^[a-z0-9_]{1,25}$');
+
+/// What a tap on a live notification (or one of its buttons) asks for.
+sealed class LiveNotificationLink {
+  const LiveNotificationLink();
+
+  /// Parses a notification's [payload] and the [actionId] of the button
+  /// pressed (null for a tap on the notification itself). The older
+  /// `twitch/channel/<login>` payload (TWI-009) is a channel page and not
+  /// ours: null, as for anything else.
+  static LiveNotificationLink? parse(String payload, {String? actionId}) {
+    final u = Uri.tryParse(payload.trim());
+    if (u == null || u.scheme != 'kinolune' || u.host != 'twitch') {
+      return null;
+    }
+    final seg = u.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (seg.isEmpty || seg.first != 'live') return null;
+    // The button, when the tap router carried it in the link
+    // ([NotificationTaps.handleResponse]).
+    actionId ??= u.queryParameters[kNotificationActionParam];
+    if (seg.length == 2) {
+      final login = seg[1].toLowerCase();
+      if (!_login.hasMatch(login)) return null;
+      return actionId == kLiveActionMute
+          ? LiveMuteLink(login)
+          : LiveWatchLink(login);
+    }
+    if (seg.length != 1) return null;
+    final logins = (u.queryParameters['c'] ?? '')
+        .split(',')
+        .map((l) => l.trim().toLowerCase())
+        .where(_login.hasMatch)
+        .toList();
+    if (logins.isEmpty) return null;
+    // "Watch" on a group: the first channel; a tap: all of them on Home.
+    return actionId == kLiveActionWatch
+        ? LiveWatchLink(logins.first)
+        : LiveGroupLink(logins);
+  }
+}
+
+/// Open the live stream of [login] in the app's player.
+class LiveWatchLink extends LiveNotificationLink {
+  const LiveWatchLink(this.login);
+  final String login;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveWatchLink && other.login == login;
+
+  @override
+  int get hashCode => login.hashCode;
+}
+
+/// Turn the bell of [login] off.
+class LiveMuteLink extends LiveNotificationLink {
+  const LiveMuteLink(this.login);
+  final String login;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveMuteLink && other.login == login;
+
+  @override
+  int get hashCode => login.hashCode;
+}
+
+/// Several channels are live: Home, where "Live now" lists them (TWI-046).
+class LiveGroupLink extends LiveNotificationLink {
+  const LiveGroupLink(this.logins);
+  final List<String> logins;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveGroupLink && listEquals(other.logins, logins);
+
+  @override
+  int get hashCode => Object.hashAll(logins);
+}
+
+/// Notification id of a broadcast (and of the group it starts): stable,
+/// 31-bit.
+int liveNoticeId(String streamId) {
+  var h = 0x811c9dc5;
+  for (final c in utf8.encode(streamId)) {
+    h = ((h ^ c) * 0x01000193) & 0x7fffffff;
+  }
+  return h;
+}
+
+/// The notification of [alerts] (oldest first) in [l10n]; [now] versions
+/// the frame and decides the quiet hours.
+LiveNotice liveNoticeOf(
+  AppLocalizations l10n,
+  List<LiveAlertInfo> alerts, {
+  required DateTime now,
+  LiveQuietHours quietHours = LiveQuietHours.off,
+}) {
+  assert(alerts.isNotEmpty);
+  final first = alerts.first;
+  final quiet = quietHours.covers(now.toLocal());
+  final frame = liveFrameUrl(first.login, at: now);
+  String? nonEmpty(String? s) => s == null || s.trim().isEmpty ? null : s;
+  if (alerts.length == 1) {
+    return LiveNotice(
+      id: liveNoticeId(first.streamId),
+      alerts: List.unmodifiable(alerts),
+      title: l10n.twitchLiveNotificationTitle(first.displayName),
+      body: nonEmpty(first.title),
+      category: nonEmpty(first.gameName),
+      lines: const [],
+      quiet: quiet,
+      frameUrl: frame,
+    );
+  }
+  return LiveNotice(
+    id: liveNoticeId(first.streamId),
+    alerts: List.unmodifiable(alerts),
+    title: l10n.twitchLiveNotificationGroupTitle(alerts.length),
+    body: alerts.map((a) => a.displayName).join(', '),
+    lines: [
+      for (final a in alerts)
+        switch (nonEmpty(a.title)) {
+          final t? => l10n.twitchLiveNotificationGroupLine(a.displayName, t),
+          null => a.displayName,
+        },
+    ],
+    quiet: quiet,
+    frameUrl: frame,
+  );
+}
+
+/// One notification per batch: what a background check found together is
+/// one [LiveNotice] (grouped when more than one).
+List<LiveNotice> liveNoticesOf(
+  AppLocalizations l10n,
+  List<LiveAlertInfo> alerts, {
+  required DateTime now,
+  LiveQuietHours quietHours = LiveQuietHours.off,
+}) => alerts.isEmpty
+    ? const []
+    : [liveNoticeOf(l10n, alerts, now: now, quietHours: quietHours)];
+
+/// A [LiveNotifier] that can show the whole [LiveNotice]: frame, buttons,
+/// group, quiet. Others get the title and body through [LiveNotifier.show].
+abstract interface class RichLiveNotifier implements LiveNotifier {
+  Future<void> showNotice(LiveNotice notice);
+}
+
 /// Runs the watcher while notifications are on and someone is watchable,
 /// or while a record rule exists, and turns its alerts into notifications.
 class LiveNotificationController extends ChangeNotifier {
@@ -199,7 +500,15 @@ class LiveNotificationController extends ChangeNotifier {
     required this.sourceFor,
     required this.texts,
     bool Function()? notifyAllowed,
-  }) : notifyAllowed = notifyAllowed ?? _always;
+    AppLocalizations Function()? l10n,
+    DateTime Function()? clock,
+    this.groupWindow = kLiveGroupWindow,
+  }) : notifyAllowed = notifyAllowed ?? _always,
+       l10n = l10n ?? _english,
+       clock = clock ?? DateTime.now;
+
+  static AppLocalizations _english() =>
+      lookupAppLocalizations(const Locale('en'));
 
   final TwitchService twitch;
   final Preferences preferences;
@@ -214,6 +523,19 @@ class LiveNotificationController extends ChangeNotifier {
   /// not get "X is live" notifications (a kid profile, UI-015). The record
   /// consumer never asks it (ADR-NNNN).
   final bool Function() notifyAllowed;
+
+  /// Strings of grouped notifications in the UI language (TWI-050).
+  final AppLocalizations Function() l10n;
+
+  /// Wall clock: the group window and the quiet hours (fake in tests).
+  final DateTime Function() clock;
+
+  /// Alerts within this of the first of a batch join its notification.
+  final Duration groupWindow;
+
+  LiveQuietHours _quietHours = LiveQuietHours.off;
+  List<LiveAlertInfo> _batch = const [];
+  DateTime? _batchStart;
 
   bool _enabled = true;
   bool _ready = false;
@@ -240,9 +562,30 @@ class LiveNotificationController extends ChangeNotifier {
   /// Notifications shown in this session, newest last.
   List<LiveAlertInfo> get shown => List.unmodifiable(_shown);
 
+  /// Quiet hours: notifications arrive silently (TWI-050).
+  LiveQuietHours get quietHours => _quietHours;
+
+  Future<void> setQuietHours(LiveQuietHours hours) async {
+    if (hours == _quietHours) return;
+    _quietHours = hours;
+    await preferences.write(
+      kLiveQuietHoursKey,
+      hours == LiveQuietHours.off ? null : hours.encode(),
+    );
+    notifyListeners();
+  }
+
+  /// "Mute channel" of a notification: the favourite's bell goes off, as
+  /// on the channel page; the core stops announcing it.
+  Future<void> muteChannel(String login) =>
+      twitch.setNotify(login.toLowerCase(), false);
+
   Future<void> init() async {
     _enabled =
         await preferences.read(Preferences.twitchLiveNotifications) != 'false';
+    _quietHours = LiveQuietHours.parse(
+      await preferences.read(kLiveQuietHoursKey),
+    );
     _ready = true;
     twitch.addListener(_listener);
     await _sync();
@@ -356,10 +699,38 @@ class LiveNotificationController extends ChangeNotifier {
     // The bell may have been turned off since the core last heard.
     final watched = _channels.where((c) => c.userId == alert.userId);
     if (watched.isNotEmpty && !watched.first.notify) return;
+    if (_shown.any(
+      (a) => a.streamId == alert.streamId && a.userId == alert.userId,
+    )) {
+      return;
+    }
     _shown.add(alert);
-    final t = texts(alert);
-    unawaited(notifier.show(alert, title: t.title, body: t.body));
+    // TWI-050: broadcasts close together share one notification.
+    final now = clock();
+    final start = _batchStart;
+    if (start == null || now.difference(start) > groupWindow) {
+      _batch = [alert];
+      _batchStart = now;
+    } else {
+      _batch = [..._batch, alert];
+    }
+    unawaited(_present(_batch, now));
     notifyListeners();
+  }
+
+  Future<void> _present(List<LiveAlertInfo> batch, DateTime now) {
+    final n = notifier;
+    if (n is RichLiveNotifier) {
+      return n.showNotice(
+        liveNoticeOf(l10n(), batch, now: now, quietHours: _quietHours),
+      );
+    }
+    if (batch.length == 1) {
+      final t = texts(batch.single);
+      return n.show(batch.single, title: t.title, body: t.body);
+    }
+    final notice = liveNoticeOf(l10n(), batch, now: now);
+    return n.show(batch.first, title: notice.title, body: notice.body);
   }
 
   void _stop() {

@@ -26,6 +26,7 @@ import 'profiles/profile_picker.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/server_setup_screen.dart' show openNewServer;
 import 'screens/twitch/twitch_channel_screen.dart';
+import 'screens/twitch/twitch_play.dart' show playTwitch;
 import 'services/app_services.dart';
 import 'services/notification_taps.dart';
 import 'services/smoke_play.dart';
@@ -35,7 +36,9 @@ import 'sync/family_join.dart';
 import 'sync/remote_input.dart';
 import 'sync/remote_input_platform.dart';
 import 'theme/kinolune_theme.dart';
+import 'twitch/live_notifications.dart';
 import 'twitch/twitch_models.dart';
+import 'twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'widgets/focusable.dart';
 import 'widgets/secret_storage_text.dart';
 
@@ -104,6 +107,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
   /// A tap on one of the app's notifications: `twitch/channel/<login>`
   /// opens that channel's page over whatever is on screen.
   void _onNotificationTap(String payload) {
+    // TWI-050: "Watch", "Mute channel" and a group of live channels.
+    if (LiveNotificationLink.parse(payload) case final live?) {
+      _onLiveNotification(live, payload);
+      return;
+    }
     final login = twitchChannelOfPayload(payload);
     // SRV-023: «Найден новый сервер» shown by the app itself (a push).
     final serverId = serverIdOfSetupLink(payload);
@@ -136,6 +144,51 @@ class _KinoluneAppState extends State<KinoluneApp> {
         ),
       ),
     );
+  }
+
+  /// A live notification (TWI-050): the stream in the player, the bell off,
+  /// or Home with its "Live now" shelf for a group.
+  void _onLiveNotification(LiveNotificationLink link, String payload) {
+    if (!mounted) return;
+    if (link case LiveMuteLink(:final login)) {
+      unawaited(_services.liveNotifications.muteChannel(login));
+      return;
+    }
+    // Twitch hidden (Settings, a restricted profile): nothing to open.
+    if (!_services.twitchVisible) return;
+    final nav = _navigatorKey.currentState;
+    if (nav == null) {
+      // A tap that started the app comes before the first frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_navigatorKey.currentState != null) _onNotificationTap(payload);
+      });
+      return;
+    }
+    switch (link) {
+      case LiveWatchLink(:final login):
+        unawaited(playTwitch(nav.context, TwitchPlayTarget.live(login)));
+      case LiveGroupLink():
+        nav.popUntil((r) => r.isFirst);
+        _shellBelow(nav.context)?.select(Section.home);
+      case LiveMuteLink():
+        break;
+    }
+  }
+
+  /// The shell under [context] (the root navigator's), if any.
+  static AppShellState? _shellBelow(BuildContext context) {
+    AppShellState? found;
+    void visit(Element e) {
+      if (found != null) return;
+      if (e is StatefulElement && e.state is AppShellState) {
+        found = e.state as AppShellState;
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    context.visitChildElements(visit);
+    return found;
   }
 
   @override

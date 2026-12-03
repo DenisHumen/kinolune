@@ -13,7 +13,8 @@
 // next WorkManager run.
 
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -45,24 +46,68 @@ const kLiveCheckPeriod = Duration(minutes: 15);
 /// the period plus what Doze usually adds.
 const kLiveCheckMaxAge = Duration(minutes: 45);
 
+/// Android channel of live notifications during the quiet hours (TWI-050):
+/// low importance, no sound, no pop-up.
+const kLiveQuietChannelId = 'twitch_live_quiet';
+
+/// A stream frame bigger than this is not a preview: not shown.
+const kLiveFrameMaxBytes = 3 << 20;
+
 /// Notification id of a broadcast: stable, 31-bit.
-int liveNotificationId(String streamId) {
-  var h = 0x811c9dc5;
-  for (final c in utf8.encode(streamId)) {
-    h = ((h ^ c) * 0x01000193) & 0x7fffffff;
+int liveNotificationId(String streamId) => liveNoticeId(streamId);
+
+/// Downloads a notification's frame to a local file (the plugins take
+/// paths): the frame URL in, the file or null out. Fake in tests.
+typedef LiveFrameFetcher = Future<String?> Function(String url, int id);
+
+/// [LiveFrameFetcher] over HTTPS into the app's temporary folder; one file
+/// per notification id, overwritten by its next frame. Any failure: no
+/// frame, the notification is shown without it.
+Future<String?> fetchLiveFrame(String url, int id) async {
+  final uri = Uri.tryParse(url);
+  // Only Twitch's preview CDN (the URL is ours, from the login).
+  if (uri == null || !isTwitchLivePreview(url)) return null;
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+  try {
+    final req = await client.getUrl(uri).timeout(const Duration(seconds: 5));
+    final res = await req.close().timeout(const Duration(seconds: 8));
+    final type = res.headers.contentType?.primaryType;
+    if (res.statusCode != 200 || type != 'image') {
+      await res.drain<void>();
+      return null;
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in res.timeout(const Duration(seconds: 8))) {
+      bytes.add(chunk);
+      if (bytes.length > kLiveFrameMaxBytes) return null;
+    }
+    final dir = Directory(
+      '${(await getTemporaryDirectory()).path}/live-frames',
+    );
+    await dir.create(recursive: true);
+    final file = File('${dir.path}/$id.jpg');
+    await file.writeAsBytes(bytes.takeBytes(), flush: true);
+    return file.path;
+  } catch (e) {
+    debugPrint('Live frame not fetched: $e');
+    return null;
+  } finally {
+    client.close(force: true);
   }
-  return h;
 }
 
 /// Notifications through flutter_local_notifications: Android, Linux
 /// (freedesktop notifications over D-Bus) and macOS. Windows needs an app
 /// GUID registration that the app does not have yet: no notifications
 /// there.
-class PluginLiveNotifier implements LiveNotifier {
-  PluginLiveNotifier({required this.l10n});
+class PluginLiveNotifier implements RichLiveNotifier {
+  PluginLiveNotifier({required this.l10n, this.fetchFrame = fetchLiveFrame});
 
   /// Strings in the current UI language (channel name, "Open").
   final AppLocalizations Function() l10n;
+
+  /// The frame's download (TWI-050).
+  final LiveFrameFetcher fetchFrame;
 
   final _plugin = FlutterLocalNotificationsPlugin();
   bool? _ready;
@@ -88,7 +133,8 @@ class PluginLiveNotifier implements LiveNotifier {
       // The app was started by a tap on one of ours.
       final launch = await _plugin.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp ?? false) {
-        NotificationTaps.instance.handle(launch?.notificationResponse?.payload);
+        final r = launch?.notificationResponse;
+        NotificationTaps.instance.handleResponse(r?.payload, r?.actionId);
       }
       var permitted = ok ?? false;
       if (Platform.isAndroid) {
@@ -137,11 +183,107 @@ class PluginLiveNotifier implements LiveNotifier {
       debugPrint('Live notification not shown: $e');
     }
   }
+
+  /// TWI-050: the frame, title and category, "Watch" and "Mute channel",
+  /// a group's lines, silent in the quiet hours.
+  @override
+  Future<void> showNotice(LiveNotice notice) async {
+    if (!await init()) return;
+    final l = l10n();
+    final frameUrl = notice.frameUrl;
+    final frame = frameUrl == null
+        ? null
+        : await fetchFrame(frameUrl, notice.id);
+    final summary = [?notice.body, ?notice.category].join(' · ');
+    try {
+      await _plugin.show(
+        id: notice.id,
+        title: notice.title,
+        body: summary.isEmpty ? null : summary,
+        notificationDetails: liveNotificationDetails(notice, l, frame: frame),
+        payload: notice.payload,
+      );
+    } catch (e) {
+      debugPrint('Live notification not shown: $e');
+    }
+    // The frame file stays while the notification lives (the shade reads
+    // it when expanded); the next frame of the same id overwrites it.
+  }
 }
 
-/// A tap on any of the app's notifications (the plugin keeps one callback).
+/// The platform details of [notice] with its downloaded [frame] (a path).
+@visibleForTesting
+NotificationDetails liveNotificationDetails(
+  LiveNotice notice,
+  AppLocalizations l, {
+  String? frame,
+}) {
+  final first = notice.alerts.first;
+  final single = !notice.grouped;
+  final android = AndroidNotificationDetails(
+    notice.quiet ? kLiveQuietChannelId : kLiveChannelId,
+    notice.quiet
+        ? l.twitchLiveNotificationQuietChannel
+        : l.twitchLiveNotificationChannel,
+    importance: notice.quiet ? Importance.low : Importance.high,
+    priority: notice.quiet ? Priority.low : Priority.high,
+    silent: notice.quiet,
+    category: AndroidNotificationCategory.recommendation,
+    when: first.startedAt.millisecondsSinceEpoch,
+    showWhen: true,
+    subText: single ? notice.category : null,
+    styleInformation: !single
+        ? InboxStyleInformation(notice.lines, contentTitle: notice.title)
+        : frame != null
+        ? BigPictureStyleInformation(
+            FilePathAndroidBitmap(frame),
+            contentTitle: notice.title,
+            summaryText: notice.body,
+          )
+        : null,
+    largeIcon: frame == null ? null : FilePathAndroidBitmap(frame),
+    actions: [
+      AndroidNotificationAction(
+        kLiveActionWatch,
+        l.noticeWatch,
+        showsUserInterface: true,
+      ),
+      if (single)
+        AndroidNotificationAction(
+          kLiveActionMute,
+          l.twitchLiveNotificationMute,
+          showsUserInterface: true,
+        ),
+    ],
+  );
+  final linux = LinuxNotificationDetails(
+    urgency: notice.quiet
+        ? LinuxNotificationUrgency.low
+        : LinuxNotificationUrgency.normal,
+    suppressSound: notice.quiet,
+    defaultActionName: l.noticeWatch,
+    actions: [
+      LinuxNotificationAction(key: kLiveActionWatch, label: l.noticeWatch),
+      if (single)
+        LinuxNotificationAction(
+          key: kLiveActionMute,
+          label: l.twitchLiveNotificationMute,
+        ),
+    ],
+    // The frame as the notification's image (GNOME and KDE show it).
+    icon: frame == null ? null : FilePathLinuxIcon(frame),
+  );
+  final darwin = DarwinNotificationDetails(
+    presentSound: !notice.quiet,
+    attachments: [if (frame != null) DarwinNotificationAttachment(frame)],
+  );
+  return NotificationDetails(android: android, linux: linux, macOS: darwin);
+}
+
+/// A tap on any of the app's notifications (the plugin keeps one callback),
+/// with the button pressed.
 void _onTap(NotificationResponse r) =>
-    NotificationTaps.instance.handle(r.payload);
+    NotificationTaps.instance.handleResponse(r.payload, r.actionId);
 
 /// Turns the Android background check on or off (no-op elsewhere).
 Future<void> scheduleBackgroundLiveChecks({required bool on}) async {
@@ -223,9 +365,23 @@ Future<bool> runBackgroundLiveCheck() async {
         const Locale('en');
     final l10n = lookupAppLocalizations(locale);
     final notifier = PluginLiveNotifier(l10n: () => l10n);
-    for (final a in alerts) {
-      final t = liveTexts(l10n, a);
-      await notifier.show(a, title: t.title, body: t.body);
+    // TWI-050: one grouped notification for what this check found, only
+    // channels with their bell on, silent in the quiet hours.
+    final belled = {
+      for (final c in channels)
+        if (c.notify) c.userId,
+    };
+    final notices = liveNoticesOf(
+      l10n,
+      [
+        for (final a in alerts)
+          if (belled.contains(a.userId)) a,
+      ],
+      now: DateTime.now(),
+      quietHours: LiveQuietHours.parse(await prefs.read(kLiveQuietHoursKey)),
+    );
+    for (final n in notices) {
+      await notifier.showNotice(n);
     }
     return true;
   } catch (e) {
