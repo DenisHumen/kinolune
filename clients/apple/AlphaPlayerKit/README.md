@@ -4,7 +4,7 @@
 
 Apple-движки воспроизведения за контрактом ядра `PlayerEngine` (PLAY-APL, [ADR-0003](../../../docs/adr/0003-native-player-surfaces-engines.md), [ADR-0017](../../../docs/adr/0017-player-engine-contract.md), [ADR-0180](../../../docs/adr/0035-apple-engines-foreign-player-engine-mpvkit.md)). SwiftPM-пакет для iOS 15+, tvOS 15+, macOS 12+; его используют Flutter-плагин `pa_player_apple` (PLAY-APL-004) и tvOS-приложение.
 
-Этап 1 (PLAY-APL-001) — **`MPVEngine`** на нашей LGPL-2.1-сборке libmpv и FFmpeg (пакет [`MPVLGPL`](../MPVLGPL/README.md), PLAY-APL-013; `EngineKind.mpv`, последний движок цепочки Auto на Apple). Дальше здесь появятся AVPlayer (PLAY-APL-002) и свой движок FFmpeg → VideoToolbox (PLAY-APL-005).
+Этап 1 (PLAY-APL-001) — **`MPVEngine`** на нашей LGPL-2.1-сборке libmpv и FFmpeg (пакет [`MPVLGPL`](../MPVLGPL/README.md), PLAY-APL-013; `EngineKind.mpv`, последний движок цепочки Auto на Apple). **`AVPlayerEngine`** (PLAY-APL-002, `EngineKind.avFoundation`, первый в цепочке Auto) — MP4/MOV и HLS с нативным HDR10, HLG, Dolby Vision и Match Content. Дальше — свой движок FFmpeg → VideoToolbox (PLAY-APL-005).
 
 ## Использование
 
@@ -35,6 +35,26 @@ try engine.openMedia(request: OpenRequest(
 Субтитры (PLAY-007, [ADR-0180](../../../docs/adr/0042-subtitle-style-and-sidecars.md)): `addSidecarSubtitle` добавляет sidecar-файл ядра без выбора; `setSubtitleStyle(_:)` переводит `SubtitleStyle` в опции `sub-*` mpv (размер — доля высоты кадра, как в pa_player); «системный стиль» — `SystemCaptions.current().style()` из MediaAccessibility (iOS, tvOS, macOS; перечитывать по `kMACaptionAppearanceSettingsChangedNotification`); `setSubtitleDelay(milliseconds:)` — положительная задержка показывает субтитры позже.
 
 Не входит в этап 1: `ByteSource` → AVIO (PLAY-APL-003, сейчас — URI и loopback `pa-proxy`), HDR-вывод и AFR (PLAY-APL-006, -009).
+
+## AVPlayer (PLAY-APL-002)
+
+[ADR-NNNN](../../../docs/adr/NNNN-avplayer-engine.md). Ядро выбирает его (`select_engine`) для MP4/MOV/HLS с кодеками Apple: remux-HLS нашего сервера (SRV-010) и Jellyfin, MP4 с `+faststart`.
+
+```swift
+let engine = AVPlayerEngine()
+let view = AVPlayerVideoView(engine: engine)    // AVPlayerLayer: HDR/DV/EDR, PiP, AirPlay-видео
+engine.setListener(listener: myListener)
+engine.setSubtitleTextHandler { text in overlay.text = text }   // sidecar SRT/VTT
+try engine.openMedia(request: OpenRequest(items: [MediaSource(uri: hlsURL, title: nil)],
+                                          index: 0, startPositionMs: 0, play: true))
+// tvOS: на событие Loaded — view.updateDisplayCriteria() (Match Content)
+```
+
+- Очередь, свёртка событий, плейлист, повтор и `Ended` — как у `MPVEngine`; `settle(timeout:)` и `playbackClockMs` — для тестов.
+- Дорожки — группы выбора медиа `audible`/`legible` (рендишены HLS, alternate group в MP4), без группы — дорожки `AVPlayerItem`. Id: `a<n>`, `s<n>`, `x<n>`. Системный автовыбор выключен: дорожки выбирает ядро; субтитры после загрузки выключены. `setAudioTrack(nil)` — без звука (`isMuted`).
+- Внешние субтитры: `addExternalSubtitle`/`addSidecarSubtitle` разбирают SRT и WebVTT (`SidecarSubtitles`), текст активной реплики приходит в `setSubtitleTextHandler`, задержка — `setSubtitleDelay`. ASS/SSA — `Unsupported` (их играет libmpv). Встроенные WebVTT/tx3g/608 рисует `AVPlayerLayer`.
+- Громкость без усиления: выше 100 % — 100 %. Скорость 0,5–2× (`timeDomain`), выше — `Unsupported`.
+- `stats()`: кодеки по FourCC (в написании FFmpeg), диапазон по функции переноса и `dvcC`/`dvvC` (профиль DV), кадры и битрейт из `accessLog`, `hw_decoder = videotoolbox`, остановки буфера.
 
 ## Система: PiP, Now Playing, аудиосессия (PLAY-APL-004)
 
@@ -74,6 +94,8 @@ clients/apple/AlphaPlayerKit/scripts/test.sh tvos /tmp/pa-fixtures /tmp/pa-qa-me
 - `MPVEngineContractTests` — 16 случаев `pa_playback::contract::CASES` на `MPVEngine`: Rust-раннер `playerEngineContractRun` вызывает Swift-харнесс (`advance` — реальное время плюс `settle`). Звук `ao=null`, видео `vo=null`, программное декодирование — детерминированно на симуляторах CI.
 - `MockEngineRoundTripTests` — mock ядра через те же FFI-трейты: привязки и раннер работают на платформе.
 - `SystemIntegrationTests` — хаб событий и Now Playing с командами на mock-движке ядра; кадры mpv в `AVSampleBufferDisplayLayer` и возврат вывода (`vo`) без остановки воспроизведения, освобождение рендерера при закрытии движка.
+- `AVPlayerEngineContractTests` — те же 16 случаев на `AVPlayerEngine` с `contract-*.mp4`. Пока по флагу `PA_AVPLAYER_CONTRACT=1` (на симуляторе `TEST_RUNNER_PA_AVPLAYER_CONTRACT=1`): включить в CI после первого прогона на Mac. Без флага — только проверки до `open`.
+- `SidecarSubtitlesTests`, `AVPlayerSupportTests` — разбор SRT/WebVTT, FourCC → кодек, запись Dolby Vision, id дорожек, правила скорости и громкости; без Apple-фреймворков, идут и в `linux-dev-test.sh`.
 - `MPVMediaTests` — MKV из QA-002 (H.264 Hi10P, HEVC Main10, HDR10, AC-3, E-AC-3, TrueHD, DTS, FLAC 7.1, PGS, VobSub, мультидорожечный `t-multi`) открываются и играют; libmpv собран с `-Dgpl=false`.
 
 Без переменных `PA_PLAYER_FIXTURES` и `PA_QA_MEDIA` медиатесты пропускаются. В CI — job `player` в `.github/workflows/apple-core.yml` (macos-15).
