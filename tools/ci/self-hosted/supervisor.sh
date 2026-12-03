@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 #
-# Supervisor of the ephemeral self-hosted runners (ADR-NNNN). Keeps two tiers
+# Supervisor of the ephemeral self-hosted runners (ADR-0197). Keeps two tiers
 # of runner containers alive, each slot with its own cache volume and its own
 # internal network:
 #   main  label kinolune-175-main: push/dispatch/schedule on main
@@ -16,15 +16,14 @@
 #
 # Settings (environment, or the file in KR_ENV_FILE):
 #   KR_REPO             owner/repo                         (DenisHumen/kinolune)
-#   KR_MAIN_SLOTS       runners for main                   (2)
-#   KR_PR_SLOTS         runners for pull requests          (2)
+#   KR_MAIN_SLOTS       runners for main                   (1)
+#   KR_PR_SLOTS         runners for pull requests          (3)
 #   KR_CPUSET           CPUs shared by all runners         (16-31: 16 threads)
 #   KR_MEMORY           memory cap per runner              (12g)
-#   KR_TMPFS            size of /tmp in a runner (in RAM)  (4g)
 #   KR_CACHE_MAX_GB     cache volume size guard            (80)
 #   KR_DISK_PATH        filesystem of the Docker root      (/)
 #   KR_DISK_MIN_GB      kill all runners below this free   (150)
-#   KR_CONTAINER_MAX_GB kill a runner whose layer is above (60)
+#   KR_CONTAINER_MAX_GB kill a runner whose layer is above (100)
 #   GH_CONFIG_DIR       gh login that may manage runners of KR_REPO
 #                       (fine-grained token: Administration read/write on
 #                       this repository only, see README)
@@ -35,20 +34,22 @@ here="$(cd "$(dirname "$0")" && pwd)"
 [ -n "${KR_ENV_FILE:-}" ] && [ -f "$KR_ENV_FILE" ] && . "$KR_ENV_FILE"
 
 KR_REPO="${KR_REPO:-DenisHumen/kinolune}"
-KR_MAIN_SLOTS="${KR_MAIN_SLOTS:-2}"
-KR_PR_SLOTS="${KR_PR_SLOTS:-2}"
+KR_MAIN_SLOTS="${KR_MAIN_SLOTS:-1}"
+KR_PR_SLOTS="${KR_PR_SLOTS:-3}"
 KR_CPUSET="${KR_CPUSET:-16-31}"
 KR_MEMORY="${KR_MEMORY:-12g}"
-KR_TMPFS="${KR_TMPFS:-4g}"
 KR_CACHE_MAX_GB="${KR_CACHE_MAX_GB:-80}"
 KR_DISK_PATH="${KR_DISK_PATH:-/}"
 KR_DISK_MIN_GB="${KR_DISK_MIN_GB:-150}"
-KR_CONTAINER_MAX_GB="${KR_CONTAINER_MAX_GB:-60}"
+KR_CONTAINER_MAX_GB="${KR_CONTAINER_MAX_GB:-100}"
 IMAGE="kinolune-runner:local"
 PROXY_IMAGE="kinolune-runner-proxy:local"
 NET_OUT="kinolune-runner-egress"
 PROXY="kinolune-runner-proxy"
 RUNNERS='^kinolune-runner-(main|pr)-[0-9]+-'
+# Tests start servers on the container's own address: go there directly. The
+# slot network has no route anywhere else, so this opens nothing.
+NO_PROXY_LIST="localhost,127.0.0.1,127.0.0.0/8,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
@@ -129,13 +130,12 @@ slot_loop() {
       --network "kinolune-runner-int-$slot" \
       --cpus 16 --cpuset-cpus "$KR_CPUSET" --cpu-shares 512 \
       --memory "$KR_MEMORY" --memory-swap "$KR_MEMORY" --pids-limit 16384 \
-      --tmpfs "/tmp:rw,nosuid,nodev,size=$KR_TMPFS" \
       --cap-drop ALL --security-opt no-new-privileges \
       -v "kinolune-runner-cache-$slot:/home/runner/cache" \
       -e KR_CACHE_MAX_GB="$KR_CACHE_MAX_GB" \
       -e http_proxy="http://$PROXY:3128" -e https_proxy="http://$PROXY:3128" \
       -e HTTP_PROXY="http://$PROXY:3128" -e HTTPS_PROXY="http://$PROXY:3128" \
-      -e no_proxy="localhost,127.0.0.1" -e NO_PROXY="localhost,127.0.0.1" \
+      -e no_proxy="$NO_PROXY_LIST" -e NO_PROXY="$NO_PROXY_LIST" \
       "$IMAGE" 2>&1 | grep --line-buffered -vE '^\[(RUNNER|WORKER) ' | sed -u "s/^/[$slot] /" ||
       log "slot $slot: $name exited with error"
     unset cfg
@@ -150,8 +150,14 @@ watchdog() {
     sleep 30
     free_gb=$(($(df -Pk "$KR_DISK_PATH" | awk 'NR==2{print $4}') / 1048576))
     if [ "$free_gb" -lt "$KR_DISK_MIN_GB" ]; then
-      log "watchdog: only ${free_gb} GiB free on $KR_DISK_PATH: killing all runners"
-      docker ps --format '{{.Names}}' | grep -E "$RUNNERS" | xargs -r docker kill >/dev/null 2>&1 || true
+      # Kill the runner that wrote the most, one per tick, until there is room.
+      name="$(docker ps --format '{{.Names}}' | grep -E "$RUNNERS" | while read -r n; do
+        printf '%s %s\n' "$(docker container inspect --size -f '{{.SizeRw}}' "$n" 2>/dev/null || echo 0)" "$n"
+      done | sort -rn | awk 'NR==1{print $2}')"
+      if [ -n "$name" ]; then
+        log "watchdog: only ${free_gb} GiB free on $KR_DISK_PATH: killing $name"
+        docker kill "$name" >/dev/null 2>&1 || true
+      fi
       continue
     fi
     docker ps --format '{{.Names}}' | grep -E "$RUNNERS" | while read -r name; do

@@ -809,6 +809,27 @@ class _TwitchSignInPanel extends StatelessWidget {
                   style: theme.textTheme.bodySmall,
                 ),
               ),
+            if (state.removedDeviceMaySignIn && login != null)
+              Padding(
+                key: const ValueKey('devices-twitch-removed-device-warning'),
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: KColors.statusWarning,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        l.twitchRevokeRotationWarning,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             for (final d in devices)
               _TwitchDeviceRow(
                 device: d,

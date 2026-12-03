@@ -393,7 +393,7 @@ class _SourceKindListState extends State<SourceKindList> {
                           final b = badge(d.type);
                           return ListTile(
                             enabled: b == null,
-                            leading: Icon(sourceTypeIcon(d.type)),
+                            leading: SourceTypeIcon(d.type),
                             title: Text(d.name),
                             subtitle: Text(
                               '${sourceTypeLabel(l, d.type)} · ${d.host}',
@@ -417,7 +417,7 @@ class _SourceKindListState extends State<SourceKindList> {
                 final b = badge(t);
                 return ListTile(
                   enabled: b == null,
-                  leading: Icon(sourceTypeIcon(t)),
+                  leading: SourceTypeIcon(t),
                   title: Text(sourceTypeLabel(l, t)),
                   trailing: b == null
                       ? const Icon(Icons.chevron_right)

@@ -124,10 +124,12 @@ impl CoreTrickplay {
         max_bytes: u64,
         generate: bool,
     ) -> Result<CoreTrickplay, TrickplayError> {
+        // Generation waits for the player and reads at a capped rate:
+        // the first view of a file must not stall (BUG-002).
         let options = tp::TrickplayOptions {
             generate,
             cache_max_bytes: max_bytes,
-            ..tp::TrickplayOptions::default()
+            ..tp::TrickplayOptions::client()
         };
         Ok(Self {
             service: Arc::new(tp::Trickplay::open(cache_dir, options).map_err(err)?),

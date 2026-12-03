@@ -45,11 +45,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged
 SystemCallErrorNumber=EPERM
-# LAN only, also enforced in the daemon (same ranges as the media server):
-# loopback, link-local, RFC 1918, CGNAT 100.64/10, IPv6 ULA and site-local.
-# To open the admin UI to other networks, add a drop-in that clears these and
-# passes -allow-public (see distro/admin/README.md).
-IPAddressAllow=localhost link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7 fec0::/10
+# Home network only, also enforced in the daemon: loopback, link-local,
+# RFC 1918, IPv6 ULA and site-local. Not CGNAT 100.64/10: other subscribers of
+# the provider live there (BUG-048). Tailscale: a drop-in that adds
+# IPAddressAllow=100.64.0.0/10 and passes -allow-net 100.64.0.0/10; anything
+# else: clear these and pass -allow-public (see distro/admin/README.md).
+IPAddressAllow=localhost link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7 fec0::/10
 IPAddressDeny=any
 Restart=on-failure
 RestartSec=5

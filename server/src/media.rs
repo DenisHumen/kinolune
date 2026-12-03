@@ -1465,7 +1465,7 @@ pub(crate) async fn send_file(
 
 /// A `Range` header against a file of `size` bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Range {
+pub(crate) enum Range {
     /// Inclusive byte range.
     Bytes(u64, u64),
     /// Outside the file (416).
@@ -1474,7 +1474,7 @@ enum Range {
     Ignore,
 }
 
-fn parse_range(value: &str, size: u64) -> Range {
+pub(crate) fn parse_range(value: &str, size: u64) -> Range {
     let Some(spec) = value.trim().strip_prefix("bytes=") else {
         return Range::Ignore;
     };

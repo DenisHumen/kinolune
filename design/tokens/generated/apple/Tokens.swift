@@ -141,14 +141,36 @@ public enum PaTokens {
     public static let glassThinBlur: CGFloat = 30
     /// `glass.thin.saturation`
     public static let glassThinSaturation: Double = 1.2
+    /// `glass.thin.opacity`
+    public static let glassThinOpacity: Double = 0.45
     /// `glass.regular.blur`
     public static let glassRegularBlur: CGFloat = 45
     /// `glass.regular.saturation`
     public static let glassRegularSaturation: Double = 1.3
+    /// `glass.regular.opacity`
+    public static let glassRegularOpacity: Double = 0.5
     /// `glass.thick.blur`
     public static let glassThickBlur: CGFloat = 60
     /// `glass.thick.saturation`
     public static let glassThickSaturation: Double = 1.4
+    /// `glass.thick.opacity`
+    public static let glassThickOpacity: Double = 0.55
+    /// `motion.duration.instant`
+    public static let motionDurationInstant: TimeInterval = 0.1
+    /// `motion.duration.fast`
+    public static let motionDurationFast: TimeInterval = 0.2
+    /// `motion.duration.normal`
+    public static let motionDurationNormal: TimeInterval = 0.3
+    /// `motion.duration.slow`
+    public static let motionDurationSlow: TimeInterval = 0.5
+    /// `motion.curve.standard`
+    public static let motionCurveStandard: PaCurve = PaCurve(x1: 0.2, y1: 0.8, x2: 0.2, y2: 1)
+    /// `motion.curve.emphasized`
+    public static let motionCurveEmphasized: PaCurve = PaCurve(x1: 0.2, y1: 0, x2: 0, y2: 1)
+    /// `motion.curve.decelerate`
+    public static let motionCurveDecelerate: PaCurve = PaCurve(x1: 0, y1: 0, x2: 0.2, y2: 1)
+    /// `motion.curve.accelerate`
+    public static let motionCurveAccelerate: PaCurve = PaCurve(x1: 0.4, y1: 0, x2: 1, y2: 1)
     /// `motion.focus.response`
     public static let motionFocusResponse: TimeInterval = 0.3
     /// `motion.focus.damping`
@@ -171,6 +193,20 @@ public enum PaTokens {
     public static let motionCrossfadeDebounce: TimeInterval = 0.2
     /// `motion.hero`
     public static let motionHero: PaTransition = PaTransition(duration: 0.4, delay: 0, curve: PaCurve(x1: 0.2, y1: 0.8, x2: 0.2, y2: 1))
+    /// `motion.preview.delay`
+    public static let motionPreviewDelay: TimeInterval = 3
+    /// `motion.preview.in`
+    public static let motionPreviewIn: PaTransition = PaTransition(duration: 0.3, delay: 0, curve: PaCurve(x1: 0.2, y1: 0, x2: 0, y2: 1))
+    /// `motion.preview.out`
+    public static let motionPreviewOut: PaTransition = PaTransition(duration: 0.2, delay: 0, curve: PaCurve(x1: 0, y1: 0, x2: 0.2, y2: 1))
+    /// `motion.dim.transition`
+    public static let motionDimTransition: PaTransition = PaTransition(duration: 0.5, delay: 0, curve: PaCurve(x1: 0.4, y1: 0, x2: 1, y2: 1))
+    /// `motion.dim.saturation`
+    public static let motionDimSaturation: Double = 0.6
+    /// `motion.dim.brightness`
+    public static let motionDimBrightness: Double = 0.8
+    /// `motion.count.roll`
+    public static let motionCountRoll: PaTransition = PaTransition(duration: 0.75, delay: 0, curve: PaCurve(x1: 0.215, y1: 0.61, x2: 0.355, y2: 1))
     /// `shape.control`
     public static let shapeControl: CGFloat = 9999
     /// `poster.aspect-ratio`
@@ -247,12 +283,21 @@ public struct PaColorScheme {
         focusLabel: Color(paRGB: 0x000000),
         focusRing: Color(paRGB: 0x49D1D8),
         glassThinTint: Color(paRGB: 0xFFFFFF, opacity: 0.08),
+        glassThinSheen: Color(paRGB: 0xFFFFFF, opacity: 0.12),
+        glassThinShadowColor: Color(paRGB: 0x000000, opacity: 0.24),
+        glassThinShadow: PaShadow(color: Color(paRGB: 0x000000, opacity: 0.24), x: 0, y: 4, blur: 12, spread: 0),
         glassThinHighlight: Color(paRGB: 0xFFFFFF, opacity: 0.12),
         glassThinFallback: Color(paRGB: 0x16161C, opacity: 0.85),
         glassRegularTint: Color(paRGB: 0xFFFFFF, opacity: 0.12),
+        glassRegularSheen: Color(paRGB: 0xFFFFFF, opacity: 0.16),
+        glassRegularShadowColor: Color(paRGB: 0x000000, opacity: 0.38),
+        glassRegularShadow: PaShadow(color: Color(paRGB: 0x000000, opacity: 0.38), x: 0, y: 8, blur: 24, spread: 0),
         glassRegularHighlight: Color(paRGB: 0xFFFFFF, opacity: 0.16),
         glassRegularFallback: Color(paRGB: 0x16161C, opacity: 0.88),
         glassThickTint: Color(paRGB: 0xFFFFFF, opacity: 0.16),
+        glassThickSheen: Color(paRGB: 0xFFFFFF, opacity: 0.16),
+        glassThickShadowColor: Color(paRGB: 0x000000, opacity: 0.45),
+        glassThickShadow: PaShadow(color: Color(paRGB: 0x000000, opacity: 0.45), x: 0, y: 16, blur: 40, spread: 0),
         glassThickHighlight: Color(paRGB: 0xFFFFFF, opacity: 0.24),
         glassThickFallback: Color(paRGB: 0x16161C, opacity: 0.92),
         posterProgressTrack: Color(paRGB: 0xFFFFFF, opacity: 0.24),
@@ -289,12 +334,21 @@ public struct PaColorScheme {
         focusLabel: Color(paRGB: 0xFFFFFF),
         focusRing: Color(paRGB: 0x00777D),
         glassThinTint: Color(paRGB: 0xFFFFFF, opacity: 0.55),
+        glassThinSheen: Color(paRGB: 0xFFFFFF, opacity: 0.64),
+        glassThinShadowColor: Color(paRGB: 0x000000, opacity: 0.08),
+        glassThinShadow: PaShadow(color: Color(paRGB: 0x000000, opacity: 0.08), x: 0, y: 4, blur: 12, spread: 0),
         glassThinHighlight: Color(paRGB: 0xFFFFFF, opacity: 0.64),
         glassThinFallback: Color(paRGB: 0xFFFFFF, opacity: 0.85),
         glassRegularTint: Color(paRGB: 0xFFFFFF, opacity: 0.64),
+        glassRegularSheen: Color(paRGB: 0xFFFFFF, opacity: 0.85),
+        glassRegularShadowColor: Color(paRGB: 0x000000, opacity: 0.12),
+        glassRegularShadow: PaShadow(color: Color(paRGB: 0x000000, opacity: 0.12), x: 0, y: 8, blur: 24, spread: 0),
         glassRegularHighlight: Color(paRGB: 0xFFFFFF, opacity: 0.85),
         glassRegularFallback: Color(paRGB: 0xFFFFFF, opacity: 0.88),
         glassThickTint: Color(paRGB: 0xFFFFFF, opacity: 0.85),
+        glassThickSheen: Color(paRGB: 0xFFFFFF, opacity: 0.85),
+        glassThickShadowColor: Color(paRGB: 0x000000, opacity: 0.16),
+        glassThickShadow: PaShadow(color: Color(paRGB: 0x000000, opacity: 0.16), x: 0, y: 16, blur: 40, spread: 0),
         glassThickHighlight: Color(paRGB: 0xFFFFFF),
         glassThickFallback: Color(paRGB: 0xFFFFFF, opacity: 0.92),
         posterProgressTrack: Color(paRGB: 0x000000, opacity: 0.16),
@@ -355,18 +409,36 @@ public struct PaColorScheme {
     public let focusRing: Color
     /// `glass.thin.tint`
     public let glassThinTint: Color
+    /// `glass.thin.sheen`
+    public let glassThinSheen: Color
+    /// `glass.thin.shadow-color`
+    public let glassThinShadowColor: Color
+    /// `glass.thin.shadow`
+    public let glassThinShadow: PaShadow
     /// `glass.thin.highlight`
     public let glassThinHighlight: Color
     /// `glass.thin.fallback`
     public let glassThinFallback: Color
     /// `glass.regular.tint`
     public let glassRegularTint: Color
+    /// `glass.regular.sheen`
+    public let glassRegularSheen: Color
+    /// `glass.regular.shadow-color`
+    public let glassRegularShadowColor: Color
+    /// `glass.regular.shadow`
+    public let glassRegularShadow: PaShadow
     /// `glass.regular.highlight`
     public let glassRegularHighlight: Color
     /// `glass.regular.fallback`
     public let glassRegularFallback: Color
     /// `glass.thick.tint`
     public let glassThickTint: Color
+    /// `glass.thick.sheen`
+    public let glassThickSheen: Color
+    /// `glass.thick.shadow-color`
+    public let glassThickShadowColor: Color
+    /// `glass.thick.shadow`
+    public let glassThickShadow: PaShadow
     /// `glass.thick.highlight`
     public let glassThickHighlight: Color
     /// `glass.thick.fallback`
