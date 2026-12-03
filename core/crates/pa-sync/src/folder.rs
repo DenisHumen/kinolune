@@ -591,6 +591,12 @@ impl<'a> Folder<'a> {
         }
     }
 
+    /// Whether this folder holds the family's keys of `device`: only then
+    /// its ops are written and the others' read (BUG-040).
+    pub fn signs_as(&self, device: &str) -> bool {
+        self.signer(device).is_some()
+    }
+
     /// The keys, if they sign as `device`.
     fn signer(&self, device: &str) -> Option<&'a dyn FolderTrust> {
         self.trust.filter(|t| t.device_id() == device)
