@@ -2678,5 +2678,13 @@
   "twitchRailExpand": "Развернуть панель",
   "twitchRailShowMore": "Показать ещё",
   "twitchRailShowLess": "Показать меньше",
-  "twitchRailResize": "Ширина панели"
+  "twitchRailResize": "Ширина панели",
+  "twitchLatencyShort": "≈ {seconds} с",
+  "twitchLatencySemantics": "Отставание от эфира: {seconds} с",
+  "twitchLatencyCatchingUp": "догоняем эфир",
+  "twitchLatencyAutoCatchUp": "Догонять автоматически",
+  "twitchLatencyAutoCatchUpHint": "Чуть ускоряет воспроизведение (до 1,1×), пока не вернётся к эфиру. Во время рекламы — нет.",
+  "twitchLatencyBehindOffer": "Отставание от эфира {time}",
+  "twitchLatencyCatchUpAction": "Догнать эфир",
+  "twitchLatencyDismiss": "Скрыть"
 }
