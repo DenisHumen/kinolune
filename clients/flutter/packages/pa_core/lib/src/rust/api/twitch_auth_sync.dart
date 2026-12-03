@@ -8,7 +8,7 @@ import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'twitch.dart';
 
-// These functions are ignored because they are not marked as `pub`: `auth`, `flag`, `mark_active`, `new`, `offer_local`, `record`, `remember`, `set_flag`
+// These functions are ignored because they are not marked as `pub`: `auth`, `flag`, `mark_active`, `new`, `offer_local`, `record`, `remember`, `rotate`, `rotated_epoch`, `set_flag`, `write_file`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Hook`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `latest`, `publish`
 
@@ -86,12 +86,18 @@ class CoreTwitchSharedState {
   /// The devices that said whether they take it.
   final List<CoreTwitchDeviceSignIn> devices;
 
+  /// After a device was removed from the family, Twitch still accepted
+  /// the refresh token it knows (BUG-045): offer "Sign out on all
+  /// devices", which revokes the shared sign-in everywhere.
+  final bool removedDeviceMaySignIn;
+
   const CoreTwitchSharedState({
     this.login,
     required this.signedInHere,
     required this.offHere,
     required this.shared,
     required this.devices,
+    required this.removedDeviceMaySignIn,
   });
 
   @override
@@ -100,7 +106,8 @@ class CoreTwitchSharedState {
       signedInHere.hashCode ^
       offHere.hashCode ^
       shared.hashCode ^
-      devices.hashCode;
+      devices.hashCode ^
+      removedDeviceMaySignIn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -111,7 +118,8 @@ class CoreTwitchSharedState {
           signedInHere == other.signedInHere &&
           offHere == other.offHere &&
           shared == other.shared &&
-          devices == other.devices;
+          devices == other.devices &&
+          removedDeviceMaySignIn == other.removedDeviceMaySignIn;
 }
 
 /// Error of the family sign-in (no tokens in the message).

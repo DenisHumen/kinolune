@@ -38,6 +38,12 @@ const ACCOUNT_FILE: &str = "twitch-account";
 const OFF_FILE: &str = "twitch-shared-off";
 /// Present once this device offered a sign-in made before TWI-045.
 const OFFERED_FILE: &str = "twitch-shared-offered";
+/// The family key epoch this device last rotated the pair for (BUG-045):
+/// one rotation per revoke, even when the publish did not go out.
+const ROTATED_FILE: &str = "twitch-rotated-epoch";
+/// Present when Twitch still accepted the refresh token a removed device
+/// knows after the rotation: the app offers "Sign out on all devices".
+const OLD_LIVE_FILE: &str = "twitch-old-refresh-live";
 
 /// Error of the family sign-in (no tokens in the message).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +104,10 @@ pub struct CoreTwitchSharedState {
     pub shared: bool,
     /// The devices that said whether they take it.
     pub devices: Vec<CoreTwitchDeviceSignIn>,
+    /// After a device was removed from the family, Twitch still accepted
+    /// the refresh token it knows (BUG-045): offer "Sign out on all
+    /// devices", which revokes the shared sign-in everywhere.
+    pub removed_device_may_sign_in: bool,
 }
 
 /// The `pa_twitch::TokenSync` hook over the catalog.
@@ -244,14 +254,7 @@ impl CoreTwitchAuthSync {
     }
 
     fn set_flag(&self, name: &str, on: bool) {
-        if let Some(dir) = &self.dir {
-            let path = dir.join(name);
-            let _ = if on {
-                std::fs::write(path, b"1")
-            } else {
-                std::fs::remove_file(path)
-            };
-        }
+        self.write_file(name, on.then_some(b"1".as_slice()));
     }
 
     /// Applies what the family decided: takes a newer pair, deletes the
@@ -292,7 +295,7 @@ impl CoreTwitchAuthSync {
                     self.set_flag(OFF_FILE, true);
                 }
             }
-            Ok(Action::Reseal) => self.offer_local(),
+            Ok(Action::Rotate { epoch }) => self.rotate(has_local, epoch)?,
             Ok(Action::Nothing) => {
                 // A sign-in made before TWI-045 goes out once.
                 if has_local && !known && !flag(self.dir.as_deref(), OFFERED_FILE) {
@@ -304,6 +307,62 @@ impl CoreTwitchAuthSync {
             Err(_) => {}
         }
         Ok(self.state())
+    }
+
+    /// A device was revoked (BUG-045): rotate the pair once for this key
+    /// epoch, so the refresh token the revoked device has opened is spent,
+    /// and publish the new pair under the new key (the hook does it).
+    fn rotate(&self, has_local: bool, epoch: u32) -> AuthSyncResult<()> {
+        let Some(auth) = &self.auth else {
+            return Ok(());
+        };
+        if !has_local {
+            // Nothing to rotate: wait for a device that has the pair.
+            return Ok(());
+        }
+        if self.rotated_epoch() == Some(epoch) {
+            // Rotated already, the publish did not go out: seal again.
+            self.offer_local();
+            return Ok(());
+        }
+        match self.rt.block_on(auth.rotate()) {
+            Ok(rotation) => {
+                self.write_file(ROTATED_FILE, Some(epoch.to_string().as_bytes()));
+                match rotation.old_refresh {
+                    tw::OldRefresh::StillValid => self.set_flag(OLD_LIVE_FILE, true),
+                    tw::OldRefresh::Spent => self.set_flag(OLD_LIVE_FILE, false),
+                    tw::OldRefresh::Unknown => {}
+                }
+                Ok(())
+            }
+            // Another device rotated first: its pair comes with the next
+            // sync round and is taken as `Adopt`.
+            Err(tw::AuthError::AwaitingSync) => Ok(()),
+            Err(tw::AuthError::ReauthRequired) => {
+                self.remember(None);
+                Err(tw::AuthError::ReauthRequired.into())
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    fn rotated_epoch(&self) -> Option<u32> {
+        let dir = self.dir.as_ref()?;
+        std::fs::read_to_string(dir.join(ROTATED_FILE))
+            .ok()?
+            .trim()
+            .parse()
+            .ok()
+    }
+
+    fn write_file(&self, name: &str, content: Option<&[u8]>) {
+        if let Some(dir) = &self.dir {
+            let path = dir.join(name);
+            let _ = match content {
+                Some(c) => std::fs::write(path, c),
+                None => std::fs::remove_file(path),
+            };
+        }
     }
 
     fn offer_local(&self) {
@@ -346,6 +405,7 @@ impl CoreTwitchAuthSync {
             off_here: flag(self.dir.as_deref(), OFF_FILE),
             shared,
             devices,
+            removed_device_may_sign_in: flag(self.dir.as_deref(), OLD_LIVE_FILE),
         }
     }
 
@@ -398,6 +458,8 @@ impl CoreTwitchAuthSync {
         }
         self.rt.block_on(auth.sign_out())?;
         self.remember(None);
+        // Revoked at Twitch: nothing of the removed device's copy is left.
+        self.set_flag(OLD_LIVE_FILE, false);
         if let Some(user) = user {
             self.catalog
                 .record_twitch_auth(twitch_auth::clear_op(PROFILE, &user))?;
