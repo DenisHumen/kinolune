@@ -24,7 +24,9 @@
 # After a published release, `linux-repo` starts linux-repo.yml on main,
 # which rebuilds the signed APT/DNF repositories on GitHub Pages (PKG-023).
 #
-# Only the `publish` job gets `contents: write`. Android signing uses the
+# Only the `publish` job gets `contents: write`. Only the `sign` job sees the
+# release key MINISIGN_RELEASE_KEY: it runs in the protected environment
+# `release` and fails the release when the key is missing (BUG-047). Android signing uses the
 # repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS,
 # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD when present; otherwise the
 # APKs keep the debug signature and the release is labelled so.
@@ -1434,25 +1436,6 @@ jobs:
             -cf "release/assets/$tp.tar" "$tp"
           (cd release/assets && sha256sum -- * > SHA256SUMS)
           cat release/assets/SHA256SUMS
-      - name: Sign SHA256SUMS (minisign, PKG-018)
-        # In-app updates refuse a release whose SHA256SUMS is not signed with
-        # updates.release_public_key (signed remote config, ADR-0088). The
-        # secret holds the passwordless release key made with rsign2.
-        env:
-          MINISIGN_RELEASE_KEY: ${{ secrets.MINISIGN_RELEASE_KEY }}
-        run: |
-          if [ -z "$MINISIGN_RELEASE_KEY" ]; then
-            echo "::warning::No MINISIGN_RELEASE_KEY secret: SHA256SUMS is not signed"
-            exit 0
-          fi
-          cargo install --locked --quiet rsign2@0.6.7
-          key="$RUNNER_TEMP/release.key"
-          ( umask 077 && printf '%s\n' "$MINISIGN_RELEASE_KEY" > "$key" )
-          rsign sign -W -s "$key" -x release/assets/SHA256SUMS.minisig \
-            -t "timestamp:$(date +%s)	file:SHA256SUMS	hashed" release/assets/SHA256SUMS
-          rm -f "$key"
-          rsign verify -P "$(jq -r '.updates.release_public_key' config/remote-config.json)" \
-            -x release/assets/SHA256SUMS.minisig release/assets/SHA256SUMS
       - name: Release notes
         run: |
           notes=release/notes.md
@@ -1508,9 +1491,67 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  sign:
+    # BUG-047: the release key lives only in the protected environment
+    # `release` (required reviewer: the owner; deployments only from `app-v*`
+    # tags), so no other job or workflow can read it. Runs only for a tag;
+    # a tag without the key fails here instead of shipping an unsigned
+    # release that in-app updates would refuse (ADR-0088, fail-closed).
+    name: Sign SHA256SUMS
+    needs: [meta, assemble]
+    if: needs.meta.outputs.dry_run == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: release
+      - name: Sign SHA256SUMS (minisign, PKG-018)
+        # In-app updates refuse a release whose SHA256SUMS is not signed with
+        # updates.release_public_key (signed remote config, ADR-0088). The
+        # secret holds the passwordless release key made with rsign2.
+        env:
+          MINISIGN_RELEASE_KEY: ${{ secrets.MINISIGN_RELEASE_KEY }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/tags/$TAG" ] || [[ "$TAG" != app-v* ]]; then
+            echo "::error::Signing runs only for an app-v* tag (ref $GITHUB_REF)"
+            exit 1
+          fi
+          if [ -z "$MINISIGN_RELEASE_KEY" ]; then
+            echo "::error::No MINISIGN_RELEASE_KEY in the 'release' environment: refusing to publish an unsigned release (BUG-047, packaging/app/README.md)"
+            exit 1
+          fi
+          # Sign only what is shipped: every listed file must match.
+          (cd release/assets && sha256sum --strict -c SHA256SUMS)
+          rustup toolchain install
+          cargo install --locked --quiet rsign2@0.6.7
+          key="$RUNNER_TEMP/release.key"
+          ( umask 077 && printf '%s\n' "$MINISIGN_RELEASE_KEY" > "$key" )
+          mkdir -p signature
+          rsign sign -W -s "$key" -x signature/SHA256SUMS.minisig \
+            -t "timestamp:$(date +%s)	file:SHA256SUMS	hashed" release/assets/SHA256SUMS
+          rm -f "$key"
+          rsign verify -P "$(jq -r '.updates.release_public_key' config/remote-config.json)" \
+            -x signature/SHA256SUMS.minisig release/assets/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-signature-${{ needs.meta.outputs.version }}
+          path: signature/SHA256SUMS.minisig
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
     name: Publish GitHub Release
-    needs: [meta, android, assemble]
+    needs: [meta, android, assemble, sign]
     if: needs.meta.outputs.dry_run == 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -1526,6 +1567,10 @@ jobs:
         with:
           name: release-${{ needs.meta.outputs.version }}
           path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-signature-${{ needs.meta.outputs.version }}
+          path: release/assets
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1534,6 +1579,8 @@ jobs:
           [ "$SIGNING" = debug ] && title="$title (Android debug-signed)"
           flags=()
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          # Never publish without the signature (BUG-047).
+          [ -s release/assets/SHA256SUMS.minisig ] || { echo "::error::SHA256SUMS.minisig is missing"; exit 1; }
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "$title" --notes-file release/notes.md "${flags[@]}" release/assets/*
 
