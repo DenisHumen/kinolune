@@ -2708,5 +2708,12 @@
   "twitchLatencyAutoCatchUpHint": "Трохи пришвидшує відтворення (до 1,1×), доки не повернеться до ефіру. Під час реклами — ні.",
   "twitchLatencyBehindOffer": "Відставання від ефіру {time}",
   "twitchLatencyCatchUpAction": "Наздогнати ефір",
-  "twitchLatencyDismiss": "Сховати"
+  "twitchLatencyDismiss": "Сховати",
+  "twitchLinksTab": "Посилання каналу",
+  "twitchLinksTabCount": "Посилання каналу: {count}",
+  "twitchLinksOpensInBrowser": "відкриється в браузері · {domain}",
+  "twitchLinksExtensionsOnTwitch": "Розширення — на Twitch",
+  "twitchLinksEmpty": "Канал не має посилань.",
+  "twitchLinksOpenOnPhone": "Відкрити на телефоні",
+  "twitchLinksQrHint": "Наведіть камеру телефона на код, щоб відкрити посилання в його браузері."
 }

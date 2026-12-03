@@ -5,7 +5,6 @@
 //! request.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use pa_remote_config::{ClientContext, KillSwitch, RemoteConfig};
 use pa_twitch::panels::{
@@ -224,6 +223,8 @@ async fn flag_off_sends_nothing_in_any_build() {
 #[cfg(pa_twitch_native)]
 #[tokio::test]
 async fn full_build_asks_gql_once_a_day() {
+    use std::time::Duration;
+
     let transport = Arc::new(FixtureTransport::new());
     let clock = Arc::new(ManualClock::at_unix(1_800_000_000));
     let c = client(PanelsGql::resolve(&config(), &ctx()), &transport, &clock);
