@@ -2708,5 +2708,10 @@
   "twitchLatencyAutoCatchUpHint": "Чуть ускоряет воспроизведение (до 1,1×), пока не вернётся к эфиру. Во время рекламы — нет.",
   "twitchLatencyBehindOffer": "Отставание от эфира {time}",
   "twitchLatencyCatchUpAction": "Догнать эфир",
-  "twitchLatencyDismiss": "Скрыть"
+  "twitchLatencyDismiss": "Скрыть",
+  "longPressMenuLabel": "Действия: {title}",
+  "longPressMenuClose": "Закрыть меню",
+  "itemMenuDetails": "Подробнее",
+  "itemMenuCopyLink": "Скопировать ссылку",
+  "itemMenuLinkCopied": "Ссылка скопирована"
 }

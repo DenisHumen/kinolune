@@ -1,0 +1,840 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// The context menu of a card (UI-063, the iOS «Photos» menu): a long press
+// on the phone or tablet, a right click or a long touchpad press on a
+// computer, a held OK or the menu key of a remote. The card lifts into a
+// live preview, the rest of the screen blurs and darkens, and the entries
+// sit under (phone) or beside (wide screens) the preview on a panel of
+// liquid glass (DSN-024 PaGlass). Motion comes from the DSN-025 tokens
+// (`motion.preview.in` / `motion.preview.out`), so Reduce Motion opens it
+// at once; reduced transparency, a weak device or high contrast drop the
+// blur (PaGlass falls back to its opaque colour, the backdrop only darkens).
+//
+// Haptics (UI-062): a firm tap when it opens, a light tick when a finger
+// slides onto another entry, a tap on a pick and a warning on a destructive
+// one. Closing: a tap beside the menu, a swipe down, «Back» or Escape.
+//
+// The menu is shared: library cards (screens/library_item_menu.dart) and
+// Twitch stream cards (screens/twitch/twitch_browse.dart) use it; the same
+// component is meant for episodes, music and other cards.
+
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
+import 'package:pa_haptics/pa_haptics.dart';
+
+import '../l10n/l10n.dart';
+import '../theme/kinolune_theme.dart';
+import 'cards.dart' show KProgressBar;
+import 'focusable.dart';
+
+/// Blur of the screen behind the menu, px (palette-v2: ≈ 20).
+const kLongPressMenuBlur = 20.0;
+
+/// Darkening of the screen behind the menu (palette-v2: ≈ 30 %).
+const kLongPressMenuDim = .30;
+
+/// Darkening without blur (reduced transparency, a weak device): stronger,
+/// so the menu still stands out.
+const kLongPressMenuDimOpaque = .62;
+
+/// A downward swipe longer than this closes the menu, logical px.
+const kLongPressMenuSwipeClose = 72.0;
+
+/// One entry of [showLongPressMenu].
+@immutable
+class LongPressMenuAction<T> {
+  const LongPressMenuAction({
+    required this.value,
+    required this.id,
+    required this.icon,
+    required this.label,
+    this.enabled = true,
+    this.note,
+    this.destructive = false,
+  });
+
+  /// What [showLongPressMenu] completes with when this entry is picked.
+  final T value;
+
+  /// The entry's key is `ValueKey('<keyPrefix>-<id>')`.
+  final String id;
+  final IconData icon;
+  final String label;
+
+  /// False: shown greyed out with [note] («скоро»), not pickable.
+  final bool enabled;
+
+  /// A short mark after the label (a disabled entry's «скоро»).
+  final String? note;
+
+  /// Red, with its own haptic pattern; the caller confirms it and offers
+  /// «Отменить» ([confirmDestructive], showUndoSnack).
+  final bool destructive;
+}
+
+/// Opens the context menu of a card.
+///
+/// [preview] is the lifted card (see [LongPressMenuPreview]); [quick] are up
+/// to four icon buttons on top of the panel (Watch, Favourite …); [sections]
+/// are the groups of rows under them, separated by a thin gap. [origin] is
+/// where the gesture was (global): the preview grows out of it. [label]
+/// names the menu for screen readers. Completes with the picked entry's
+/// value, or null when the menu was closed.
+Future<T?> showLongPressMenu<T>(
+  BuildContext context, {
+  required Widget preview,
+  required String label,
+  required String keyPrefix,
+  List<LongPressMenuAction<T>> quick = const [],
+  List<List<LongPressMenuAction<T>>> sections = const [],
+  Offset? origin,
+  VoidCallback? onPreviewTap,
+}) {
+  final motion = PaMotion.of(context);
+  // UI-062: a distinct tap when the menu opens (KFocusable plays it for the
+  // long press already; the throttle drops the repeat).
+  Haptics.play(HapticEvent.longPress);
+  return Navigator.of(context).push<T>(
+    _LongPressMenuRoute<T>(
+      preview: preview,
+      label: label,
+      keyPrefix: keyPrefix,
+      quick: quick,
+      sections: [
+        for (final s in sections)
+          if (s.isNotEmpty) s,
+      ],
+      origin: origin,
+      onPreviewTap: onPreviewTap,
+      inDuration: motion.previewIn.duration,
+      outDuration: motion.previewOut.duration,
+      curve: motion.emphasized,
+      dismissLabel: context.l10n.longPressMenuClose,
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: Navigator.of(context).context,
+      ),
+    ),
+  );
+}
+
+/// Asks before a destructive entry: «Удалить …?» with [confirmLabel] in red
+/// and «Отмена». True when confirmed.
+Future<bool> confirmDestructive(
+  BuildContext context, {
+  required String title,
+  String? message,
+  required String confirmLabel,
+}) async {
+  final l = context.l10n;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const ValueKey('long-press-menu-confirm'),
+      title: Text(title),
+      content: message == null ? null : Text(message),
+      actions: [
+        TextButton(
+          key: const ValueKey('long-press-menu-confirm-cancel'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(l.commonCancel),
+        ),
+        TextButton(
+          key: const ValueKey('long-press-menu-confirm-ok'),
+          onPressed: () => Navigator.of(context).pop(true),
+          style: TextButton.styleFrom(foregroundColor: KColors.statusProblem),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+class _LongPressMenuRoute<T> extends PopupRoute<T> {
+  _LongPressMenuRoute({
+    required this.preview,
+    required this.label,
+    required this.keyPrefix,
+    required this.quick,
+    required this.sections,
+    required this.origin,
+    required this.onPreviewTap,
+    required this.inDuration,
+    required this.outDuration,
+    required this.curve,
+    required this.dismissLabel,
+    required this.capturedThemes,
+  });
+
+  final Widget preview;
+  final String label;
+  final String keyPrefix;
+  final List<LongPressMenuAction<T>> quick;
+  final List<List<LongPressMenuAction<T>>> sections;
+  final Offset? origin;
+  final VoidCallback? onPreviewTap;
+  final Duration inDuration;
+  final Duration outDuration;
+  final Curve curve;
+  final String dismissLabel;
+  final CapturedThemes capturedThemes;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String? get barrierLabel => dismissLabel;
+
+  @override
+  Duration get transitionDuration => inDuration;
+
+  @override
+  Duration get reverseTransitionDuration => outDuration;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: curve,
+      reverseCurve: curve.flipped,
+    );
+    return capturedThemes.wrap(
+      _LongPressMenuView<T>(
+        animation: curved,
+        preview: preview,
+        label: label,
+        keyPrefix: keyPrefix,
+        quick: quick,
+        sections: sections,
+        origin: origin,
+        onPreviewTap: onPreviewTap,
+        dismissLabel: dismissLabel,
+      ),
+    );
+  }
+}
+
+class _LongPressMenuView<T> extends StatefulWidget {
+  const _LongPressMenuView({
+    required this.animation,
+    required this.preview,
+    required this.label,
+    required this.keyPrefix,
+    required this.quick,
+    required this.sections,
+    required this.origin,
+    required this.onPreviewTap,
+    required this.dismissLabel,
+  });
+
+  final Animation<double> animation;
+  final Widget preview;
+  final String label;
+  final String keyPrefix;
+  final List<LongPressMenuAction<T>> quick;
+  final List<List<LongPressMenuAction<T>>> sections;
+  final Offset? origin;
+  final VoidCallback? onPreviewTap;
+  final String dismissLabel;
+
+  @override
+  State<_LongPressMenuView<T>> createState() => _LongPressMenuViewState<T>();
+}
+
+class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
+  /// The entries' boxes, for sliding a finger across them.
+  final _entryKeys = <LongPressMenuAction<T>, GlobalKey>{};
+
+  /// The entry under a sliding finger.
+  LongPressMenuAction<T>? _slide;
+  Offset? _down;
+  bool _dragged = false;
+  double _pull = 0;
+  bool _closing = false;
+
+  GlobalKey _keyOf(LongPressMenuAction<T> a) =>
+      _entryKeys.putIfAbsent(a, GlobalKey.new);
+
+  void _close() {
+    if (_closing) return;
+    _closing = true;
+    Navigator.of(context).pop();
+  }
+
+  void _pick(LongPressMenuAction<T> a) {
+    if (!a.enabled || _closing) return;
+    _closing = true;
+    // UI-062: a tap for a pick, the warning pattern for a removal.
+    Haptics.play(a.destructive ? HapticEvent.warning : HapticEvent.tap);
+    Navigator.of(context).pop(a.value);
+  }
+
+  LongPressMenuAction<T>? _entryAt(Offset global) {
+    for (final MapEntry(key: a, value: k) in _entryKeys.entries) {
+      final box = k.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize || !box.attached) continue;
+      final local = box.globalToLocal(global);
+      if ((Offset.zero & box.size).contains(local)) return a;
+    }
+    return null;
+  }
+
+  // A finger sliding over the panel highlights the entry under it with a
+  // tick and picks it on release (iOS: press, slide, let go).
+  void _onPointerDown(PointerDownEvent e) {
+    _down = e.position;
+    _dragged = false;
+  }
+
+  void _onPointerMove(PointerMoveEvent e) {
+    final down = _down;
+    if (down == null) return;
+    if (!_dragged && (e.position - down).distance < kTouchSlop) return;
+    _dragged = true;
+    final a = _entryAt(e.position);
+    final target = a != null && a.enabled ? a : null;
+    if (target != _slide) {
+      if (target != null) Haptics.play(HapticEvent.selection);
+      setState(() => _slide = target);
+    }
+  }
+
+  void _onPointerUp(PointerUpEvent e) {
+    final slide = _slide;
+    final dragged = _dragged;
+    _down = null;
+    _dragged = false;
+    if (slide != null) setState(() => _slide = null);
+    if (dragged && slide != null) _pick(slide);
+  }
+
+  void _onPointerCancel(PointerCancelEvent e) {
+    _down = null;
+    _dragged = false;
+    if (_slide != null) setState(() => _slide = null);
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    // A swipe down from the top closes the menu (also when it does not
+    // scroll at all: the overscroll is what is counted).
+    if (n is OverscrollNotification && n.dragDetails != null) {
+      if (n.overscroll < 0) {
+        _pull -= n.overscroll;
+        if (_pull > kLongPressMenuSwipeClose) _close();
+      }
+    } else if (n is ScrollEndNotification) {
+      _pull = 0;
+    } else if (n is ScrollUpdateNotification &&
+        n.dragDetails != null &&
+        n.metrics.pixels > n.metrics.minScrollExtent) {
+      _pull = 0;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final size = mq.size;
+    final d = KDensity.of(context);
+    final opaque = PaGlassSettings.modeOf(context) == PaGlassMode.opaque;
+    final wide = size.width >= 640 && size.width > size.height * .9;
+    final a = widget.animation;
+    final origin = widget.origin;
+    final align = origin == null || size.isEmpty
+        ? Alignment.center
+        : Alignment(
+            (origin.dx / size.width * 2 - 1).clamp(-1, 1),
+            (origin.dy / size.height * 2 - 1).clamp(-1, 1),
+          );
+    final previewWidth = wide
+        ? (size.width * .42).clamp(260.0, d.isTv ? 640.0 : 480.0)
+        : (size.width - 32).clamp(200.0, 440.0);
+    final panelWidth = wide
+        ? (size.width * .3).clamp(280.0, d.isTv ? 460.0 : 360.0)
+        : previewWidth;
+
+    final preview = ScaleTransition(
+      scale: Tween<double>(begin: .86, end: 1).animate(a),
+      alignment: align,
+      child: FadeTransition(
+        opacity: a,
+        child: SizedBox(
+          width: previewWidth,
+          child: GestureDetector(
+            key: ValueKey('${widget.keyPrefix}-preview'),
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onPreviewTap == null
+                ? () {}
+                : () {
+                    _closing = true;
+                    Navigator.of(context).pop();
+                    widget.onPreviewTap!();
+                  },
+            child: widget.preview,
+          ),
+        ),
+      ),
+    );
+    final panel = FadeTransition(
+      opacity: a,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: Offset(wide ? -.04 : 0, wide ? 0 : -.04),
+          end: Offset.zero,
+        ).animate(a),
+        child: SizedBox(
+          width: panelWidth,
+          child: Listener(
+            onPointerDown: _onPointerDown,
+            onPointerMove: _onPointerMove,
+            onPointerUp: _onPointerUp,
+            onPointerCancel: _onPointerCancel,
+            child: _Panel<T>(
+              keyPrefix: widget.keyPrefix,
+              quick: widget.quick,
+              sections: widget.sections,
+              slide: _slide,
+              keyOf: _keyOf,
+              onPick: _pick,
+            ),
+          ),
+        ),
+      ),
+    );
+    final gap = SizedBox(width: d.gap * 1.5, height: d.isTv ? 18 : 14);
+    final content = wide
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [preview, gap, panel],
+          )
+        : Column(mainAxisSize: MainAxisSize.min, children: [preview, gap, panel]);
+
+    return Shortcuts(
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
+        SingleActivator(LogicalKeyboardKey.goBack): DismissIntent(),
+        SingleActivator(LogicalKeyboardKey.gameButtonB): DismissIntent(),
+      },
+      child: Actions(
+        actions: {
+          DismissIntent: CallbackAction<DismissIntent>(
+            onInvoke: (_) {
+              _close();
+              return null;
+            },
+          ),
+        },
+        child: Semantics(
+          scopesRoute: true,
+          namesRoute: true,
+          explicitChildNodes: true,
+          label: widget.label,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // The screen behind: blurred and darkened (palette-v2).
+              AnimatedBuilder(
+                animation: a,
+                builder: (context, child) {
+                  final t = a.value.clamp(0.0, 1.0);
+                  final dim = ColoredBox(
+                    color: KColors.sunken.withValues(
+                      alpha: (opaque ? kLongPressMenuDimOpaque : kLongPressMenuDim) *
+                          t,
+                    ),
+                  );
+                  if (opaque || t == 0) return dim;
+                  final sigma = PaGlass.sigmaOf(kLongPressMenuBlur * t);
+                  return BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: sigma,
+                      sigmaY: sigma,
+                      tileMode: TileMode.clamp,
+                    ),
+                    child: dim,
+                  );
+                },
+              ),
+              NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: ClampingScrollPhysics(),
+                    ),
+                    child: Semantics(
+                      // Tap beside the menu: closes it (the barrier).
+                      onTap: _close,
+                      label: widget.dismissLabel,
+                      child: GestureDetector(
+                        key: ValueKey('${widget.keyPrefix}-barrier'),
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        onTap: _close,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: box.maxWidth,
+                            minHeight: box.maxHeight,
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              16 + mq.padding.left,
+                              16 + mq.padding.top,
+                              16 + mq.padding.right,
+                              16 + mq.padding.bottom,
+                            ),
+                            child: Center(
+                              child: FocusTraversalGroup(
+                                child: FocusScope(
+                                  autofocus: true,
+                                  child: content,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The glass panel: the quick row, then the sections.
+class _Panel<T> extends StatelessWidget {
+  const _Panel({
+    required this.keyPrefix,
+    required this.quick,
+    required this.sections,
+    required this.slide,
+    required this.keyOf,
+    required this.onPick,
+  });
+
+  final String keyPrefix;
+  final List<LongPressMenuAction<T>> quick;
+  final List<List<LongPressMenuAction<T>>> sections;
+  final LongPressMenuAction<T>? slide;
+  final GlobalKey Function(LongPressMenuAction<T>) keyOf;
+  final ValueChanged<LongPressMenuAction<T>> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    var first = true;
+    bool takeFirst() {
+      final f = first;
+      first = false;
+      return f;
+    }
+
+    final children = <Widget>[
+      if (quick.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final a in quick)
+                Expanded(
+                  child: LongPressMenuEntry(
+                    key: ValueKey('$keyPrefix-${a.id}'),
+                    boxKey: keyOf(a),
+                    action: a,
+                    quick: true,
+                    autofocus: takeFirst() && a.enabled,
+                    highlighted: identical(slide, a),
+                    onPick: () => onPick(a),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      for (final (i, section) in sections.indexed) ...[
+        if (i > 0 || quick.isNotEmpty)
+          Divider(height: 9, thickness: 1, color: KColors.stroke),
+        for (final a in section)
+          LongPressMenuEntry(
+            key: ValueKey('$keyPrefix-${a.id}'),
+            boxKey: keyOf(a),
+            action: a,
+            autofocus: takeFirst() && a.enabled,
+            highlighted: identical(slide, a),
+            onPick: () => onPick(a),
+          ),
+      ],
+    ];
+    return PaGlass(
+      level: PaGlassLevel.regular,
+      borderRadius: BorderRadius.circular(18),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    );
+  }
+}
+
+/// One entry of the menu: a row, or an icon over a label in the quick row.
+class LongPressMenuEntry extends StatelessWidget {
+  const LongPressMenuEntry({
+    super.key,
+    required this.action,
+    required this.onPick,
+    this.boxKey,
+    this.quick = false,
+    this.autofocus = false,
+    this.highlighted = false,
+  });
+
+  final LongPressMenuAction<Object?> action;
+  final VoidCallback onPick;
+  final GlobalKey? boxKey;
+  final bool quick;
+  final bool autofocus;
+
+  /// Under a sliding finger.
+  final bool highlighted;
+
+  /// Whether the entry can be picked.
+  bool get enabled => action.enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final d = KDensity.of(context);
+    final a = action;
+    final color = !a.enabled
+        ? KColors.textTertiary
+        : a.destructive
+        ? KColors.statusProblem
+        : KColors.textPrimary;
+    final semantics = a.note == null ? a.label : '${a.label}, ${a.note}';
+    return KeyedSubtree(
+      key: boxKey,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: quick ? 2 : 6, vertical: 1),
+        child: Semantics(
+          enabled: a.enabled,
+          child: KFocusable(
+            autofocus: autofocus,
+            light: false,
+            haptic: null,
+            radius: 12,
+            focusScale: 1,
+            semanticLabel: semantics,
+            onActivate: a.enabled ? onPick : null,
+            builder: (context, focused) {
+              final fill = focused
+                  ? KColors.focusFill
+                  : highlighted
+                  ? KColors.hover
+                  : null;
+              final fg = focused ? KColors.focusLabel : color;
+              final row = quick
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 10,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(a.icon, size: d.isTv ? 30 : 24, color: fg),
+                          const SizedBox(height: 6),
+                          Text(
+                            a.label,
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: fg,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: d.isTv ? 12 : 10,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              a.label,
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 2,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: fg,
+                              ),
+                            ),
+                          ),
+                          if (a.note case final note?) ...[
+                            const SizedBox(width: 12),
+                            Text(
+                              note,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: focused
+                                    ? KColors.focusLabel
+                                    : KColors.textTertiary,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(width: 12),
+                          Icon(a.icon, size: 20, color: fg),
+                        ],
+                      ),
+                    );
+              return ExcludeSemantics(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: fill,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: row,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The lifted card of a [showLongPressMenu]: the art (a poster, a still or
+/// a live frame) at [aspectRatio] with [overlays], then the title, a line
+/// under it, an optional [progress] bar and an optional [action] line
+/// («Продолжить S2 · E5»).
+class LongPressMenuPreview extends StatelessWidget {
+  const LongPressMenuPreview({
+    super.key,
+    required this.art,
+    required this.title,
+    this.subtitle,
+    this.aspectRatio = 16 / 9,
+    this.overlays = const [],
+    this.progress,
+    this.action,
+    this.footer,
+  });
+
+  final Widget art;
+  final String title;
+  final String? subtitle;
+  final double aspectRatio;
+  final List<Widget> overlays;
+
+  /// Watched share, 0..1.
+  final double? progress;
+
+  /// A line in the accent colour under the subtitle.
+  final String? action;
+
+  /// Anything else under the text (a live viewer count).
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final radius = BorderRadius.circular(16);
+    return PaGlass(
+      level: PaGlassLevel.thick,
+      borderRadius: radius,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.vertical(top: radius.topLeft),
+            child: AspectRatio(
+              aspectRatio: aspectRatio,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  art,
+                  ...overlays,
+                  if (progress case final p?)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 10,
+                      child: KProgressBar(value: p),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: KColors.textPrimary,
+                  ),
+                ),
+                if (subtitle case final s? when s.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      s,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: KColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                if (action case final s?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      s,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: KColors.accentSoft,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ?footer,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

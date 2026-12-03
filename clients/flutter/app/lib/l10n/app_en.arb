@@ -9947,5 +9947,27 @@
   "twitchLatencyDismiss": "Dismiss",
   "@twitchLatencyDismiss": {
     "description": "Tooltip: hide the catch-up offer."
-  }
+  },
+  "longPressMenuLabel": "Actions: {title}",
+  "@longPressMenuLabel": {
+    "description": "Screen reader name of the long-press menu of a card (UI-063).",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "longPressMenuClose": "Close menu",
+  "@longPressMenuClose": {
+    "description": "Screen reader label of the blurred area around the long-press menu: closes it."
+  },
+  "itemMenuDetails": "Details",
+  "@itemMenuDetails": {
+    "description": "Long-press menu of a movie or show: open its page."
+  },
+  "itemMenuCopyLink": "Copy link",
+  "@itemMenuCopyLink": {
+    "description": "Long-press menu: copy the kinolune:// link of the title."
+  },
+  "itemMenuLinkCopied": "Link copied"
 }
