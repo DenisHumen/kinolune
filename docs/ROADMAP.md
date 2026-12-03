@@ -122,7 +122,8 @@ project_alpha/
 | `core/crates/pa-library/migrations/` | Имя файла: `YYYYMMDDHHMM_<ID>_<slug>.sql` — номера не конфликтуют. Только expand→contract (LIB-002) |
 | `clients/flutter/pubspec.yaml` | Зависимости — по алфавиту, одна строка. Конфликт — объединение |
 | `clients/flutter/lib/app/router.dart` | Каждая фича экспортирует `routes.dart`. В роутер добавляется одна строка |
-| `clients/flutter/lib/l10n/*.arb` | Ключи с префиксом фичи (`player_`, `sources_`…), только добавление, сортировка по ключу. Конфликт — объединение |
+| `clients/flutter/app/lib/l10n/*.arb` | Ключи с префиксом фичи (`player…`, `sources…`), только добавление, на место по сортировке ключа: `tools/dev/sort-shared-files --fix`, CI проверяет. Конфликт — `tools/dev/sort-shared-files --resolve` ([shared-files.md](dev/shared-files.md)) |
+| `tools/qa/catalog_allowlist.txt` | Строка на место по сортировке `id`, как у `.arb` |
 | `docs/ROADMAP.md` | Только своя строка и новые задачи в конце своего раздела |
 
 ---
