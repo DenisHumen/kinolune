@@ -9,13 +9,8 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    paths:
-      - "core/crates/pa-ffi/**"
-      - "core/justfile"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - ".github/workflows/ffi-bindings.yml"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   push:
     branches: [main]
     paths:
@@ -28,8 +23,23 @@ permissions:
   contents: read
 
 jobs:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    uses: ./.github/workflows/affected.yml
+    with:
+      patterns: |
+        crate:pa-ffi
+        core/justfile
+        Cargo.toml
+        Cargo.lock
+        rust-toolchain.toml
+        .github/workflows/ffi-bindings.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+
   bindings:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

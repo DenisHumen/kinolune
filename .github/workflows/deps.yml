@@ -16,6 +16,15 @@ name: Dependencies
 
 on:
   pull_request:
+    # Affected-only (docs/dev/ci-affected.md): licences, bans and advisories
+    # change only with the Cargo manifests, the lock file and the deny config.
+    # Push to main, the merge queue and the daily schedule check everything.
+    paths:
+      - "Cargo.lock"
+      - "**/Cargo.toml"
+      - ".cargo/**"
+      - "rust-toolchain.toml"
+      - ".github/workflows/deps.yml"
   push:
     branches: [main]
   merge_group:

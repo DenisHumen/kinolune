@@ -16,15 +16,8 @@ name: pa_core
 
 on:
   pull_request:
-    paths:
-      - "clients/flutter/packages/pa_core/**"
-      - "core/crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - "core/justfile"
-      - ".github/workflows/pa-core.yml"
-      - "!**/*.md"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   push:
     branches: [main]
     paths:
@@ -51,8 +44,25 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    uses: ./.github/workflows/affected.yml
+    with:
+      patterns: |
+        clients/flutter/packages/pa_core/**
+        core/crates/**
+        Cargo.toml
+        Cargo.lock
+        rust-toolchain.toml
+        core/justfile
+        .github/workflows/pa-core.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+        !**/*.md
+
   bindings:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: FRB bindings up to date
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
@@ -80,7 +90,8 @@ jobs:
         run: just core frb-check
 
   linux:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: Linux example + integration test
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
@@ -111,7 +122,8 @@ jobs:
         run: xvfb-run -a flutter test integration_test -d linux
 
   android:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: Android example APK
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}

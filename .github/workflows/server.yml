@@ -31,16 +31,8 @@ on:
     # Like the other workflows: once when opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run server.yml --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    paths:
-      - "server/**"
-      - "core/crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - "packaging/server/**"
-      - "tools/ffmpeg/**"
-      - ".github/workflows/server.yml"
-      - "!**/*.md"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   push:
     branches: [main]
     tags: ["server-v*"]
@@ -72,9 +64,27 @@ env:
   CARGO_PROFILE_RELEASE_STRIP: symbols
 
 jobs:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    uses: ./.github/workflows/affected.yml
+    with:
+      patterns: |
+        server/**
+        crate:pa-server
+        Cargo.toml
+        Cargo.lock
+        rust-toolchain.toml
+        packaging/server/**
+        tools/ffmpeg/**
+        .github/workflows/server.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+        !**/*.md
+
   meta:
     name: version
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:

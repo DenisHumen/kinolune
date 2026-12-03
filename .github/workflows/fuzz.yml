@@ -15,22 +15,8 @@ name: Fuzz
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
-    paths:
-      - "core/fuzz/**"
-      - "core/crates/pa-recognition/src/**"
-      - "core/crates/pa-vfs-http/src/**"
-      - "core/crates/pa-twitch/src/playback/**"
-      - "core/crates/pa-sync/src/proto.rs"
-      - "core/crates/pa-vfs-webdav/src/**"
-      - "core/crates/pa-skip/src/import.rs"
-      - "core/crates/pa-lyrics/src/**"
-      - "server/src/fuzzing.rs"
-      - "server/src/media.rs"
-      - "server/src/stream.rs"
-      - "server/src/transcode/hls.rs"
-      - "server/src/transcode/keyframes.rs"
-      - "server/src/transcode/probe.rs"
-      - ".github/workflows/fuzz.yml"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   schedule:
     - cron: "41 1 * * *" # nightly, 30 minutes per target
   workflow_dispatch:
@@ -55,8 +41,32 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    uses: ./.github/workflows/affected.yml
+    with:
+      patterns: |
+        core/fuzz/**
+        core/crates/pa-recognition/src/**
+        core/crates/pa-vfs-http/src/**
+        core/crates/pa-twitch/src/playback/**
+        core/crates/pa-sync/src/proto.rs
+        core/crates/pa-vfs-webdav/src/**
+        core/crates/pa-skip/src/import.rs
+        core/crates/pa-lyrics/src/**
+        server/src/fuzzing.rs
+        server/src/media.rs
+        server/src/stream.rs
+        server/src/transcode/hls.rs
+        server/src/transcode/keyframes.rs
+        server/src/transcode/probe.rs
+        .github/workflows/fuzz.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+
   fuzz:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: Fuzz ${{ matrix.target }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60

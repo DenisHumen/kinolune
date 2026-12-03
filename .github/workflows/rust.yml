@@ -47,8 +47,9 @@ jobs:
       contents: read
       pull-requests: read # dorny/paths-filter lists PR files via the API
     outputs:
-      # Non-PR events (push to main, merge queue, manual) always run everything.
-      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
+      # Non-PR events (push to main, merge queue, manual) and the batch queue
+      # PRs (head branch queue/…, docs/dev/ci-affected.md) always run everything.
+      rust: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'queue/') || steps.filter.outputs.rust == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'

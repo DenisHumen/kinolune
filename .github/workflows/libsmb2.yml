@@ -14,12 +14,8 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    paths:
-      - "tools/libsmb2/**"
-      - ".github/workflows/libsmb2.yml"
-      # The live check on Windows (job windows-smb, UI-029).
-      - "core/crates/pa-smb2/**"
-      - "core/crates/pa-vfs-smb/**"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   workflow_dispatch:
     inputs:
       windows_only:
@@ -34,6 +30,10 @@ on:
   # `linux_only` only Linux (x86_64, arm64) and the sources (the Linux update test, PKG-024).
   workflow_call:
     inputs:
+      # Set only when another workflow calls this one: it always builds (affected.yml).
+      called:
+        type: boolean
+        default: true
       release:
         type: boolean
         default: false
@@ -59,8 +59,23 @@ env:
   ANDROID_NDK_PACKAGE: "ndk;28.2.13676358" # r28c
 
 jobs:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    uses: ./.github/workflows/affected.yml
+    with:
+      force: ${{ inputs.called == true }}
+      patterns: |
+        tools/libsmb2/**
+        .github/workflows/libsmb2.yml
+        # The live check on Windows (job windows-smb, UI-029).
+        core/crates/pa-smb2/**
+        core/crates/pa-vfs-smb/**
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+
   sources:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: Sources and static-build canary
     runs-on: ubuntu-24.04
     timeout-minutes: 15
