@@ -6,6 +6,9 @@
 //! and the own ops come back with the device; a reachable folder with
 //! other devices is kept; the user's choice and "off" stay.
 
+#[path = "support/family.rs"]
+mod family;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -150,7 +153,9 @@ impl Device {
     }
 
     fn round(&self) -> pa_catalog::FolderSyncRun {
-        self.catalog.run_folder_sync(&self.id).unwrap()
+        self.catalog
+            .run_folder_sync(&self.id, family::trust(&self.id))
+            .unwrap()
     }
 
     fn folder(&self) -> Option<i64> {
