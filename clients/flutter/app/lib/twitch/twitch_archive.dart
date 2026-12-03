@@ -10,6 +10,7 @@ import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_library/pa_library.dart' show ProfileAccessDenied;
 
 import 'live_notifications.dart' show LiveWatch;
+import 'twitch_models.dart' show TwitchChapter;
 
 import 'twitch_downloads.dart';
 
@@ -121,6 +122,9 @@ class TwitchSavedFile {
     this.chapters = 0,
     this.hasAdsMarked = false,
     this.games = const [],
+    this.chapterList = const [],
+    this.chatPath,
+    this.thumbnailPath,
   });
 
   final int assetId;
@@ -144,6 +148,17 @@ class TwitchSavedFile {
 
   /// The categories on air in the file, the longest first (TWI-026).
   final List<TwitchSavedGame> games;
+
+  /// The chapters in time order (TWI-028): the offline player's scrubber
+  /// and chapter strip.
+  final List<TwitchChapter> chapterList;
+
+  /// The chat log saved with the file, when it is on disk (TWI-028); null:
+  /// the player still looks for a chat file beside the video.
+  final String? chatPath;
+
+  /// The cover saved beside the video (TWI-028), if any.
+  final String? thumbnailPath;
 
   String get channel => displayName ?? login ?? userId;
 
@@ -321,6 +336,21 @@ class TwitchImportResult {
   final int chapters;
 }
 
+/// What an export for TwitchDownloader wrote (TWI-028).
+class TwitchExportResult {
+  const TwitchExportResult({
+    required this.folder,
+    this.comments = 0,
+    this.chapters = 0,
+    this.cover = false,
+  });
+
+  final String folder;
+  final int comments;
+  final int chapters;
+  final bool cover;
+}
+
 /// A recording that could not start (TWI-035): [code] is the core's —
 /// `no_space` (it can never fit), `archive_disabled`, `native_off`,
 /// `signed_out`, `not_found` (no such channel) and others.
@@ -365,6 +395,14 @@ abstract interface class TwitchArchive {
 
   Future<List<TwitchSavedFile>> saved({TwitchSavedKind? kind});
   Future<TwitchImportResult> importFolder(String path);
+
+  /// Copies the saved file [assetId] into [folder] as TwitchDownloader
+  /// keeps a VOD: the video, `<name>.json` with the chat, title, date and
+  /// chapters, and the cover (TWI-028).
+  Future<TwitchExportResult> exportForTwitchDownloader(
+    int assetId,
+    String folder,
+  );
   Future<void> forget(int assetId);
 
   Future<TwitchArchiveSettings> settings();
@@ -530,6 +568,20 @@ class CoreTwitchArchive implements TwitchArchive {
               start: Duration(milliseconds: g.startMs.toInt()),
             ),
         ],
+        chapterList: [
+          for (final c in f.chapterList)
+            TwitchChapter(
+              gameId: c.gameId,
+              gameName: c.name,
+              boxArtUrl: c.boxArtUrl,
+              start: Duration(milliseconds: c.startMs.toInt()),
+              end: c.endMs == null
+                  ? null
+                  : Duration(milliseconds: c.endMs!.toInt()),
+            ),
+        ],
+        chatPath: f.chatPath,
+        thumbnailPath: f.thumbnailPath,
       ),
   ];
 
@@ -543,6 +595,23 @@ class CoreTwitchArchive implements TwitchArchive {
       noUser: r.noUser,
       skipped: r.skipped,
       chapters: r.chapters,
+    );
+  }
+
+  @override
+  Future<TwitchExportResult> exportForTwitchDownloader(
+    int assetId,
+    String folder,
+  ) async {
+    final r = await _core.exportTwitchDownloader(
+      assetId: assetId,
+      dest: folder,
+    );
+    return TwitchExportResult(
+      folder: folder,
+      comments: r.comments,
+      chapters: r.chapters,
+      cover: r.thumbnail != null,
     );
   }
 
