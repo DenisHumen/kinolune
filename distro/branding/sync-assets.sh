@@ -4,13 +4,14 @@
 #   distro/branding/sync-assets.sh          # copy / regenerate
 #   distro/branding/sync-assets.sh --check  # fail if the copies are stale (CI)
 #
-# The image build context is distro/ only, so the brand exports from design/brand/export
-# (DSN-006) are committed as copies under distro/rootfs. Icon name: kinolune-logo-icon
+# The image build context is distro/ only, so the brand exports are committed as copies
+# under distro/rootfs. The OS keeps the v1 logo (design/brand/v1/export, DSN-006) until its
+# own logo pass; the apps moved to logo v2 (design/brand/export, DSN-027). Icon name: kinolune-logo-icon
 # (os-release LOGO=). The fastfetch logo is rendered from the mark geometry.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-SRC=design/brand/export
+SRC=design/brand/v1/export
 DST=distro/rootfs/usr/share
 CHECK=0
 [[ "${1:-}" == --check ]] && CHECK=1

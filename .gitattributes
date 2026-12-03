@@ -21,15 +21,21 @@ design/**/*.lottie filter=lfs diff=lfs merge=lfs -text
 design/**/*.penpot filter=lfs diff=lfs merge=lfs -text
 design/**/*.fig filter=lfs diff=lfs merge=lfs -text
 
-# Generated brand exports stay in plain git (DSN-006): small (< 0.7 MiB total),
-# byte-reproducible by `just design brand`, checked by CI and consumed by app
-# builds without `git lfs pull`. Masters are SVG anyway.
+# Generated brand exports stay in plain git (DSN-006, DSN-027): byte-reproducible by
+# `npm run brand:v2:export -- glass-crescent` (current, ~16 MiB with the Apple layers) and
+# `just design brand` (v1, legacy, < 0.7 MiB), checked by CI and consumed by app builds
+# without `git lfs pull`. Masters are SVG anyway.
 design/brand/export/** -filter -diff -merge binary
-design/brand/preview.png -filter -diff -merge binary
+design/brand/v1/export/** -filter -diff -merge binary
+design/brand/v1/preview.png -filter -diff -merge binary
 design/placeholders/export/** -filter -diff -merge binary
 design/brand/export/**/*.svg -binary text diff
 design/brand/export/**/*.xml -binary text diff
+design/brand/export/**/*.json -binary text diff
 design/brand/export/**/*.desktop -binary text diff
+design/brand/v1/export/**/*.svg -binary text diff
+design/brand/v1/export/**/*.xml -binary text diff
+design/brand/v1/export/**/*.desktop -binary text diff
 design/**/*.ttf filter=lfs diff=lfs merge=lfs -text
 design/**/*.otf filter=lfs diff=lfs merge=lfs -text
 design/**/*.woff2 filter=lfs diff=lfs merge=lfs -text
