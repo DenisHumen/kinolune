@@ -36,6 +36,7 @@ flowchart LR
     pa_playback["pa-playback"]
     pa_player_io["pa-player-io"]
     pa_plex["pa-plex"]
+    pa_plus_token["pa-plus-token"]
     pa_probe["pa-probe"]
     pa_proxy["pa-proxy"]
     pa_recognition["pa-recognition"]
@@ -177,6 +178,7 @@ flowchart LR
   pa_proxy --> pa_vfs
   pa_recognition --> pa_anime_mappings
   pa_remote --> pa_discovery
+  pa_remote --> pa_runtime
   pa_remote --> pa_vfs
   pa_scanner --> pa_library
   pa_scanner -. dev .-> pa_model
@@ -193,6 +195,7 @@ flowchart LR
   pa_server --> pa_probe
   pa_server -. dev .-> pa_proxy
   pa_server -. dev .-> pa_remote
+  pa_server --> pa_remote_config
   pa_server --> pa_runtime
   pa_server -. dev .-> pa_scanner
   pa_server --> pa_secrets
@@ -201,6 +204,7 @@ flowchart LR
   pa_server --> pa_storage
   pa_server --> pa_sync
   pa_server --> pa_trickplay
+  pa_server --> pa_update
   pa_server --> pa_vfs
   pa_server_notice --> pa_discovery
   pa_server_notice --> pa_runtime
@@ -316,11 +320,12 @@ flowchart LR
 | `pa-playback` | `core/crates/pa-playback` | 2 | PlayerEngine contract, capability matrix and Auto engine selection, mock engine and engine contract tests (PLAY-003); playback session with progress saves and Up Next (PLAY-005) |
 | `pa-player-io` | `core/crates/pa-player-io` | 0 | ByteSource adapters for players: FFmpeg AVIOContext callbacks and the mpv stream_cb protocol (NET-008) |
 | `pa-plex` | `core/crates/pa-plex` | 4 | Plex client (NET-012, NET-013): plex.tv PIN sign-in (a code entered at plex.tv/link), Plex Home users, servers and their connections (local, remote, relay) with the best one picked automatically, libraries and playlists, the server's libraries as a read-only pa-vfs tree, timeline and scrobble reports, watched marks, Continue Watching and the transcoder on request |
+| `pa-plus-token` | `core/crates/pa-plus-token` | 5 | Kinolune+ entitlement token: Ed25519-signed, short-lived, verified offline by clients (SUB-024) |
 | `pa-probe` | `core/crates/pa-probe` | 3 | Container analysis over libavformat (LGPL FFmpeg loaded at run time) through pa-vfs: duration, codecs, HDR and Dolby Vision, audio, subtitles, chapters, tags, attachments (LIB-006) |
 | `pa-proxy` | `core/crates/pa-proxy` | 1 | Loopback HTTP Range server that streams any pa-vfs ByteSource to players that only take a URL (NET-007) |
 | `pa-recognition` | `core/crates/pa-recognition` | 3 | Media recognition core (sans-IO): filename parser with N-best hypotheses, title normalization and local title index, Provider boundary |
 | `pa-recognition-eval` | `tools/recognition-eval` | 2 | Recognition test-corpus format: JSON Schema, taxonomy and validator (META-001) |
-| `pa-remote` | `core/crates/pa-remote` | 9 | Client of the user's own Kinolune server (SRV-006): sign-in with rotating refresh tokens, the Media API (libraries, items, details, images, search, files, sidecars, progress, profile) over HTTPS with a pinned certificate, and the server's libraries as a read-only pa-vfs tree, server jobs and the live event stream over WebSocket |
+| `pa-remote` | `core/crates/pa-remote` | 9 | Client of the user's own Kinolune server (SRV-006): sign-in with rotating refresh tokens, the Media API (libraries, items, details, images, search, files, sidecars, progress, profile) over HTTPS with a pinned certificate, and the server's libraries as a read-only pa-vfs tree, server jobs and the live event stream over WebSocket, and RemoteAccess: LAN, direct and relayed transports outside the home (SUB-006) |
 | `pa-remote-config` | `core/crates/pa-remote-config` | 5 | Serverless remote config: minisign-signed JSON from the public repo, ETag, disk cache, built-in fallback, kill-switches (CORE-014) |
 | `pa-runtime` | `core/crates/pa-runtime` | 6 | Core runtime of project_alpha: async runtime, lifecycle, data directories, settings store |
 | `pa-scanner` | `core/crates/pa-scanner` | 1 | Shallow incremental library scan over pa-vfs into pa-library: listing, (path, size, mtime) diff, soft delete with grace period (LIB-003); music tags and index (MUS-001); structural folder analysis (LIB-007) |

@@ -31,9 +31,14 @@
 //!   client per server, catalogs united with [`union::unite`], a server
 //!   that does not answer is left out silently.
 //!
+//! - [`access`] — `RemoteAccess` (SUB-006): how the app reaches the
+//!   server at home and outside — LAN, a direct address, a tunnel through
+//!   a relay (SRV-013) and our relay for Kinolune+ (SUB-011).
+//!
 //! Every call blocks on the network (ADR-0013); call it from worker
 //! threads.
 
+pub mod access;
 pub mod admin;
 mod client;
 pub mod family;
@@ -42,7 +47,10 @@ pub mod jobs;
 pub mod model;
 pub mod union;
 
-pub use client::{Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe};
+pub use access::{Access, AccessError, RemoteAccess, Route, Target, Transport};
+pub use client::{
+    Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe, probe_unchecked,
+};
 pub use family::{Family, FamilyCatalog};
 pub use fs::ServerFs;
 pub use jobs::{Event, EventStream, Job, JobAction};

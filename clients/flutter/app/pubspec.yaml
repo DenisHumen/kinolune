@@ -113,4 +113,7 @@ flutter:
   assets:
     - assets/anime-db/
     - assets/brand/
+    # DSN-021: copies of design/brand/export/empty-states (npm run brand:apply).
+    - assets/empty-states/dark/
+    - assets/empty-states/light/
     - assets/placeholders/

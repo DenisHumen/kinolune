@@ -13,7 +13,7 @@ use flutter_rust_bridge::frb;
 use pa_remote_config as rc;
 
 /// `User-Agent` of config downloads.
-const USER_AGENT: &str = concat!(
+pub(crate) const USER_AGENT: &str = concat!(
     "Kinolune/",
     env!("CARGO_PKG_VERSION"),
     " (+https://github.com/DenisHumen/kinolune)"

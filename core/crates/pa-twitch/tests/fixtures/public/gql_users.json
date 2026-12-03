@@ -1,0 +1,32 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "users": [
+        {
+          "id": "7001",
+          "login": "fake_cozy_caster",
+          "displayName": "Fake_Cozy_Caster",
+          "profileImageURL": "https://avatars.example.com/7001-150x150.png",
+          "stream": {
+            "id": "880001",
+            "title": "  Building a cabin, day 3  ",
+            "viewersCount": 1234,
+            "createdAt": "2026-12-03T18:00:00Z",
+            "game": { "id": "509658", "name": "Just Chatting", "displayName": "Just Chatting" }
+          }
+        },
+        {
+          "id": "7002",
+          "login": "fake_quiet_painter",
+          "displayName": "",
+          "profileImageURL": "http://avatars.example.com/insecure.png",
+          "stream": null
+        },
+        null,
+        { "id": "not-a-number", "login": "fake_broken", "displayName": "Broken", "stream": null }
+      ]
+    },
+    "extensions": { "operationName": "PublicChannels" }
+  }
+}

@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.10"
+    "version": "1.12"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -4880,6 +4880,102 @@
         }
       }
     },
+    "/api/v1/transcode/hwaccel": {
+      "get": {
+        "tags": [
+          "transcode"
+        ],
+        "summary": "Hardware transcoding: which method and tone mapping the server uses and\nhow each test run went.",
+        "description": "Detection runs once after start (a short test run of every method this\nFFmpeg offers); this only reads its result. For administrators.",
+        "operationId": "getHwaccel",
+        "responses": {
+          "200": {
+            "description": "Hardware in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HwStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/transcode/hwaccel/test": {
+      "post": {
+        "tags": [
+          "transcode"
+        ],
+        "summary": "Runs the hardware test again (a new GPU, a driver update, a changed\n`[transcode] hwaccel`) and uses what passes for new playback.",
+        "description": "Playback already running keeps its encoder. For administrators.",
+        "operationId": "testHwaccel",
+        "responses": {
+          "200": {
+            "description": "What the test found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HwStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -5624,6 +5720,16 @@
           }
         }
       },
+      "CompatAdvice": {
+        "type": "string",
+        "description": "What the server says about the newest app of its channel.",
+        "enum": [
+          "compatible",
+          "update_server",
+          "ahead_of_apps",
+          "unknown"
+        ]
+      },
       "ContentKind": {
         "type": "string",
         "description": "What a library holds.",
@@ -6047,6 +6153,17 @@
             "$ref": "#/components/schemas/ApiVersion",
             "description": "Version of the HTTP API."
           },
+          "compat": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerCompat",
+                "description": "The server's view of the newest app of its channel, from the signed\n`releases.json` (PKG-001, API 1.12); absent before the first check\nor with `[updates] compat_check = false`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "db": {
             "$ref": "#/components/schemas/DbHealth",
             "description": "The library database."
@@ -6089,6 +6206,151 @@
           "server_id": {
             "type": "string",
             "description": "Stable id of this server (mDNS TXT `id`)."
+          }
+        }
+      },
+      "HwKind": {
+        "type": "string",
+        "description": "A hardware encoding method.",
+        "enum": [
+          "nvenc",
+          "qsv",
+          "vaapi",
+          "videotoolbox",
+          "amf",
+          "rkmpp",
+          "v4l2m2m"
+        ]
+      },
+      "HwStatus": {
+        "type": "object",
+        "description": "What the administrator sees of detection.",
+        "required": [
+          "mode",
+          "available",
+          "offered",
+          "tests",
+          "tested_ms"
+        ],
+        "properties": {
+          "active": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HwKind",
+                "description": "Hardware method in use; `None`: software."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "FFmpeg found and transcoding on."
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Render node of the method."
+          },
+          "encoder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Video encoder in use (`h264_nvenc`, `libopenh264`, …); `None`: the\nserver cannot make video."
+          },
+          "ffmpeg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ffmpeg -version`, first line."
+          },
+          "mode": {
+            "type": "string",
+            "description": "`[transcode] hwaccel`: `auto`, `none` or a method."
+          },
+          "offered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HwKind"
+            },
+            "description": "Methods this FFmpeg has an encoder for."
+          },
+          "software_tonemap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Tonemap",
+                "description": "Tone mapping when a session falls back to the software encoder."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tested_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When detection ran, Unix ms."
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HwTest"
+            },
+            "description": "Test runs, in order."
+          },
+          "tonemap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Tonemap",
+                "description": "HDR → SDR tone mapping with the method in use; `None`: HDR files\nare transcoded with pale colours."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "HwTest": {
+        "type": "object",
+        "description": "One test run.",
+        "required": [
+          "method",
+          "ok",
+          "ms"
+        ],
+        "properties": {
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Render node tried."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What FFmpeg said (first lines), when it failed."
+          },
+          "method": {
+            "type": "string",
+            "description": "`nvenc`, `vaapi+tonemap_vaapi`, `software+tonemap_zscale`, …"
+          },
+          "ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it took, ms.",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "boolean"
           }
         }
       },
@@ -7900,6 +8162,38 @@
           "device"
         ]
       },
+      "ServerCompat": {
+        "type": "object",
+        "description": "`compat` of `/health` (PKG-001, API 1.12).",
+        "required": [
+          "advice",
+          "channel",
+          "checked_ms"
+        ],
+        "properties": {
+          "advice": {
+            "$ref": "#/components/schemas/CompatAdvice",
+            "description": "The advice; clients treat unknown values as `unknown`."
+          },
+          "app_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest app release of the channel."
+          },
+          "channel": {
+            "type": "string",
+            "description": "`stable` or `beta`."
+          },
+          "checked_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the manifest was read, Unix ms.",
+            "minimum": 0
+          }
+        }
+      },
       "ServerDiscovered": {
         "type": "object",
         "description": "`server.discovered`: another Kinolune server on the LAN that is not set\nup yet (no administrator). The app offers to set it up (SRV-021,\nSRV-023). Defined in API 1.3; not emitted yet.",
@@ -8748,6 +9042,16 @@
           }
         }
       },
+      "Tonemap": {
+        "type": "string",
+        "description": "How HDR is tone-mapped to SDR.",
+        "enum": [
+          "vaapi",
+          "qsv",
+          "opencl",
+          "zscale"
+        ]
+      },
       "TrickplayInfo": {
         "type": "object",
         "description": "`GET /api/v1/files/{id}/trickplay`.",
@@ -8984,6 +9288,10 @@
     {
       "name": "storage",
       "description": "Storage targets, quotas, retention, trash and use for administrators (SRV-015)"
+    },
+    {
+      "name": "transcode",
+      "description": "Hardware transcoding and tone mapping for administrators (SRV-009)"
     }
   ]
 }

@@ -17,13 +17,17 @@
 //! - the **server** ([`server_advice`]): do the current apps still speak its
 //!   API, or must the administrator update it.
 //!
-//! The functions are pure: fetching and signature checks are
+//! The advice functions are pure: signature checks are
 //! [`crate::manifest::verify_manifest`]'s job, so a forged manifest never
-//! gets here.
+//! gets here. [`fetch_latest`] downloads and verifies the manifest of a
+//! channel through the `pa-remote-config` fetcher seam.
 
+use pa_remote_config::ConfigFetcher;
 use serde::{Deserialize, Serialize};
 
-use crate::manifest::ReleaseManifest;
+use crate::manifest::{
+    Channel, MANIFEST_SIGNATURE_FILE, ManifestError, ReleaseManifest, manifest_url, verify_manifest,
+};
 
 /// Server API the release speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +43,17 @@ pub struct ServerApi {
 }
 
 impl ServerApi {
+    /// The window of a client speaking API `major` (ADR-0118: servers
+    /// within one major), the same rule `release_manifest.py` writes.
+    pub fn of_client(major: u32) -> Self {
+        Self {
+            major,
+            minor: 0,
+            min_major: major.saturating_sub(1).max(1),
+            max_major: major + 1,
+        }
+    }
+
     /// The app of this release works with a server of API `major`.
     pub fn accepts(&self, major: u32) -> bool {
         (self.min_major..=self.max_major).contains(&major)
@@ -100,6 +115,18 @@ pub enum ClientAdvice {
     UpdateServer,
 }
 
+impl ClientAdvice {
+    /// Stable code for APIs and logs: `compatible`, `update_app`,
+    /// `update_server`.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Compatible => "compatible",
+            Self::UpdateApp { .. } => "update_app",
+            Self::UpdateServer => "update_server",
+        }
+    }
+}
+
 /// The app's view. `own` is the app's own server API window (its build's
 /// `compat`, or the constants of `pa-remote`), `server_major` the API major
 /// of the server's `/health` or TXT `v`, `latest` the newest verified
@@ -144,6 +171,29 @@ pub enum ServerAdvice {
     Unknown,
 }
 
+impl ServerAdvice {
+    /// Stable code for APIs and logs: `compatible`, `update_server`,
+    /// `ahead_of_apps`, `unknown`.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Compatible => "compatible",
+            Self::UpdateServer { .. } => "update_server",
+            Self::AheadOfApps { .. } => "ahead_of_apps",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// The app release the advice is about.
+    pub fn app_version(&self) -> Option<&str> {
+        match self {
+            Self::UpdateServer { app_version } | Self::AheadOfApps { app_version } => {
+                Some(app_version)
+            }
+            Self::Compatible | Self::Unknown => None,
+        }
+    }
+}
+
 /// The server's view: `server_major` is its own `API_MAJOR`, `latest` the
 /// newest verified manifest of the channel it follows.
 pub fn server_advice(server_major: u32, latest: &ReleaseManifest) -> ServerAdvice {
@@ -158,6 +208,60 @@ pub fn server_advice(server_major: u32, latest: &ReleaseManifest) -> ServerAdvic
     } else {
         ServerAdvice::AheadOfApps { app_version }
     }
+}
+
+/// Why the newest manifest of a channel could not be used.
+#[derive(Debug, thiserror::Error)]
+pub enum LatestError {
+    /// No response: offline, DNS, TLS, timeout.
+    #[error("manifest not reachable: {0}")]
+    Offline(String),
+    /// A response other than 200 (no manifest published yet: 404).
+    #[error("manifest answered HTTP {0}")]
+    Status(u16),
+    /// Downloaded, but refused by [`verify_manifest`].
+    #[error(transparent)]
+    Manifest(#[from] ManifestError),
+}
+
+/// Downloads `releases.json` of `channel` and its signature from GitHub
+/// Pages ([`manifest_url`], or `url` when set: a mirror or a test server)
+/// and verifies it with `release_key`. Blocking; a plain `GET` of two
+/// public files, nothing about the caller is sent.
+pub fn fetch_latest(
+    fetcher: &dyn ConfigFetcher,
+    url: Option<&str>,
+    release_key: &str,
+    channel: Channel,
+) -> Result<ReleaseManifest, LatestError> {
+    let url = url.map_or_else(|| manifest_url(channel), str::to_owned);
+    let get = |url: &str| {
+        let r = fetcher
+            .get(url, None)
+            .map_err(|e| LatestError::Offline(e.0))?;
+        if r.status == 200 {
+            Ok(r.body)
+        } else {
+            Err(LatestError::Status(r.status))
+        }
+    };
+    let body = get(&url)?;
+    // The signature sits next to the manifest (`releases.json.minisig`).
+    let sig_url = match url.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{MANIFEST_SIGNATURE_FILE}"),
+        None => MANIFEST_SIGNATURE_FILE.to_owned(),
+    };
+    let signature = match get(&sig_url) {
+        Ok(sig) => Some(String::from_utf8_lossy(&sig).into_owned()),
+        Err(LatestError::Status(404)) => None,
+        Err(e) => return Err(e),
+    };
+    Ok(verify_manifest(
+        &body,
+        signature.as_deref(),
+        release_key,
+        channel,
+    )?)
 }
 
 #[cfg(test)]

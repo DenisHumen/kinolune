@@ -3326,6 +3326,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-plus-token"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "pa-probe"
 version = "0.1.0"
 dependencies = [
@@ -3371,6 +3382,7 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
  "pa-discovery",
+ "pa-runtime",
  "pa-vfs",
  "reqwest",
  "rustls",
@@ -3479,6 +3491,7 @@ dependencies = [
  "pa-probe",
  "pa-proxy",
  "pa-remote",
+ "pa-remote-config",
  "pa-runtime",
  "pa-scanner",
  "pa-secrets",
@@ -3487,6 +3500,7 @@ dependencies = [
  "pa-storage",
  "pa-sync",
  "pa-trickplay",
+ "pa-update",
  "pa-vfs",
  "proptest",
  "rcgen",

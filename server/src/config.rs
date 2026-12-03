@@ -49,6 +49,13 @@
 //! ed2k = true               # background ed2k hashes of local files
 //! refresh_hours = 6         # how often stale/failed works are retried
 //!
+//! [updates]                 # PKG-001: compatibility with the current apps
+//! compat_check = true       # read the app channel's signed releases.json
+//!                           # from GitHub Pages (a plain GET of a public
+//!                           # file) and show the advice in /health
+//! channel = "stable"        # or "beta"
+//! check_hours = 12          # how often
+//!
 //! [[libraries]]             # read-only through the API; more libraries
 //! name = "Фильмы"           # can be added in the app (stored in the
 //! path = "/media/movies"    # library database)
@@ -107,6 +114,10 @@ pub const ENV_FAMILY_KEY: &str = "ALPHA_MEDIA_FAMILY_KEY";
 pub const ENV_FFMPEG: &str = "ALPHA_MEDIA_FFMPEG";
 /// See [`ENV_LISTEN`]: [`TranscodeConfig::enabled`] (`on` or `off`).
 pub const ENV_TRANSCODE: &str = "ALPHA_MEDIA_TRANSCODE";
+/// See [`ENV_LISTEN`]: [`UpdatesConfig::compat_check`] (`on` or `off`).
+pub const ENV_COMPAT_CHECK: &str = "ALPHA_MEDIA_COMPAT_CHECK";
+/// See [`ENV_LISTEN`]: [`TranscodeConfig::hwaccel`] (SRV-009).
+pub const ENV_HWACCEL: &str = "ALPHA_MEDIA_HWACCEL";
 /// See [`ENV_LISTEN`]: [`SecretsConfig::key_file`].
 pub const ENV_SECRETS_KEY_FILE: &str = "ALPHA_MEDIA_SECRETS_KEY_FILE";
 /// See [`ENV_LISTEN`]: [`SecretsConfig::create_key_file`] (`on` or `off`).
@@ -159,6 +170,35 @@ pub struct Config {
     pub secrets: SecretsConfig,
     /// Storage targets, quotas and retention (SRV-015).
     pub storage: StorageConfig,
+    /// Compatibility with the current apps by `releases.json` (PKG-001).
+    pub updates: UpdatesConfig,
+}
+
+/// Compatibility check against the app releases (`[updates]`, PKG-001,
+/// ADR-0212).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UpdatesConfig {
+    /// Read the channel's signed `releases.json` from GitHub Pages: a plain
+    /// `GET` of a public file, nothing about the server is sent.
+    pub compat_check: bool,
+    /// `stable` or `beta`: whose apps the server compares itself with.
+    pub channel: String,
+    /// Hours between two checks (at least one).
+    pub check_hours: u64,
+    /// Another manifest URL (a mirror); the signature is read next to it.
+    pub manifest_url: Option<String>,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self {
+            compat_check: true,
+            channel: "stable".to_owned(),
+            check_hours: 12,
+            manifest_url: None,
+        }
+    }
 }
 
 /// Storage of the server (`[storage]`, SRV-015): targets jobs write to,
@@ -306,6 +346,15 @@ pub struct TranscodeConfig {
     pub optimized_quota_gb: u64,
     /// Optimized copies nobody asked for in this many days are removed.
     pub optimized_keep_days: u64,
+    /// Hardware encoding (SRV-009): `auto` (the first method whose test
+    /// run passes), `none` (software only), or one of `nvenc`, `qsv`,
+    /// `vaapi`, `videotoolbox`, `amf`, `rkmpp`, `v4l2m2m`.
+    pub hwaccel: crate::transcode::hwaccel::HwMode,
+    /// Render node for VA-API and QSV. Unset: every `/dev/dri/renderD*`
+    /// in turn.
+    pub hwaccel_device: Option<PathBuf>,
+    /// Tone-map HDR to SDR when a transcode makes H.264 of it.
+    pub tonemap: bool,
 }
 
 impl Default for TranscodeConfig {
@@ -318,6 +367,9 @@ impl Default for TranscodeConfig {
             idle_secs: 60,
             optimized_quota_gb: 50,
             optimized_keep_days: 30,
+            hwaccel: crate::transcode::hwaccel::HwMode::Auto,
+            hwaccel_device: None,
+            tonemap: true,
         }
     }
 }
@@ -521,6 +573,7 @@ impl Default for Config {
             trickplay: TrickplayConfig::default(),
             secrets: SecretsConfig::default(),
             storage: StorageConfig::default(),
+            updates: UpdatesConfig::default(),
         }
     }
 }
@@ -636,6 +689,9 @@ impl Config {
         if let Some(value) = var(ENV_TLS) {
             self.tls.enabled = parse_switch(ENV_TLS, &value)?;
         }
+        if let Some(value) = var(ENV_COMPAT_CHECK) {
+            self.updates.compat_check = parse_switch(ENV_COMPAT_CHECK, &value)?;
+        }
         if let Some(value) = var(ENV_MDNS) {
             self.discovery.enabled = parse_switch(ENV_MDNS, &value)?;
         }
@@ -666,6 +722,11 @@ impl Config {
         }
         if let Some(value) = var(ENV_TRANSCODE) {
             self.transcode.enabled = parse_switch(ENV_TRANSCODE, &value)?;
+        }
+        if let Some(value) = var(ENV_HWACCEL) {
+            self.transcode.hwaccel = value
+                .parse()
+                .map_err(|e| Error::Config(format!("{ENV_HWACCEL}: {e}")))?;
         }
         if let Some(path) = var(ENV_SECRETS_KEY_FILE).filter(|p| !p.trim().is_empty()) {
             self.secrets.key_file = Some(PathBuf::from(path));

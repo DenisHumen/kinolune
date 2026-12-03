@@ -61,6 +61,13 @@ const kDonationLinks = <DonationLink>[
   DonationLink('Ko-fi', ''),
 ];
 
+/// The subscription's checkout on the site (SUB-010, ADR-NNNN): Paddle
+/// Billing, full builds only. Read only by `billing/plus_checkout.dart`
+/// behind `StorePayments.externalPaymentLinks`, so store builds do not
+/// contain it (tools/flavor/full-only-patterns.txt has the path).
+const kPlusCheckoutSite = 'https://denishumen.github.io/kinolune';
+const kPlusCheckoutPath = 'plus/checkout/';
+
 /// Name of the paid subscription (ADR-0136, STRATEGY §12). Shown only by
 /// `widgets/kinolune_plus.dart`, and not before the launch (M13).
 const kPlusName = 'Kinolune+';
