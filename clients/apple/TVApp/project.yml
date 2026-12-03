@@ -32,6 +32,9 @@ targets:
     platform: tvOS
     sources:
       - path: Sources
+      # App icon and Top Shelf (logo v2, DSN-027): layered brand assets copied from
+      # design/brand/export/apple/tvos by `npm run brand:apply` in design/. Do not edit.
+      - path: Resources/Assets.xcassets
       # Design system (DSN-004): icon enum and vector asset catalog, generated in design/.
       - path: ../../../design/icons/generated/apple/PaIcon.swift
         group: Design
@@ -64,6 +67,7 @@ targets:
         PRODUCT_NAME: TVApp
         PRODUCT_BUNDLE_IDENTIFIER: app.kinolune.tv
         INFOPLIST_KEY_CFBundleDisplayName: Kinolune
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
         TARGETED_DEVICE_FAMILY: "3"
         # Build flavour (ADR-0007, CORE-013): tvOS ships only through the App

@@ -38,8 +38,29 @@ contents:
     type: symlink
   - src: ${PA_PKG_STAGE}/app.kinolune.desktop
     dst: /usr/share/applications/app.kinolune.desktop
-  - src: ${PA_PKG_STAGE}/app.kinolune.svg
+  # App icon (logo v2, DSN-027): hicolor PNG for every launcher size, SVG and symbolic.
+  - src: ${PA_PKG_STAGE}/icons/hicolor/16x16/apps/app.kinolune.png
+    dst: /usr/share/icons/hicolor/16x16/apps/app.kinolune.png
+  - src: ${PA_PKG_STAGE}/icons/hicolor/22x22/apps/app.kinolune.png
+    dst: /usr/share/icons/hicolor/22x22/apps/app.kinolune.png
+  - src: ${PA_PKG_STAGE}/icons/hicolor/24x24/apps/app.kinolune.png
+    dst: /usr/share/icons/hicolor/24x24/apps/app.kinolune.png
+  - src: ${PA_PKG_STAGE}/icons/hicolor/32x32/apps/app.kinolune.png
+    dst: /usr/share/icons/hicolor/32x32/apps/app.kinolune.png
+  - src: ${PA_PKG_STAGE}/icons/hicolor/48x48/apps/app.kinolune.png
+    dst: /usr/share/icons/hicolor/48x48/apps/app.kinolune.png
+  - src: ${PA_PKG_STAGE}/icons/hicolor/64x64/apps/app.kinolune.png
+    dst: /usr/share/icons/hicolor/64x64/apps/app.kinolune.png
+  - src: ${PA_PKG_STAGE}/icons/hicolor/128x128/apps/app.kinolune.png
+    dst: /usr/share/icons/hicolor/128x128/apps/app.kinolune.png
+  - src: ${PA_PKG_STAGE}/icons/hicolor/256x256/apps/app.kinolune.png
+    dst: /usr/share/icons/hicolor/256x256/apps/app.kinolune.png
+  - src: ${PA_PKG_STAGE}/icons/hicolor/512x512/apps/app.kinolune.png
+    dst: /usr/share/icons/hicolor/512x512/apps/app.kinolune.png
+  - src: ${PA_PKG_STAGE}/icons/hicolor/scalable/apps/app.kinolune.svg
     dst: /usr/share/icons/hicolor/scalable/apps/app.kinolune.svg
+  - src: ${PA_PKG_STAGE}/icons/hicolor/symbolic/apps/app.kinolune-symbolic.svg
+    dst: /usr/share/icons/hicolor/symbolic/apps/app.kinolune-symbolic.svg
   # Repository key: postinstall copies it to /etc/apt/keyrings (binary) or
   # points the .repo file at it (armored).
   - src: ${PA_PKG_STAGE}/kinolune.gpg

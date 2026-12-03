@@ -58,7 +58,7 @@
 | `/etc/issue`, `/etc/issue.net` | `\S` (agetty подставляет `PRETTY_NAME`), версия Kinolune OS |
 | `/usr/lib/motd.d/10-kinolune-os` | «Kinolune OS … — based on Fedora Linux 45» после входа по SSH |
 | загрузчик | заголовки BLS ostree берутся из `PRETTY_NAME` («Kinolune OS … (ostree:0)»); в статическом `grub.cfg` bootupd бренда Fedora нет |
-| иконки | `kinolune-logo-icon` в `hicolor` (копии `design/brand/export`, `branding/sync-assets.sh`) |
+| иконки | `kinolune-logo-icon` в `hicolor` (копии логотипа v1 из `design/brand/v1/export`, `branding/sync-assets.sh`; логотип v2 в ОС — отдельным проходом позже) |
 | `fastfetch` | `/etc/xdg/fastfetch/config.jsonc` для всех пользователей: логотип-знак Kinolune (`/usr/share/kinolune-os/fastfetch-logo.txt`, цвета бренда) и «OS: Kinolune OS …» |
 
 Что остаётся «fedora» сознательно — это технические идентификаторы, по которым инструменты узнают семейство и релиз:

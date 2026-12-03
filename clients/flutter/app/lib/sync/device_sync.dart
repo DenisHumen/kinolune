@@ -122,8 +122,9 @@ class FamilyJoinAsk {
 
   final String familyId;
 
-  /// `XXXX-XXXX`: the trusted device shows the same.
-  final String shortCode;
+  /// `XXXX-XXXX`: the trusted device shows the same. Null until a trusted
+  /// device answered the request (BUG-043): read [DeviceSync.joinAskCode].
+  final String? shortCode;
   final DateTime expiresAt;
 }
 
@@ -413,7 +414,16 @@ class RemotePlayback {
 }
 
 /// Why the last round of folder sync failed.
-enum FolderSyncError { unavailable, denied, full, other }
+enum FolderSyncError {
+  unavailable,
+  denied,
+  full,
+
+  /// This device is in no family: the folder carries only signed
+  /// operations of family members (BUG-040), so nothing moves (UI-064).
+  unpaired,
+  other,
+}
 
 /// Who picks the sync folder (SYNC-015).
 enum FolderSyncMode {
@@ -569,6 +579,10 @@ abstract class DeviceSync {
   /// A new device (SYNC-015): withdraws its request.
   Future<void> joinAskCancel();
 
+  /// A new device (BUG-043): the short code of its request once a trusted
+  /// device answered it, a second or so after [joinAsk]; null before.
+  String? joinAskCode();
+
   /// A trusted device (SYNC-015): new devices asking to join now.
   Future<List<FamilyJoinRequest>> joinRequests();
 
@@ -693,6 +707,8 @@ class NoDeviceSync implements DeviceSync {
   Future<SyncDevice?> joinAskWait(Duration timeout) async => throw _off;
   @override
   Future<void> joinAskCancel() async {}
+  @override
+  String? joinAskCode() => null;
   @override
   Future<List<FamilyJoinRequest>> joinRequests() async => const [];
   @override
@@ -884,6 +900,7 @@ class CoreDeviceSync implements DeviceSync {
       'unavailable' => FolderSyncError.unavailable,
       'denied' => FolderSyncError.denied,
       'full' => FolderSyncError.full,
+      'unpaired' => FolderSyncError.unpaired,
       _ => FolderSyncError.other,
     },
     devices: s.devices,
@@ -1007,6 +1024,9 @@ class CoreDeviceSync implements DeviceSync {
 
   @override
   Future<void> joinAskCancel() => _call(_core.joinAskCancel);
+
+  @override
+  String? joinAskCode() => _core.joinAskCode();
 
   @override
   Future<List<FamilyJoinRequest>> joinRequests() => _call(

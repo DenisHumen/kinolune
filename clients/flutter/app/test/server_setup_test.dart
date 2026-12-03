@@ -151,6 +151,27 @@ class FakeSession implements ServerSession {
     return _events.stream;
   }
 
+  /// UI-064: null — a server without AniDB (older than API 1.9).
+  ServerAnidb? anidbState;
+
+  @override
+  Future<ServerAnidb?> anidb() async => anidbState;
+
+  @override
+  Future<ServerAnidb> setAnidb({
+    required String username,
+    required String password,
+  }) async {
+    calls.add('anidb set $username');
+    return anidbState = ServerAnidb(enabled: true, username: username);
+  }
+
+  @override
+  Future<void> removeAnidb() async {
+    calls.add('anidb remove');
+    anidbState = const ServerAnidb();
+  }
+
   @override
   Future<void> signOut() async => calls.add('signOut');
 }
@@ -545,6 +566,12 @@ void main() {
       expect(env.setup.calls.last, 'signIn $_address $_fp Denys');
       final session = env.setup.session!;
       expect(find.text(l.serverManageStatusIdle), findsOneWidget);
+      // UI-064: «Аккаунт AniDB» under the folders (this server is older).
+      expect(find.byKey(const ValueKey('server-anidb')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('server-anidb-unsupported')),
+        findsOneWidget,
+      );
 
       // Add a folder through the same picker.
       await _tap(tester, 'server-manage-add');

@@ -19,6 +19,7 @@ import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
+import 'server_anidb_section.dart';
 import 'server_family_screen.dart';
 import 'server_setup_screen.dart';
 
@@ -143,6 +144,9 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
   String? _error;
   bool _busy = false;
 
+  /// Bumped on every reload: «Аккаунт AniDB» asks again (UI-064).
+  int _revision = 0;
+
   /// SRV-023: new servers this server saw on the LAN (id → name).
   final _newServers = <String, String>{};
 
@@ -208,6 +212,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       if (!mounted) return;
       setState(() {
         _status = status;
+        _revision++;
         if (!status.scanRunning) _scan = null;
       });
     } catch (e) {
@@ -454,6 +459,8 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
               onRescan: () => _act((s) => s.rescan(lib.id)),
               onRemove: lib.editable ? () => _remove(lib) : null,
             ),
+        // UI-064: the server's AniDB account (SRV-024).
+        ServerAnidbSection(session: session, revision: _revision),
       ]);
     }
     if (_error case final e?) {

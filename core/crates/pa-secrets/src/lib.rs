@@ -52,7 +52,7 @@ mod timeout;
 mod value;
 
 pub use error::SecretError;
-pub use file::{EncryptedFileStore, KEY_FILE, SECRETS_FILE};
+pub use file::{EncryptedFileStore, KEY_FILE, MIN_KEY_FILE_LEN, SECRETS_FILE};
 pub use key::{MAX_KEY_LEN, SecretKey};
 pub use memory::MemoryStore;
 #[cfg(any(

@@ -46,6 +46,7 @@ import '../sources/jellyfin_link.dart';
 import '../sources/kinolune_link.dart';
 import '../sources/server_family.dart';
 import '../sources/server_admin.dart';
+import '../sources/nextcloud_link.dart';
 import '../sources/plex_link.dart';
 import '../sources/subsonic_link.dart';
 import '../sources/library_source_manager.dart';
@@ -80,6 +81,7 @@ class AppServices extends ChangeNotifier {
     SourceManager? sourceManager,
     this.jellyfin,
     this.plex,
+    this.nextcloud,
     this.subsonic,
     this.kinolune,
     this.serverSetup,
@@ -479,6 +481,10 @@ class AppServices extends ChangeNotifier {
   /// Plex Media Servers (NET-012): the sign-in with a code at
   /// plex.tv/link; null without the Rust core.
   final PlexLink? plex;
+
+  /// Nextcloud (NET-025): the sign-in in the browser; null without the
+  /// Rust core.
+  final NextcloudLink? nextcloud;
 
   /// Subsonic music servers (NET-016): the server check of the add form
   /// and scrobbles; null without the Rust core.
@@ -1207,7 +1213,8 @@ class AppServices extends ChangeNotifier {
   }
 
   /// A Jellyfin or Emby server was signed in to and added by [jellyfin]
-  /// (NET-014, NET-015), or a Plex server by [plex] (NET-012):
+  /// (NET-014, NET-015), a Plex server by [plex] (NET-012) or a Nextcloud
+  /// by [nextcloud] (NET-025):
   /// shows it like [createSource] does.
   Future<ManagedSource> addedMediaServer(ManagedSource added) async {
     await refreshSources();

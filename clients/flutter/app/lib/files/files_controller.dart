@@ -57,6 +57,8 @@ const writableTypes = {
   SourceType.local,
   SourceType.smb,
   SourceType.webdav,
+  // NET-025: uploads in pieces that resume.
+  SourceType.nextcloud,
   SourceType.sftp,
   SourceType.ftp,
 };

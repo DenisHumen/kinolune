@@ -8,6 +8,8 @@ export 'package:pa_core/pa_core.dart'
         CoreServerAdmin,
         CoreServerAdminError,
         CoreServerAdminStreams,
+        CoreServerAnidb,
+        CoreServerAnidbRun,
         CoreServerEvent,
         CoreServerFolder,
         CoreServerFolderListing,
