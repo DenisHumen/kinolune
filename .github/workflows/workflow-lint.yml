@@ -10,10 +10,10 @@ name: Workflow lint
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
-    paths: [".github/**", "tools/ci/check_signing_secrets.py", "tools/ci/test_check_signing_secrets.py"]
+    paths: [".github/**", "tools/ci/check_signing_secrets.py", "tools/ci/test_check_signing_secrets.py", "tools/ci/affected.py", "tools/ci/test_affected.py"]
   push:
     branches: [main]
-    paths: [".github/**", "tools/ci/check_signing_secrets.py", "tools/ci/test_check_signing_secrets.py"]
+    paths: [".github/**", "tools/ci/check_signing_secrets.py", "tools/ci/test_check_signing_secrets.py", "tools/ci/affected.py", "tools/ci/test_affected.py"]
 
 permissions:
   contents: read
@@ -44,5 +44,7 @@ jobs:
           persist-credentials: false
       - name: Lint tests
         run: python3 -m unittest tools/ci/test_check_signing_secrets.py
+      - name: Affected-only gate tests (docs/dev/ci-affected.md)
+        run: python3 -m unittest tools/ci/test_affected.py
       - name: Signing secrets (BUG-047)
         run: python3 tools/ci/check_signing_secrets.py .github/workflows

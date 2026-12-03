@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Affected-only CI (docs/dev/ci-affected.md): the gate job of the heavy
+# workflows. A caller lists the paths its suite depends on (GitHub `paths`
+# syntax plus `crate:<package>` for a Cargo crate and its workspace
+# dependencies, tools/ci/affected.py) and runs its jobs only when
+# `outputs.run` is 'true'.
+#
+# run is always 'true' outside pull requests (push to main, schedule,
+# workflow_dispatch, merge_group, release calls), for the batch queue PRs
+# (head branch `queue/…`, the full suite) and when the caller sets `force`.
+# For other PRs it is 'true' when the PR changes a matching file.
+#
+# Fork-safe: read-only token, no secrets, a sparse checkout of the PR merge
+# commit (only tools/ci and the Cargo manifests, no file contents otherwise).
+name: Affected
+
+on:
+  workflow_call:
+    inputs:
+      patterns:
+        description: Newline-separated paths patterns (see tools/ci/affected.py)
+        type: string
+        required: true
+      force:
+        description: Run regardless of the changed files
+        type: boolean
+        default: false
+    outputs:
+      run:
+        description: "'true' when the caller's jobs should run"
+        value: ${{ jobs.decide.outputs.run }}
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    name: Affected by this change?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.full.outputs.run || steps.diff.outputs.run }}
+    steps:
+      - name: Full suite outside PRs and for queue PRs
+        id: full
+        if: ${{ inputs.force || github.event_name != 'pull_request' || startsWith(github.head_ref, 'queue/') }}
+        run: echo "run=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.full.outputs.run != 'true' }}
+        with:
+          persist-credentials: false
+          # The merge commit and its first parent (the base branch tip).
+          fetch-depth: 2
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/ci/
+            Cargo.toml
+      - name: Match the PR's changed files
+        id: diff
+        if: ${{ steps.full.outputs.run != 'true' }}
+        env:
+          PATTERNS: ${{ inputs.patterns }}
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD

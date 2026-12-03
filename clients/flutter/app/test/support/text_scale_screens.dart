@@ -7,6 +7,11 @@
 // (130 %). Players and Now Playing also on a phone and a tablet held
 // sideways. A RenderFlex overflow or any other framework error fails the
 // test. With KINOLUNE_SCREENSHOTS_DIR set the frames are written as PNGs too.
+//
+// The checks live here; the text_scale_<locale>_<shard>_test.dart files run
+// one locale on one group of surfaces each, so the test runner spreads the
+// ~340 checks over several workers instead of one isolate (about 4 minutes
+// in a row before the split).
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,7 +37,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart';
 import 'package:pa_player/testing.dart';
 
-import 'support/test_app.dart';
+import 'test_app.dart';
 
 typedef _Step = Future<void> Function(
   WidgetTester t,
@@ -600,71 +605,83 @@ Future<void> _expectNoErrors(
   expect(errors.toSet(), isEmpty);
 }
 
-void main() {
-  setUpAll(loadAppFonts);
+/// The locales the large-text checks run in.
+const textScaleLocales = [Locale('ru'), Locale('en')];
 
-  for (final locale in const [Locale('ru'), Locale('en')]) {
-    final tag = localeTag(locale);
-    final l = lookupAppLocalizations(locale);
-    for (final MapEntry(key: surface, value: (ff, size, dpr, scale)) in {
-      ..._surfaces,
-      ..._landscape,
-    }.entries) {
-      final sideways = _landscape.containsKey(surface);
-      group('${(scale * 100).round()}% $tag $surface', () {
-        for (final MapEntry(key: name, value: screen) in _screens.entries) {
-          if (sideways && !screen.landscape) continue;
-          testWidgets(name, (t) async {
-            setSurface(t, size, dpr: dpr);
-            t.platformDispatcher.textScaleFactorTestValue = scale;
-            addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-            final services = await _services(locale, screen);
-            await _expectNoErrors(t, () async {
-              await t.pumpWidget(
-                testApp(services, formFactor: ff, section: screen.section),
-              );
-              await settle(t, 10);
-              // The system text size reaches the app's widgets.
-              expect(
-                MediaQuery.textScalerOf(t.element(find.byType(Scaffold).first))
-                    .scale(10),
-                10 * scale,
-              );
-              await screen.step?.call(t, l, services);
-              await settle(t, 6);
-              await capture(t, 'text200-$tag-$surface-$name');
-            });
-            services.music.pause();
-            await t.pumpWidget(const SizedBox());
-            await settle(t, 4);
-          });
-        }
+/// Surface groups, one test file per locale and group. Together they cover
+/// every surface (checked by text_scale_shards_test.dart).
+const textScaleShards = <String, List<String>>{
+  'handheld': ['phone', 'tablet', 'phone-landscape', 'tablet-landscape'],
+  'desktop_tv': ['desktop', 'tv'],
+};
 
-        if (sideways) return;
-        testWidgets('onboarding', (t) async {
+/// Every surface the checks know, upright and sideways.
+Iterable<String> get textScaleSurfaces => [
+  ..._surfaces.keys,
+  ..._landscape.keys,
+];
+
+/// Registers the large-text checks of [locale] on [surfaces].
+void textScaleTests(Locale locale, List<String> surfaces) {
+  final tag = localeTag(locale);
+  final l = lookupAppLocalizations(locale);
+  final all = {..._surfaces, ..._landscape};
+  for (final surface in surfaces) {
+    final (ff, size, dpr, scale) = all[surface]!;
+    final sideways = _landscape.containsKey(surface);
+    group('${(scale * 100).round()}% $tag $surface', () {
+      for (final MapEntry(key: name, value: screen) in _screens.entries) {
+        if (sideways && !screen.landscape) continue;
+        testWidgets(name, (t) async {
           setSurface(t, size, dpr: dpr);
           t.platformDispatcher.textScaleFactorTestValue = scale;
           addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-          final services = await _services(
-            locale,
-            const _Screen(Section.home),
-            empty: true,
-          );
+          final services = await _services(locale, screen);
           await _expectNoErrors(t, () async {
-            await t.pumpWidget(testApp(services, formFactor: ff));
+            await t.pumpWidget(
+              testApp(services, formFactor: ff, section: screen.section),
+            );
             await settle(t, 10);
-            await capture(t, 'text200-$tag-$surface-onboarding');
-            for (var i = 0; i < 2; i++) {
-              final next = find.byKey(const ValueKey('onboarding-next'));
-              await t.ensureVisible(next);
-              await settle(t, 4);
-              await t.tap(next);
-              await settle(t, 6);
-              await capture(t, 'text200-$tag-$surface-onboarding-$i');
-            }
+            // The system text size reaches the app's widgets.
+            expect(
+              MediaQuery.textScalerOf(t.element(find.byType(Scaffold).first))
+                  .scale(10),
+              10 * scale,
+            );
+            await screen.step?.call(t, l, services);
+            await settle(t, 6);
+            await capture(t, 'text200-$tag-$surface-$name');
           });
+          services.music.pause();
+          await t.pumpWidget(const SizedBox());
+          await settle(t, 4);
+        });
+      }
+
+      if (sideways) return;
+      testWidgets('onboarding', (t) async {
+        setSurface(t, size, dpr: dpr);
+        t.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        final services = await _services(
+          locale,
+          const _Screen(Section.home),
+          empty: true,
+        );
+        await _expectNoErrors(t, () async {
+          await t.pumpWidget(testApp(services, formFactor: ff));
+          await settle(t, 10);
+          await capture(t, 'text200-$tag-$surface-onboarding');
+          for (var i = 0; i < 2; i++) {
+            final next = find.byKey(const ValueKey('onboarding-next'));
+            await t.ensureVisible(next);
+            await settle(t, 4);
+            await t.tap(next);
+            await settle(t, 6);
+            await capture(t, 'text200-$tag-$surface-onboarding-$i');
+          }
         });
       });
-    }
+    });
   }
 }

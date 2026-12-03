@@ -15,16 +15,8 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    paths:
-      - "tools/mpv/**"
-      - "tools/ffmpeg/**"
-      # PLAY-AND-004: the Media3 FFmpeg audio extension is built on the Android FFmpeg of this workflow.
-      - "tools/media3-ffmpeg/**"
-      # Inputs of the subtitle golden frames (tools/mpv/tests/subtitles).
-      - "tools/qa/media/pgs.py"
-      - "tools/qa/media/texts.py"
-      - "tools/ci/prebuilt.sh"
-      - ".github/workflows/libmpv.yml"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   workflow_dispatch:
   # release-app.yml (PLAY-013): the app bundles these artifacts. `release`
   # builds only what the app ships (Linux x86_64, Windows x86_64, Android
@@ -37,6 +29,10 @@ on:
   # sources) as `prebuilt-*` workflow artifacts for the release `prebuilt`.
   workflow_call:
     inputs:
+      # Set only when another workflow calls this one: it always builds (affected.yml).
+      called:
+        type: boolean
+        default: true
       release:
         type: boolean
         default: false
@@ -67,8 +63,29 @@ env:
   NINJA_VERSION: "1.11.1.4"
 
 jobs:
-  sources:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    # Drafts skip the gate too: every job below needs a non-draft PR.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    uses: ./.github/workflows/affected.yml
+    with:
+      force: ${{ inputs.called == true }}
+      patterns: |
+        tools/mpv/**
+        tools/ffmpeg/**
+        # PLAY-AND-004: the Media3 FFmpeg audio extension is built on the Android FFmpeg of this workflow.
+        tools/media3-ffmpeg/**
+        # Inputs of the subtitle golden frames (tools/mpv/tests/subtitles).
+        tools/qa/media/pgs.py
+        tools/qa/media/texts.py
+        tools/ci/prebuilt.sh
+        .github/workflows/libmpv.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+
+  sources:
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: Sources and GPL canary
     runs-on: ubuntu-24.04
     timeout-minutes: 20

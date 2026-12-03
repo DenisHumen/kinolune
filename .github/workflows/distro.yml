@@ -14,9 +14,8 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    paths:
-      - "distro/**"
-      - ".github/workflows/distro.yml"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
   push:
     # main publishes :<ver> and moves :nightly (BUG-031: without this trigger nothing was
     # published after the first manual run, and installed systems had no updates).
@@ -54,9 +53,22 @@ env:
   LOCAL_TAG: localhost/alpha-os:ci
 
 jobs:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    # Drafts skip the gate too: every job below needs a non-draft PR.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    uses: ./.github/workflows/affected.yml
+    with:
+      patterns: |
+        distro/**
+        .github/workflows/distro.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+
   build:
     name: build (no push)
-    if: ${{ (github.event_name == 'pull_request') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && ((github.event_name == 'pull_request') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:

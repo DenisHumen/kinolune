@@ -146,6 +146,7 @@ twitch-archive-settings-page  # archive settings page scaffold
 twitch-attribution  # attribution text line
 twitch-category-page-*  # category page scaffold
 twitch-channel-page-*  # channel page scaffold
+twitch-chat-mentions  # list of the "Mentions" tab, not interactive itself (TWI-049; tabs: TWI-752)
 twitch-clip-busy  # spinner while Twitch makes a clip (TWI-040); the button is cited as TWI-196
 twitch-clip-url  # selectable link text on the clip card (TWI-040); the card is cited as TWI-198
 twitch-downloads-later  # placeholder info text, no action
@@ -161,4 +162,6 @@ twitch-replay-loading  # spinner of the VOD chat replay until the first lines (T
 twitch-rule-page-*  # record rule page scaffold
 twitch-sent-bubble-*  # per-bubble slot of the sent-bubble stack (TWI-039); the tappable bubble is cited as TWI-165
 twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is cited as TWI-197
+twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
+twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
