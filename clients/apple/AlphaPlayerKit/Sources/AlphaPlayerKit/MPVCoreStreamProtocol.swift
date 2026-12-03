@@ -55,17 +55,15 @@ final class MPVCoreStreamProtocol: @unchecked Sendable {
         mpv_stream_cb_add_ro(mpv, Self.scheme, Unmanaged.passUnretained(self).toOpaque(), Self.openCallback)
     }
 
-    /// Opens the stream for `mpv_stream_cb_open_ro_fn`: the reader or the
-    /// mpv error code.
-    func open(mpvURI: String) -> Result<CoreByteStream, Int32> {
-        guard let uri = Self.originalURI(mpvURI) else {
-            return .failure(mpvError(MPV_ERROR_LOADING_FAILED))
-        }
+    /// Opens the stream for `mpv_stream_cb_open_ro_fn`; `nil` when it
+    /// cannot be opened (the reason is kept for `takeOpenError`).
+    func open(mpvURI: String) -> CoreByteStream? {
+        guard let uri = Self.originalURI(mpvURI) else { return nil }
         do {
-            return .success(CoreByteStream(source: try resolver.open(uri)))
+            return CoreByteStream(source: try resolver.open(uri))
         } catch {
             recordOpenError(String(describing: error), for: uri)
-            return .failure(mpvError(MPV_ERROR_LOADING_FAILED))
+            return nil
         }
     }
 
@@ -74,18 +72,16 @@ final class MPVCoreStreamProtocol: @unchecked Sendable {
     private static let openCallback: mpv_stream_cb_open_ro_fn = { userData, uri, info in
         guard let userData, let uri, let info else { return mpvError(MPV_ERROR_INVALID_PARAMETER) }
         let proto = Unmanaged<MPVCoreStreamProtocol>.fromOpaque(userData).takeUnretainedValue()
-        switch proto.open(mpvURI: String(cString: uri)) {
-        case let .failure(code):
-            return code
-        case let .success(stream):
-            info.pointee.cookie = Unmanaged.passRetained(stream).toOpaque()
-            info.pointee.read_fn = readCallback
-            info.pointee.seek_fn = seekCallback
-            info.pointee.size_fn = sizeCallback
-            info.pointee.close_fn = closeCallback
-            info.pointee.cancel_fn = cancelCallback
-            return 0
+        guard let stream = proto.open(mpvURI: String(cString: uri)) else {
+            return mpvError(MPV_ERROR_LOADING_FAILED)
         }
+        info.pointee.cookie = Unmanaged.passRetained(stream).toOpaque()
+        info.pointee.read_fn = readCallback
+        info.pointee.seek_fn = seekCallback
+        info.pointee.size_fn = sizeCallback
+        info.pointee.close_fn = closeCallback
+        info.pointee.cancel_fn = cancelCallback
+        return 0
     }
 
     private static func stream(_ cookie: UnsafeMutableRawPointer?) -> CoreByteStream? {
