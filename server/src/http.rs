@@ -82,6 +82,13 @@ pub(crate) struct AppState {
     family: crate::family_admin::FamilyControl,
     anidb: crate::anidb::AnidbControl,
     previews: crate::trickplay::Previews,
+    storage: crate::storage::Storage,
+}
+
+impl FromRef<AppState> for crate::storage::Storage {
+    fn from_ref(state: &AppState) -> Self {
+        state.storage.clone()
+    }
 }
 
 impl FromRef<AppState> for crate::anidb::AnidbControl {
@@ -235,6 +242,19 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(crate::trickplay::trickplay))
         .routes(routes!(crate::trickplay::frame))
+        .routes(routes!(crate::storage::dashboard))
+        .routes(routes!(
+            crate::storage::set_target,
+            crate::storage::remove_target
+        ))
+        .routes(routes!(
+            crate::storage::set_retention,
+            crate::storage::remove_retention
+        ))
+        .routes(routes!(crate::storage::trash))
+        .routes(routes!(crate::storage::restore))
+        .routes(routes!(crate::storage::delete_from_trash))
+        .routes(routes!(crate::storage::cleanup))
 }
 
 pub(crate) fn router(server: &crate::Server) -> Router {
@@ -255,6 +275,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             family: server.family().clone(),
             anidb: server.anidb().clone(),
             previews: server.previews().clone(),
+            storage: server.storage().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(security_headers))

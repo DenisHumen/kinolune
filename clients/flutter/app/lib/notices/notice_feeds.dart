@@ -36,6 +36,7 @@ import '../twitch/twitch_service.dart';
 import '../widgets/format.dart';
 import 'availability_notices.dart';
 import 'in_app_notices.dart';
+import 'notifier.dart';
 
 /// How often the Twitch download and recording queues are read.
 const twitchQueuePoll = Duration(seconds: 30);
@@ -43,13 +44,16 @@ const twitchQueuePoll = Duration(seconds: 30);
 /// How many of the newest movies and episodes are compared.
 const _recentWindow = 40;
 
-/// Turns the events of [services] into notices of [AppServices.notices].
+/// Turns the events of [services] into notifications, all delivered
+/// through [AppServices.notifier] (SUB-005).
 class NoticeFeeds {
   NoticeFeeds(this.services);
 
   final AppServices services;
 
   InAppNotices get notices => services.notices;
+
+  Notifier get _notifier => services.notifier;
 
   bool _started = false;
   bool _disposed = false;
@@ -112,7 +116,7 @@ class NoticeFeeds {
 
   void _post(InAppNotice n) {
     if (_disposed || services.onboardingPending) return;
-    notices.post(n);
+    _notifier.post(n);
   }
 
   // -------------------------------------------------------------- profile
@@ -425,12 +429,17 @@ class NoticeFeeds {
       source: 'recording',
     );
     unawaited(
-      services.liveNotifications.notifier.show(
-        alert,
-        title: r.diskFull
-            ? l.twitchRecordDiskFullTitle(channel)
-            : l.twitchRecordReadyTitle(channel),
-        body: r.diskFull ? l.twitchRecordDiskFullBody : l.twitchRecordReadyBody,
+      _notifier.show(
+        SystemNotice(
+          kind: InAppNoticeKind.download,
+          target: alert,
+          title: r.diskFull
+              ? l.twitchRecordDiskFullTitle(channel)
+              : l.twitchRecordReadyTitle(channel),
+          body: r.diskFull
+              ? l.twitchRecordDiskFullBody
+              : l.twitchRecordReadyBody,
+        ),
       ),
     );
   }

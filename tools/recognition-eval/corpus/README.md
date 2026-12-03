@@ -11,6 +11,7 @@
 | `gen/facts.json` | проверенные факты: ID, годы, хронометраж, списки эпизодов (только нужные поля) |
 | `gen/generate.py` | детерминированный генератор вариаций имён поверх `titles.yaml` + `facts.json` |
 | `gen/tape.py` | офлайн-«кассета» поиска для бейзлайна `pa-eval` |
+| `gen/real-positions.sh` | сверка `draft`-позиций с TMDB/TheTVDB и вердикты `gen/positions.json` (META-025) |
 | `../baselines/v0/` | отчёты бейзлайнов `pa-eval` по корпусу v0 |
 | `regression/*.jsonl` | регрессия по отчётам владельца (не корпус v0, сплит `example`): записи и их синтетический TMDB `*-tmdb.jsonl` (записи `TitleRecord`; id вне `457784` — не TMDB); прогоняются тестом `pa-eval/tests/regression.rs` |
 
@@ -40,7 +41,22 @@ cargo run -p pa-recognition-eval --bin corpus-validate -- --min-per-category 50 
   - `tmdb` у сериалов взят из эфирного порядка TVmaze (season/number) — для выбранных западных и российских сериалов он совпадает с TMDB, но API TMDB не запрашивался (ключа проекта ещё нет, DEC-008);
   - у аниме номер `anidb` выведен из порядка записей франшизы и числа эпизодов anime-offline-database, а `tmdb` (сезон и смещение) и `tvdb_absolute` — по правилам мейнтейнера в `titles.yaml` (поля `tmdb_season`, `tmdb_offset`, `abs`); TMDB/TVDB не запрашивались.
 
-  В `review.notes` каждой такой записи сказано, какая схема не сверена. Перевод в `verified` — задача META-025 (сверка с TMDB/TVDB, когда появится ключ, и двойная разметка по META-019).
+  В `review.notes` каждой такой записи сказано, какая схема не сверена. Перевод в `verified` — задача META-025 (сверка с TMDB/TVDB, см. ниже) и двойная разметка по META-019.
+- **`disputed`** — сверка с провайдером опровергла позицию; что именно разошлось, сказано в `review.notes`. Такую запись исправляют правилом в `titles.yaml` и перегенерируют.
+
+### Сверка позиций с TMDB и TheTVDB (META-025)
+
+```bash
+TMDB_API_KEY=... TVDB_API_KEY=... tools/recognition-eval/corpus/gen/real-positions.sh
+```
+
+1. `generate.py --plan` выписывает утверждения, на которых держатся `draft`-записи: сезоны сериалов с номерами и датами эфира TVmaze; для каждой записи AniDB — где по правилам `titles.yaml` стоят её серии в сезоне TMDB (`tmdb_season`, `tmdb_offset`) и в абсолютном порядке TheTVDB (`abs`).
+2. `pa-eval positions` проверяет их клиентами META-009/META-012 (`tmdb/season`, `tmdb/external_ids`, абсолютный порядок TheTVDB). Ответы пишутся в локальную кассету `tools/recognition-eval/.tmdb-tapes/positions.tape.jsonl` (в `.gitignore`, данные провайдеров не публикуются), повторный запуск работает офлайн.
+3. В репозиторий попадает только `gen/positions.json`: вердикт по каждому сезону сериала и записи AniDB (`verified` / `disputed` с заметкой / `unchecked`).
+4. `generate.py` читает `positions.json`: запись становится `verified`, если подтверждены все её позиции (номер AniDB — если провайдер подтвердил диапазон записи), `disputed` — если хоть одна опровергнута, иначе остаётся `draft`. Без `positions.json` корпус побайтно прежний.
+5. Скрипт перегенерирует корпус, пересчитывает бейзлайны (`baselines.sh`) и запускает `corpus-validate --strict`. Числа в таблице ниже обновляются вручную по выводу `generate.py`.
+
+Расхождения исправляются в `titles.yaml` (правило записи) и проверяются повторным запуском. Записи только с номером AniDB (OVA и спешлы без сезона TMDB, A4) этой сверкой не подтверждаются: для них нужна вторая схема (сезон 0 TMDB), её добавят после первого прогона с ключами.
 
 `review.annotators` — псевдоним генератора `pa-meta002`; `double_labelled` не ставится: человеческая двойная разметка 10 % корпуса — META-019.
 

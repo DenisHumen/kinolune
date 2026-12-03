@@ -5,7 +5,7 @@
 // every app and package tree that keeps its own copy of the icons:
 //   Flutter app: Android mipmaps + TV banner, macOS AppIcon, Windows app_icon.ico, in-app mark
 //   tvOS TVApp:  layered App Icon & Top Shelf asset catalog
-//   Linux:       hicolor PNG/SVG/symbolic icons for AppImage, deb and rpm (packaging/app/linux)
+//   Linux:       hicolor PNG/SVG/symbolic icons and AppStream metainfo for AppImage, deb and rpm (packaging/app/linux)
 // The OS image (distro/) keeps the v1 icons until its own logo pass.
 //
 //   node scripts/brand-apply.mjs           copy
@@ -55,6 +55,8 @@ export async function plan() {
   // Linux AppImage, deb and rpm.
   await tree('linux/icons', 'packaging/app/linux/icons');
   pairs.push(['linux/icons/hicolor/scalable/apps/app.kinolune.svg', 'packaging/app/linux/app.kinolune.svg']);
+  // AppStream metainfo (DSN-016): software centres read it from /usr/share/metainfo.
+  pairs.push(['linux/app.kinolune.metainfo.xml', 'packaging/app/linux/app.kinolune.metainfo.xml']);
   return pairs;
 }
 

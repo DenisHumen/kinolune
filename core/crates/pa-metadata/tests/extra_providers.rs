@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! META-012 clients against recorded (synthetic) responses: TVmaze daily
-//! shows by date, TheTVDB with the user's key, Fanart.tv art and the
+//! shows by date, TheTVDB with the user's key (and its absolute order,
+//! META-025), Fanart.tv art and the
 //! OpenSubtitles moviehash → id lookup. No network: responses come from the
 //! cassettes in `fixtures/`, time from a manual clock.
 
@@ -140,6 +141,25 @@ fn tvdb_logs_in_again_after_a_401() {
         t.requests().iter().filter(|r| r.path == "/login").count(),
         2
     );
+}
+
+#[test]
+fn tvdb_lists_the_absolute_order_page_by_page() {
+    let (c, t) = tvdb(Some("test-key"));
+    // A full page of 500 asks for the next one; the short page ends it.
+    let eps = c.episodes_absolute(390003).unwrap();
+    assert_eq!(eps.len(), 502);
+    let last = eps.last().unwrap();
+    assert_eq!((last.number, last.absolute_number), (Some(502), Some(502)));
+    assert_eq!(last.aired.as_deref(), Some("2020-06-01"));
+    let pages = t
+        .requests()
+        .iter()
+        .filter(|r| r.path == "/series/390003/episodes/absolute")
+        .count();
+    assert_eq!(pages, 2);
+    // Unknown series: empty, not an error.
+    assert!(c.episodes_absolute(390404).unwrap().is_empty());
 }
 
 #[test]

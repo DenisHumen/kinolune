@@ -127,6 +127,15 @@ void main() {
     expect(h.progress.last, (63000, 1800000));
   });
 
+  testWidgets('gamepad B exits as Back does (TV-002)', (t) async {
+    final h = await _open(t);
+    h.engine.advance(const Duration(seconds: 3));
+    await t.sendKeyEvent(LogicalKeyboardKey.gameButtonB);
+    await t.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(h.progress.last, (63000, 1800000));
+  });
+
   testWidgets('onFinished once at the end', (t) async {
     final h = await _open(t);
     h.engine.finish();

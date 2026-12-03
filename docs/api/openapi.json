@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.9"
+    "version": "1.10"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -4095,6 +4095,632 @@
         ]
       }
     },
+    "/api/v1/storage": {
+      "get": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Storage of the server.",
+        "description": "Targets with their space, use by category, the largest groups\n(channels), what the next cleanup deletes, retention rules, the trash\nand the jobs waiting for space. For administrators.",
+        "operationId": "storageDashboard",
+        "responses": {
+          "200": {
+            "description": "Storage now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/storage/cleanup": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Runs the cleanup now.",
+        "description": "Queues the `cleanup` job: retention moves expired files to the trash,\nfiles trashed 7 days ago are deleted. Returns the pending one (200) if\nit is queued already. For administrators.",
+        "operationId": "runStorageCleanup",
+        "responses": {
+          "200": {
+            "description": "A cleanup is pending already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/storage/retention": {
+      "put": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Sets a retention rule.",
+        "description": "Of a target (no `group`: the default of its groups) or of one group in\nit; replaces the rule there was. The next cleanup applies it. For\nadministrators.",
+        "operationId": "setRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Retention"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Retention"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Removes a retention rule.",
+        "description": "For administrators.",
+        "operationId": "removeRetention",
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "query",
+            "description": "The target.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "The group; absent: the target's default rule.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "400": {
+            "description": "No target_id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/storage/targets/{id}": {
+      "put": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Adds or changes a storage target.",
+        "description": "The folder must exist inside the allowed roots. Targets of the server\nconfig cannot be changed here. For administrators.",
+        "operationId": "setStorageTarget",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Target id, `[a-z0-9_-]+`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The target now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, kind, path or limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or a folder outside the roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The target is set in the server config",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Removes a storage target.",
+        "description": "Its files stay on disk; the server forgets them, their retention rules\nand its trash list. Targets of the server config cannot be removed\nhere. For administrators.",
+        "operationId": "removeStorageTarget",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Target id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The target is set in the server config",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/storage/trash": {
+      "get": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "The trash.",
+        "description": "Files moved there by retention, most recent first; each is deleted for\ngood 7 days after it was trashed. For administrators.",
+        "operationId": "storageTrash",
+        "responses": {
+          "200": {
+            "description": "Files in the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StoredItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/storage/trash/{id}": {
+      "delete": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Deletes a file in the trash for good.",
+        "description": "Only files in the trash. For administrators.",
+        "operationId": "deleteFromTrash",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file in the trash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/storage/trash/{id}/restore": {
+      "post": {
+        "tags": [
+          "storage"
+        ],
+        "summary": "Restores a file from the trash.",
+        "description": "Back to its path in the target; a file already there is not\noverwritten (409). For administrators.",
+        "operationId": "restoreFromTrash",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A file is in the way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/stream/{token}/{name}": {
       "get": {
         "tags": [
@@ -4883,6 +5509,47 @@
         ],
         "description": "What happens to the audio."
       },
+      "CategoryUsage": {
+        "type": "object",
+        "description": "Use of one kind of target.",
+        "required": [
+          "kind",
+          "targets",
+          "items",
+          "used",
+          "trash"
+        ],
+        "properties": {
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Kept files.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "`library`, `downloads`, `recordings` or `transcode_cache`."
+          },
+          "targets": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Targets of this kind.",
+            "minimum": 0
+          },
+          "trash": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes in the trash.",
+            "minimum": 0
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of kept files.",
+            "minimum": 0
+          }
+        }
+      },
       "Challenge": {
         "type": "object",
         "description": "A device challenge.",
@@ -5006,6 +5673,24 @@
           "status": {
             "$ref": "#/components/schemas/Status",
             "description": "Whether the database answers."
+          }
+        }
+      },
+      "Deletion": {
+        "type": "object",
+        "description": "A file the next cleanup moves to the trash.",
+        "required": [
+          "item",
+          "reason"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/StoredItem",
+            "description": "The file."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`keep_last`, `max_age` or `watched`."
           }
         }
       },
@@ -5311,6 +5996,38 @@
               "$ref": "#/components/schemas/FolderEntry"
             },
             "description": "The roots."
+          }
+        }
+      },
+      "GroupUsage": {
+        "type": "object",
+        "description": "One retention group (a channel, a recording rule) by size.",
+        "required": [
+          "target_id",
+          "group",
+          "items",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their bytes.",
+            "minimum": 0
+          },
+          "group": {
+            "type": "string",
+            "description": "The group key (for Twitch recordings: the channel)."
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Kept files.",
+            "minimum": 0
+          },
+          "target_id": {
+            "type": "string",
+            "description": "The target."
           }
         }
       },
@@ -7059,6 +7776,58 @@
         },
         "additionalProperties": false
       },
+      "Retention": {
+        "type": "object",
+        "description": "A retention rule of a target, or of one group in it.",
+        "required": [
+          "target_id"
+        ],
+        "properties": {
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group; absent: the default of every group of the target\nwithout its own rule."
+          },
+          "keep_favorites": {
+            "type": "boolean",
+            "description": "Never delete favourites (default `true`)."
+          },
+          "keep_last": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Keep the newest N files of each group.",
+            "minimum": 0
+          },
+          "max_age_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Delete files older than X days.",
+            "minimum": 0
+          },
+          "target_id": {
+            "type": "string",
+            "description": "The target."
+          },
+          "watched_after_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Delete watched files Y days after they were watched.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "Role": {
         "type": "string",
         "description": "Role of an account.",
@@ -7403,6 +8172,29 @@
           {
             "allOf": [
               {
+                "$ref": "#/components/schemas/StorageAlert",
+                "description": "A storage target ran short of space, or recovered (SRV-015)."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "storage.alert"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A storage target ran short of space, or recovered (SRV-015)."
+          },
+          {
+            "allOf": [
+              {
                 "$ref": "#/components/schemas/Lagged",
                 "description": "Events were dropped for this connection."
               },
@@ -7510,6 +8302,229 @@
           "error"
         ]
       },
+      "StorageAlert": {
+        "type": "object",
+        "description": "`storage.alert`: a storage target ran short of space and its jobs were\npaused, or it has enough space again (`state` = `ok`).",
+        "required": [
+          "target_id",
+          "kind",
+          "state",
+          "paused_jobs",
+          "live_paused_jobs",
+          "reserve",
+          "used"
+        ],
+        "properties": {
+          "available": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Free bytes now; absent if the folder is not available.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "Its kind: `library`, `downloads`, `recordings`, `transcode_cache`."
+          },
+          "live_paused_jobs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Live recordings among them: the recording has a gap from now on."
+          },
+          "paused_jobs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Jobs paused by this check; they continue by themselves once space\nis freed."
+          },
+          "quota": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Quota, bytes, if any.",
+            "minimum": 0
+          },
+          "reserve": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Free space the target keeps, bytes.",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "description": "`disk_reserve`, `quota`, `disk_unavailable` or `ok`. Clients treat\nunknown values as `disk_reserve`."
+          },
+          "target_id": {
+            "type": "string",
+            "description": "The target."
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of kept files.",
+            "minimum": 0
+          }
+        }
+      },
+      "StorageDashboard": {
+        "type": "object",
+        "description": "`GET /api/v1/storage`: how the server's storage is used.",
+        "required": [
+          "targets",
+          "categories",
+          "top_groups",
+          "next_deletions",
+          "next_deletions_count",
+          "next_deletions_bytes",
+          "retention",
+          "trash_items",
+          "trash_bytes",
+          "waiting_jobs"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryUsage"
+            },
+            "description": "Use by target kind."
+          },
+          "next_deletions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Deletion"
+            },
+            "description": "What the next cleanup moves to the trash, at most 50."
+          },
+          "next_deletions_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their bytes.",
+            "minimum": 0
+          },
+          "next_deletions_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files the next cleanup moves to the trash, all of them.",
+            "minimum": 0
+          },
+          "retention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Retention"
+            },
+            "description": "Retention rules."
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TargetInfo"
+            },
+            "description": "Targets, by id."
+          },
+          "top_groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupUsage"
+            },
+            "description": "The largest groups (channels), at most 10."
+          },
+          "trash_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their bytes.",
+            "minimum": 0
+          },
+          "trash_items": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files in the trash.",
+            "minimum": 0
+          },
+          "waiting_jobs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Jobs waiting for space or paused for it."
+          }
+        }
+      },
+      "StoredItem": {
+        "type": "object",
+        "description": "A file the server keeps in a target.",
+        "required": [
+          "id",
+          "target_id",
+          "path",
+          "size_bytes",
+          "favorite",
+          "created_ms"
+        ],
+        "properties": {
+          "created_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Stored at, Unix ms."
+          },
+          "favorite": {
+            "type": "boolean",
+            "description": "Kept by retention whatever the rules say."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Retention group, if any."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Item id."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path inside the target, `/`-separated."
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Size, bytes.",
+            "minimum": 0
+          },
+          "target_id": {
+            "type": "string",
+            "description": "The target."
+          },
+          "trashed_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In the trash since, Unix ms; deleted for good 7 days later."
+          },
+          "watched_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Watched at, Unix ms."
+          }
+        }
+      },
       "StreamLink": {
         "type": "object",
         "description": "A stream link of a file.",
@@ -7538,6 +8553,156 @@
           "url": {
             "type": "string",
             "description": "Path of the link on this server\n(`/api/v1/stream/<token>/<file name>`): open it with `GET` (and\n`Range`) without other credentials."
+          }
+        }
+      },
+      "TargetInfo": {
+        "type": "object",
+        "description": "A storage target with its space.",
+        "required": [
+          "id",
+          "managed",
+          "settings",
+          "usage"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "`[a-z0-9_-]+`; jobs refer to it."
+          },
+          "managed": {
+            "type": "string",
+            "description": "`config`: from `[[storage.targets]]`, read-only for the API;\n`api`: added from an app."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/TargetSettings",
+            "description": "Settings."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TargetUsage",
+            "description": "Space now."
+          }
+        }
+      },
+      "TargetSettings": {
+        "type": "object",
+        "description": "Settings of a storage target (`PUT /api/v1/storage/targets/{id}`).",
+        "required": [
+          "kind",
+          "path"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`library`, `downloads`, `recordings` or `transcode_cache`."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute path of an existing folder inside the allowed roots\n(`GET /api/v1/folders/roots`)."
+          },
+          "quota_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "At most this many bytes of kept files.",
+            "minimum": 0
+          },
+          "quota_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "At most this share of the volume, (0, 100]. With both quotas the\nsmaller wins."
+          },
+          "reserve_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Keep at least this many bytes free.",
+            "minimum": 0
+          },
+          "reserve_percent": {
+            "type": "number",
+            "format": "double",
+            "description": "Keep at least this share of the volume free, [0, 100). With both\nreserves the larger wins."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TargetUsage": {
+        "type": "object",
+        "description": "Space of a target now.",
+        "required": [
+          "state",
+          "reserve",
+          "hard_reserve",
+          "used",
+          "trash",
+          "pending"
+        ],
+        "properties": {
+          "available": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Free bytes; absent if the volume is not available.",
+            "minimum": 0
+          },
+          "hard_reserve": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Free space a live recording still writes into, bytes.",
+            "minimum": 0
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes running jobs still expect to write.",
+            "minimum": 0
+          },
+          "quota": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Quota, bytes (the smaller of the two), if any.",
+            "minimum": 0
+          },
+          "reserve": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Free space kept, bytes (the larger of the two reserves).",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "description": "`ok`, `disk_reserve`, `quota` or `disk_unavailable`."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Size of the volume; absent if it is not available.",
+            "minimum": 0
+          },
+          "trash": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes in the trash.",
+            "minimum": 0
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of kept files.",
+            "minimum": 0
           }
         }
       },
@@ -7815,6 +8980,10 @@
     {
       "name": "anidb",
       "description": "AniDB account of the server for administrators: files matched by ed2k hash (SRV-024)"
+    },
+    {
+      "name": "storage",
+      "description": "Storage targets, quotas, retention, trash and use for administrators (SRV-015)"
     }
   ]
 }

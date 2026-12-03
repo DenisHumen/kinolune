@@ -123,7 +123,7 @@ chmod +x "$tools/appimagetool-$arch"
 
 appdir="$work/AppDir"
 mkdir -p "$appdir/usr/lib/kinolune" "$appdir/usr/share/applications" \
-    "$appdir/usr/share/icons" "$appdir/usr/share/doc/kinolune"
+    "$appdir/usr/share/icons" "$appdir/usr/share/doc/kinolune" "$appdir/usr/share/metainfo"
 cp -a "$bundle/." "$appdir/usr/lib/kinolune/"
 add_docs "$appdir/usr/share/doc/kinolune"
 sed "s/@EXEC@/$exe/" "$here/AppRun" > "$appdir/AppRun"
@@ -134,6 +134,8 @@ cp "$here/$APP_ID.svg" "$appdir/$APP_ID.svg"
 # hicolor PNG 16…512, scalable and symbolic (logo v2, DSN-027; design/brand, `npm run brand:apply`).
 cp -a "$here/icons/." "$appdir/usr/share/icons/"
 ln -s "$APP_ID.svg" "$appdir/.DirIcon"
+# AppStream metainfo (DSN-016, design/brand, `npm run brand:apply`): software centres and AppImageHub.
+cp "$here/$APP_ID.metainfo.xml" "$appdir/usr/share/metainfo/$APP_ID.metainfo.xml"
 
 appimage="$out/kinolune-${version}-${arch}.AppImage"
 # appimagetool is itself an AppImage; extract-and-run avoids needing FUSE on CI.

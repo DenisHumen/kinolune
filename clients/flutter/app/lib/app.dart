@@ -38,6 +38,7 @@ import 'sync/family_join.dart';
 import 'sync/remote_input.dart';
 import 'sync/remote_input_platform.dart';
 import 'theme/kinolune_theme.dart';
+import 'widgets/tv_focus.dart';
 import 'twitch/live_notifications.dart';
 import 'twitch/twitch_models.dart';
 import 'twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -250,6 +251,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
       tv: widget.formFactor == FormFactor.tv,
       phone: widget.formFactor == FormFactor.phone,
       notifier: _remoteInputNotifier,
+      appNotifier: _services.notifier,
       // SYNC-015: «“TV” wants to join» on every trusted device.
       child: FamilyJoinHost(
         sync: _services.sync,
@@ -298,93 +300,101 @@ class _KinoluneAppState extends State<KinoluneApp> {
           shortcuts: tv ? false : widget.shortcuts,
           child: KeepFocusVisible(
             enabled: !tv,
-            child: ListenableBuilder(
-              listenable: Listenable.merge([_services, PlayerScreen.anyOpen]),
-              builder: (context, _) {
-                final l = context.l10n;
-                // BUG-014: episodes without a title of their own are named
-                // in the UI language («Серия 13»).
-                UntitledEpisode.title = (n) => l.showEpisodeUntitled(n ?? 0);
-                // UI-015: App Lock covers everything until the PIN; the app
-                // under it keeps its state but takes no focus.
-                final profiles = _services.profileControl;
-                if (_services.loaded && profiles.locked) {
-                  return Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ExcludeFocus(
-                          child: ExcludeSemantics(
-                            child: TickerMode(enabled: false, child: child!),
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: Overlay(
-                          initialEntries: [
-                            OverlayEntry(
-                              builder: (_) =>
-                                  AppLockScreen(controller: profiles),
+            // TV-002: the D-pad moves by rows and remembers each row's place.
+            child: TvFocusEngine(
+              enabled: tv,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([_services, PlayerScreen.anyOpen]),
+                builder: (context, _) {
+                  final l = context.l10n;
+                  // BUG-014: episodes without a title of their own are named
+                  // in the UI language («Серия 13»).
+                  UntitledEpisode.title = (n) => l.showEpisodeUntitled(n ?? 0);
+                  // UI-015: App Lock covers everything until the PIN; the app
+                  // under it keeps its state but takes no focus.
+                  final profiles = _services.profileControl;
+                  if (_services.loaded && profiles.locked) {
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ExcludeFocus(
+                            child: ExcludeSemantics(
+                              child: TickerMode(enabled: false, child: child!),
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                }
-                // CORE-007: once, after the first-run setup.
-                final secretNotice =
-                    _services.loaded &&
-                    !_services.onboardingPending &&
-                    _services.secretNoticePending;
-                // PKG-018: always in the tree of full builds, empty until the
-                // daily check finds a release.
-                final updates = AppFlavor.selfUpdate ? _services.updates : null;
-                // BUG-016: nothing over the video while a player is open; the
-                // banners come back when it closes, unless dismissed. (The
-                // navigator moves by its global key, as when a banner is
-                // dismissed; collapsing a banner above a playing video in
-                // place breaks the player's semantics geometry.)
-                final player = PlayerScreen.anyOpen.value;
-                if (player ||
-                    (!_showLibmpvWarning && !secretNotice && updates == null)) {
-                  return _notices(child!);
-                }
-                return _notices(
-                  Column(
-                    children: [
-                      if (_showLibmpvWarning)
-                        _TopBanner(
-                          icon: Icons.warning_amber_rounded,
-                          text: l.appLibmpvMissing(kAppName),
-                          action: l.commonDismiss,
-                          onAction: () =>
-                              setState(() => _showLibmpvWarning = false),
-                        ),
-                      if (secretNotice)
-                        _TopBanner(
-                          key: const ValueKey('secret-fallback-notice'),
-                          icon: Icons.lock_open_outlined,
-                          text: secretFallbackNotice(
-                            l,
-                            _services.secretStorage,
                           ),
-                          action: l.secretsNoticeOk,
-                          safeTop: !_showLibmpvWarning,
-                          onAction: () =>
-                              unawaited(_services.dismissSecretNotice()),
                         ),
-                      if (updates != null)
-                        // PKG-022: the strip announces a new release too
-                        // (with its changelog), not a notice card.
-                        UpdateBanner(
-                          controller: updates,
-                          safeTop: !_showLibmpvWarning && !secretNotice,
+                        Positioned.fill(
+                          child: Overlay(
+                            initialEntries: [
+                              OverlayEntry(
+                                builder: (_) =>
+                                    AppLockScreen(controller: profiles),
+                              ),
+                            ],
+                          ),
                         ),
-                      Expanded(child: child!),
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    );
+                  }
+                  // CORE-007: once, after the first-run setup.
+                  final secretNotice =
+                      _services.loaded &&
+                      !_services.onboardingPending &&
+                      _services.secretNoticePending;
+                  // PKG-018: always in the tree of full builds, empty until the
+                  // daily check finds a release.
+                  final updates = AppFlavor.selfUpdate
+                      ? _services.updates
+                      : null;
+                  // BUG-016: nothing over the video while a player is open; the
+                  // banners come back when it closes, unless dismissed. (The
+                  // navigator moves by its global key, as when a banner is
+                  // dismissed; collapsing a banner above a playing video in
+                  // place breaks the player's semantics geometry.)
+                  final player = PlayerScreen.anyOpen.value;
+                  if (player ||
+                      (!_showLibmpvWarning &&
+                          !secretNotice &&
+                          updates == null)) {
+                    return _notices(child!);
+                  }
+                  return _notices(
+                    Column(
+                      children: [
+                        if (_showLibmpvWarning)
+                          _TopBanner(
+                            icon: Icons.warning_amber_rounded,
+                            text: l.appLibmpvMissing(kAppName),
+                            action: l.commonDismiss,
+                            onAction: () =>
+                                setState(() => _showLibmpvWarning = false),
+                          ),
+                        if (secretNotice)
+                          _TopBanner(
+                            key: const ValueKey('secret-fallback-notice'),
+                            icon: Icons.lock_open_outlined,
+                            text: secretFallbackNotice(
+                              l,
+                              _services.secretStorage,
+                            ),
+                            action: l.secretsNoticeOk,
+                            safeTop: !_showLibmpvWarning,
+                            onAction: () =>
+                                unawaited(_services.dismissSecretNotice()),
+                          ),
+                        if (updates != null)
+                          // PKG-022: the strip announces a new release too
+                          // (with its changelog), not a notice card.
+                          UpdateBanner(
+                            controller: updates,
+                            safeTop: !_showLibmpvWarning && !secretNotice,
+                          ),
+                        Expanded(child: child!),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),

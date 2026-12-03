@@ -19,6 +19,14 @@ Status policy (see ../README.md):
             could not be checked against the provider API (TMDB/TVDB need a
             key): TMDB positions of shows are taken from TVmaze aired order,
             anime TMDB/TVDB positions follow the rules in titles.yaml.
+
+META-025 checks those positions: `--plan PLAN.json` writes the claims the
+draft records rest on (series seasons from TVmaze, AniDB entries placed by
+titles.yaml), `pa-eval positions` checks them against TMDB/TheTVDB and writes
+positions.json (verdicts only). With verdicts a draft record becomes
+`verified` when every position it carries is confirmed, `disputed` (with the
+mismatch in notes) when one is contradicted, and stays `draft` otherwise.
+Without positions.json the output is unchanged.
 """
 
 from __future__ import annotations
@@ -35,6 +43,11 @@ from collections import Counter, defaultdict
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+NOT_CHECKED_NOTES = (
+    "TMDB positions follow TVmaze aired order (season/number); not checked against the TMDB API.",
+    "AniDB entry and episode count from anime-offline-database; TMDB/TVDB positions follow "
+    "the maintainer rules in titles.yaml (not checked against the TMDB/TVDB APIs).",
+)
 ANNOTATOR = "pa-meta002"
 LICENSE = "MPL-2.0"
 
@@ -743,7 +756,7 @@ class Gen:
                     dur=rt * len(eps) + rng.randint(-60, 60), res=res or "1080p", codec="h264",
                     alangs=["rus"] if is_ru else (["rus", "eng"] if style == "ru" else ["eng"]))
         rec.unchecked = True
-        rec.notes.append("TMDB positions follow TVmaze aired order (season/number); not checked against the TMDB API.")
+        rec.notes.append(NOT_CHECKED_NOTES[0])
         if cat == "A8":
             pass
         return s["title"]
@@ -899,8 +912,7 @@ class Gen:
         return list(range(start, start + k))
 
     def anime_note(self, rec):
-        rec.notes.append("AniDB entry and episode count from anime-offline-database; TMDB/TVDB positions follow "
-                         "the maintainer rules in titles.yaml (not checked against the TMDB/TVDB APIs).")
+        rec.notes.append(NOT_CHECKED_NOTES[1])
 
     def tpl_anime_a1(self, rng, rec):
         """Absolute numbering in the name."""
@@ -1460,7 +1472,72 @@ def derive_categories(primary, rec: Rec):
     return out
 
 
-def finalize(rec: Rec, primary, idx, title):
+# ---------------------------------------------------------------- META-025 positions
+
+def plan(data: Data):
+    """Claims of the draft records for `pa-eval positions` (META-025)."""
+    shows = [{"tmdb": s["tmdb"], "title": s["title"],
+              "episodes": [[e[0], e[1], e[2] if len(e) > 2 else None]
+                           for e in s["episodes"] if e[0] >= 1 and e[1] >= 1]}
+             for s in data.shows]
+    anime, seen = [], set()
+    for fr in data.franchises:
+        for i, x in enumerate(fr["entries"]):
+            f = x["fact"]
+            if f["anidb"] in seen:
+                continue
+            seen.add(f["anidb"])
+            claim = {"aid": f["anidb"], "title": f["title"], "year": f.get("year"), "episodes": f["episodes"],
+                     "long": bool(fr.get("long"))}
+            if x.get("tmdb_season") and fr["tmdb"]:
+                later = [y for y in fr["entries"][i + 1:] if y.get("tmdb_season") == x["tmdb_season"]]
+                claim["tmdb"] = {"series": fr["tmdb"], "season": x["tmdb_season"],
+                                 "first": x.get("tmdb_offset", 0) + 1, "last_in_season": not later}
+            if fr.get("abs") and fr["tmdb"]:
+                claim["tvdb_absolute"] = {"series": fr["tmdb"], "first": x["abs_offset"] + 1}
+            if "tmdb" in claim or "tvdb_absolute" in claim:
+                anime.append(claim)
+    return {"shows": shows, "anime": anime}
+
+
+def position_verdict(rec: Rec, checks):
+    """(status, notes) of a draft record from the verdicts of positions.json;
+    None while a position it carries is not checked."""
+    if not checks:
+        return None
+    works = {w["ref"]: w for w in rec.works}
+    shows, anime = checks.get("shows", {}), checks.get("anime", {})
+    verdicts, notes = [], []
+    for lab in rec.labels:
+        w = works.get(lab.get("work"))
+        for e in lab.get("episodes", []):
+            for scheme, pos in e.get("numbering", {}).items():
+                if w and w["kind"] == "show" and scheme == "tmdb":
+                    row = shows.get(w["ids"].get("tmdb"), {})
+                    verdicts.append(row.get("seasons", {}).get(str(pos["season"])))
+                elif w and w["kind"] == "anime" and scheme in ("tmdb", "tvdb_absolute", "anidb"):
+                    row = anime.get(str(w["ids"].get("anidb")), {})
+                    if scheme == "anidb":
+                        # The AniDB number rests on the entry's count from
+                        # anime-offline-database: confirmed when a provider
+                        # confirmed the entry's range.
+                        got = [row.get(k) for k in ("tmdb", "tvdb_absolute")]
+                        verdicts.append("verified" if "verified" in got else
+                                        "disputed" if "disputed" in got else None)
+                    else:
+                        verdicts.append(row.get(scheme))
+                else:
+                    verdicts.append(None)
+                if verdicts[-1] == "disputed" and row.get("notes"):
+                    notes.append(row["notes"])
+    if "disputed" in verdicts:
+        return "disputed", notes
+    if verdicts and all(v == "verified" for v in verdicts):
+        return "verified", []
+    return None
+
+
+def finalize(rec: Rec, primary, idx, title, checks=None):
     cats = derive_categories(primary, rec)
     # A3 needs an episode in two schemes, A2 needs a later AniDB entry: keep only when true
     if "A3" in cats and not any(len(e.get("numbering", {})) >= 2 for l in rec.labels for e in l.get("episodes", [])):
@@ -1478,8 +1555,18 @@ def finalize(rec: Rec, primary, idx, title):
         if not canon:
             verified = False
     rid = f"v0-{primary.lower()}-{slug(title)}-{idx:03d}"
-    review = {"status": "verified" if verified else "draft", "annotators": [ANNOTATOR]}
-    notes = list(dict.fromkeys(rec.notes))
+    status = "verified" if verified else "draft"
+    notes = list(rec.notes)
+    if rec.unchecked and (judged := position_verdict(rec, checks)):
+        status, problems = judged
+        notes = [n for n in notes if n not in NOT_CHECKED_NOTES]
+        notes.append(f"Episode positions checked against TMDB/TheTVDB (META-025, {checks.get('checked')}).")
+        notes += [f"Disputed: {p}." for p in problems]
+        if status == "verified" and not all(
+                (w["ids"].get("anidb") if w["kind"] == "anime" else w["ids"].get("tmdb")) for w in rec.works):
+            status = "draft"
+    review = {"status": status, "annotators": [ANNOTATOR]}
+    notes = list(dict.fromkeys(notes))
     if notes:
         review["notes"] = " ".join(notes)
     # stable label order: by path
@@ -1509,10 +1596,22 @@ def main():
     ap.add_argument("--facts", default=os.path.join(HERE, "facts.json"))
     ap.add_argument("--out-dir", default=os.path.join(HERE, "..", "v0"))
     ap.add_argument("--seed", type=int, default=2)
+    ap.add_argument("--positions", default=os.path.join(HERE, "positions.json"),
+                    help="verdicts of pa-eval positions (META-025); missing file = none")
+    ap.add_argument("--plan", help="write the claims for pa-eval positions to this file and exit")
     args = ap.parse_args()
     titles = yaml.safe_load(open(args.titles, encoding="utf-8"))
     facts = json.load(open(args.facts, encoding="utf-8"))
     data = Data(titles, facts)
+    if args.plan:
+        with open(args.plan, "w", encoding="utf-8") as f:
+            json.dump(plan(data), f, ensure_ascii=False, indent=1)
+            f.write("\n")
+        return
+    checks = None
+    if os.path.exists(args.positions):
+        with open(args.positions, encoding="utf-8") as f:
+            checks = json.load(f)
     gen = Gen(data, args.seed)
     tpls = templates(gen)
     records = []
@@ -1534,7 +1633,7 @@ def main():
             sig = tuple(sorted(f["path"] for f in rec.files))
             if sig in seen or len({f["path"] for f in rec.files}) != len(rec.files):
                 continue
-            out = finalize(rec, cat, made + 1, title)
+            out = finalize(rec, cat, made + 1, title, checks)
             if out is None:
                 continue
             seen.add(sig)

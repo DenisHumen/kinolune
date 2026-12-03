@@ -59,17 +59,21 @@ brand/
 │   └── board.png          # сравнение двух финалистов
 ├── export/                # иконки всех платформ из glass-crescent — генерирует brand-build-v2.mjs, руками не править
 │   ├── apple/ios/         # AppIcon.appiconset: 1024 светлый, тёмный, tinted + Contents.json
-│   ├── apple/icon-composer/{light,dark,tinted}/   # background, glass, glyph (SVG + PNG 1024) для Icon Composer
+│   ├── apple/icon-composer/{light,dark,tinted}/   # background, glass, glyph (SVG + PNG 1024) с запечённым стеклом
+│   ├── apple/icon-composer/Kinolune.icon/          # бандл Icon Composer (Liquid Glass): плоские слои, стекло рисует система
 │   ├── apple/macos/       # AppIcon.iconset 16…512 @1x/@2x (`iconutil -c icns` на Mac)
 │   ├── apple/tvos/        # Assets.xcassets: App Icon & Top Shelf Image.brandassets (слои Back/Middle/Front)
 │   ├── android/res/       # mipmap-*/ic_launcher{,_round,_foreground,_background,_monochrome}.png,
 │   │                      # mipmap-anydpi-v26/*.xml (adaptive + themed), drawable-xhdpi/tv_banner.png
 │   ├── android/play-store-512.png
-│   ├── linux/             # icons/hicolor/{16…512, scalable, symbolic}/apps/app.kinolune.*, app.kinolune.desktop
+│   ├── linux/             # icons/hicolor/{16…512, scalable, symbolic}/apps/app.kinolune.*, app.kinolune.desktop,
+│   │                      # app.kinolune.metainfo.xml (AppStream: ru/en/uk, скриншоты, цвета branding)
 │   ├── windows/app.ico    # 16, 24, 32, 48, 64, 256
+│   ├── windows/msix/      # Assets/ (Square44 scale-100…400 + targetsize, Square150, Wide310, StoreLogo), VisualElements.xml
 │   ├── web/               # favicon.svg, favicon.ico, icon-192/512, maskable-512, apple-touch-icon
 │   ├── container/         # avatar.svg, avatar-512.png, avatar-1024.png (Docker Hub, GHCR)
-│   └── logo/              # mark, mark-on-light, monochrome, lockup-dark/light (SVG + PNG)
+│   ├── logo/              # mark, mark-on-light, monochrome, lockup-dark/light (SVG + PNG)
+│   └── empty-states/      # иллюстрации пустых состояний: {dark,light}/{library,sources,search,watchlist,offline,music}.svg, preview.png
 └── v1/                    # знак v1 (DSN-006), история; только иконки ОС в distro/
     ├── src/mark.svg
     ├── export/            # генерирует brand-build.mjs
@@ -86,6 +90,7 @@ brand/
 | `clients/flutter/app/assets/brand/mark.svg` | `logo/mark.svg` — знак в `KinoluneLogo` (боковая панель, «О программе», первый запуск) |
 | `clients/apple/TVApp/Resources/Assets.xcassets/` | `apple/tvos/Assets.xcassets` (иконка и Top Shelf tvOS) |
 | `packaging/app/linux/icons/`, `packaging/app/linux/app.kinolune.svg` | hicolor PNG, scalable и symbolic для AppImage, deb и rpm |
+| `packaging/app/linux/app.kinolune.metainfo.xml` | AppStream metainfo → `/usr/share/metainfo` в AppImage, deb и rpm |
 
 Без копий, по путям в `export/`: README (`logo/lockup-*.png`), сайт (`docs/site/scripts/sync-assets.mjs`: `logo/lockup-dark.svg`, `web/favicon.*`, `web/apple-touch-icon.png`), метка образа сервера `io.artifacthub.package.logo-url` (`container/avatar-512.png`, см. `packaging/server/README.md`).
 
@@ -108,9 +113,11 @@ npm run check                                # CI: токены, иконки, �
 
 ## Что ещё не сделано
 
-- Файл `.icon` (Icon Composer) и `.icns` (`iconutil`) собираются на Mac из `apple/icon-composer/` и `apple/macos/AppIcon.iconset` — шаг ручной. Flutter-приложению для macOS хватает `AppIcon.appiconset`.
+- Бандл `apple/icon-composer/Kinolune.icon` генерируется, но ещё не открывался в Icon Composer: проверить на Mac вид светлый/тёмный/tinted и подстроить прозрачность и тени стекла (их держит `icon.json`). `.icns` собирается на Mac (`iconutil -c icns`) из `apple/macos/AppIcon.iconset`; Flutter-приложению для macOS хватает `AppIcon.appiconset`.
 - iOS-раннера у Flutter-приложения пока нет; когда появится, `apple/ios/AppIcon.appiconset` копируется в него как есть.
-- AppStream metainfo для Linux и ассеты MSIX — нет самих пакетов этих форматов.
+- Пакета MSIX ещё нет: ассеты и фрагмент манифеста готовы, `Package.appxmanifest` и сборка — в задаче упаковки для Microsoft Store. В metainfo нет `<releases>`: их добавит релизный скрипт, когда пакеты пойдут во Flathub.
+- ID `app.kinolune` из двух частей: `appstreamcli validate` предупреждает (`cid-desktopapp-is-not-rdns`). Смена ID трогает Android applicationId, GTK id и `.desktop` — решение владельца.
+- Иллюстрации пустых состояний пока не подключены в приложении — это DSN-021 (через `flutter_svg`, вариант по теме).
 - Иконки ОС (`distro/`) и логотип fastfetch — отдельный проход после v2.
 - Плейсхолдеры арта (`../placeholders/`, `BrandPlaceholder` в приложении) пока несут бледный водяной знак v1 и холодный фон v1 — их перекрашивает редизайн на палитру v2.
 - Аватары Docker Hub и GHCR загружает владелец вручную из `export/container/`.

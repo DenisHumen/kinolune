@@ -11,10 +11,14 @@
 //!   (F-Droid, contributors) simply have no project key.
 //! - Without any key the client answers [`TmdbError::NoKey`](crate::tmdb::TmdbError)
 //!   (or serves the cache) and the app keeps working on recognised names.
+//! - The order "user → build → (later) our proxy" and the table of build
+//!   keys live in [`key_source`](crate::key_source) (SUB-003).
 //! - Keys are redacted in `Debug` output and never enter cache keys,
 //!   fixtures or recordings.
 
 use std::fmt;
+
+use crate::key_source::Provider;
 
 /// Placeholder values from `.env.example` that mean "no key".
 const PLACEHOLDERS: &[&str] = &["changeme", "CHANGEME", "your-key-here"];
@@ -73,12 +77,7 @@ impl Keys {
 
     /// The TMDB project key compiled into this build, if any.
     pub fn tmdb_from_build() -> Self {
-        Self {
-            project: option_env!("PA_TMDB_API_KEY")
-                .or(option_env!("CARGO_PA_TMDB_API_KEY"))
-                .and_then(ApiKey::new),
-            user: None,
-        }
+        Self::from_build(Provider::Tmdb)
     }
 
     /// The OpenSubtitles project key (consumer «Api-Key», PLAY-008)
@@ -87,24 +86,14 @@ impl Keys {
     /// rules as [`tmdb_from_build`](Self::tmdb_from_build): never in git,
     /// builds from source simply have none.
     pub fn opensubtitles_from_build() -> Self {
-        Self {
-            project: option_env!("PA_OPENSUBTITLES_API_KEY")
-                .or(option_env!("CARGO_PA_OPENSUBTITLES_API_KEY"))
-                .and_then(ApiKey::new),
-            user: None,
-        }
+        Self::from_build(Provider::OpenSubtitles)
     }
 
     /// The Subdl project key (PLAY-016) compiled into this build, if any:
     /// `PA_SUBDL_API_KEY`, or `CARGO_PA_SUBDL_API_KEY` from the Flutter
     /// build hook. Same rules as [`tmdb_from_build`](Self::tmdb_from_build).
     pub fn subdl_from_build() -> Self {
-        Self {
-            project: option_env!("PA_SUBDL_API_KEY")
-                .or(option_env!("CARGO_PA_SUBDL_API_KEY"))
-                .and_then(ApiKey::new),
-            user: None,
-        }
+        Self::from_build(Provider::Subdl)
     }
 
     /// The Fanart.tv project key (META-012) compiled into this build, if
@@ -113,9 +102,29 @@ impl Keys {
     /// [`tmdb_from_build`](Self::tmdb_from_build). The user's own key is
     /// Fanart.tv's *personal* key (`client_key`).
     pub fn fanart_from_build() -> Self {
+        Self::from_build(Provider::Fanart)
+    }
+
+    /// The project key of `provider` compiled into this build, if any, and
+    /// no user key. The keys come from one table,
+    /// [`Provider::build_key`]; clients take theirs through
+    /// [`ApiKeySource::keys`](crate::key_source::ApiKeySource::keys).
+    pub fn from_build(provider: Provider) -> Self {
         Self {
-            project: option_env!("PA_FANART_API_KEY")
-                .or(option_env!("CARGO_PA_FANART_API_KEY"))
+            project: provider.build_key(),
+            user: None,
+        }
+    }
+
+    /// The AcoustID application key (MUS-017) compiled into this build, if
+    /// any: `PA_ACOUSTID_APP_KEY`, or `CARGO_PA_ACOUSTID_APP_KEY` from the
+    /// Flutter build hook. Same rules as
+    /// [`tmdb_from_build`](Self::tmdb_from_build). The user's own key is the
+    /// key of an application they registered at AcoustID themselves.
+    pub fn acoustid_from_build() -> Self {
+        Self {
+            project: option_env!("PA_ACOUSTID_APP_KEY")
+                .or(option_env!("CARGO_PA_ACOUSTID_APP_KEY"))
                 .and_then(ApiKey::new),
             user: None,
         }

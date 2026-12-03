@@ -24,6 +24,8 @@ Kinolune is a free media player for movies, shows, music and audiobooks. It runs
 
 Українською: [Музика й аудіокниги](uk/07-music-and-audiobooks.md), [Twitch](uk/08-twitch.md), [Власний сервер однією командою](uk/13-server.md).
 
+На сайте с поиском: [denishumen.github.io/kinolune/ru/docs/](https://denishumen.github.io/kinolune/ru/docs/) · [en](https://denishumen.github.io/kinolune/en/docs/) · [uk](https://denishumen.github.io/kinolune/uk/docs/). Сайт пересобирается при каждом мерже в `main`.
+
 Документация описывает приложение из ветки `main` (версия 0.1, альфа). Скриншоты — из демо-медиатеки с вымышленными названиями и обложками.
 
 This guide describes the app on the `main` branch (version 0.1, alpha). Screenshots come from the demo library with made-up titles and artwork; the app is shown in Russian.

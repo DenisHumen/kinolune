@@ -20,6 +20,8 @@
 //! pa-eval external [--guessit SUITE.yml]... [--anitomy DATA.json] [--source TEXT]...
 //!             [--min-case-pct 85] [--json OUT.json] [--md OUT.md]
 //!             [--cases OUT.jsonl] [--misses OUT.jsonl]
+//! pa-eval positions --plan PLAN.json --tape TAPE.jsonl [--live] --out VERDICTS.json
+//!             [--checked YYYY-MM-DD]
 //! ```
 //! Exit code: 0 ok, 1 regression (compare) or target missed (errors), 2
 //! usage, I/O or invalid input.
@@ -69,7 +71,9 @@ const USAGE: &str = "usage:
   pa-eval parse [--json OUT.json] [--md OUT.md] CORPUS.jsonl...
   pa-eval external [--guessit SUITE.yml]... [--anitomy DATA.json] [--source TEXT]...
               [--min-case-pct 85] [--json OUT.json] [--md OUT.md]
-              [--cases OUT.jsonl] [--misses OUT.jsonl]";
+              [--cases OUT.jsonl] [--misses OUT.jsonl]
+  pa-eval positions --plan PLAN.json --tape TAPE.jsonl [--live] --out VERDICTS.json
+              [--checked YYYY-MM-DD]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -81,6 +85,7 @@ fn main() -> ExitCode {
         Some("episodes") => cmd_episodes(&args[1..]),
         Some("parse") => cmd_parse(&args[1..]),
         Some("external") => cmd_external(&args[1..]),
+        Some("positions") => cmd_positions(&args[1..]),
         Some("-h" | "--help") => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
@@ -600,6 +605,113 @@ fn live_tmdb() -> Result<pa_catalog::pa_metadata::tmdb::TmdbClient, String> {
         Some(&key),
         std::sync::Arc::new(MemoryCache::default()),
     ))
+}
+
+/// Live TMDB and TheTVDB for `positions --live`: the user's keys from
+/// `TMDB_API_KEY`, `TVDB_API_KEY` (and `TVDB_PIN` if the key needs one).
+/// A provider without a key answers "unavailable", so its checks stay
+/// unchecked.
+struct LiveProviders {
+    tmdb: Option<pa_catalog::pa_metadata::tmdb::TmdbClient>,
+    tvdb: Option<pa_catalog::pa_metadata::tvdb::TvdbClient>,
+}
+
+impl LiveProviders {
+    fn from_env() -> Self {
+        use pa_catalog::pa_metadata::cache::MemoryCache;
+        use pa_catalog::pa_metadata::tvdb::{TvdbClient, TvdbConfig};
+        let var = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+        let tvdb = var("TVDB_API_KEY").map(|key| {
+            TvdbClient::live(
+                TvdbConfig::default(),
+                Some(&key),
+                std::sync::Arc::new(MemoryCache::default()),
+            )
+            .with_pin(var("TVDB_PIN").as_deref())
+        });
+        Self {
+            tmdb: live_tmdb().ok(),
+            tvdb,
+        }
+    }
+}
+
+impl Provider for LiveProviders {
+    fn call(&mut self, request: &ProviderRequest) -> Result<Value, ProviderError> {
+        match request.provider.as_str() {
+            "tmdb" => match &self.tmdb {
+                Some(c) => c.answer(request),
+                None => Err(ProviderError::Unavailable("no TMDB_API_KEY".into())),
+            },
+            "tvdb" => match &self.tvdb {
+                Some(c) => pa_eval::positions::tvdb_answer(c, request),
+                None => Err(ProviderError::Unavailable("no TVDB_API_KEY".into())),
+            },
+            other => Err(ProviderError::BadRequest(format!(
+                "unknown provider {other}"
+            ))),
+        }
+    }
+}
+
+/// META-025: checks the draft positions of corpus v0 (the generator's
+/// `--plan`) against TMDB and TheTVDB and writes the verdict file. Answers
+/// come from `--tape`; with `--live` the requests the tape lacks go to the
+/// live providers and are added to it (the tape holds provider data: keep
+/// it local, never commit it). Exit code 1 if some checks stay unchecked.
+fn cmd_positions(args: &[String]) -> Result<ExitCode, String> {
+    use pa_eval::positions;
+    let (opts, rest) = parse(
+        args,
+        &["--plan", "--tape", "--out", "--checked"],
+        &["--live"],
+    )?;
+    if !rest.is_empty() {
+        return Err(USAGE.to_owned());
+    }
+    let need = |name: &str| opt(&opts, name).ok_or(format!("positions needs {name}\n{USAGE}"));
+    let plan_path = need("--plan")?;
+    let tape_path = need("--tape")?;
+    let out = need("--out")?;
+    let plan: positions::Plan =
+        serde_json::from_str(&read(plan_path)?).map_err(|e| format!("{plan_path}: {e}"))?;
+    let tape = match std::fs::read_to_string(tape_path) {
+        Ok(text) => Tape::parse(&text).map_err(|e| format!("{tape_path}: {e}"))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && opt(&opts, "--live").is_some() => {
+            Tape::default()
+        }
+        Err(e) => return Err(format!("{tape_path}: {e}")),
+    };
+    let mut live = opt(&opts, "--live").map(|_| LiveProviders::from_env());
+    let mut provider = positions::Layered {
+        tape,
+        live: live.as_mut().map(|l| l as &mut dyn Provider),
+        recorded: 0,
+    };
+    let outcome = positions::check(&plan, &mut provider);
+    if provider.recorded > 0 {
+        write(tape_path, &provider.tape.to_jsonl())?;
+    }
+    let checked = opt(&opts, "--checked").unwrap_or("unknown");
+    let verdicts = positions::verdicts(&outcome, checked);
+    let text = serde_json::to_string_pretty(&verdicts).map_err(|e| e.to_string())? + "\n";
+    write(out, &text)?;
+    eprintln!(
+        "pa-eval positions: {} recorded; {}",
+        provider.recorded, verdicts["summary"]
+    );
+    let errors = positions::errors(&outcome);
+    for e in errors.iter().take(5) {
+        eprintln!("  unchecked: {e}");
+    }
+    if errors.len() > 5 {
+        eprintln!("  ... {} more reasons", errors.len() - 5);
+    }
+    Ok(if errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    })
 }
 
 /// Title index from `--anime` and `--catalog` options.

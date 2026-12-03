@@ -220,6 +220,7 @@ jobs:
           # Fanart.tv project key (META-012): clear logos and clear art;
           # without it only users with a personal key in Settings get them.
           CARGO_PA_FANART_API_KEY: ${{ secrets.PA_FANART_API_KEY }}
+          CARGO_PA_ACOUSTID_APP_KEY: ${{ secrets.PA_ACOUSTID_APP_KEY }}
           # Trakt app (SYNC-011): client id, and the optional secret that
           # Trakt marks deprecated for sign-in (not secret in an open-source
           # app); without them users enter their own client id in Settings.
@@ -397,6 +398,7 @@ jobs:
           # Fanart.tv project key (META-012): clear logos and clear art;
           # without it only users with a personal key in Settings get them.
           CARGO_PA_FANART_API_KEY: ${{ secrets.PA_FANART_API_KEY }}
+          CARGO_PA_ACOUSTID_APP_KEY: ${{ secrets.PA_ACOUSTID_APP_KEY }}
           # Trakt app (SYNC-011): client id, and the optional secret that
           # Trakt marks deprecated for sign-in (not secret in an open-source
           # app); without them users enter their own client id in Settings.
@@ -551,6 +553,7 @@ jobs:
           # Fanart.tv project key (META-012): clear logos and clear art;
           # without it only users with a personal key in Settings get them.
           CARGO_PA_FANART_API_KEY: ${{ secrets.PA_FANART_API_KEY }}
+          CARGO_PA_ACOUSTID_APP_KEY: ${{ secrets.PA_ACOUSTID_APP_KEY }}
           # Trakt app (SYNC-011): client id, and the optional secret that
           # Trakt marks deprecated for sign-in (not secret in an open-source
           # app); without them users enter their own client id in Settings.
@@ -721,6 +724,7 @@ jobs:
           # Fanart.tv project key (META-012): clear logos and clear art;
           # without it only users with a personal key in Settings get them.
           CARGO_PA_FANART_API_KEY: ${{ secrets.PA_FANART_API_KEY }}
+          CARGO_PA_ACOUSTID_APP_KEY: ${{ secrets.PA_ACOUSTID_APP_KEY }}
           # Trakt app (SYNC-011): client id, and the optional secret that
           # Trakt marks deprecated for sign-in (not secret in an open-source
           # app); without them users enter their own client id in Settings.
@@ -1135,8 +1139,10 @@ jobs:
 
   # PKG-024: the same silent update path for a Linux AppImage. Xvfb runs on
   # its own (not xvfb-run): the old app exits after starting the new one.
+  # SUB-008: here on the beta channel — app-v*-beta.N tags, a beta build
+  # that follows the beta stream (the log must say "channel beta").
   linux-update:
-    name: Linux ${{ matrix.arch }} update test (AppImage alpha.N -> alpha.N+1)
+    name: Linux ${{ matrix.arch }} update test (AppImage beta.N -> beta.N+1)
     needs: [meta, libmpv, libsmb2]
     if: needs.meta.outputs.platforms == 'all' || needs.meta.outputs.platforms == 'linux'
     runs-on: ${{ matrix.runner }}
@@ -1150,8 +1156,8 @@ jobs:
     env:
       ARCH: ${{ matrix.arch }}
       FLUTTER_ARCH: ${{ matrix.flutter }}
-      OLD: 0.0.1-e2e.1
-      NEW: 0.0.1-e2e.2
+      OLD: 0.0.1-beta.1
+      NEW: 0.0.1-beta.2
       API: http://127.0.0.1:8765/releases
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1225,7 +1231,7 @@ jobs:
           rsign sign -W -s "$RUNNER_TEMP/key/test.key" -x "$srv/assets/SHA256SUMS.minisig" \
             -t "$(printf 'timestamp:%s\tfile:SHA256SUMS\thashed' "$(date +%s)")" "$srv/assets/SHA256SUMS"
           python3 -I packaging/app/update-test/release-json.py "$srv" "$NEW" "${API%/releases}"
-      - name: Start alpha.N, let it update itself, expect alpha.N+1
+      - name: Start beta.N, let it update itself, expect beta.N+1
         run: |
           log="$RUNNER_TEMP/update-e2e"
           mkdir -p "$log" "$HOME/Applications"
@@ -1252,6 +1258,8 @@ jobs:
           [ "$ok" = true ] || { echo "::error::Kinolune $OLD did not relaunch as $NEW"; tail -n 50 "$log/app-old.log"; exit 1; }
           [ "$now" = "$want" ] || { echo "::error::the AppImage is not the $NEW one"; exit 1; }
           grep -qF "Updated to $NEW" "$log/update-smoke.log" || { echo "::error::no «Что нового» note in $NEW"; exit 1; }
+          grep -F "Running $OLD " "$log/update-smoke.log" | grep -qF "channel beta" \
+            || { echo "::error::$OLD did not check the beta channel"; exit 1; }
           if ls -a "$HOME/Applications" | grep -F '.update'; then echo "::error::leftovers next to the AppImage"; exit 1; fi
           echo "Updated $OLD -> $NEW without a click; the app relaunched as $NEW."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

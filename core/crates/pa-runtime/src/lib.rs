@@ -47,7 +47,7 @@ pub use error::{RuntimeError, SettingsError};
 pub use error_code::{ErrorCode, MAX_CODE_LEN, common as error_codes, is_valid_code};
 pub use events::{EventBus, SubscriptionId};
 pub use host::{LifecycleState, PlatformHost};
-pub use notifier::{NoNotifier, Notice, Notifier, NotifyError};
+pub use notifier::{NoNotifier, Notice, Notifier, NotifyError, RoutedNotifier};
 pub use paths::{DEFAULT_APP_DIR_NAME, Platform, PlatformDirs};
 pub use runtime::{Runtime, RuntimeConfig};
 pub use settings::{
