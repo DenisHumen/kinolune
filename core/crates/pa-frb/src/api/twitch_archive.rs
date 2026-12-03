@@ -575,8 +575,8 @@ mod imp {
 
     use super::{
         CoreArchiveSettings, CoreArchiveUsage, CoreDownloadError, CoreDownloadRequest,
-        CoreLiveChannel, CoreRecordRule, CoreSavedFile, CoreSavedGame, CoreTwitchDownload,
-        CoreTwitchImportReport,
+        CoreLiveChannel, CoreRecordRule, CoreSavedChapter, CoreSavedFile, CoreSavedGame,
+        CoreTwitchDownload, CoreTwitchExportReport, CoreTwitchImportReport,
     };
     use crate::api::remote_config::CoreRemoteConfig;
     use crate::api::twitch::CoreTwitch;

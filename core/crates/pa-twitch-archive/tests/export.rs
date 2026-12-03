@@ -108,8 +108,14 @@ fn imported_twitch_downloader_vod_has_chat_chapters_and_cover_for_the_player() {
     let mut conn = pa_library::open_in_memory().unwrap();
     import_dir(&mut conn, &root, "TwitchDownloader", "import", None, NOW).unwrap();
     let e = &library::entries(&conn, Some(AssetKind::Vod)).unwrap()[0];
-    assert_eq!(e.chat_path.as_deref(), Some(root.join("777000111.json.gz").as_path()));
-    assert_eq!(e.thumbnail_path.as_deref(), Some(root.join("777000111.jpg").as_path()));
+    assert_eq!(
+        e.chat_path.as_deref(),
+        Some(root.join("777000111.json.gz").as_path())
+    );
+    assert_eq!(
+        e.thumbnail_path.as_deref(),
+        Some(root.join("777000111.jpg").as_path())
+    );
     assert_eq!(
         shown(e)["chapters"],
         json!([
@@ -254,5 +260,8 @@ fn recording_without_vod_exports_as_a_recording() {
     assert_eq!(after.stream_id.as_deref(), Some("90001"));
     assert_eq!(after.title, "Late");
     assert_eq!(after.recorded_at_ms, Some(NOW));
-    assert_eq!(chat_lines(after.chat_path.as_deref().unwrap()), vec![(5.5, "gg".to_owned())]);
+    assert_eq!(
+        chat_lines(after.chat_path.as_deref().unwrap()),
+        vec![(5.5, "gg".to_owned())]
+    );
 }

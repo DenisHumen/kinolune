@@ -164,10 +164,7 @@ fn td_document(entry: &Entry, chat: Option<Value>, now_ms: i64) -> Value {
         }),
     );
     let login = entry.login.clone().unwrap_or_default();
-    let name = entry
-        .display_name
-        .clone()
-        .unwrap_or_else(|| login.clone());
+    let name = entry.display_name.clone().unwrap_or_else(|| login.clone());
     doc.insert(
         "streamer".to_owned(),
         json!({"name": name, "id": id_value(&entry.user_id), "login": login}),
