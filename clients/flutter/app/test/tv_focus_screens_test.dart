@@ -234,8 +234,7 @@ class _KinoluneLink implements KinoluneLink {
       KinoluneServerInfo(address: 'https://$address:8487', version: '0.2.0');
 
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Future<AppServices> _services() async {
