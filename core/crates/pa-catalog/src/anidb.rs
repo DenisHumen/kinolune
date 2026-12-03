@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Anime recognised by their ed2k hash through AniDB (META-011,
-//! ADR-0197-anidb-account, research 03 §4.3 step 4).
+//! ADR-0204, research 03 §4.3 step 4).
 //!
 //! **Only with the user's AniDB account** and only on the media server or
 //! a desktop: the caller builds the client
