@@ -4594,6 +4594,108 @@
       }
     }
   },
+  "plusPaywallActive": "Active until {date}",
+  "@plusPaywallActive": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "plusPaywallActiveTrial": "Free trial until {date}",
+  "@plusPaywallActiveTrial": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "plusPaywallAnnual": "Yearly",
+  "plusPaywallErrorAlreadyOwned": "You already have Kinolune+. Tap «Restore purchases».",
+  "plusPaywallErrorNetwork": "No connection to the store. Check the internet and try again.",
+  "plusPaywallErrorNotAllowed": "Purchases are turned off on this device.",
+  "plusPaywallErrorStore": "The store isn't available right now. Try again later.",
+  "plusPaywallErrorUnavailable": "This plan isn't available for your account.",
+  "plusPaywallErrorUnknown": "The purchase didn't go through. Try again.",
+  "plusPaywallFeaturePush": "Instant notifications on all your devices",
+  "plusPaywallFeatureRemote": "Your library away from home",
+  "plusPaywallFeatureSync": "Cloud sync between your devices",
+  "plusPaywallFree": "Everything that works on your own devices stays free forever.",
+  "plusPaywallLegalAppStore": "Payment is charged to your Apple Account. The subscription renews automatically unless you cancel it at least 24 hours before the end of the current period. Manage or cancel it in your App Store account settings.",
+  "plusPaywallLegalPlayStore": "Payment is charged to your Google Play account. The subscription renews automatically until you cancel it. Manage or cancel it in Google Play → Payments and subscriptions.",
+  "plusPaywallLegalTrial": "Cancel during the free trial and you won't be charged.",
+  "plusPaywallLoadError": "Couldn't load the plans from the store.",
+  "plusPaywallMonthly": "Monthly",
+  "plusPaywallNoPlans": "Kinolune+ isn't sold in your store's region yet.",
+  "plusPaywallNothingToRestore": "No purchases to restore for this store account.",
+  "plusPaywallPending": "Waiting for the purchase to be approved. Kinolune+ turns on by itself when it is.",
+  "plusPaywallPerMonth": "{price} / month",
+  "@plusPaywallPerMonth": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "plusPaywallPerYear": "{price} / year",
+  "@plusPaywallPerYear": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "plusPaywallPrivacy": "Privacy policy",
+  "plusPaywallPurchased": "Welcome to Kinolune+!",
+  "plusPaywallRestore": "Restore purchases",
+  "plusPaywallRestored": "Purchases restored.",
+  "plusPaywallRetry": "Try again",
+  "plusPaywallStartTrial": "Try free",
+  "plusPaywallSubscribe": "Subscribe",
+  "plusPaywallTerms": "Terms of use",
+  "plusPaywallTrialDays": "{count, plural, one{{count} day} other{{count} days}}",
+  "@plusPaywallTrialDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "plusPaywallTrialMonths": "{count, plural, one{{count} month} other{{count} months}}",
+  "@plusPaywallTrialMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "plusPaywallTrialThen": "{trial} free, then {price}",
+  "@plusPaywallTrialThen": {
+    "placeholders": {
+      "trial": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "plusPaywallTrialWeeks": "{count, plural, one{{count} week} other{{count} weeks}}",
+  "@plusPaywallTrialWeeks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "plusPaywallTrialYears": "{count, plural, one{{count} year} other{{count} years}}",
+  "@plusPaywallTrialYears": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "profilesActive": "Current",
   "@profilesActive": {
     "description": "Badge of the active profile in the list."

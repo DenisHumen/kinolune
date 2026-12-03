@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../billing/plus_checkout.dart';
 import '../branding.dart';
+import '../plus/plus_store_button.dart';
 import '../l10n/l10n.dart';
 import '../services/external_links.dart';
 
@@ -61,8 +62,21 @@ class KinolunePlusBadge extends StatelessWidget {
   }
 }
 
-/// Where the account and the subscription will live in Settings and About.
-/// Builds nothing before the launch (M13).
+/// The subscription's name as a title (the paywall, SUB-016): the one
+/// place besides the badge that spells it.
+class KinolunePlusName extends StatelessWidget {
+  const KinolunePlusName({super.key, this.style});
+
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Text(kPlusName, style: style);
+}
+
+/// Where the account and the subscription live in Settings and About.
+/// Builds nothing before the launch (M13). After it: the name and, in store
+/// builds with the store's billing, the button to the paywall (SUB-016,
+/// [PlusStoreButton]); full builds never offer store purchases (ADR-0208).
 class KinolunePlusAccountSlot extends StatelessWidget {
   const KinolunePlusAccountSlot({super.key, this.checkoutLink});
 
@@ -88,8 +102,9 @@ class KinolunePlusAccountSlot extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             const KinolunePlusBadge(),
+            const PlusStoreButton(), // store builds: IAP (SUB-016)
             if (plusWebCheckoutAllowed && issuer != null)
-              _GetPlusButton(issuer: issuer),
+              _GetPlusButton(issuer: issuer), // full builds: site checkout
           ],
         ),
       ),

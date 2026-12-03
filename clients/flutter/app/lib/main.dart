@@ -38,6 +38,7 @@ import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
 import 'platform/libmpv_check.dart';
 import 'platform/performance_profile.dart';
+import 'plus/plus_store.dart';
 import 'screens/twitch/twitch_embed_screen.dart';
 import 'screens/twitch/twitch_multiview_screen.dart';
 import 'screens/twitch/twitch_player_screen.dart';
@@ -83,6 +84,7 @@ import 'twitch/twitch_native.dart';
 import 'twitch/twitch_service.dart';
 import 'widgets/artwork_image.dart';
 import 'widgets/error_boundary.dart';
+import 'widgets/kinolune_plus.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -530,6 +532,11 @@ Future<void> main(List<String> args) async {
   // Music tags and network-share items of an imported v0 library come with
   // a scan.
   if (rescan) unawaited(services.scan());
+  // SUB-016: Kinolune+ status from the store's billing (store builds, after
+  // the launch only; the SDK is not touched before it).
+  if (kinolunePlusLaunched && !AppConfig.demo) {
+    unawaited(startPlusStoreSync());
+  }
   // QA-006: cold-start timing, only with KINOLUNE_STARTUP_PROBE set.
   armStartupProbe();
   runApp(
