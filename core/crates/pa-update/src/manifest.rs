@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Signed release manifests on GitHub Pages (SITE-004, ADR-NNNN).
+//! Signed release manifests on GitHub Pages (SITE-004, ADR-0207).
 //!
 //! Every app release carries `releases.json` — what was released, the
 //! asset names, sizes and SHA-256 digests — and its minisign signature

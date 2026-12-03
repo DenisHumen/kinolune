@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Подписанные манифесты на GitHub Pages (SITE-004)
+# ADR-0207: Подписанные манифесты на GitHub Pages (SITE-004)
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-03
