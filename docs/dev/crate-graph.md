@@ -72,11 +72,9 @@ flowchart LR
     pa_server["pa-server"]
   end
   subgraph g2["tools — инструменты"]
-    kinolune_push_relay["kinolune-push-relay"]
     pa_eval["pa-eval"]
     pa_recognition_eval["pa-recognition-eval"]
   end
-  kinolune_push_relay -. dev .-> pa_server_notice
   pa_ai --> pa_metadata
   pa_ai --> pa_runtime
   pa_catalog --> pa_anime_mappings
@@ -294,7 +292,6 @@ flowchart LR
 
 | Крейт | Каталог | Внешних зависимостей | Описание |
 |---|---|---|---|
-| `kinolune-push-relay` | `tools/crates/push-relay` | 7 | Prototype of the Kinolune+ push relay for "new server found" (SRV-023); runs only in a test container with fake APNs/FCM |
 | `pa-ai` | `core/crates/pa-ai` | 3 | AiProvider: the one seam for AI features (SUB-007, ADR-0136 §2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never |
 | `pa-anime-mappings` | `core/crates/pa-anime-mappings` | 5 | Anime cross-ID and episode mappings: bundled ODbL data plus runtime-downloaded upstream lists (META-008) |
 | `pa-catalog` | `core/crates/pa-catalog` | 10 | Client media library on the Rust core: scan pipeline (pa-scanner, music tags, fingerprints, local recognition with pa-recognition), provider metadata (pa-metadata), item views, progress and the pa_library v0 import (UI-024), change watcher (LIB-005), sources through pa-vfs connectors and the playback opener (LIB-018) |
