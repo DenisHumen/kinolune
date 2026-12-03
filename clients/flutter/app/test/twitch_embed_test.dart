@@ -306,6 +306,71 @@ void main() {
       await settle(t, 2);
     });
 
+    testWidgets('BUG-029: desktop reload makes a new web view; a failed '
+        'embed offers our player when it may play', (t) async {
+      setSurface(t, _desktop);
+      // Full build: the embed opened before the config allowed native
+      // playback; our player is registered afterwards.
+      final services = await twitchServices(twitchNative: true);
+      services.twitch.embedPlayer = (context, target) => openTwitchEmbed(
+        context,
+        target,
+        surface: FakeEmbedSurface.factory,
+        engine: TwitchEmbedEngine.webKitGtk,
+      );
+      await t.pumpWidget(testApp(services, section: Section.twitch));
+      await settle(t);
+      await _tap(t, find.byKey(const ValueKey('twitch-favorite-pixelheron')));
+      await _tap(t, find.byKey(const ValueKey('twitch-watch-live')));
+      expect(FakeEmbedSurface.created, hasLength(1));
+      expect(find.byKey(const ValueKey('twitch-embed-native')), findsNothing);
+
+      // The bar's reload: the player's own one does not get past #2000.
+      await _tap(t, find.byKey(const ValueKey('twitch-embed-reload')));
+      await settle(t, 4);
+      expect(FakeEmbedSurface.created, hasLength(2));
+      expect(find.byKey(const ValueKey('fake-embed-webview')), findsOneWidget);
+
+      final opened = <TwitchPlayTarget>[];
+      services.twitch.nativePlayer = (context, target) async {
+        opened.add(target);
+      };
+      FakeEmbedSurface.created.last.post('error');
+      await settle(t, 2);
+      expect(find.byKey(const ValueKey('twitch-embed-failed')), findsOneWidget);
+      await _tap(t, find.byKey(const ValueKey('twitch-embed-failed-native')));
+      await settle(t, 4);
+      expect(opened.single.login, 'pixelheron');
+      expect(opened.single.isLive, isTrue);
+      expect(find.byType(TwitchEmbedScreen), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
+    testWidgets('a failed embed without our player offers no such button', (
+      t,
+    ) async {
+      setSurface(t, _desktop);
+      final services = await twitchServices();
+      services.twitch.embedPlayer = (context, target) =>
+          openTwitchEmbed(context, target, surface: FakeEmbedSurface.factory);
+      await t.pumpWidget(testApp(services, section: Section.twitch));
+      await settle(t);
+      await _tap(t, find.byKey(const ValueKey('twitch-favorite-pixelheron')));
+      await _tap(t, find.byKey(const ValueKey('twitch-watch-live')));
+      FakeEmbedSurface.created.single.post('error');
+      await settle(t, 2);
+      expect(find.byKey(const ValueKey('twitch-embed-failed')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('twitch-embed-failed-native')),
+        findsNothing,
+      );
+      // The webview_flutter embed (phones, TVs) has no reload in the bar.
+      expect(find.byKey(const ValueKey('twitch-embed-reload')), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+
     testWidgets('desktop: fullscreen, Escape, space and arrows', (t) async {
       setSurface(t, _desktop);
       final services = await twitchServices();

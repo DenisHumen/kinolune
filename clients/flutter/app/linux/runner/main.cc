@@ -1,8 +1,10 @@
 #include <dlfcn.h>
+#include <errno.h>
 #include <limits.h>
 #include <malloc.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 #include <string>
@@ -38,6 +40,27 @@ static int run_notice_agent() {
   return agent_main();
 }
 
+// BUG-029: raise the soft limit of open files to the hard one before any
+// web view exists. A desktop session starts apps with a soft limit of 1024
+// (hard 524288 under systemd); the WebKitGTK web processes of the Twitch
+// embed inherit it, and a live stream opens new GStreamer pipelines, pipes
+// and sockets at every ad break until the web process hits "Too many open
+// files" and the player shows Error #2000. Firefox and Chromium do the same.
+// GLib polls with poll(), not select(), so descriptors above 1024 are safe.
+static void raise_open_files_limit() {
+  struct rlimit limit;
+  if (getrlimit(RLIMIT_NOFILE, &limit) != 0) return;
+  // Never unlimited: some code sizes tables by the limit.
+  const rlim_t cap = 1 << 20;
+  rlim_t want = limit.rlim_max;
+  if (want == RLIM_INFINITY || want > cap) want = cap;
+  if (limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur >= want) return;
+  limit.rlim_cur = want;
+  if (setrlimit(RLIMIT_NOFILE, &limit) != 0) {
+    fprintf(stderr, "open files limit: %s\n", strerror(errno));
+  }
+}
+
 int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--notice-agent") == 0) return run_notice_agent();
@@ -47,6 +70,7 @@ int main(int argc, char** argv) {
   // core) glibc kept the freed buffers of every closed player, and memory
   // grew with each open and close. Set before any thread starts.
   mallopt(M_ARENA_MAX, 2);
+  raise_open_files_limit();
   g_autoptr(MyApplication) app = my_application_new();
   return g_application_run(G_APPLICATION(app), argc, argv);
 }

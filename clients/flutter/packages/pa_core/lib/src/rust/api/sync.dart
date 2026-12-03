@@ -108,6 +108,10 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// A new device (SYNC-015): withdraws its request.
   Future<void> joinAskCancel();
 
+  /// A new device (BUG-043): the short code of its request once a
+  /// trusted device answered it (a second or so after `join_ask`).
+  String? joinAskCode();
+
   /// A new device (SYNC-015): waits up to `timeout_ms` for a trusted
   /// device to allow the request and joins; returns the device that let
   /// it in. `None`: not yet, call again while the request shows. Profiles
@@ -350,15 +354,16 @@ enum CoreInputField {
 class CoreJoinAsk {
   final String familyId;
 
-  /// `XXXX-XXXX`: the trusted device shows the same.
-  final String shortCode;
+  /// `XXXX-XXXX`: the trusted device shows the same. `None` until a
+  /// trusted device answered (BUG-043): read `join_ask_code` then.
+  final String? shortCode;
 
   /// Unix ms when the request runs out.
   final PlatformInt64 expiresMs;
 
   const CoreJoinAsk({
     required this.familyId,
-    required this.shortCode,
+    this.shortCode,
     required this.expiresMs,
   });
 
