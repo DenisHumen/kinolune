@@ -70,7 +70,7 @@ void main() {
       (svg.bytesLoader as SvgAssetLoader).assetName,
       'assets/empty-states/light/search.svg',
     );
-    expect(tester.getSize(find.byType(SvgPicture)).height, EmptyState.artHeight);
+    expect(tester.getSize(find.byType(SvgPicture)).height, EmptyState.defaultArtHeight);
   });
 
   testWidgets('decorative: screen readers get only the texts', (tester) async {
@@ -96,15 +96,17 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('falls back to the icon when there is no room', (tester) async {
+  testWidgets('falls back to the icon on a short screen', (tester) async {
     await tester.pumpWidget(
-      _host(
-        const SizedBox(
-          height: 200,
-          child: EmptyState(
-            icon: Icons.search,
-            art: EmptyArt.search,
-            title: 'Nothing',
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(800, 360)),
+          child: const Scaffold(
+            body: EmptyState(
+              icon: Icons.search,
+              art: EmptyArt.search,
+              title: 'Nothing',
+            ),
           ),
         ),
       ),
@@ -112,6 +114,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.search), findsOneWidget);
     expect(find.byType(EmptyArtImage), findsNothing);
+  });
+
+  testWidgets('works in SliverFillRemaining (intrinsics)', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        const CustomScrollView(
+          slivers: [
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: Icons.search,
+                art: EmptyArt.library,
+                title: 'Nothing',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(EmptyArtImage), findsOneWidget);
   });
 
   testWidgets('fades in on motion.page, at once under Reduce Motion', (
