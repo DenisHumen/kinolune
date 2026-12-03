@@ -221,6 +221,94 @@ fn settings_only_keeps_the_receivers_own_password() {
     assert_eq!(tv.password_of(id).as_deref(), Some("tv-own"));
 }
 
+/// BUG-040: a source moved to another address (or account) by another
+/// device, without a password in the op, does not take the receiver's own
+/// password along: it would go to an address nobody confirmed here.
+#[test]
+fn a_new_address_without_a_password_drops_the_local_one() {
+    let mut phone = device("phone");
+    let mut tv = device("tv");
+    phone
+        .manager
+        .create(smb(SourceSync::Settings, PASSWORD))
+        .unwrap();
+    tv.apply(&phone.outgoing()[0]);
+    let id = tv.manager.list().unwrap()[0].id;
+    tv.manager
+        .update(
+            id,
+            SourceUpdate {
+                password: PasswordChange::Set(SecretString::new("tv-own")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    tv.outgoing();
+    let cred: String = tv
+        .conn
+        .query_row(
+            "SELECT credential_ref FROM sources WHERE id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap();
+
+    let pid = phone.manager.list().unwrap()[0].id;
+    phone
+        .manager
+        .update(
+            pid,
+            SourceUpdate {
+                address: Some("smb://elsewhere.example/media".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    phone.clock_ms = tv.clock_ms + 60_000;
+    for op in phone.outgoing() {
+        tv.apply(&op);
+    }
+    let s = tv.manager.get(id).unwrap();
+    assert!(s.uri.contains("elsewhere.example"), "{}", s.uri);
+    assert!(!s.has_password, "the password stays with the old address");
+    assert_eq!(tv.password_of(id), None);
+    // And it is gone from the secret store, not just unlinked.
+    assert!(
+        tv.store
+            .get(&SecretKey::new(cred).unwrap())
+            .unwrap()
+            .is_none()
+    );
+
+    // A password typed here for the new address stays on the next change
+    // of settings only.
+    tv.manager
+        .update(
+            id,
+            SourceUpdate {
+                password: PasswordChange::Set(SecretString::new("tv-new")),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    tv.outgoing();
+    phone
+        .manager
+        .update(
+            pid,
+            SourceUpdate {
+                name: Some("NAS 3".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    phone.clock_ms = tv.clock_ms + 60_000;
+    for op in phone.outgoing() {
+        tv.apply(&op);
+    }
+    assert_eq!(tv.password_of(id).as_deref(), Some("tv-new"));
+}
+
 #[test]
 fn last_writer_wins_and_deletion_propagates() {
     let mut phone = device("phone");

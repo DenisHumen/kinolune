@@ -186,7 +186,7 @@ pub use error::Error;
 pub use external_titles::{ExternalTitle, TitleKind};
 pub use folder_probe::FolderJournal;
 pub use folder_rules::{FolderRuleInfo, ReleaseTemplate};
-pub use folder_sync::{FolderSyncMode, FolderSyncRun, FolderSyncStatus};
+pub use folder_sync::{FOLDER_UNPAIRED, FolderSyncMode, FolderSyncRun, FolderSyncStatus};
 pub use frame_search::{
     FfmpegFrames, FrameReader, FrameSearchOptions, FrameSearchProgress, FrameSearchReport,
     FrameSource,

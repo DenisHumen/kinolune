@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Lint: jobs that may run on the self-hosted runner stay secret-free (ADR-NNNN).
+"""Lint: jobs that may run on the self-hosted runner stay secret-free (ADR-0197).
 
 A job "may run on the self-hosted runner" when its `runs-on` mentions
 `self-hosted` or `kinolune-175`. For every such job this fails when:
 
 - the workflow has any trigger other than push, pull_request,
-  workflow_dispatch and schedule (pull_request_target, workflow_run,
-  issue_comment… would hand the runner untrusted code or a write token);
+  workflow_dispatch, schedule and merge_group (pull_request_target,
+  workflow_run, issue_comment… would hand the runner untrusted code or a
+  write token; merge_group runs already-approved code and the expression
+  below sends it to a GitHub-hosted runner);
 - the job references `secrets.*` (other than `secrets.GITHUB_TOKEN`), uses
   `secrets: inherit`, or has an `environment`;
 - the job (or the workflow, when the job sets none) grants any `write`
@@ -30,7 +32,7 @@ import sys
 
 import yaml
 
-ALLOWED_EVENTS = {"push", "pull_request", "workflow_dispatch", "schedule"}
+ALLOWED_EVENTS = {"push", "pull_request", "workflow_dispatch", "schedule", "merge_group"}
 SECRET_RE = re.compile(r"secrets\.(?!GITHUB_TOKEN\b)[A-Za-z_][A-Za-z0-9_]*|secrets\[")
 REQUIRED_IN_RUNS_ON = (
     "vars.KINOLUNE_SELF_HOSTED",
