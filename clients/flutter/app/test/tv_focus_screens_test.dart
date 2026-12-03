@@ -257,6 +257,7 @@ Future<AppServices> _services() async {
 
 Future<void> _done(WidgetTester t, AppServices services) async {
   services.music.pause();
+  services.traktSync?.dispose();
   await t.pumpWidget(const SizedBox());
   await settle(t, 2);
 }
