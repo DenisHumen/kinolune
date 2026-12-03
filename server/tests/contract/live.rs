@@ -458,6 +458,16 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             vec![call("DELETE", "/api/v1/family", 204)],
         ),
         ("GET /api/v1/anidb", vec![call("GET", "/api/v1/anidb", 200)]),
+        // Hardware transcoding (SRV-009): read and test again; the runs
+        // themselves are tests/hwaccel.rs.
+        (
+            "GET /api/v1/transcode/hwaccel",
+            vec![call("GET", "/api/v1/transcode/hwaccel", 200)],
+        ),
+        (
+            "POST /api/v1/transcode/hwaccel/test",
+            vec![call("POST", "/api/v1/transcode/hwaccel/test", 200)],
+        ),
         (
             // A valid account would make the server talk to AniDB: only
             // the refusals here (the account itself: tests/anidb_server.rs).

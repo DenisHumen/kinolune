@@ -41,3 +41,7 @@ tools/recognition-eval/external/run.sh --misses tools/recognition-eval/external/
 Подробно по наборам и полям — [`report.md`](report.md).
 
 Остаток промахов guessit — в основном места, где проект решил иначе, и они закреплены нашими тестами: полное имя аниме-записи `Title - Subtitle - 05` и `Title Season 3 - 11` (так их называет AniDB), `The Office US`, группа без трекерного тега (`LOL`, не `LOL[ettv]`), сезон из папки `Show season 2/` поверх `s1` в имени файла, `The Godfather Part III` целиком. Остальное — редкие формы (`James_Bond-f21-…`, `VR.180`, номера дисков, обфусцированные имена без папки).
+
+## Бейзлайны guessit, hunch и Jellyfin (META-004)
+
+Выход самих парсеров на путях корпуса и сравнение с Kinolune по категориям — [`baselines/`](baselines/README.md), отчёт — [`../baselines/v0/meta004.md`](../baselines/v0/meta004.md).

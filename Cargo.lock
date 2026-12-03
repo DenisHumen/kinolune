@@ -3371,6 +3371,7 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
  "pa-discovery",
+ "pa-runtime",
  "pa-vfs",
  "reqwest",
  "rustls",
@@ -3479,6 +3480,7 @@ dependencies = [
  "pa-probe",
  "pa-proxy",
  "pa-remote",
+ "pa-remote-config",
  "pa-runtime",
  "pa-scanner",
  "pa-secrets",
@@ -3487,6 +3489,7 @@ dependencies = [
  "pa-storage",
  "pa-sync",
  "pa-trickplay",
+ "pa-update",
  "pa-vfs",
  "proptest",
  "rcgen",
