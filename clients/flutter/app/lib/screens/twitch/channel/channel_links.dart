@@ -33,6 +33,7 @@ import '../../../widgets/artwork_image.dart';
 import '../../../widgets/focusable.dart';
 import '../../../widgets/qr_code.dart';
 import '../../../widgets/settings_tiles.dart' show copyLink;
+import '../twitch_widgets.dart' show showOpenOnTwitch;
 
 /// A link the app may open: http(s), a host with a dot, no user info.
 @immutable
@@ -440,10 +441,10 @@ class ChannelLinksView extends StatelessWidget {
     );
   }
 
-  void _openOnTwitch(BuildContext context) {
-    final link = ChannelLink.parse('$channelUrl/about'); // l10n-ignore
-    if (link != null) unawaited(openChannelLink(context, link));
-  }
+  /// The channel's «About» on Twitch: the usual «Открыть на Twitch»
+  /// dialog (the Twitch app or the browser; a QR code on a TV).
+  void _openOnTwitch(BuildContext context) =>
+      unawaited(showOpenOnTwitch(context, '$channelUrl/about')); // l10n-ignore
 }
 
 /// A focusable button per link: its label and «откроется в браузере ·

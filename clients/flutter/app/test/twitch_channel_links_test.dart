@@ -113,7 +113,7 @@ void main() {
     test('only http and https with a real host; the domain is opened', () {
       final ok = _link('https://WWW.Example.com/shop?x=1');
       expect(ok.domain, 'example.com');
-      expect(ok.url.toString(), 'https://WWW.Example.com/shop?x=1');
+      expect(ok.url.toString(), 'https://www.example.com/shop?x=1');
       expect(_link('http://shop.example.org:8080/').domain, 'shop.example.org');
       expect(_link('https://пример.укр/').domain, 'пример.укр');
       for (final bad in [
@@ -213,13 +213,20 @@ void main() {
       expect(opened, [Uri.parse('https://shop.example.com/cozy')]);
 
       // The link in the text is clickable too.
-      await t.tapOnText(find.textRange.ofSubstring('discord.example.gg/cozy'));
+      await t.tapOnText(
+        find.textRange.ofSubstring('discord.example.gg/cozy').first,
+      );
       await settle(t, 4);
       expect(opened.last, Uri.parse('https://discord.example.gg/cozy'));
 
-      await _tap(t, _key('twitch-channel-panels'));
-      expect(opened.last, Uri.parse('https://www.twitch.tv/pixelheron/about'));
       expect(_key('twitch-link-qr'), findsNothing);
+      // «Все панели — на Twitch»: the usual «Открыть на Twitch» dialog.
+      await _tap(t, _key('twitch-channel-panels'));
+      expect(_key('twitch-open-dialog'), findsOneWidget);
+      expect(
+        find.text('https://www.twitch.tv/pixelheron/about'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('panels: banner link, text, lists, extensions on Twitch', (
