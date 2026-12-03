@@ -423,67 +423,37 @@ ThemeData buildKinoluneTheme(
     scrollbarTheme: ScrollbarThemeData(
       thumbColor: WidgetStatePropertyAll(overlay(.18)),
     ),
-    // Platforms not listed used to fall back to the zoom transition; they
-    // are listed now so that Reduce Motion covers them too.
-    pageTransitionsTheme: const PageTransitionsTheme(
+    // DSN-013: one token-driven transition on every platform (motion.page),
+    // so pages move the same way everywhere; Reduce Motion is a short fade.
+    pageTransitionsTheme: PageTransitionsTheme(
       builders: {
-        TargetPlatform.android: ReduceMotionPageTransitionsBuilder(
-          FadeForwardsPageTransitionsBuilder(),
-        ),
-        TargetPlatform.linux: ReduceMotionPageTransitionsBuilder(
-          FadeForwardsPageTransitionsBuilder(),
-        ),
-        TargetPlatform.iOS: ReduceMotionPageTransitionsBuilder(
-          ZoomPageTransitionsBuilder(),
-        ),
-        TargetPlatform.macOS: ReduceMotionPageTransitionsBuilder(
-          ZoomPageTransitionsBuilder(),
-        ),
-        TargetPlatform.windows: ReduceMotionPageTransitionsBuilder(
-          ZoomPageTransitionsBuilder(),
-        ),
-        TargetPlatform.fuchsia: ReduceMotionPageTransitionsBuilder(
-          ZoomPageTransitionsBuilder(),
-        ),
+        for (final p in TargetPlatform.values)
+          p: const KPageTransitionsBuilder(),
       },
     ),
   );
 }
 
-/// Reduce Motion (UI-021, 01 §4.7): when the system asks to remove
-/// animations (`MediaQuery.disableAnimations`: "Remove animations" on
-/// Android, "Reduce Motion" on iOS and macOS, "Show animations" off on
-/// Windows, GNOME's "Reduce animation"), a page fades in over the previous
-/// one instead of sliding or zooming; otherwise [base] is used.
-class ReduceMotionPageTransitionsBuilder extends PageTransitionsBuilder {
-  const ReduceMotionPageTransitionsBuilder(this.base);
+/// Page transition of the app (DSN-013, 01 §4.7): the new page fades in
+/// and rises by [rise] of its height over `motion.page` on the standard
+/// curve; the page below stays put.
+///
+/// Reduce Motion (UI-021): when the system asks to remove animations
+/// (`MediaQuery.disableAnimations`: "Remove animations" on Android, "Reduce
+/// Motion" on iOS and macOS, "Show animations" off on Windows, GNOME's
+/// "Reduce animation") or the app's own setting ([PaMotionSettings]) is
+/// on, the page only fades in over the previous one, without moving.
+class KPageTransitionsBuilder extends PageTransitionsBuilder {
+  const KPageTransitionsBuilder();
 
-  final PageTransitionsBuilder base;
-
-  static bool _reduced(BuildContext context) =>
-      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-
-  @override
-  Duration get transitionDuration => base.transitionDuration;
-
-  @override
-  Duration get reverseTransitionDuration => base.reverseTransitionDuration;
+  /// How far the incoming page rises, as a fraction of its height.
+  static const rise = .02;
 
   @override
-  DelegatedTransitionBuilder? get delegatedTransition {
-    final delegated = base.delegatedTransition;
-    if (delegated == null) return null;
-    return (context, animation, secondaryAnimation, allowSnapshotting, child) =>
-        _reduced(context)
-        ? child
-        : delegated(
-            context,
-            animation,
-            secondaryAnimation,
-            allowSnapshotting,
-            child,
-          );
-  }
+  Duration get transitionDuration => PaTokens.motionPage.duration;
+
+  @override
+  Duration get reverseTransitionDuration => PaTokens.motionPage.duration;
 
   @override
   Widget buildTransitions<T>(
@@ -493,19 +463,24 @@ class ReduceMotionPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    if (!_reduced(context)) {
-      return base.buildTransitions(
-        route,
-        context,
-        animation,
-        secondaryAnimation,
-        child,
+    final m = PaMotion.of(context);
+    if (m.reduceMotion) {
+      return FadeTransition(
+        key: const ValueKey('reduced-motion-transition'),
+        opacity: animation.drive(CurveTween(curve: Curves.easeOut)),
+        child: child,
       );
     }
+    final curved = animation.drive(CurveTween(curve: m.tokens.page.curve));
     return FadeTransition(
-      key: const ValueKey('reduced-motion-transition'),
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-      child: child,
+      key: const ValueKey('page-transition'),
+      opacity: curved,
+      child: SlideTransition(
+        position: curved.drive(
+          Tween(begin: const Offset(0, rise), end: Offset.zero),
+        ),
+        child: child,
+      ),
     );
   }
 }

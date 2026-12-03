@@ -4,12 +4,18 @@
 // ~1.10, cards ~1.08 on TV), gets a soft glow and drop shadow and a moving
 // specular "light" (parallax-light). Desktop hover uses a gentler version,
 // phones get a press effect (scale 0.97) instead.
+//
+// Reduce Motion (DSN-013, 01 §4.7): the OS flag or the app setting, read
+// through PaMotion — no scale, no breathing light and no light following
+// the pointer (no parallax or tilt); focus still shows by its border, glow
+// and a still light.
 
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
@@ -74,7 +80,7 @@ class _KFocusableState extends State<KFocusable>
   bool _focused = false;
   bool _hovered = false;
   bool _pressed = false;
-  Offset _pointer = const Offset(.3, .2);
+  Offset _pointer = _stillLight;
 
   /// Held OK / Select (QA-015): a short press activates on release, a long
   /// one opens the context menu.
@@ -150,20 +156,32 @@ class _KFocusableState extends State<KFocusable>
     widget.onActivate?.call();
   }
 
-  bool get _reduceMotion =>
-      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  bool get _reduceMotion => PaMotion.of(context).reduceMotion;
+
+  /// Where the light sits when it does not move (Reduce Motion).
+  static const _stillLight = Offset(.3, .2);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reduce Motion switched on while focused: stop the breathing light.
+    if (_reduceMotion && _breath.isAnimating) _breath.stop();
+  }
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    final motion = PaMotion.of(context);
+    final still = motion.reduceMotion;
     final active = _focused || _hovered;
-    final scale = _pressed
+    final rawScale = _pressed
         ? .97
         : _focused
         ? (widget.focusScale ?? d.focusScaleCard)
         : _hovered
         ? 1 + ((widget.focusScale ?? d.focusScaleCard) - 1) * .5
         : 1.0;
+    final scale = motion.scale(rawScale);
     final radius = BorderRadius.circular(widget.radius ?? d.cardRadius);
     final showGlow = _focused && (d.isTv || d.isDesktop);
 
@@ -172,7 +190,9 @@ class _KFocusableState extends State<KFocusable>
       builder: (context, child) {
         // Light drifts slowly on TV (no touchpad tilt), follows the pointer on desktop.
         final t = Curves.easeInOut.transform(_breath.value);
-        final light = d.isTv
+        final light = still
+            ? _stillLight
+            : d.isTv
             ? Offset(.15 + .5 * t, .1 + .15 * math.sin(t * math.pi))
             : _pointer;
         return Stack(
@@ -184,7 +204,7 @@ class _KFocusableState extends State<KFocusable>
                 child: IgnorePointer(
                   child: AnimatedOpacity(
                     opacity: active ? 1 : 0,
-                    duration: KMotion.focus,
+                    duration: motion.duration(KMotion.focus),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: radius,
@@ -254,6 +274,7 @@ class _KFocusableState extends State<KFocusable>
             },
             child: MouseRegion(
               onHover: (e) {
+                if (still) return;
                 final box = context.findRenderObject() as RenderBox?;
                 if (box == null || !box.hasSize) return;
                 setState(
@@ -287,10 +308,12 @@ class _KFocusableState extends State<KFocusable>
                     : (e) => widget.onContextMenu!(e.globalPosition),
                 child: AnimatedScale(
                   scale: scale,
-                  duration: _focused ? KMotion.focus : KMotion.focusOut,
+                  duration: motion.duration(
+                    _focused ? KMotion.focus : KMotion.focusOut,
+                  ),
                   curve: _focused ? KMotion.focusCurve : Curves.easeOut,
                   child: AnimatedContainer(
-                    duration: KMotion.focus,
+                    duration: motion.duration(KMotion.focus),
                     decoration: BoxDecoration(
                       borderRadius: radius,
                       boxShadow: showGlow

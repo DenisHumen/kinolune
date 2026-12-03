@@ -268,6 +268,21 @@ void main() {
       expect(find.byKey(const ValueKey('c')), findsOneWidget);
     });
 
+    testWidgets('A → B → A while A still fades out (UI-060)', (tester) async {
+      await tester.pumpWidget(swap('a'));
+      await tester.pumpWidget(swap('b'));
+      await tester.pump(const Duration(milliseconds: 210));
+      await tester.pump(const Duration(milliseconds: 100));
+      // a is fading out; a comes back: no duplicate key, a ends up shown.
+      await tester.pumpWidget(swap('a'));
+      await tester.pump(const Duration(milliseconds: 210));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('a')), findsOneWidget);
+      expect(find.byKey(const ValueKey('b')), findsNothing);
+    });
+
     testWidgets('Reduce Motion: swapped at once', (tester) async {
       await tester.pumpWidget(swap('a', reduce: true));
       await tester.pumpWidget(swap('b', reduce: true));
