@@ -121,6 +121,20 @@ impl Keys {
         }
     }
 
+    /// The AcoustID application key (MUS-017) compiled into this build, if
+    /// any: `PA_ACOUSTID_APP_KEY`, or `CARGO_PA_ACOUSTID_APP_KEY` from the
+    /// Flutter build hook. Same rules as
+    /// [`tmdb_from_build`](Self::tmdb_from_build). The user's own key is the
+    /// key of an application they registered at AcoustID themselves.
+    pub fn acoustid_from_build() -> Self {
+        Self {
+            project: option_env!("PA_ACOUSTID_APP_KEY")
+                .or(option_env!("CARGO_PA_ACOUSTID_APP_KEY"))
+                .and_then(ApiKey::new),
+            user: None,
+        }
+    }
+
     /// Replaces the project key (tests, tools, server config).
     pub fn with_project_key(mut self, key: Option<&str>) -> Self {
         self.project = key.and_then(ApiKey::new);

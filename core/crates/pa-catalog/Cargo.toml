@@ -15,6 +15,8 @@ publish.workspace = true
 server-tests = []
 
 [dependencies]
+# Compressed Chromaprint fingerprints for AcoustID (MUS-017).
+base64.workspace = true
 jpeg-encoder.workspace = true
 md4.workspace = true
 notify.workspace = true
@@ -33,6 +35,8 @@ pa-sync = { path = "../pa-sync" }
 pa-vfs = { path = "../pa-vfs" }
 # `.strm` links (NET-018).
 pa-vfs-http = { path = "../pa-vfs-http" }
+# Audio fingerprints for music recognised by sound (MUS-017, MIT).
+rusty-chromaprint.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
