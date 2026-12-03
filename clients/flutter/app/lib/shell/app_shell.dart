@@ -58,6 +58,7 @@ import '../widgets/focusable.dart';
 import '../widgets/hidden_semantics.dart';
 import '../widgets/logo.dart';
 import '../widgets/scan_status.dart';
+import '../widgets/tv_focus.dart';
 import 'breakpoints.dart';
 import 'section_active.dart';
 
@@ -506,12 +507,19 @@ class AppShellState extends State<AppShell> {
   void back() => _handleBack();
 
   void _handleBack() {
+    final d = KDensity.of(context);
+    // TV-002: in a row away from its start, Back first goes to the start
+    // (not in the top menu, whose sections are a row too).
+    if (d.isTv &&
+        !_menuFocus.values.any((n) => n.hasPrimaryFocus) &&
+        TvFocus.backToRowStart()) {
+      return;
+    }
     final nav = _navKeys[_section]!.currentState;
     if (nav != null && nav.canPop()) {
       nav.pop();
       return;
     }
-    final d = KDensity.of(context);
     if (d.isTv && !(_menuFocus[_section]!.hasFocus)) {
       _menuFocus[_section]!.requestFocus();
       return;
@@ -586,6 +594,8 @@ class AppShellState extends State<AppShell> {
       child: Shortcuts(
         shortcuts: const {
           SingleActivator(LogicalKeyboardKey.escape): _BackIntent(),
+          // TV-002: gamepad B is Back, as on Android TV.
+          SingleActivator(LogicalKeyboardKey.gameButtonB): _BackIntent(),
         },
         child: Actions(
           actions: {

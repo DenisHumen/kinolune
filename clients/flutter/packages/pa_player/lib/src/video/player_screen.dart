@@ -1540,7 +1540,9 @@ class PlayerScreenState extends State<PlayerScreen>
     if (upNext.visible) {
       if (k == LogicalKeyboardKey.escape ||
           k == LogicalKeyboardKey.goBack ||
-          k == LogicalKeyboardKey.browserBack) {
+          k == LogicalKeyboardKey.browserBack ||
+          // TV-002: gamepad B is Back, as on Android TV.
+          k == LogicalKeyboardKey.gameButtonB) {
         if (!repeat) upNext.hide();
         return KeyEventResult.handled;
       }
@@ -1559,7 +1561,9 @@ class PlayerScreenState extends State<PlayerScreen>
     if (engine.state.value.error != null) {
       if (k == LogicalKeyboardKey.escape ||
           k == LogicalKeyboardKey.goBack ||
-          k == LogicalKeyboardKey.browserBack) {
+          k == LogicalKeyboardKey.browserBack ||
+          // TV-002: gamepad B is Back, as on Android TV.
+          k == LogicalKeyboardKey.gameButtonB) {
         if (!repeat) exit();
         return KeyEventResult.handled;
       }
@@ -1567,7 +1571,9 @@ class PlayerScreenState extends State<PlayerScreen>
     }
     if (k == LogicalKeyboardKey.escape ||
         k == LogicalKeyboardKey.goBack ||
-        k == LogicalKeyboardKey.browserBack) {
+        k == LogicalKeyboardKey.browserBack ||
+        // TV-002: gamepad B is Back, as on Android TV.
+        k == LogicalKeyboardKey.gameButtonB) {
       if (!repeat) handleBack();
       return KeyEventResult.handled;
     }
