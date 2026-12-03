@@ -24,6 +24,12 @@ on:
       - "core/crates/pa-vfs-webdav/src/**"
       - "core/crates/pa-skip/src/import.rs"
       - "core/crates/pa-lyrics/src/**"
+      - "server/src/fuzzing.rs"
+      - "server/src/media.rs"
+      - "server/src/stream.rs"
+      - "server/src/transcode/hls.rs"
+      - "server/src/transcode/keyframes.rs"
+      - "server/src/transcode/probe.rs"
       - ".github/workflows/fuzz.yml"
   schedule:
     - cron: "41 1 * * *" # nightly, 30 minutes per target
@@ -65,6 +71,12 @@ jobs:
           - webdav_propfind
           - skip_markers
           - lyrics_text
+          # SRV-017: what clients and media files send to the server.
+          - server_range
+          - server_hls_link
+          - server_path
+          - server_matroska_cues
+          - server_probe_json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
