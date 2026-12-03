@@ -101,8 +101,12 @@ void main() {
       final path = f.path.replaceAll(r'\', '/');
       if (path.endsWith('lib/branding.dart')) continue;
       if (path.contains('/l10n/')) continue;
-      final text = f.readAsStringSync();
-      if (text.contains('Kinolune+') || text.contains('kPlusName')) {
+      // Comments may name the subscription; code may not.
+      final code = f
+          .readAsLinesSync()
+          .where((line) => !line.trimLeft().startsWith('//'))
+          .join('\n');
+      if (code.contains('Kinolune+') || code.contains('kPlusName')) {
         if (!path.endsWith('lib/widgets/kinolune_plus.dart')) {
           offenders.add(path);
         }
