@@ -1,0 +1,129 @@
+---
+// SPDX-License-Identifier: MPL-2.0
+// Kinolune+ checkout (SUB-010, ADR-NNNN): /uk/plus/checkout/, /en/…, /ru/….
+// Built only with SITE_PLUS=1 (hidden until the launch, src/lib/plus.mjs).
+//
+// The full desktop app opens this page as
+//   …/plus/checkout/#plan=annual&link=<one-time account-link token>
+// The fragment never reaches the host; the script reads it, removes it from
+// the address bar and hands the token to Paddle as custom_data, from where
+// the backend's webhook (SUB-024) maps the purchase to the account.
+// Paddle.js is loaded only when the user presses "Pay".
+import Base from '../../../layouts/Base.astro';
+import { locales, useStrings } from '../../../i18n/strings.mjs';
+import { checkout, paddleJs, plusLaunched } from '../../../lib/plus.mjs';
+
+export function getStaticPaths() {
+  if (!plusLaunched) return [];
+  return locales.map((lang) => ({ params: { lang } }));
+}
+
+const { lang } = Astro.params;
+const t = useStrings(lang);
+const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
+---
+<Base lang={lang} title={t('plus.meta.title')} description={t('plus.meta.description')} path="plus/checkout/">
+  <section class="hero">
+    <p class="badge">{t('plus.sandbox')}</p>
+    <h1>{t('plus.title')}</h1>
+    <p class="lead">{t('plus.lead')}</p>
+  </section>
+
+  <section
+    class="section"
+    id="checkout"
+    data-paddle-js={paddleJs}
+    data-env={checkout.environment}
+    data-token={checkout.token}
+    data-lang={lang}
+  >
+    <form class="plans" id="plans">
+      <fieldset class="cards">
+        <legend class="sr-only">{t('plus.plans')}</legend>
+        {checkout.plans.map((p) => (
+          <label class="card glass plan">
+            <input type="radio" name="plan" value={p.id} data-price={p.price} disabled={!p.price} checked={p.id === 'annual'} />
+            <span class="card-title">{t(`plus.plan.${p.id}`)}</span>
+            <span class="plan-price">{p.label || t('plus.price.tbd')}</span>
+            <span class="muted small">{t(`plus.plan.${p.id}.note`)}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div class="actions">
+        <button class="button primary" type="submit" id="pay" disabled={!ready}>{t('plus.pay')}</button>
+      </div>
+    </form>
+    <p class="muted" id="status" role="status" aria-live="polite">{ready ? '' : t('plus.notReady')}</p>
+    <p class="muted small">{t('plus.free')}</p>
+    <p class="muted small">{t('plus.privacy')}</p>
+    <template id="msg-no-link">{t('plus.noLink')}</template>
+    <template id="msg-failed">{t('plus.failed')}</template>
+    <template id="msg-done">{t('plus.done')}</template>
+  </section>
+
+  <script is:inline>
+    (() => {
+      const root = document.getElementById('checkout');
+      const form = document.getElementById('plans');
+      const pay = document.getElementById('pay');
+      const status = document.getElementById('status');
+      if (!root || !form || !pay || !status) return;
+      const say = (id) => { status.textContent = document.getElementById(id).content.textContent; };
+
+      // Read the fragment once and drop it from the address bar and history.
+      const params = new URLSearchParams(location.hash.slice(1));
+      const link = params.get('link') ?? '';
+      const wanted = params.get('plan');
+      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+      const linked = /^[A-Za-z0-9_-]{22,128}$/.test(link);
+      if (wanted) {
+        const radio = form.querySelector(`input[name="plan"][value="${CSS.escape(wanted)}"]:not([disabled])`);
+        if (radio) radio.checked = true;
+      }
+      if (!linked) {
+        // A purchase that cannot be tied to an account is not offered.
+        pay.disabled = true;
+        say('msg-no-link');
+        return;
+      }
+
+      let paddle = null;
+      const load = () => paddle ?? (paddle = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = root.dataset.paddleJs;
+        s.async = true;
+        s.onload = () => (window.Paddle ? resolve(window.Paddle) : reject(new Error('no Paddle')));
+        s.onerror = reject;
+        document.head.appendChild(s);
+      }).then((P) => {
+        P.Environment.set(root.dataset.env);
+        P.Initialize({
+          token: root.dataset.token,
+          eventCallback: (e) => { if (e && e.name === 'checkout.completed') say('msg-done'); },
+        });
+        return P;
+      }));
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const plan = form.querySelector('input[name="plan"]:checked');
+        if (!plan || !plan.dataset.price) return;
+        pay.disabled = true;
+        status.textContent = '';
+        try {
+          const P = await load();
+          P.Checkout.open({
+            items: [{ priceId: plan.dataset.price, quantity: 1 }],
+            customData: { kinolune_link: link },
+            settings: { displayMode: 'overlay', theme: 'dark', locale: root.dataset.lang, allowLogout: false },
+          });
+        } catch (_) {
+          paddle = null;
+          say('msg-failed');
+        } finally {
+          pay.disabled = false;
+        }
+      });
+    })();
+  </script>
+</Base>

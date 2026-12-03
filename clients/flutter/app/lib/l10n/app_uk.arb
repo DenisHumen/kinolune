@@ -1172,6 +1172,8 @@
   "personalUnrated": "Без оцінки",
   "personalVideoCount": "{count, plural, one{{count} відео} few{{count} відео} many{{count} відео} other{{count} відео}}",
   "personalWait": "Забагато невдалих спроб, зачекайте {time}",
+  "plusCheckoutFailed": "Не вдалося відкрити сторінку оплати. Перевірте підключення і спробуйте ще раз.",
+  "plusCheckoutGet": "Оформити {name}",
   "profilesActive": "Поточний",
   "profilesAdd": "Додати профіль",
   "profilesAddKid": "Додати дитячий профіль",

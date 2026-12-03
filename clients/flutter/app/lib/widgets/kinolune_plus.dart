@@ -12,7 +12,10 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../billing/plus_checkout.dart';
 import '../branding.dart';
+import '../l10n/l10n.dart';
+import '../services/external_links.dart';
 
 /// Whether the subscription has launched (M13). Until then nothing paid is
 /// shown, whatever the entitlements say.
@@ -61,17 +64,77 @@ class KinolunePlusBadge extends StatelessWidget {
 /// Where the account and the subscription will live in Settings and About.
 /// Builds nothing before the launch (M13).
 class KinolunePlusAccountSlot extends StatelessWidget {
-  const KinolunePlusAccountSlot({super.key});
+  const KinolunePlusAccountSlot({super.key, this.checkoutLink});
+
+  /// Issues the account-link token for the web checkout; defaults to
+  /// [plusCheckoutLinkIssuer] (null until the cloud account sign-in).
+  final CheckoutLinkIssuer? checkoutLink;
 
   @override
   Widget build(BuildContext context) {
     if (!_launched) return const SizedBox.shrink();
     // SUB-010 fills this in (sign-in, plan, manage). Until then a launched
-    // build shows only the name, so the place is visible in tests.
-    return const Padding(
-      key: ValueKey('kinolune-plus-account'),
-      padding: EdgeInsets.symmetric(vertical: 8),
-      child: Align(alignment: Alignment.centerLeft, child: KinolunePlusBadge()),
+    // build shows the name and, in full builds with a signed-in account,
+    // the button to the site's checkout (ADR-NNNN).
+    final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
+    return Padding(
+      key: const ValueKey('kinolune-plus-account'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const KinolunePlusBadge(),
+            if (plusWebCheckoutAllowed && issuer != null)
+              _GetPlusButton(issuer: issuer),
+          ],
+        ),
+      ),
     );
   }
+}
+
+/// "Get Kinolune+" (full builds): asks the backend for a link token and
+/// opens the site's checkout in the browser.
+class _GetPlusButton extends StatefulWidget {
+  const _GetPlusButton({required this.issuer});
+
+  final CheckoutLinkIssuer issuer;
+
+  @override
+  State<_GetPlusButton> createState() => _GetPlusButtonState();
+}
+
+class _GetPlusButtonState extends State<_GetPlusButton> {
+  bool _busy = false;
+
+  Future<void> _open() async {
+    final languageCode = Localizations.localeOf(context).languageCode;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failed = context.l10n.plusCheckoutFailed;
+    setState(() => _busy = true);
+    var opened = false;
+    try {
+      final token = await widget.issuer();
+      final url = token == null
+          ? null
+          : plusCheckoutUri(linkToken: token, languageCode: languageCode);
+      if (url != null) opened = await openExternalLink(url);
+    } catch (_) {
+      opened = false;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!opened) messenger?.showSnackBar(SnackBar(content: Text(failed)));
+  }
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    key: const ValueKey('kinolune-plus-get'),
+    onPressed: _busy ? null : _open,
+    child: Text(context.l10n.plusCheckoutGet(kPlusName)),
+  );
 }

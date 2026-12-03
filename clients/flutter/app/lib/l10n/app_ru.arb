@@ -1172,6 +1172,8 @@
   "personalUnrated": "Без оценки",
   "personalVideoCount": "{count, plural, one{{count} видео} few{{count} видео} many{{count} видео} other{{count} видео}}",
   "personalWait": "Слишком много неверных попыток, подождите {time}",
+  "plusCheckoutFailed": "Не удалось открыть страницу оплаты. Проверьте подключение и попробуйте ещё раз.",
+  "plusCheckoutGet": "Оформить {name}",
   "profilesActive": "Текущий",
   "profilesAdd": "Добавить профиль",
   "profilesAddKid": "Добавить детский профиль",

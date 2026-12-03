@@ -4585,6 +4585,15 @@
       }
     }
   },
+  "plusCheckoutFailed": "Couldn't open the checkout page. Check the connection and try again.",
+  "plusCheckoutGet": "Get {name}",
+  "@plusCheckoutGet": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "profilesActive": "Current",
   "@profilesActive": {
     "description": "Badge of the active profile in the list."
