@@ -83,11 +83,18 @@ pub(crate) struct AppState {
     anidb: crate::anidb::AnidbControl,
     previews: crate::trickplay::Previews,
     storage: crate::storage::Storage,
+    twitch: crate::twitch::TwitchControl,
 }
 
 impl FromRef<AppState> for crate::storage::Storage {
     fn from_ref(state: &AppState) -> Self {
         state.storage.clone()
+    }
+}
+
+impl FromRef<AppState> for crate::twitch::TwitchControl {
+    fn from_ref(state: &AppState) -> Self {
+        state.twitch.clone()
     }
 }
 
@@ -240,6 +247,10 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
             crate::anidb::set,
             crate::anidb::remove
         ))
+        .routes(routes!(crate::twitch::status, crate::twitch::sign_out))
+        .routes(routes!(crate::twitch::login))
+        .routes(routes!(crate::twitch::rules))
+        .routes(routes!(crate::twitch::set_rule, crate::twitch::delete_rule))
         .routes(routes!(crate::trickplay::trickplay))
         .routes(routes!(crate::trickplay::frame))
         .routes(routes!(crate::storage::dashboard))
@@ -274,6 +285,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             optimizer: server.optimizer().clone(),
             family: server.family().clone(),
             anidb: server.anidb().clone(),
+            twitch: server.twitch().clone(),
             previews: server.previews().clone(),
             storage: server.storage().clone(),
         })

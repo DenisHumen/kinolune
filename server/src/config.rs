@@ -111,6 +111,10 @@ pub const ENV_TRANSCODE: &str = "ALPHA_MEDIA_TRANSCODE";
 pub const ENV_SECRETS_KEY_FILE: &str = "ALPHA_MEDIA_SECRETS_KEY_FILE";
 /// See [`ENV_LISTEN`]: [`SecretsConfig::create_key_file`] (`on` or `off`).
 pub const ENV_SECRETS_KEY_CREATE: &str = "ALPHA_MEDIA_SECRETS_KEY_CREATE";
+/// See [`ENV_LISTEN`]: [`TwitchConfig::client_id`].
+pub const ENV_TWITCH_CLIENT_ID: &str = "ALPHA_MEDIA_TWITCH_CLIENT_ID";
+/// See [`ENV_LISTEN`]: [`TwitchConfig::enabled`] (`on` or `off`).
+pub const ENV_TWITCH: &str = "ALPHA_MEDIA_TWITCH";
 /// Set by systemd for a unit with `LoadCredential=`: the key is taken from
 /// [`CREDENTIAL_SECRETS_KEY`] in it when no key file is configured.
 pub const ENV_CREDENTIALS_DIRECTORY: &str = "CREDENTIALS_DIRECTORY";
@@ -159,6 +163,47 @@ pub struct Config {
     pub secrets: SecretsConfig,
     /// Storage targets, quotas and retention (SRV-015).
     pub storage: StorageConfig,
+    /// Twitch jobs: sign-in, live monitor, recordings (SRV-016).
+    pub twitch: TwitchConfig,
+}
+
+/// Twitch on the server (`[twitch]`, SRV-016, full builds with the
+/// `twitch` feature). The owner signs in from the admin
+/// (`POST /api/v1/twitch/login`, Device Code Flow); the tokens are kept in
+/// the encrypted secrets file, never here.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TwitchConfig {
+    /// Monitor and record at all.
+    pub enabled: bool,
+    /// Public Twitch application id (no secret exists). `None`: the id the
+    /// release build was made with (`KINOLUNE_TWITCH_CLIENT_ID`), if any.
+    pub client_id: Option<String>,
+    /// Folder of the recordings (storage target `twitch_live`, kind
+    /// `recordings`), used when the target does not exist yet. `None`:
+    /// `<data_dir>/twitch/recordings`.
+    pub recordings_dir: Option<PathBuf>,
+}
+
+impl Default for TwitchConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            client_id: None,
+            recordings_dir: None,
+        }
+    }
+}
+
+impl TwitchConfig {
+    /// The application id in use: the config, else the build's.
+    pub fn client_id(&self) -> Option<String> {
+        self.client_id
+            .clone()
+            .or_else(|| option_env!("KINOLUNE_TWITCH_CLIENT_ID").map(str::to_owned))
+            .map(|c| c.trim().to_owned())
+            .filter(|c| !c.is_empty())
+    }
 }
 
 /// Storage of the server (`[storage]`, SRV-015): targets jobs write to,
@@ -521,6 +566,7 @@ impl Default for Config {
             trickplay: TrickplayConfig::default(),
             secrets: SecretsConfig::default(),
             storage: StorageConfig::default(),
+            twitch: TwitchConfig::default(),
         }
     }
 }
@@ -649,6 +695,12 @@ impl Config {
         }
         if let Some(key) = var(ENV_TMDB_KEY).filter(|k| !k.trim().is_empty()) {
             self.metadata.tmdb_api_key = Some(key);
+        }
+        if let Some(id) = var(ENV_TWITCH_CLIENT_ID).filter(|k| !k.trim().is_empty()) {
+            self.twitch.client_id = Some(id);
+        }
+        if let Some(value) = var(ENV_TWITCH) {
+            self.twitch.enabled = parse_switch(ENV_TWITCH, &value)?;
         }
         if let Some(key) = var(ENV_FAMILY_KEY).filter(|k| !k.trim().is_empty()) {
             self.family.key = Some(key);

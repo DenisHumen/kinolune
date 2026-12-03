@@ -20,6 +20,21 @@ path = "src/main.rs"
 # Entry points for the cargo-fuzz targets in core/fuzz (SRV-017): parsers of
 # what a client or a media file sends, without a running server.
 fuzzing = []
+# Twitch jobs on the server (SRV-016, full flavour only): the owner's
+# sign-in (Device Code Flow), the live monitor (TWI-009) and recordings by
+# the household's rules (TWI-018). The release builds (Docker image, server
+# binaries) turn it on; without it `/api/v1/twitch` answers "not in this
+# build". Store builds never link the server.
+twitch = [
+    "dep:pa-flavor",
+    "pa-flavor/twitch-native",
+    "pa-flavor/twitch-archive",
+    "dep:pa-remote-config",
+    "dep:pa-twitch",
+    "dep:pa-twitch-archive",
+    "dep:pa-twitch-chat",
+    "dep:pa-twitch-live",
+]
 
 [dependencies]
 axum = { workspace = true, features = ["http1", "json", "query", "tokio", "ws"] }
@@ -51,6 +66,13 @@ pa-sync = { path = "../core/crates/pa-sync" }
 pa-probe = { path = "../core/crates/pa-probe" }
 pa-trickplay = { path = "../core/crates/pa-trickplay" }
 pa-vfs = { path = "../core/crates/pa-vfs" }
+# SRV-016 (feature `twitch`): Twitch sign-in, live monitor and recordings.
+pa-flavor = { path = "../core/crates/pa-flavor", optional = true }
+pa-remote-config = { path = "../core/crates/pa-remote-config", optional = true }
+pa-twitch = { path = "../core/crates/pa-twitch", optional = true }
+pa-twitch-archive = { path = "../core/crates/pa-twitch-archive", optional = true }
+pa-twitch-chat = { path = "../core/crates/pa-twitch-chat", optional = true }
+pa-twitch-live = { path = "../core/crates/pa-twitch-live", optional = true, features = ["library"] }
 rcgen = { workspace = true, features = ["crypto", "pem", "ring"] }
 rustls = { workspace = true, features = ["ring", "std", "tls12"] }
 serde.workspace = true

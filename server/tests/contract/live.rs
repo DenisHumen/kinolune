@@ -484,6 +484,35 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "GET /api/v1/files/{id}/trickplay/{position_ms}",
             vec![call("GET", "/api/v1/files/1/trickplay/1000", 401)],
         ),
+        // Twitch (SRV-016): no application id in tests, so not available
+        // in any build; the monitor itself: `server/tests/twitch_server.rs`.
+        (
+            "GET /api/v1/twitch",
+            vec![call("GET", "/api/v1/twitch", 200)],
+        ),
+        (
+            "DELETE /api/v1/twitch",
+            vec![call("DELETE", "/api/v1/twitch", 204)],
+        ),
+        (
+            "POST /api/v1/twitch/login",
+            vec![call("POST", "/api/v1/twitch/login", 409)],
+        ),
+        (
+            "GET /api/v1/twitch/rules",
+            vec![call("GET", "/api/v1/twitch/rules", 200)],
+        ),
+        (
+            "PUT /api/v1/twitch/rules/{channel}",
+            vec![
+                json("PUT", "/api/v1/twitch/rules/a-b", "{}", 400),
+                json("PUT", "/api/v1/twitch/rules/twitchdev", "{}", 409),
+            ],
+        ),
+        (
+            "DELETE /api/v1/twitch/rules/{channel}",
+            vec![call("DELETE", "/api/v1/twitch/rules/141981764", 404)],
+        ),
         // Storage (SRV-015): `server/tests/storage.rs` covers the flows.
         (
             "GET /api/v1/storage",

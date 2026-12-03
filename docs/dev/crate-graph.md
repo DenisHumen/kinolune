@@ -183,6 +183,7 @@ flowchart LR
   pa_scanner --> pa_vfs
   pa_server --> pa_catalog
   pa_server --> pa_discovery
+  pa_server --> pa_flavor
   pa_server --> pa_imagecache
   pa_server --> pa_jobs
   pa_server --> pa_library
@@ -193,6 +194,7 @@ flowchart LR
   pa_server --> pa_probe
   pa_server -. dev .-> pa_proxy
   pa_server -. dev .-> pa_remote
+  pa_server --> pa_remote_config
   pa_server --> pa_runtime
   pa_server -. dev .-> pa_scanner
   pa_server --> pa_secrets
@@ -201,6 +203,10 @@ flowchart LR
   pa_server --> pa_storage
   pa_server --> pa_sync
   pa_server --> pa_trickplay
+  pa_server --> pa_twitch
+  pa_server --> pa_twitch_archive
+  pa_server --> pa_twitch_chat
+  pa_server --> pa_twitch_live
   pa_server --> pa_vfs
   pa_server_notice --> pa_discovery
   pa_server_notice --> pa_runtime

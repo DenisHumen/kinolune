@@ -38,6 +38,9 @@ Environment (overrides the file):
                           directory (a Docker secret, `openssl rand -hex 32`)
   ALPHA_MEDIA_SECRETS_KEY_CREATE  on: make that key file when it is missing
                           (a volume of its own in Docker Compose)
+  ALPHA_MEDIA_TWITCH      on (default) or off: Twitch monitor and recordings
+                          (builds with the twitch feature)
+  ALPHA_MEDIA_TWITCH_CLIENT_ID  public Twitch application id for the sign-in
 ";
 
 /// Held by a running server; `rotate-token-key` refuses to run beside it.
