@@ -1356,6 +1356,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreMatchCandidate dco_decode_core_match_candidate(dynamic raw);
 
   @protected
+  CoreMatchNotice dco_decode_core_match_notice(dynamic raw);
+
+  @protected
   CoreMatchSignals dco_decode_core_match_signals(dynamic raw);
 
   @protected
@@ -2057,6 +2060,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreMatchCandidate> dco_decode_list_core_match_candidate(dynamic raw);
+
+  @protected
+  List<CoreMatchNotice> dco_decode_list_core_match_notice(dynamic raw);
 
   @protected
   List<CoreMusicArtistInfo> dco_decode_list_core_music_artist_info(dynamic raw);
@@ -3979,6 +3985,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreMatchNotice sse_decode_core_match_notice(SseDeserializer deserializer);
+
+  @protected
   CoreMatchSignals sse_decode_core_match_signals(SseDeserializer deserializer);
 
   @protected
@@ -4896,6 +4905,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreMatchCandidate> sse_decode_list_core_match_candidate(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreMatchNotice> sse_decode_list_core_match_notice(
     SseDeserializer deserializer,
   );
 
@@ -7414,6 +7428,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_match_notice(
+    CoreMatchNotice self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_match_signals(
     CoreMatchSignals self,
     SseSerializer serializer,
@@ -8649,6 +8669,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_match_candidate(
     List<CoreMatchCandidate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_match_notice(
+    List<CoreMatchNotice> self,
     SseSerializer serializer,
   );
 

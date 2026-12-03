@@ -52,6 +52,7 @@ import 'playback_media3.dart';
 import 'display_match_settings.dart';
 import 'downloads_screen.dart';
 import 'haptics_settings.dart';
+import 'home_live_shelf.dart' show HomeLiveRefresh, homeLiveRefreshOptions;
 import 'onboarding_screen.dart';
 import 'show_detail_screen.dart' show orderLabel;
 import 'sources_screen.dart';
@@ -1230,6 +1231,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
         const AnimeDbSettings(),
         // META-012: the optional TheTVDB and Fanart.tv keys.
         const _ExtraProviderKeys(),
+        // META-011: the optional AniDB account, desktops only.
+        if (AppServices.anidbAvailable) const _AnidbAccount(),
       ],
     );
   }
@@ -1336,6 +1339,99 @@ class _ExtraProviderKeysState extends State<_ExtraProviderKeys> {
               );
               if (!context.mounted) return;
               _say(context, l.settingsExtraKeysSaved);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The user's AniDB account (META-011): with it the desktop recognises
+/// anime by the file's ed2k hash through AniDB, and the hash wins over the
+/// name. Optional; kept in the secure store.
+class _AnidbAccount extends StatefulWidget {
+  const _AnidbAccount();
+
+  @override
+  State<_AnidbAccount> createState() => _AnidbAccountState();
+}
+
+class _AnidbAccountState extends State<_AnidbAccount> {
+  final _user = TextEditingController();
+  final _password = TextEditingController();
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loaded) return;
+    _loaded = true;
+    Services.read(context).anidbAccount().then((a) {
+      if (!mounted) return;
+      setState(() {
+        _user.text = a.user ?? '';
+        _password.text = a.password ?? '';
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _user.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l = context.l10n;
+    return Padding(
+      key: const ValueKey('settings-anidb'),
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l.settingsAnidbTitle, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(l.settingsAnidbHint, style: theme.textTheme.labelSmall),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: TextField(
+              key: const ValueKey('settings-anidb-user'),
+              controller: _user,
+              autocorrect: false,
+              decoration: InputDecoration(labelText: l.settingsAnidbUser),
+              maxLines: 1,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: TextField(
+              key: const ValueKey('settings-anidb-password'),
+              controller: _password,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(labelText: l.settingsAnidbPassword),
+              maxLines: 1,
+            ),
+          ),
+          const SizedBox(height: 10),
+          KButton(
+            key: const ValueKey('settings-anidb-save'),
+            label: l.commonSave,
+            onPressed: () async {
+              await Services.read(context)
+                  .setAnidbAccount(user: _user.text, password: _password.text);
+              if (!context.mounted) return;
+              final cleared =
+                  _user.text.trim().isEmpty || _password.text.isEmpty;
+              _say(
+                context,
+                cleared ? l.settingsAnidbRemoved : l.settingsAnidbSaved,
+              );
             },
           ),
         ],
@@ -1460,6 +1556,24 @@ class _TwitchSection extends StatelessWidget {
             subtitle: l.settingsShowTwitchSubtitle,
             value: show,
             onChanged: services.setShowTwitch,
+          ),
+        ),
+        // TWI-046: how often «Сейчас в эфире» on Home asks Twitch.
+        ValueListenableBuilder<Duration>(
+          valueListenable: HomeLiveRefresh.of(services.preferences),
+          builder: (context, period, _) => SettingsChoiceTile<Duration>(
+            key: const ValueKey('settings-home-live-refresh'),
+            icon: Icons.update_rounded,
+            title: l.settingsHomeLiveRefresh,
+            hint: l.settingsHomeLiveRefreshHint,
+            value: period,
+            options: homeLiveRefreshOptions,
+            label: (d) => switch (d.inSeconds) {
+              < 60 => l.settingsHomeLiveEverySeconds(d.inSeconds),
+              60 => l.settingsHomeLiveEveryMinute,
+              _ => l.settingsHomeLiveEveryMinutes(d.inMinutes),
+            },
+            onChanged: HomeLiveRefresh.of(services.preferences).set,
           ),
         ),
         // TWI-009: "X is live" for favourites, with what the platform can

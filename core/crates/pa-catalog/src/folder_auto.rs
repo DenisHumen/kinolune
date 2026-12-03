@@ -24,13 +24,17 @@
 //! been unreachable for [`SWITCH_AFTER_MS`]. A folder that has other
 //! devices and can be reached is kept: no flapping. Moving on, the own
 //! ops of the folder left behind (if it can be read) go to the new one.
+//!
+//! With a family (BUG-040) only journals of its members count, so
+//! journals someone else put into a share do not steer the pick, and only
+//! own ops signed by this device move along.
 
 use std::cmp::Reverse;
 use std::path::Path;
 use std::sync::Arc;
 
 use pa_library::rusqlite::{OptionalExtension, params};
-use pa_sync::folder::{Folder, JournalInfo};
+use pa_sync::folder::{Folder, FolderTrust, JournalInfo};
 use pa_vfs::Vfs;
 
 use crate::{Catalog, Error, now_ms};
@@ -236,7 +240,7 @@ impl Catalog {
     /// Checks the automatic folder before a round (see the module docs).
     /// Does nothing when the user picked a folder or turned it off.
     /// Callers hold [`Catalog::folder_lock`].
-    pub(crate) fn auto_pick(&self, me: &str) -> Result<(), Error> {
+    pub(crate) fn auto_pick(&self, me: &str, trust: Option<&dyn FolderTrust>) -> Result<(), Error> {
         let row = self.folder_row()?;
         if row.as_ref().is_some_and(|r| !r.auto) || (row.is_none() && self.folder_off()?) {
             return Ok(());
@@ -284,9 +288,12 @@ impl Catalog {
             let Ok(vfs) = self.connect(candidate.id) else {
                 continue;
             };
-            let Ok(journals) = Folder::new(vfs.as_ref()).journals() else {
+            let Ok(mut journals) = Folder::new(vfs.as_ref()).journals() else {
                 continue;
             };
+            if let Some(trust) = trust {
+                journals.retain(|j| j.device == me || trust.check_device(&j.device).is_ok());
+            }
             surveys.push(Survey {
                 candidate,
                 order,
@@ -324,7 +331,13 @@ impl Catalog {
                 let carried = row
                     .as_ref()
                     .and_then(|r| surveys.iter().find(|s| s.candidate.id == r.source_id))
-                    .and_then(|s| Folder::new(s.vfs.as_ref()).own_ops(me).ok())
+                    .and_then(|s| {
+                        let f = match trust {
+                            Some(t) => Folder::with_trust(s.vfs.as_ref(), t),
+                            None => Folder::new(s.vfs.as_ref()),
+                        };
+                        f.own_ops(me).ok()
+                    })
                     .unwrap_or_default();
                 tracing::info!(
                     target: "pa_catalog::folder_sync",

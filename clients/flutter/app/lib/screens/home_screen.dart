@@ -2,7 +2,8 @@
 //
 // Home (UI-007): hero, the shared Continue row, Up Next, recently added,
 // favorites and smart shelves pinned to Home, genre rows, «Мои видео»
-// (LIB-025), music and sources. Each row follows its own library stream ([HomeFeed]), so a
+// (LIB-025), music and sources. With the Streams module on, «Сейчас в эфире»
+// (TWI-046) is the first row. Each row follows its own library stream ([HomeFeed]), so a
 // change (saved progress, a watcher rescan) updates that row in place.
 
 import 'dart:async';
@@ -11,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
 import '../sources/server_family.dart';
@@ -24,6 +26,7 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'file_browser_screen.dart';
 import 'home_feed.dart';
+import 'home_live_shelf.dart';
 import 'library_item_menu.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'own_videos.dart';
@@ -125,7 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final albums = groupAlbums(l, tracks);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
       // LIB-025: only the user's own clips — show them, not "empty".
-      return HomeOwnVideosOrEmpty(
+      final empty = HomeOwnVideosOrEmpty(
         empty: EmptyState(
           icon: Icons.video_library_outlined,
           title: l.homeEmptyTitle,
@@ -140,6 +143,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
+      );
+      // TWI-046: live streams above an empty library too (a Streams-only
+      // user); the row takes no room when there is nothing live.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
+          Expanded(child: empty),
+        ],
       );
     }
     final initial = movies.isNotEmpty
@@ -157,10 +169,14 @@ class _HomeScreenState extends State<HomeScreen> {
           )
         else
           SizedBox(height: d.safeTop(context)),
+        // TWI-046: «Сейчас в эфире», the first row while Streams is on.
+        const HomeLiveShelf(key: ValueKey('home-live')),
         // SYNC-003: a title another paired device plays right now.
         const HandoffBanner(),
         // META-034: unsure recognitions, one tap from home.
         const HomeReviewBanner(),
+        // META-011: names an AniDB hash overrode, said once.
+        const HashNoticesBanner(),
         // SRV-021: a Kinolune server without an owner on the network.
         const ServerFoundBanner(),
         _Watch<List<ContinueEntry>>(
