@@ -73,7 +73,7 @@ boot() {
 in_ctr() { docker exec -e LANG=C.UTF-8 "$ctr" "$@"; }
 health() {
     for _ in $(seq 1 60); do
-        if in_ctr sh -c 'curl -fsk --max-time 3 https://127.0.0.1:8487/health' 2>/dev/null | grep -q '"status":"ok"'; then
+        if in_ctr sh -c 'curl -fsk --max-time 3 https://127.0.0.1:8487/health' 2>/dev/null | grep '"status":"ok"' >/dev/null; then
             return 0
         fi
         sleep 1
@@ -109,7 +109,7 @@ grep -q 'found automatically' "$work/1.log" || fail "no final message"
 grep -q 'Address:  https://' "$work/1.log" || fail "no address printed"
 # A fresh server has no owner: /health says so and the installer prints the
 # one-time setup code the app asks for (ADR-0162, ADR-0188).
-in_ctr sh -c 'curl -fsk --max-time 3 https://127.0.0.1:8487/health' | grep -q '"setup_required":true' || fail "/health: setup_required is not true on a fresh server"
+in_ctr sh -c 'curl -fsk --max-time 3 https://127.0.0.1:8487/health' | grep '"setup_required":true' >/dev/null || fail "/health: setup_required is not true on a fresh server"
 code=$(in_ctr cat /var/lib/kinolune-server/setup-code.txt | tr -d '[:space:]')
 [[ -n $code ]] || fail "no setup code file"
 grep -qF "Setup code: $code" "$work/1.log" || fail "the setup code was not printed"
@@ -119,7 +119,7 @@ echo "--- [$distro] 2. service"
 [[ $(in_ctr systemctl is-enabled kinolune-server) == enabled ]] || fail "service not enabled"
 [[ $(in_ctr systemctl is-active kinolune-server) == active ]] || fail "service not active"
 # shellcheck disable=SC2016 # expands inside the container
-in_ctr sh -c 'pid=$(systemctl show -P MainPID kinolune-server); stat -c "%U" /proc/$pid' | grep -qx kinolune-server || fail "not running as kinolune-server"
+in_ctr sh -c 'pid=$(systemctl show -P MainPID kinolune-server); stat -c "%U" /proc/$pid' | grep -x kinolune-server >/dev/null || fail "not running as kinolune-server"
 health
 if [[ -n $firewall ]]; then
     fw_rules | tee "$work/fw.txt"
@@ -157,7 +157,7 @@ in_ctr sh -c 'mv /usr/local/bin/alpha-media /usr/local/bin/alpha-media.real && p
 in_ctr sh /root/install-server.sh --from-file /root/kinolune-server.tar.gz | tee "$work/4.log"
 grep -q 'updated: 0.0.0-old -> ' "$work/4.log" || fail "no update message"
 grep -q 'Setup code: ' "$work/4.log" || fail "the setup code was not printed again while the server is unclaimed"
-in_ctr sh -c 'head -c 2 /usr/local/bin/alpha-media' | grep -q '#!' && fail "binary was not replaced"
+in_ctr sh -c 'head -c 2 /usr/local/bin/alpha-media' | grep '#!' >/dev/null && fail "binary was not replaced"
 in_ctr rm -f /usr/local/bin/alpha-media.real
 health
 in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data lost on update"
