@@ -240,7 +240,8 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
         },
         // META-004: recorded predictions of another system (Jellyfin…).
         "recorded" => {
-            let path = opt(&opts, "--predictions").ok_or("--recognizer recorded needs --predictions")?;
+            let path =
+                opt(&opts, "--predictions").ok_or("--recognizer recorded needs --predictions")?;
             Box::new(Recorded::new(
                 opt(&opts, "--name").unwrap_or("recorded"),
                 load_predictions(&read(path)?).map_err(|e| format!("{path}: {e}"))?,
