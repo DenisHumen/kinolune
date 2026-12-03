@@ -2363,20 +2363,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kinolune-push-relay"
-version = "0.1.0"
-dependencies = [
- "axum",
- "getrandom 0.4.3",
- "pa-server-notice",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "ureq",
-]
-
-[[package]]
 name = "kqueue"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

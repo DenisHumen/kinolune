@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The push relay seam (Kinolune+, off; SRV-023, ADR-NNNN).
 //!
-//! The relay is a small service of ours: a device registers its push token
-//! (APNs/FCM), the relay keys it by a *network fingerprint* (a keyed hash
-//! of the public IP it connects from, rotated daily; the IP is not kept)
-//! for 24 hours. A fresh server says "I appeared" from the same network,
-//! with no body, and the relay pushes `{"kind":"server.new"}` to the
-//! devices with the same fingerprint. The push carries no server data:
-//! behind CGNAT the neighbours share the IP, so the app looks for the
-//! server over mDNS first and shows nothing if it is not on its own LAN.
+//! The relay is a Kinolune+ cloud service; it lives in the private backend
+//! repository, this crate has only the client side. Protocol: a device
+//! registers its push token (APNs/FCM) with `POST /v1/devices` and its
+//! Kinolune+ account token, for 24 hours (refresh while subscribed), and
+//! removes it with `POST /v1/devices/remove`; a fresh server calls
+//! `POST /v1/servers/announce` with no body from the same network, and
+//! devices of that network get the push `{"kind":"server.new"}`. The push
+//! carries no server data: behind CGNAT the neighbours share the public IP,
+//! so the app looks for the server over mDNS first and shows nothing if it
+//! is not on its own LAN.
 //!
 //! Needs our backend, so it is Kinolune+ only: [`RelayGate`] lets a device
 //! talk to the relay only if `Entitlements` allows [`Feature::Push`] and
 //! the user did not turn it off. Until accounts exist `Entitlements` is
 //! `LocalFree` and nothing reaches the network. Real pushes also need the
-//! owner's Apple Developer (APNs) and Firebase (FCM) accounts; the
-//! prototype relay runs only in a test container with fake APNs/FCM
-//! (`tools/crates/push-relay`).
+//! owner's Apple Developer (APNs) and Firebase (FCM) accounts.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -86,7 +86,7 @@ impl PushRelay for DisabledRelay {
     }
 }
 
-/// HTTP client of the relay prototype (`tools/crates/push-relay`).
+/// HTTP client of the push relay (the protocol above).
 pub struct HttpRelay {
     base: String,
     account: Option<String>,
