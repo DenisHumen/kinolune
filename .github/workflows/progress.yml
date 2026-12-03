@@ -10,10 +10,13 @@
 # Runs on every push to main, when a PR is opened, closed, reopened, renamed
 # or marked ready (the «в работе» status), every 3 hours and by hand.
 #
-# Safety: `pull_request_target` runs this file from main with the base
-# repository token. It never checks out or runs PR code: the job checks out
-# main and reads PRs only through `gh pr list` (titles are escaped by the
-# generator); no event field is interpolated into a script.
+# Safety: PR events come through `pull_request` (not `pull_request_target`:
+# GitHub restricts that trigger on public repositories by default, and every
+# such run ended in startup_failure from 2026-12-03). The job checks out main,
+# never PR code, and reads PRs only through `gh pr list` (titles are escaped
+# by the generator); no event field is interpolated into a script. PRs from
+# forks get a read-only token, so the job skips them; the next push to main
+# or the 3-hourly schedule picks them up.
 # No loop: the push to `progress` does not match `push: branches: [main]`
 # (and pushes with GITHUB_TOKEN start no workflows anyway).
 # Each run replaces `progress` with one fresh commit (force push), so the
@@ -24,7 +27,7 @@ name: Progress page
 on:
   push:
     branches: [main]
-  pull_request_target: # zizmor: ignore[dangerous-triggers] -- only PR metadata via the API; checks out main, never PR code
+  pull_request:
     types: [opened, closed, reopened, edited, ready_for_review, converted_to_draft]
   schedule:
     - cron: "17 */3 * * *"
@@ -39,6 +42,8 @@ concurrency:
 jobs:
   publish:
     name: Publish progress page
+    # Fork PRs get a read-only token and could not push the page.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
