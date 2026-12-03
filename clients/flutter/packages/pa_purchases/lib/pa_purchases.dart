@@ -5,5 +5,6 @@
 
 export 'src/backend.dart';
 export 'src/fake.dart';
+export 'src/http_token_exchange.dart';
 export 'src/models.dart';
 export 'src/token_exchange.dart';

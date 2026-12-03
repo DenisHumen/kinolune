@@ -36,7 +36,8 @@ class PlusPurchaseController extends ChangeNotifier {
   final PurchaseBackend backend;
   final PlusEntitlements entitlements;
 
-  /// Our backend's exchange (SUB-024); null until it exists.
+  /// Our backend's exchange (SUB-024, plus_token.dart); null without one
+  /// (no backend URL or no trusted keys in this build).
   final EntitlementTokenExchange? exchange;
   final PlusAccount? Function() _account;
   late final StreamSubscription<PlusStatus> _changes;

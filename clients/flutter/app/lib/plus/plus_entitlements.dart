@@ -12,7 +12,10 @@
 //    app itself gates;
 //  - our backend's signed token (SUB-024) — with an account; our services
 //    check that token themselves, so the client's word is never enough for
-//    anything that runs on our servers.
+//    anything that runs on our servers. In the app a token counts only
+//    after the core's offline check (`pa-plus-token` over FRB,
+//    plus_token.dart): [applyToken] takes what a verifier returned, and
+//    [applyKeptToken] checks the token kept from the last exchange.
 
 import 'package:flutter/foundation.dart';
 import 'package:pa_purchases/pa_purchases.dart';
@@ -85,14 +88,38 @@ class PlusEntitlements extends ValueNotifier<PlusGrant> {
         : PlusGrant.none;
   }
 
-  /// Our backend's token for the signed-in account.
+  /// Our backend's verified token for the signed-in account (from
+  /// [EntitlementTokenExchange] or [EntitlementTokenVerifier]). A `free`
+  /// token ends an earlier grant of the backend and leaves a store grant
+  /// alone (the purchase's webhook may still be on its way).
   void applyToken(EntitlementToken token) {
+    if (!token.plus) {
+      if (value.source == PlusGrantSource.backend) value = PlusGrant.none;
+      return;
+    }
     value = PlusGrant(
       source: PlusGrantSource.backend,
       features: kPlusFeatures.toSet(),
-      until: token.graceUntil ?? token.expiresAt,
+      until: token.grantUntil,
       token: token,
     );
+  }
+
+  /// The token kept with the account session (SUB-010) at start-up or
+  /// without network: only its signature is checked, the offline grace
+  /// decides how long it counts. Returns whether it was accepted; a token
+  /// that fails the check grants nothing.
+  bool applyKeptToken(String token, EntitlementTokenVerifier verifier) {
+    final EntitlementToken t;
+    try {
+      t = verifier.verify(token, now: _clock(), allowExpired: true);
+    } on TokenVerificationException {
+      return false;
+    }
+    final until = t.grantUntil;
+    if (!t.plus || (until != null && !_clock().isBefore(until))) return false;
+    applyToken(t);
+    return true;
   }
 
   /// Sign-out or an account without a subscription.
