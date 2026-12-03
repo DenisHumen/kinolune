@@ -379,6 +379,12 @@ class FakeDeviceSync implements DeviceSync {
 
   /// This new device's open request.
   FamilyJoinAsk? asking;
+
+  /// BUG-043: the short code comes only once a trusted device answered
+  /// ([answered]), as with the core; off by default.
+  bool answerLater = false;
+  bool answered = false;
+  String? _askCode;
   Completer<SyncDevice?>? _joinWaiter;
 
   /// As a trusted device: requests shown here.
@@ -420,9 +426,10 @@ class FakeDeviceSync implements DeviceSync {
   Future<FamilyJoinAsk> joinAsk(String familyId) async {
     if (!available) throw const SyncException(SyncErrorCode.unavailable);
     if (paired) throw const SyncException(SyncErrorCode.alreadyPaired);
+    final code = _askCode = _shortCode(id, familyId);
     final ask = FamilyJoinAsk(
       familyId: familyId,
-      shortCode: _shortCode(id, familyId),
+      shortCode: answerLater ? null : code,
       expiresAt: clock().add(const Duration(minutes: 2)),
     );
     asking = ask;
@@ -436,7 +443,7 @@ class FakeDeviceSync implements DeviceSync {
             deviceId: id,
             name: name,
             kind: kind,
-            shortCode: ask.shortCode,
+            shortCode: code,
             expiresAt: ask.expiresAt,
           ),
         );
@@ -455,6 +462,10 @@ class FakeDeviceSync implements DeviceSync {
     final waiter = _joinWaiter ??= Completer<SyncDevice?>();
     return waiter.future.timeout(timeout, onTimeout: () => null);
   }
+
+  @override
+  String? joinAskCode() =>
+      asking == null || (answerLater && !answered) ? null : _askCode;
 
   @override
   Future<void> joinAskCancel() async {
