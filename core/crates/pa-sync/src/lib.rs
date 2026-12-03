@@ -51,6 +51,11 @@
 //!   version vectors, anti-entropy and digests of the materialised state
 //!   (SYNC-017, ADR-0157 §1–2).
 //!
+//! - [`backend`]: `SyncBackend`, one interface for delivering the journal
+//!   (SUB-004, ADR-0136 §2): the folder, the LAN (`lan::LanBackend`), an
+//!   in-memory reference and the Kinolune+ cloud slot behind
+//!   `Entitlements`.
+//!
 //! Other transports (the user's own server, iroh) move the same [`proto`]
 //! frames and call [`Replica::receive`].
 //!
@@ -77,6 +82,7 @@
 //! assert_eq!(pa_sync::outbox::len(&conn).unwrap(), 1);
 //! ```
 
+pub mod backend;
 pub mod folder;
 pub mod handoff;
 pub mod hlc;

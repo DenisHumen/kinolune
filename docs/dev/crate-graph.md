@@ -12,6 +12,7 @@
 ```mermaid
 flowchart LR
   subgraph g0["core/crates — ядро"]
+    pa_ai["pa-ai"]
     pa_anime_mappings["pa-anime-mappings"]
     pa_catalog["pa-catalog"]
     pa_cloud["pa-cloud"]
@@ -75,6 +76,8 @@ flowchart LR
     pa_recognition_eval["pa-recognition-eval"]
   end
   kinolune_push_relay -. dev .-> pa_server_notice
+  pa_ai --> pa_metadata
+  pa_ai --> pa_runtime
   pa_catalog --> pa_anime_mappings
   pa_catalog -. dev .-> pa_discovery
   pa_catalog -. dev .-> pa_imagecache
@@ -232,6 +235,7 @@ flowchart LR
   pa_sync --> pa_model
   pa_sync -. dev .-> pa_pairing
   pa_sync --> pa_pairing
+  pa_sync --> pa_runtime
   pa_sync -. dev .-> pa_secrets
   pa_sync --> pa_secrets
   pa_sync -. dev .-> pa_twitch
@@ -287,6 +291,7 @@ flowchart LR
 | Крейт | Каталог | Внешних зависимостей | Описание |
 |---|---|---|---|
 | `kinolune-push-relay` | `tools/crates/push-relay` | 7 | Prototype of the Kinolune+ push relay for "new server found" (SRV-023); runs only in a test container with fake APNs/FCM |
+| `pa-ai` | `core/crates/pa-ai` | 3 | AiProvider: the one seam for AI features (SUB-007, ADR-0136 §2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never |
 | `pa-anime-mappings` | `core/crates/pa-anime-mappings` | 5 | Anime cross-ID and episode mappings: bundled ODbL data plus runtime-downloaded upstream lists (META-008) |
 | `pa-catalog` | `core/crates/pa-catalog` | 10 | Client media library on the Rust core: scan pipeline (pa-scanner, music tags, fingerprints, local recognition with pa-recognition), provider metadata (pa-metadata), item views, progress and the pa_library v0 import (UI-024), change watcher (LIB-005), sources through pa-vfs connectors and the playback opener (LIB-018) |
 | `pa-cloud` | `core/crates/pa-cloud` | 12 | Cloud storages as pa-vfs sources (NET-017): MEGA (own client of the JSON API, end-to-end decryption with AES-CTR at any offset, public links), Google Drive, OneDrive and Dropbox (OAuth 2.0 with PKCE as a public client, loopback redirect, read-only scopes) |
@@ -328,7 +333,7 @@ flowchart LR
 | `pa-sources` | `core/crates/pa-sources` | 5 | Source manager: local, SMB, WebDAV, SFTP, FTP, Jellyfin, Emby, Plex, Subsonic, DLNA and playlist sources in the library database, passwords in the OS secret store, status, connection check and speed test (NET-011), sync of the source list with E2E-sealed passwords (SYNC-010) |
 | `pa-storage` | `core/crates/pa-storage` | 3 | Storage targets of the core: quotas, free-space reserve and monitoring, retention rules with a 7-day trash, atomic tmp to final moves (CORE-012) |
 | `pa-subsonic` | `core/crates/pa-subsonic` | 6 | Subsonic and OpenSubsonic client (NET-016): token, password and API key auth, artists, albums, tracks, cover art, raw streaming with byte ranges, scrobbles, and the server's music as a read-only pa-vfs tree |
-| `pa-sync` | `core/crates/pa-sync` | 17 | Serverless state sync: hybrid logical clock, sync operations, LWW merge, the SQLite outbox (SYNC-001), the LAN P2P transport (SYNC-006) and journals in a shared folder (SYNC-007) |
+| `pa-sync` | `core/crates/pa-sync` | 17 | Serverless state sync: hybrid logical clock, sync operations, LWW merge, the SQLite outbox (SYNC-001), the LAN P2P transport (SYNC-006), journals in a shared folder (SYNC-007) behind one SyncBackend interface (SUB-004) |
 | `pa-trailers` | `core/crates/pa-trailers` | 2 | Trailer choice for the movie and show pages: the user's own trailer file, then the media server's, then a TMDB video (YouTube or Vimeo, played by the official embed) by language, type and channel (UI-036) |
 | `pa-trakt` | `core/crates/pa-trakt` | 4 | Trakt API v2 client (SYNC-011): device code sign-in with token refresh in the secret store, scrobble start/pause/stop, watched history, watchlist and ratings, and the two-way sync of watched marks and ratings with the library |
 | `pa-trickplay` | `core/crates/pa-trickplay` | 3 | Trickplay seek previews: keyframe thumbnails through runtime-loaded LGPL FFmpeg over pa-vfs, BIF and Jellyfin trickplay readers, disk LRU cache (PLAY-009) |
