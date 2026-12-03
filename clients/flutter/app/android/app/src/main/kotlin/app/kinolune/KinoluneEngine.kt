@@ -2,6 +2,7 @@
 package app.kinolune
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -126,6 +127,8 @@ object KinoluneEngine {
             when (call.method) {
                 "isTelevision" -> result.success(isTelevision(app))
                 "deviceName" -> result.success(Build.MODEL)
+                // DSN-012: facts for the performance profile (no blur on Fire TV and weak TV boxes).
+                "performanceFacts" -> result.success(performanceFacts(app))
                 // UI-036: the trailer banner does not autoplay in Battery Saver.
                 "powerSaveMode" -> {
                     val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -154,6 +157,20 @@ object KinoluneEngine {
             }
         }
         return e
+    }
+
+    private fun performanceFacts(context: Context): Map<String, Any> {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return mapOf(
+            "manufacturer" to Build.MANUFACTURER,
+            "model" to Build.MODEL,
+            "tv" to isTelevision(context),
+            "lowRam" to am.isLowRamDevice,
+            "memoryMb" to (mem.totalMem / (1024 * 1024)),
+            "powerSave" to power.isPowerSaveMode,
+        )
     }
 
     private fun isTelevision(context: Context): Boolean {
