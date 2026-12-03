@@ -177,6 +177,32 @@ object PaTokens {
     val cardFocusScale: Float = 1.08f
     /** `card.focus.shadow` */
     val cardFocusShadow: PaShadow = PaShadow(color = 0x8C000000.toInt(), offsetX = 0f, offsetY = 20f, blur = 50f, spread = 0f)
+    /** `card.hover.scale` */
+    val cardHoverScale: Float = 1.08f
+    /** `card.press.scale` */
+    val cardPressScale: Float = 0.97f
+    /** `card.disabled.opacity` */
+    val cardDisabledOpacity: Float = 0.45f
+    /** `card.progress.fill` */
+    val cardProgressFill: Int = 0xFF00777D.toInt()
+    /** `card.progress.height` */
+    val cardProgressHeight: Float = 4f
+    /** `card.preview.width` */
+    val cardPreviewWidth: Float = 320f
+    /** `card.preview.gap` */
+    val cardPreviewGap: Float = 16f
+    /** `card.preview.margin` */
+    val cardPreviewMargin: Float = 16f
+    /** `card.preview.radius` */
+    val cardPreviewRadius: Float = 24f
+    /** `card.inset` */
+    val cardInset: Float = 8f
+    /** `card.badge-gap` */
+    val cardBadgeGap: Float = 4f
+    /** `card.text-gap` */
+    val cardTextGap: Float = 8f
+    /** `card.row.gap` */
+    val cardRowGap: Float = 16f
     /** `button.radius` */
     val buttonRadius: Float = 9999f
     /** `button.primary.bg` */
@@ -289,6 +315,8 @@ class PaColorScheme private constructor(
     val glassThickFallback: Int,
     /** `poster.progress.track` */
     val posterProgressTrack: Int,
+    /** `card.progress.track` */
+    val cardProgressTrack: Int,
     /** `button.secondary.bg` */
     val buttonSecondaryBg: Int,
     /** `button.secondary.label` */
@@ -347,6 +375,7 @@ class PaColorScheme private constructor(
             glassThickHighlight = 0x3DFFFFFF.toInt(),
             glassThickFallback = 0xEB16161C.toInt(),
             posterProgressTrack = 0x3DFFFFFF.toInt(),
+            cardProgressTrack = 0x3DFFFFFF.toInt(),
             buttonSecondaryBg = 0x1FFFFFFF.toInt(),
             buttonSecondaryLabel = 0xFFFFFFFF.toInt(),
             buttonFocusedBg = 0xFFFFFFFF.toInt(),
@@ -398,6 +427,7 @@ class PaColorScheme private constructor(
             glassThickHighlight = 0xFFFFFFFF.toInt(),
             glassThickFallback = 0xEBFFFFFF.toInt(),
             posterProgressTrack = 0x29000000.toInt(),
+            cardProgressTrack = 0x29000000.toInt(),
             buttonSecondaryBg = 0xA3FFFFFF.toInt(),
             buttonSecondaryLabel = 0xE6000000.toInt(),
             buttonFocusedBg = 0xFF16161C.toInt(),
