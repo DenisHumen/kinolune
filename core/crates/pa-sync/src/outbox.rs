@@ -8,7 +8,7 @@
 //! ([`backoff_ms`]); ops are never dropped. Ops commute, so the send order is
 //! not important; [`due`] returns them oldest first anyway.
 
-use pa_library::rusqlite::{Connection, OptionalExtension, params};
+use pa_library::rusqlite::{self, Connection, OptionalExtension, params};
 use pa_model::Versioned;
 
 use crate::Error;
@@ -173,12 +173,58 @@ pub fn compact(conn: &Connection) -> Result<usize, Error> {
     Ok(stale.len())
 }
 
-/// The newest HLC in the outbox, to restore the clock of a
-/// [`Replica`](crate::Replica) after a restart.
+/// Saves the last HLC of this device's clock (SYNC-018), so a restart
+/// continues after it even when the outbox is empty. [`Replica::record`]
+/// and [`Replica::receive_saved`] call it.
+///
+/// [`Replica::record`]: crate::Replica::record
+/// [`Replica::receive_saved`]: crate::Replica::receive_saved
+///
+/// A database without the table (a test that creates only the outbox)
+/// keeps the clock in memory only, as before SYNC-018.
+pub fn save_clock(conn: &Connection, hlc: &crate::Hlc) -> Result<(), Error> {
+    let wall = i64::try_from(hlc.wall_ms).map_err(|_| Error::Invalid("hlc"))?;
+    let stmt = conn.prepare_cached(
+        "INSERT INTO sync_clock (id, wall_ms, counter, device) VALUES (1, ?1, ?2, ?3)
+         ON CONFLICT (id) DO UPDATE SET
+             wall_ms = excluded.wall_ms, counter = excluded.counter, device = excluded.device",
+    );
+    let mut stmt = match stmt {
+        Err(e) if no_clock_table(&e) => return Ok(()),
+        other => other?,
+    };
+    stmt.execute(params![wall, hlc.counter, hlc.device])?;
+    Ok(())
+}
+
+fn no_clock_table(e: &rusqlite::Error) -> bool {
+    e.to_string().contains("no such table: sync_clock")
+}
+
+/// The clock saved by [`save_clock`].
+pub fn saved_clock(conn: &Connection) -> Result<Option<crate::Hlc>, Error> {
+    let mut stmt =
+        match conn.prepare_cached("SELECT wall_ms, counter, device FROM sync_clock WHERE id = 1") {
+            Err(e) if no_clock_table(&e) => return Ok(None),
+            other => other?,
+        };
+    let mut rows = stmt.query([])?;
+    let Some(row) = rows.next()? else {
+        return Ok(None);
+    };
+    Ok(Some(crate::Hlc {
+        wall_ms: u64::try_from(row.get::<_, i64>(0)?).unwrap_or(0),
+        counter: row.get(1)?,
+        device: row.get(2)?,
+    }))
+}
+
+/// The newest HLC in the outbox or saved by [`save_clock`], to restore the
+/// clock of a [`Replica`](crate::Replica) after a restart.
 pub fn newest_hlc(conn: &Connection) -> Result<Option<crate::Hlc>, Error> {
     let mut stmt = conn.prepare_cached("SELECT payload FROM sync_outbox")?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-    let mut best: Option<crate::Hlc> = None;
+    let mut best: Option<crate::Hlc> = saved_clock(conn)?;
     for row in rows {
         if let Ok(op) = decode(&row?)
             && best.as_ref().is_none_or(|b| *b < op.hlc)

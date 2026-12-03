@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! AniDB UDP on the server with the owner's account (SRV-024,
-//! ADR-0197-anidb-account; the client is META-011).
+//! ADR-0204; the client is META-011).
 //!
 //! The server already computes ed2k hashes of local files in the
 //! background ([`crate::libraries`]). With an AniDB account set, every

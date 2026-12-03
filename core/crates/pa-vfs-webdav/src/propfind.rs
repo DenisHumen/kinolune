@@ -17,6 +17,15 @@ pub(crate) const BODY: &str = concat!(
     "</D:prop></D:propfind>"
 );
 
+/// [`BODY`] plus `getetag`, for sources that rescan by ETag (Nextcloud,
+/// NET-025: a folder's ETag changes whenever anything below it changes).
+pub(crate) const BODY_ETAG: &str = concat!(
+    r#"<?xml version="1.0" encoding="utf-8"?>"#,
+    r#"<D:propfind xmlns:D="DAV:"><D:prop>"#,
+    "<D:resourcetype/><D:getcontentlength/><D:getlastmodified/><D:getetag/>",
+    "</D:prop></D:propfind>"
+);
+
 /// One `<D:response>` with the properties found (`200` propstats only).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct DavEntry {
@@ -28,6 +37,8 @@ pub(crate) struct DavEntry {
     pub size: Option<u64>,
     /// `getlastmodified` as Unix milliseconds.
     pub modified_ms: Option<i64>,
+    /// `getetag` without quotes and the weak prefix, when asked for.
+    pub etag: Option<String>,
     /// The response carried a non-2xx status for the resource itself.
     pub failed: bool,
 }
@@ -37,6 +48,7 @@ struct PropStat {
     is_collection: bool,
     size: Option<u64>,
     modified_ms: Option<i64>,
+    etag: Option<String>,
     ok: bool,
 }
 
@@ -126,6 +138,11 @@ pub(crate) fn parse(xml: &[u8]) -> Result<Vec<DavEntry>> {
                             ps.modified_ms = parse_http_date(value);
                         }
                     }
+                    Some("getetag") => {
+                        if let Some(ps) = propstat.as_mut() {
+                            ps.etag = clean_etag(value);
+                        }
+                    }
                     Some("propstat") => {
                         if let (Some(ps), Some(en)) = (propstat.take(), entry.as_mut())
                             && ps.ok
@@ -133,6 +150,7 @@ pub(crate) fn parse(xml: &[u8]) -> Result<Vec<DavEntry>> {
                             en.is_collection |= ps.is_collection;
                             en.size = en.size.or(ps.size);
                             en.modified_ms = en.modified_ms.or(ps.modified_ms);
+                            en.etag = en.etag.take().or(ps.etag);
                         }
                     }
                     Some("response") => {
@@ -154,6 +172,14 @@ pub(crate) fn parse(xml: &[u8]) -> Result<Vec<DavEntry>> {
 
 fn in_elem(stack: &[Option<String>], name: &str) -> bool {
     stack.last().and_then(Option::as_deref) == Some(name)
+}
+
+/// `W/"abc"` → `abc`; empty → `None`.
+fn clean_etag(raw: &str) -> Option<String> {
+    let v = raw.trim();
+    let v = v.strip_prefix("W/").unwrap_or(v);
+    let v = v.trim_matches('"');
+    (!v.is_empty()).then(|| v.to_owned())
 }
 
 /// `HTTP/1.1 200 OK` → true for any 2xx.
@@ -226,6 +252,22 @@ mod tests {
         let e = parse(xml).unwrap();
         assert!(!e[0].is_collection);
         assert_eq!(e[0].size, Some(12));
+    }
+
+    #[test]
+    fn etags_are_unquoted() {
+        let xml = br#"<d:multistatus xmlns:d="DAV:"><d:response><d:href>/r/</d:href>
+<d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype>
+<d:getetag>&quot;6750a1b2c3&quot;</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+</d:response><d:response><d:href>/r/a</d:href><d:propstat><d:prop>
+<d:getetag>W/"x1"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+</d:response><d:response><d:href>/r/b</d:href><d:propstat><d:prop>
+<d:getcontentlength>1</d:getcontentlength></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+</d:response></d:multistatus>"#;
+        let e = parse(xml).unwrap();
+        assert_eq!(e[0].etag.as_deref(), Some("6750a1b2c3"));
+        assert_eq!(e[1].etag.as_deref(), Some("x1"));
+        assert_eq!(e[2].etag, None);
     }
 
     #[test]

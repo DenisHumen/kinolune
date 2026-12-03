@@ -476,6 +476,11 @@ class CoreSourceOptions {
   /// address. `None` on update keeps the stored one.
   final String? lanName;
 
+  /// NET-025: where the Nextcloud of a source added with the Nextcloud
+  /// sign-in lives (`https://cloud.example`); `None` for other sources.
+  /// Read-only: set by `CoreNextcloud` and kept on update.
+  final String? nextcloudServer;
+
   const CoreSourceOptions({
     this.smbDomain,
     required this.smbVersion,
@@ -487,6 +492,7 @@ class CoreSourceOptions {
     this.readAheadBytes,
     required this.jellyfinAltAddresses,
     this.lanName,
+    this.nextcloudServer,
   });
 
   static Future<CoreSourceOptions> default_() =>
@@ -503,7 +509,8 @@ class CoreSourceOptions {
       timeoutSecs.hashCode ^
       readAheadBytes.hashCode ^
       jellyfinAltAddresses.hashCode ^
-      lanName.hashCode;
+      lanName.hashCode ^
+      nextcloudServer.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -519,7 +526,8 @@ class CoreSourceOptions {
           timeoutSecs == other.timeoutSecs &&
           readAheadBytes == other.readAheadBytes &&
           jellyfinAltAddresses == other.jellyfinAltAddresses &&
-          lanName == other.lanName;
+          lanName == other.lanName &&
+          nextcloudServer == other.nextcloudServer;
 }
 
 /// Device-local status of a source.

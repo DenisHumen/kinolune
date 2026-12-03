@@ -135,8 +135,9 @@ build_libplacebo() {
     done
     # OpenGL only: that is what the libmpv render API (media_kit) uses. Vulkan
     # and D3D11 need shaderc/glslang and come with the native HDR output
-    # (PLAY-DSK-003). Dolby Vision RPU reshaping uses libplacebo's built-in
-    # implementation (-Ddovi); libdovi (Rust) is not linked yet.
+    # (PLAY-DSK-003). Dolby Vision: RPU reshaping is libplacebo's own code
+    # (-Ddovi); libdovi (-Dlibdovi, PLAY-014, built by build_libdovi) parses
+    # the raw RPU for the per-scene brightness used by the tone mapping.
     # MinGW: libplacebo builds a UCRT math import library with dlltool, which
     # meson looks up by its generic name unless the cross file names it.
     if [ "$T_OS" = windows ]; then
@@ -156,9 +157,20 @@ build_libplacebo() {
     _mpv_meson libplacebo "$src" static "$DEPS_PREFIX" \
         $vk -Dopengl=enabled -Dgl-proc-addr=enabled -Dd3d11=disabled \
         -Dshaderc=disabled -Dlcms=disabled \
-        -Ddovi=enabled -Dlibdovi=disabled -Dunwind=disabled -Dxxhash=disabled \
+        -Ddovi=enabled -Dlibdovi=enabled -Dunwind=disabled -Dxxhash=disabled \
         -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false
     MPV_MACHINE_EXTRA=""
+    case " $(libplacebo_features) " in
+        *" libdovi "*) ;;
+        *) die "libplacebo was configured without libdovi" ;;
+    esac
+}
+
+# Optional components of the installed libplacebo (PL_HAVE_* in its config.h),
+# e.g. "opengl dovi libdovi".
+libplacebo_features() {
+    sed -n 's/^#define PL_HAVE_\([A-Z0-9_]*\) 1$/\1/p' "$DEPS_PREFIX/include/libplacebo/config.h" \
+        | tr 'A-Z_' 'a-z-' | tr '\n' ' ' | sed 's/ $//'
 }
 
 # The SDK path from T_CFLAGS (-isysroot <path>) of an Apple target.
@@ -332,7 +344,9 @@ write_mpv_link_file() { # <file>
             case "$TARGET" in ios-*|tvos-*) args="$args -Wl,-framework,AVFoundation" ;; esac ;;
         # Unresolved symbols must fail the link, not the dlopen() on a phone.
         # libplacebo has C++ parts: link the NDK's static libc++ into libmpv.
-        android) args="$args -Wl,--no-undefined -lc++_static -lc++abi" ;;
+        # --exclude-libs: the Rust runtime inside the static libdovi stays
+        # private, not interposed with the app's own Rust library (pa-frb).
+        android) args="$args -Wl,--no-undefined -Wl,--exclude-libs,libdovi.a -lc++_static -lc++abi" ;;
     esac
     local out="" w cflags=""
     for w in $args; do out="$out'$w', "; done

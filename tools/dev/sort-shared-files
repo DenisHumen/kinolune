@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+"""Keep shared append-only files in a canonical sorted order.
+
+Parallel PRs that all append at the end of the same file conflict on
+every pair, because git refuses two insertions at the same spot. When
+entries live at their sorted position, two PRs that add different keys
+touch different places of the file and merge cleanly.
+
+Files (anything else is left alone, see docs/dev/shared-files.md):
+
+- clients/flutter/app/lib/l10n/app_*.arb: `@@locale` (and other `@@`
+  entries) first, then messages sorted by key, each `@key` metadata right
+  after its key. gen-l10n and tool/pseudo_l10n.dart do not depend on the
+  order; the pseudo-locale follows app_en.arb, so it stays sorted too.
+- tools/qa/catalog_allowlist.txt: the leading comment block stays on top,
+  then the `<id>  # reason` lines sorted by id.
+
+Only the order changes: every entry keeps its exact bytes. A file whose
+layout the tool does not understand is reported, never rewritten.
+
+Usage:
+  tools/dev/sort-shared-files --check     # exit 1 when a file is unsorted
+  tools/dev/sort-shared-files --fix       # sort in place
+  tools/dev/sort-shared-files --resolve   # after a conflicting `git merge`:
+      merge the unmerged files above entry by entry (base/ours/theirs from
+      the git index), write them sorted and `git add` them. Exit codes:
+        0  no unmerged path is left in the repository;
+        2  a file above needs a human (a key both sides changed differently,
+           a deletion, an unknown layout): it is left untouched, with git's
+           conflict markers, so --fix/--check fail on it and it stays
+           unmerged;
+        3  the files above are resolved, but other files still conflict
+           (listed); resolve them before committing.
+
+Standard library only (Python >= 3.10).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+ROOT = Path(__file__).resolve().parents[2]
+ARB_DIR = "clients/flutter/app/lib/l10n"
+ALLOWLIST = "tools/qa/catalog_allowlist.txt"
+
+Entry = tuple[str, str]  # (key, exact text of the entry)
+
+
+class FormatError(ValueError):
+    """The file is not in the layout this tool can reorder losslessly."""
+
+
+_MARKERS = ("<<<<<<<", "|||||||", "=======", ">>>>>>>")
+
+
+def _no_conflict_markers(text: str) -> None:
+    """Never sort (and so never let anyone stage) a half-merged file."""
+    for k, line in enumerate(text.splitlines(), 1):
+        if line.startswith(_MARKERS):
+            raise FormatError(f"line {k}: git conflict marker; finish the merge first")
+
+
+@dataclass(frozen=True)
+class Doc:
+    header: str
+    entries: list[Entry]
+
+
+@dataclass(frozen=True)
+class Kind:
+    parse: Callable[[str], Doc]
+    render: Callable[[Doc], str]
+    order: Callable[[list[Entry]], list[Entry]]
+
+
+# ---- ARB -----------------------------------------------------------------
+
+_JSON = json.JSONDecoder()
+
+
+def parse_arb(text: str) -> Doc:
+    """`{\\n  "k": v,\\n  ...\\n}\\n`, two-space indent, one entry per item."""
+    _no_conflict_markers(text)
+    if not text.startswith("{\n") or not text.endswith("\n}\n"):
+        raise FormatError("expected `{` on the first line and `}` on the last")
+    entries: list[Entry] = []
+    i = 2
+    while True:
+        if not text.startswith('  "', i):
+            raise FormatError(f"offset {i}: expected an entry indented by two spaces")
+        key, j = _JSON.raw_decode(text, i + 2)
+        if not text.startswith(": ", j):
+            raise FormatError(f"offset {j}: expected `: ` after {key!r}")
+        try:
+            _, end = _JSON.raw_decode(text, j + 2)
+        except json.JSONDecodeError as e:
+            raise FormatError(f"{key!r}: {e}") from None
+        entries.append((key, text[i:end]))
+        if text.startswith(",\n", end):
+            i = end + 2
+        elif text[end:] == "\n}\n":
+            break
+        else:
+            raise FormatError(f"offset {end}: expected `,` + newline or the closing `}}`")
+    _no_duplicates(entries)
+    return Doc("", entries)
+
+
+def render_arb(doc: Doc) -> str:
+    return "{\n" + ",\n".join(raw for _, raw in doc.entries) + "\n}\n"
+
+
+def order_arb(entries: list[Entry]) -> list[Entry]:
+    special = [e for e in entries if e[0].startswith("@@")]
+    special.sort(key=lambda e: (e[0] != "@@locale", e[0]))
+    rest = [e for e in entries if not e[0].startswith("@@")]
+    # `@key` metadata sorts right after `key`.
+    rest.sort(key=lambda e: (e[0][1:], 1) if e[0].startswith("@") else (e[0], 0))
+    return special + rest
+
+
+# ---- catalog allowlist ---------------------------------------------------
+
+
+def parse_allowlist(text: str) -> Doc:
+    """Leading comment/blank lines are the header; then one `id  # why` per line."""
+    _no_conflict_markers(text)
+    if text and not text.endswith("\n"):
+        raise FormatError("missing newline at the end of the file")
+    lines = text.splitlines(keepends=True)
+    n = 0
+    while n < len(lines) and (not lines[n].strip() or lines[n].lstrip().startswith("#")):
+        n += 1
+    entries: list[Entry] = []
+    for k, line in enumerate(lines[n:], n + 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            raise FormatError(
+                f"line {k}: blank or comment line among the entries; "
+                "put the reason after `#` on the entry's own line"
+            )
+        entries.append((line.partition("#")[0].strip(), line))
+    _no_duplicates(entries)
+    return Doc("".join(lines[:n]), entries)
+
+
+def render_allowlist(doc: Doc) -> str:
+    return doc.header + "".join(raw for _, raw in doc.entries)
+
+
+def order_allowlist(entries: list[Entry]) -> list[Entry]:
+    return sorted(entries, key=lambda e: e[0])
+
+
+# ---- common --------------------------------------------------------------
+
+ARB = Kind(parse_arb, render_arb, order_arb)
+ALLOW = Kind(parse_allowlist, render_allowlist, order_allowlist)
+
+
+def _no_duplicates(entries: list[Entry]) -> None:
+    seen: set[str] = set()
+    for key, _ in entries:
+        if key in seen:
+            raise FormatError(f"{key!r} appears twice")
+        seen.add(key)
+
+
+def kind_of(rel: str) -> Kind | None:
+    if rel == ALLOWLIST:
+        return ALLOW
+    if rel.startswith(ARB_DIR + "/") and rel.endswith(".arb") and "/" not in rel[len(ARB_DIR) + 1 :]:
+        return ARB
+    return None
+
+
+def managed_files(root: Path) -> list[str]:
+    files = sorted(p.relative_to(root).as_posix() for p in (root / ARB_DIR).glob("*.arb"))
+    if (root / ALLOWLIST).exists():
+        files.append(ALLOWLIST)
+    return files
+
+
+def canonical(kind: Kind, text: str) -> str:
+    doc = kind.parse(text)
+    return kind.render(Doc(doc.header, kind.order(doc.entries)))
+
+
+def merge3(kind: Kind, base: str | None, ours: str, theirs: str) -> tuple[str, list[str]]:
+    """Entry-level three-way merge. Returns the sorted text and the keys
+    that both sides changed differently. When that list is not empty the
+    text must not be used: it holds ours for those keys."""
+    b = kind.parse(base) if base is not None else Doc("", [])
+    o, t = kind.parse(ours), kind.parse(theirs)
+    bd, od, td = dict(b.entries), dict(o.entries), dict(t.entries)
+    conflicts: list[str] = []
+
+    def pick(key: str, bv: str | None, ov: str | None, tv: str | None) -> str | None:
+        if ov == tv or tv == bv:
+            return ov
+        if ov == bv:
+            return tv
+        conflicts.append(key)
+        return ov
+
+    header = pick("<header>", b.header, o.header, t.header) or ""
+    merged: list[Entry] = []
+    for key in dict.fromkeys([*od, *td]):
+        value = pick(key, bd.get(key), od.get(key), td.get(key))
+        if value is not None:
+            merged.append((key, value))
+    return kind.render(Doc(header, kind.order(merged))), conflicts
+
+
+def _git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, text=True, check=check
+    )
+
+
+def _unmerged(root: Path) -> list[str]:
+    out = _git(root, "diff", "--name-only", "-z", "--diff-filter=U").stdout
+    return list(dict.fromkeys(p for p in out.split("\0") if p))
+
+
+def resolve(root: Path) -> int:
+    left = 0
+    for rel in _unmerged(root):
+        kind = kind_of(rel)
+        if kind is None:
+            continue
+        stages = {}
+        for n in (1, 2, 3):
+            r = _git(root, "show", f":{n}:{rel}", check=False)
+            stages[n] = r.stdout if r.returncode == 0 else None
+        if stages[2] is None or stages[3] is None:
+            print(f"{rel}: deleted on one side, resolve by hand", file=sys.stderr)
+            left += 1
+            continue
+        try:
+            text, conflicts = merge3(kind, stages[1], stages[2], stages[3])
+        except FormatError as e:
+            print(f"{rel}: {e}", file=sys.stderr)
+            left += 1
+            continue
+        if conflicts:
+            # Leave git's conflicted copy (with markers) and the index alone:
+            # writing either side here would silently drop the other one.
+            print(f"{rel}: both sides changed {', '.join(conflicts)}; "
+                  "left unmerged with conflict markers, resolve by hand", file=sys.stderr)
+            left += 1
+            continue
+        (root / rel).write_bytes(text.encode("utf-8"))
+        _git(root, "add", "--", rel)
+        print(f"resolved {rel}")
+    if left:
+        return 2
+    others = _unmerged(root)
+    if others:
+        print("still unmerged (not files this tool merges):", file=sys.stderr)
+        for rel in others:
+            print(f"  {rel}", file=sys.stderr)
+        return 3
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check", action="store_true", help="exit 1 when a file is not sorted")
+    mode.add_argument("--fix", action="store_true", help="sort the files in place")
+    mode.add_argument("--resolve", action="store_true",
+                      help="merge conflicted files entry by entry, then git add them")
+    parser.add_argument("--root", type=Path, default=ROOT, help="repository root")
+    parser.add_argument("files", nargs="*", help="repo-relative files (default: all managed)")
+    args = parser.parse_args(argv)
+    root = args.root.resolve()
+
+    if args.resolve:
+        return resolve(root)
+
+    bad = 0
+    for rel in args.files or managed_files(root):
+        kind = kind_of(rel)
+        if kind is None:
+            print(f"{rel}: not a file this tool sorts", file=sys.stderr)
+            bad += 1
+            continue
+        path = root / rel
+        text = path.read_bytes().decode("utf-8")
+        try:
+            want = canonical(kind, text)
+        except FormatError as e:
+            print(f"{rel}: {e}", file=sys.stderr)
+            bad += 1
+            continue
+        if want == text:
+            continue
+        if args.fix:
+            path.write_bytes(want.encode("utf-8"))
+            print(f"sorted {rel}")
+        else:
+            print(f"{rel}: not sorted; run tools/dev/sort-shared-files --fix", file=sys.stderr)
+            bad += 1
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
