@@ -1,0 +1,378 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// The TV focus engine (TV-002, 01 §4.2): how the D-pad moves between the
+// rows of a page on Android TV, on top of Flutter's Focus, Shortcuts and
+// FocusTraversalGroup.
+//
+// - Up and Down go to the nearest row, never past it: a short row under a
+//   long one is not skipped (the focus guide between rows of different
+//   width), its element nearest to the focused one takes focus.
+// - Each row remembers its last focused element and gets it back when
+//   focus comes into the row from above or below (Leanback, tvOS).
+// - Left and Right stay on the line: at its end focus stays instead of
+//   jumping diagonally into another row, often off the screen.
+// - A just focused element stays on screen while the page around it
+//   settles (rows built again above the view by estimate, Home's banner).
+// - Back in a row scrolled away from its start first scrolls it back
+//   ([TvFocus.backToRowStart]); the shell then goes back a page or to the
+//   menu.
+//
+// A row is a horizontal Scrollable (MediaRow, the episode and cast rows,
+// chip bars), so screens need nothing of their own. Up and Down on pages
+// without rows (settings, forms, grids) keep Flutter's own geometric
+// traversal. The initial focus on Play (detail screens) and the long OK /
+// Select for the context menu are in the screens and [KFocusable].
+
+import 'dart:async';
+
+import 'package:flutter/rendering.dart' show SliverMultiBoxAdaptorParentData;
+import 'package:material_ui/material_ui.dart';
+
+/// Turns the TV focus engine on for everything below (the app on TV).
+class TvFocusEngine extends StatefulWidget {
+  const TvFocusEngine({super.key, this.enabled = true, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<TvFocusEngine> createState() => _TvFocusEngineState();
+}
+
+class _TvFocusEngineState extends State<TvFocusEngine> {
+  late final _action = _TvDirectionalFocusAction();
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_remember);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_remember);
+    super.dispose();
+  }
+
+  void _remember() {
+    if (!widget.enabled) return;
+    final node = FocusManager.instance.primaryFocus;
+    final ctx = node?.context;
+    if (node == null || ctx == null || !ctx.mounted) return;
+    final row = TvFocus.rowOf(ctx);
+    if (row != null) _lastInRow[row] = node;
+  }
+
+  /// A page whose content changed size above or below the element the
+  /// D-pad has just focused (Home's banner follows the focused title, rows
+  /// load): that element is kept on screen, until focus moves on or the page
+  /// is dragged (touch, a mouse wheel).
+  bool _scrolled(ScrollNotification n) {
+    final moved = _TvDirectionalFocusAction._moved;
+    if (moved == null) return false;
+    if (!moved.hasPrimaryFocus ||
+        (n is ScrollStartNotification && n.dragDetails != null) ||
+        (n is ScrollUpdateNotification && n.dragDetails != null)) {
+      _TvDirectionalFocusAction._moved = null;
+    }
+    return false;
+  }
+
+  bool _contentChanged(ScrollMetricsNotification n) {
+    final moved = _TvDirectionalFocusAction._moved;
+    if (n.metrics.axis == Axis.vertical &&
+        moved != null &&
+        moved.hasPrimaryFocus) {
+      _TvDirectionalFocusAction._keepInView(moved, 1);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.enabled
+      ? NotificationListener<ScrollNotification>(
+          onNotification: _scrolled,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _contentChanged,
+            child: Actions(
+              actions: <Type, Action<Intent>>{DirectionalFocusIntent: _action},
+              child: widget.child,
+            ),
+          ),
+        )
+      : widget.child;
+}
+
+/// The last focused element of each row.
+final _lastInRow = Expando<FocusNode>('tv-row-focus');
+
+/// The D-pad arrows: Up and Down by rows, Left and Right along the line.
+/// Text fields keep their own action (the caret), which is nearer to them.
+class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
+  @override
+  void invoke(DirectionalFocusIntent intent) {
+    final from = FocusManager.instance.primaryFocus;
+    if (from == null) return;
+    final vertical =
+        intent.direction == TraversalDirection.up ||
+        intent.direction == TraversalDirection.down;
+    final FocusNode? to;
+    if (vertical) {
+      to = TvFocus.verticalTarget(from, intent.direction);
+    } else {
+      final (target, stay) = TvFocus.horizontalTarget(from, intent.direction);
+      if (stay) return;
+      to = target;
+    }
+    final policy = switch (intent.direction) {
+      TraversalDirection.down || TraversalDirection.right =>
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      _ => ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    };
+    if (to == null) {
+      from.focusInDirection(intent.direction);
+    } else {
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        to,
+        alignmentPolicy: policy,
+      );
+    }
+    // Focus changes when the frame starts: then the new element is known.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final now = FocusManager.instance.primaryFocus;
+      if (now == null || identical(now, from)) return;
+      _moved = now;
+      _keepInView(now, 2);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// The element the last D-pad move focused.
+  static FocusNode? _moved;
+
+  /// A long page built lazily (Home) places the rows it builds again above
+  /// the view by estimate and corrects them on the next layout, which moved
+  /// a just focused element off the screen: it is scrolled into view again,
+  /// at whichever edge it left, once the page has settled.
+  static void _keepInView(FocusNode node, int frames) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = node.context;
+      if (!node.hasPrimaryFocus || ctx == null || !ctx.mounted) return;
+      for (final policy in const [
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ]) {
+        unawaited(Scrollable.ensureVisible(ctx, alignmentPolicy: policy));
+      }
+      if (frames > 1) _keepInView(node, frames - 1);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+}
+
+abstract final class TvFocus {
+  /// The row [context] is in: the nearest horizontal Scrollable.
+  static ScrollableState? rowOf(BuildContext context) {
+    for (
+      var s = Scrollable.maybeOf(context);
+      s != null;
+      s = Scrollable.maybeOf(s.context)
+    ) {
+      if (s.position.axis == Axis.horizontal) return s;
+    }
+    return null;
+  }
+
+  /// Where Up or Down goes from [from] on a page with rows, or null to
+  /// leave the move to Flutter (no row on either side, nothing there).
+  ///
+  /// The target is in the nearest line of elements above (below), in the
+  /// same focus scope: the row's remembered element when it is there,
+  /// otherwise the one horizontally nearest to [from].
+  static FocusNode? verticalTarget(FocusNode from, TraversalDirection dir) {
+    final scope = from.nearestScope;
+    final fromCtx = from.context;
+    if (scope == null || fromCtx == null || !fromCtx.mounted) return null;
+    final down = dir == TraversalDirection.down;
+    final r = from.rect;
+    // A focused card is scaled up (01 §4.2): its neighbours may overlap it.
+    final slack = r.height * .15;
+    final candidates = [
+      for (final n in scope.traversalDescendants)
+        if (!identical(n, from) &&
+            n is! FocusScopeNode &&
+            _shown(n) &&
+            identical(n.nearestScope, scope) &&
+            (n.context?.mounted ?? false) &&
+            !n.rect.isEmpty &&
+            (down
+                ? n.rect.top >= r.bottom - slack &&
+                      n.rect.center.dy > r.center.dy
+                : n.rect.bottom <= r.top + slack &&
+                      n.rect.center.dy < r.center.dy))
+          n,
+    ];
+    if (candidates.isEmpty) return null;
+    final near = candidates.reduce(
+      (a, b) => down
+          ? (b.rect.top < a.rect.top ? b : a)
+          : (b.rect.bottom > a.rect.bottom ? b : a),
+    );
+    final line = [
+      for (final n in candidates)
+        if (down
+            ? n.rect.top < near.rect.center.dy
+            : n.rect.bottom > near.rect.center.dy)
+          n,
+    ];
+    final rows = <ScrollableState>{for (final n in line) ?rowOf(n.context!)};
+    if (rowOf(fromCtx) == null && rows.isEmpty) return null;
+    for (final row in rows) {
+      final last = _lastInRow[row];
+      if (last != null && line.any((n) => identical(n, last))) return last;
+    }
+    final x = r.center.dx;
+    double gap(FocusNode n) => x < n.rect.left
+        ? n.rect.left - x
+        : x > n.rect.right
+        ? x - n.rect.right
+        : 0;
+    line.sort((a, b) {
+      final byGap = gap(a).compareTo(gap(b));
+      if (byGap != 0) return byGap;
+      return (a.rect.center.dx - x).abs().compareTo(
+        (b.rect.center.dx - x).abs(),
+      );
+    });
+    return line.first;
+  }
+
+  /// Where Left or Right goes from [from]: the nearest element of the same
+  /// line, as on tvOS and Leanback, never a diagonal jump to another row
+  /// (Flutter's fallback when the line ends). At the end of the line focus
+  /// stays (`stay`); in a row that can still scroll that way, Flutter's own
+  /// move builds and scrolls to its next element (null target).
+  static (FocusNode?, bool stay) horizontalTarget(
+    FocusNode from,
+    TraversalDirection dir,
+  ) {
+    final scope = from.nearestScope;
+    final fromCtx = from.context;
+    if (scope == null || fromCtx == null || !fromCtx.mounted) {
+      return (null, false);
+    }
+    final right = dir == TraversalDirection.right;
+    final r = from.rect;
+    final slack = r.width * .15;
+    // The line: what overlaps the middle half of the element's height.
+    final top = r.top + r.height / 4, bottom = r.bottom - r.height / 4;
+    final line = [
+      for (final n in scope.traversalDescendants)
+        if (!identical(n, from) &&
+            n is! FocusScopeNode &&
+            _shown(n) &&
+            identical(n.nearestScope, scope) &&
+            !n.rect.isEmpty &&
+            n.rect.top < bottom &&
+            n.rect.bottom > top &&
+            (right
+                ? n.rect.left >= r.right - slack &&
+                      n.rect.center.dx > r.center.dx
+                : n.rect.right <= r.left + slack &&
+                      n.rect.center.dx < r.center.dx))
+          n,
+    ];
+    if (line.isNotEmpty) {
+      double gap(FocusNode n) =>
+          right ? n.rect.left - r.right : r.left - n.rect.right;
+      line.sort((a, b) {
+        final byGap = gap(a).compareTo(gap(b));
+        if (byGap != 0) return byGap;
+        return (a.rect.center.dy - r.center.dy).abs().compareTo(
+          (b.rect.center.dy - r.center.dy).abs(),
+        );
+      });
+      return (line.first, false);
+    }
+    final row = rowOf(fromCtx);
+    if (row != null && row.position.hasContentDimensions) {
+      final p = row.position;
+      final forward = right == (p.axisDirection == AxisDirection.right);
+      final more = forward
+          ? p.pixels < p.maxScrollExtent - .5
+          : p.pixels > p.minScrollExtent + .5;
+      if (more) return (null, false);
+    }
+    return (null, true);
+  }
+
+  /// Back on TV (01 §4.2): when focus is in a row scrolled away from its
+  /// start, scrolls the row back and focuses its first element. Returns
+  /// false when there is no row or it is at its start (all of a short row
+  /// is in view); Back then goes on (a page back, or the menu).
+  static bool backToRowStart() {
+    final node = FocusManager.instance.primaryFocus;
+    final ctx = node?.context;
+    if (node == null || ctx == null || !ctx.mounted) return false;
+    final row = rowOf(ctx);
+    final scope = node.nearestScope;
+    if (row == null || scope == null) return false;
+    final p = row.position;
+    final startAtMin = _readingStartIsMin(row);
+    final start = startAtMin ? p.minScrollExtent : p.maxScrollExtent;
+    if (!p.hasContentDimensions || (p.pixels - start).abs() < .5) {
+      return false;
+    }
+    p.jumpTo(start);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The focused element may be gone with the scroll: its scope stays.
+      if (row.mounted) _firstOf(row, scope)?.requestFocus();
+    });
+    WidgetsBinding.instance.scheduleFrame();
+    return true;
+  }
+
+  /// The first element of [row] in reading order among those built.
+  static FocusNode? _firstOf(ScrollableState row, FocusScopeNode scope) {
+    final nodes = [
+      for (final n in scope.traversalDescendants)
+        if (n is! FocusScopeNode &&
+            _shown(n) &&
+            (n.context?.mounted ?? false) &&
+            !n.rect.isEmpty &&
+            identical(rowOf(n.context!), row))
+          n,
+    ];
+    if (nodes.isEmpty) return null;
+    final ltr =
+        (Directionality.maybeOf(row.context) ?? TextDirection.ltr) ==
+        TextDirection.ltr;
+    return nodes.reduce(
+      (a, b) => (ltr ? b.rect.left < a.rect.left : b.rect.right > a.rect.right)
+          ? b
+          : a,
+    );
+  }
+
+  /// Whether [n] is laid out where its rect says: an element a list keeps
+  /// alive after scrolling it away keeps the rect it had on screen.
+  static bool _shown(FocusNode n) {
+    if (!(n.context?.mounted ?? false)) return false;
+    for (
+      RenderObject? o = n.context!.findRenderObject();
+      o != null;
+      o = o.parent
+    ) {
+      final data = o.parentData;
+      if (data is SliverMultiBoxAdaptorParentData && data.keptAlive) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static bool _readingStartIsMin(ScrollableState row) {
+    final text = Directionality.maybeOf(row.context) ?? TextDirection.ltr;
+    return row.position.axisDirection == textDirectionToAxisDirection(text);
+  }
+}
