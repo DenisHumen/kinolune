@@ -4,7 +4,9 @@
 //   - no colour literals in the site's own styles (colours = design tokens);
 //   - the build has the pages it must have and nothing at the paths that the
 //     APT/DNF repositories own in the same Pages artifact (/apt, /rpm,
-//     /kinolune.asc — linux-repo.yml, PKG-023);
+//     /kinolune.asc — linux-repo.yml, PKG-023) or the signed manifests
+//     (/config, /updates, /channels — tools/release/pages_manifests.sh,
+//     SITE-004);
 //   - every internal link and #anchor resolves;
 //   - no third-party scripts, styles or fonts (the site promises no trackers).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -73,6 +75,9 @@ if (!existsSync(dist)) {
   for (const f of required) if (!existsSync(join(dist, f))) errors.push(`build: ${f} is missing`);
   for (const f of ['apt', 'rpm', 'kinolune.asc']) {
     if (existsSync(join(dist, f))) errors.push(`build: /${f} belongs to the Linux repositories (linux-repo.yml)`);
+  }
+  for (const f of ['config', 'updates', 'channels']) {
+    if (existsSync(join(dist, f))) errors.push(`build: /${f} belongs to the signed manifests (SITE-004)`);
   }
 
   const pages = walk(dist).filter((f) => f.endsWith('.html'));
