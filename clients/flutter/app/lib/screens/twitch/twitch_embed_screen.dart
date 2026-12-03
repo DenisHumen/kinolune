@@ -330,6 +330,33 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
     return '$url?t=${twitchEmbedTime(at)}'; // l10n-ignore
   }
 
+  /// Our own player could play this instead (a full build whose signed
+  /// config allows it, e.g. a config that arrived after the embed opened).
+  bool get _nativeAvailable =>
+      _services.twitch.routeFor() == TwitchPlayRoute.native;
+
+  /// BUG-029: «Открыть в нашем плеере» when the embed fails (Error #2000
+  /// after an ad break on Linux): this screen closes and the native player
+  /// opens the same stream, or the VOD at the position reached here.
+  void _openNative() {
+    final hook = _services.twitch.nativePlayer;
+    if (hook == null) return;
+    final t = widget.target;
+    final at = _session.position;
+    final target = t.isLive
+        ? t
+        : TwitchPlayTarget.vod(
+            t.videoId!,
+            login: t.login,
+            startAt: at > Duration.zero ? at : t.startAt,
+            title: t.title,
+            chapters: t.chapters,
+          );
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    unawaited(hook(navigator.context, target));
+  }
+
   /// The dialog: a native web view (Linux) lies over Flutter and hides
   /// while it is open.
   Future<void> _openOnTwitch() async {
@@ -528,7 +555,11 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
       key: ValueKey(_attempt),
       valueListenable: _session.state,
       builder: (context, state, _) => state == TwitchEmbedState.failed
-          ? _Failed(onRetry: _retry, onOpen: _openOnTwitch)
+          ? _Failed(
+              onRetry: _retry,
+              onOpen: _openOnTwitch,
+              onNative: _nativeAvailable ? _openNative : null,
+            )
           : KeyedSubtree(
               key: ValueKey('twitch-embed-surface-$_attempt'),
               child: _surface.build(context),
@@ -703,6 +734,22 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
                       ),
                       onPressed: toggleChat,
                     ),
+                  // BUG-029: the player's own «Click Here to Reload» does
+                  // not get past Error #2000; a new web view does.
+                  if (_desktop)
+                    IconButton(
+                      key: const ValueKey('twitch-embed-reload'),
+                      tooltip: l.twitchEmbedReload,
+                      icon: const Icon(Icons.refresh),
+                      onPressed: _retry,
+                    ),
+                  if (_nativeAvailable)
+                    IconButton(
+                      key: const ValueKey('twitch-embed-native'),
+                      tooltip: l.twitchEmbedOpenNative,
+                      icon: const Icon(Icons.play_circle_outline),
+                      onPressed: _openNative,
+                    ),
                   if (_desktop)
                     IconButton(
                       key: const ValueKey('twitch-embed-fullscreen'),
@@ -746,10 +793,13 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
 }
 
 class _Failed extends StatelessWidget {
-  const _Failed({required this.onRetry, required this.onOpen});
+  const _Failed({required this.onRetry, required this.onOpen, this.onNative});
 
   final VoidCallback onRetry;
   final VoidCallback onOpen;
+
+  /// Our own player, when it may play this (BUG-029); null: not offered.
+  final VoidCallback? onNative;
 
   @override
   Widget build(BuildContext context) {
@@ -778,6 +828,12 @@ class _Failed extends StatelessWidget {
                   onPressed: onRetry,
                   child: Text(l.twitchEmbedRetry),
                 ),
+                if (onNative != null)
+                  OutlinedButton(
+                    key: const ValueKey('twitch-embed-failed-native'),
+                    onPressed: onNative,
+                    child: Text(l.twitchEmbedOpenNative),
+                  ),
                 OutlinedButton(
                   onPressed: onOpen,
                   child: Text(l.twitchOpenOnTwitch),

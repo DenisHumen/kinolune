@@ -8946,6 +8946,14 @@
   "@twitchEmbedNeedsWebView2": {
     "description": "Windows without the WebView2 runtime: the Twitch player cannot open inside the app (TWI-029)."
   },
+  "twitchEmbedOpenNative": "Open in our player",
+  "@twitchEmbedOpenNative": {
+    "description": "Closes the embedded Twitch player and opens the stream in the app's own player (BUG-029)."
+  },
+  "twitchEmbedReload": "Reload the player",
+  "@twitchEmbedReload": {
+    "description": "Recreates the embedded Twitch player after a player error (BUG-029)."
+  },
   "twitchEmbedRetry": "Try again",
   "@twitchEmbedRetry": {
     "description": "Reloads the embedded Twitch player."

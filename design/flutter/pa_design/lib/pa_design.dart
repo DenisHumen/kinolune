@@ -4,9 +4,12 @@
 /// icons (`PaIcon`, `PaIconView`), source and service icons (`PaSourceIcon`,
 /// `PaSourceBadge`), the liquid-glass material (`PaGlass`, `PaGlassScheme`),
 /// motion (`PaMotion`, `PaMotionTokens`, `PaAnimatedSwap`, `PaSpringScale`,
-/// `PaHero`) and the bundled Inter Variable font.
+/// `PaHero`), the card with hover preview (`PaCard`, `PaCardRow`,
+/// `PaCardStyle`, `PaDim`) and the bundled Inter Variable font.
 library;
 
+export 'src/card.dart';
+export 'src/card_row.dart';
 export 'src/glass.dart';
 export 'src/icon_view.dart';
 export 'src/icons.g.dart';

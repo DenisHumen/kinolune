@@ -73,7 +73,8 @@ case "$(od -An -tx1 -j18 -N2 "$src/kinolune" | tr -d ' \n')" in
     *) die "$src/kinolune is neither an x86_64 nor an aarch64 executable" ;;
 esac
 
-cp "$app_linux/app.kinolune.desktop" "$app_linux/app.kinolune.svg" "$stage/"
+cp "$app_linux/app.kinolune.desktop" "$stage/"
+cp -a "$app_linux/icons" "$stage/icons"
 cp "$key" "$stage/kinolune.asc"
 gpg --batch --yes --dearmor -o "$stage/kinolune.gpg" "$key"
 printf 'deb\n' > "$stage/package-type.deb"

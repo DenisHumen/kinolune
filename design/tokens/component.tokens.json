@@ -20,11 +20,38 @@
     }
   },
   "card": {
+    "$description": "PaCard (DSN-026, palette-v2 «Наведение»): hover or remote focus lifts the card at once (scale + shadow, over its neighbours); held for motion.preview.delay it opens a glass preview popup on the roomier side and PaCardRow greys the other cards out over motion.dim.transition. Timings live in motion.preview.* and motion.dim.*.",
     "radius": { "$value": "{shape.card}", "$type": "dimension" },
     "aspect-ratio": { "$type": "number", "$value": 1.778, "$description": "16:9 (width / height)." },
     "focus": {
       "scale": { "$type": "number", "$value": "{focus.scale.card}" },
       "shadow": { "$type": "shadow", "$value": "{focus.shadow}" }
+    },
+    "hover": {
+      "scale": { "$type": "number", "$value": "{focus.scale.card}", "$description": "Hover lifts the card like remote focus (palette-v2: ×1.06–1.10)." }
+    },
+    "press": {
+      "scale": { "$type": "number", "$value": "{focus.scale.press}" }
+    },
+    "disabled": {
+      "opacity": { "$type": "number", "$value": "{number.opacity-045}", "$description": "Opacity of an inactive card." }
+    },
+    "progress": {
+      "fill": { "$type": "color", "$value": "{state.watched}" },
+      "track": { "$type": "color", "$value": "{state.progress-track}" },
+      "height": { "$type": "dimension", "$value": "{size.4}" }
+    },
+    "preview": {
+      "width": { "$type": "dimension", "$value": "{size.320}", "$description": "Width of the glass preview popup." },
+      "gap": { "$type": "dimension", "$value": "{size.16}", "$description": "Space between the lifted card and the popup." },
+      "margin": { "$type": "dimension", "$value": "{size.16}", "$description": "Least distance from the popup to the screen edge." },
+      "radius": { "$type": "dimension", "$value": "{radius.xl}", "$description": "Corner radius of the popup (concentric with panels)." }
+    },
+    "inset": { "$type": "dimension", "$value": "{size.8}", "$description": "Badges and the live slot from the art edge." },
+    "badge-gap": { "$type": "dimension", "$value": "{size.4}", "$description": "Space between badges." },
+    "text-gap": { "$type": "dimension", "$value": "{size.8}", "$description": "Space between the art and the title." },
+    "row": {
+      "gap": { "$type": "dimension", "$value": "{size.16}", "$description": "Space between cards in a PaCardRow." }
     }
   },
   "button": {

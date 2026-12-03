@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MPL-2.0
+// Unit tests for the logo v2 export (DSN-027) and its copies in the app trees: `npm test` in design/.
+
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { test } from 'node:test';
+import { CURRENT, exportAll } from '../brand-build-v2.mjs';
+import { plan } from '../brand-apply.mjs';
+import { APP_ID } from '../brand-build.mjs';
+
+const pngSize = (b) => [b.readUInt32BE(16), b.readUInt32BE(20)];
+const out = await exportAll(CURRENT, '/x');
+const get = (rel) => {
+  const v = out.get(path.join('/x', rel));
+  assert.ok(v !== undefined, `missing ${rel}`);
+  return v;
+};
+
+test('the owner picked the glass crescent (2026-12-02)', () => {
+  assert.equal(CURRENT, 'glass-crescent');
+});
+
+test('Android keeps the v1 file names, sizes and the themed monochrome layer', () => {
+  for (const [dpi, k] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
+    assert.deepEqual(pngSize(get(`android/res/mipmap-${dpi}/ic_launcher.png`)), [48 * k, 48 * k]);
+    assert.deepEqual(pngSize(get(`android/res/mipmap-${dpi}/ic_launcher_round.png`)), [48 * k, 48 * k]);
+    for (const l of ['foreground', 'background', 'monochrome']) {
+      assert.deepEqual(pngSize(get(`android/res/mipmap-${dpi}/ic_launcher_${l}.png`)), [108 * k, 108 * k]);
+    }
+  }
+  assert.match(get('android/res/mipmap-anydpi-v26/ic_launcher.xml'), /<monochrome android:drawable="@mipmap\/ic_launcher_monochrome"\/>/);
+  assert.deepEqual(pngSize(get('android/res/drawable-xhdpi/tv_banner.png')), [320, 180]);
+});
+
+test('macOS iconset, iOS appearances and Linux hicolor sizes', () => {
+  for (const s of [16, 32, 128, 256, 512]) {
+    assert.deepEqual(pngSize(get(`apple/macos/AppIcon.iconset/icon_${s}x${s}.png`)), [s, s]);
+    assert.deepEqual(pngSize(get(`apple/macos/AppIcon.iconset/icon_${s}x${s}@2x.png`)), [2 * s, 2 * s]);
+  }
+  const ios = JSON.parse(get('apple/ios/AppIcon.appiconset/Contents.json'));
+  assert.deepEqual(ios.images.map((i) => i.appearances?.[0]?.value ?? 'any'), ['any', 'dark', 'tinted']);
+  for (const s of [16, 22, 24, 32, 48, 64, 128, 256, 512]) {
+    assert.deepEqual(pngSize(get(`linux/icons/hicolor/${s}x${s}/apps/${APP_ID}.png`)), [s, s]);
+  }
+  get(`linux/icons/hicolor/symbolic/apps/${APP_ID}-symbolic.svg`);
+});
+
+test('tvOS brand assets: layered icons and top shelf with the sizes Xcode expects', () => {
+  const BA = 'apple/tvos/Assets.xcassets/App Icon & Top Shelf Image.brandassets';
+  const roles = JSON.parse(get(`${BA}/Contents.json`)).assets;
+  for (const a of roles) assert.ok([...out.keys()].some((p) => p.includes(`${BA}/${a.filename}/`)), `${a.filename} is empty`);
+  for (const [stack, W, H, scales] of [['App Icon', 400, 240, [1, 2]], ['App Icon - App Store', 1280, 768, [1]]]) {
+    const layers = JSON.parse(get(`${BA}/${stack}.imagestack/Contents.json`)).layers.map((l) => l.filename);
+    assert.deepEqual(layers, ['Front.imagestacklayer', 'Middle.imagestacklayer', 'Back.imagestacklayer']);
+    for (const l of ['back', 'middle', 'front']) {
+      for (const k of scales) {
+        const name = `${l}${k === 2 ? '@2x' : ''}.png`;
+        const L = l[0].toUpperCase() + l.slice(1);
+        assert.deepEqual(pngSize(get(`${BA}/${stack}.imagestack/${L}.imagestacklayer/Content.imageset/${name}`)), [W * k, H * k]);
+      }
+    }
+  }
+  assert.deepEqual(pngSize(get(`${BA}/Top Shelf Image Wide.imageset/top-shelf-wide@2x.png`)), [4640, 1440]);
+  assert.deepEqual(pngSize(get(`${BA}/Top Shelf Image.imageset/top-shelf.png`)), [1920, 720]);
+});
+
+test('container avatar and the in-app mark', () => {
+  assert.deepEqual(pngSize(get('container/avatar-512.png')), [512, 512]);
+  assert.match(get('logo/mark.svg'), /id="moon"[\s\S]*id="play"/);
+});
+
+test('every app copy comes from a file of the export', async () => {
+  const pairs = await plan();
+  for (const [from] of pairs) get(from);
+  const to = pairs.map(([, t]) => t.split(path.sep).join('/'));
+  for (const t of [
+    'clients/flutter/app/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png',
+    'clients/flutter/app/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png',
+    'clients/flutter/app/windows/runner/resources/app_icon.ico',
+    'clients/flutter/app/assets/brand/mark.svg',
+    'packaging/app/linux/app.kinolune.svg',
+  ]) assert.ok(to.includes(t), `no copy to ${t}`);
+  assert.ok(!to.some((t) => t.startsWith('distro/')), 'the OS image keeps v1 until its own pass');
+});

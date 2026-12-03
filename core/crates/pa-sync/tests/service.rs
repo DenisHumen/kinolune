@@ -768,9 +768,20 @@ fn join_family_without_a_code_after_one_tap() {
     let tv = app("Living room TV", DeviceClass::Tv, None);
     let phone_events = phone.service.subscribe();
 
-    // The TV asks; the phone sees it with the same short code.
+    // The TV asks; the phone answers; the TV reveals; both show the same
+    // short code (BUG-043: no code before the answer).
     let shown = tv.service.join_ask(&family).unwrap();
-    assert_eq!(shown.short_code.len(), 9);
+    assert_eq!(shown.short_code, None);
+    assert_eq!(tv.service.join_ask_code(), None);
+    let txt = tv.service.join_ask_txt().unwrap();
+    assert!(!phone.service.note_join_request("Living room TV abc", &txt));
+    assert!(phone.service.join_requests().is_empty());
+    let acks = phone.service.join_acks_txt();
+    assert_eq!(acks.len(), 1);
+    assert!(tv.service.note_join_ack(&acks[0]));
+    assert!(!tv.service.note_join_ack(&acks[0]));
+    let code = tv.service.join_ask_code().expect("code after the answer");
+    assert_eq!(code.len(), 9);
     let txt = tv.service.join_ask_txt().unwrap();
     assert!(phone.service.note_join_request("Living room TV abc", &txt));
     assert!(!phone.service.note_join_request("Living room TV abc", &txt));
@@ -783,7 +794,7 @@ fn join_family_without_a_code_after_one_tap() {
     assert_eq!(request.name, "Living room TV");
     assert_eq!(request.device_id, tv.service.device_id());
     assert_eq!(request.kind, pa_pairing::DeviceKind::Tv);
-    assert_eq!(request.short_code, shown.short_code);
+    assert_eq!(request.short_code, code);
     assert!(!request.duplicate_name);
 
     // Without a tap: nothing reaches the TV.
@@ -822,7 +833,7 @@ fn join_family_without_a_code_after_one_tap() {
             name: "Living room TV",
             kind: pa_pairing::DeviceKind::Tv,
         },
-        &ask.code(),
+        &ask.code().expect("revealed"),
         None,
     ));
     assert!(raced.is_err(), "a stranger must not join");
@@ -859,28 +870,15 @@ fn join_family_without_a_code_after_one_tap() {
         tv.library.position(&movie(15)) == Some((420_000, false))
     });
 
-    // A declined device is not shown again; a flood is capped.
+    // A declined device is not shown again (a flood: see
+    // join_requests_survive_a_flood).
     let pc = app("PC", DeviceClass::Desktop, None);
     pc.service.join_ask(&family).unwrap();
-    let pc_txt = pc.service.join_ask_txt().unwrap();
-    assert!(phone.service.note_join_request("PC 1", &pc_txt));
+    let pc_txt = ask_answered(&pc, &phone, "PC 1", None);
     let id = phone.service.join_requests()[0].request_id.clone();
     phone.service.join_decline(&id);
     assert!(!phone.service.note_join_request("PC 1", &pc_txt));
     assert!(phone.service.join_requests().is_empty());
-    let mut flood = Vec::new();
-    for n in 0..10 {
-        let fake = app(&format!("Fake {n}"), DeviceClass::Mobile, None);
-        fake.service.join_ask(&family).unwrap();
-        phone
-            .service
-            .note_join_request(&format!("Fake {n}"), &fake.service.join_ask_txt().unwrap());
-        flood.push(fake);
-    }
-    assert_eq!(
-        phone.service.join_requests().len(),
-        pa_sync::lan::join::MAX_PENDING
-    );
     // Another family's request is not shown at all.
     let other = app("Other", DeviceClass::Desktop, None);
     other
@@ -896,6 +894,194 @@ fn join_family_without_a_code_after_one_tap() {
     assert_eq!(
         tablet.service.join_ask(&family).unwrap_err().code,
         "already_paired"
+    );
+}
+
+/// BUG-043: the three steps of a join request without mDNS: `new` asks
+/// (already called `join_ask`), `member` answers, `new` reveals. Returns
+/// the revealed TXT.
+fn ask_answered(
+    new: &App,
+    member: &App,
+    instance: &str,
+    origin: Option<std::net::IpAddr>,
+) -> Vec<(String, String)> {
+    let txt = new.service.join_ask_txt().unwrap();
+    member
+        .service
+        .note_join_request_from(instance, origin, &txt);
+    let taken = member
+        .service
+        .join_acks_txt()
+        .iter()
+        .any(|ack| new.service.note_join_ack(ack));
+    assert!(taken, "{instance}: answered");
+    let txt = new.service.join_ask_txt().unwrap();
+    member
+        .service
+        .note_join_request_from(instance, origin, &txt);
+    txt
+}
+
+/// A request of a stranger (no app): asks, takes `member`'s answer and
+/// reveals, all from `origin`. Returns its request id.
+fn stranger_asks(member: &App, family: &str, n: usize, origin: std::net::IpAddr) -> String {
+    use pa_sync::lan::join::{JoinAck, JoinAsk};
+    let id = pa_pairing::DeviceIdentity::generate(format!("kflood{n}")).unwrap();
+    let mut ask = JoinAsk::new(&id, "Living room TV", pa_pairing::DeviceKind::Tv, family).unwrap();
+    let instance = format!("Flood {n}");
+    member
+        .service
+        .note_join_request_from(&instance, Some(origin), &ask.to_txt());
+    for txt in member.service.join_acks_txt() {
+        if let Some(ack) =
+            JoinAck::from_txt(|k| txt.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()))
+            && ask.take_ack(&ack)
+        {
+            break;
+        }
+    }
+    member
+        .service
+        .note_join_request_from(&instance, Some(origin), &ask.to_txt());
+    ask.key.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// BUG-043: a flood of 100 lookalike requests from one host neither pushes
+/// out a shown request nor keeps a real one out; a queued request shows
+/// once a slot frees up; a new request of the same device gets a new
+/// code; a forged answer to the new device does not get it shown.
+#[test]
+fn join_requests_survive_a_flood() {
+    use pa_sync::lan::join::{MAX_KNOWN, MAX_PENDING, MAX_PER_ORIGIN};
+    let (phone, tablet) = family_of_two(None);
+    introduce(&phone, &tablet);
+    let family = phone.service.family_id().unwrap();
+    let attacker: std::net::IpAddr = "192.168.1.66".parse().unwrap();
+    let tv_addr: std::net::IpAddr = "192.168.1.20".parse().unwrap();
+
+    // A shown request stays through a flood.
+    let tv = app("Living room TV", DeviceClass::Tv, None);
+    tv.service.join_ask(&family).unwrap();
+    ask_answered(&tv, &phone, "TV", Some(tv_addr));
+    let code = tv.service.join_ask_code().unwrap();
+    for n in 0..100 {
+        stranger_asks(&phone, &family, n, attacker);
+    }
+    let shown = phone.service.join_requests();
+    assert!(shown.len() <= MAX_PENDING);
+    assert!(
+        shown
+            .iter()
+            .any(|r| r.device_id == tv.service.device_id() && r.short_code == code)
+    );
+    // At most MAX_PER_ORIGIN of the flood are known at all.
+    assert_eq!(phone.service.join_acks_txt().len(), 1 + MAX_PER_ORIGIN);
+    // The lookalikes have the same name: the dialog warns, and their codes
+    // differ from the TV's.
+    assert!(shown.iter().all(|r| r.duplicate_name));
+    assert_eq!(shown.iter().filter(|r| r.short_code == code).count(), 1);
+
+    // A flood first: the real request still gets in.
+    for n in 100..200 {
+        stranger_asks(&tablet, &family, n, attacker);
+    }
+    let pc = app("PC", DeviceClass::Desktop, None);
+    pc.service.join_ask(&family).unwrap();
+    ask_answered(&pc, &tablet, "PC", Some("192.168.1.30".parse().unwrap()));
+    let pc_code = pc.service.join_ask_code().unwrap();
+    assert!(
+        tablet
+            .service
+            .join_requests()
+            .iter()
+            .any(|r| r.device_id == pc.service.device_id() && r.short_code == pc_code)
+    );
+
+    // Many hosts fill the slots: the next request waits in the queue and
+    // shows once the user answers one of the shown.
+    let other = app("Other", DeviceClass::Desktop, None);
+    let others: Vec<String> = (0..MAX_PENDING)
+        .map(|n| {
+            stranger_asks(
+                &other,
+                &other.service.offered_family_id(),
+                300 + n,
+                format!("10.0.0.{n}").parse().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(other.service.join_requests().len(), MAX_PENDING);
+    let laptop = app("Laptop", DeviceClass::Desktop, None);
+    laptop
+        .service
+        .join_ask(&other.service.offered_family_id())
+        .unwrap();
+    ask_answered(&laptop, &other, "Laptop", Some("10.0.1.1".parse().unwrap()));
+    assert!(laptop.service.join_ask_code().is_some());
+    let requests = other.service.join_requests();
+    assert_eq!(requests.len(), MAX_PENDING);
+    assert!(
+        requests
+            .iter()
+            .all(|r| r.device_id != laptop.service.device_id())
+    );
+    other.service.join_decline(&others[0]);
+    assert!(
+        other
+            .service
+            .join_requests()
+            .iter()
+            .any(|r| r.device_id == laptop.service.device_id())
+    );
+    // Never more known than MAX_KNOWN.
+    for n in 0..40 {
+        stranger_asks(
+            &other,
+            &other.service.offered_family_id(),
+            400 + n,
+            format!("10.0.2.{n}").parse().unwrap(),
+        );
+    }
+    assert!(other.service.join_acks_txt().len() <= MAX_KNOWN);
+
+    // A new request of the same device (a new nonce): a new code.
+    tv.service.join_ask(&family).unwrap();
+    ask_answered(&tv, &phone, "TV", Some(tv_addr));
+    let again = tv.service.join_ask_code().unwrap();
+    assert_ne!(again, code);
+    assert!(
+        phone
+            .service
+            .join_requests()
+            .iter()
+            .any(|r| r.device_id == tv.service.device_id() && r.short_code == again)
+    );
+
+    // A forged answer reaches the TV first: it reveals with it, the phone
+    // does not show that reveal (its own answer differs).
+    let fresh = app("Fresh", DeviceClass::Tv, None);
+    fresh.service.join_ask(&family).unwrap();
+    let txt = fresh.service.join_ask_txt().unwrap();
+    phone
+        .service
+        .note_join_request_from("Fresh", Some("192.168.1.40".parse().unwrap()), &txt);
+    let commitment = txt.iter().find(|(k, _)| k == "c").unwrap().1.clone();
+    let forged = vec![
+        ("ack".to_owned(), commitment),
+        ("mn".to_owned(), "00".repeat(16)),
+    ];
+    assert!(fresh.service.note_join_ack(&forged));
+    let revealed = fresh.service.join_ask_txt().unwrap();
+    phone
+        .service
+        .note_join_request_from("Fresh", Some("192.168.1.40".parse().unwrap()), &revealed);
+    assert!(
+        phone
+            .service
+            .join_requests()
+            .iter()
+            .all(|r| r.device_id != fresh.service.device_id())
     );
 }
 
@@ -920,17 +1106,20 @@ fn join_family_found_over_mdns() {
     assert_eq!(nearby[0].family_id, family);
     assert_eq!(nearby[0].devices, ["Phone", "Tablet"]);
 
-    let shown = tv.service.join_ask(&family).unwrap();
+    tv.service.join_ask(&family).unwrap();
+    // BUG-043: a member answers, the TV reveals, both members show it.
     wait(
         "both members show the request",
         Duration::from_secs(15),
         || {
-            [&phone, &tablet].iter().all(|m| {
-                m.service
-                    .join_requests()
-                    .first()
-                    .is_some_and(|r| r.short_code == shown.short_code)
-            })
+            let code = tv.service.join_ask_code();
+            code.is_some()
+                && [&phone, &tablet].iter().all(|m| {
+                    m.service
+                        .join_requests()
+                        .first()
+                        .is_some_and(|r| Some(&r.short_code) == code.as_ref())
+                })
         },
     );
     let id = tablet.service.join_requests()[0].request_id.clone();
@@ -973,16 +1162,17 @@ fn second_device_joins_a_device_alone_over_mdns() {
     });
     assert_eq!(nearby[0].devices, ["Phone"]);
     assert_eq!(nearby[0].family_id, phone.service.offered_family_id());
-    let shown = tv.service.join_ask(&nearby[0].family_id).unwrap();
+    tv.service.join_ask(&nearby[0].family_id).unwrap();
     wait(
         "the phone shows the request",
         Duration::from_secs(15),
         || {
+            let code = tv.service.join_ask_code();
             phone
                 .service
                 .join_requests()
                 .first()
-                .is_some_and(|r| r.short_code == shown.short_code && r.name == "TV")
+                .is_some_and(|r| Some(&r.short_code) == code.as_ref() && r.name == "TV")
         },
     );
     let id = phone.service.join_requests()[0].request_id.clone();

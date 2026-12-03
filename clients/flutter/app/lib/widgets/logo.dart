@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Kinolune mark and wordmark (DSN-006, design/brand). The SVGs in
-// assets/brand are copies of design/brand/src/{mark,wordmark}.svg.
+// Kinolune mark and wordmark (logo v2 glass crescent, DSN-027, design/brand).
+// assets/brand/mark.svg is a copy of design/brand/export/logo/mark.svg
+// (`npm run brand:apply` in design/), wordmark.svg of design/brand/src/wordmark.svg.
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';

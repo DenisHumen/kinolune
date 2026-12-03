@@ -12,6 +12,8 @@
 # PLAY-APL-004: Flutter plugin pa_player_apple (job `flutter-plugin`): its
 # example app on an iOS simulator and on macOS plays a sample under the
 # Flutter OSD (flutter drive), screenshots of the iOS player as an artifact.
+# MUS-016: AlphaAudioKit (job `audiokit`): music in libmpv audio mode on
+# macOS, sample-level gapless check of a test album, store licence gate.
 # May be folded into the Apple CI job by CI-007.
 name: Apple core (PACore)
 
@@ -45,6 +47,7 @@ jobs:
         tools/flavor/**
         clients/apple/TVApp/**
         clients/apple/AlphaPlayerKit/**
+        clients/apple/AudioKit/**
         clients/apple/MPVLGPL/**
         tools/mpv/**
         tools/ffmpeg/**
@@ -343,6 +346,43 @@ jobs:
           PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-tvos" \
             python3 tools/ci/quarantine.py xcode --suite xcode:AlphaPlayerKit --derived "$RUNNER_TEMP/dd-tvos" -- \
             "$PKG/scripts/test.sh" tvos "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
+
+  audiokit:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    name: AlphaAudioKit (libmpv audio mode, gapless) on macOS
+    needs: mpv-xcframeworks
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      PKG: clients/apple/AudioKit
+      # Encoded albums and ReplayGain tags must run here: no ffmpeg fails instead of skipping.
+      PA_REQUIRE_MEDIA: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MPVLGPL-xcframeworks
+          path: ${{ runner.temp }}/mpvlgpl
+      - name: Install MPVLGPL xcframeworks
+        run: ditto -x -k "$RUNNER_TEMP/mpvlgpl/MPVLGPL-Frameworks.zip" clients/apple/MPVLGPL && ls clients/apple/MPVLGPL/Frameworks
+      - name: FFmpeg for test media (generated here, never shipped)
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_CURL_RETRIES: "5"
+        run: |
+          # Bottles come from ghcr.io, which the runners sometimes cannot
+          # resolve for a minute (BUG-039): retry with a growing pause.
+          for try in 1 2 3 4 5; do
+            brew install ffmpeg && break
+            [ "$try" -lt 5 ] || { echo "::error::brew install ffmpeg failed 5 times"; exit 1; }
+            echo "::warning::brew install ffmpeg failed, retry $try"; sleep $((try * 30))
+          done
+          ffmpeg -hide_banner -version | head -1
+      - name: XCTest on macOS (+ store licence check of the manifest and the linked binary)
+        run: PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-audiokit" "$PKG/scripts/test.sh"
 
   flutter-plugin:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
