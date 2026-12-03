@@ -103,10 +103,6 @@ pre-commit install
 - Не используйте бренды, логотипы и ассеты Infuse/Firecore, Fedora, Twitch (кроме разрешённого брендбуком), Dolby/DTS, Apple SF вне Apple-платформ.
 - Телеметрия — только opt-in. Блокировку рекламы Twitch не принимаем.
 
-## Переводы
-
-Переводы на новые языки идут через Hosted Weblate: переводчику не нужны git и DCO, Weblate сам открывает PR. Можно прислать перевод и обычным PR — правите `clients/flutter/app/lib/l10n/app_<locale>.arb` и проверяете `python3 -I tools/l10n/check_arb.py`. Правила строк, ревью и новые языки — [docs/dev/translations.md](../docs/dev/translations.md).
-
 ## Метки
 
 Метки описаны кодом в [.github/labels.yml](labels.yml) и синхронизируются автоматически: `ws:*` — workstream, `M0`…`M10` — веха, `size:*`, `flavor:store|full`, `good first issue`, `help wanted`. Новую метку добавляйте PR-ом в этот файл, а не через интерфейс GitHub.
@@ -133,6 +129,5 @@ By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md); report 
 6. No secrets: use `.env.local` (git-ignored) based on `.env.example`; enable the gitleaks hook with `pre-commit install`.
 7. Keep PRs small, with tests (see [docs/dev/testing.md](../docs/dev/testing.md)); tick your task's checkbox in the roadmap in the same PR. PRs are squash-merged after maintainer review.
 8. No GPL dependencies in clients, no third-party trademarks or assets, telemetry only opt-in.
-9. Translations: through Hosted Weblate (it opens the PRs), or edit `clients/flutter/app/lib/l10n/app_<locale>.arb` and run `python3 -I tools/l10n/check_arb.py`; see [docs/dev/translations.md](../docs/dev/translations.md).
 
 AI agents: see [AGENTS.md](../AGENTS.md). Contributions are licensed under [MPL-2.0](../LICENSE).

@@ -49,6 +49,8 @@ github.com/sponsors
 opencollective.com
 liberapay.com
 ko-fi.com
+# Kinolune+ checkout on the site (SUB-010, ADR-NNNN): Paddle, full builds only.
+plus/checkout/
 
 # In-app updates (PKG-018): the Dart updater (channel, GitHub releases API).
 # The Android permission and the installer are checked on the store AAB

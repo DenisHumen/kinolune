@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+name: pa_store_billing
+description: "Kinolune+ store billing of this build (SUB-016). This default variant has none: full builds, tests and development builds link no store SDK. Store release builds swap in ../pa_store_billing_revenuecat (same package name) with a pubspec_overrides.yaml (docs/dev/store-purchases.md)."
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  pa_purchases:
+    path: ../pa_purchases
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.25.0

@@ -22,6 +22,10 @@ const ALLOWED: &[(&str, &str)] = &[
     ("pa-metadata", "ApiKeySource (provider_quota)"),
     ("pa-update", "beta_channel"),
     (
+        "pa-plus-token",
+        "offline check of the Kinolune+ entitlement token (SUB-024)",
+    ),
+    (
         "pa-server-notice",
         "push relay behind Notifier (SRV-023, push)",
     ),
