@@ -25,6 +25,7 @@ import '../../flavor.dart';
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
+import '../../theme/kinolune_theme.dart' show KColors;
 import '../../twitch/core_chat_replay.dart' show openSavedChatReplay;
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_native.dart' show playbackChapters;
@@ -241,7 +242,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
     return [
       IconButton(
         key: const ValueKey('twitch-saved-chat-toggle'),
-        color: Colors.white,
+        color: KColors.onArt,
         tooltip: on ? l.twitchPlayerHideChat : l.twitchPlayerShowChat,
         icon: Icon(on ? Icons.speaker_notes_off_outlined : Icons.chat_outlined),
         onPressed: toggleChat,
@@ -322,7 +323,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
             );
           case TwitchChatLayout.below:
             return ColoredBox(
-              color: Colors.black,
+              color: Colors.black, // color-ignore: the video letterbox is always black
               child: Column(
                 children: [
                   SafeArea(
