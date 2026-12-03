@@ -33,7 +33,7 @@
 ## Тесты
 
 - `test/onboarding_test.dart` — виджет-тесты: первый запуск, «Пропустить», язык, режимы и найденный сервер, профиль, первый источник WebDAV из «В этой сети», шаг сопряжения, повторный запуск из настроек.
-- `test/l10n_layout_test.dart` — все шаги на ru и псевдолокали en-XA на четырёх размерах экрана; `test/tool/screenshots_test.dart` — скриншоты шагов.
+- `test/l10n_layout_*_test.dart` — все шаги на ru и псевдолокали en-XA на четырёх размерах экрана; `test/tool/screenshots_test.dart` — скриншоты шагов.
 - `test/onboarding_webdav_rust_test.dart` — сквозной тест на настоящем Rust-ядре: шара WebDAV из Docker (nginx из `core/crates/pa-catalog/tests/servers`) анонсируется по mDNS на loopback, мастер находит её, форма добавляет с логином, ядро сканирует, медиатека заполняется. Запуск (нужны Docker, curl, Flutter; шрифты — `node design/scripts/fonts-fetch.mjs`):
 
   ```bash

@@ -962,6 +962,31 @@ impl Auth {
         .await
     }
 
+    /// Proves to a device that this server knows the setup code and holds
+    /// the certificate `fingerprint` (BUG-046, [`pa_discovery::setup_proof`]):
+    /// the device checks it before it sends the code or a password, so a
+    /// man in the middle with its own certificate is caught. Only while no
+    /// administrator exists; the answer reveals nothing about the code.
+    ///
+    /// # Errors
+    ///
+    /// [`AuthError::Conflict`] once an administrator exists or without a
+    /// setup code (it could not be written: set up from this machine).
+    pub fn setup_proof(
+        &self,
+        nonce: &[u8; 32],
+        fingerprint: &pa_discovery::Fingerprint,
+    ) -> Result<[u8; 32], AuthError> {
+        if self.has_admin() {
+            return Err(AuthError::Conflict("an administrator already exists"));
+        }
+        let code = lock(&self.inner.setup_code).clone();
+        let code = code.ok_or(AuthError::Conflict(
+            "no setup code: set the server up from the machine itself",
+        ))?;
+        Ok(pa_discovery::setup_proof(&code, nonce, fingerprint))
+    }
+
     /// All accounts.
     pub async fn users(&self) -> Result<Vec<UserInfo>, AuthError> {
         let this = self.clone();

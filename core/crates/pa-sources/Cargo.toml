@@ -18,6 +18,7 @@ pa-cloud = { path = "../pa-cloud" }
 pa-dlna = { path = "../pa-dlna" }
 pa-jellyfin = { path = "../pa-jellyfin" }
 pa-lan-probe = { path = "../pa-lan-probe" }
+pa-nextcloud = { path = "../pa-nextcloud" }
 pa-library = { path = "../pa-library" }
 pa-plex = { path = "../pa-plex" }
 pa-remote = { path = "../pa-remote" }

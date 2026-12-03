@@ -180,6 +180,7 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(revoke))
         .routes(routes!(crate::activity::system_activity))
         .routes(routes!(auth_api::setup))
+        .routes(routes!(auth_api::setup_proof))
         .routes(routes!(auth_api::login))
         .routes(routes!(auth_api::login_pin))
         .routes(routes!(auth_api::challenge))
@@ -293,7 +294,10 @@ async fn security_headers(request: Request, next: Next) -> Response {
 /// What a LAN peer may reach before the first administrator exists: the
 /// trust of the local machine never extends to the network.
 fn open_before_setup(path: &str) -> bool {
-    matches!(path, "/health" | "/healthz" | "/api/v1/auth/setup")
+    matches!(
+        path,
+        "/health" | "/healthz" | "/api/v1/auth/setup" | "/api/v1/auth/setup/proof"
+    )
 }
 
 /// Checks the access token of `/api/` requests that carry one. Requests
@@ -830,6 +834,13 @@ mod tests {
             }
             Some(body.to_string())
         };
+        // The proof of the setup code (BUG-046) is reachable too; with TLS
+        // off there is no certificate to prove.
+        let nonce = format!(r#"{{"nonce":"{}"}}"#, "ab".repeat(32));
+        assert_eq!(
+            call(&app, "POST", "/api/v1/auth/setup/proof", LAN, Some(nonce)).await,
+            StatusCode::CONFLICT
+        );
         let path = "/api/v1/auth/setup";
         assert_eq!(
             call(&app, "POST", path, LAN, setup(None)).await,

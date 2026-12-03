@@ -172,6 +172,12 @@ impl Pairing {
         let _ = self.inner.fingerprint.set(fingerprint);
     }
 
+    /// Fingerprint of the server's TLS certificate (`sha256:…`); `None`
+    /// with TLS off.
+    pub fn tls_fingerprint(&self) -> Option<String> {
+        self.inner.fingerprint.get().cloned()
+    }
+
     /// A new invitation, replacing an open one: a 6-digit code, or with
     /// `long` a 128-bit code for a QR code only.
     pub fn invite(&self, long: bool) -> Result<Invite, pa_pairing::Error> {
