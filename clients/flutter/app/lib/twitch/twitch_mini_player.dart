@@ -104,8 +104,11 @@ class TwitchMiniSession {
 /// Builds the player of a session: [key] goes on its root widget,
 /// [stateKey] on the [TwitchMiniPlayable] inside, [onMinimize] is its
 /// «Свернуть».
-typedef TwitchMiniPlayerBuilder =
-    Widget Function(GlobalKey key, GlobalKey stateKey, VoidCallback onMinimize);
+typedef TwitchMiniPlayerBuilder = Widget Function(
+  GlobalKey key,
+  GlobalKey stateKey,
+  VoidCallback onMinimize,
+);
 
 /// The live stream that can be minimized: its fullscreen route, the mini
 /// window and the corner of it. One per shell.
@@ -289,7 +292,10 @@ class TwitchMiniPlayerController extends ChangeNotifier {
 }
 
 class _TwitchMiniPlayerScope extends InheritedWidget {
-  const _TwitchMiniPlayerScope({required this.controller, required super.child});
+  const _TwitchMiniPlayerScope({
+    required this.controller,
+    required super.child,
+  });
 
   final TwitchMiniPlayerController controller;
 
@@ -684,4 +690,3 @@ class _GlassButton extends StatelessWidget {
     );
   }
 }
-

@@ -349,9 +349,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('the Streams section switched off closes the window', (
-    t,
-  ) async {
+  testWidgets('the Streams section switched off closes the window', (t) async {
     setSurface(t, _desktop);
     final h = await _harness();
     await _play(t, h, 'pixelheron');
