@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# ADR-NNNN. AniDB UDP и trickplay на своём сервере
+# ADR-0199. AniDB UDP и trickplay на своём сервере
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-02
