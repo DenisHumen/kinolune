@@ -37,6 +37,7 @@ import 'smb.dart' show SmbUrl;
 import 'subtitles.dart';
 import 'trailers.dart';
 import 'trickplay.dart';
+import 'twitch_sources.dart';
 import 'untitled_episode.dart';
 
 /// [Library] on the Rust core (UI-024): `pa_core`'s [CoreLibrary] over the
@@ -83,7 +84,8 @@ class RustLibrary
         LibraryTrailers,
         LibraryAudiobooks,
         LibraryLyrics,
-        LibraryAiring {
+        LibraryAiring,
+        LibraryTwitchSources {
   final CoreLibrary _core;
   final String? _tempDir;
   final String _metadataCacheDir;
@@ -2376,6 +2378,56 @@ class RustLibrary
       for (final part in await _playableParts(sourceId, relPath))
         part.localPath ?? streamUrl(base!, sourceId, part.relPath),
     ];
+  }
+
+  @override
+  Future<List<TwitchPlaySource>> twitchSources(
+    String key, {
+    Map<String, TwitchSourceReach> reach = const {},
+    DateTime? now,
+  }) async {
+    final found = await _core.twitchSources(
+      itemId: key,
+      reach: [
+        for (final MapEntry(key: id, value: r) in reach.entries)
+          if (int.tryParse(id) case final sourceId?)
+            CoreSourceReach(
+              sourceId: sourceId,
+              reach: switch (r) {
+                TwitchSourceReach.lan => CoreTwitchReach.lan,
+                TwitchSourceReach.remote => CoreTwitchReach.remote,
+              },
+            ),
+      ],
+      nowMs: (now ?? DateTime.now()).millisecondsSinceEpoch,
+    );
+    final base = _streamBase;
+    return [
+      for (final s in found)
+        TwitchPlaySource(
+          route: switch (s.route) {
+            CoreTwitchRoute.device => TwitchSourceRoute.device,
+            CoreTwitchRoute.lan => TwitchSourceRoute.lan,
+            CoreTwitchRoute.remote => TwitchSourceRoute.remote,
+            CoreTwitchRoute.online => TwitchSourceRoute.online,
+          },
+          playKey: s.playKey,
+          offsetMs: s.offsetMs,
+          uri:
+              s.localPath ??
+              (s.sourceId != null && s.relPath != null && base != null
+                  ? streamUrl(base, s.sourceId!, s.relPath!)
+                  : null),
+          sourceId: s.sourceId?.toString(),
+          onServer: s.onServer,
+        ),
+    ];
+  }
+
+  @override
+  Future<Progress?> twitchResume(String key) async {
+    final pr = await _core.twitchResume(itemId: key);
+    return pr == null ? null : _progress(pr);
   }
 
   @override

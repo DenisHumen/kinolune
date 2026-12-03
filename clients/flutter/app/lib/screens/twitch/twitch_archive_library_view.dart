@@ -26,6 +26,7 @@ import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../twitch/twitch_archive_library.dart';
 import '../../twitch/twitch_models.dart' show twitchBoxArtTemplate, twitchImage;
+import '../../twitch/twitch_source_pick.dart' show twitchLinkedResume;
 import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../episode_row.dart';
@@ -974,6 +975,18 @@ _OnProgress _saver(AppServices services, TwitchSavedFile f) {
   };
 }
 
+/// Where [key] goes on (TWI-015): the newest position of the file or of
+/// its linked VOD or recording (watched online on another device), else
+/// [known].
+Future<Progress?> _resume(
+  AppServices services,
+  String? key,
+  Progress? known,
+) async =>
+    await twitchLinkedResume(services.library, key) ??
+    known ??
+    (key == null ? null : await services.library.progress(key));
+
 /// Plays part [index] of [run] from where it was left; «Далее» at the end
 /// is the next part, from its game's start.
 Future<void> playArchivePart(
@@ -992,7 +1005,7 @@ Future<void> playArchivePart(
     if (n >= run.parts.length) return null;
     final part = run.parts[n];
     final key = part.file.progressKey;
-    final p = key == null ? null : await services.library.progress(key);
+    final p = key == null ? null : await _resume(services, key, null);
     return TwitchSavedNext(
       file: part.file,
       request: _request(part.file, title(n), p, gameStart: part.gameStart),
@@ -1002,11 +1015,13 @@ Future<void> playArchivePart(
   };
 
   final part = run.parts[index];
+  final p = await _resume(services, part.file.progressKey, progress);
+  if (!context.mounted) return;
   await _openPlayer(
     context,
     services,
     part.file,
-    _request(part.file, title(index), progress, gameStart: part.gameStart),
+    _request(part.file, title(index), p, gameStart: part.gameStart),
     onProgress: _saver(services, part.file),
     loadNext: nextOf(index),
   );
@@ -1017,13 +1032,15 @@ Future<void> playArchiveFile(
   BuildContext context,
   TwitchSavedFile file, {
   Progress? progress,
-}) {
+}) async {
   final services = Services.read(context);
+  final p = await _resume(services, file.progressKey, progress);
+  if (!context.mounted) return;
   return _openPlayer(
     context,
     services,
     file,
-    _request(file, file.title, progress),
+    _request(file, file.title, p),
     onProgress: _saver(services, file),
   );
 }

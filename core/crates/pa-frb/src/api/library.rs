@@ -1076,9 +1076,11 @@ impl CoreLibrary {
         watched: bool,
     ) -> Result<bool> {
         let saved = match twitch_vod_key(&item_id) {
-            // A Twitch VOD of the official embed (TWI-005): not a catalog item.
+            // A Twitch VOD or recording (TWI-005, TWI-015): not a catalog
+            // item. A recording linked to its VOD also moves the VOD's
+            // position, so a device that only has the VOD goes on there.
             Some(key) => {
-                self.catalog.save_key_progress(
+                self.catalog.save_twitch_progress(
                     &key,
                     position_ms,
                     duration_ms,

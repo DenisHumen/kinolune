@@ -6,24 +6,59 @@
 // embed (TWI-005), and without either player we offer "Open on Twitch".
 // Sub-only VODs always go to Twitch (research 06 §2.4). Also the Device
 // Code Flow sign-in dialog.
+//
+// TWI-015: a VOD first looks for its file (twitch_source_pick.dart): on
+// this device, then in the home network (own server first); only without
+// one it plays online. Either way it starts at the newest position of the
+// VOD or of its linked recording.
 
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_library/pa_library.dart' show TwitchSourceRoute;
+import 'package:pa_player/pa_player.dart';
 
 import '../../config.dart';
 import '../../features/twitch/chat/chat_panel.dart';
+import '../../integration/library.dart' show Progress;
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../twitch/twitch_backend.dart';
 import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_skip_chatting.dart';
+import '../../twitch/twitch_source_pick.dart';
 import '../../widgets/qr_code.dart';
+import '../playback.dart' show ProgressWriter;
+import 'twitch_archive_library_view.dart' show playArchiveFile;
 import 'twitch_widgets.dart';
 
-Future<void> playTwitch(BuildContext context, TwitchPlayTarget target) async {
-  final twitch = Services.read(context).twitch;
+Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
+  var target = asked;
+  final services = Services.read(context);
+  final twitch = services.twitch;
+  if (target.videoId case final id?) {
+    final plan = await planTwitchPlayback(
+      library: services.library,
+      availability: services.availability,
+      key: twitchVodKey(id),
+      startAt: target.startAt,
+      now: services.clock(),
+    );
+    if (!context.mounted) return;
+    if (plan != null && plan.source.isFile) {
+      return playTwitchFile(context, plan, title: target.title ?? '');
+    }
+    if (plan != null && plan.resumed) {
+      target = TwitchPlayTarget.vod(
+        id,
+        login: target.login,
+        title: target.title,
+        chapters: target.chapters,
+        startAt: Duration(milliseconds: plan.startMs),
+      );
+    }
+  }
   final l = context.l10n;
   switch (twitch.playRoute) {
     case TwitchPlayRoute.native:
@@ -40,6 +75,78 @@ Future<void> playTwitch(BuildContext context, TwitchPlayTarget target) async {
       };
       await showOpenOnTwitch(context, target.url, message: message);
   }
+}
+
+/// The progress key of VOD [videoId], online and as a file alike.
+String twitchVodKey(String videoId) => 'twitch:vod:$videoId'; // l10n-ignore
+
+/// Plays the file of [plan] (TWI-015) from [TwitchPlayPlan.startMs]: a
+/// saved stream of this device's archive in its own player (chat,
+/// chapters), any other file — a VOD downloaded on the server, a share in
+/// the home network — in the player, with its position saved under
+/// [TwitchPlaySource.playKey].
+Future<void> playTwitchFile(
+  BuildContext context,
+  TwitchPlayPlan plan, {
+  required String title,
+}) async {
+  final services = Services.read(context);
+  final source = plan.source;
+  final uri = source.uri!;
+  final archive = services.visibleArchive;
+  if (archive != null && source.route == TwitchSourceRoute.device) {
+    try {
+      final saved = await archive.saved();
+      if (!context.mounted) return;
+      for (final f in saved) {
+        if (f.path != uri) continue;
+        return playArchiveFile(
+          context,
+          f,
+          progress: Progress(
+            itemId: source.playKey,
+            positionMs: plan.startMs,
+            durationMs: f.duration?.inMilliseconds ?? 0,
+            updatedAt: services.clock(),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Twitch archive files: $e');
+    }
+  }
+  if (!context.mounted) return;
+  final writer = ProgressWriter(services.library.saveProgress);
+  services.music.pause();
+  await Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => PlayerScreen(
+        request: PlayRequest(
+          uri: uri,
+          title: title,
+          itemId: source.playKey,
+          startPositionMs: plan.startMs,
+        ),
+        onProgress: (pos, dur) {
+          if (pos <= 0 || dur <= 0) return;
+          writer.add(
+            Progress(
+              itemId: source.playKey,
+              positionMs: pos,
+              durationMs: dur,
+              updatedAt: services.clock(),
+            ),
+          );
+        },
+        engineFactory: services.playerEngineFactory,
+        subtitleSettings: services.subtitleSettings,
+        subtitleLanguages: services.subtitleLanguages,
+        seekStep: Duration(seconds: services.skipSeconds.value),
+      ),
+    ),
+  );
+  services.twitch.progressChanged();
 }
 
 /// The live chat of [login] (TWI-012): anonymous, read-only; the demo
