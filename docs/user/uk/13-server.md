@@ -34,18 +34,23 @@ curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-openssl rand -hex 32 > kinolune-secrets.key
 KINOLUNE_MEDIA=/шлях/до/медіа docker compose up -d
 ```
 
-`kinolune-secrets.key` — ключ, яким зашифровано ключі сервера (підпис входу, ключі родини пристроїв). Docker передає його серверу як секрет, у томі даних його немає: вкрадена чи скопійована резервна копія тому нічого не відкриває. Створіть ключ один раз і зберігайте його копію окремо від резервних копій тому. Якщо ключ втрачено, пристрої доведеться підключати до сервера заново.
+Ключ, яким зашифровано ключі сервера (підпис входу, ключі родини пристроїв), сервер під час першого запуску створює сам в окремому томі `kinolune-keys`, а не в томі даних: вкрадена чи скопійована резервна копія тому даних нічого не відкриває. Збережіть копію ключа окремо від резервних копій даних:
+
+```bash
+docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-secrets.key
+```
+
+Якщо ключ втрачено, пристрої доведеться під'єднувати до сервера заново. Якщо ваша резервна копія забирає всі томи Docker разом, тримайте ключ окремим файлом (Docker secret) — див. `packaging/server/README.md`.
 
 - Папку з медіа можна вказати й у файлі `.env` поруч із `compose.yaml`: `KINOLUNE_MEDIA=/volume1/video`.
 - Сервер працює в мережі хоста (`network_mode: host`), щоб застосунки знаходили його самі.
 - **Оновити:** `docker compose pull && docker compose up -d`. **Журнал:** `docker compose logs -f`.
 - **Код налаштування.** Під час першого запуску сервер пише в журнал (`docker compose logs kinolune-server`), що код лежить у `/var/lib/kinolune-server/setup-code.txt`. Показати код: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. Застосунок спитає його, коли ви додасте сервер.
 - Апаратне відео (`/dev/dri`) типово вимкнене. Щоб увімкнути, розкоментуйте блок `devices` у `compose.yaml`.
-- **Сервер установлено раніше, без ключа?** Завантажте новий `compose.yaml`, створіть ключ (`openssl rand -hex 32 > kinolune-secrets.key`) і виконайте `docker compose up -d`. Сервер сам перешифрує секрети новим ключем і видалить старий ключ із тому.
+- **Сервер установлено раніше, без ключа?** Завантажте новий `compose.yaml` і виконайте `docker compose up -d`. Сервер сам створить ключ, перешифрує ним секрети й видалить старий ключ із тому даних.
 
 ## Якщо ключі могли витекти
 

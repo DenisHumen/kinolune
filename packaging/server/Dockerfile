@@ -36,7 +36,8 @@ RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/regist
     --mount=type=cache,id=kinolune-server-target,target=/src/target \
     cargo build --locked --release -p pa-server --bin alpha-media \
  && install -D -m 0755 target/release/alpha-media /out/usr/local/bin/alpha-media \
- && mkdir -p /out/var/lib/kinolune-server /out/media \
+ && mkdir -p /out/var/lib/kinolune-server /out/var/lib/kinolune-keys /out/media \
+ && chmod 0700 /out/var/lib/kinolune-keys \
  && printf '%s\n' \
       'root:x:0:0:root:/root:/sbin/nologin' \
       'kinolune:x:10001:10001:Kinolune server:/var/lib/kinolune-server:/sbin/nologin' \
@@ -74,6 +75,10 @@ COPY --from=build /out/passwd /etc/passwd
 COPY --from=build /out/group /etc/group
 COPY --from=build /out/usr/local/bin/alpha-media /usr/local/bin/alpha-media
 COPY --from=build --chown=10001:10001 /out/var/lib/kinolune-server /var/lib/kinolune-server
+# Key of the secrets file (BUG-044): compose.yaml mounts a volume of its own
+# here and the server makes the key on the first start. A new named volume
+# takes this directory's owner and mode (uid 10001, 0700).
+COPY --from=build --chown=10001:10001 /out/var/lib/kinolune-keys /var/lib/kinolune-keys
 COPY --from=build /out/media /media
 COPY --from=ffmpeg /out/ /
 # NO_COLOR: plain log lines in `docker logs` (tracing-subscriber honours it).

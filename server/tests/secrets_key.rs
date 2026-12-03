@@ -27,6 +27,7 @@ fn config(key_file: Option<&Path>) -> Config {
         },
         secrets: SecretsConfig {
             key_file: key_file.map(Path::to_owned),
+            ..SecretsConfig::default()
         },
         ..Config::default()
     }
@@ -201,6 +202,51 @@ async fn an_old_data_directory_moves_to_the_separate_key() {
     );
 }
 
+/// Docker Compose: the server makes its key in a volume of its own on the
+/// first start, keeps it afterwards and moves an old data volume to it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_server_makes_a_missing_key_file_when_asked() {
+    let data = tempfile::tempdir().unwrap();
+    // An old data volume: the key next to the secrets.
+    let server = Running::start(data.path(), None).await;
+    let (access, _) = server.setup_admin().await;
+    server.stop().await;
+
+    let keys = tempfile::tempdir().unwrap();
+    let key = keys.path().join("secrets.key");
+    let mut with_create = config(Some(&key));
+    with_create.secrets.create_key_file = true;
+    // Without the switch a missing key file is an error.
+    assert!(Server::bind(&config(Some(&key)), data.path()).await.is_err());
+    assert!(!key.exists());
+
+    let server = Server::bind(&with_create, data.path()).await.unwrap();
+    drop(server);
+    let made = std::fs::read_to_string(&key).unwrap();
+    assert_eq!(made.trim().len(), 64, "{made:?}");
+    assert!(made.trim().bytes().all(|b| b.is_ascii_hexdigit()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(&key).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+    }
+    assert!(!data.path().join(pa_secrets::KEY_FILE).exists(), "moved");
+
+    // The next start keeps the key and opens the same secrets.
+    let server = Server::bind(&with_create, data.path()).await.unwrap();
+    drop(server);
+    assert_eq!(std::fs::read_to_string(&key).unwrap(), made);
+    let server = Running::start(data.path(), Some(&key)).await;
+    assert_eq!(server.me(&access).await, 200);
+    server.stop().await;
+
+    // A lost key volume: a new key does not open the secrets, and the
+    // server says so instead of starting over.
+    std::fs::remove_file(&key).unwrap();
+    assert!(Server::bind(&with_create, data.path()).await.is_err());
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rotating_the_token_key_ends_every_session() {
     let data = tempfile::tempdir().unwrap();
@@ -216,6 +262,7 @@ async fn rotating_the_token_key_ends_every_session() {
 
     let secrets = SecretsConfig {
         key_file: Some(key.clone()),
+        ..SecretsConfig::default()
     };
     let ended = tokio::task::spawn_blocking({
         let data = data.path().to_owned();

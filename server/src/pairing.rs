@@ -100,6 +100,20 @@ pub fn open_secrets(data_dir: &Path, secrets: &SecretsConfig) -> Result<Encrypte
         path: data_dir.to_owned(),
         source: pa_pairing::Error::from(e),
     };
+    if let Some(key_file) = &secrets.key_file
+        && secrets.create_key_file
+        && create_key_file(key_file).map_err(|e| {
+            Error::Config(format!(
+                "{}: cannot make the secrets key: {e}",
+                key_file.display()
+            ))
+        })?
+    {
+        tracing::info!(
+            key_file = %key_file.display(),
+            "secrets: made a new key file; back it up apart from the data"
+        );
+    }
     let store = match &secrets.key_file {
         Some(key_file) => {
             let store = EncryptedFileStore::open_with_key_file(data_dir, key_file).map_err(err)?;
@@ -138,6 +152,37 @@ pub fn open_secrets(data_dir: &Path, secrets: &SecretsConfig) -> Result<Encrypte
         );
     }
     Ok(store)
+}
+
+/// Writes a random key (64 hex digits) to `path` when it does not exist,
+/// readable by this user only. `Ok(false)`: the file was already there (it is
+/// never replaced: the secrets cannot be opened without the old key).
+fn create_key_file(path: &Path) -> std::io::Result<bool> {
+    use std::io::Write as _;
+    if std::fs::symlink_metadata(path).is_ok() {
+        return Ok(false);
+    }
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(std::io::Error::other)?;
+    let mut hex = String::with_capacity(65);
+    for b in key {
+        hex.push(char::from_digit(u32::from(b >> 4), 16).unwrap_or('0'));
+        hex.push(char::from_digit(u32::from(b & 0xf), 16).unwrap_or('0'));
+    }
+    hex.push('\n');
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = match options.open(path) {
+        Ok(file) => file,
+        // Another start made it first: use theirs.
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    file.write_all(hex.as_bytes())?;
+    file.sync_all()?;
+    Ok(true)
 }
 
 impl Pairing {

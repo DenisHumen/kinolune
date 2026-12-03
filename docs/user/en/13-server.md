@@ -34,18 +34,23 @@ For any Linux with Docker, NAS devices included (Synology, QNAP, Unraid, TrueNAS
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-openssl rand -hex 32 > kinolune-secrets.key
 KINOLUNE_MEDIA=/path/to/media docker compose up -d
 ```
 
-`kinolune-secrets.key` is the key that encrypts the server's keys (sign-in signing, device family keys). Docker hands it to the server as a secret; it is not in the data volume, so a stolen or copied backup of the volume opens nothing. Create the key once and keep a copy of it apart from backups of the volume. If the key is lost, devices have to be connected to the server again.
+The key that encrypts the server's keys (sign-in signing, device family keys) is made by the server on its first start in a volume of its own, `kinolune-keys`, not in the data volume: a stolen or copied backup of the data volume opens nothing. Keep a copy of the key apart from the backups of the data:
+
+```bash
+docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-secrets.key
+```
+
+If the key is lost, your devices have to be connected to the server again. If your backup takes all Docker volumes at once, keep the key as a file of your own (a Docker secret): see `packaging/server/README.md`.
 
 - You can also set the media folder in a `.env` file next to `compose.yaml`: `KINOLUNE_MEDIA=/volume1/video`.
 - The server uses the host network (`network_mode: host`) so that the apps can find it by themselves.
 - **Update:** `docker compose pull && docker compose up -d`. **Log:** `docker compose logs -f`.
 - **Setup code.** On the first start the server writes to the log (`docker compose logs kinolune-server`) that the code is in `/var/lib/kinolune-server/setup-code.txt`. To show it: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. The app asks for it when you add the server.
 - Hardware video (`/dev/dri`) is off by default. To turn it on, uncomment the `devices` block in `compose.yaml`.
-- **Set up earlier, without a key?** Download the new `compose.yaml`, create the key (`openssl rand -hex 32 > kinolune-secrets.key`) and run `docker compose up -d`. The server re-encrypts its secrets with the new key and deletes the old key from the volume.
+- **Set up earlier, without a key?** Download the new `compose.yaml` and run `docker compose up -d`. The server makes the key, re-encrypts its secrets with it and deletes the old key from the data volume.
 
 ## If the keys may have leaked
 

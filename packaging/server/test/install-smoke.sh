@@ -150,6 +150,7 @@ in_ctr systemctl daemon-reload
 in_ctr systemctl start kinolune-server
 health
 in_ctr test -s /var/lib/kinolune-server/secrets.key || fail "the old layout did not come up"
+in_ctr test -s /var/lib/kinolune-server/secrets.enc || fail "the old layout has no secrets to move"
 # Pretend an older server is installed: --version says 0.0.0-old.
 # shellcheck disable=SC2016 # expands inside the container
 in_ctr sh -c 'mv /usr/local/bin/alpha-media /usr/local/bin/alpha-media.real && printf "%s\n" "#!/bin/sh" "[ \"\$1\" = --version ] && { echo alpha-media 0.0.0-old; exit 0; }" "exec /usr/local/bin/alpha-media.real \"\$@\"" > /usr/local/bin/alpha-media && chmod 0755 /usr/local/bin/alpha-media'
@@ -162,7 +163,16 @@ health
 in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data lost on update"
 in_ctr test ! -e /var/lib/kinolune-server/secrets.key || fail "the key stayed in the data after the update"
 in_ctr test -s /etc/kinolune-server/secrets.key || fail "no secrets key after the update"
-in_ctr journalctl -u kinolune-server --no-pager | grep -q 'moved to the separate key file' || fail "no migration in the log"
+# journald takes the service's output asynchronously: on a busy runner the
+# line can arrive after /health answers, so wait for it a little.
+migrated=
+for _ in $(seq 1 20); do
+    if in_ctr journalctl -u kinolune-server --no-pager | grep -q 'moved to the separate key file'; then
+        migrated=1; break
+    fi
+    sleep 0.5
+done
+[[ -n $migrated ]] || { in_ctr journalctl -u kinolune-server --no-pager -n 40 >&2 || true; fail "no migration in the log"; }
 key_sum=$(in_ctr sha256sum /etc/kinolune-server/secrets.key)
 echo "OK: running again updated the server, kept the data and moved the key out of it"
 # The documented rotation of the token signing key (docs/user/*/13-server.md).

@@ -3,7 +3,6 @@
 # Kinolune server in Docker Compose (SRV-018, SRV-020). In an empty folder:
 #
 #   curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-#   openssl rand -hex 32 > kinolune-secrets.key   # once; keep a copy apart from backups of the data
 #   docker compose up -d
 #   docker compose logs -f kinolune-server   # the log says where the setup code is
 #   docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt
@@ -11,14 +10,15 @@
 # The app asks for that one-time setup code when it claims the new server
 # (the first account becomes the owner).
 #
-# kinolune-secrets.key is the key of the server's secrets (token signing key,
-# family keys). It is a Docker secret, not part of the data volume, so a copy
-# of the volume (a NAS backup) opens nothing (BUG-044). Without it the server
-# cannot open its keys and every device must be paired again: back it up on
-# its own. The container user (uid 10001) must be able to read it: the
-# default 0644 works; stricter is `sudo chown 10001 kinolune-secrets.key &&
-# sudo chmod 0400 kinolune-secrets.key`. A server set up before this file
-# existed moves its secrets to the key on the next start.
+# The key of the server's secrets (token signing key, family keys) lives in a
+# volume of its own, kinolune-keys, not in the data volume, so a copy of the
+# data volume (a NAS backup) opens nothing (BUG-044). The server makes the key
+# on the first start. Without it the server cannot open its keys and every
+# device must be paired again: back it up on its own, e.g.
+#   docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-secrets.key
+# A server set up before this file existed moves its secrets to the key on
+# the next start. Prefer a Docker secret (a file you keep yourself)? See
+# packaging/server/README.md.
 #
 # Then open the Kinolune app on the same network: it finds the server by mDNS.
 # Your media folder: KINOLUNE_MEDIA=/path/to/media docker compose up -d (or a
@@ -37,12 +37,14 @@ services:
     environment:
       ALPHA_MEDIA_LOG: info
       # ALPHA_MEDIA_LISTEN: 0.0.0.0:8487
-      ALPHA_MEDIA_SECRETS_KEY_FILE: /run/secrets/kinolune-secrets-key
-    secrets:
-      - kinolune-secrets-key
+      # Key of the secrets file, made on the first start (BUG-044).
+      ALPHA_MEDIA_SECRETS_KEY_FILE: /var/lib/kinolune-keys/secrets.key
+      ALPHA_MEDIA_SECRETS_KEY_CREATE: "on"
     volumes:
       # Server state: library database, settings, TLS certificate, secrets.
       - kinolune-data:/var/lib/kinolune-server
+      # The key of the secrets, apart from the data: back it up on its own.
+      - kinolune-keys:/var/lib/kinolune-keys
       # Your media, read-only. Add more lines for more folders.
       - ${KINOLUNE_MEDIA:-/srv/media}:/media:ro
     # Intel/AMD hardware video (VA-API): uncomment to pass the GPU and let the
@@ -65,8 +67,4 @@ services:
 
 volumes:
   kinolune-data:
-
-secrets:
-  # Path of the key file: KINOLUNE_SECRETS_KEY=/path (or in .env).
-  kinolune-secrets-key:
-    file: ${KINOLUNE_SECRETS_KEY:-./kinolune-secrets.key}
+  kinolune-keys:

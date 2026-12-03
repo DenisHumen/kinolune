@@ -36,6 +36,8 @@ Environment (overrides the file):
   ALPHA_MEDIA_TRANSCODE   on (default) or off: transcode for limited players
   ALPHA_MEDIA_SECRETS_KEY_FILE  key of the secrets file, kept outside the data
                           directory (a Docker secret, `openssl rand -hex 32`)
+  ALPHA_MEDIA_SECRETS_KEY_CREATE  on: make that key file when it is missing
+                          (a volume of its own in Docker Compose)
 ";
 
 /// Held by a running server; `rotate-token-key` refuses to run beside it.

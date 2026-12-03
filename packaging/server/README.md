@@ -37,14 +37,27 @@ curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/
 ```bash
 mkdir kinolune-server && cd kinolune-server
 curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
-openssl rand -hex 32 > kinolune-secrets.key       # ключ секретов, один раз (BUG-044)
 KINOLUNE_MEDIA=/srv/media docker compose up -d   # путь к медиа; можно в файле .env
 docker compose logs -f
 ```
 
-**Ключ секретов (BUG-044).** Ключ подписи токенов и ключи семьи устройств сервер хранит в зашифрованном `secrets.enc` в томе данных. Ключ шифрования — `kinolune-secrets.key` рядом с `compose.yaml`: Compose передаёт его как Docker secret (`/run/secrets/kinolune-secrets-key`, переменная `ALPHA_MEDIA_SECRETS_KEY_FILE`), в томе его нет, и копия тома (бэкап NAS, общий `docker volume`) секреты не открывает. Подходит 64 hex-цифры (`openssl rand -hex 32`), 32 байта (`head -c 32 /dev/urandom`) или фраза от 32 символов. Файл должен читаться пользователем образа (uid 10001): обычные права 0644 подходят, строже — `sudo chown 10001 kinolune-secrets.key && sudo chmod 0400 kinolune-secrets.key`. Другое место файла — `KINOLUNE_SECRETS_KEY=/путь` (или в `.env`). Храните копию ключа отдельно от резервной копии тома: без него сервер не откроет свои ключи, и устройства придётся подключать заново.
+**Ключ секретов (BUG-044).** Ключ подписи токенов и ключи семьи устройств сервер хранит в зашифрованном `secrets.enc` в томе данных. Ключ шифрования лежит в отдельном томе `kinolune-keys` (`/var/lib/kinolune-keys/secrets.key`): при первом запуске сервер создаёт его сам (`ALPHA_MEDIA_SECRETS_KEY_CREATE=on`, права 0600, пользователь образа), готовить ничего не нужно. Копия или бэкап тома данных секреты не открывает. Сохраните ключ отдельно от бэкапа данных: `docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-secrets.key` — без него сервер не откроет свои ключи, и устройства придётся подключать заново. Если том ключа потерян, сервер не стартует (новый ключ не открывает старые секреты) — верните файл в том или удалите `secrets.enc` и подключите устройства заново.
 
-**Обновление со старого `compose.yaml` (без ключа):** скачайте новый `compose.yaml`, создайте ключ и `docker compose up -d` — при первом запуске сервер перешифрует секреты ключом и удалит старый `secrets.key` из тома (в логе: `moved to the separate key file`). Если ключ потом убрать, сервер не стартует и подскажет `ALPHA_MEDIA_SECRETS_KEY_FILE` — новые пустые секреты он не создаёт.
+**Строже — Docker secret.** Если бэкап забирает все тома Docker разом, ключ окажется в нём рядом с данными. Тогда держите ключ файлом сами: `openssl rand -hex 32 > kinolune-secrets.key` (или скопируйте ключ из тома командой выше), а в `compose.yaml` замените том `kinolune-keys` секретом:
+
+```yaml
+    environment:
+      ALPHA_MEDIA_SECRETS_KEY_FILE: /run/secrets/kinolune-secrets-key
+    secrets:
+      - kinolune-secrets-key
+secrets:
+  kinolune-secrets-key:
+    file: ./kinolune-secrets.key
+```
+
+Подходит 64 hex-цифры, 32 байта или фраза от 32 символов; файл должен читаться uid 10001 (0644 подходит, строже — `sudo chown 10001 kinolune-secrets.key && sudo chmod 0400 kinolune-secrets.key`).
+
+**Обновление со старого `compose.yaml` (без ключа):** скачайте новый `compose.yaml` и `docker compose up -d` — при первом запуске сервер создаст ключ, перешифрует секреты и удалит старый `secrets.key` из тома данных (в логе: `made a new key file` и `moved to the separate key file`). Если ключ потом убрать, сервер не стартует и подскажет `ALPHA_MEDIA_SECRETS_KEY_FILE` — новые пустые секреты он не создаёт.
 
 **Ротация ключа подписи токенов** (если копия тома могла утечь): `docker compose stop && docker compose run --rm kinolune-server rotate-token-key && docker compose start` — все сессии завершаются, все входят заново; учётные записи, медиатека и семья устройств сохраняются. Пока сервер работает, команда откажется (`stop it first`).
 
@@ -68,7 +81,7 @@ curl -k https://localhost:8487/health
 ```
 
 - **`--network host`** нужен для mDNS: multicast не проходит через bridge-сеть Docker. Без него сервер работает (`-p 8487:8487`), но приложения не найдут его сами — адрес придётся ввести вручную.
-- **Ключ секретов** — файл вне тома данных (`ALPHA_MEDIA_SECRETS_KEY_FILE`), см. выше про Compose. Без него ключ лежит в томе рядом с секретами, а `/etc/machine-id` в контейнере нет — сервер предупредит об этом в логе.
+- **Ключ секретов** — файл вне тома данных (`ALPHA_MEDIA_SECRETS_KEY_FILE`), см. выше про Compose. Вместо своего файла можно второй том и `-e ALPHA_MEDIA_SECRETS_KEY_CREATE=on`: `-v kinolune-keys:/var/lib/kinolune-keys -e ALPHA_MEDIA_SECRETS_KEY_FILE=/var/lib/kinolune-keys/secrets.key` — сервер создаст ключ сам. Без него ключ лежит в томе рядом с секретами, а `/etc/machine-id` в контейнере нет — сервер предупредит об этом в логе.
 - **Данные** (медиатека, настройки, сертификат TLS, секреты) — в томе `/var/lib/kinolune-server`. Если вместо тома монтируете папку, отдайте её пользователю образа: `sudo chown -R 10001:10001 /путь/к/данным`.
 - **Медиа** монтируйте только на чтение (`:ro`) в `/media` (можно несколько папок: `/media/films`, `/media/series`).
 - **Аппаратное видео Intel/AMD (VA-API):** `--device /dev/dri` и группа-владелец `/dev/dri/renderD128` (`--group-add`; в compose — `RENDER_GID`/`VIDEO_GID`, узнать: `ls -ln /dev/dri`).
