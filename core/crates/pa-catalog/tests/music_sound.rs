@@ -108,7 +108,8 @@ fn world() -> World {
     let cat = Catalog::open(dir.path().join("library.db")).unwrap();
     let source = cat
         .add_source(None, "local", "Music", root.to_str().unwrap(), None)
-        .unwrap();
+        .unwrap()
+        .id;
     let db = Connection::open(dir.path().join("library.db")).unwrap();
 
     let mut printer = FakePrinter::default();
@@ -129,10 +130,26 @@ fn world() -> World {
         album: Some("Unknown Album".into()),
         ..TrackTags::default()
     };
-    files.push(("/Inbox/Mixed/single.flac".into(), 200_400, TrackTags::default()));
-    files.push(("/Inbox/Mixed/weak.flac".into(), 239_100, TrackTags::default()));
-    files.push(("/Inbox/Mixed/none.flac".into(), 94_500, TrackTags::default()));
-    files.push(("/Inbox/Mixed/broken.flac".into(), 100_000, TrackTags::default()));
+    files.push((
+        "/Inbox/Mixed/single.flac".into(),
+        200_400,
+        TrackTags::default(),
+    ));
+    files.push((
+        "/Inbox/Mixed/weak.flac".into(),
+        239_100,
+        TrackTags::default(),
+    ));
+    files.push((
+        "/Inbox/Mixed/none.flac".into(),
+        94_500,
+        TrackTags::default(),
+    ));
+    files.push((
+        "/Inbox/Mixed/broken.flac".into(),
+        100_000,
+        TrackTags::default(),
+    ));
     for n in 1..=3 {
         files.push((
             format!("/Tagged/Album/{n:02}.flac"),
@@ -231,7 +248,14 @@ fn tracks(db: &Connection) -> HashMap<String, Row> {
     stmt.query_map([], |r| {
         Ok((
             r.get(0)?,
-            (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?),
+            (
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+            ),
         ))
     })
     .unwrap()
@@ -305,9 +329,8 @@ fn untagged_folder_becomes_the_album_with_track_numbers() {
     }
     // One album, not the deluxe edition and not the compilation that also
     // has two of its songs.
-    let albums: i64 = w
-        .db
-        .query_row(
+    let albums: i64 =
+        w.db.query_row(
             "SELECT count(DISTINCT t.album_id) FROM music_tracks t JOIN files f ON f.id = t.file_id
              WHERE f.path LIKE '/Inbox/Rips/%'",
             [],
@@ -315,9 +338,8 @@ fn untagged_folder_becomes_the_album_with_track_numbers() {
         )
         .unwrap();
     assert_eq!(albums, 1);
-    let year: Option<i64> = w
-        .db
-        .query_row(
+    let year: Option<i64> =
+        w.db.query_row(
             "SELECT year FROM music_albums WHERE release_mbid = ?1",
             [uid(2, 1)],
             |r| r.get(0),
@@ -325,9 +347,8 @@ fn untagged_folder_becomes_the_album_with_track_numbers() {
         .unwrap();
     assert_eq!(year, Some(2001));
     // The junk tags are gone.
-    let unknown: i64 = w
-        .db
-        .query_row(
+    let unknown: i64 =
+        w.db.query_row(
             "SELECT count(*) FROM music_artists WHERE name = 'Unknown Artist'",
             [],
             |r| r.get(0),
@@ -409,10 +430,9 @@ fn without_consent_or_key_nothing_is_read_or_sent() {
 
     assert!(w.printer.calls.lock().unwrap().is_empty());
     assert_eq!(transport.sent.load(Ordering::SeqCst), 0);
-    let rows: i64 = w
-        .db
-        .query_row("SELECT count(*) FROM music_sound_matches", [], |r| r.get(0))
-        .unwrap();
+    let rows: i64 =
+        w.db.query_row("SELECT count(*) FROM music_sound_matches", [], |r| r.get(0))
+            .unwrap();
     assert_eq!(rows, 0);
 }
 
@@ -451,4 +471,92 @@ fn dismissed_suggestions_stay_dismissed_until_the_file_changes() {
     .unwrap();
     let again = run();
     assert_eq!((again.fingerprinted, again.review), (1, 1), "{again:?}");
+}
+
+/// The live printer on a generated WAV file, decoded by our LGPL FFmpeg:
+/// a Chromaprint fingerprint in the compressed form AcoustID takes, as long
+/// as the one computed straight from the samples.
+///
+/// ```text
+/// PA_FFMPEG_LIB_DIR=tools/ffmpeg/out/linux-x86_64/lib cargo test -p pa-catalog --test music_sound
+/// ```
+///
+/// Without FFmpeg the test is skipped.
+#[test]
+fn chromaprint_of_a_wav_file() {
+    use base64::Engine as _;
+    use pa_catalog::music_sound::{ChromaprintPrinter, FINGERPRINT_SECONDS};
+    use rusty_chromaprint::{Configuration, Fingerprinter};
+
+    if std::env::var_os(pa_probe::LIB_DIR_ENV).is_none() {
+        eprintln!("skipped: {} not set", pa_probe::LIB_DIR_ENV);
+        return;
+    }
+    const RATE: u32 = 44_100;
+    const SECONDS: u32 = 150;
+    // A melody of 0.25 s notes over a bass line.
+    let samples: Vec<i16> = (0..RATE * SECONDS)
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let note = (t * 4.0).floor() as i64;
+            let semi = (note * note * 5 + note * 3).rem_euclid(17) as f32;
+            let tau = std::f32::consts::TAU;
+            let v = 0.4 * (tau * 262.0 * 2f32.powf(semi / 12.0) * t).sin()
+                + 0.2 * (tau * 65.0 * 2f32.powf(((note / 8) % 5) as f32 / 12.0) * t).sin();
+            (v * 30_000.0) as i16
+        })
+        .collect();
+    let dir = tempfile::tempdir().unwrap();
+    let data_len = (samples.len() * 4) as u32;
+    let mut wav = Vec::with_capacity(44 + data_len as usize);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&RATE.to_le_bytes());
+    wav.extend_from_slice(&(RATE * 4).to_le_bytes());
+    wav.extend_from_slice(&4u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_len.to_le_bytes());
+    for s in &samples {
+        wav.extend_from_slice(&s.to_le_bytes());
+        wav.extend_from_slice(&s.to_le_bytes());
+    }
+    std::fs::write(dir.path().join("song.wav"), wav).unwrap();
+    let vfs: Arc<dyn Vfs> = Arc::new(pa_vfs::LocalFs::new(dir.path()).unwrap());
+
+    let print = ChromaprintPrinter
+        .fingerprint(vfs.clone(), "/song.wav")
+        .unwrap();
+    assert!(
+        (149_900..=150_100).contains(&print.duration_ms),
+        "{print:?}"
+    );
+    let packed = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(&print.fingerprint)
+        .unwrap();
+    // Header: algorithm 1 (`TEST2`, fpcalc's default), then the item count.
+    assert_eq!(packed[0], 1);
+    let items =
+        (usize::from(packed[1]) << 16) | (usize::from(packed[2]) << 8) | usize::from(packed[3]);
+
+    let config = Configuration::preset_test2();
+    let mut direct = Fingerprinter::new(&config);
+    direct.start(RATE, 1).unwrap();
+    direct.consume(&samples[..(RATE as u64 * FINGERPRINT_SECONDS) as usize]);
+    direct.finish();
+    let want = direct.fingerprint().len();
+    assert!(want > 900, "{want}");
+    assert!(
+        items.abs_diff(want) <= 2,
+        "{items} items, {want} straight from the samples"
+    );
+    // Deterministic.
+    assert_eq!(
+        ChromaprintPrinter.fingerprint(vfs, "/song.wav").unwrap(),
+        print
+    );
 }

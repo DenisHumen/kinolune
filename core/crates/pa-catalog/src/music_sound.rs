@@ -363,6 +363,36 @@ fn album_suggestion(p: &Placement<'_>) -> SoundSuggestion {
     s
 }
 
+/// A release scored for a folder.
+struct Ranked<'a> {
+    /// Files it places.
+    covered: usize,
+    /// Sum of their scores.
+    support: f64,
+    /// Its track count's distance from the folder's file count.
+    distance: u32,
+    /// Release year (`u32::MAX` without one).
+    year: u32,
+    id: &'a str,
+    /// Each file's position on it.
+    slots: Vec<Option<Placement<'a>>>,
+}
+
+impl Ranked<'_> {
+    /// More files, then a higher sum, the closer track count, the earlier
+    /// year and the smaller id.
+    fn beats(&self, other: &Self) -> bool {
+        use std::cmp::Ordering;
+        self.covered
+            .cmp(&other.covered)
+            .then(self.support.total_cmp(&other.support))
+            .then(other.distance.cmp(&self.distance))
+            .then(other.year.cmp(&self.year))
+            .then(other.id.cmp(self.id))
+            == Ordering::Greater
+    }
+}
+
 /// Decides the files of one album folder together (see the
 /// [module docs](self)): `lookups[i]` is what AcoustID answered for file
 /// `i` (empty: nothing).
@@ -386,7 +416,7 @@ pub fn decide_folder(lookups: &[Vec<LookupResult>], options: &SoundOptions) -> F
             }
         }
     }
-    let mut best: Option<(usize, f64, u32, u32, &str, Vec<Option<Placement<'_>>>)> = None;
+    let mut best: Option<Ranked<'_>> = None;
     for (id, mut slots) in releases {
         let mut taken: HashMap<(u32, u32), usize> = HashMap::new();
         for i in 0..n {
@@ -403,41 +433,34 @@ pub fn decide_folder(lookups: &[Vec<LookupResult>], options: &SoundOptions) -> F
                 }
             }
         }
-        let covered = slots.iter().flatten().count();
-        let support: f64 = slots.iter().flatten().map(|p| p.score).sum();
         let release = slots.iter().flatten().next().map(|p| p.release);
-        let total = release
-            .and_then(|r| r.track_count)
-            .unwrap_or(u32::MAX / 2);
-        let distance = total.abs_diff(u32::try_from(n).unwrap_or(u32::MAX));
-        let year = release
-            .and_then(|r| r.date)
-            .and_then(|d| d.year)
-            .map_or(u32::MAX, u32::from);
-        let better = match &best {
-            None => true,
-            Some((c, s, d, y, bid, _)) => (covered, support, std::cmp::Reverse(distance), std::cmp::Reverse(year), std::cmp::Reverse(id))
-                .partial_cmp(&(*c, *s, std::cmp::Reverse(*d), std::cmp::Reverse(*y), std::cmp::Reverse(*bid)))
-                .is_some_and(std::cmp::Ordering::is_gt),
+        let total = release.and_then(|r| r.track_count).unwrap_or(u32::MAX / 2);
+        let ranked = Ranked {
+            covered: slots.iter().flatten().count(),
+            support: slots.iter().flatten().map(|p| p.score).sum(),
+            distance: total.abs_diff(u32::try_from(n).unwrap_or(u32::MAX)),
+            year: release
+                .and_then(|r| r.date)
+                .and_then(|d| d.year)
+                .map_or(u32::MAX, u32::from),
+            id,
+            slots,
         };
-        if better {
-            best = Some((covered, support, distance, year, id, slots));
+        if best.as_ref().is_none_or(|b| ranked.beats(b)) {
+            best = Some(ranked);
         }
     }
 
     let confidence = match &best {
-        Some((_, support, ..)) if n > 0 => (support / n as f64).clamp(0.0, 1.0),
+        Some(b) if n > 0 => (b.support / n as f64).clamp(0.0, 1.0),
         _ => 0.0,
     };
-    let album = best
-        .as_ref()
-        .filter(|_| confidence >= options.accept)
-        .map(|(_, _, _, _, id, slots)| (id.to_string(), slots.clone()));
+    let album = best.as_ref().filter(|_| confidence >= options.accept);
 
     let files = (0..n)
         .map(|i| {
-            if let Some((_, slots)) = &album
-                && let Some(p) = &slots[i]
+            if let Some(b) = album
+                && let Some(p) = &b.slots[i]
             {
                 return FileDecision::Album(album_suggestion(p));
             }
@@ -454,7 +477,7 @@ pub fn decide_folder(lookups: &[Vec<LookupResult>], options: &SoundOptions) -> F
                     .total_cmp(&b.score)
                     .then(b.release.id.cmp(&a.release.id))
             });
-            let on_best = best.as_ref().and_then(|(.., slots)| slots[i]).or(own);
+            let on_best = best.as_ref().and_then(|b| b.slots[i]).or(own);
             FileDecision::Review(
                 on_best.map_or_else(|| track_suggestion(recording), |p| album_suggestion(&p)),
             )
@@ -463,7 +486,7 @@ pub fn decide_folder(lookups: &[Vec<LookupResult>], options: &SoundOptions) -> F
     FolderDecision {
         files,
         confidence,
-        release_mbid: album.and_then(|(id, _)| mbid(&id)),
+        release_mbid: album.and_then(|b| mbid(b.id)),
     }
 }
 
@@ -499,7 +522,13 @@ const PLACEHOLDERS: &[&str] = &[
 pub fn is_placeholder(name: &str) -> bool {
     let words: String = fold(name)
         .chars()
-        .map(|c| if c.is_alphabetic() || c == ' ' { c } else { ' ' })
+        .map(|c| {
+            if c.is_alphabetic() || c == ' ' {
+                c
+            } else {
+                ' '
+            }
+        })
         .collect();
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
     PLACEHOLDERS.contains(&words.as_str())
@@ -529,6 +558,16 @@ pub fn needs_sound(t: &TrackFacts) -> bool {
 
 // --- Library ---------------------------------------------------------------
 
+/// The earlier attempt on a file (`music_sound_matches`).
+struct Earlier {
+    outcome: String,
+    size_bytes: i64,
+    mtime_ms: Option<i64>,
+    checked_at_ms: i64,
+    fingerprint: Option<String>,
+    duration_ms: Option<i64>,
+}
+
 #[derive(Debug, Clone)]
 struct Candidate {
     file: TrackFile,
@@ -536,7 +575,11 @@ struct Candidate {
     print: Option<SoundPrint>,
 }
 
-fn candidates(conn: &Connection, options: &SoundOptions, now: i64) -> Result<Vec<Candidate>, Error> {
+fn candidates(
+    conn: &Connection,
+    options: &SoundOptions,
+    now: i64,
+) -> Result<Vec<Candidate>, Error> {
     let mut stmt = conn.prepare(
         "SELECT f.id, f.source_id, f.path, f.size_bytes, f.mtime_ms, t.title, t.tags_failed,
                 (SELECT a.title FROM music_albums a WHERE a.id = t.album_id),
@@ -569,18 +612,17 @@ fn candidates(conn: &Connection, options: &SoundOptions, now: i64) -> Result<Vec
                 .map(|s| s.split('\u{1f}').map(str::to_owned).collect())
                 .unwrap_or_default(),
         };
-        let earlier: Option<(String, i64, Option<i64>, i64, Option<String>, Option<i64>)> =
-            match r.get::<_, Option<String>>(9)? {
-                Some(outcome) => Some((
-                    outcome,
-                    r.get(10)?,
-                    r.get(11)?,
-                    r.get(12)?,
-                    r.get(13)?,
-                    r.get(14)?,
-                )),
-                None => None,
-            };
+        let earlier = match r.get::<_, Option<String>>(9)? {
+            Some(outcome) => Some(Earlier {
+                outcome,
+                size_bytes: r.get(10)?,
+                mtime_ms: r.get(11)?,
+                checked_at_ms: r.get(12)?,
+                fingerprint: r.get(13)?,
+                duration_ms: r.get(14)?,
+            }),
+            None => None,
+        };
         Ok((file, facts, earlier))
     })?;
     let mut out = Vec::new();
@@ -590,17 +632,20 @@ fn candidates(conn: &Connection, options: &SoundOptions, now: i64) -> Result<Vec
             continue;
         }
         let mut print = None;
-        if let Some((outcome, size, mtime, checked, fp, duration)) = earlier
-            && size == file.size_bytes
-            && mtime == file.mtime_ms
+        if let Some(e) = earlier
+            && e.size_bytes == file.size_bytes
+            && e.mtime_ms == file.mtime_ms
         {
-            if outcome != "failed" || now - checked < options.retry_failed_after_ms {
+            if e.outcome != "failed" || now - e.checked_at_ms < options.retry_failed_after_ms {
                 continue;
             }
-            print = fp.zip(duration).map(|(fingerprint, d)| SoundPrint {
-                fingerprint,
-                duration_ms: u64::try_from(d).unwrap_or(0),
-            });
+            print = e
+                .fingerprint
+                .zip(e.duration_ms)
+                .map(|(fingerprint, d)| SoundPrint {
+                    fingerprint,
+                    duration_ms: u64::try_from(d).unwrap_or(0),
+                });
         }
         out.push(Candidate { file, print });
     }
@@ -619,7 +664,8 @@ fn current_tags(conn: &Connection, file_id: i64) -> Result<TrackTags, Error> {
         [file_id],
         |r| {
             let u32_of = |i: usize| -> pa_library::rusqlite::Result<Option<u32>> {
-                Ok(r.get::<_, Option<i64>>(i)?.and_then(|v| u32::try_from(v).ok()))
+                Ok(r.get::<_, Option<i64>>(i)?
+                    .and_then(|v| u32::try_from(v).ok()))
             };
             Ok((
                 r.get::<_, i64>(0)?,
@@ -629,15 +675,23 @@ fn current_tags(conn: &Connection, file_id: i64) -> Result<TrackTags, Error> {
                     disc_total: u32_of(3)?,
                     track_number: u32_of(4)?,
                     track_total: u32_of(5)?,
-                    year: r.get::<_, Option<i64>>(6)?.and_then(|v| u16::try_from(v).ok()),
+                    year: r
+                        .get::<_, Option<i64>>(6)?
+                        .and_then(|v| u16::try_from(v).ok()),
                     compilation: r.get(7)?,
                     audio: music::AudioInfo {
-                        duration_ms: r.get::<_, Option<i64>>(8)?.and_then(|v| u64::try_from(v).ok()),
+                        duration_ms: r
+                            .get::<_, Option<i64>>(8)?
+                            .and_then(|v| u64::try_from(v).ok()),
                         codec: r.get(9)?,
                         lossless: r.get(10)?,
                         sample_rate_hz: u32_of(11)?,
-                        bit_depth: r.get::<_, Option<i64>>(12)?.and_then(|v| u8::try_from(v).ok()),
-                        channels: r.get::<_, Option<i64>>(13)?.and_then(|v| u8::try_from(v).ok()),
+                        bit_depth: r
+                            .get::<_, Option<i64>>(12)?
+                            .and_then(|v| u8::try_from(v).ok()),
+                        channels: r
+                            .get::<_, Option<i64>>(13)?
+                            .and_then(|v| u8::try_from(v).ok()),
                         bitrate_kbps: u32_of(14)?,
                     },
                     replay_gain: music::ReplayGain {
@@ -675,7 +729,12 @@ fn current_tags(conn: &Connection, file_id: i64) -> Result<TrackTags, Error> {
 }
 
 /// Writes `s` to the track of `file`; returns the albums to refresh.
-fn apply(conn: &Connection, file_id: i64, s: &SoundSuggestion, now: i64) -> Result<Vec<i64>, Error> {
+fn apply(
+    conn: &Connection,
+    file_id: i64,
+    s: &SoundSuggestion,
+    now: i64,
+) -> Result<Vec<i64>, Error> {
     let file: TrackFile = conn.query_row(
         "SELECT f.id, f.source_id, f.path, t.tagged_size_bytes, t.tagged_mtime_ms
          FROM files f JOIN music_tracks t ON t.file_id = f.id WHERE f.id = ?1",
@@ -719,7 +778,11 @@ fn apply(conn: &Connection, file_id: i64, s: &SoundSuggestion, now: i64) -> Resu
         }
     }
     let put = music::put_track(conn, &file, &tags, now)?;
-    Ok(put.album_id.into_iter().chain(put.previous_album_id).collect())
+    Ok(put
+        .album_id
+        .into_iter()
+        .chain(put.previous_album_id)
+        .collect())
 }
 
 /// One file of a folder after fingerprinting and lookup.
@@ -1094,8 +1157,16 @@ mod tests {
     #[test]
     fn an_edition_with_the_folders_track_count_wins() {
         let lookups = vec![
-            answer(0.9, 1, &[(1, "Album (Deluxe)", 12, 1, 1), (2, "Album", 2, 1, 1)]),
-            answer(0.9, 2, &[(1, "Album (Deluxe)", 12, 1, 2), (2, "Album", 2, 1, 2)]),
+            answer(
+                0.9,
+                1,
+                &[(1, "Album (Deluxe)", 12, 1, 1), (2, "Album", 2, 1, 1)],
+            ),
+            answer(
+                0.9,
+                2,
+                &[(1, "Album (Deluxe)", 12, 1, 2), (2, "Album", 2, 1, 2)],
+            ),
         ];
         let d = decide_folder(&lookups, &SoundOptions::default());
         assert_eq!(d.release_mbid, Some(rid(1002)));
@@ -1120,7 +1191,14 @@ mod tests {
 
     #[test]
     fn placeholders_and_junk_tags() {
-        for junk in ["Track 01", "track03", "Unknown Artist", "03", "Неизвестный исполнитель", "Дорожка 5"] {
+        for junk in [
+            "Track 01",
+            "track03",
+            "Unknown Artist",
+            "03",
+            "Неизвестный исполнитель",
+            "Дорожка 5",
+        ] {
             assert!(is_placeholder(junk), "{junk}");
         }
         for real in ["Trackside", "Unknown Pleasures", "Song 2"] {
@@ -1134,8 +1212,17 @@ mod tests {
             tags_failed: false,
         };
         assert!(!needs_sound(&good));
-        assert!(needs_sound(&TrackFacts { artists: vec![], ..good.clone() }));
-        assert!(needs_sound(&TrackFacts { title: "01 - Song".into(), ..good.clone() }));
-        assert!(needs_sound(&TrackFacts { album: Some("Unknown Album".into()), ..good }));
+        assert!(needs_sound(&TrackFacts {
+            artists: vec![],
+            ..good.clone()
+        }));
+        assert!(needs_sound(&TrackFacts {
+            title: "01 - Song".into(),
+            ..good.clone()
+        }));
+        assert!(needs_sound(&TrackFacts {
+            album: Some("Unknown Album".into()),
+            ..good
+        }));
     }
 }

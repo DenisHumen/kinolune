@@ -479,8 +479,7 @@ mod tests {
             HttpResponse {
                 status: 400,
                 headers: vec![],
-                body: r#"{"status":"error","error":{"code":4,"message":"invalid API key"}}"#
-                    .into(),
+                body: r#"{"status":"error","error":{"code":4,"message":"invalid API key"}}"#.into(),
             },
         );
         let c = client(
@@ -492,6 +491,10 @@ mod tests {
         assert_eq!(c.key_source(), Some(KeySource::User));
         let err = c.lookup("AQAB", 5).unwrap_err();
         assert!(err.to_string().contains("invalid API key"), "{err}");
-        assert!(t.requests()[0].query.contains(&("client".into(), "mine".into())));
+        assert!(
+            t.requests()[0]
+                .query
+                .contains(&("client".into(), "mine".into()))
+        );
     }
 }

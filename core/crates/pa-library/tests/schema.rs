@@ -520,6 +520,11 @@ fn build_graph(conn: &Connection) -> Graph {
                     'https://coverartarchive.org/release-group/11111111-2222-4333-8444-555555555555/front-500', 1, {now});
         INSERT INTO music_artist_metadata (artist_id, outcome, decided_by, mbid, genres, fetched_at_ms)
             VALUES (110, 'matched', 'album', '11111111-2222-4333-8444-666666666666', '[]', {now});
+        INSERT INTO music_sound_matches (file_id, outcome, size_bytes, duration_ms, fingerprint, acoustid,
+                                         score, recording_mbid, release_mbid, suggestion, confidence,
+                                         checked_at_ms)
+            VALUES (102, 'review', 1000, 201000, 'AQADtE', 'a1', 0.7, '11111111-2222-4333-8444-777777777777',
+                    NULL, '{{\"title\":\"Song\"}}', 0.5, {now});
         INSERT INTO audiobook_metadata (query, outcome, confidence, work_id, title, authors, cover_url,
                                         description, fetched_at_ms)
             VALUES ('author\x1ftitle', 'matched', 0.95, 'OL1W', 'Title', '[\"Author\"]',
