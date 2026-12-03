@@ -10,7 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use pa_remote::access::{
-    Direct, Lan, OurRelay, Opened, Reach, Relay, Relayed, Tunnel, health_reach,
+    Direct, Lan, Opened, OurRelay, Reach, Relay, Relayed, Tunnel, health_reach,
 };
 use pa_remote::{Access, AccessError, Client, RemoteAccess, Target, Transport, Trust};
 use pa_runtime::{Entitlements, Feature, LocalFree};
@@ -205,8 +205,16 @@ fn with_kinolune_plus_our_relay_is_the_last_resort() {
     let log = Arc::default();
     let tunnel = FakeTunnel::new(false);
     let sub = Arc::new(Subscriber::default());
-    let access = access(&[DIRECT], &log, &tunnel, Arc::clone(&sub) as Arc<dyn Entitlements>);
-    assert_eq!(access.connect(&target()).unwrap().transport, Transport::Direct);
+    let access = access(
+        &[DIRECT],
+        &log,
+        &tunnel,
+        Arc::clone(&sub) as Arc<dyn Entitlements>,
+    );
+    assert_eq!(
+        access.connect(&target()).unwrap().transport,
+        Transport::Direct
+    );
     assert!(tunnel.relays.lock().unwrap().is_empty());
 
     // Everything free fails: our relay carries it.
@@ -234,10 +242,7 @@ fn with_kinolune_plus_our_relay_is_the_last_resort() {
     let route = access.connect(&target()).unwrap();
     assert_eq!(route.transport, Transport::OurRelay);
     assert!(route.relayed());
-    assert_eq!(
-        *free_fails.relays.lock().unwrap(),
-        [Relay::Url(OUR.into())]
-    );
+    assert_eq!(*free_fails.relays.lock().unwrap(), [Relay::Url(OUR.into())]);
 }
 
 #[test]
@@ -274,7 +279,10 @@ fn nothing_set_up_means_no_transport() {
         node: None,
     };
     assert!(access.usable(&empty).is_empty());
-    assert_eq!(access.connect(&empty).unwrap_err(), AccessError::NoTransport);
+    assert_eq!(
+        access.connect(&empty).unwrap_err(),
+        AccessError::NoTransport
+    );
 }
 
 /// A plain-HTTP Kinolune `/health` on loopback, answering `n` requests.

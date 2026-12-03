@@ -314,12 +314,7 @@ impl RemoteAccess for Relayed {
     }
 
     fn connect(&self, target: &Target) -> Result<Route, String> {
-        tunnel_route(
-            Transport::Relay,
-            self.tunnel.as_ref(),
-            &self.relay,
-            target,
-        )
+        tunnel_route(Transport::Relay, self.tunnel.as_ref(), &self.relay, target)
     }
 }
 
