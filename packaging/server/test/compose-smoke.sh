@@ -82,9 +82,9 @@ compose exec -T kinolune-server test ! -e /var/lib/kinolune-server/secrets.key \
     || { echo "FAIL: the secrets key is in the data volume" >&2; exit 1; }
 [[ $(compose exec -T kinolune-server stat -c '%u %a' /var/lib/kinolune-keys/secrets.key) == "10001 600" ]] \
     || { compose logs >&2; echo "FAIL: no key in the keys volume, or readable by others" >&2; exit 1; }
-compose logs kinolune-server 2>&1 | grep -q 'made a new key file' \
+compose logs kinolune-server 2>&1 | grep 'made a new key file' >/dev/null \
     || { compose logs >&2; echo "FAIL: the log does not say a key was made" >&2; exit 1; }
-compose logs kinolune-server 2>&1 | grep -q 'no /etc/machine-id' \
+compose logs kinolune-server 2>&1 | grep 'no /etc/machine-id' >/dev/null \
     && { echo "FAIL: warned about a key in the volume although it has its own volume" >&2; exit 1; }
 key_sum=$(compose exec -T kinolune-server sha256sum /var/lib/kinolune-keys/secrets.key)
 echo "OK: the server made its secrets key in a volume of its own, the data volume has none"

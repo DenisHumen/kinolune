@@ -163,11 +163,11 @@ health
 in_ctr test -f /var/lib/kinolune-server/smoke-marker || fail "data lost on update"
 in_ctr test ! -e /var/lib/kinolune-server/secrets.key || fail "the key stayed in the data after the update"
 in_ctr test -s /etc/kinolune-server/secrets.key || fail "no secrets key after the update"
-# journald takes the service's output asynchronously: on a busy runner the
-# line can arrive after /health answers, so wait for it a little.
+# Read the whole journal (grep -q would close the pipe early: SIGPIPE under
+# pipefail, #565). journald takes the output asynchronously, so wait a little.
 migrated=
 for _ in $(seq 1 20); do
-    if in_ctr journalctl -u kinolune-server --no-pager | grep -q 'moved to the separate key file'; then
+    if in_ctr journalctl -u kinolune-server --no-pager | grep 'moved to the separate key file' >/dev/null; then
         migrated=1; break
     fi
     sleep 0.5
