@@ -12,13 +12,15 @@ Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roa
 
 **Полный набор, как раньше:** push в `main`, расписание (ночные прогоны), ручной запуск
 (`workflow_dispatch`), `merge_group` и вызов из другого workflow (`release-app.yml`,
-`prebuilt.yml`, `apple-core.yml` → `libmpv.yml`). Фильтры путей у push не менялись.
+`prebuilt.yml`, `apple-core.yml` → `libmpv.yml`). Фильтры путей у push не менялись. У workflow
+без push-триггера (`android-core`, `apple-core`, `linux-packages`, `soak`, `site`) сети после
+слияния нет, их защищают проверки ниже: «CI paths in sync» и проверка лимита 300 файлов.
 
 ## Что идёт на PR, а что — после слияния
 
 | Набор | На PR | После слияния (push в `main`) |
 |---|---|---|
-| Любой workflow | только если PR меняет его входы (`on.pull_request.paths`) | по своим фильтрам push, как раньше |
+| Любой workflow | только если PR меняет его входы (`on.pull_request.paths`) | по своим фильтрам push, как раньше; без push-триггера — нет |
 | `check (…)` в `flutter.yml` | format, analyze и тесты пакета — только для проектов, которые изменение достаёт по графу импортов; глобальный вход — все проекты | все проекты |
 | Тесты приложения Flutter | только затронутые файлы (`tools/ci/flutter_impacted.py`), 1–3 шарда на флейвор | все файлы, 3 шарда × 2 флейвора |
 | Linux и Android build smoke | только если менялись входы сборки | всегда |
@@ -26,7 +28,7 @@ Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roa
 | `rust.yml`: rustfmt, clippy | весь воркспейс | весь воркспейс |
 | `rust.yml`: nextest и доктесты | изменённые крейты и все, кто от них зависит (`tools/ci/rust_impacted.py`) | весь воркспейс |
 | `rust.yml`: тесты на Windows и macOS | если затронут `pa-vfs`, `pa-secrets` или `pa-log` | всегда |
-| `dco`, `hygiene` | на каждом PR | — |
+| `dco`, `hygiene` (с проверкой лимита 300 файлов) | на каждом PR | `hygiene` — да |
 
 Отдельных задач-«гейтов» больше нет. С #567 каждый PR запускал около 16 задач «Affected by this
 change?», по одной на тяжёлый workflow. Они стояли в общей очереди из 20 задач. Теперь решение
@@ -56,13 +58,21 @@ workspace, от которых он зависит) записано в `paths` 
 ```
 
 `python3 tools/ci/affected.py sync-paths` переписывает эти блоки из `Cargo.toml`.
-`workflow-lint.yml` запускается при любом изменении `**/Cargo.toml` и падает на устаревшем
-блоке (`sync-paths --check`). Новая path-зависимость не пройдёт незамеченной. Неизвестный пакет
-раскрывается в `**`, и набор идёт целиком.
+`workflow-lint.yml` запускается при любом изменении `**/Cargo.toml`. Его задача «CI paths in sync
+(hygiene)» прогоняет юнит-тесты инструментов и падает на устаревшем блоке (`sync-paths --check`).
+Это быстрая проверка: имя попадает под «hygiene», и `fastmerge.sh` не сольёт PR, пока она красная.
+Так новая path-зависимость не проходит незамеченной. Это важно: у `android-core.yml` и
+`apple-core.yml` нет push-триггера, и с устаревшим блоком они не шли бы для нового крейта вообще.
+Неизвестный пакет раскрывается в `**`, и набор идёт целиком.
 
-Ограничение GitHub: фильтр смотрит только первые 300 изменённых файлов PR. В огромном PR
-workflow может не стартовать. Его тогда запускают вручную (`gh workflow run <file> --ref
-<ветка>`), а после слияния он всё равно идёт по push.
+Ограничение GitHub: фильтр `paths` смотрит только первые 300 изменённых файлов, и у PR, и у push.
+В огромном PR workflow может не стартовать. У части workflow нет и push-сети: `linux-packages`,
+`android-core`, `apple-core`, `soak`, `site` идут только на PR или вручную (`libsmb2`, `ffmpeg`,
+`libmpv` ещё и из релизных workflow). Поэтому в `hygiene.yml` есть задача «Paths filter saw the
+whole PR (hygiene)». В PR больше 300 файлов она находит workflow, входы которых PR меняет
+(`affected.py large-pr`), и сверяет со списком запусков для вершины PR (Actions API, токен только
+на чтение). Если какого-то запуска нет, она падает и называет его. Его запускают вручную
+(`gh workflow run <file> --ref <ветка>`) или делят PR. Проверка быстрая и блокирует fastmerge.
 
 ## Тесты приложения Flutter: `flutter_impacted.py`
 

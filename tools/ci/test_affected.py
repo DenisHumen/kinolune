@@ -118,25 +118,10 @@ HEAVY = (
 
 def pr_paths(name: str) -> list[str]:
     """`on.pull_request.paths` of one workflow (block or inline list), comments dropped."""
-    lines = (WORKFLOWS / name).read_text().splitlines()
-    on = lines.index("on:")
-    pr = next(i for i in range(on, len(lines)) if lines[i] == "  pull_request:")
-    for i in range(pr + 1, len(lines)):
-        line = lines[i]
-        if line.strip() and not line.startswith("    "):
-            break
-        if line.startswith("    paths: ["):
-            return [p.strip().strip("\"'") for p in line.split("[", 1)[1].rstrip("]").split(",")]
-        if line == "    paths:":
-            out = []
-            for item in lines[i + 1 :]:
-                if item.strip().startswith("#"):
-                    continue
-                if not item.startswith("      - "):
-                    break
-                out.append(item.strip()[2:].split(" #", 1)[0].strip().strip("\"'"))
-            return out
-    raise AssertionError(f"{name}: pull_request has no paths filter")
+    pats = affected.pr_paths((WORKFLOWS / name).read_text())
+    if pats is None:
+        raise AssertionError(f"{name}: pull_request has no paths filter")
+    return pats
 
 
 @unittest.skipUnless((REPO / "Cargo.toml").is_file(), "needs the repository checkout")
@@ -201,6 +186,31 @@ class RepoWorkflowsTest(unittest.TestCase):
             with self.subTest(workflow=wf.name):
                 text = wf.read_text()
                 self.assertEqual(affected.sync_text(text, REPO), text)
+
+
+class LargePrTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        d = pathlib.Path(self.tmp.name)
+        (d / "a.yml").write_text('on:\n  pull_request:\n    paths:\n      # x\n      - "a/**"\n  push:\n')
+        (d / "b.yml").write_text('on:\n  pull_request:\n    paths: ["b/**", "!**/*.md"]\n')
+        (d / "all.yml").write_text("on:\n  pull_request:\n    types: [opened]\n")
+        self.wfs = sorted(d.glob("*.yml"))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_pr_paths(self) -> None:
+        by = {w.name: affected.pr_paths(w.read_text()) for w in self.wfs}
+        self.assertEqual(by, {"a.yml": ["a/**"], "b.yml": ["b/**", "!**/*.md"], "all.yml": None})
+
+    def test_small_pr_trusts_the_filter(self) -> None:
+        self.assertEqual(affected.not_started(["a/x"], set(), self.wfs, limit=3), [])
+
+    def test_large_pr_reports_touched_workflows_without_a_run(self) -> None:
+        files = [f"z/{i}" for i in range(5)] + ["a/x", "b/y.md"]
+        self.assertEqual(affected.not_started(files, set(), self.wfs, limit=3), [".github/workflows/a.yml"])
+        self.assertEqual(affected.not_started(files, {".github/workflows/a.yml"}, self.wfs, limit=3), [])
 
 
 class SyncPathsTest(CrateClosureTest):

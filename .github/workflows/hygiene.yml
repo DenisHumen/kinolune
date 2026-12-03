@@ -8,6 +8,9 @@
 #   links    — links in README and top-level docs resolve (COMM-003)
 #   shared-files — .arb files and the catalog allowlist stay sorted, so
 #              parallel PRs do not conflict (docs/dev/shared-files.md)
+#   large-pr — a PR over 300 files: every workflow whose paths it touches
+#              has a run (GitHub's paths filter sees 300 files only;
+#              docs/dev/ci-affected.md)
 name: Hygiene
 
 on:
@@ -81,6 +84,33 @@ jobs:
         run: |
           python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q python3-yaml; }
           python3 -I tools/release/check_ci_exec.py --worktree --list
+
+  large-pr:
+    name: Paths filter saw the whole PR (hygiene)
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Workflows the paths filter skipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Only PRs over 300 files can hit the limit; skip the API otherwise.
+          if [ "$(git diff --name-only --no-renames HEAD^1 HEAD | wc -l)" -le 300 ]; then
+            echo "within the paths filter limit"; exit 0
+          fi
+          gh api --paginate "repos/$REPO/actions/runs?head_sha=$HEAD_SHA&per_page=100" \
+            --jq '.workflow_runs[].path' | sort -u > "$RUNNER_TEMP/ran.txt"
+          python3 -I tools/ci/affected.py large-pr --ran "$RUNNER_TEMP/ran.txt"
 
   shared-files:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}

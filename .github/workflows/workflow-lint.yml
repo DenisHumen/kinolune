@@ -63,6 +63,23 @@ jobs:
       - name: zizmor (medium and above)
         run: pipx run zizmor==1.32.0 --offline --min-severity medium .github/workflows
 
+  ci-paths:
+    # A merge blocker (fastmerge matches "hygiene"): a stale crate: block in
+    # the paths filters would silently stop android-core/apple-core, which
+    # have no push trigger, from running for the new crate at all.
+    name: CI paths in sync (hygiene)
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Affected-only CI tools (docs/dev/ci-affected.md)
+        run: python3 -m unittest tools/ci/test_affected.py tools/ci/test_flutter_impacted.py tools/ci/test_rust_impacted.py
+      - name: crate paths blocks match Cargo.toml (affected.py sync-paths)
+        run: python3 tools/ci/affected.py sync-paths --check
+
   signing-secrets:
     name: Signing secrets only in environment release
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
@@ -74,9 +91,5 @@ jobs:
           persist-credentials: false
       - name: Lint tests
         run: python3 -m unittest tools/ci/test_check_signing_secrets.py
-      - name: Affected-only CI tools (docs/dev/ci-affected.md)
-        run: python3 -m unittest tools/ci/test_affected.py tools/ci/test_flutter_impacted.py tools/ci/test_rust_impacted.py
-      - name: crate paths blocks match Cargo.toml (affected.py sync-paths)
-        run: python3 tools/ci/affected.py sync-paths --check
       - name: Signing secrets (BUG-047)
         run: python3 tools/ci/check_signing_secrets.py .github/workflows

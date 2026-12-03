@@ -32,6 +32,11 @@ Usage:
   affected.py match [--base REV --head REV | --files FILE]   (patterns in $PATTERNS)
   affected.py expand                                         (print expanded $PATTERNS)
   affected.py sync-paths [--check] [WORKFLOW.yml ...]        (default: .github/workflows/*.yml)
+  affected.py large-pr --ran FILE                            (hygiene.yml: PRs over 300 files)
+
+`large-pr` covers GitHub's limit: the paths filter sees only the first 300
+changed files. For a bigger PR it lists every workflow whose pull_request
+paths the PR touches but that has no run for the PR head (`--ran`), and fails.
 
 `match` prints the changed files that matched and writes `run=true|false`
 to $GITHUB_OUTPUT when it is set. Without --base/--files it diffs HEAD^1 and
@@ -237,6 +242,55 @@ def sync_paths(files: list[pathlib.Path], check: bool, root: pathlib.Path = ROOT
     return 0
 
 
+def pr_paths(text: str) -> list[str] | None:
+    """`on.pull_request.paths` of a workflow (block or inline list), comments
+    dropped; None when the workflow has no pull_request paths filter."""
+    lines = text.splitlines()
+    if "on:" not in lines:
+        return None
+    on = lines.index("on:")
+    pr = next((i for i in range(on, len(lines)) if lines[i] == "  pull_request:"), None)
+    if pr is None:
+        return None
+    for i in range(pr + 1, len(lines)):
+        line = lines[i]
+        if line.strip() and not line.startswith("    "):
+            break
+        if line.startswith("    paths: ["):
+            return [p.strip().strip("\"'") for p in line.split("[", 1)[1].rstrip("]").split(",")]
+        if line == "    paths:":
+            out = []
+            for item in lines[i + 1 :]:
+                if item.strip().startswith("#"):
+                    continue
+                if not item.startswith("      - "):
+                    break
+                out.append(item.strip()[2:].split(" #", 1)[0].strip().strip("\"'"))
+            return out
+    return None
+
+
+# GitHub's `paths` filter looks at the first 300 changed files only: a bigger
+# diff may skip a workflow whose inputs come later in the list.
+PATHS_FILTER_LIMIT = 300
+
+
+def not_started(
+    files: list[str], ran: set[str], workflows: list[pathlib.Path], limit: int = PATHS_FILTER_LIMIT
+) -> list[str]:
+    """Workflows a PR touches (by their pull_request paths) that have no run,
+    checked only when the diff is over GitHub's paths-filter limit."""
+    if len(files) <= limit:
+        return []
+    missing = []
+    for wf in workflows:
+        pats = pr_paths(wf.read_text())
+        rel = f".github/workflows/{wf.name}"
+        if pats and rel not in ran and any(matches(f, pats) for f in files):
+            missing.append(rel)
+    return missing
+
+
 def changed_files(base: str, head: str) -> list[str]:
     out = subprocess.run(
         ["git", "diff", "--name-only", "--no-renames", base, head],
@@ -247,11 +301,12 @@ def changed_files(base: str, head: str) -> list[str]:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["match", "expand", "sync-paths"])
+    ap.add_argument("command", choices=["match", "expand", "sync-paths", "large-pr"])
     ap.add_argument("--base", default="HEAD^1")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--files", help="file with one changed path per line ('-' for stdin)")
     ap.add_argument("--check", action="store_true", help="sync-paths: only report stale blocks")
+    ap.add_argument("--ran", help="large-pr: file with the workflow paths that have a run for the PR head")
     ap.add_argument("workflows", nargs="*", help="sync-paths: workflow files")
     args = ap.parse_args(argv)
 
@@ -260,6 +315,19 @@ def main(argv: list[str]) -> int:
             (ROOT / ".github/workflows").glob("*.y*ml")
         )
         return sync_paths(files, args.check)
+
+    if args.command == "large-pr":
+        files = changed_files(args.base, args.head)
+        ran = set(pathlib.Path(args.ran).read_text().split()) if args.ran else set()
+        workflows = sorted((ROOT / ".github/workflows").glob("*.y*ml"))
+        missing = not_started(files, ran, workflows)
+        print(f"{len(files)} changed files (paths filter limit {PATHS_FILTER_LIMIT})")
+        for wf in missing:
+            print(f"::error::{wf}: this PR changes its inputs, but GitHub's paths filter "
+                  f"saw only the first {PATHS_FILTER_LIMIT} files and did not start it. "
+                  f"Start it by hand (gh workflow run {pathlib.Path(wf).name} --ref <branch>, "
+                  f"if it has workflow_dispatch) or split the PR", file=sys.stderr)
+        return 1 if missing else 0
 
     patterns = expand(parse_patterns(os.environ.get("PATTERNS", "")))
     if args.command == "expand":
