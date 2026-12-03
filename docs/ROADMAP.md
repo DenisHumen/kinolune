@@ -1742,7 +1742,7 @@ project_alpha/
 - [ ] **TWI-020** Канареечный тест Twitch в nightly CI
   - Что: проверка live, VOD, глав и чат-replay на публичном канале; при сбое — автоматический issue с типом ошибки (`gql_hash_invalid`, `integrity_required`, `usher_403`) и черновик правки remote-config.
   - deps: TWI-004, TWI-010 · size: S · parallel: yes · веха: M7 · ref: 06 §2.6–2.7 п.5
-  - done when: искусственно испорченный хэш вызывает открытие issue.
+  - done when: искусственно испорченный хэш вызывает открытие issue. Сделано частично 2026-12-03: пример `twitch_canary` в pa-twitch (live и VOD через `PlaybackAccessToken` → usher, главы, `VideoMetadata`, чат-replay, панели; цели — топ эфиров и их архивы, кандидат с `usher_403`/`unavailable`/`not_found` заменяется следующим), `tools/ci/twitch_canary_issue.py` (issue с меткой `twitch-canary`, типом ошибки и неподписанным черновиком remote-config с выключенной функцией; повтор — комментарий в открытый issue) и ночной `twitch-canary.yml` (только расписание и ручной запуск, облачный раннер, без секретов, `issues: write` только у задачи отчёта); `docs/dev/twitch-canary.md`. На живом Twitch с сервера сборки: все проверки зелёные, `--break-hash PlaybackAccessToken` даёт `gql_hash_invalid` у `live` и `vod`, текст issue проверен `--dry-run`. Осталось после слияния: учебный запуск `gh workflow run twitch-canary.yml -f break_hash=PlaybackAccessToken` открывает issue на GitHub.
 - [ ] **TWI-021** Twitch на Android TV
   - Что: вход по QR, «Войти с телефона» (код уходит на телефон через локальный sync), живое превью при фокусе дольше 1 с, инфо-панель свайпом вниз, «Ответить» — карточка на телефоне.
   - deps: TWI-013, TV-002, SYNC-006 · size: M · parallel: yes · веха: M7 · ref: 06 §6.5
