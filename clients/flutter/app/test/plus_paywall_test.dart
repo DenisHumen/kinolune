@@ -369,30 +369,31 @@ void main() {
       expect(_key('kinolune-plus-open'), findsNothing);
     });
 
-    testWidgets('after the launch: the button opens the paywall in store builds', (
-      t,
-    ) async {
-      debugKinolunePlusLaunched = true;
-      debugPlusBillingFactory = () => store;
-      await pumpSlot(t);
-      if (AppFlavor.isFull) {
-        // ADR-0208: full builds never offer store purchases.
-        expect(_key('kinolune-plus-open'), findsNothing);
-        return;
-      }
-      expect(_key('kinolune-plus-badge'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: _key('kinolune-plus-open'),
-          matching: find.text(ru.plusPaywallSubscribe),
-        ),
-        findsOneWidget,
-      );
-      await t.tap(_key('kinolune-plus-open'));
-      await t.pumpAndSettle();
-      expect(_key('plus-paywall'), findsOneWidget);
-      expect(_key('plus-paywall-plan-annual'), findsOneWidget);
-    });
+    testWidgets(
+      'after the launch: the button opens the paywall in store builds',
+      (t) async {
+        debugKinolunePlusLaunched = true;
+        debugPlusBillingFactory = () => store;
+        await pumpSlot(t);
+        if (AppFlavor.isFull) {
+          // ADR-0208: full builds never offer store purchases.
+          expect(_key('kinolune-plus-open'), findsNothing);
+          return;
+        }
+        expect(_key('kinolune-plus-badge'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: _key('kinolune-plus-open'),
+            matching: find.text(ru.plusPaywallSubscribe),
+          ),
+          findsOneWidget,
+        );
+        await t.tap(_key('kinolune-plus-open'));
+        await t.pumpAndSettle();
+        expect(_key('plus-paywall'), findsOneWidget);
+        expect(_key('plus-paywall-plan-annual'), findsOneWidget);
+      },
+    );
 
     test('from the start the store status feeds the entitlements', () async {
       addTearDown(debugResetPlusStore);
