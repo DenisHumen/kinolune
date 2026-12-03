@@ -2941,10 +2941,10 @@ project_alpha/
   - deps: — · size: S · parallel: yes · веха: M10 · ref: QA-010, PKG-018, ADR-0088
   - done when: секрет перенесён в окружение `release` с правилом «только теги `app-v*`» (настройка — владелец); на теге без ключа задача падает; `workflow-lint` проверяет, что секреты подписи используются только в задачах с `environment: release`.
 
-- [ ] **BUG-048** [P1] NAS-ОС: `alpha-admin` считает CGNAT 100.64/10 домашней сетью
+- [x] **BUG-048** [P1] NAS-ОС: `alpha-admin` считает CGNAT 100.64/10 домашней сетью
   - Что: найдено ревью QA-010 (`docs/dev/threat-model.md` §10.4). `distro/admin/internal/netpolicy/netpolicy.go` пускает к входу в админку (самый опасный сервис ОС, ADR-0165) адреса `100.64.0.0/10`, а медиасервер по ADR-0162 их сознательно исключает: там живут другие абоненты провайдера. Машина с адресом CGNAT (провайдер без белого адреса, LTE-роутер в режиме моста) открывает форму входа соседям по провайдеру.
   - deps: — · size: S · parallel: yes · веха: M8 · ref: QA-010, ADR-0165, ADR-0162
-  - done when: CGNAT убран из LAN по умолчанию в демоне и в `IPAddressAllow=` юнита; Tailscale и подобные — явной настройкой; `netpolicy_test.go` и e2e-тест ВМ обновлены; ADR-0165 исправлен.
+  - done when: CGNAT убран из LAN по умолчанию в демоне и в `IPAddressAllow=` юнита; Tailscale и подобные — явной настройкой; `netpolicy_test.go` и e2e-тест ВМ обновлены; ADR-0165 исправлен. Сделано: `netpolicy.Classify` относит 100.64/10 (и его IPv4-mapped форму) к публичным адресам, из `IPAddressAllow=` юнита `alpha-admin.service` диапазон убран; новый флаг `alpha-admin -allow-net <CIDR,…>` добавляет сети поверх LAN (Tailscale: `-allow-net 100.64.0.0/10` плюс тот же диапазон в `IPAddressAllow=` drop-in, пример в `distro/admin/README.md`), `/0` флагом не принимается — для этого есть явный `-allow-public`. Тесты: `TestClassify`, `TestCGNATOnlyExplicitly`, `TestParseNetworks`, `TestListenerExtraNetworks`; e2e ВМ (`vm-admin-e2e.sh`) проверяет, что клиент 100.100.7.7 отклонён по умолчанию и обслуживается только с drop-in `-allow-net`, а публичный адрес и тогда отклонён. ADR-0165 исправлен. Медиасервер (`server/src/net.rs`) проверен: CGNAT уже не LAN, правок не нужно; `pa-vfs-http` Zone (100.64/10 = Lan) — политика исходящих ссылок из списков, там это более строгий вариант, оставлено. Go-тесты прогнаны на сервере сборки; e2e в ВМ не запускался (нужна сборка образа ОС).
 
 ### 3.28. SOC — Kinolune Social: профили, друзья, передача файлов
 
