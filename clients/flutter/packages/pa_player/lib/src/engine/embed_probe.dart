@@ -228,10 +228,11 @@ const _counterProps = [
   'mistimed-frame-count',
 ];
 
+/// Numbers read at the end of the window.
+const _numberProps = ['container-fps', 'avsync'];
+
 /// Descriptive properties copied into the result as they are at the end.
 const _infoProps = [
-  'container-fps',
-  'avsync',
   'current-vo',
   'current-gpu-context',
   'hwdec-current',
@@ -312,7 +313,11 @@ class EmbedProbe {
       await _done.future;
       _recordFrames = false;
       if (_cancelled) return;
-      final end = await _read([..._counterProps, ..._infoProps]);
+      final end = await _read([
+        ..._counterProps,
+        ..._numberProps,
+        ..._infoProps,
+      ]);
       final cpuEnd = await processCpuSeconds();
       watch.stop();
       _out(
