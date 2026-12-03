@@ -2699,5 +2699,13 @@
   "twitchRailExpand": "[Éẋþáñð ţĥé þáñéļ·······]",
   "twitchRailShowMore": "[Šĥóŵ ɱóŕé····]",
   "twitchRailShowLess": "[Šĥóŵ ļéšš····]",
-  "twitchRailResize": "[Þáñéļ ŵíðţĥ·····]"
+  "twitchRailResize": "[Þáñéļ ŵíðţĥ·····]",
+  "twitchLatencyShort": "[≈ {seconds} š·]",
+  "twitchLatencySemantics": "[{seconds} š ƀéĥíñð ţĥé ƀŕóáðçášţ·········]",
+  "twitchLatencyCatchingUp": "[çáţçĥíñĝ úþ·····]",
+  "twitchLatencyAutoCatchUp": "[Çáţçĥ úþ áúţóɱáţíçáļļý·········]",
+  "twitchLatencyAutoCatchUpHint": "[Þļáýš šļíĝĥţļý ƒášţéŕ (úþ ţó 1.1×) úñţíļ ƀáçķ áţ ţĥé ļíṽé éðĝé. Ñéṽéŕ ðúŕíñĝ áðš.·································]",
+  "twitchLatencyBehindOffer": "[Ɓéĥíñð ţĥé ƀŕóáðçášţ ƀý·········· {time}]",
+  "twitchLatencyCatchUpAction": "[Çáţçĥ úþ····]",
+  "twitchLatencyDismiss": "[Ðíšɱíšš···]"
 }
