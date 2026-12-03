@@ -94,6 +94,10 @@ pub struct ReleaseManifest {
     /// The release page.
     pub url: String,
     pub assets: Vec<ManifestAsset>,
+    /// What the release speaks (PKG-001): server API and sync protocol.
+    /// Absent in manifests written before PKG-001.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compat: Option<crate::compat::Compat>,
 }
 
 impl ReleaseManifest {
@@ -235,6 +239,9 @@ fn validate(m: &ReleaseManifest) -> Result<(), ManifestError> {
     }
     if !m.url.starts_with("https://") {
         return invalid("release url".into());
+    }
+    if let Some(c) = &m.compat {
+        c.validate().map_err(ManifestError::Invalid)?;
     }
     Ok(())
 }
