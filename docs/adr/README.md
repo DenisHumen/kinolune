@@ -216,6 +216,7 @@
 | [0209](0209-server-storage.md) | Хранилище на сервере: места, квоты, корзина, дашборд, `storage.alert` (SRV-015) | Предложен | SRV-015 |
 | [0210](0210-music-recognition-by-sound.md) | Распознавание музыки по звуку (MUS-017): Chromaprint на чистом Rust (`rusty-chromaprint`, MIT) по звуку из LGPL FFmpeg, AcoustID только по согласию и с ключом проекта или пользователя, решение по папке альбома, неуверенное — на проверку | Предложен | MUS-017 |
 | [0211](0211-avplayer-engine.md) | Движок AVPlayer (PLAY-APL-002): MP4 и HLS с нативным HDR/DV за контрактом `PlayerEngine`; дорожки из групп выбора медиа, sidecar SRT/WebVTT — свой разбор и оверлей UI, громкость без усиления, Match Content через `AVDisplayManager` | Предложен | PLAY-APL-002 |
+| [0212](0212-release-compat-manifest.md) | Совместимость в `releases.json` (PKG-001): блок `compat` (окно мажоров API сервера, протокол синхронизации) генерируется из констант кода, `pa_update::compat` говорит, кому обновляться — приложению или серверу; имена `kinolune-<v>-…` проверяются генератором; SBOM (SPDX, syft) — файл релиза | Предложен | PKG-001 |
 
 ## Запланированные ADR
 

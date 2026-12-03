@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# Подписанные манифесты на GitHub Pages (SITE-004)
+# Подписанные манифесты на GitHub Pages (SITE-004, PKG-001)
 
 Решение — [ADR-0207](../adr/0207-signed-update-manifests-on-pages.md). Своих серверов нет: клиенты читают статические подписанные файлы с `https://denishumen.github.io/kinolune/`. Pages только копируют готовые пары «файл + `.minisig`», ключей подписи у задачи Pages нет.
 
@@ -23,9 +23,51 @@ CORS: Pages отвечают `Access-Control-Allow-Origin: *`; после каж
   "version": "0.1.0-alpha.24", "tag": "app-v0.1.0-alpha.24", "prerelease": true,
   "issued_at": "2026-12-03T12:00:00Z",
   "url": "https://github.com/DenisHumen/kinolune/releases/tag/app-v0.1.0-alpha.24",
-  "assets": [{ "name": "…AppImage", "sha256": "…", "size": 123, "url": "https://github.com/…/releases/download/…" }]
+  "assets": [{ "name": "…AppImage", "sha256": "…", "size": 123, "url": "https://github.com/…/releases/download/…" }],
+  "compat": {
+    "server_api": { "major": 1, "minor": 9, "min_major": 1, "max_major": 2 },
+    "sync_protocol": { "version": 2, "min": 1 }
+  }
 }
 ```
+
+### Совместимость (`compat`, PKG-001)
+
+Блок пишет генератор из исходников того же коммита, руками его не правят ([ADR-0212](../adr/0212-release-compat-manifest.md)):
+
+| Поле | Откуда | Смысл |
+|---|---|---|
+| `server_api.major` | `API_MAJOR` в `core/crates/pa-remote/src/lib.rs` (= `server/src/api.rs`, иначе генератор падает) | API сервера, на котором говорит клиент приложения |
+| `server_api.minor` | `API_MINOR` в `server/src/api.rs` | минор сервера из того же дерева (справочно) |
+| `server_api.min_major`, `max_major` | `major ± 1`, не ниже 1 (ADR-0118) | с какими серверами это приложение работает |
+| `sync_protocol.version`, `min` | `PROTOCOL_VERSION` в `pa-sync` и на единицу меньше | синхронизация по LAN и через папку |
+
+Проверка — `pa_update::compat` (чистые функции, после `verify_manifest`):
+
+- **приложение** — `client_advice(свой_диапазон, major_сервера, манифест)`: «совместимы»; «обновите приложение до X» (в манифесте есть более новое приложение, которое говорит с этим сервером; на старую версию не отправляет); «обновите сервер» (сервер старше всех текущих приложений);
+- **сервер** — `server_advice(свой_API_MAJOR, манифест)`: «совместимы»; «обновите сервер» (новое приложение его уже не понимает); «сервер новее опубликованных приложений»; «неизвестно» (манифест до PKG-001 без `compat`).
+
+Блок необязательный: манифесты до PKG-001 по-прежнему проходят проверку, `schema` остаётся 1.
+
+## Имена артефактов
+
+Каждый файл релиза (кроме `SHA256SUMS`, `releases.json` и их `.minisig`) называется `kinolune-<версия>-<платформа>[-<архитектура>].<расширение>`; генератор отвергает другое имя, так что ночной dry run ловит опечатку до тега.
+
+| Файл | Что |
+|---|---|
+| `kinolune-<v>-windows-x64-setup.exe` | Windows, установщик |
+| `kinolune-<v>-macos-{arm64,x86_64}.dmg` | macOS |
+| `kinolune-<v>-{x86_64,aarch64}.AppImage` | Linux, AppImage |
+| `kinolune-<v>-linux-{amd64,arm64}.deb`, `kinolune-<v>-linux-{x86_64,aarch64}.rpm` | Linux, пакеты |
+| `kinolune-<v>-android-{arm64-v8a,armeabi-v7a}.apk` | Android и Android TV |
+| `kinolune-<v>-third-party.tar` | лицензии и исходники LGPL-библиотек (libmpv, FFmpeg, libsmb2) |
+| `kinolune-<v>-sbom.spdx.json` | SBOM (SPDX, syft): крейты Rust из `Cargo.lock` и пакеты Dart из `pubspec.lock` приложения — `tools/release/sbom.sh` |
+| `SHA256SUMS` + `.minisig` | суммы всех файлов, подпись ключом релизов |
+| `releases.json` + `.minisig` | манифест, подпись тем же ключом |
+
+Подписи — minisign (`rsign2`), ключ только в окружении `release` (BUG-047); cosign остаётся для образа ОС (`distro.yml`).
+
+Проверить раскладку локально (без ключа и без сборки) — сделать пустые файлы с этими именами, `sha256sum -- * > SHA256SUMS` и запустить `python3 tools/release/release_manifest.py --version <v> --repo DenisHumen/kinolune --assets <dir> --out releases.json`.
 
 Подпись — `minisign`/`rsign`, prehashed, доверенный комментарий содержит `file:releases.json`. Клиент (`pa_update::manifest::verify_manifest`) сначала проверяет подпись, затем формат; клиент канала `stable` отвергает пред-релизы. Новая `schema` — только вместе с релизом приложения.
 

@@ -1365,6 +1365,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
+      - id: syft
+        # SBOM of the release (PKG-001); same pinned syft as distro.yml.
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          syft-version: v1.57.1
       - name: Sign the rpm (PKG-023, repository key)
         # The same key signs the DNF repository (linux-repo.yml); the public
         # half is packaging/linux/kinolune-repo-public.asc.
@@ -1387,6 +1392,8 @@ jobs:
           rpmkeys --dbpath "$db" --import packaging/linux/kinolune-repo-public.asc
           rpmkeys --dbpath "$db" --checksig "${rpms[@]}"
       - name: Collect assets, licences and checksums
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
         run: |
           mkdir -p release/assets
           cp artifacts/linux/* artifacts/linux-arm64/* release/assets/
@@ -1442,6 +1449,8 @@ jobs:
           cp packaging/app/THIRD-PARTY-README.md "$RUNNER_TEMP/$tp/README.md"
           tar --sort=name --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP" \
             -cf "release/assets/$tp.tar" "$tp"
+          # SBOM (PKG-001): Rust crates and Dart packages of the apps, SPDX.
+          tools/release/sbom.sh "$VERSION" "release/assets/kinolune-$VERSION-sbom.spdx.json"
           (cd release/assets && sha256sum -- * > SHA256SUMS)
           cat release/assets/SHA256SUMS
           # SITE-004: the sign job writes releases.json from these files;
@@ -1493,7 +1502,7 @@ jobs:
             echo
             echo "</details>"
             echo
-            echo "Проверка файлов · Verify: \`SHA256SUMS\` (подпись minisign · signed). Лицензии и исходники LGPL-библиотек (libmpv, FFmpeg, libsmb2) · Licences and LGPL sources: \`kinolune-$VERSION-third-party.tar\`. Kinolune — MPL-2.0."
+            echo "Проверка файлов · Verify: \`SHA256SUMS\` (подпись minisign · signed), \`releases.json\` — версии и совместимость · versions and compatibility. SBOM: \`kinolune-$VERSION-sbom.spdx.json\`. Лицензии и исходники LGPL-библиотек (libmpv, FFmpeg, libsmb2) · Licences and LGPL sources: \`kinolune-$VERSION-third-party.tar\`. Kinolune — MPL-2.0."
           } > "$notes"
           cat "$notes" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

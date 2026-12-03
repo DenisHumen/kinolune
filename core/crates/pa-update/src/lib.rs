@@ -18,6 +18,7 @@
 //! signature while a key is set — is an [`Error`], and the app deletes the
 //! download.
 
+pub mod compat;
 pub mod manifest;
 
 use std::collections::BTreeMap;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Writes the release manifest `releases.json` of one app release (SITE-004).
+"""Writes the release manifest `releases.json` of one app release (SITE-004, PKG-001).
 
 The sign job of release-app.yml runs it on the assembled release, then signs
 the result with the release key (minisign, `file:releases.json`). The Pages
@@ -11,9 +11,13 @@ workflow (linux-repo.yml) copies the newest signed pair of each channel to
         --assets release/assets --out signature/releases.json
 
 Every asset listed in SHA256SUMS is described (name, sha256, size, URL);
-a listed file that is missing or hashes differently is an error. Output is
-deterministic for the same input (sorted, fixed key order) apart from
---issued-at, which defaults to now (UTC).
+a listed file that is missing or hashes differently, or a name that does not
+follow `kinolune-<version>-<rest>` (docs/dev/update-manifests.md), is an
+error. The `compat` block (PKG-001) — the server API and the sync protocol
+this release speaks — is read from the source tree (--root, default: this
+checkout), so it cannot drift from the code. Output is deterministic for the
+same input (sorted, fixed key order) apart from --issued-at, which defaults
+to now (UTC).
 """
 
 from __future__ import annotations
@@ -32,6 +36,13 @@ VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$")
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 # Files that describe the release rather than ship it.
 SKIP = {SUMS, SUMS + ".minisig", "releases.json", "releases.json.minisig"}
+# What follows `kinolune-<version>-` in an asset name: platform, arch, kind.
+ASSET_REST_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]*$")
+ROOT = Path(__file__).resolve().parents[2]
+# Where the protocol versions live (PKG-001); see compat_from_source().
+CLIENT_API = "core/crates/pa-remote/src/lib.rs"
+SERVER_API = "server/src/api.rs"
+SYNC_PROTO = "core/crates/pa-sync/src/proto.rs"
 
 
 class ManifestError(Exception):
@@ -63,7 +74,47 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def build(version: str, repo: str, assets: Path, issued_at: str) -> dict:
+def _const(root: Path, rel: str, name: str) -> int:
+    path = root / rel
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        raise ManifestError(f"{rel}: {e.strerror or e}") from e
+    m = re.search(rf"^pub const {name}: u(?:16|32) = ([0-9]+);", text, re.M)
+    if not m:
+        raise ManifestError(f"{rel}: no `pub const {name}` literal")
+    return int(m.group(1))
+
+
+def compat_from_source(root: Path) -> dict:
+    """The `compat` block: what this release speaks, from the source tree.
+
+    server_api: the app's client speaks API `major` (pa-remote) and works
+    with servers whose major is within one of it (ADR-0118,
+    pa_discovery::api_compatible), so `min_major`..`max_major`; `minor` is
+    the API minor of the server built from the same tree. sync_protocol: the
+    LAN/folder sync protocol and the oldest version still spoken
+    (pa_sync::proto::MIN_PROTOCOL_VERSION = one below, never below 1).
+    """
+    client = _const(root, CLIENT_API, "API_MAJOR")
+    server = _const(root, SERVER_API, "API_MAJOR")
+    if client != server:
+        raise ManifestError(f"client API v{client} and server API v{server} differ in one tree")
+    sync = _const(root, SYNC_PROTO, "PROTOCOL_VERSION")
+    if client < 1 or sync < 1:
+        raise ManifestError("protocol versions start at 1")
+    return {
+        "server_api": {
+            "major": client,
+            "minor": _const(root, SERVER_API, "API_MINOR"),
+            "min_major": max(1, client - 1),
+            "max_major": client + 1,
+        },
+        "sync_protocol": {"version": sync, "min": max(1, sync - 1)},
+    }
+
+
+def build(version: str, repo: str, assets: Path, issued_at: str, compat: dict | None = None) -> dict:
     if not VERSION_RE.match(version):
         raise ManifestError(f"{version!r} is not a semver version")
     if not REPO_RE.match(repo):
@@ -78,6 +129,9 @@ def build(version: str, repo: str, assets: Path, issued_at: str) -> dict:
             continue
         if "/" in name or "\\" in name or name.startswith("."):
             raise ManifestError(f"bad asset name {name!r}")
+        prefix = f"kinolune-{version}-"
+        if not name.startswith(prefix) or not ASSET_REST_RE.match(name[len(prefix):]):
+            raise ManifestError(f"{name!r} does not follow {prefix}<platform>-<arch>.<ext>")
         path = assets / name
         if not path.is_file():
             raise ManifestError(f"{name} is listed in {SUMS} but missing")
@@ -94,7 +148,7 @@ def build(version: str, repo: str, assets: Path, issued_at: str) -> dict:
         )
     if not items:
         raise ManifestError("no assets")
-    return {
+    doc = {
         "schema": SCHEMA,
         "product": "app",
         "channel": "beta" if prerelease else "stable",
@@ -105,6 +159,9 @@ def build(version: str, repo: str, assets: Path, issued_at: str) -> dict:
         "url": f"https://github.com/{repo}/releases/tag/{tag}",
         "assets": items,
     }
+    if compat is not None:
+        doc["compat"] = compat
+    return doc
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -114,10 +171,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--assets", required=True, type=Path, help="dir with SHA256SUMS and the assets")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--issued-at", help="RFC 3339 UTC time (default: now)")
+    ap.add_argument("--root", type=Path, default=ROOT, help="source tree for the compat block (default: this checkout)")
     args = ap.parse_args(argv)
     issued = args.issued_at or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
-        doc = build(args.version, args.repo, args.assets, issued)
+        doc = build(args.version, args.repo, args.assets, issued, compat_from_source(args.root))
     except (ManifestError, OSError) as e:
         print(f"release_manifest: {e}", file=sys.stderr)
         return 1
