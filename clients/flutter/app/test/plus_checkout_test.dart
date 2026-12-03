@@ -18,7 +18,7 @@ final _get = find.byKey(const ValueKey('kinolune-plus-get'));
 
 Widget _host(Widget child, {Locale locale = const Locale('ru')}) => MaterialApp(
   locale: locale,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: kLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   home: Scaffold(body: child),
 );
