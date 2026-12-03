@@ -67,8 +67,6 @@ class ChatSettings {
     this.hideBots = false,
     this.extraBots = const [],
     this.thirdPartyEmotes = true,
-    this.showTimestamps = false,
-    this.pauseOnHover = true,
   });
 
   /// Blocked logins, lower case.
@@ -89,13 +87,6 @@ class ChatSettings {
   /// channels use them and the chat looks broken without them.
   final bool thirdPartyEmotes;
 
-  /// The time before every line (TWI-049); off by default, like Twitch.
-  final bool showTimestamps;
-
-  /// The list holds still while the mouse is over it (TWI-049), as on
-  /// twitch.tv; touch screens pause by scrolling up only.
-  final bool pauseOnHover;
-
   bool isBlocked(String login) => blocked.contains(chatLoginKey(login));
 
   ChatSettings copyWith({
@@ -106,8 +97,6 @@ class ChatSettings {
     bool? hideBots,
     List<String>? extraBots,
     bool? thirdPartyEmotes,
-    bool? showTimestamps,
-    bool? pauseOnHover,
   }) => ChatSettings(
     blocked: blocked ?? this.blocked,
     words: words ?? this.words,
@@ -116,8 +105,6 @@ class ChatSettings {
     hideBots: hideBots ?? this.hideBots,
     extraBots: extraBots ?? this.extraBots,
     thirdPartyEmotes: thirdPartyEmotes ?? this.thirdPartyEmotes,
-    showTimestamps: showTimestamps ?? this.showTimestamps,
-    pauseOnHover: pauseOnHover ?? this.pauseOnHover,
   );
 
   /// [login] added to the block list (once).
@@ -141,8 +128,6 @@ class ChatSettings {
     'hideBots': hideBots,
     'extraBots': extraBots,
     'thirdPartyEmotes': thirdPartyEmotes,
-    if (showTimestamps) 'showTimestamps': true,
-    if (!pauseOnHover) 'pauseOnHover': false,
   };
 
   /// Reads what [toJson] wrote; anything malformed falls back to defaults.
@@ -165,8 +150,6 @@ class ChatSettings {
       hideBots: json['hideBots'] == true,
       extraBots: [for (final b in strings(json['extraBots'])) chatLoginKey(b)],
       thirdPartyEmotes: json['thirdPartyEmotes'] != false,
-      showTimestamps: json['showTimestamps'] == true,
-      pauseOnHover: json['pauseOnHover'] != false,
     );
   }
 
@@ -179,9 +162,7 @@ class ChatSettings {
       listEquals(other.highlightKeywords, highlightKeywords) &&
       other.hideBots == hideBots &&
       listEquals(other.extraBots, extraBots) &&
-      other.thirdPartyEmotes == thirdPartyEmotes &&
-      other.showTimestamps == showTimestamps &&
-      other.pauseOnHover == pauseOnHover;
+      other.thirdPartyEmotes == thirdPartyEmotes;
 
   @override
   int get hashCode => Object.hash(
@@ -192,8 +173,6 @@ class ChatSettings {
     hideBots,
     Object.hashAll(extraBots),
     thirdPartyEmotes,
-    showTimestamps,
-    pauseOnHover,
   );
 }
 

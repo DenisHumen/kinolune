@@ -103,20 +103,6 @@ class _TwitchChatSettingsPageState extends State<TwitchChatSettingsPage> {
             check: widget.checkRule,
             onChanged: (v) => _set(_s.copyWith(words: v)),
           ),
-          _Section(l.twitchChatUxView),
-          SwitchListTile(
-            key: const ValueKey('chat-show-timestamps'),
-            title: Text(l.twitchChatUxShowTimestamps),
-            value: _s.showTimestamps,
-            onChanged: (v) => _set(_s.copyWith(showTimestamps: v)),
-          ),
-          SwitchListTile(
-            key: const ValueKey('chat-pause-on-hover'),
-            title: Text(l.twitchChatUxPauseOnHover),
-            subtitle: Text(l.twitchChatUxPauseOnHoverHint),
-            value: _s.pauseOnHover,
-            onChanged: (v) => _set(_s.copyWith(pauseOnHover: v)),
-          ),
           _Section(l.twitchChatAdvanced),
           SwitchListTile(
             key: const ValueKey('chat-third-party-emotes'),

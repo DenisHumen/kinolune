@@ -5,10 +5,8 @@
 // The player (TWI-014) puts the same panel beside or over the video.
 // TWI-024: chat settings (filters, highlights) of the active profile, the
 // input with room modes and autocomplete, and line actions (mention,
-// block). TWI-049: "Chat" and "Mentions" tabs, the viewer card on a tap
-// and replies (from the card or the line actions).
+// block).
 
-import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -28,7 +26,6 @@ import 'chat_model.dart';
 import 'chat_settings.dart';
 import 'chat_settings_page.dart';
 import 'chat_view.dart';
-import 'chat_viewer_card.dart';
 import 'core_chat_feed.dart';
 import 'sent_bubble.dart';
 
@@ -83,14 +80,9 @@ class TwitchChatPanel extends StatefulWidget {
     this.title,
     this.subtitle,
     this.actions = const [],
-    this.avatarLookup,
   });
 
   final ChatFeed feed;
-
-  /// Avatar url of a viewer for the viewer card (TWI-049); null: the
-  /// app's Twitch service when signed in, else the initial letter.
-  final ChatAvatarLookup? avatarLookup;
 
   /// Header text in place of `Чат: <channel>` (the VOD replay, TWI-016).
   final String? title;
@@ -157,81 +149,6 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
 
   ChatController? _controller;
   final _input = GlobalKey<TwitchChatInputState>();
-
-  /// 0: the chat, 1: the mentions (TWI-049).
-  var _tab = 0;
-  final _avatars = <String, Future<String?>>{};
-
-  /// Avatar urls through the app's Twitch service (Helix `users`), once
-  /// per viewer.
-  ChatAvatarLookup? get _avatarLookup {
-    if (widget.avatarLookup case final f?) return f;
-    final twitch = context
-        .getInheritedWidgetOfExactType<Services>()
-        ?.notifier
-        ?.twitch;
-    if (twitch == null || twitch.account == null) return null;
-    return (id) => _avatars[id] ??= twitch.backend
-        .users(ids: [id])
-        .then((u) => u.isEmpty ? null : u.first.avatarUrl);
-  }
-
-  bool get _canMention => widget.showInput && widget.feed.canSend;
-
-  void _reply(ChatLine line) {
-    _controller!.replyTo(line);
-    _input.currentState?.focusField();
-  }
-
-  void _mention(ChatLine line) =>
-      _input.currentState?.mention(line.mentionName);
-
-  /// "Hide for me": saved in the profile's block list when there is one,
-  /// otherwise for this session.
-  void _hide(ChatLine line) {
-    if (widget.onSettingsChanged != null) {
-      _save(_controller!.settings.block(line.login));
-    } else {
-      _controller!.hideUser(line.login);
-    }
-  }
-
-  Future<void> _lineTap(ChatLine line) async {
-    final picked = await showChatViewerCard(
-      context,
-      controller: _controller!,
-      line: line,
-      canSend: _canMention,
-      avatar: _avatarLookup,
-    );
-    if (!mounted) return;
-    switch (picked) {
-      case ChatViewerAction.reply:
-        _setTab(0);
-        _reply(line);
-      case ChatViewerAction.mention:
-        _setTab(0);
-        _mention(line);
-      case ChatViewerAction.hide:
-        _hide(line);
-      case null:
-    }
-  }
-
-  void _setTab(int tab) {
-    if (_tab == tab) return;
-    setState(() => _tab = tab);
-    if (tab == 1) _controller!.markMentionsRead();
-  }
-
-  void _controllerChanged() {
-    if (_tab == 1 && _controller!.unreadMentions > 0) {
-      scheduleMicrotask(() {
-        if (mounted && _tab == 1) _controller?.markMentionsRead();
-      });
-    }
-  }
-
   final _bubbles = SentBubbleOverlay();
   final _emoteImages = <String, ImageProvider>{};
 
@@ -271,7 +188,6 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
         capacity: chatCapacityFor(f),
         maxLinesPerSecond: chatRateLimitFor(f),
       );
-      _controller!.addListener(_controllerChanged);
       final s = widget.settings;
       if (s != null) _controller!.applySettings(s);
     }
@@ -308,7 +224,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
   Future<void> _lineActions(ChatLine line) async {
     final l = context.l10n;
     final canBlock = widget.onSettingsChanged != null;
-    final canMention = _canMention;
+    final canMention = widget.showInput && widget.feed.canSend;
     if (!canBlock && !canMention) return;
     final name = line.displayName.isEmpty ? line.login : line.displayName;
     final picked = await showModalBottomSheet<String>(
@@ -317,13 +233,6 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (canMention)
-              ListTile(
-                key: const ValueKey('twitch-chat-action-reply'),
-                leading: const Icon(Icons.reply_rounded),
-                title: Text(l.twitchChatUxReplyTo(name)),
-                onTap: () => Navigator.of(context).pop('reply'),
-              ),
             if (canMention)
               ListTile(
                 leading: const Icon(Icons.alternate_email_rounded),
@@ -342,12 +251,12 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
     );
     if (!mounted) return;
     switch (picked) {
-      case 'reply':
-        _setTab(0);
-        _reply(line);
       case 'mention':
-        _setTab(0);
-        _mention(line);
+        _input.currentState?.mention(
+          line.displayName.toLowerCase() == line.login
+              ? line.displayName
+              : line.login,
+        );
       case 'block':
         _save(_controller!.settings.block(line.login));
     }
@@ -356,7 +265,6 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
   @override
   void dispose() {
     _bubbles.dispose();
-    _controller?.removeListener(_controllerChanged);
     _controller?.dispose();
     super.dispose();
   }
@@ -419,50 +327,15 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
         ],
       ),
     );
-    final c = _controller!;
-    final chat = TwitchChatView(
-      controller: c,
-      pauseAnimations: paused,
-      onLineAction: _lineActions,
-      onLineTap: _lineTap,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
-        // The tabs appear once mentions are possible: signed in, a
-        // highlight word, or a mention already came.
-        ListenableBuilder(
-          listenable: c,
-          builder: (context, _) {
-            final show =
-                widget.feed.ownLogin != null ||
-                c.settings.highlightKeywords.isNotEmpty ||
-                c.mentions.isNotEmpty;
-            return show
-                ? _Tabs(tab: _tab, unread: c.unreadMentions, onChanged: _setTab)
-                : const SizedBox.shrink();
-          },
-        ),
         Expanded(
-          child: Stack(
-            children: [
-              // The chat keeps its place and pause under the mentions.
-              Positioned.fill(
-                child: Offstage(offstage: _tab == 1, child: chat),
-              ),
-              if (_tab == 1)
-                Positioned.fill(
-                  child: TwitchChatView(
-                    key: const ValueKey('twitch-chat-mentions'),
-                    controller: c,
-                    pauseAnimations: paused,
-                    mentionsOnly: true,
-                    onLineAction: _lineActions,
-                    onLineTap: _lineTap,
-                  ),
-                ),
-            ],
+          child: TwitchChatView(
+            controller: _controller!,
+            pauseAnimations: paused,
+            onLineAction: _lineActions,
           ),
         ),
         if (widget.showInput)
@@ -475,51 +348,6 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
             onSendResult: _sendResult,
           ),
       ],
-    );
-  }
-}
-
-/// "Chat" and "Mentions (N)" above the list (TWI-049).
-class _Tabs extends StatelessWidget {
-  const _Tabs({
-    required this.tab,
-    required this.unread,
-    required this.onChanged,
-  });
-
-  final int tab;
-  final int unread;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = context.l10n;
-    final d = KDensity.of(context);
-    Widget item(int i, String text, Key key) => Padding(
-      padding: EdgeInsetsDirectional.only(end: d.gap / 4),
-      child: ChoiceChip(
-        key: key,
-        label: Text(text),
-        selected: tab == i,
-        showCheckmark: false,
-        visualDensity: VisualDensity.compact,
-        onSelected: (_) => onChanged(i),
-      ),
-    );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(d.gap / 2, 0, d.gap / 2, d.gap / 4),
-      child: Row(
-        children: [
-          item(0, l.twitchChatUxTabChat, const ValueKey('twitch-chat-tab-all')),
-          item(
-            1,
-            unread > 0
-                ? l.twitchChatUxTabMentionsUnread(unread)
-                : l.twitchChatUxTabMentions,
-            const ValueKey('twitch-chat-tab-mentions'),
-          ),
-        ],
-      ),
     );
   }
 }
