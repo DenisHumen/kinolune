@@ -425,9 +425,9 @@ impl Storage {
         .map_err(error)?;
         for t in &config.targets {
             let target = target_from_config(t)?;
-            manager.set_target(&target).map_err(|e| {
-                crate::Error::Config(format!("[[storage.targets]] {}: {e}", t.id))
-            })?;
+            manager
+                .set_target(&target)
+                .map_err(|e| crate::Error::Config(format!("[[storage.targets]] {}: {e}", t.id)))?;
         }
         manager.attach(queue);
         match manager.clean_tmp(queue) {
@@ -512,13 +512,7 @@ impl Storage {
     fn notify(&self, report: &MonitorReport) -> Vec<StorageAlert> {
         let mut paused: HashMap<String, Vec<i64>> = HashMap::new();
         for &id in &report.paused {
-            if let Some(target) = self
-                .inner
-                .queue
-                .get(id)
-                .ok()
-                .and_then(|j| j.target_storage)
-            {
+            if let Some(target) = self.inner.queue.get(id).ok().and_then(|j| j.target_storage) {
                 paused.entry(target).or_default().push(id);
             }
         }
@@ -557,10 +551,7 @@ impl Storage {
                 .collect();
             let alert = StorageAlert {
                 target_id: u.target_id.clone(),
-                kind: targets
-                    .get(&u.target_id)
-                    .map(kind_of)
-                    .unwrap_or_default(),
+                kind: targets.get(&u.target_id).map(kind_of).unwrap_or_default(),
                 state: state.to_owned(),
                 paused_jobs: jobs,
                 live_paused_jobs: live,
@@ -779,7 +770,9 @@ fn checked(
         ));
     }
     if settings.quota_bytes == Some(0) {
-        return Err(AuthError::Invalid("quota_bytes must be positive".to_owned()));
+        return Err(AuthError::Invalid(
+            "quota_bytes must be positive".to_owned(),
+        ));
     }
     let mut target = Target::new(id, kind, path);
     target.quota_bytes = settings.quota_bytes;

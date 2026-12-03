@@ -43,11 +43,11 @@ pub mod media;
 pub mod net;
 pub mod notice;
 pub mod pairing;
+pub mod storage;
 pub mod stream;
 pub mod sync;
 pub mod tls;
 pub mod transcode;
-pub mod storage;
 pub mod trickplay;
 
 use std::future::Future;

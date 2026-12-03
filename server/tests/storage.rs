@@ -291,8 +291,15 @@ async fn the_admin_api_shows_and_manages_storage() {
     assert_eq!(board["next_deletions_count"], 0);
 
     // Config targets are read-only; an app adds its own inside the roots.
-    let settings = json!({"kind": "downloads", "path": root.join("downloads"), "reserve_percent": 2.0});
-    let (code, _) = http(addr, "PUT", "/api/v1/storage/targets/rec", Some(settings.clone())).await;
+    let settings =
+        json!({"kind": "downloads", "path": root.join("downloads"), "reserve_percent": 2.0});
+    let (code, _) = http(
+        addr,
+        "PUT",
+        "/api/v1/storage/targets/rec",
+        Some(settings.clone()),
+    )
+    .await;
     assert_eq!(code, 409);
     let (code, dl) = http(addr, "PUT", "/api/v1/storage/targets/dl", Some(settings)).await;
     assert_eq!(code, 200, "{dl}");
@@ -339,21 +346,45 @@ async fn the_admin_api_shows_and_manages_storage() {
     assert!(item.get("trashed_ms").is_none());
     assert!(root.join("rec/chan_a/1.ts").exists());
     // Not in the trash: cannot be deleted from there.
-    let (code, _) = http(addr, "DELETE", &format!("/api/v1/storage/trash/{older}"), None).await;
+    let (code, _) = http(
+        addr,
+        "DELETE",
+        &format!("/api/v1/storage/trash/{older}"),
+        None,
+    )
+    .await;
     assert_eq!(code, 404);
 
     // Trashed again, then deleted for good.
     cleanup(addr).await;
-    let (code, _) = http(addr, "DELETE", &format!("/api/v1/storage/trash/{older}"), None).await;
+    let (code, _) = http(
+        addr,
+        "DELETE",
+        &format!("/api/v1/storage/trash/{older}"),
+        None,
+    )
+    .await;
     assert_eq!(code, 204);
     let (_, board) = http(addr, "GET", "/api/v1/storage", None).await;
     assert_eq!(board["trash_items"], 0);
     assert_eq!(board["targets"][1]["usage"]["used"], 3000, "{board}");
 
     // Rules and API targets can be removed; config targets cannot.
-    let (code, _) = http(addr, "DELETE", "/api/v1/storage/retention?target_id=rec", None).await;
+    let (code, _) = http(
+        addr,
+        "DELETE",
+        "/api/v1/storage/retention?target_id=rec",
+        None,
+    )
+    .await;
     assert_eq!(code, 204);
-    let (code, _) = http(addr, "DELETE", "/api/v1/storage/retention?target_id=rec", None).await;
+    let (code, _) = http(
+        addr,
+        "DELETE",
+        "/api/v1/storage/retention?target_id=rec",
+        None,
+    )
+    .await;
     assert_eq!(code, 404);
     let (code, _) = http(addr, "DELETE", "/api/v1/storage/targets/rec", None).await;
     assert_eq!(code, 409);
