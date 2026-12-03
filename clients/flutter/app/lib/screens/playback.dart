@@ -118,10 +118,13 @@ Future<void> playVideo(
   // SYNC-011: start/pause/stop of what plays reach Trakt.
   final trakt = TraktScrobbler(services.trakt);
   // PLAY-AND-003: Media3 (beta) plays the file natively; the standard
-  // player opens when it cannot.
+  // player opens when it cannot. PLAY-AND-007: what Auto gives the libmpv
+  // fallback (AVI, WMV…) goes there without starting Media3.
   if (androidPlayerChoiceAvailable &&
       services.androidPlayer.value == AndroidPlayer.media3 &&
-      media3Plays(request.uri)) {
+      media3Plays(request.uri) &&
+      await media3Chosen(services.library, item, request.uri) &&
+      context.mounted) {
     handoff.begin(item.id, start, durationMs: item.durationMs ?? 0);
     final saver = _saver(services, item, reporter, null, trakt);
     final last = await playInMedia3(
