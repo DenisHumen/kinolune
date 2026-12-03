@@ -52,6 +52,7 @@ mod codec;
 mod error;
 pub mod family;
 mod identity;
+pub mod opsig;
 pub mod pair;
 mod roster;
 

@@ -2272,6 +2272,81 @@
   "twitchNoVods": "No videos",
   "twitchNoClips": "No clips",
   "twitchNoSchedule": "No schedule",
+  "twitchChannelTabHome": "Home",
+  "twitchChannelTabCategories": "Categories",
+  "twitchChannelFilterArchive": "Broadcasts",
+  "twitchChannelFilterUpload": "Uploads",
+  "twitchChannelSortNew": "Newest",
+  "twitchChannelSortPopular": "Popular",
+  "twitchChannelClipsDay": "24 hours",
+  "twitchChannelClipsWeek": "7 days",
+  "twitchChannelClipsMonth": "30 days",
+  "twitchChannelClipsAll": "All time",
+  "twitchChannelLastStream": "Last broadcast",
+  "twitchChannelContinue": "Continue",
+  "twitchChannelWatch": "Watch",
+  "twitchChannelNextStream": "Next stream",
+  "twitchChannelWeekClips": "Top clips this week",
+  "twitchChannelRecentVideos": "Recent broadcasts",
+  "twitchChannelAllVideos": "All videos",
+  "twitchChannelAllClips": "All clips",
+  "twitchChannelRemind": "Remind me",
+  "twitchChannelReminderOn": "Reminder on",
+  "twitchChannelReminderSet": "We will let you know when {name} goes live.",
+  "@twitchChannelReminderSet": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchChannelReminderNoAlerts": "Live alerts are off in Settings, so the reminder will not show up.",
+  "twitchChannelReminderCleared": "Reminder removed",
+  "twitchChannelCategoriesHint": "Games from the channel's broadcasts, most played first. Pick one to see its broadcasts.",
+  "twitchChannelNoCategories": "No categories yet: they come from the chapters of the channel's broadcasts.",
+  "twitchChannelGameFilter": "Category: {name}",
+  "@twitchChannelGameFilter": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchChannelShowAll": "Show all",
+  "twitchChannelFollowers": "{count, plural, =1{{formatted} follower} other{{formatted} followers}}",
+  "@twitchChannelFollowers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formatted": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchChannelViewers": "{count, plural, =1{{formatted} viewer} other{{formatted} viewers}}",
+  "@twitchChannelViewers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "formatted": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchChannelPartner": "Twitch partner",
+  "twitchChannelAffiliate": "Twitch affiliate",
+  "twitchChannelPanelsOnTwitch": "All panels are on Twitch",
+  "twitchChannelNoDescription": "The channel has no description.",
+  "twitchChannelOnAirFor": "On air for {duration}",
+  "@twitchChannelOnAirFor": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
   "twitchCachedData": "Saved data. Sign in with Twitch for fresh videos, clips and the schedule.",
   "twitchSearchHint": "Channel or category",
   "twitchSearchChannels": "Channels",
@@ -7029,6 +7104,72 @@
   "@homeTraktWatchlist": {
     "description": "Trakt (SYNC-011)."
   },
+  "homeLiveUptimeMinutes": "{minutes} min",
+  "@homeLiveUptimeMinutes": {
+    "description": "Time on air of a live stream on Home under an hour (TWI-046).",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "homeLiveUptimeHours": "{hours} h {minutes} min",
+  "@homeLiveUptimeHours": {
+    "description": "Time on air of a live stream on Home (TWI-046); minutes is two digits.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLiveCardLabel": "{name} is live: {caption}. Viewers: {viewers}",
+  "@homeLiveCardLabel": {
+    "description": "Screen reader label of a live card on Home (TWI-046): channel name, stream title and category, viewer count as shown.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "caption": {
+        "type": "String"
+      },
+      "viewers": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHomeLiveRefresh": "Refresh live streams on Home",
+  "@settingsHomeLiveRefresh": {
+    "description": "Settings → Twitch: refresh period of «Live now» on Home (TWI-046)."
+  },
+  "settingsHomeLiveRefreshHint": "How often “Live now” on Home updates the frames and viewer counts. Twitch is not asked while the row is off screen.",
+  "@settingsHomeLiveRefreshHint": {
+    "description": "Hint of the Home live refresh choice (TWI-046)."
+  },
+  "settingsHomeLiveEverySeconds": "{seconds, plural, =1{Every second} other{Every {seconds} seconds}}",
+  "@settingsHomeLiveEverySeconds": {
+    "description": "A refresh period in seconds (TWI-046).",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHomeLiveEveryMinute": "Every minute",
+  "@settingsHomeLiveEveryMinute": {
+    "description": "A refresh period of one minute (TWI-046)."
+  },
+  "settingsHomeLiveEveryMinutes": "{minutes, plural, =1{Every {minutes} minute} other{Every {minutes} minutes}}",
+  "@settingsHomeLiveEveryMinutes": {
+    "description": "A refresh period in minutes (TWI-046).",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "traktWatchlistAdd": "Add to Trakt watchlist",
   "@traktWatchlistAdd": {
     "description": "Trakt (SYNC-011)."
@@ -9626,5 +9767,25 @@
   "reviewHashNoticesDone": "Got it",
   "@reviewHashNoticesDone": {
     "description": "Dialog button: mark the hash notices as seen."
+  },
+  "twitchRailCollapse": "Collapse the panel",
+  "@twitchRailCollapse": {
+    "description": "Followed rail (TWI-047): button that shrinks the side panel to avatars."
+  },
+  "twitchRailExpand": "Expand the panel",
+  "@twitchRailExpand": {
+    "description": "Followed rail: button that widens the side panel back."
+  },
+  "twitchRailShowMore": "Show more",
+  "@twitchRailShowMore": {
+    "description": "Followed rail: shows more channels."
+  },
+  "twitchRailShowLess": "Show less",
+  "@twitchRailShowLess": {
+    "description": "Followed rail: back to the first channels."
+  },
+  "twitchRailResize": "Panel width",
+  "@twitchRailResize": {
+    "description": "Followed rail: drag handle that changes the panel width (screen reader)."
   }
 }
