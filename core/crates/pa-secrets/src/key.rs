@@ -51,6 +51,13 @@ impl SecretKey {
         Self::new(format!("trakt.tokens:{account_id}"))
     }
 
+    /// Device key of a Kinolune+ cloud account on this device (Ed25519
+    /// seed, `pa-plus-token` `DeviceKey::to_secret`), by our cloud account
+    /// id. Separate from the LAN family key (ADR-0217 §4).
+    pub fn cloud_device_key(account_id: &str) -> Result<Self> {
+        Self::new(format!("cloud.device_key:{account_id}"))
+    }
+
     /// The user's own API key of a metadata provider (`tmdb`, `fanart`,
     /// `opensubtitles`, `tvdb`).
     pub fn provider_api_key(provider: &str) -> Result<Self> {
@@ -107,6 +114,12 @@ mod tests {
             SecretKey::tmdb_api_key()
         );
         SecretKey::new("k".repeat(MAX_KEY_LEN)).unwrap();
+        assert_eq!(
+            SecretKey::cloud_device_key("0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b")
+                .unwrap()
+                .as_str(),
+            "cloud.device_key:0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+        );
     }
 
     #[test]

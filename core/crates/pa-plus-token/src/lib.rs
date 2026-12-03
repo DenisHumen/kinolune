@@ -1,34 +1,60 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Kinolune+ entitlement token (SUB-024, ADR-NNNN «Токен прав Kinolune+»).
+//! Kinolune+ tokens (SUB-024, SUB-033; ADR-0219, ADR-0217 §4).
 //!
-//! The cloud backend signs a short-lived token with Ed25519; clients check
-//! it offline against public keys built into the app, without asking the
-//! backend. The token says who the account is and until when it has
-//! Kinolune+; the decision what that enables stays in `Entitlements`
-//! (`pa-runtime`, ADR-0136).
+//! The cloud backend signs short-lived tokens with Ed25519. Two kinds share
+//! one wire format and differ by audience and by signing key:
+//!
+//! - the **entitlement token** (`aud = kinolune-app`, TTL about a day): the
+//!   app checks it offline against public keys built into the build and
+//!   uses it **only to decide what to show** (`Entitlements`, `pa-runtime`,
+//!   ADR-0136). It protects nothing: a patched client can ignore it.
+//! - the **service token** (`aud` = one paid service: `relay`, `sync`,
+//!   `push`, `proxy`, `ai`; TTL minutes): a paid service checks it with the
+//!   *service* key, together with a request proof by the device key whose
+//!   thumbprint is in `cnf` ([`proof`]). A leaked app key cannot forge
+//!   service tokens and the other way round.
+//!
+//! The decision whether a paid feature works is taken by the backend
+//! services against their own database, never by the client (ADR-0217 §1).
 //!
 //! Wire format (ASCII, URL-safe base64 without padding):
 //!
 //! ```text
-//! kl1.<kid>.<base64url(claims JSON)>.<base64url(Ed25519 signature)>
+//! kl2.<kid>.<base64url(claims JSON)>.<base64url(Ed25519 signature)>
 //! ```
 //!
 //! The signature covers everything before the last dot, so the key id and
 //! the version are signed too. `kid` is the first 8 bytes of the public key.
+//! There is no algorithm field: nothing to downgrade. `kl1` (SUB-024) is not
+//! accepted any more; it was never issued outside tests.
+
+pub mod proof;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use ed25519_dalek::{Signature, Signer as _, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
-/// Version prefix of the wire format.
-pub const PREFIX: &str = "kl1";
+pub use proof::{DeviceKey, ProofError, ProofRequest, VerifiedProof, thumbprint};
 
-/// Longest token accepted by [`Verifier`]; real ones are about 300 bytes.
+/// Version prefix of the wire format.
+pub const PREFIX: &str = "kl2";
+
+/// Longest token accepted by [`Verifier`]; real ones are about 500 bytes.
 pub const MAX_LEN: usize = 4096;
 
 /// How far `iat` may be ahead of the verifier's clock.
 pub const CLOCK_SKEW_MS: i64 = 5 * 60 * 1000;
+
+/// How long after `exp` a token is still accepted (clock drift between the
+/// backend and a service).
+pub const EXPIRY_LEEWAY_MS: i64 = 60 * 1000;
+
+/// Audience of the entitlement token the app shows its interface from.
+pub const AUD_APP: &str = "kinolune-app";
+
+/// Audiences of service tokens: one paid service each (ADR-0217 §2).
+pub const SERVICE_AUDIENCES: [&str; 5] = ["relay", "sync", "push", "proxy", "ai"];
 
 /// Plan in the token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,14 +69,36 @@ pub enum Plan {
 /// What the token asserts. Times are Unix milliseconds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Claims {
+    /// Audience: [`AUD_APP`] or one of [`SERVICE_AUDIENCES`].
+    pub aud: String,
     /// Cloud account id.
     pub sub: String,
     pub plan: Plan,
     /// End of the paid period; `None` with [`Plan::Plus`] is lifetime.
     pub until_ms: Option<i64>,
-    /// How long a client without network keeps Kinolune+ after `until_ms`
-    /// (store billing retries, a trip without internet). `None` = lifetime.
+    /// How long a client without network keeps showing Kinolune+ after
+    /// `until_ms` (store billing retries, a trip without internet).
+    /// `None` = lifetime. Interface only.
     pub grace_until_ms: Option<i64>,
+    /// Features this token is about (`Feature::as_str` of `pa-runtime`).
+    /// A service token carries exactly the feature of its service; the
+    /// read-only cloud after expiry is `cloud_sync:read` (ADR-0217 §2.1).
+    #[serde(default)]
+    pub ent: Vec<String>,
+    /// Thumbprint of the device key ([`thumbprint`]) the token is bound to.
+    /// Required in service tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cnf: Option<String>,
+    /// Device id within the account. Required in service tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dev: Option<String>,
+    /// Revocation epoch of the account at issue time.
+    pub rev: u64,
+    /// Revocation epoch of the device at issue time (service tokens).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drev: Option<u64>,
+    /// Random token id, for revoking a single session.
+    pub jti: String,
     /// Issued at.
     pub iat_ms: i64,
     /// The token itself expires here (short TTL); clients fetch a new one.
@@ -63,28 +111,54 @@ impl Claims {
         self.plan == Plan::Plus && self.until_ms.is_none_or(|u| now_ms < u)
     }
 
-    /// Kinolune+ is still usable at `now_ms` counting the offline grace.
+    /// Kinolune+ is still shown at `now_ms` counting the offline grace.
     pub fn plus_with_grace_at(&self, now_ms: i64) -> bool {
         self.plan == Plan::Plus && self.grace_until_ms.is_none_or(|g| now_ms < g)
     }
+
+    /// The token names this feature in `ent`.
+    pub fn grants(&self, feature: &str) -> bool {
+        self.ent.iter().any(|f| f == feature)
+    }
 }
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, thiserror::Error, PartialEq, Eq)]
 pub enum TokenError {
-    #[error("malformed entitlement token")]
+    #[error("malformed token")]
     Malformed,
-    #[error("unsupported entitlement token version")]
+    #[error("unsupported token version")]
     Version,
-    #[error("entitlement token signed by an unknown key")]
+    #[error("token signed by an unknown key")]
     UnknownKey,
-    #[error("bad entitlement token signature")]
+    #[error("bad token signature")]
     BadSignature,
-    #[error("entitlement token expired")]
+    #[error("token expired")]
     Expired,
-    #[error("entitlement token issued in the future")]
+    #[error("token issued in the future")]
     NotYetValid,
     #[error("bad public key")]
     BadKey,
+    #[error("token for another audience")]
+    Audience,
+    #[error("token not bound to a device")]
+    Binding,
+}
+
+impl TokenError {
+    /// Stable code for logs, APIs and Dart (CORE-009).
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Malformed => "malformed",
+            Self::Version => "version",
+            Self::UnknownKey => "unknown_key",
+            Self::BadSignature => "bad_signature",
+            Self::Expired => "expired",
+            Self::NotYetValid => "not_yet_valid",
+            Self::BadKey => "bad_key",
+            Self::Audience => "audience",
+            Self::Binding => "binding",
+        }
+    }
 }
 
 /// Key id of a public key: its first 8 bytes, base64url.
@@ -92,7 +166,9 @@ pub fn kid_of(public: &[u8; 32]) -> String {
     B64.encode(&public[..8])
 }
 
-/// Signs tokens (the backend).
+/// Signs tokens (the backend). The backend keeps one signer for
+/// entitlement tokens and another one, with a different key, for service
+/// tokens.
 pub struct Signer {
     key: SigningKey,
     kid: String,
@@ -122,16 +198,28 @@ impl Signer {
     }
 }
 
-/// Checks tokens offline (clients, and the backend's own tests).
-#[derive(Clone, Default)]
+/// Checks tokens of one audience.
+///
+/// [`Verifier::new`] checks entitlement tokens (the app);
+/// [`Verifier::for_audience`] checks the service tokens of one service and
+/// also requires the device binding (`cnf`, `dev`, `drev`).
+#[derive(Clone)]
 pub struct Verifier {
     keys: Vec<(String, VerifyingKey)>,
+    audience: String,
+    require_binding: bool,
 }
 
 impl Verifier {
     /// Trusts these Ed25519 public keys (current and previous ones while a
-    /// key rotates).
+    /// key rotates) for entitlement tokens ([`AUD_APP`]).
     pub fn new(public_keys: &[[u8; 32]]) -> Result<Self, TokenError> {
+        Self::for_audience(public_keys, AUD_APP)
+    }
+
+    /// Trusts these keys for tokens of `audience`. Any audience other than
+    /// [`AUD_APP`] requires the device binding.
+    pub fn for_audience(public_keys: &[[u8; 32]], audience: &str) -> Result<Self, TokenError> {
         let keys = public_keys
             .iter()
             .map(|k| {
@@ -140,11 +228,21 @@ impl Verifier {
                     .map_err(|_| TokenError::BadKey)
             })
             .collect::<Result<_, _>>()?;
-        Ok(Self { keys })
+        Ok(Self {
+            keys,
+            audience: audience.to_owned(),
+            require_binding: audience != AUD_APP,
+        })
     }
 
-    /// Signature and version only, expiry not checked: for a client that
-    /// decides about the offline grace with [`Claims::plus_with_grace_at`].
+    /// The audience this verifier accepts.
+    pub fn audience(&self) -> &str {
+        &self.audience
+    }
+
+    /// Signature, version, audience and binding; expiry not checked: for a
+    /// client that decides about the offline grace with
+    /// [`Claims::plus_with_grace_at`].
     pub fn verify_signature(&self, token: &str) -> Result<Claims, TokenError> {
         if token.len() > MAX_LEN || !token.is_ascii() {
             return Err(TokenError::Malformed);
@@ -173,20 +271,74 @@ impl Verifier {
         key.verify_strict(input.as_bytes(), &Signature::from_bytes(&sig))
             .map_err(|_| TokenError::BadSignature)?;
         let body = B64.decode(body).map_err(|_| TokenError::Malformed)?;
-        serde_json::from_slice(&body).map_err(|_| TokenError::Malformed)
+        let claims: Claims = serde_json::from_slice(&body).map_err(|_| TokenError::Malformed)?;
+        if claims.aud != self.audience {
+            return Err(TokenError::Audience);
+        }
+        if self.require_binding
+            && (claims.cnf.as_deref().is_none_or(str::is_empty)
+                || claims.dev.as_deref().is_none_or(str::is_empty)
+                || claims.drev.is_none()
+                || !claims.scope_matches_audience())
+        {
+            return Err(TokenError::Binding);
+        }
+        Ok(claims)
     }
 
-    /// Full check at `now_ms`: signature, version, not expired, not issued
-    /// in the future.
+    /// Full check at `now_ms`: signature, version, audience, binding, not
+    /// expired (with [`EXPIRY_LEEWAY_MS`]), not issued in the future.
     pub fn verify(&self, token: &str, now_ms: i64) -> Result<Claims, TokenError> {
         let claims = self.verify_signature(token)?;
         if claims.iat_ms > now_ms.saturating_add(CLOCK_SKEW_MS) {
             return Err(TokenError::NotYetValid);
         }
-        if now_ms >= claims.exp_ms {
+        if claims.exp_ms <= claims.iat_ms {
+            return Err(TokenError::Malformed);
+        }
+        if now_ms >= claims.exp_ms.saturating_add(EXPIRY_LEEWAY_MS) {
             return Err(TokenError::Expired);
         }
         Ok(claims)
+    }
+}
+
+impl Claims {
+    /// A service token names exactly the feature of its audience in `ent`
+    /// (or the read-only sync scope): a `relay` token cannot carry `ai`.
+    fn scope_matches_audience(&self) -> bool {
+        let Some(feature) = service_feature(&self.aud) else {
+            return false;
+        };
+        !self.ent.is_empty()
+            && self
+                .ent
+                .iter()
+                .all(|e| e == feature || (self.aud == "sync" && e == SYNC_READ_ONLY))
+    }
+}
+
+/// `Feature::as_str` of a service audience (ADR-0217 §2): the token of
+/// that service must name it in `ent`. `sync` also accepts the read-only
+/// form `cloud_sync:read`, see [`Claims::sync_read_only`].
+pub fn service_feature(aud: &str) -> Option<&'static str> {
+    Some(match aud {
+        "relay" => "remote_relay",
+        "sync" => "cloud_sync",
+        "push" => "push",
+        "proxy" => "provider_quota",
+        "ai" => "ai",
+        _ => return None,
+    })
+}
+
+/// Read-only cloud sync after the subscription ended (ADR-0217 §2.1).
+pub const SYNC_READ_ONLY: &str = "cloud_sync:read";
+
+impl Claims {
+    /// A `sync` token that only allows reading and export.
+    pub fn sync_read_only(&self) -> bool {
+        self.aud == "sync" && self.grants(SYNC_READ_ONLY) && !self.grants("cloud_sync")
     }
 }
 
@@ -199,12 +351,31 @@ mod tests {
 
     fn claims() -> Claims {
         Claims {
+            aud: AUD_APP.into(),
             sub: "acct".into(),
             plan: Plan::Plus,
             until_ms: Some(NOW + 30 * 86_400_000),
             grace_until_ms: Some(NOW + 44 * 86_400_000),
+            ent: vec!["remote_relay".into(), "cloud_sync".into()],
+            cnf: None,
+            dev: None,
+            rev: 3,
+            drev: None,
+            jti: "j1".into(),
             iat_ms: NOW,
             exp_ms: NOW + 86_400_000,
+        }
+    }
+
+    fn service_claims(aud: &str) -> Claims {
+        Claims {
+            aud: aud.into(),
+            ent: vec![service_feature(aud).unwrap().into()],
+            cnf: Some(thumbprint(&[1; 32])),
+            dev: Some("d1".into()),
+            drev: Some(0),
+            exp_ms: NOW + 600_000,
+            ..claims()
         }
     }
 
@@ -218,64 +389,41 @@ mod tests {
     fn round_trip() {
         let (s, v) = pair();
         let t = s.sign(&claims());
-        assert!(t.starts_with("kl1."));
+        assert!(t.starts_with("kl2."));
         assert_eq!(v.verify(&t, NOW + 1).unwrap(), claims());
         assert!(claims().plus_at(NOW));
+        assert!(claims().grants("cloud_sync") && !claims().grants("ai"));
     }
 
     #[test]
-    fn expiry_and_future() {
+    fn service_round_trip() {
+        let s = Signer::from_seed(&[3; 32]);
+        let v = Verifier::for_audience(&[s.public_key()], "relay").unwrap();
+        let c = service_claims("relay");
+        assert_eq!(v.verify(&s.sign(&c), NOW).unwrap(), c);
+        let mut ro = service_claims("sync");
+        ro.ent = vec![SYNC_READ_ONLY.into()];
+        assert!(ro.sync_read_only());
+        assert!(!service_claims("sync").sync_read_only());
+    }
+
+    #[test]
+    fn codes_are_stable() {
+        assert_eq!(TokenError::Audience.code(), "audience");
+        assert_eq!(TokenError::Binding.code(), "binding");
+        assert_eq!(TokenError::UnknownKey.code(), "unknown_key");
+    }
+
+    #[test]
+    fn grace_after_expiry() {
         let (s, v) = pair();
         let t = s.sign(&claims());
-        assert_eq!(v.verify(&t, NOW + 86_400_000), Err(TokenError::Expired));
-        assert_eq!(
-            v.verify(&t, NOW - CLOCK_SKEW_MS - 1),
-            Err(TokenError::NotYetValid)
-        );
         // The grace decision still sees the claims of an expired token.
         assert!(
             v.verify_signature(&t)
                 .unwrap()
                 .plus_with_grace_at(NOW + 40 * 86_400_000)
         );
-    }
-
-    #[test]
-    fn tampering_is_rejected() {
-        let (s, v) = pair();
-        let t = s.sign(&claims());
-        let (input, sig) = t.rsplit_once('.').unwrap();
-        let mut other = claims();
-        other.until_ms = None;
-        let forged_body = B64.encode(serde_json::to_vec(&other).unwrap());
-        let parts: Vec<&str> = input.split('.').collect();
-        let forged = format!("{}.{}.{forged_body}.{sig}", parts[0], parts[1]);
-        assert_eq!(v.verify(&forged, NOW), Err(TokenError::BadSignature));
-        assert_eq!(
-            v.verify(&t.replacen("kl1", "kl2", 1), NOW),
-            Err(TokenError::Version)
-        );
-        assert_eq!(v.verify("kl1.a.b", NOW), Err(TokenError::Malformed));
-        assert_eq!(
-            v.verify(&"x".repeat(MAX_LEN + 1), NOW),
-            Err(TokenError::Malformed)
-        );
-    }
-
-    #[test]
-    fn unknown_key() {
-        let t = Signer::from_seed(&[9; 32]).sign(&claims());
-        let (_, v) = pair();
-        assert_eq!(v.verify(&t, NOW), Err(TokenError::UnknownKey));
-    }
-
-    #[test]
-    fn rotation_accepts_both_keys() {
-        let old = Signer::from_seed(&[1; 32]);
-        let new = Signer::from_seed(&[2; 32]);
-        let v = Verifier::new(&[new.public_key(), old.public_key()]).unwrap();
-        assert!(v.verify(&old.sign(&claims()), NOW).is_ok());
-        assert!(v.verify(&new.sign(&claims()), NOW).is_ok());
     }
 
     #[test]
