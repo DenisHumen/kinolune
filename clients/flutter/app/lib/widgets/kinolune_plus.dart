@@ -5,7 +5,10 @@
 // launches (M13) both build nothing: the app has no paid buttons or labels,
 // and everything free works without an account. Features never check "is
 // this user paying" themselves: the core's `Entitlements` decides, and the
-// UI shows this badge only where a feature needs our backend.
+// UI shows this badge only where a feature needs our backend. How the
+// subscription may be bought in this build (store billing only in store
+// builds, never a web link there) is `StorePayments.plusPurchase`
+// (store_payments.dart, LEGAL-008).
 
 import 'package:material_ui/material_ui.dart';
 
