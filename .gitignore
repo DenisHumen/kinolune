@@ -23,3 +23,5 @@ __pycache__/
 
 # Upstream parser test cases (META-023): fetched, never committed (LGPL/MPL data)
 tools/recognition-eval/external/.cache/
+# Recorded real TMDB responses (META-028): local only, TMDB terms forbid publishing
+tools/recognition-eval/.tmdb-tapes/
