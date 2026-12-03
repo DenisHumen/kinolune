@@ -31,8 +31,57 @@ on:
     # Like the other workflows: once when opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run server.yml --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
-    # so batch queue PRs (head branch queue/…) always run the full suite.
+    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
+    # schedule and manual runs keep the full set.
+    paths:
+      - "server/**"
+      # BEGIN crate:pa-server (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-anime-mappings/**"
+      - "core/crates/pa-catalog/**"
+      - "core/crates/pa-cloud/**"
+      - "core/crates/pa-discovery/**"
+      - "core/crates/pa-dlna/**"
+      - "core/crates/pa-imagecache/**"
+      - "core/crates/pa-jellyfin/**"
+      - "core/crates/pa-jobs/**"
+      - "core/crates/pa-lan-probe/**"
+      - "core/crates/pa-library/**"
+      - "core/crates/pa-metadata/**"
+      - "core/crates/pa-model/**"
+      - "core/crates/pa-nextcloud/**"
+      - "core/crates/pa-offline/**"
+      - "core/crates/pa-pairing/**"
+      - "core/crates/pa-player-io/**"
+      - "core/crates/pa-plex/**"
+      - "core/crates/pa-probe/**"
+      - "core/crates/pa-proxy/**"
+      - "core/crates/pa-recognition/**"
+      - "core/crates/pa-remote/**"
+      - "core/crates/pa-runtime/**"
+      - "core/crates/pa-scanner/**"
+      - "core/crates/pa-secrets/**"
+      - "core/crates/pa-server-notice/**"
+      - "core/crates/pa-smb2/**"
+      - "core/crates/pa-sources/**"
+      - "core/crates/pa-storage/**"
+      - "core/crates/pa-subsonic/**"
+      - "core/crates/pa-sync/**"
+      - "core/crates/pa-trickplay/**"
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-ftp/**"
+      - "core/crates/pa-vfs-http/**"
+      - "core/crates/pa-vfs-sftp/**"
+      - "core/crates/pa-vfs-smb/**"
+      - "core/crates/pa-vfs-webdav/**"
+      - "server/**"
+      # END crate:pa-server
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "packaging/server/**"
+      - "tools/ffmpeg/**"
+      - ".github/workflows/server.yml"
+      - "!**/*.md"
   push:
     branches: [main]
     tags: ["server-v*"]
@@ -64,29 +113,9 @@ env:
   CARGO_PROFILE_RELEASE_STRIP: symbols
 
 jobs:
-  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
-  affected:
-    # Drafts skip the gate too: every job below needs a non-draft PR.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    uses: ./.github/workflows/affected.yml
-    with:
-      patterns: |
-        server/**
-        crate:pa-server
-        Cargo.toml
-        Cargo.lock
-        rust-toolchain.toml
-        packaging/server/**
-        tools/ffmpeg/**
-        .github/workflows/server.yml
-        .github/workflows/affected.yml
-        tools/ci/affected.py
-        !**/*.md
-
   meta:
     name: version
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:

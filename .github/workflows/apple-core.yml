@@ -23,8 +23,41 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
-    # so batch queue PRs (head branch queue/…) always run the full suite.
+    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
+    # schedule and manual runs keep the full set.
+    paths:
+      # BEGIN crate:pa-ffi (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-discovery/**"
+      - "core/crates/pa-ffi/**"
+      - "core/crates/pa-flavor/**"
+      - "core/crates/pa-model/**"
+      - "core/crates/pa-playback/**"
+      - "core/crates/pa-proxy/**"
+      - "core/crates/pa-runtime/**"
+      - "core/crates/pa-secrets/**"
+      - "core/crates/pa-smb2/**"
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-smb/**"
+      # END crate:pa-ffi
+      - "tools/bindings/**"
+      - "tools/flavor/**"
+      - "clients/apple/TVApp/**"
+      - "clients/apple/AlphaPlayerKit/**"
+      - "clients/apple/AudioKit/**"
+      - "clients/apple/MPVLGPL/**"
+      - "tools/mpv/**"
+      - "tools/ffmpeg/**"
+      - "tools/ci/prebuilt.sh"
+      - ".github/workflows/libmpv.yml"
+      - "clients/flutter/packages/pa_player_apple/**"
+      - "tools/qa/media/**"
+      - "design/icons/generated/apple/**"
+      - "design/tokens/generated/apple/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/apple-core.yml"
+      - "!**/*.md"
 
 permissions:
   contents: read
@@ -35,39 +68,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
-  affected:
-    # Drafts skip the gate too: every job below needs a non-draft PR.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    uses: ./.github/workflows/affected.yml
-    with:
-      patterns: |
-        crate:pa-ffi
-        tools/bindings/**
-        tools/flavor/**
-        clients/apple/TVApp/**
-        clients/apple/AlphaPlayerKit/**
-        clients/apple/AudioKit/**
-        clients/apple/MPVLGPL/**
-        tools/mpv/**
-        tools/ffmpeg/**
-        tools/ci/prebuilt.sh
-        .github/workflows/libmpv.yml
-        clients/flutter/packages/pa_player_apple/**
-        tools/qa/media/**
-        design/icons/generated/apple/**
-        design/tokens/generated/apple/**
-        Cargo.toml
-        Cargo.lock
-        rust-toolchain.toml
-        .github/workflows/apple-core.yml
-        .github/workflows/affected.yml
-        tools/ci/affected.py
-        !**/*.md
-
   xcframework:
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: xcframework and XCTest
     runs-on: macos-15
     timeout-minutes: 60
@@ -122,8 +124,7 @@ jobs:
   # (debug) to run in parallel with the xcframework job; XcodeGen generates the
   # Xcode project (ADR-NNNN); unit and UI tests; Home screenshot as an artifact.
   tvapp:
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: TVApp build, tests and screenshot
     runs-on: macos-15
     timeout-minutes: 60
@@ -227,8 +228,7 @@ jobs:
   # PLAY-APL-013: LGPL-2.1 libmpv + FFmpeg for macOS, iOS, tvOS and the
   # simulators (tools/mpv); prebuilt/cached by recipe hash (ADR-0119).
   libmpv:
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     uses: ./.github/workflows/libmpv.yml
     with:
       apple_only: true

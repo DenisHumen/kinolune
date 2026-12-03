@@ -12,6 +12,11 @@
 #            checked whole. Uploaded as the workflow artifact `store-android`
 #            (a check build: no libmpv, not signed for a store).
 #
+# Pull requests (docs/dev/ci-affected.md): `rust` runs when the Rust core or the
+# flavor tooling changed, `android` when a build input of the app changed
+# (pubspec, platform folders, Gradle/CMake, pa_core, the flavor switch).
+# Other Dart changes are checked after merge, on push to main.
+#
 # Apple: the store xcframework is checked in apple-core.yml. The full
 # artifacts of GitHub Releases are checked in full mode in release-app.yml.
 # Windows: no Windows build yet.
@@ -23,8 +28,28 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
-    # so batch queue PRs (head branch queue/…) always run the full suite.
+    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
+    # schedule and manual runs keep the full set.
+    paths:
+      - "core/crates/**"
+      - "tools/flavor/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "clients/flutter/**/pubspec.yaml"
+      - "clients/flutter/**/pubspec.lock"
+      - "clients/flutter/app/android/**"
+      - "clients/flutter/packages/*/android/**"
+      - "clients/flutter/packages/pa_core/**"
+      - "clients/flutter/app/lib/flavor.dart"
+      - "clients/flutter/app/lib/build_info.dart"
+      - "**/*.gradle"
+      - "**/*.gradle.kts"
+      - "**/gradle.properties"
+      - "**/CMakeLists.txt"
+      - "tools/ci/gradle-network.sh"
+      - ".github/workflows/flavors.yml"
+      - "!**/*.md"
   push:
     branches: [main]
     tags: ["app-v*"]
@@ -51,26 +76,60 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
-  affected:
-    # Drafts skip the gate too: every job below needs a non-draft PR.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    uses: ./.github/workflows/affected.yml
-    with:
-      patterns: |
-        core/crates/**
-        clients/flutter/**
-        tools/flavor/**
-        Cargo.toml
-        Cargo.lock
-        rust-toolchain.toml
-        .github/workflows/flavors.yml
-        .github/workflows/affected.yml
-        tools/ci/affected.py
+  # Pull requests only: which of the two checks the change reaches.
+  plan:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
+    name: Plan flavor checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.rust.outputs.run }}
+      android: ${{ steps.android.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge commit and its first parent; file contents only for tools/ci.
+          fetch-depth: 2
+          filter: blob:none
+          sparse-checkout: tools/ci
+      - name: Rust core inputs
+        id: rust
+        env:
+          PATTERNS: |
+            core/crates/**
+            tools/flavor/**
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .github/workflows/flavors.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
+      - name: Android bundle inputs
+        id: android
+        env:
+          PATTERNS: |
+            tools/flavor/**
+            clients/flutter/**/pubspec.yaml
+            clients/flutter/**/pubspec.lock
+            clients/flutter/app/android/**
+            clients/flutter/packages/*/android/**
+            clients/flutter/packages/pa_core/**
+            clients/flutter/app/lib/flavor.dart
+            clients/flutter/app/lib/build_info.dart
+            **/*.gradle
+            **/*.gradle.kts
+            **/gradle.properties
+            **/CMakeLists.txt
+            tools/ci/gradle-network.sh
+            .github/workflows/flavors.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
 
   rust:
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: plan
+    # Outside PRs always; on a PR when the plan says so (or the plan failed: fail open).
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.result != 'success' || needs.plan.outputs.rust == 'true'))) }}
     name: Rust core, store vs full
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
@@ -108,8 +167,8 @@ jobs:
           done
 
   android:
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.result != 'success' || needs.plan.outputs.android == 'true'))) }}
     name: Android store bundle
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
