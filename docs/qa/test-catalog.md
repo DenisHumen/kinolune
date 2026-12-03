@@ -497,8 +497,9 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | PLAY-68 | Наведение мыши на шкалу → то же превью без нажатия; мышь ушла → превью скрылось | ⬜ | — | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | PLAY-69 | Метки глав на шкале (`chapter-marker-*`) у фильма с главами; без глав меток нет | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PLAY-70 | Видео из медиатеки получает превью сервера или созданные ядром; без превью шкала работает без кадров | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| PLAY-640 | Первый просмотр фильма с SMB, у которого ещё нет превью: в первые 10 с нет остановки ≥ 1 с; превью перемотки появляются позже (создание начинается через ~20 с после старта и читает файл не быстрее 2 МиБ/с) | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 
-Автотесты: PLAY-66, PLAY-67, PLAY-70 — `pa_player/test/trickplay_test.dart`; PLAY-69 — `pa_player/test/osd_test.dart`; PLAY-70 — `app/test/playback_trickplay_test.dart`.
+Автотесты: PLAY-66, PLAY-67, PLAY-70 — `pa_player/test/trickplay_test.dart`; PLAY-69 — `pa_player/test/osd_test.dart`; PLAY-70 — `app/test/playback_trickplay_test.dart`. PLAY-640 (ядро: генерация не читает файл, пока стартует плеер; время до первого кадра с генерацией не хуже, чем без неё) — `pa-trickplay/tests/startup_priority.rs`; стенд — пример `pa-trickplay/examples/first_play.rs`.
 
 ### Пропуск заставок и следующая серия
 
@@ -1031,10 +1032,6 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | TWI-133 | «Смотреть с начала эфира» (`twitch-from-start`) → запись текущего эфира с 0, полоса (`twitch-from-start-bar`) «С начала эфира · 1:49:00 · −11 мин» (`twitch-from-start-position`); скорость до 3×; запись догнала окно эфира → эфир с той же минуты; «К эфиру» → сразу эфир (только full) | ⬜ | ⬜ | — | — | — | 🤖 | 🤖 | 🤖 |
 | TWI-134 | «Смотреть с начала эфира» без записи (стример не сохраняет эфиры или не вошли в Twitch) → «У этого эфира нет записи: …», эфир продолжается (только full) | ⬜ | ⬜ | — | — | — | 🤖 | 🤖 | 🤖 |
 | TWI-50 | «Задержка» (`twitch-latency-mode`, только эфир) → диалог (`twitch-mode-dialog`): «Низкая задержка» / «Стабильно» (`twitch-mode-*`) → эфир переоткрывается, выбор запоминается (только full) | ⬜ | ⬜ | — | — | — | 🤖 | 🤖 | 🤖 |
-| TWI-770 | Эфир (TWI-048): в полосе эфира индикатор (`twitch-latency-indicator`): точка (`twitch-latency-dot`) — зелёная у края, жёлтая при отставании, красная далеко; «Задержка 2.5 с» (`twitch-latency`), на телефоне «≈ 3 с», на ТВ крупнее; при догоне значок ⏩ (`twitch-latency-catching-up`) и «1.05×» (только full) | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
-| TWI-771 | «К эфиру» (`twitch-go-live`) появляется, когда отставание больше цели на 2 с; во время рекламы его нет (только full) | ⬜ | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
-| TWI-772 | «Задержка» → «Догонять автоматически» (`twitch-auto-catch-up`, по умолчанию вкл.): отстали — воспроизведение плавно 1,05–1,1× без смены высоты звука до цели, потом 1×; выкл. — всегда 1×; выбор запоминается; реклама всегда 1× (только full) | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
-| TWI-773 | Пауза эфира дольше 5 с → после продолжения сверху «Отставание от эфира 0:45» (`twitch-catch-up-offer`), «Догнать эфир» (`twitch-catch-up`, на ТВ в фокусе) → к краю; ✕ (`twitch-catch-up-dismiss`) скрывает; во время рекламы не предлагается (только full) | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | TWI-51 | «Качество» (`twitch-quality`, на узком экране значок) → диалог (`twitch-quality-dialog`) с вариантами (`twitch-quality-*`), «(исходное)» и «Только звук» → видео переоткрывается с той же позиции, выбор запоминается (только full) | ⬜ | ⬜ | — | — | — | 🤖 | 🤖 | 🤖 |
 | TWI-52 | «Только звук» → вместо картинки наушники и «Только звук: картинка выключена ради экономии трафика» (`twitch-audio-only`) (только full) | ⬜ | ⬜ | — | — | — | 🤖 | 🤖 | 🤖 |
 | TWI-53 | VOD: главы на ползунке, скорости 0.5×…3×, позиция сохраняется и видна в «Продолжить просмотр» (только full) | ⬜ | ⬜ | — | — | — | 🤖 | 🤖 | 🤖 |
@@ -1076,7 +1073,7 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | TWI-198 | Карточка «Клип готов»: «Смотреть» (`twitch-clip-watch`), «Скопировать ссылку» (`twitch-clip-copy`), «Открыть на Twitch» (`twitch-clip-edit`; обрезать и назвать), «Закрыть» (`twitch-clip-close`); на телефоне «Поделиться» (`twitch-clip-share`) → системное меню; на ТВ — QR-код ссылки, фокус на «Смотреть», «Открыть на Twitch» показывает QR | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | TWI-199 | Канал отключил клипы → «Канал отключил клипы.», кнопка неактивна с этой подсказкой; 429 → «Слишком много клипов подряд. Попробуйте через N с.»; канал не в эфире / клип не готов за 15 с / ошибка сети → понятное сообщение; токен и scope не попадают в логи (тест pa-twitch) | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: TWI-42, TWI-43, TWI-44, TWI-45, TWI-116, TWI-117 — `test/twitch_embed_test.dart` (desktop); TWI-46…TWI-54, TWI-56, TWI-57, TWI-206 — `test/twitch_player_test.dart` (desktop; TWI-206 также ядро `pa-frb` `opening_a_vod_stores_gql_chapters`); TWI-110, TWI-111, TWI-113 — `test/twitch_skip_chatting_test.dart` (desktop); TWI-140…TWI-144 — `test/twitch_chat_replay_test.dart` (desktop); TWI-112 — `test/twitch_skip_chatting_test.dart` (desktop, tv). TWI-135, TWI-136 — `test/twitch_gray_screen_test.dart` (desktop). TWI-170…TWI-173 — `test/twitch_embed_test.dart` (desktop); TWI-770…TWI-773 — `test/twitch_latency_test.dart` (контроллер на фейковых часах и фейковом плейлисте; индикатор и предложение «Догнать эфир» на телефоне, компьютере и ТВ), TWI-772 также `test/twitch_player_test.dart` (desktop).
+Автотесты: TWI-42, TWI-43, TWI-44, TWI-45, TWI-116, TWI-117 — `test/twitch_embed_test.dart` (desktop); TWI-46…TWI-54, TWI-56, TWI-57, TWI-206 — `test/twitch_player_test.dart` (desktop; TWI-206 также ядро `pa-frb` `opening_a_vod_stores_gql_chapters`); TWI-110, TWI-111, TWI-113 — `test/twitch_skip_chatting_test.dart` (desktop); TWI-140…TWI-144 — `test/twitch_chat_replay_test.dart` (desktop); TWI-112 — `test/twitch_skip_chatting_test.dart` (desktop, tv). TWI-135, TWI-136 — `test/twitch_gray_screen_test.dart` (desktop). TWI-170…TWI-173 — `test/twitch_embed_test.dart` (desktop).
 
 ### Чат
 
@@ -1632,6 +1629,15 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | SRC-141 | Фильм из облака (MEGA, Google Drive, OneDrive, Dropbox) после скана распознан и играет; перемотка в середину 4K-файла начинает играть за секунды, без скачивания с начала | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 
 Автотесты: SRC-132…SRC-138 — `test/cloud_source_test.dart`. Ядро — `pa-cloud/tests/{mega,gdrive,onedrive,dropbox}.rs` (контракт `pa-vfs` против моков API, расшифровка MEGA CTR с невыровненных смещений, вход MEGA с 2FA, ротация refresh token, истёкшие ссылки загрузки), `pa-sources/tests/cloud.rs`. Настоящие аккаунты — вручную по [чек-листу](cloud-storages-checklist.md).
+
+### Значки источников и сервисов (DSN-007)
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| SRC-640 | «Добавить источник», список «Источники», первый шаг пути в «Файлах», первый запуск: у каждого типа свой контурный значок (папка, сетевая папка, WebDAV, SFTP, FTP, медиасервер, музыкальный сервер, UPnP/DLNA, плейлист, облако, свой сервер — полумесяц знака); цвет и размер как у остальных иконок, в светлой и тёмной теме | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| SRC-641 | Ни одного чужого логотипа: Plex, Jellyfin, Emby, MEGA, Google Drive, OneDrive, Dropbox показаны нейтральным значком и названием текстом | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+
+Автотесты: SRC-640, SRC-641 — `test/source_icons_test.dart`, `design/flutter/pa_design/test/pa_design_test.dart`; реестр и ссылки на guidelines — `npm run icons:lint` и `npm test` в `design/`.
 
 ### Обзор файлов источника
 

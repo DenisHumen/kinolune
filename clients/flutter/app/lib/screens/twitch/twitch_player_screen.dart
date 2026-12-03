@@ -12,11 +12,6 @@
 //   (seeking is blocked during an ad; the ad plays as Twitch serves it) and
 //   "К эфиру". "Низкая задержка / Стабильно" reopens the stream with the
 //   matching libmpv options.
-// - Latency (TWI-048, twitch_latency.dart): the delay with a coloured dot
-//   in the live bar («≈ 3 с» on a phone), «К эфиру» once it is 2 s over
-//   the target, «Догонять автоматически» (on by default, in the latency
-//   dialog) plays 1.05–1.1× until back at the target, and after a pause
-//   «Догнать эфир» is offered over the video. Never during an ad.
 // - Live DVR (TWI-025): ←/→ (±10 s, ±30 s held), double taps and the seek
 //   bar over the whole live window the proxy keeps; "−N мин" behind the
 //   edge, "В эфир" (End / the remote's "next"). «Смотреть с начала эфира»
@@ -68,7 +63,6 @@ import '../../services/preferences.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_downloads.dart' show TwitchDuplicateDownload;
 import '../../twitch/twitch_from_start.dart';
-import '../../twitch/twitch_latency.dart';
 import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
@@ -322,10 +316,6 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
   TwitchLiveSession? _vod;
   LivePlaybackController? _controller;
   final List<LivePlaybackController> _retired = [];
-
-  /// «Догонять автоматически» and the offer after a pause (TWI-048); live
-  /// only.
-  TwitchLatencyController? _latency;
   PlayerEngine? _engine;
   TwitchVodProgress? _progress;
   Object? _error;
@@ -372,7 +362,6 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
   TwitchQuality? get quality => _quality;
   LiveLatencyMode get mode => _mode;
   LivePlaybackController? get liveController => _controller;
-  TwitchLatencyController? get latency => _latency;
 
   /// The VOD chat replay, when it is open (tests).
   ReplayChatFeed? get replay => _replay;
@@ -393,7 +382,6 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
     }
     _resumeAt = widget.target.startAt;
     _chapters = widget.target.chapters;
-    if (isLive) _latency = TwitchLatencyController(clock: _services.clock);
     unawaited(_start());
   }
 
@@ -429,7 +417,6 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
       final stream = await widget.source.resolve(widget.target);
       final pref = await prefs.read(Preferences.twitchQuality);
       final mode = await prefs.read(Preferences.twitchLatencyMode);
-      final catchUp = await prefs.read(Preferences.twitchAutoCatchUp);
       final id = widget.target.videoId;
       if (id != null && _chapters.isEmpty) {
         try {
@@ -445,7 +432,6 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
           ? LiveLatencyMode.stable
           : LiveLatencyMode.lowLatency;
       if (isLive) {
-        _latency?.autoCatchUpOn = twitchAutoCatchUpFrom(catchUp);
         _live = widget.source.startLive(q.url, _mode);
       } else {
         _vod = widget.source.openVod(q.url);
@@ -589,7 +575,6 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
     for (final c in _retired) {
       unawaited(c.dispose());
     }
-    _latency?.dispose();
     _live?.close();
     _vod?.close();
     // The panel owns the chat controller; the feed is ours.
@@ -604,7 +589,6 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
   void _retireController() {
     final c = _controller;
     _controller = null;
-    _latency?.detach();
     if (c != null) _retired.add(c);
   }
 
@@ -655,25 +639,10 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
     );
   }
 
-  /// "К эфиру" (also from the start: the VOD gives way to live). Not
-  /// during an ad: it plays as Twitch serves it (ADR-0052).
+  /// "К эфиру" (also from the start: the VOD gives way to live).
   Future<void> goToLive() async {
     if (_fromStart != null) return leaveFromStart();
-    _latency?.dismissOffer();
-    final c = _controller;
-    if (c != null) await twitchGoLive(c);
-  }
-
-  /// «Догонять автоматически» (remembered; TWI-048).
-  Future<void> setAutoCatchUp(bool on) async {
-    final latency = _latency;
-    if (latency == null || latency.autoCatchUp.value == on) return;
-    latency.autoCatchUpOn = on;
-    if (mounted) setState(() {});
-    await _services.preferences.write(
-      Preferences.twitchAutoCatchUp,
-      twitchAutoCatchUpValue(on),
-    );
+    await _controller?.goToLive();
   }
 
   /// A DVR seek of the live stream or of the VOD from the start (TWI-025).
@@ -877,20 +846,12 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
     if (_replay != null) _followEngine(engine);
     final live = _live;
     if (live != null && playingLive) {
-      final latency = _latency ??= TwitchLatencyController(
-        clock: _services.clock,
-      );
       final c = LivePlaybackController(
         engine: engine,
-        telemetry: TwitchCatchUpTelemetry.wrap(
-          live.telemetry(),
-          autoCatchUp: latency.autoCatchUp,
-          clock: _services.clock,
-        ),
+        telemetry: live.telemetry(),
         url: live.playlistUrl,
       )..startPolling();
       c.lastSeek.addListener(() => _onSeekResult(c.lastSeek.value));
-      latency.attach(engine: engine.state, status: c.status);
       _controller = c;
     }
     return engine;
@@ -1018,12 +979,6 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
         ),
         if (q.audioOnly) const _AudioOnlyNote(),
         if (playingLive) _AdBadgeLayer(state: this),
-        if (playingLive && _latency != null)
-          TwitchCatchUpOffer(
-            offer: _latency!.offer,
-            onCatchUp: () => unawaited(goToLive()),
-            onDismiss: _latency!.dismissOffer,
-          ),
         // TWI-035: «● REC» stays on the video with the OSD hidden.
         if (AppFlavor.twitchArchive &&
             isLive &&
@@ -1314,20 +1269,6 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
                 ],
               ),
             ),
-          // TWI-048: «Догонять автоматически».
-          if (_latency case final latency?) ...[
-            const Divider(),
-            ValueListenableBuilder<bool>(
-              valueListenable: latency.autoCatchUp,
-              builder: (context, on, _) => SwitchListTile(
-                key: const ValueKey('twitch-auto-catch-up'),
-                value: on,
-                title: Text(l.twitchLatencyAutoCatchUp),
-                subtitle: Text(l.twitchLatencyAutoCatchUpHint),
-                onChanged: (v) => unawaited(setAutoCatchUp(v)),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -1586,160 +1527,6 @@ class _LiveBadge extends StatelessWidget {
   }
 }
 
-/// The delay behind the broadcast (TWI-048): a dot coloured by how far
-/// behind (on time, behind, far behind), «Задержка 2.5 с» («≈ 3 с» on a
-/// phone, larger on a TV) and the catch-up rate while it speeds up.
-class TwitchLatencyIndicator extends StatelessWidget {
-  const TwitchLatencyIndicator({super.key, required this.view});
-
-  final TwitchLatencyView view;
-
-  /// The dot's colour for [level].
-  static Color levelColor(TwitchLatencyLevel level) => switch (level) {
-    TwitchLatencyLevel.live => KColors.statusOk,
-    TwitchLatencyLevel.behind => KColors.statusWarning,
-    TwitchLatencyLevel.far => KColors.statusProblem,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final seconds = view.seconds;
-    final round = view.roundSeconds;
-    if (seconds == null || round == null) return const SizedBox.shrink();
-    final l = context.l10n;
-    final form = FormFactorScope.of(context);
-    final tv = form == FormFactor.tv;
-    final label = form == FormFactor.phone
-        ? l.twitchLatencyShort(round)
-        : l.twitchPlayerLatency(seconds);
-    final rate = view.rateLabel;
-    final size = tv ? 20.0 : 15.0;
-    final dot = tv ? 12.0 : 8.0;
-    return Semantics(
-      label: [
-        l.twitchLatencySemantics(round),
-        if (view.catchingUp) l.twitchLatencyCatchingUp,
-      ].join(', '),
-      excludeSemantics: true,
-      child: Row(
-        key: const ValueKey('twitch-latency-indicator'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedContainer(
-            key: const ValueKey('twitch-latency-dot'),
-            duration: const Duration(milliseconds: 300),
-            width: dot,
-            height: dot,
-            decoration: BoxDecoration(
-              color: levelColor(view.level),
-              shape: BoxShape.circle,
-            ),
-          ),
-          SizedBox(width: tv ? 10 : 8),
-          if (view.catchingUp) ...[
-            Icon(
-              Icons.fast_forward_rounded,
-              key: const ValueKey('twitch-latency-catching-up'),
-              size: size,
-              color: KColors.onArt,
-            ),
-            const SizedBox(width: 4),
-          ],
-          Flexible(
-            child: Text(
-              [label, ?rate].join(' · '),
-              key: const ValueKey('twitch-latency'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: KColors.onArt.withValues(alpha: .7),
-                fontSize: size,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// «Догнать эфир» over the video after a pause (TWI-048): how far behind,
-/// the button (focused on a TV) and a close button.
-class TwitchCatchUpOffer extends StatelessWidget {
-  const TwitchCatchUpOffer({
-    super.key,
-    required this.offer,
-    required this.onCatchUp,
-    required this.onDismiss,
-  });
-
-  /// How far behind; null: nothing offered.
-  final ValueListenable<Duration?> offer;
-  final VoidCallback onCatchUp;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<Duration?>(
-      valueListenable: offer,
-      builder: (context, behind, _) {
-        if (behind == null) return const SizedBox.shrink();
-        final l = context.l10n;
-        final tv = FormFactorScope.of(context) == FormFactor.tv;
-        return SafeArea(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 72, 16, 16),
-              child: Material(
-                key: const ValueKey('twitch-catch-up-offer'),
-                color: KColors.sunken.withValues(alpha: .85),
-                borderRadius: BorderRadius.circular(12),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.history_rounded, color: KColors.onArt),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: Text(
-                          l.twitchLatencyBehindOffer(_position(behind)),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: KColors.onArt,
-                            fontSize: tv ? 20 : 15,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      FilledButton.icon(
-                        key: const ValueKey('twitch-catch-up'),
-                        autofocus: tv,
-                        onPressed: onCatchUp,
-                        icon: const Icon(Icons.skip_next_rounded),
-                        label: Text(l.twitchLatencyCatchUpAction),
-                      ),
-                      IconButton(
-                        key: const ValueKey('twitch-catch-up-dismiss'),
-                        color: KColors.onArt,
-                        tooltip: l.twitchLatencyDismiss,
-                        onPressed: onDismiss,
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// The live bar in place of the scrubber: LIVE, the delay and "К эфиру";
 /// with a DVR window (TWI-025) a seek bar over it, "−N мин" behind the
 /// edge and «Смотреть с начала эфира».
@@ -1780,7 +1567,6 @@ class TwitchLiveBar extends StatelessWidget {
             (behind != null && behind > s.target + const Duration(seconds: 5));
         final dvr = s.dvr;
         final seek = onSeekTo;
-        final view = TwitchLatencyView.of(s);
         final row = SizedBox(
           height: 48,
           child: Row(
@@ -1803,7 +1589,20 @@ class TwitchLiveBar extends StatelessWidget {
                   ),
                 )
               else if (latency != null)
-                Expanded(child: TwitchLatencyIndicator(view: view))
+                Expanded(
+                  child: Text(
+                    [
+                      l.twitchPlayerLatency(
+                        (latency.inMilliseconds / 1000).toStringAsFixed(1),
+                      ),
+                      if (s.catchingUp) '${s.rate.toStringAsFixed(2)}×',
+                    ].join(' · '),
+                    key: const ValueKey('twitch-latency'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 15),
+                  ),
+                )
               else
                 const Spacer(),
               if (onFromStart != null)
@@ -1821,7 +1620,7 @@ class TwitchLiveBar extends StatelessWidget {
                         )
                       : const Icon(Icons.history_rounded),
                 ),
-              if (view.showGoLive)
+              if (s.canGoLive && (latency != null || rewound))
                 FilledButton.icon(
                   key: const ValueKey('twitch-go-live'),
                   onPressed: onGoLive,
