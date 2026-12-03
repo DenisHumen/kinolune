@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! TheTVDB API v4 client (META-012), **with the user's own key only**:
-//! series search, the TMDB id of a TheTVDB series, and episodes by air
-//! date (daily shows, A11) or by number.
+//! series search, the TMDB id of a TheTVDB series, episodes by air date
+//! (daily shows, A11) and the absolute order (anime, META-025).
 //!
 //! **Rules** (<https://thetvdb.github.io/v4-api/>, docs/legal/providers.md,
 //! ADR-0132):
@@ -37,6 +37,12 @@ pub const DEFAULT_BASE_URL: &str = "https://api4.thetvdb.com/v4";
 
 /// A token is valid for a month; it is renewed earlier.
 const TOKEN_TTL: Duration = Duration::from_secs(25 * 24 * 3600);
+
+/// Episodes in one page of `/series/{id}/episodes/{season-type}`.
+const EPISODES_PAGE: usize = 500;
+
+/// Page limit of [`TvdbClient::episodes_absolute`]: 5 000 episodes.
+pub const MAX_ABSOLUTE_PAGES: usize = 10;
 
 /// `remoteIds[].type` of TheMovieDB.com.
 const REMOTE_TMDB: u32 = 12;
@@ -185,6 +191,9 @@ pub struct Episode {
     /// Number in the season.
     #[serde(default)]
     pub number: Option<u32>,
+    /// Number in TheTVDB's absolute order, if the series has one.
+    #[serde(default, rename = "absoluteNumber")]
+    pub absolute_number: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -329,6 +338,30 @@ impl TvdbClient {
             return Ok(Vec::new());
         }
         self.episodes(id, vec![("airDate".into(), date.to_owned())])
+    }
+
+    /// All episodes of series `id` in TheTVDB's absolute order (anime):
+    /// `number` is the absolute number. Empty if TheTVDB does not know the
+    /// series. Pages of 500 are fetched until one comes back short, at most
+    /// [`MAX_ABSOLUTE_PAGES`] of them.
+    pub fn episodes_absolute(&self, id: u64) -> Result<Vec<Episode>, TvdbError> {
+        let mut all = Vec::new();
+        for page in 0..MAX_ABSOLUTE_PAGES {
+            let chunk = match self.get_json::<Envelope<EpisodesPage>>(
+                &format!("/series/{id}/episodes/absolute"),
+                vec![("page".into(), page.to_string())],
+            ) {
+                Ok(p) => p.data.episodes,
+                Err(TvdbError::Fetch(FetchError::NotFound { .. })) => Vec::new(),
+                Err(e) => return Err(e),
+            };
+            let short = chunk.len() < EPISODES_PAGE;
+            all.extend(chunk);
+            if short {
+                break;
+            }
+        }
+        Ok(all)
     }
 
     fn episodes(
