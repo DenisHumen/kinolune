@@ -48,6 +48,10 @@
 //!   reads GQL `VideoCommentsByOffsetOrCursor` behind the
 //!   `twitch.chat_replay` flag and TwitchDownloader chat files, and finds
 //!   the comments of a playhead position by binary search.
+//! - **Channel panels** (TWI-037): [`panels`] reads GQL `ChannelPanels`
+//!   behind the `twitch.panels_gql` flag (full builds only), cleans the
+//!   Markdown subset and keeps only `http`/`https` links; store builds show
+//!   the Helix description with its links instead.
 //!
 //! # Policy (ADR-0011 §5, docs/legal/providers.md §2.4)
 //!
@@ -72,6 +76,7 @@ mod clips_api;
 mod error;
 mod model;
 mod pagination;
+pub mod panels;
 pub mod playback;
 mod ratelimit;
 #[cfg(feature = "reqwest")]

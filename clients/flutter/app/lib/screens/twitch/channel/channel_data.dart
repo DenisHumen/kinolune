@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import '../../../twitch/twitch_backend.dart';
 import '../../../twitch/twitch_models.dart';
 import '../../../twitch/twitch_service.dart';
+import 'channel_links.dart';
 
 /// The tabs of the channel page, in order.
 enum TwitchChannelTab { home, videos, clips, schedule, categories, about }
@@ -101,6 +102,13 @@ class TwitchChannelData extends ChangeNotifier {
   /// Followers' total (`channels/followers`); null: unknown.
   int? get followers => _followers;
 
+  ChannelPanelsData? _panels;
+
+  /// «Ссылки канала» (TWI-037): GQL panels in full builds with the flag,
+  /// else the Helix description with its links.
+  ChannelLinksData get links =>
+      ChannelLinksData.of(_page.channel.description, _panels);
+
   List<TwitchClip>? _weekClips;
 
   /// The best clips of the last 7 days for «Главная»; null while loading.
@@ -140,6 +148,8 @@ class TwitchChannelData extends ChangeNotifier {
         page.highlights;
     _notify();
     final id = page.channel.userId;
+    // Panels need no Twitch sign-in; store builds never ask (GQL).
+    unawaited(_loadPanels(id));
     if (!page.online || id == null) {
       _weekClips = const [];
       _notify();
@@ -275,6 +285,13 @@ class TwitchChannelData extends ChangeNotifier {
 
   /// The nearest scheduled broadcast.
   TwitchScheduleSegment? get nextSegment => _page.schedule.firstOrNull;
+
+  Future<void> _loadPanels(String? id) async {
+    final panels = await loadChannelPanels(id);
+    if (panels == null || _disposed) return;
+    _panels = panels;
+    _notify();
+  }
 
   Future<void> _guard(Future<void> Function() call) async {
     try {

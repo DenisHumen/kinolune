@@ -43,6 +43,8 @@
 
 **Чего в Helix нет:** URL воспроизведения (HLS) для live и VOD, главы VOD (moments), чат-replay VOD (старый v5 `comments` мёртв, yt-dlp в 2026.07 удалил «dead rechat subtitles» — см. [changelog](https://www.videohelp.com/software/yt-dlp/version-history)), sub-only статус VOD явным полем, скачивание VOD. Об отсутствии глав в API разработчики жалуются давно ([форум](https://discuss.dev.twitch.com/t/api-is-missing-information-about-video-chapters/21090)).
 
+Панели канала «О канале» (картинка, заголовок, текст, ссылка) Helix тоже не отдаёт (проверено по справочнику Helix 2026-12-03, TWI-037): `GET /helix/users` даёт только `description`, `GET /helix/channels` — название, категорию, теги и язык. Панели есть только в GQL `ChannelPanels` (`user(id).panels`: `DEFAULT` и `EXTENSION`); мы читаем его в full-сборках за флагом `twitch.panels_gql` подписанного конфига, как главы (§2.3), а в store-сборках показываем описание из Helix с кликабельными ссылками.
+
 ### 1.2. EventSub (уведомления)
 
 - Транспорты: **webhook** (нужен публичный HTTPS, app access token, подписи HMAC), **WebSocket** (user token, подходит для клиента или сервера за NAT), Conduits (шардирование для больших объёмов).

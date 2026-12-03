@@ -8,7 +8,7 @@
 // 30 days, all time; played in the app), «Расписание» (with «Напомнить»),
 // «Категории» (games from the chapters; a game filters «Записи») and «О
 // канале» (description and its links, followers, partner or affiliate,
-// panels on Twitch until TWI-037). Every control is a focusable widget, so
+// the channel's panels, TWI-037). Every control is a focusable widget, so
 // a TV remote walks the page (pills row by row, then the cards).
 
 import 'dart:async';
@@ -18,7 +18,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../services/app_services.dart';
-import '../../../services/external_links.dart';
 import '../../../theme/kinolune_theme.dart';
 import '../../../twitch/twitch_backend.dart';
 import '../../../twitch/twitch_models.dart';
@@ -31,6 +30,7 @@ import '../../twitch_screen.dart' show formatScheduleTime;
 import '../twitch_play.dart';
 import '../twitch_widgets.dart';
 import 'channel_data.dart';
+import 'channel_links.dart';
 import 'channel_reminders.dart';
 import 'clip_player.dart';
 
@@ -859,20 +859,12 @@ class ChannelAboutTab extends StatelessWidget {
 
   final TwitchChannelData data;
 
-  Future<void> _open(BuildContext context, Uri url, {required bool tv}) async {
-    if (tv || !await openExternalLink(url)) {
-      if (context.mounted) await showOpenOnTwitch(context, url.toString());
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final theme = Theme.of(context);
     final c = data.channel;
-    final about = c.description?.trim() ?? '';
-    final links = descriptionLinks(about);
     final followers = data.followers;
     final kind = switch (c.type) {
       TwitchBroadcasterType.partner => l.twitchChannelPartner,
@@ -899,39 +891,9 @@ class ChannelAboutTab extends StatelessWidget {
               ),
               const SizedBox(height: 12),
             ],
-            Text(
-              about.isEmpty ? l.twitchChannelNoDescription : about,
-              style: theme.textTheme.bodyMedium,
-            ),
-            if (links.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              FocusTraversalGroup(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final u in links)
-                      KButton(
-                        key: ValueKey('twitch-channel-link-$u'),
-                        icon: Icons.link,
-                        label: '${u.host}${u.path == '/' ? '' : u.path}',
-                        onPressed: () => _open(context, u, tv: d.isTv),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            // TWI-037 brings the panels into the app; until then, Twitch.
-            KButton(
-              key: const ValueKey('twitch-channel-panels'),
-              icon: Icons.dashboard_outlined,
-              label: l.twitchChannelPanelsOnTwitch,
-              onPressed: () => showOpenOnTwitch(
-                context,
-                '${c.url}/about', // l10n-ignore
-              ),
-            ),
+            // TWI-037: the description with clickable links, the panels
+            // (full builds with the signed flag) or «Все панели — на Twitch».
+            ChannelLinksView(data: data.links, channelUrl: c.url),
           ],
         ),
       ),

@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 3,
-  "issued_at": "2026-11-24T12:00:00Z",
+  "serial": 4,
+  "issued_at": "2026-12-03T12:00:00Z",
   "refresh": {
     "interval_secs": 21600,
     "retry_secs": 1800
@@ -10,7 +10,8 @@
     "twitch.gql_playback": true,
     "twitch.chapters_gql": true,
     "twitch.chat_replay": false,
-    "twitch.archive": false
+    "twitch.archive": false,
+    "twitch.panels_gql": true
   },
   "kill_switches": [
     {
@@ -26,7 +27,8 @@
       "PlaybackAccessToken": "ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9",
       "VideoPlayer_ChapterSelectButtonVideo": "71835d5ef425e154bf282453a926d99b328cdc5e32f36d3a209d0f4778b41203",
       "VideoMetadata": "45111672eea2e507f8ba44d101a61862f9c56b11dee09a15634cb75cb9b9084d",
-      "VideoCommentsByOffsetOrCursor": "b70a3591ff0f4e0313d126c6a1502d79a1c02baebb288227c582044aa76adf6a"
+      "VideoCommentsByOffsetOrCursor": "b70a3591ff0f4e0313d126c6a1502d79a1c02baebb288227c582044aa76adf6a",
+      "ChannelPanels": "236b0ec07489e5172ee1327d114172f27aceca206a1a8053106d60926a7f622e"
     },
     "player": "native"
   },
