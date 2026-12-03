@@ -38,6 +38,10 @@
 //!   append-only journal per device in `/.kinolune/state/`, read by the
 //!   others from their cursors, compacted into snapshots.
 //!
+//! - [`skew`]: different clocks on the nodes (SYNC-018, ADR-0157 §3):
+//!   offsets measured like NTP, the cluster time (median of the offsets),
+//!   the conflict log of ops from the future and «часы расходятся».
+//!
 //! - [`twitch_auth`]: Twitch sign-in on all of the family's devices
 //!   (TWI-045): the `twitch_auth/<profile>` register with the token pair
 //!   sealed with the family key, the device flags and what a device does
@@ -89,6 +93,7 @@ pub mod profiles;
 pub mod proto;
 pub mod seal;
 pub mod setup;
+pub mod skew;
 mod state;
 pub mod twitch_auth;
 pub mod upload;
@@ -105,7 +110,9 @@ pub enum Error {
     /// A field of an op or an id is not acceptable.
     #[error("invalid {0}")]
     Invalid(&'static str),
-    /// A peer's clock is too far ahead ([`hlc::MAX_DRIFT_MS`]).
+    /// A peer's clock is too far ahead ([`hlc::MAX_DRIFT_MS`]). Returned by
+    /// [`HlcClock::observe`]; [`Replica::receive`] applies such ops and
+    /// notes them in the conflict log instead (SYNC-018).
     #[error("remote clock {remote_ms} ms is too far ahead of local {local_ms} ms")]
     ClockDrift { remote_ms: u64, local_ms: u64 },
     /// No protocol version in common (`(min, max)` of each side).
@@ -125,19 +132,37 @@ pub enum Error {
 
 /// Sync state of one device: its clock and the merged state. The state is
 /// in memory; persisting it into library tables is up to the caller.
+///
+/// The `now_ms` passed in is the device's physical clock; the replica
+/// stamps with the cluster time ([`skew::ClusterTime`]) of this process,
+/// or its own one from [`Replica::with_time`].
 #[derive(Debug, Clone)]
 pub struct Replica {
     clock: HlcClock,
     state: SyncState,
+    time: skew::ClusterTime,
 }
 
 impl Replica {
-    /// A replica for `device_id` with an empty state.
+    /// A replica for `device_id` with an empty state, on the cluster time
+    /// of this process ([`skew::ClusterTime::global`]).
     pub fn new(device_id: impl Into<String>) -> Result<Self, Error> {
+        Self::with_time(device_id, skew::ClusterTime::global().clone())
+    }
+
+    /// A replica on its own cluster time (tests: several nodes with
+    /// different clocks in one process).
+    pub fn with_time(device_id: impl Into<String>, time: skew::ClusterTime) -> Result<Self, Error> {
         Ok(Self {
             clock: HlcClock::new(device_id)?,
             state: SyncState::default(),
+            time,
         })
+    }
+
+    /// The cluster time this replica stamps with.
+    pub fn time(&self) -> &skew::ClusterTime {
+        &self.time
     }
 
     /// Device id of this replica.
@@ -175,7 +200,8 @@ impl Replica {
     ) -> Result<Op, Error> {
         body.validate()?;
         aliases.truncate(matching::MAX_ALIASES);
-        let hlc = self.clock.tick(u64::try_from(now_ms).unwrap_or(0));
+        let physical = u64::try_from(now_ms).unwrap_or(0);
+        let hlc = self.time.tick(&mut self.clock, physical);
         let op = Op {
             op_id: OpId::new_v7(),
             hlc,
@@ -183,19 +209,42 @@ impl Replica {
             body,
         };
         outbox::enqueue(conn, &op, now_ms)?;
+        outbox::save_clock(conn, &op.hlc)?;
         self.state.apply(&op);
         Ok(op)
     }
 
     /// Applies an op from another device. Returns true if the state changed;
     /// duplicates and stale ops return false.
+    ///
+    /// An op stamped more than [`skew::FUTURE_MS`] ahead of the cluster
+    /// time is applied too (no data is lost, ADR-0157 §3), but it goes to
+    /// the conflict log, its origin shows «часы расходятся» and this
+    /// device's clock does not follow it.
     pub fn receive(&mut self, op: &Op, now_ms: i64) -> Result<bool, Error> {
         op.body.validate()?;
         if !hlc::is_valid_device_id(&op.hlc.device) {
             return Err(Error::Invalid("device id"));
         }
-        self.clock
-            .observe(&op.hlc, u64::try_from(now_ms).unwrap_or(0))?;
+        let physical = u64::try_from(now_ms).unwrap_or(0);
+        if !self.time.note_op(op, physical) {
+            // Within the bound by the check above, so it cannot fail.
+            let _ = self.clock.observe(&op.hlc, self.time.now_at(physical));
+        }
         Ok(self.state.apply(op))
+    }
+
+    /// [`Replica::receive`], then saves the clock in `conn`
+    /// ([`outbox::save_clock`]): after a restart this device's next stamp
+    /// still orders after every op it applied (SYNC-018).
+    pub fn receive_saved(
+        &mut self,
+        conn: &Connection,
+        op: &Op,
+        now_ms: i64,
+    ) -> Result<bool, Error> {
+        let changed = self.receive(op, now_ms)?;
+        outbox::save_clock(conn, &self.clock.last())?;
+        Ok(changed)
     }
 }

@@ -27514,8 +27514,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreChatMessage dco_decode_core_chat_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 15)
-      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return CoreChatMessage(
       id: dco_decode_String(arr[0]),
       tsMs: dco_decode_i_64(arr[1]),
@@ -27528,10 +27528,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isAction: dco_decode_bool(arr[8]),
       bits: dco_decode_opt_box_autoadd_u_32(arr[9]),
       replyTo: dco_decode_opt_String(arr[10]),
-      noticeText: dco_decode_opt_String(arr[11]),
-      highlighted: dco_decode_bool(arr[12]),
-      firstMessage: dco_decode_bool(arr[13]),
-      mention: dco_decode_bool(arr[14]),
+      replyParentId: dco_decode_opt_String(arr[11]),
+      replyParentLogin: dco_decode_opt_String(arr[12]),
+      replyParentBody: dco_decode_opt_String(arr[13]),
+      noticeText: dco_decode_opt_String(arr[14]),
+      highlighted: dco_decode_bool(arr[15]),
+      firstMessage: dco_decode_bool(arr[16]),
+      mention: dco_decode_bool(arr[17]),
     );
   }
 
@@ -30322,8 +30325,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreSyncDevice dco_decode_core_sync_device(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return CoreSyncDevice(
       deviceId: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -30332,6 +30335,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       addedMs: dco_decode_i_64(arr[4]),
       thisDevice: dco_decode_bool(arr[5]),
       online: dco_decode_bool(arr[6]),
+      clockDiverged: dco_decode_bool(arr[7]),
     );
   }
 
@@ -35106,6 +35110,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_isAction = sse_decode_bool(deserializer);
     var var_bits = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_replyTo = sse_decode_opt_String(deserializer);
+    var var_replyParentId = sse_decode_opt_String(deserializer);
+    var var_replyParentLogin = sse_decode_opt_String(deserializer);
+    var var_replyParentBody = sse_decode_opt_String(deserializer);
     var var_noticeText = sse_decode_opt_String(deserializer);
     var var_highlighted = sse_decode_bool(deserializer);
     var var_firstMessage = sse_decode_bool(deserializer);
@@ -35122,6 +35129,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isAction: var_isAction,
       bits: var_bits,
       replyTo: var_replyTo,
+      replyParentId: var_replyParentId,
+      replyParentLogin: var_replyParentLogin,
+      replyParentBody: var_replyParentBody,
       noticeText: var_noticeText,
       highlighted: var_highlighted,
       firstMessage: var_firstMessage,
@@ -38429,6 +38439,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_addedMs = sse_decode_i_64(deserializer);
     var var_thisDevice = sse_decode_bool(deserializer);
     var var_online = sse_decode_bool(deserializer);
+    var var_clockDiverged = sse_decode_bool(deserializer);
     return CoreSyncDevice(
       deviceId: var_deviceId,
       name: var_name,
@@ -38437,6 +38448,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       addedMs: var_addedMs,
       thisDevice: var_thisDevice,
       online: var_online,
+      clockDiverged: var_clockDiverged,
     );
   }
 
@@ -44944,6 +44956,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.isAction, serializer);
     sse_encode_opt_box_autoadd_u_32(self.bits, serializer);
     sse_encode_opt_String(self.replyTo, serializer);
+    sse_encode_opt_String(self.replyParentId, serializer);
+    sse_encode_opt_String(self.replyParentLogin, serializer);
+    sse_encode_opt_String(self.replyParentBody, serializer);
     sse_encode_opt_String(self.noticeText, serializer);
     sse_encode_bool(self.highlighted, serializer);
     sse_encode_bool(self.firstMessage, serializer);
@@ -47397,6 +47412,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.addedMs, serializer);
     sse_encode_bool(self.thisDevice, serializer);
     sse_encode_bool(self.online, serializer);
+    sse_encode_bool(self.clockDiverged, serializer);
   }
 
   @protected

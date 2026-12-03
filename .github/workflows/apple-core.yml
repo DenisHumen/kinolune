@@ -21,26 +21,8 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    paths:
-      - "core/crates/**"
-      - "tools/bindings/**"
-      - "tools/flavor/**"
-      - "clients/apple/TVApp/**"
-      - "clients/apple/AlphaPlayerKit/**"
-      - "clients/apple/MPVLGPL/**"
-      - "tools/mpv/**"
-      - "tools/ffmpeg/**"
-      - "tools/ci/prebuilt.sh"
-      - ".github/workflows/libmpv.yml"
-      - "clients/flutter/packages/pa_player_apple/**"
-      - "tools/qa/media/**"
-      - "design/icons/generated/apple/**"
-      - "design/tokens/generated/apple/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - ".github/workflows/apple-core.yml"
-      - "!**/*.md"
+    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
+    # so batch queue PRs (head branch queue/…) always run the full suite.
 
 permissions:
   contents: read
@@ -51,8 +33,38 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  xcframework:
+  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
+  affected:
+    # Drafts skip the gate too: every job below needs a non-draft PR.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    uses: ./.github/workflows/affected.yml
+    with:
+      patterns: |
+        crate:pa-ffi
+        tools/bindings/**
+        tools/flavor/**
+        clients/apple/TVApp/**
+        clients/apple/AlphaPlayerKit/**
+        clients/apple/MPVLGPL/**
+        tools/mpv/**
+        tools/ffmpeg/**
+        tools/ci/prebuilt.sh
+        .github/workflows/libmpv.yml
+        clients/flutter/packages/pa_player_apple/**
+        tools/qa/media/**
+        design/icons/generated/apple/**
+        design/tokens/generated/apple/**
+        Cargo.toml
+        Cargo.lock
+        rust-toolchain.toml
+        .github/workflows/apple-core.yml
+        .github/workflows/affected.yml
+        tools/ci/affected.py
+        !**/*.md
+
+  xcframework:
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: xcframework and XCTest
     runs-on: macos-15
     timeout-minutes: 60
@@ -107,7 +119,8 @@ jobs:
   # (debug) to run in parallel with the xcframework job; XcodeGen generates the
   # Xcode project (ADR-NNNN); unit and UI tests; Home screenshot as an artifact.
   tvapp:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: TVApp build, tests and screenshot
     runs-on: macos-15
     timeout-minutes: 60
@@ -211,7 +224,8 @@ jobs:
   # PLAY-APL-013: LGPL-2.1 libmpv + FFmpeg for macOS, iOS, tvOS and the
   # simulators (tools/mpv); prebuilt/cached by recipe hash (ADR-0119).
   libmpv:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    needs: affected
+    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     uses: ./.github/workflows/libmpv.yml
     with:
       apple_only: true
@@ -300,15 +314,35 @@ jobs:
           cp "$swift" tools/bindings/PACore/Sources/PACore/PACore.swift
           ls tools/bindings/PACore
       - name: FFmpeg for test media (generated here, never shipped)
-        run: brew install ffmpeg && ffmpeg -hide_banner -version | head -1
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_CURL_RETRIES: "5"
+        run: |
+          # Bottles come from ghcr.io, which the runners sometimes cannot
+          # resolve for a minute (BUG-039): retry with a growing pause.
+          for try in 1 2 3 4 5; do
+            brew install ffmpeg && break
+            [ "$try" -lt 5 ] || { echo "::error::brew install ffmpeg failed 5 times"; exit 1; }
+            echo "::warning::brew install ffmpeg failed, retry $try"; sleep $((try * 30))
+          done
+          ffmpeg -hide_banner -version | head -1
       - name: Contract fixtures and QA-002 MKVs
         run: |
           "$PKG/scripts/make-fixtures.sh" "$RUNNER_TEMP/fixtures"
           python3 "$PKG/scripts/make-qa-media.py" "$RUNNER_TEMP/qa-media"
       - name: XCTest on iOS Simulator (+ store licence check of the linked binary)
-        run: PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-ios" "$PKG/scripts/test.sh" ios "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
+        # Known flaky tests (tools/ci/quarantine.txt) are retried, never blocking.
+        run: |
+          PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-ios" \
+            python3 tools/ci/quarantine.py xcode --suite xcode:AlphaPlayerKit --derived "$RUNNER_TEMP/dd-ios" -- \
+            "$PKG/scripts/test.sh" ios "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
       - name: XCTest on tvOS Simulator (+ store licence check of the linked binary)
-        run: PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-tvos" "$PKG/scripts/test.sh" tvos "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
+        # Known flaky tests (tools/ci/quarantine.txt) are retried, never blocking.
+        run: |
+          PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-tvos" \
+            python3 tools/ci/quarantine.py xcode --suite xcode:AlphaPlayerKit --derived "$RUNNER_TEMP/dd-tvos" -- \
+            "$PKG/scripts/test.sh" tvos "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
 
   flutter-plugin:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
@@ -345,7 +379,19 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Sample video (FFmpeg for test data only, never shipped)
-        run: brew install ffmpeg && "$EXAMPLE/tool/make_sample.sh"
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_CURL_RETRIES: "5"
+        run: |
+          # Bottles come from ghcr.io, which the runners sometimes cannot
+          # resolve for a minute (BUG-039): retry with a growing pause.
+          for try in 1 2 3 4 5; do
+            brew install ffmpeg && break
+            [ "$try" -lt 5 ] || { echo "::error::brew install ffmpeg failed 5 times"; exit 1; }
+            echo "::warning::brew install ffmpeg failed, retry $try"; sleep $((try * 30))
+          done
+          "$EXAMPLE/tool/make_sample.sh"
       - name: Build the example (Swift Package Manager)
         working-directory: ${{ env.EXAMPLE }}
         run: |
@@ -383,14 +429,33 @@ jobs:
               xcrun simctl io "$SIM_UDID" screenshot "$RUNNER_TEMP/screenshots/ios-$i.png" >/dev/null 2>&1 || true
             done ) &
           shots=$!
-          flutter drive -d "$SIM_UDID" --driver test_driver/integration_test.dart \
-            --target integration_test/player_test.dart
+          # flutter drive sometimes hangs after the Xcode build, before the app
+          # connects (BUG-039; normally the step takes about 6 min): give each
+          # try 20 min, then reboot the simulator and try once more.
+          for try in 1 2; do
+            perl -e 'alarm shift; exec @ARGV' 1200 \
+              flutter drive -d "$SIM_UDID" --driver test_driver/integration_test.dart \
+              --target integration_test/player_test.dart && rc=0 || rc=$?
+            [ "$rc" -ne 0 ] || break
+            # Only a hang (SIGALRM, 142) is retried; a failing test fails.
+            [ "$rc" -eq 142 ] && [ "$try" -lt 2 ] || { echo "::error::flutter drive exited with $rc (try $try)"; exit 1; }
+            echo "::warning::flutter drive hung for 20 min (try $try), rebooting the simulator"
+            xcrun simctl shutdown "$SIM_UDID" || true
+            xcrun simctl boot "$SIM_UDID" 2>/dev/null || true
+            xcrun simctl bootstatus "$SIM_UDID" -b
+          done
           kill "$shots" 2>/dev/null || true
       - name: Plays under the Flutter OSD on macOS (flutter drive)
         working-directory: ${{ env.EXAMPLE }}
         run: |
-          flutter drive -d macos --driver test_driver/integration_test.dart \
-            --target integration_test/player_test.dart
+          for try in 1 2; do
+            perl -e 'alarm shift; exec @ARGV' 1200 \
+              flutter drive -d macos --driver test_driver/integration_test.dart \
+              --target integration_test/player_test.dart && rc=0 || rc=$?
+            [ "$rc" -ne 0 ] || break
+            [ "$rc" -eq 142 ] && [ "$try" -lt 2 ] || { echo "::error::flutter drive exited with $rc (try $try)"; exit 1; }
+            echo "::warning::flutter drive hung for 20 min (try $try), trying again"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

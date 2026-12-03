@@ -4,23 +4,25 @@
 // of the main screens on desktop, phone and TV (UI-020). A RenderFlex overflow or any other
 // framework error fails the test. With KINOLUNE_SCREENSHOTS_DIR set the
 // frames are also written as PNGs (see test/tool/screenshots_test.dart).
+//
+// The checks live here; l10n_layout_<locale>_test.dart run one locale each,
+// so the test runner spreads the ~460 checks over several workers instead of
+// one isolate. Language choice and fallback: l10n_language_test.dart.
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/services/app_services.dart';
-import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/discovery.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'support/test_app.dart';
+import 'test_app.dart';
 
 typedef _Step = Future<void> Function(WidgetTester t, AppLocalizations l);
 
@@ -352,142 +354,59 @@ Future<AppServices> _services(
   return s;
 }
 
-void main() {
-  setUpAll(loadAppFonts);
+/// The locales of the layout checks, one test file each.
+const l10nLayoutLocales = [Locale('ru'), Locale('uk'), kPseudoLocale];
 
-  for (final locale in const [Locale('ru'), Locale('uk'), kPseudoLocale]) {
-    final tag = localeTag(locale);
-    final l = lookupAppLocalizations(locale);
-    for (final MapEntry(key: surface, value: (ff, size, dpr))
-        in _surfaces.entries) {
-      for (final MapEntry(key: name, value: (section, step))
-          in _flows.entries) {
-        testWidgets('$tag $surface $name', (tester) async {
-          setSurface(tester, size, dpr: dpr);
-          final services = await _services(
-            locale,
-            twitch: section == Section.twitch,
-          );
-          await tester.pumpWidget(
-            testApp(services, formFactor: ff, section: section),
-          );
-          await settle(tester, 10);
-          await step?.call(tester, l);
-          await settle(tester, 6);
-          await capture(tester, '$tag-$surface-$name');
-          services.music.pause();
-          await tester.pumpWidget(const SizedBox());
-          await settle(tester, 2);
-        });
-      }
-      testWidgets('$tag $surface onboarding', (tester) async {
+/// Services of the demo library in [locale].
+Future<AppServices> l10nServices(Locale locale) => _services(locale);
+
+/// Registers the layout checks of [locale] on every surface.
+void l10nLayoutTests(Locale locale) {
+  final tag = localeTag(locale);
+  final l = lookupAppLocalizations(locale);
+  for (final MapEntry(key: surface, value: (ff, size, dpr))
+      in _surfaces.entries) {
+    for (final MapEntry(key: name, value: (section, step)) in _flows.entries) {
+      testWidgets('$tag $surface $name', (tester) async {
         setSurface(tester, size, dpr: dpr);
-        final services = await _services(locale, empty: true);
-        await tester.pumpWidget(testApp(services, formFactor: ff));
+        final services = await _services(
+          locale,
+          twitch: section == Section.twitch,
+        );
+        await tester.pumpWidget(
+          testApp(services, formFactor: ff, section: section),
+        );
         await settle(tester, 10);
-        expect(find.text(l.onboardingStart), findsOneWidget);
-        await capture(tester, '$tag-$surface-onboarding');
-        // UI-042: every step of the setup.
-        for (final step in ['sources', 'done']) {
-          await tester.tap(find.byKey(const ValueKey('onboarding-next')));
-          await settle(tester, 6);
-          expect(
-            find.text(
-              l.onboardingStep(
-                OnboardingStep.values.byName(step).index + 1,
-                OnboardingStep.values.length,
-              ),
-            ),
-            findsOneWidget,
-          );
-          await capture(tester, '$tag-$surface-onboarding-$step');
-        }
+        await step?.call(tester, l);
+        await settle(tester, 6);
+        await capture(tester, '$tag-$surface-$name');
+        services.music.pause();
+        await tester.pumpWidget(const SizedBox());
+        await settle(tester, 2);
       });
     }
+    testWidgets('$tag $surface onboarding', (tester) async {
+      setSurface(tester, size, dpr: dpr);
+      final services = await _services(locale, empty: true);
+      await tester.pumpWidget(testApp(services, formFactor: ff));
+      await settle(tester, 10);
+      expect(find.text(l.onboardingStart), findsOneWidget);
+      await capture(tester, '$tag-$surface-onboarding');
+      // UI-042: every step of the setup.
+      for (final step in ['sources', 'done']) {
+        await tester.tap(find.byKey(const ValueKey('onboarding-next')));
+        await settle(tester, 6);
+        expect(
+          find.text(
+            l.onboardingStep(
+              OnboardingStep.values.byName(step).index + 1,
+              OnboardingStep.values.length,
+            ),
+          ),
+          findsOneWidget,
+        );
+        await capture(tester, '$tag-$surface-onboarding-$step');
+      }
+    });
   }
-
-  testWidgets('Russian strings are shown', (tester) async {
-    setSurface(tester, const Size(1280, 800));
-    await tester.pumpWidget(testApp(await _services(const Locale('ru'))));
-    await settle(tester);
-    expect(find.text('Продолжить просмотр'), findsOneWidget);
-    await scrollHomeTo(tester, find.text('Недавно добавленные фильмы'));
-    expect(find.text('Недавно добавленные фильмы'), findsOneWidget);
-    expect(find.text('Настройки'), findsOneWidget);
-  });
-
-  testWidgets('Ukrainian strings are shown (UI-052)', (tester) async {
-    setSurface(tester, const Size(1280, 800));
-    await tester.pumpWidget(testApp(await _services(const Locale('uk'))));
-    await settle(tester);
-    expect(find.text('Продовжити перегляд'), findsOneWidget);
-    await scrollHomeTo(tester, find.text('Нещодавно додані фільми'));
-    expect(find.text('Нещодавно додані фільми'), findsOneWidget);
-    expect(find.text('Налаштування'), findsOneWidget);
-  });
-
-  testWidgets('language follows the system, then the manual choice', (
-    tester,
-  ) async {
-    setSurface(tester, const Size(1280, 800));
-    tester.platformDispatcher.localesTestValue = const [Locale('ru', 'RU')];
-    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-    final base = await demoServices();
-    final prefs = MemoryPreferences();
-    final services = AppServices(
-      library: base.library,
-      secureStore: base.secureStore,
-      preferences: prefs,
-    );
-    await services.init();
-    final lib = services.library as FakeLibrary;
-    await tester.pumpWidget(testApp(services, section: Section.settings));
-    await settle(tester);
-    // System locale ru-RU → Russian, metadata too (UI-024).
-    expect(find.text('Настройки'), findsWidgets);
-    expect(lib.metadataLanguage, 'ru-RU');
-    await tester.ensureVisible(find.text('English'));
-    await settle(tester, 4);
-    await tester.tap(find.text('English'));
-    await settle(tester, 4);
-    expect(find.text('Settings'), findsWidgets);
-    expect(prefs.values[Preferences.locale], 'en');
-    expect(lib.metadataLanguage, 'en-US');
-    // Back to the system language (UI-016: sections follow Language, so it
-    // is not at the end of the scroll any more).
-    await tester.ensureVisible(find.text('System default'));
-    await settle(tester, 4);
-    await tester.tap(find.text('System default'));
-    await settle(tester, 4);
-    expect(find.text('Настройки'), findsWidgets);
-    expect(prefs.values.containsKey(Preferences.locale), isFalse);
-    expect(lib.metadataLanguage, 'ru-RU');
-  });
-
-  testWidgets('saved language is restored on start', (tester) async {
-    setSurface(tester, const Size(1280, 800));
-    final base = await demoServices();
-    final prefs = MemoryPreferences()..values[Preferences.locale] = 'ru';
-    final services = AppServices(
-      library: base.library,
-      secureStore: base.secureStore,
-      preferences: prefs,
-    );
-    await services.init();
-    expect(services.locale.value, const Locale('ru'));
-    await tester.pumpWidget(testApp(services));
-    await settle(tester);
-    expect(find.text('Продолжить просмотр'), findsOneWidget);
-  });
-
-  testWidgets('unsupported system locale falls back to English', (
-    tester,
-  ) async {
-    setSurface(tester, const Size(1280, 800));
-    tester.platformDispatcher.localesTestValue = const [Locale('de', 'DE')];
-    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(testApp(await demoServices()));
-    await settle(tester);
-    expect(find.text('Continue Watching'), findsOneWidget);
-  });
 }

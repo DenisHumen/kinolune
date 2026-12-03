@@ -31355,6 +31355,9 @@ impl SseDecode for crate::api::twitch_chat::CoreChatMessage {
         let mut var_isAction = <bool>::sse_decode(deserializer);
         let mut var_bits = <Option<u32>>::sse_decode(deserializer);
         let mut var_replyTo = <Option<String>>::sse_decode(deserializer);
+        let mut var_replyParentId = <Option<String>>::sse_decode(deserializer);
+        let mut var_replyParentLogin = <Option<String>>::sse_decode(deserializer);
+        let mut var_replyParentBody = <Option<String>>::sse_decode(deserializer);
         let mut var_noticeText = <Option<String>>::sse_decode(deserializer);
         let mut var_highlighted = <bool>::sse_decode(deserializer);
         let mut var_firstMessage = <bool>::sse_decode(deserializer);
@@ -31371,6 +31374,9 @@ impl SseDecode for crate::api::twitch_chat::CoreChatMessage {
             is_action: var_isAction,
             bits: var_bits,
             reply_to: var_replyTo,
+            reply_parent_id: var_replyParentId,
+            reply_parent_login: var_replyParentLogin,
+            reply_parent_body: var_replyParentBody,
             notice_text: var_noticeText,
             highlighted: var_highlighted,
             first_message: var_firstMessage,
@@ -35022,6 +35028,7 @@ impl SseDecode for crate::api::sync::CoreSyncDevice {
         let mut var_addedMs = <i64>::sse_decode(deserializer);
         let mut var_thisDevice = <bool>::sse_decode(deserializer);
         let mut var_online = <bool>::sse_decode(deserializer);
+        let mut var_clockDiverged = <bool>::sse_decode(deserializer);
         return crate::api::sync::CoreSyncDevice {
             device_id: var_deviceId,
             name: var_name,
@@ -35030,6 +35037,7 @@ impl SseDecode for crate::api::sync::CoreSyncDevice {
             added_ms: var_addedMs,
             this_device: var_thisDevice,
             online: var_online,
+            clock_diverged: var_clockDiverged,
         };
     }
 }
@@ -42931,6 +42939,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::twitch_chat::CoreChatMessage 
             self.is_action.into_into_dart().into_dart(),
             self.bits.into_into_dart().into_dart(),
             self.reply_to.into_into_dart().into_dart(),
+            self.reply_parent_id.into_into_dart().into_dart(),
+            self.reply_parent_login.into_into_dart().into_dart(),
+            self.reply_parent_body.into_into_dart().into_dart(),
             self.notice_text.into_into_dart().into_dart(),
             self.highlighted.into_into_dart().into_dart(),
             self.first_message.into_into_dart().into_dart(),
@@ -47646,6 +47657,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreSyncDevice {
             self.added_ms.into_into_dart().into_dart(),
             self.this_device.into_into_dart().into_dart(),
             self.online.into_into_dart().into_dart(),
+            self.clock_diverged.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -50886,6 +50898,9 @@ impl SseEncode for crate::api::twitch_chat::CoreChatMessage {
         <bool>::sse_encode(self.is_action, serializer);
         <Option<u32>>::sse_encode(self.bits, serializer);
         <Option<String>>::sse_encode(self.reply_to, serializer);
+        <Option<String>>::sse_encode(self.reply_parent_id, serializer);
+        <Option<String>>::sse_encode(self.reply_parent_login, serializer);
+        <Option<String>>::sse_encode(self.reply_parent_body, serializer);
         <Option<String>>::sse_encode(self.notice_text, serializer);
         <bool>::sse_encode(self.highlighted, serializer);
         <bool>::sse_encode(self.first_message, serializer);
@@ -53318,6 +53333,7 @@ impl SseEncode for crate::api::sync::CoreSyncDevice {
         <i64>::sse_encode(self.added_ms, serializer);
         <bool>::sse_encode(self.this_device, serializer);
         <bool>::sse_encode(self.online, serializer);
+        <bool>::sse_encode(self.clock_diverged, serializer);
     }
 }
 
