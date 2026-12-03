@@ -85,7 +85,10 @@ fn client_and_server_within_one_major_are_compatible() {
             client_advice(&api(1), server, Some(&manifest(1))),
             ClientAdvice::Compatible
         );
-        assert_eq!(client_advice(&api(1), server, None), ClientAdvice::Compatible);
+        assert_eq!(
+            client_advice(&api(1), server, None),
+            ClientAdvice::Compatible
+        );
     }
 }
 
