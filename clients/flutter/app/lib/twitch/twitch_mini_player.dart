@@ -74,12 +74,15 @@ abstract interface class TwitchMiniPlayable {
 
 /// One live stream that can go into the mini window and back.
 class TwitchMiniSession {
-  TwitchMiniSession._(this.target, this.playerKey, this.player);
+  TwitchMiniSession._(this.target, this.playerKey, this.stateKey, this.player);
 
   final TwitchPlayTarget target;
 
   /// The key the player keeps in the route and in the window.
   final GlobalKey playerKey;
+
+  /// The key of the [TwitchMiniPlayable] inside [player].
+  final GlobalKey stateKey;
 
   /// The player's widget, keyed by [playerKey].
   final Widget player;
@@ -90,7 +93,7 @@ class TwitchMiniSession {
   Future<void> get done => _done.future;
 
   TwitchMiniPlayable? get _playable {
-    final s = playerKey.currentState;
+    final s = stateKey.currentState;
     return s is TwitchMiniPlayable ? s as TwitchMiniPlayable : null;
   }
 
@@ -99,9 +102,10 @@ class TwitchMiniSession {
 }
 
 /// Builds the player of a session: [key] goes on its root widget,
-/// [onMinimize] is its «Свернуть».
+/// [stateKey] on the [TwitchMiniPlayable] inside, [onMinimize] is its
+/// «Свернуть».
 typedef TwitchMiniPlayerBuilder =
-    Widget Function(GlobalKey key, VoidCallback onMinimize);
+    Widget Function(GlobalKey key, GlobalKey stateKey, VoidCallback onMinimize);
 
 /// The live stream that can be minimized: its fullscreen route, the mini
 /// window and the corner of it. One per shell.
@@ -151,7 +155,13 @@ class TwitchMiniPlayerController extends ChangeNotifier {
       close();
     }
     final key = GlobalKey(debugLabel: 'twitch-mini-player');
-    final session = TwitchMiniSession._(target, key, build(key, minimize));
+    final stateKey = GlobalKey(debugLabel: 'twitch-mini-playable');
+    final session = TwitchMiniSession._(
+      target,
+      key,
+      stateKey,
+      build(key, stateKey, minimize),
+    );
     _session = session;
     _minimized = false;
     _navigator = Navigator.of(context, rootNavigator: true);

@@ -55,6 +55,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart' show RustLibrary;
 import 'package:pa_player/pa_player.dart';
@@ -185,10 +186,11 @@ Future<void> openTwitchNative(
     return mini.open(
       context,
       target,
-      (key, onMinimize) => ErrorBoundary(
+      (key, stateKey, onMinimize) => ErrorBoundary(
         key: key,
         name: 'twitch-player',
         child: TwitchPlayerScreen(
+          key: stateKey,
           target: target,
           source: source,
           engineFactory: engineFactory,
@@ -1145,7 +1147,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     final minimize = widget.onMinimize;
     return [
       // TWI-051: the stream goes on in a window over the app.
-      if (minimize != null && _canMinimize(context))
+      if (minimize != null &&
+          _canMinimize(context) &&
+          !TwitchMiniMode.of(context))
         IconButton(
           key: const ValueKey('twitch-minimize'),
           color: KColors.onArt,
