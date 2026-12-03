@@ -249,6 +249,11 @@ class _PaAnimatedSwapState extends State<PaAnimatedSwap> {
       duration: t.duration,
       switchInCurve: t.curve,
       switchOutCurve: t.curve,
+      // No key on the fade (the default builder keys it by the child's
+      // key): content shown again while its old copy still fades out
+      // (A → B → A) gets its own entry instead of a duplicate key (UI-060).
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.center,
         fit: widget.fit,

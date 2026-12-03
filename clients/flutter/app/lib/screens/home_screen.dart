@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaAnimatedSwap, PaMotion;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -616,13 +617,10 @@ class _Hero extends StatelessWidget {
         alignment: AlignmentDirectional.bottomStart,
         children: [
           Positioned.fill(
-            child: AnimatedSwitcher(
-              duration: KMotion.crossfadeArt,
-              // UI-060: no key on the fade, so a title featured again while
-              // its old backdrop still fades out (Tab or D-pad A → B → A)
-              // gets its own entry instead of a duplicate key.
-              transitionBuilder: (child, animation) =>
-                  FadeTransition(opacity: animation, child: child),
+            // DSN-013: motion.crossfade-art after motion.crossfade-debounce,
+            // so moving focus quickly along a row does not start a fade per
+            // card; Reduce Motion swaps at once.
+            child: PaAnimatedSwap(
               child: Artwork(
                 key: ValueKey(item.id),
                 url: item.backdropUrl,
@@ -677,7 +675,7 @@ class _Hero extends StatelessWidget {
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: d.isTv ? 440 : 560),
                   child: AnimatedSwitcher(
-                    duration: KMotion.focus,
+                    duration: PaMotion.of(context).fast,
                     child: Column(
                       key: ValueKey(item.id),
                       crossAxisAlignment: CrossAxisAlignment.start,
