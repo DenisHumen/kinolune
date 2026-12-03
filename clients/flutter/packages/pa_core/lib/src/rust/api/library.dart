@@ -26,6 +26,7 @@ import 'review.dart';
 import 'subtitle_search.dart';
 import 'subtitles.dart';
 import 'trailers.dart';
+import 'twitch_sources.dart';
 import 'watch_marks.dart';
 
 // These functions are ignored because they are not marked as `pub`: `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed`, `small`, `twitch_vod_key`
@@ -1100,6 +1101,25 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   Future<CoreTrailer?> trailer({
     required String itemId,
     required CoreTrailerRequest request,
+  });
+
+  /// Where `item_id` resumes on the active profile, in its own timeline:
+  /// the newest position stored under it or under a linked key (a
+  /// recording and its VOD). `None`: nothing stored, watched, or the
+  /// moment is before the key starts. `item_id` of the result is the
+  /// asked key; `duration_ms` is 0 when the position came from the
+  /// other timeline.
+  Future<CoreProgress?> twitchResume({required String itemId});
+
+  /// Where the VOD or recording `item_id` (`twitch:vod:<id>`,
+  /// `twitch:rec:<stream_id>`) can be played from, best first. `reach`
+  /// lists the network sources the app can reach now; files of the
+  /// others are left out. `now_ms` decides whether Twitch still has the
+  /// VOD.
+  Future<List<CoreTwitchSource>> twitchSources({
+    required String itemId,
+    required List<CoreSourceReach> reach,
+    required PlatformInt64 nowMs,
   });
 
   /// Unlocks a library with its PIN or password (shared wrong-PIN

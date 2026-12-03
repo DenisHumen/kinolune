@@ -59,6 +59,7 @@ import 'api/twitch_chat.dart';
 import 'api/twitch_chat_replay.dart';
 import 'api/twitch_live.dart';
 import 'api/twitch_play.dart';
+import 'api/twitch_sources.dart';
 import 'api/version.dart';
 import 'api/watch_marks.dart';
 import 'dart:async';
@@ -1702,6 +1703,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSourceOptions dco_decode_core_source_options(dynamic raw);
 
   @protected
+  CoreSourceReach dco_decode_core_source_reach(dynamic raw);
+
+  @protected
   CoreSourceStatus dco_decode_core_source_status(dynamic raw);
 
   @protected
@@ -1854,6 +1858,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchProgress dco_decode_core_twitch_progress(dynamic raw);
 
   @protected
+  CoreTwitchReach dco_decode_core_twitch_reach(dynamic raw);
+
+  @protected
+  CoreTwitchRoute dco_decode_core_twitch_route(dynamic raw);
+
+  @protected
   CoreTwitchScheduleSegment dco_decode_core_twitch_schedule_segment(
     dynamic raw,
   );
@@ -1863,6 +1873,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchSharedState dco_decode_core_twitch_shared_state(dynamic raw);
+
+  @protected
+  CoreTwitchSource dco_decode_core_twitch_source(dynamic raw);
 
   @protected
   CoreTwitchStream dco_decode_core_twitch_stream(dynamic raw);
@@ -2266,6 +2279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreSourceFacet> dco_decode_list_core_source_facet(dynamic raw);
 
   @protected
+  List<CoreSourceReach> dco_decode_list_core_source_reach(dynamic raw);
+
+  @protected
   List<CoreStorageItem> dco_decode_list_core_storage_item(dynamic raw);
 
   @protected
@@ -2322,6 +2338,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreTwitchSearchHit> dco_decode_list_core_twitch_search_hit(dynamic raw);
+
+  @protected
+  List<CoreTwitchSource> dco_decode_list_core_twitch_source(dynamic raw);
 
   @protected
   List<CoreTwitchStream> dco_decode_list_core_twitch_stream(dynamic raw);
@@ -4484,6 +4503,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreSourceReach sse_decode_core_source_reach(SseDeserializer deserializer);
+
+  @protected
   CoreSourceStatus sse_decode_core_source_status(SseDeserializer deserializer);
 
   @protected
@@ -4696,6 +4718,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchReach sse_decode_core_twitch_reach(SseDeserializer deserializer);
+
+  @protected
+  CoreTwitchRoute sse_decode_core_twitch_route(SseDeserializer deserializer);
+
+  @protected
   CoreTwitchScheduleSegment sse_decode_core_twitch_schedule_segment(
     SseDeserializer deserializer,
   );
@@ -4709,6 +4737,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchSharedState sse_decode_core_twitch_shared_state(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CoreTwitchSource sse_decode_core_twitch_source(SseDeserializer deserializer);
 
   @protected
   CoreTwitchStream sse_decode_core_twitch_stream(SseDeserializer deserializer);
@@ -5290,6 +5321,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreSourceReach> sse_decode_list_core_source_reach(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreStorageItem> sse_decode_list_core_storage_item(
     SseDeserializer deserializer,
   );
@@ -5372,6 +5408,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreTwitchSearchHit> sse_decode_list_core_twitch_search_hit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreTwitchSource> sse_decode_list_core_twitch_source(
     SseDeserializer deserializer,
   );
 
@@ -8196,6 +8237,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_source_reach(
+    CoreSourceReach self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_source_status(
     CoreSourceStatus self,
     SseSerializer serializer,
@@ -8475,6 +8522,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_twitch_reach(
+    CoreTwitchReach self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_route(
+    CoreTwitchRoute self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_twitch_schedule_segment(
     CoreTwitchScheduleSegment self,
     SseSerializer serializer,
@@ -8489,6 +8548,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_twitch_shared_state(
     CoreTwitchSharedState self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_source(
+    CoreTwitchSource self,
     SseSerializer serializer,
   );
 
@@ -9225,6 +9290,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_source_reach(
+    List<CoreSourceReach> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_storage_item(
     List<CoreStorageItem> self,
     SseSerializer serializer,
@@ -9326,6 +9397,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_twitch_search_hit(
     List<CoreTwitchSearchHit> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_twitch_source(
+    List<CoreTwitchSource> self,
     SseSerializer serializer,
   );
 
