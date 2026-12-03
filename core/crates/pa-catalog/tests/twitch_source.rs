@@ -88,7 +88,13 @@ fn video(conn: &Connection, id: &str, published_at_ms: i64, availability: VideoA
     .unwrap();
 }
 
-fn asset(conn: &Connection, file_id: i64, kind: AssetKind, video: Option<&str>, stream: Option<&str>) {
+fn asset(
+    conn: &Connection,
+    file_id: i64,
+    kind: AssetKind,
+    video: Option<&str>,
+    stream: Option<&str>,
+) {
     lib::add_asset(
         conn,
         &Asset {
@@ -118,10 +124,20 @@ fn asset(conn: &Connection, file_id: i64, kind: AssetKind, video: Option<&str>, 
 fn tv_library(conn: &Connection, with_device_file: bool) {
     source(conn, 1, "kinolune", "https://kinolune.example:8420");
     source(conn, 2, "smb", "smb://nas.example/media");
-    file(conn, 10, 1, "/Twitch/streamer [100]/2026/Stream [v2001].mkv");
+    file(
+        conn,
+        10,
+        1,
+        "/Twitch/streamer [100]/2026/Stream [v2001].mkv",
+    );
     file(conn, 11, 2, "/Twitch/Stream [v2001].mkv");
     // Another VOD whose id starts the same: not a match.
-    file(conn, 12, 1, "/Twitch/streamer [100]/2026/Other [v20011].mkv");
+    file(
+        conn,
+        12,
+        1,
+        "/Twitch/streamer [100]/2026/Other [v20011].mkv",
+    );
     if with_device_file {
         source(conn, 3, "twitch_archive", "file:///home/user/Twitch");
         file(conn, 13, 3, "/streamer [100]/2026/Stream [v2001].mkv");
@@ -168,7 +184,10 @@ fn vod_started_online_on_the_phone_continues_from_the_server_file_on_the_tv() {
     let resume = tv.twitch_resume(&key).unwrap().expect("synced position");
     assert_eq!(resume.from, key);
     let at = first.position_ms(resume.position_ms).unwrap();
-    assert!(at.abs_diff(watched_to as u64) <= 2_000, "{at} vs {watched_to}");
+    assert!(
+        at.abs_diff(watched_to as u64) <= 2_000,
+        "{at} vs {watched_to}"
+    );
 }
 
 #[test]
@@ -243,14 +262,28 @@ fn online_only_while_twitch_has_the_vod() {
     assert!(online("3001"));
     channel(&conn, BroadcasterType::Normal);
     // A regular channel keeps past broadcasts 7 days.
-    video(&conn, "3002", NOW - 2 * 24 * HOUR, VideoAvailability::Online);
-    video(&conn, "3003", NOW - 8 * 24 * HOUR, VideoAvailability::Online);
+    video(
+        &conn,
+        "3002",
+        NOW - 2 * 24 * HOUR,
+        VideoAvailability::Online,
+    );
+    video(
+        &conn,
+        "3003",
+        NOW - 8 * 24 * HOUR,
+        VideoAvailability::Online,
+    );
     video(&conn, "3004", NOW - HOUR, VideoAvailability::Deleted);
     assert!(online("3002"));
     assert!(!online("3003"));
     assert!(!online("3004"));
     // A recording without a VOD has no online source.
-    assert!(cat.twitch_sources(&rec("41000"), &lan, NOW).unwrap().is_empty());
+    assert!(
+        cat.twitch_sources(&rec("41000"), &lan, NOW)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -268,13 +301,19 @@ fn a_recording_and_its_vod_share_the_position() {
     assert_eq!(only[0].play_key, rec("41000"));
     // The recording started 4 s before the VOD: VOD = recording - 4 s.
     let offset = -4_000;
-    assert_eq!(lib::link_recording(&mut conn, "41000", "2001", offset).unwrap(), 1);
+    assert_eq!(
+        lib::link_recording(&mut conn, "41000", "2001", offset).unwrap(),
+        1
+    );
 
     // Asked for the VOD: the recording file first (with its offset), then
     // Twitch.
     let for_vod = cat.twitch_sources(&vod("2001"), &lan, NOW).unwrap();
     assert_eq!(
-        for_vod.iter().map(|s| (s.route, s.play_key.clone())).collect::<Vec<_>>(),
+        for_vod
+            .iter()
+            .map(|s| (s.route, s.play_key.clone()))
+            .collect::<Vec<_>>(),
         vec![(Route::Device, rec("41000")), (Route::Online, vod("2001"))]
     );
     assert_eq!(for_vod[0].position_ms(60_000), Some(64_000));
@@ -290,11 +329,17 @@ fn a_recording_and_its_vod_share_the_position() {
     cat.save_twitch_progress(&rec("41000"), 1_804_000, 3 * HOUR + 4_000, NOW, false)
         .unwrap();
     let p = cat.key_progress(&vod("2001")).unwrap().expect("mirrored");
-    assert_eq!((p.position_ms, p.duration_ms), (1_800_000, Some(3 * HOUR as u64)));
+    assert_eq!(
+        (p.position_ms, p.duration_ms),
+        (1_800_000, Some(3 * HOUR as u64))
+    );
     // Later watched online on the VOD: the recording resumes there.
     cat.save_twitch_progress(&vod("2001"), 2_400_000, 3 * HOUR, NOW + 60_000, false)
         .unwrap();
-    let r = cat.twitch_resume(&rec("41000")).unwrap().expect("from the VOD");
+    let r = cat
+        .twitch_resume(&rec("41000"))
+        .unwrap()
+        .expect("from the VOD");
     assert_eq!((r.position_ms, r.from), (2_404_000, vod("2001")));
     let at = for_rec[0].position_ms(r.position_ms).unwrap();
     assert_eq!(at, 2_404_000);

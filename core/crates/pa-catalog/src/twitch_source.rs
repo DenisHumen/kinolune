@@ -99,7 +99,12 @@ impl TwitchSource {
     /// Position in this source of `position_ms` in the asked key; `None`
     /// when the moment is not in it (a recording that started later).
     pub fn position_ms(&self, position_ms: u64) -> Option<u64> {
-        u64::try_from(i64::try_from(position_ms).ok()?.checked_add(self.offset_ms)?).ok()
+        u64::try_from(
+            i64::try_from(position_ms)
+                .ok()?
+                .checked_add(self.offset_ms)?,
+        )
+        .ok()
     }
 }
 
@@ -177,20 +182,25 @@ fn files_of(
         MediaKey::TwitchRecording { stream_id } => ("recording", stream_id, "[s"),
         _ => return Ok(()),
     };
-    let column = if kind == "vod" { "video_id" } else { "stream_id" };
-    let mut push = |r: &pa_library::rusqlite::Row<'_>, asset: bool| -> pa_library::rusqlite::Result<()> {
-        out.push(Found {
-            file_id: r.get(0)?,
-            source_id: r.get(1)?,
-            path: r.get(2)?,
-            source_kind: r.get(3)?,
-            uri: r.get(4)?,
-            play_key: key.clone(),
-            offset_ms,
-            asset,
-        });
-        Ok(())
+    let column = if kind == "vod" {
+        "video_id"
+    } else {
+        "stream_id"
     };
+    let mut push =
+        |r: &pa_library::rusqlite::Row<'_>, asset: bool| -> pa_library::rusqlite::Result<()> {
+            out.push(Found {
+                file_id: r.get(0)?,
+                source_id: r.get(1)?,
+                path: r.get(2)?,
+                source_kind: r.get(3)?,
+                uri: r.get(4)?,
+                play_key: key.clone(),
+                offset_ms,
+                asset,
+            });
+            Ok(())
+        };
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT {FILE_COLUMNS} FROM twitch_assets a
          JOIN files f ON f.id = a.file_id AND f.missing_since_ms IS NULL
@@ -414,11 +424,7 @@ impl Catalog {
         };
         Ok(Some(TwitchResume {
             position_ms,
-            duration_ms: if offset == 0 {
-                p.duration_ms
-            } else {
-                None
-            },
+            duration_ms: if offset == 0 { p.duration_ms } else { None },
             updated_at_ms: p.updated_at_ms,
             from: p.media_key,
         }))
