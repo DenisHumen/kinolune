@@ -55,6 +55,7 @@ EOF
   cp "$work/bindings/PACore.swift" "$p/Sources/PACore/"
   cat >"$p/Sources/Libmpv/shim.h" <<'EOF'
 #include <mpv/client.h>
+#include <mpv/stream_cb.h>
 EOF
   cat >"$p/Sources/Libmpv/module.modulemap" <<'EOF'
 module Libmpv [system] {

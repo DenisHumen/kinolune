@@ -302,3 +302,23 @@ fn open_local_skips_the_socket() {
     assert!(pa_proxy::open_local(&url).is_none());
     assert!(pa_proxy::open_local(&second_url).unwrap().is_ok());
 }
+
+#[test]
+fn is_local_matches_open_local_without_opening() {
+    let (_dir, proxy) = setup(ProxyOptions::default());
+    let url = proxy.url("Фильмы/Dune (2021).mkv");
+    assert!(pa_proxy::is_local(&url));
+    assert!(pa_proxy::is_local(&url.replace("127.0.0.1", "localhost")));
+    // Ours even when nothing is there: opening it reports the error.
+    assert!(pa_proxy::is_local(&proxy.url("Фильмы/none.mkv")));
+    assert!(pa_proxy::is_local(&format!("{}/", proxy.base_url())));
+
+    let port = proxy.local_addr().port();
+    assert!(!pa_proxy::is_local(&format!("http://127.0.0.1:{port}/00000000/x.mkv")));
+    assert!(!pa_proxy::is_local(&url.replace("127.0.0.1", "192.0.2.1")));
+    assert!(!pa_proxy::is_local(&url.replace("http://", "https://")));
+    assert!(!pa_proxy::is_local("file:///movie.mkv"));
+
+    drop(proxy);
+    assert!(!pa_proxy::is_local(&url));
+}

@@ -111,8 +111,8 @@ final class MPVHarness: PlayerEngineHarness, @unchecked Sendable {
         max(30, Double(ms) / 1000 * 15)
     }
 
-    init(fixture: ContractFixture) throws {
-        mpv = try MPVEngine(configuration: .headless)
+    init(fixture: ContractFixture, configuration: MPVEngineConfiguration = .headless) throws {
+        mpv = try MPVEngine(configuration: configuration)
         fx = fixture
     }
 
