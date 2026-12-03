@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Compatibility of the app and the media server by `releases.json`
-//! (PKG-001, ADR-NNNN).
+//! (PKG-001, ADR-0208).
 //!
 //! Every signed release manifest ([`crate::manifest`]) carries a `compat`
 //! block written from the source tree by `tools/release/release_manifest.py`:
