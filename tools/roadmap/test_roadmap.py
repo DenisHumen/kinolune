@@ -125,6 +125,20 @@ class LintTest(unittest.TestCase):
         errs = self.errors(section("CORE", "- [ ] **core-1** lowercase\n"))
         self.assertTrue(any("malformed task line" in e for e in errs), errs)
 
+    def test_title_marks(self):
+        ok = section("SUB", task("SUB-001", title="[cloud] Relay"), task("SUB-002", title="[full] X"))
+        self.assertEqual(self.errors(ok), [])
+        tasks = roadmap.parse(ok)
+        self.assertTrue(tasks[0].cloud)
+        self.assertFalse(tasks[1].cloud)
+        self.assertEqual(tasks[1].tags, {"full"})
+        errs = self.errors(section("SUB", task("SUB-001", title="[clod] Relay")))
+        self.assertTrue(any("unknown title mark [clod]" in e for e in errs), errs)
+        errs = self.errors(section("SUB", task("SUB-001", title="[full] [store] X")))
+        self.assertTrue(any("exclude each other" in e for e in errs), errs)
+        # Priorities and other uppercase marks are not title tags.
+        self.assertEqual(self.errors(section("BUG", task("BUG-001", title="[P1] Crash"))), [])
+
     def test_repeated_field_is_warning(self):
         t = task("CORE-001")
         deps_line = t.splitlines()[2] + "\n"
@@ -227,10 +241,56 @@ class ProgressTest(unittest.TestCase):
         self.assertIn("0% (0/1)", next(l for l in lines if "Подписка" in l))
         self.assertIn("0% (0/0)", next(l for l in lines if "Социальное" in l))
         self.assertIn("0% (0/0)", next(l for l in lines if "Экосистема" in l))
-        self.assertEqual(len(roadmap.progress_lines(tasks, detail=False)), 8)
+        self.assertEqual(len(roadmap.progress_lines(tasks, detail=False)), 9)
         deep = roadmap.tree_lines(tasks, deep=True, catalog=(0, 0, 0, {}))
         self.assertTrue(any(l.strip(" │├└─").startswith("CORE") for l in deep))
         self.assertTrue(deep[-1].startswith("└─ Проверки"))
+
+    def test_site_has_its_own_theme(self) -> None:
+        site = [name for name, ws in roadmap.THEMES if "SITE" in ws]
+        self.assertEqual(site, ["Сайт"])
+        self.assertEqual(dict(roadmap.THEMES)["Сайт"], ("SITE",))
+        text = section("SITE", task("SITE-001", mark="x"), task("SITE-002")) + section(
+            "DOC", task("DOC-001")
+        )
+        lines = roadmap.tree_lines(roadmap.parse(text))
+        self.assertIn("50% (1/2)", next(l for l in lines if l.strip(" │├└─").startswith("Сайт")))
+        self.assertIn("0% (0/1)", next(l for l in lines if "Документы и право" in l))
+
+    def test_cloud_bar_counts_every_milestone(self) -> None:
+        text = section(
+            "SUB",
+            task("SUB-001", mark="x", title="[cloud] Accounts", milestone=13),
+            task("SUB-002", title="[cloud] Relay", milestone=13),
+            task("SUB-003", title="Seam, not cloud", milestone=10),
+            task("SUB-004", mark="x", title="[cloud] Early cloud piece", milestone=10),
+            "- [ ] ~~**SUB-005** [cloud] Dropped~~ — отменено.\n",
+        ) + section(
+            "ECO", task("ECO-001", title="[cloud] Outside home", milestone=16)
+        ) + section("BUG", task("BUG-001", title="[P1] [cloud] Relay crash"))
+        tasks = roadmap.parse(text)
+        self.assertEqual([t.id for t in roadmap.cloud_tasks(tasks)], ["SUB-001", "SUB-002", "SUB-004", "ECO-001"])
+        lines = roadmap.tree_lines(tasks, detail=False)
+        cloud = next(l for l in lines if roadmap.CLOUD_LABEL in l)
+        self.assertTrue(cloud.startswith("├─ "))
+        self.assertIn("50% (2/4)", cloud)
+        self.assertIn("M10 1, M13 2, M16 1", cloud)
+        self.assertIn("S2/4", cloud)
+        # Cross-cutting: the tasks still count in their own bars.
+        self.assertIn("50% (1/2)", next(l for l in lines if "Подписка" in l))
+        self.assertIn("50% (1/2)", next(l for l in lines if "Система" in l))
+        self.assertIn("0% (0/1)", next(l for l in lines if "Экосистема" in l))
+        empty = roadmap.tree_lines(roadmap.parse(section("CORE", task("CORE-001"))), detail=False)
+        self.assertIn("0% (0/0)", next(l for l in empty if roadmap.CLOUD_LABEL in l))
+
+    def test_real_roadmap_cloud_marks(self) -> None:
+        tasks, _ = roadmap.lint(roadmap.DEFAULT_FILE.read_text(encoding="utf-8"))
+        cloud = {t.id for t in roadmap.cloud_tasks(tasks)}
+        for tid in ("SUB-010", "SUB-011", "SUB-012", "SUB-013", "SUB-014", "SUB-015", "SUB-024", "SUB-030"):
+            self.assertIn(tid, cloud)
+        # Seams in the open app are not cloud features.
+        for tid in ("SUB-002", "SUB-003", "SUB-004", "SUB-005", "SUB-006", "SUB-007"):
+            self.assertNotIn(tid, cloud)
 
     def test_weighted(self) -> None:
         tasks = roadmap.parse(section("CORE", task("CORE-001", mark="x"), task("CORE-002")))

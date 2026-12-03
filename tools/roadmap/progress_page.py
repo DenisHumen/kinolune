@@ -256,7 +256,7 @@ def groups(entries: list[Entry]) -> list[tuple[str, str, list[Entry]]]:
     if other:
         out.append(("Прочее", "", other))
     for name, note, ms in (
-        ("Эксперименты", "M11, M12", roadmap.EXPERIMENTAL_MILESTONES),
+        ("Эксперименты", "M11, M12, M17", roadmap.EXPERIMENTAL_MILESTONES),
         ("Подписка", "M13", roadmap.SUBSCRIPTION_MILESTONES),
         ("Социальное", "M15", roadmap.SOCIAL_MILESTONES),
         ("Экосистема", "M16", roadmap.ECOSYSTEM_MILESTONES),
@@ -313,8 +313,9 @@ def build(
     bars = [
         b("Kinolune", nobug, "весь план без багов"),
         b("Система", main, f"по объёму {roadmap.pct(wd, wt)}%"),
-        b("Эксперименты", [t for t in nobug if t.milestone in roadmap.EXPERIMENTAL_MILESTONES], "M11, M12"),
+        b("Эксперименты", [t for t in nobug if t.milestone in roadmap.EXPERIMENTAL_MILESTONES], "M11, M12, M17"),
         b("Подписка", [t for t in nobug if t.milestone in roadmap.SUBSCRIPTION_MILESTONES], "M13"),
+        b(roadmap.CLOUD_LABEL, roadmap.cloud_tasks(nobug), "[cloud] во всех вехах"),
         b("Социальное", [t for t in nobug if t.milestone in roadmap.SOCIAL_MILESTONES], "M15"),
         b("Экосистема", [t for t in nobug if t.milestone in roadmap.ECOSYSTEM_MILESTONES], "M16"),
         b("Диски", [t for t in nobug if t.milestone in roadmap.DISC_MILESTONES], "M14"),
