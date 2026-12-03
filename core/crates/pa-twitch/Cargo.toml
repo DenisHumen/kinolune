@@ -67,3 +67,10 @@ required-features = ["reqwest", "testing"]
 # testing,pa-flavor/full -- <segments dir> [flags]`.
 name = "player_lab"
 required-features = ["testing"]
+
+[[example]]
+# Nightly canary of the Twitch GQL/usher endpoints (TWI-020,
+# docs/dev/twitch-canary.md): `cargo run -p pa-twitch --example
+# twitch_canary --features pa-flavor/full -- --out canary.json`.
+name = "twitch_canary"
+required-features = ["reqwest"]

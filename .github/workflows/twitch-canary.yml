@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# TWI-020: nightly canary of the undocumented Twitch endpoints the native
+# player depends on (GQL persisted queries, usher), with the client id and
+# hashes of the published config/remote-config.json. A failure opens an
+# issue with the error type (gql_hash_invalid, integrity_required,
+# usher_403, ...) and an unsigned draft of the remote-config edit
+# (docs/dev/twitch-canary.md).
+#
+# Schedule and manual runs only: no pull_request trigger, so PRs pay
+# nothing. No secrets: the public client id is in the published config.
+# GitHub-hosted runners only: the self-hosted runner's proxy does not let
+# Twitch through, and issue writing needs a write token, which never goes
+# there (ADR-0197). The job that builds and runs code has a read-only token;
+# only the small reporting job, which runs our stdlib script and gh, may
+# write issues.
+#
+# Drill (ROADMAP «done when»): gh workflow run twitch-canary.yml -f break_hash=PlaybackAccessToken
+name: Twitch canary
+
+on:
+  schedule:
+    - cron: "37 3 * * *" # nightly
+  workflow_dispatch:
+    inputs:
+      break_hash:
+        description: "Drill: persisted-query operation whose hash is replaced by a broken one (empty = real check)"
+        required: false
+        default: ""
+        type: choice
+        options:
+          - ""
+          - PlaybackAccessToken
+          - VideoPlayer_ChapterSelectButtonVideo
+          - VideoMetadata
+          - VideoCommentsByOffsetOrCursor
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  canary:
+    name: Twitch endpoints
+    if: ${{ github.repository == 'DenisHumen/kinolune' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build the canary (full flavor)
+        run: cargo build -p pa-twitch --example twitch_canary --features pa-flavor/full
+      - name: Run the canary
+        env:
+          BREAK_HASH: ${{ inputs.break_hash }}
+        run: |
+          cargo run -q -p pa-twitch --example twitch_canary --features pa-flavor/full -- \
+            --config config/remote-config.json --out canary.json --break-hash "${BREAK_HASH:-}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: twitch-canary-report
+          path: canary.json
+          retention-days: 30
+
+  report:
+    name: Issue on failure
+    needs: canary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/ci/twitch_canary_issue.py
+            config/remote-config.json
+            tools/remote-config/remote-config.next.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: twitch-canary-report
+      - name: Open or update the canary issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 -I tools/ci/twitch_canary_issue.py --report canary.json \
+            --config config/remote-config.json --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL"

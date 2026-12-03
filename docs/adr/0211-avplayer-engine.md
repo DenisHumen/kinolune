@@ -1,4 +1,4 @@
-# ADR-0208: Движок AVPlayer — MP4 и HLS с нативным HDR/DV, свои sidecar-субтитры, Match Content через `AVDisplayManager`
+# ADR-0211: Движок AVPlayer — MP4 и HLS с нативным HDR/DV, свои sidecar-субтитры, Match Content через `AVDisplayManager`
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-03
