@@ -1,0 +1,75 @@
+{
+  "$comment": "Source and service icons (DSN-007). Key = stable service id (PaSourceIcon.<camelCase> in code); icon = a name from icons/manifest.json. kind: protocol (generic technology, neutral glyph), brand (a third-party product: guidelines link required, must also be listed in design/LICENSES.md), own (Kinolune). mark: neutral = our own glyph, the product is named in text only; official = the owner's file, allowed only with a row in design/LICENSES.md and tools/legal/policy.toml brand_allowed. Check: npm run icons:lint; generate: npm run icons:build.",
+  "services": {
+    "local": { "icon": "source-folder", "kind": "protocol", "mark": "neutral" },
+    "smb": { "icon": "network-share", "kind": "protocol", "mark": "neutral" },
+    "nfs": { "icon": "network-share", "kind": "protocol", "mark": "neutral" },
+    "webdav": { "icon": "source-remote-folder", "kind": "protocol", "mark": "neutral" },
+    "sftp": { "icon": "source-secure-folder", "kind": "protocol", "mark": "neutral" },
+    "ftp": { "icon": "source-transfer-folder", "kind": "protocol", "mark": "neutral" },
+    "dlna": { "icon": "source-upnp", "kind": "protocol", "mark": "neutral" },
+    "subsonic": { "icon": "source-music-server", "kind": "protocol", "mark": "neutral" },
+    "playlist": { "icon": "source-playlist", "kind": "protocol", "mark": "neutral" },
+    "kinolune": { "icon": "source-kinolune", "kind": "own", "mark": "official" },
+    "plex": {
+      "icon": "source-media-server",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://www.plex.tv/about/privacy-legal/plex-trademarks-and-guidelines/"
+    },
+    "jellyfin": {
+      "icon": "source-media-server",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://jellyfin.org/docs/general/contributing/branding/"
+    },
+    "emby": {
+      "icon": "source-media-server",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://emby.media/community/topic/50879-logo-usage-guidelines/"
+    },
+    "nextcloud": {
+      "icon": "source-sync-folder",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://nextcloud.com/trademarks/"
+    },
+    "mega": {
+      "icon": "source-cloud",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://mega.io/terms"
+    },
+    "google-drive": {
+      "icon": "source-cloud",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://developers.google.com/workspace/drive/api/guides/branding"
+    },
+    "onedrive": {
+      "icon": "source-cloud",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks/usage/general"
+    },
+    "dropbox": {
+      "icon": "source-cloud",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://docs.dropboxapi.com/dropbox-api/docs/developer-resources/branding-guide"
+    },
+    "twitch": {
+      "icon": "live",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://brand.twitch.com/"
+    },
+    "tmdb": {
+      "icon": "source-metadata",
+      "kind": "brand",
+      "mark": "neutral",
+      "guidelines": "https://www.themoviedb.org/about/logos-attribution"
+    }
+  }
+}

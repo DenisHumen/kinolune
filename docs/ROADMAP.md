@@ -2058,10 +2058,11 @@ project_alpha/
   - deps: DSN-001, DEC-004 · size: L · parallel: yes · веха: M5 · ref: 01 §5.2 п.3
   - done when: все платформенные ассеты генерируются из мастер-файлов скриптом.
   - Итог: знак, словесный знак, акцент `color.lune`, Android (adaptive, themed, TV-баннер), Linux, Windows ICO, веб и плейсхолдеры — `design/brand/`; Apple-слои, MSIX, AppStream и пустые состояния перенесены в DSN-016.
-- [ ] **DSN-007** Иконки источников и сервисов
+- [x] **DSN-007** Иконки источников и сервисов
   - Что: нейтральные иконки протоколов; Plex, Jellyfin, Emby, Twitch и TMDB — только официальные ассеты и строго по их brand guidelines (проверка в LEGAL-009).
   - deps: DSN-004, LEGAL-009 · size: S · parallel: yes · веха: M4 · ref: 01 §4.8, 06 §1.5
   - done when: на каждый brand-ассет есть ссылка на гайдлайн в `LICENSES.md`.
+  - Сделано: группа иконок `source` (глифы Lucide и свой полумесяц знака для своего сервера) и реестр `design/icons/sources.json` — 20 источников и сервисов (протоколы, Plex, Jellyfin, Emby, Nextcloud, облака, Twitch, TMDB) → глиф и ссылка на brand guidelines; генерируются `PaSourceIcon` для Flutter и Swift, плитка `PaSourceBadge` на токенах стекла; приложение рисует типы источников этими глифами вместо Material. Чужих логотипов нет: их guidelines запрещают логотип как знак совместимости или требуют разрешения — у каждого продукта ссылка в таблице `design/LICENSES.md`, `icons:lint` её требует, официальный логотип пропускается только со строкой там и в `brand_allowed`.
 - [ ] **DSN-008** Макеты: TV как референс
   - Что: Home, сетка, Detail фильма и сериала, OSD плеера, настройки, источники, профили, «Состояние»; затем адаптации для телефона, планшета и десктопа; без ассетов и текстов Infuse.
   - deps: DSN-002 · size: L · parallel: yes · веха: M1 · ref: 01 §2, §4.10 п.6
