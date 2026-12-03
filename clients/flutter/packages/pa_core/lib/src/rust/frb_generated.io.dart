@@ -30,6 +30,7 @@ import 'api/library_query.dart';
 import 'api/live_uploads.dart';
 import 'api/lyrics.dart';
 import 'api/music.dart';
+import 'api/nextcloud.dart';
 import 'api/offline.dart';
 import 'api/personal_media.dart';
 import 'api/plex.dart';
@@ -105,6 +106,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreLiveProxyPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxyPtr;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_CoreNextcloudPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloudPtr;
 
   CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreOfflinePtr => wire
@@ -230,6 +235,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreLiveProxy
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxy(
+    dynamic raw,
+  );
+
+  @protected
+  CoreNextcloud
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
     dynamic raw,
   );
 
@@ -392,6 +403,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreLiveProxy
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxy(
+    dynamic raw,
+  );
+
+  @protected
+  CoreNextcloud
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
     dynamic raw,
   );
 
@@ -570,6 +587,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreLiveProxy
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxy(
+    dynamic raw,
+  );
+
+  @protected
+  CoreNextcloud
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
     dynamic raw,
   );
 
@@ -864,6 +887,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreMetadataSettings dco_decode_box_autoadd_core_metadata_settings(
+    dynamic raw,
+  );
+
+  @protected
+  CoreNextcloudAccount dco_decode_box_autoadd_core_nextcloud_account(
     dynamic raw,
   );
 
@@ -1387,6 +1415,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreNearbyFamily dco_decode_core_nearby_family(dynamic raw);
+
+  @protected
+  CoreNextcloudAccount dco_decode_core_nextcloud_account(dynamic raw);
+
+  @protected
+  CoreNextcloudFolder dco_decode_core_nextcloud_folder(dynamic raw);
+
+  @protected
+  CoreNextcloudSignedIn dco_decode_core_nextcloud_signed_in(dynamic raw);
+
+  @protected
+  CoreNextcloudStart dco_decode_core_nextcloud_start(dynamic raw);
 
   @protected
   CoreNfoReport dco_decode_core_nfo_report(dynamic raw);
@@ -2086,6 +2126,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreNearbyFamily> dco_decode_list_core_nearby_family(dynamic raw);
 
   @protected
+  List<CoreNextcloudFolder> dco_decode_list_core_nextcloud_folder(dynamic raw);
+
+  @protected
   List<CoreNfoTarget> dco_decode_list_core_nfo_target(dynamic raw);
 
   @protected
@@ -2414,6 +2457,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreMatchSignals? dco_decode_opt_box_autoadd_core_match_signals(dynamic raw);
 
   @protected
+  CoreNextcloudAccount? dco_decode_opt_box_autoadd_core_nextcloud_account(
+    dynamic raw,
+  );
+
+  @protected
   CoreOfflineDownload? dco_decode_opt_box_autoadd_core_offline_download(
     dynamic raw,
   );
@@ -2695,6 +2743,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreNextcloud
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreOffline
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreOffline(
     SseDeserializer deserializer,
@@ -2853,6 +2907,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreLiveProxy
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxy(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreNextcloud
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
     SseDeserializer deserializer,
   );
 
@@ -3023,6 +3083,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreLiveProxy
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxy(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreNextcloud
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
     SseDeserializer deserializer,
   );
 
@@ -3383,6 +3449,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreMetadataSettings sse_decode_box_autoadd_core_metadata_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreNextcloudAccount sse_decode_box_autoadd_core_nextcloud_account(
     SseDeserializer deserializer,
   );
 
@@ -4050,6 +4121,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreNearbyFamily sse_decode_core_nearby_family(SseDeserializer deserializer);
+
+  @protected
+  CoreNextcloudAccount sse_decode_core_nextcloud_account(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreNextcloudFolder sse_decode_core_nextcloud_folder(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreNextcloudSignedIn sse_decode_core_nextcloud_signed_in(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreNextcloudStart sse_decode_core_nextcloud_start(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreNfoReport sse_decode_core_nfo_report(SseDeserializer deserializer);
@@ -4967,6 +5058,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreNextcloudFolder> sse_decode_list_core_nextcloud_folder(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreNfoTarget> sse_decode_list_core_nfo_target(
     SseDeserializer deserializer,
   );
@@ -5465,6 +5561,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreNextcloudAccount? sse_decode_opt_box_autoadd_core_nextcloud_account(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreOfflineDownload? sse_decode_opt_box_autoadd_core_offline_download(
     SseDeserializer deserializer,
   );
@@ -5810,6 +5911,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
+    CoreNextcloud self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreOffline(
     CoreOffline self,
     SseSerializer serializer,
@@ -5994,6 +6102,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxy(
     CoreLiveProxy self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
+    CoreNextcloud self,
     SseSerializer serializer,
   );
 
@@ -6205,6 +6320,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxy(
     CoreLiveProxy self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
+    CoreNextcloud self,
     SseSerializer serializer,
   );
 
@@ -6635,6 +6757,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_metadata_settings(
     CoreMetadataSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_nextcloud_account(
+    CoreNextcloudAccount self,
     SseSerializer serializer,
   );
 
@@ -7538,6 +7666,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_nearby_family(
     CoreNearbyFamily self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_nextcloud_account(
+    CoreNextcloudAccount self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_nextcloud_folder(
+    CoreNextcloudFolder self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_nextcloud_signed_in(
+    CoreNextcloudSignedIn self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_nextcloud_start(
+    CoreNextcloudStart self,
     SseSerializer serializer,
   );
 
@@ -8769,6 +8921,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_nextcloud_folder(
+    List<CoreNextcloudFolder> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_nfo_target(
     List<CoreNfoTarget> self,
     SseSerializer serializer,
@@ -9380,6 +9538,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_match_signals(
     CoreMatchSignals? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_nextcloud_account(
+    CoreNextcloudAccount? self,
     SseSerializer serializer,
   );
 
@@ -10010,6 +10174,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxy =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreLiveProxyPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloudPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloudPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloudPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloud =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreNextcloudPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void

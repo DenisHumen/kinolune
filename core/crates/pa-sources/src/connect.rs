@@ -135,6 +135,10 @@ fn backend(
             if let Some(b) = o.read_ahead_bytes {
                 c = c.with_read_ahead(usize::try_from(b).unwrap_or(usize::MAX));
             }
+            if let Some(nc) = &o.nextcloud {
+                // NET-025: ETag rescans, chunked uploads.
+                return Ok(Box::new(pa_nextcloud::NextcloudFs::new(c, nc.chunked)?));
+            }
             Ok(Box::new(WebDavFs::new(c)?))
         }
         SourceKind::Jellyfin | SourceKind::Emby => {

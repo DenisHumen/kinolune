@@ -258,6 +258,8 @@ void main() {
         'availability',
         // DIST-032: Wi-Fi and network from Home.
         'network',
+        // NET-025: the Nextcloud sign-in.
+        'nextcloud',
         // UI-057: when the next episode of an ongoing show airs.
         'airing',
         // UI-064: unpaired folder sync and the server's AniDB account.

@@ -71,8 +71,8 @@
 
 - `enc: "plain"` — `body` содержит JSON из `outbox::encode`: `{"schema_version":…, "data":{операция}}`. Это та же строка, что лежит в `sync_outbox.payload`.
 - Другие значения `enc` зарезервированы под шифрование всей операции; тогда `body` — base64 шифротекста.
-- `SYNC-010` (ADR-NNNN) шифрует не payload, а одно поле: в `source.upsert` пароль источника лежит в `secret` как контейнер `sb1.<эпоха>.<base64url(nonce ‖ box)>` (NaCl secretbox, ключ HKDF из ключа семьи и `source:<sync_id>`, `pa_sync::seal`). Настройки источника (`config`, JSON без учётных данных) и `source.delete {source}` идут открытым текстом внутри `enc: "plain"`. Операция с `config`, где есть ключ `password`/`secret`/`token`/`credential`, или с `secret` не в формате контейнера не проходит проверку.
-- `TWI-045` (ADR-NNNN, вход в Twitch на всех своих устройствах): `twitch_auth.set {profile, user_id, login, secret}` — пара токенов в `secret`, тот же контейнер `sb1.…` с контекстом ключа `twitch-auth:<profile>:<user_id>`; `user_id` — только цифры (до 32), `login` — `[a-z0-9_]` до 25 символов, иначе операция не проходит проверку. `twitch_auth.clear {profile, user_id}` — надгробие того же регистра `twitch_auth/<profile>` («выйти на всех устройствах»); `twitch_auth.device {profile, device, active}` — берёт ли устройство общий вход (регистр `twitch_auth_device/<profile>/<device>`).
+- `SYNC-010` (ADR-0074) шифрует не payload, а одно поле: в `source.upsert` пароль источника лежит в `secret` как контейнер `sb1.<эпоха>.<base64url(nonce ‖ box)>` (NaCl secretbox, ключ HKDF из ключа семьи и `source:<sync_id>`, `pa_sync::seal`). Настройки источника (`config`, JSON без учётных данных) и `source.delete {source}` идут открытым текстом внутри `enc: "plain"`. Операция с `config`, где есть ключ `password`/`secret`/`token`/`credential`, или с `secret` не в формате контейнера не проходит проверку.
+- `TWI-045` (ADR-0205, вход в Twitch на всех своих устройствах): `twitch_auth.set {profile, user_id, login, secret}` — пара токенов в `secret`, тот же контейнер `sb1.…` с контекстом ключа `twitch-auth:<profile>:<user_id>`; `user_id` — только цифры (до 32), `login` — `[a-z0-9_]` до 25 символов, иначе операция не проходит проверку. `twitch_auth.clear {profile, user_id}` — надгробие того же регистра `twitch_auth/<profile>` («выйти на всех устройствах»); `twitch_auth.device {profile, device, active}` — берёт ли устройство общий вход (регистр `twitch_auth_device/<profile>/<device>`).
 
 Хабу нужен только `op_id` вне payload: по нему он дедуплицирует и подтверждает. Поэтому хаб может хранить операции, которые не может прочитать. Получатель проверяет, что `op_id` внутри payload совпадает с внешним.
 
@@ -219,7 +219,7 @@ sequenceDiagram
 
 > Задача `SYNC-008` · реализация: `server/src/sync/` · тесты: `server/tests/sync_hub.rs`.
 
-- **Адрес:** WebSocket `wss://<сервер>:<порт>/api/v1/sync` (порт по умолчанию 8487; `ws://` — только если на сервере TLS выключен явной опцией). Сервер находится в LAN по DNS-SD `_projectalpha._tcp` (анонс и pinning сертификата по TXT `fp` — `SRV-004`, ADR-NNNN), вне дома — через iroh или VPN пользователя. Кадры — текстовые, не больше `MAX_FRAME_LEN`; бинарный кадр получает `bad_message`.
+- **Адрес:** WebSocket `wss://<сервер>:<порт>/api/v1/sync` (порт по умолчанию 8487; `ws://` — только если на сервере TLS выключен явной опцией). Сервер находится в LAN по DNS-SD `_projectalpha._tcp` (анонс и pinning сертификата по TXT `fp` — `SRV-004`, ADR-0029), вне дома — через iroh или VPN пользователя. Кадры — текстовые, не больше `MAX_FRAME_LEN`; бинарный кадр получает `bad_message`.
 - **Рукопожатие:** сервер шлёт `hello{role:"hub", device_id, head}` сразу после upgrade. `device_id` хаба постоянный и хранится вместе с журналом. На `hello` ждёт 10 с.
 - **Журнал:** SQLite `sync.sqlite3` в каталоге данных сервера (отдельно от `library.sqlite3`: схема медиатеки общая с клиентами). Семантика — как у `pa_sync::proto::Journal`, проверяется тестом на совпадение ответов. Компактизации пока нет.
 - **Журналы узлов (`SYNC-017`, §5.1):** таблица `node_log` в том же файле (схема 2), при старте загружается в память. `hello` хаба несёт `vv`. Устройству версии 2 с `hello.vv` хаб после рукопожатия шлёт записи, которых у него нет, и `want` на свои дыры; отвечает на `vv`, `want` и `digest` (дайджест хаба — по журналам). Испорченная запись не подтверждается — в ответ `want`. Операции устройств версии 1 хаб записывает в свой журнал (`origin` = `device_id` хаба). При обновлении со схемы 1 операции журнала в порядке `seq` становятся журналом хаба — одинаково при каждом открытии. Запись `node_log`, изменённая на диске, при загрузке не проходит цепочку и запрашивается у соседей заново.
@@ -232,7 +232,7 @@ sequenceDiagram
 
 ### 8.1. Семья серверов (`SRV-022`)
 
-> Реализация: `server/src/family.rs`, `server/src/sync/` · тесты: `server/tests/family.rs` · ADR-NNNN «Семья серверов».
+> Реализация: `server/src/family.rs`, `server/src/sync/` · тесты: `server/tests/family.rs` · ADR-0193 «Семья серверов».
 
 - **Кто в семье:** серверы с одинаковым ключом `[family] key` (`ALPHA_MEDIA_FAMILY_KEY`, от 16 символов). Ключ в сеть не передаётся; в mDNS-анонсе `_projectalpha._tcp` — TXT `fam` = первые 16 hex SHA-256(`"kinolune.family.id.v1\0"` ‖ ключ семьи), по нему сервер узнаёт своих. Ключ семьи внутри — SHA-256(`"kinolune.family.key.v1\0"` ‖ секрет без пробелов по краям).
 - **Связь:** каждый сервер подключается к `/api/v1/sync` каждого известного члена (найден по `fam` или указан в `[family] peers`) как узел протокола 2: `hello{role:"hub", device_id:<server_id>, nonce, vv}`. `nonce` члена семьи — 96 hex-символов (у устройств — 64): по нему хаб выбирает проверку ключом семьи вместо ключа устройства.
