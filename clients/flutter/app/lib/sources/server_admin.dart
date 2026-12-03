@@ -291,8 +291,69 @@ abstract class ServerSession {
   Future<void> signOut();
 }
 
+/// Who must update so the app and a server work together (PKG-001).
+enum ServerCompatAdvice {
+  compatible,
+
+  /// A newer app speaks this server's API.
+  updateApp,
+
+  /// The server is too old for this app (or, from the server's own check,
+  /// for the newest app).
+  updateServer,
+
+  /// The server is newer than every published app (development build).
+  aheadOfApps,
+  unknown;
+
+  static ServerCompatAdvice fromCore(String? code) => switch (code) {
+    'compatible' => compatible,
+    'update_app' => updateApp,
+    'update_server' => updateServer,
+    'ahead_of_apps' => aheadOfApps,
+    _ => unknown,
+  };
+}
+
+/// The app's and the server's view of their compatibility, by the signed
+/// `releases.json` (PKG-001, ADR-0212).
+class ServerCompat {
+  const ServerCompat({
+    required this.serverMajor,
+    this.app = ServerCompatAdvice.compatible,
+    this.appVersion,
+    this.server,
+    this.serverAppVersion,
+  });
+
+  /// API major of the server.
+  final int serverMajor;
+
+  /// This app and the server: compatible, update the app (to
+  /// [appVersion] when a release is known) or update the server.
+  final ServerCompatAdvice app;
+  final String? appVersion;
+
+  /// The server's own check against the newest app of its channel; null
+  /// when it has not checked.
+  final ServerCompatAdvice? server;
+
+  /// The app release the server's advice is about.
+  final String? serverAppVersion;
+
+  /// Nothing to tell the user.
+  bool get fine =>
+      app == ServerCompatAdvice.compatible &&
+      server != ServerCompatAdvice.updateServer;
+}
+
 /// Talks to servers before a session exists.
 abstract class ServerSetupLink {
+  /// Who must update so this app and the server at [address] work
+  /// together; reads the channel's signed `releases.json` only when they
+  /// do not. Works for a server too far for [probe].
+  Future<ServerCompat> compat(String address, {String? fingerprint});
+
   /// Who the server at [address] is; with [fingerprint] (mDNS TXT `fp`)
   /// its certificate must be that one.
   Future<ServerProbe> probe(String address, {String? fingerprint});

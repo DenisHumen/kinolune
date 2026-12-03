@@ -32,6 +32,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
+import 'server_compat_notice.dart';
 
 /// Steps of the setup after the server answered.
 enum ServerSetupStep { owner, folders, scan }
@@ -277,7 +278,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen> {
     final probe = _probe;
     final Widget body;
     if (_probeError case final e?) {
-      body = _CheckFailed(error: e, onRetry: _check);
+      body = _CheckFailed(error: e, onRetry: _check, server: widget.server);
     } else if (probe == null) {
       body = _Busy(text: l.serverSetupChecking);
     } else if (!probe.setupRequired && _session == null) {
@@ -416,10 +417,15 @@ class _ErrorLine extends StatelessWidget {
 }
 
 class _CheckFailed extends StatelessWidget {
-  const _CheckFailed({required this.error, required this.onRetry});
+  const _CheckFailed({
+    required this.error,
+    required this.onRetry,
+    required this.server,
+  });
 
   final Object error;
   final VoidCallback onRetry;
+  final DiscoveredServer server;
 
   @override
   Widget build(BuildContext context) {
@@ -428,6 +434,14 @@ class _CheckFailed extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _ErrorLine(serverErrorText(l, error)),
+        // PKG-001: who must update, by the signed releases.json.
+        if (error case ServerAdminException(
+          code: ServerErrorCode.incompatible,
+        ))
+          ServerCompatNotice(
+            address: server.address,
+            fingerprint: server.fingerprint,
+          ),
         const SizedBox(height: 12),
         KButton(
           key: const ValueKey('server-setup-retry'),

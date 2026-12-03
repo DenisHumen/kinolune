@@ -152,3 +152,77 @@ fn server_side_advice() {
         }
     );
 }
+
+#[test]
+fn client_window_follows_adr_0118() {
+    assert_eq!(ServerApi::of_client(2), api(2));
+    assert_eq!(ServerApi::of_client(1).min_major, 1);
+    assert_eq!(ClientAdvice::UpdateServer.code(), "update_server");
+    let a = ServerAdvice::AheadOfApps {
+        app_version: "1.0.0".into(),
+    };
+    assert_eq!((a.code(), a.app_version()), ("ahead_of_apps", Some("1.0.0")));
+}
+
+/// Serves fixed files by URL.
+struct Files(Vec<(String, u16, Vec<u8>)>);
+
+impl pa_remote_config::ConfigFetcher for Files {
+    fn get(
+        &self,
+        url: &str,
+        _: Option<&str>,
+    ) -> Result<pa_remote_config::Fetched, pa_remote_config::FetchError> {
+        let (_, status, body) = self
+            .0
+            .iter()
+            .find(|(u, ..)| u == url)
+            .ok_or_else(|| pa_remote_config::FetchError("connection failed".into()))?;
+        Ok(pa_remote_config::Fetched {
+            status: *status,
+            etag: None,
+            body: body.clone(),
+        })
+    }
+}
+
+#[test]
+fn fetch_latest_verifies_the_channel_manifest() {
+    let s = TestSigner::generate();
+    let sig = s.sign_file(FIXTURE.as_bytes(), MANIFEST_FILE);
+    let url = crate::manifest::manifest_url(Channel::Beta);
+    let files = Files(vec![
+        (url.clone(), 200, FIXTURE.as_bytes().to_vec()),
+        (format!("{url}.minisig"), 200, sig.into_bytes()),
+    ]);
+    let m = fetch_latest(&files, None, &s.public_b64(), Channel::Beta).unwrap();
+    assert!(m.compat.is_some());
+
+    // Another key: refused.
+    let other = TestSigner::generate();
+    assert!(matches!(
+        fetch_latest(&files, None, &other.public_b64(), Channel::Beta),
+        Err(LatestError::Manifest(ManifestError::BadSignature(_)))
+    ));
+    // A mirror URL, signature missing there.
+    let mirror = Files(vec![(
+        "https://mirror.example/app/releases.json".into(),
+        200,
+        FIXTURE.as_bytes().to_vec(),
+    )]);
+    assert!(matches!(
+        fetch_latest(
+            &mirror,
+            Some("https://mirror.example/app/releases.json"),
+            &s.public_b64(),
+            Channel::Beta
+        ),
+        Err(LatestError::Offline(_))
+    ));
+    // Nothing published yet.
+    let empty = Files(vec![(url, 404, Vec::new())]);
+    assert!(matches!(
+        fetch_latest(&empty, None, &s.public_b64(), Channel::Beta),
+        Err(LatestError::Status(404))
+    ));
+}

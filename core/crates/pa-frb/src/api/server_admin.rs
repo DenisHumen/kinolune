@@ -110,6 +110,87 @@ pub fn server_probe(
     })
 }
 
+/// Compatibility of this app and a server (PKG-001, ADR-0212).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerCompat {
+    /// API major of the server (`/health`).
+    pub server_major: u32,
+    /// The app's view: `compatible`, `update_app` or `update_server`.
+    pub app_advice: String,
+    /// `update_app`: the release to update to; `None` when no published
+    /// release knows this server yet.
+    pub app_version: Option<String>,
+    /// The server's own view of the current apps (from its channel's
+    /// manifest): `compatible`, `update_server`, `ahead_of_apps`,
+    /// `unknown`; `None` for a server that has not checked (or is older).
+    pub server_advice: Option<String>,
+    /// The newest app release the server's advice is about.
+    pub server_app_version: Option<String>,
+}
+
+/// Asks the server at `address` for its API major (also when it is too far
+/// for this app) and reads the app channel's signed `releases.json`
+/// (`beta`: the beta channel) to say who must update. `release_key`: the
+/// key from `CoreRemoteConfig::release_public_key`, else the built-in one.
+/// The manifest is optional: offline, the advice falls back to the API
+/// majors alone. Blocks on the network.
+pub fn server_compat(
+    address: String,
+    expected_fingerprint: Option<String>,
+    release_key: Option<String>,
+    beta: bool,
+) -> AdminResult<CoreServerCompat> {
+    use pa_update::compat::{ClientAdvice, ServerApi, client_advice, fetch_latest};
+    use pa_update::manifest::Channel;
+
+    let p = pa_remote::probe_unchecked(&address, PROBE_TIMEOUT)?;
+    let seen = p.fingerprint.map(|f| f.to_string());
+    if let Some(expected) = expected_fingerprint
+        .as_deref()
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        && seen.as_deref().map(str::to_ascii_lowercase) != Some(expected.to_ascii_lowercase())
+    {
+        return Err(CoreServerAdminError {
+            code: "untrusted".into(),
+            message: "the server presents another certificate than it announced".into(),
+        });
+    }
+    let own = ServerApi::of_client(pa_remote::API_MAJOR);
+    let server_major = p.health.api.major;
+    // The manifest matters only when the two do not get along.
+    let latest = if own.accepts(server_major) {
+        None
+    } else {
+        let key = release_key
+            .filter(|k| !k.trim().is_empty())
+            .or_else(|| {
+                pa_remote_config::builtin()
+                    .release_public_key()
+                    .map(str::to_owned)
+            });
+        let channel = if beta { Channel::Beta } else { Channel::Stable };
+        key.and_then(|key| {
+            let fetcher = pa_remote_config::UreqFetcher::new(crate::api::remote_config::USER_AGENT);
+            // Offline or not published yet: advise by the majors alone.
+            fetch_latest(&fetcher, None, &key, channel).ok()
+        })
+    };
+    let advice = client_advice(&own, server_major, latest.as_ref());
+    let app_version = match &advice {
+        ClientAdvice::UpdateApp { version } => version.clone(),
+        _ => None,
+    };
+    let server = p.health.compat;
+    Ok(CoreServerCompat {
+        server_major,
+        app_advice: advice.code().into(),
+        app_version,
+        server_advice: server.as_ref().map(|c| c.advice.clone()),
+        server_app_version: server.and_then(|c| c.app_version),
+    })
+}
+
 /// A folder on the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoreServerFolder {

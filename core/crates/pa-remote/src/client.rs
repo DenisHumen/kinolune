@@ -190,6 +190,20 @@ pub struct Probe {
 /// [`Error::Address`], [`Error::Network`], [`Error::Incompatible`] for a
 /// server whose API major is too far from ours.
 pub fn probe(address: &str, timeout: Duration) -> Result<Probe> {
+    let p = probe_unchecked(address, timeout)?;
+    check_health(&p.health)?;
+    Ok(p)
+}
+
+/// [`probe`] without the API major check: the caller wants to know how far
+/// the server is (PKG-001, the compatibility advice). Still refuses
+/// something that is not a Kinolune server.
+///
+/// # Errors
+///
+/// [`Error::Address`], [`Error::Network`], [`Error::Incompatible`] for a
+/// service that is not a Kinolune server.
+pub fn probe_unchecked(address: &str, timeout: Duration) -> Result<Probe> {
     let address = normalize_address(address)?;
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let capture = Arc::new(Capture {
@@ -215,7 +229,7 @@ pub fn probe(address: &str, timeout: Duration) -> Result<Probe> {
         .send()
         .map_err(|e| network(&e))?;
     let health: Health = read_json(response)?;
-    check_health(&health)?;
+    check_service(&health)?;
     let fingerprint = address
         .starts_with("https://")
         .then(|| *lock(&capture.seen))
@@ -227,13 +241,18 @@ pub fn probe(address: &str, timeout: Duration) -> Result<Probe> {
     })
 }
 
-fn check_health(health: &Health) -> Result<()> {
+fn check_service(health: &Health) -> Result<()> {
     if health.service != crate::SERVICE {
         return Err(Error::Incompatible(format!(
             "not a Kinolune server ({:?})",
             health.service
         )));
     }
+    Ok(())
+}
+
+fn check_health(health: &Health) -> Result<()> {
+    check_service(health)?;
     if !pa_discovery::api_compatible(API_MAJOR, health.api.major) {
         return Err(Error::Incompatible(format!(
             "server API v{} is too far from v{API_MAJOR}: update the {}",
