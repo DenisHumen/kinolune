@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'remote_config.dart';
 import 'twitch_live.dart';
 
-// These functions are ignored because they are not marked as `pub`: `alert_gate`, `alerts_allowed`, `broadcaster_type`, `cached_vod`, `call`, `category_of`, `chat_access`, `clip_result`, `db_path`, `db`, `failed`, `link_vod`, `live_api`, `live_profile`, `model_streamer`, `new`, `non_empty`, `now_ms`, `remember_categories`, `runtime`, `signed_api`, `signed`, `start_login_with`, `store_gql_chapters`, `stream_of`, `twitch_code`, `video_of`
+// These functions are ignored because they are not marked as `pub`: `alert_gate`, `alerts_allowed`, `auth_parts`, `broadcaster_type`, `cached_vod`, `call`, `category_of`, `chat_access`, `clip_result`, `db_path`, `db`, `failed`, `link_vod`, `live_api`, `live_profile`, `model_streamer`, `new`, `non_empty`, `now_ms`, `remember_categories`, `runtime`, `signed_api`, `signed`, `start_login_with`, `store_gql_chapters`, `stream_of`, `twitch_code`, `video_of`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Api`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `with_helix`
@@ -54,12 +54,27 @@ abstract class CoreTwitch implements RustOpaqueInterface {
     required int limit,
   });
 
+  /// How many accounts follow the channel («О канале», TWI-036): any
+  /// viewer's sign-in gets the total of `channels/followers`. `None`
+  /// when Twitch did not say.
+  Future<PlatformInt64?> channelFollowers({required String userId});
+
   /// VODs of a channel from Helix (`archive`, `highlight` or `upload`;
   /// empty = all), stored in the cache and returned with progress,
   /// expiry and saved files.
   Future<List<CoreTwitchVideo>> channelVideos({
     required String userId,
     required String videoType,
+    required int limit,
+  });
+
+  /// [`Self::channel_videos`] in the order of the channel page's
+  /// «Новые / Популярные» (TWI-036): `sort` is `time` (default) or
+  /// `views`; the answer keeps Helix's order.
+  Future<List<CoreTwitchVideo>> channelVideosSorted({
+    required String userId,
+    required String videoType,
+    required String sort,
     required int limit,
   });
 
@@ -78,6 +93,16 @@ abstract class CoreTwitch implements RustOpaqueInterface {
   Future<List<CoreTwitchClip>> clips({
     required String userId,
     required int limit,
+  });
+
+  /// Clips of a channel made since `started_at_ms` (the channel page's
+  /// «24 часа / 7 дней / 30 дней», TWI-036; `None`: all time), most
+  /// viewed first. Helix ends a range without `ended_at` a week after
+  /// its start, so the range ends now.
+  Future<List<CoreTwitchClip>> clipsSince({
+    required String userId,
+    required int limit,
+    PlatformInt64? startedAtMs,
   });
 
   /// Started VODs, latest first: the Twitch part of "Continue watching".

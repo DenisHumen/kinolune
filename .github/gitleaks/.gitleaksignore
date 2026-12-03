@@ -34,3 +34,6 @@ ac159c94a0dbcf8c52ba1be9fd8e1f9c8e89ab25:tools/remote-config/remote-config.next.
 # DIST-018 installer test (reviewed 2026-11-26): the public NT-hash test vector of the word
 # "password" (MD4 of UTF-16LE "password"), not a secret; the table was removed in a later commit.
 f482bb531359eb20968d093f8e6906a217ed47b7:distro/installer/internal/install/samba_test.go:generic-api-key:27
+# TWI-045 tests: made-up token literals (validator and Debug-redaction tests), not real secrets
+cc6918a997ced408f4007362a32b373a2f3e828f:core/crates/pa-sync/src/twitch_auth.rs:generic-api-key:317
+cc6918a997ced408f4007362a32b373a2f3e828f:core/crates/pa-twitch/src/auth.rs:generic-api-key:1114

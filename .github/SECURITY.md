@@ -39,6 +39,8 @@
 
 У проекта нет своих серверов и облака (ADR-0004), поэтому «серверных» уязвимостей проекта нет. Медиасервер и NAS-ОС работают у пользователя, и уязвимости в них входят в область.
 
+Сейчас у проекта нет своих серверов. Когда появятся бэкенд Kinolune+ (подписка, ADR-0136) и зеркала образов ОС, они тоже войдут в область, и этот раздел будет обновлён. Модель угроз проекта: [docs/dev/threat-model.md](../docs/dev/threat-model.md).
+
 ## Поддерживаемые версии
 
 До выхода 1.0 исправления выпускаются только для последней версии каждого компонента (`app`, `server`, `distro`). После 1.0 политика будет уточнена здесь.
@@ -57,6 +59,6 @@ Report privately via GitHub Private Vulnerability Reporting: **Security → Repo
 
 Timelines: acknowledgement within 7 days; initial assessment within 14 days; fixes for critical and high severity issues targeted within 30 days of confirmation; coordinated public disclosure after a fix is released and no later than 90 days after the report unless agreed otherwise. We credit reporters on request and request CVEs through GitHub Security Advisories.
 
-Scope: all code in this repository and builds published from it (GitHub Releases, app stores). Out of scope: third-party libraries without project-specific impact (please report upstream), third-party services, and attacks that require physical access to an unlocked device. The project runs no servers of its own.
+Scope: all code in this repository and builds published from it (GitHub Releases, app stores). Out of scope: third-party libraries without project-specific impact (please report upstream), third-party services, and attacks that require physical access to an unlocked device. The project runs no servers of its own yet; the future Kinolune+ backend and OS image mirrors will be in scope once they exist. Threat model: [docs/dev/threat-model.md](../docs/dev/threat-model.md).
 
 Supported versions: until 1.0, only the latest release of each component receives fixes.

@@ -2993,6 +2993,7 @@ dependencies = [
  "pa-library",
  "pa-metadata",
  "pa-model",
+ "pa-pairing",
  "pa-probe",
  "pa-proxy",
  "pa-recognition",
@@ -3215,6 +3216,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "pa-recognition",
+ "quick-xml",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3444,9 +3446,11 @@ dependencies = [
  "pa-imagecache",
  "pa-jobs",
  "pa-library",
+ "pa-metadata",
  "pa-model",
  "pa-offline",
  "pa-pairing",
+ "pa-probe",
  "pa-proxy",
  "pa-remote",
  "pa-runtime",
@@ -3456,6 +3460,7 @@ dependencies = [
  "pa-sources",
  "pa-storage",
  "pa-sync",
+ "pa-trickplay",
  "pa-vfs",
  "proptest",
  "rcgen",
@@ -3522,6 +3527,7 @@ dependencies = [
  "pa-lan-probe",
  "pa-library",
  "pa-model",
+ "pa-pairing",
  "pa-plex",
  "pa-remote",
  "pa-runtime",
@@ -3581,6 +3587,7 @@ dependencies = [
  "pa-model",
  "pa-pairing",
  "pa-secrets",
+ "pa-twitch",
  "pa-vfs",
  "proptest",
  "rcgen",
@@ -3905,9 +3912,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"

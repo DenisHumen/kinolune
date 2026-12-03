@@ -35,4 +35,37 @@ void main() {
     ));
     expect(find.byType(PaIconView), findsOneWidget);
   });
+
+  test('every source has a glyph; third-party brands carry their guidelines',
+      () {
+    for (final s in PaSourceIcon.values) {
+      expect(s.icon.svg, startsWith('<svg'), reason: s.id);
+      expect(s.guidelines != null, s.kind == PaSourceKind.brand, reason: s.id);
+      if (s.guidelines != null) {
+        expect(s.guidelines, startsWith('https://'), reason: s.id);
+      }
+    }
+    expect(PaSourceIcon.plex.kind, PaSourceKind.brand);
+    expect(PaSourceIcon.smb.kind, PaSourceKind.protocol);
+    expect(PaSourceIcon.kinolune.icon, PaIcon.sourceKinolune);
+    expect(PaSourceIcon.googleDrive.id, 'google-drive');
+  });
+
+  testWidgets('PaSourceBadge: glass tile, accent crescent for Kinolune',
+      (tester) async {
+    await tester.pumpWidget(const Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(children: [
+        PaSourceBadge(PaSourceIcon.kinolune, semanticLabel: 'Kinolune'),
+        PaSourceBadge(PaSourceIcon.jellyfin, size: 32),
+      ]),
+    ));
+    expect(find.byType(PaSourceBadge), findsNWidgets(2));
+    expect(tester.getSize(find.byType(PaSourceBadge).last), const Size(32, 32));
+    expect(find.bySemanticsLabel('Kinolune'), findsOneWidget);
+    final dark = PaColorScheme.dark;
+    expect(
+        PaSourceBadge.glyphColor(PaSourceIcon.kinolune, dark), dark.textLink);
+    expect(PaSourceBadge.glyphColor(PaSourceIcon.plex, dark), dark.iconPrimary);
+  });
 }

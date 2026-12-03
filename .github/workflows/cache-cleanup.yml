@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Actions caches of closed PRs. A PR's caches (ref refs/pull/<n>/merge) are
+# readable only by that PR, yet they count against the repository's 10 GB
+# until LRU eviction pushes out the main caches every PR restores from. Every
+# night this deletes the caches of PRs that are closed or merged.
+#
+# Scheduled and manual only: runs from main with a token that may delete
+# caches (actions: write), never on PR code. No checkout, no third-party actions.
+
+name: Cache cleanup
+
+on:
+  schedule:
+    - cron: "7 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-cleanup
+  cancel-in-progress: false
+
+jobs:
+  closed-prs:
+    name: Delete caches of closed PRs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write # gh cache delete
+      pull-requests: read # gh pr view
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete
+        run: |
+          gh cache list --limit 1000 --json id,ref,sizeInBytes \
+            --jq '.[] | select(.ref | test("^refs/pull/[0-9]+/")) | "\(.id) \(.ref) \(.sizeInBytes)"' > caches.txt
+          freed=0; n=0
+          declare -A state
+          while read -r id ref size; do
+            pr=${ref#refs/pull/}; pr=${pr%%/*}
+            if [ -z "${state[$pr]:-}" ]; then
+              state[$pr]=$(gh pr view "$pr" --json state --jq .state 2>/dev/null || echo UNKNOWN)
+            fi
+            [ "${state[$pr]}" = OPEN ] && continue
+            [ "${state[$pr]}" = UNKNOWN ] && continue
+            if gh cache delete "$id"; then
+              freed=$((freed + size)); n=$((n + 1))
+            fi
+          done < caches.txt
+          echo "Deleted $n caches of closed PRs, $((freed / 1048576)) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
