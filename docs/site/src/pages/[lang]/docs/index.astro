@@ -1,0 +1,119 @@
+---
+// SPDX-License-Identifier: MPL-2.0
+// User guide hub (SITE-003): /uk/docs/, /en/docs/, /ru/docs/. Lists the
+// pages of docs/user and searches them. The search is a small inline script
+// over search.json, built with the site; without scripts the list stays.
+import Base from '../../../layouts/Base.astro';
+import { links, locales, useStrings, href } from '../../../i18n/strings.mjs';
+import { docPath, guide } from '../../../lib/userdocs.mjs';
+
+export function getStaticPaths() {
+  return locales.map((lang) => ({ params: { lang } }));
+}
+
+const { lang } = Astro.params;
+const t = useStrings(lang);
+const pages = await guide(lang);
+const ui = {
+  base: href(`${lang}/docs/`),
+  index: href(`${lang}/docs/search.json`),
+  none: t('docs.search.none'),
+  count: t('docs.search.count'),
+};
+---
+<Base lang={lang} title={t('docs.meta.title')} description={t('docs.meta.description')} path="docs/">
+  <section class="hero">
+    <h1>{t('docs.title')}</h1>
+    <p class="lead">{t('docs.lead')}</p>
+  </section>
+
+  <section class="docs-search" role="search" hidden data-search={JSON.stringify(ui)}>
+    <form>
+      <label for="docs-q" class="sr-only">{t('docs.search.label')}</label>
+      <input id="docs-q" name="q" type="search" autocomplete="off" placeholder={t('docs.search.placeholder')} />
+    </form>
+    <p class="muted small" aria-live="polite" id="docs-status"></p>
+    <ol class="docs-results" id="docs-results"></ol>
+  </section>
+
+  <section class="section" id="docs-list">
+    <ol class="docs-pages">
+      {pages.map((p) => (
+        <li class="card glass">
+          <h2 class="card-title"><a href={href(docPath(lang, p.slug))}>{p.title}</a></h2>
+          {p.fallback && <p class="badge">{t(`docs.lang.${p.lang}`)}</p>}
+          {p.headings.length > 0 && <p>{p.headings.map((h) => h.text).join(' · ')}</p>}
+        </li>
+      ))}
+    </ol>
+    <p class="muted small">
+      {t('docs.source.text')} <a href={`${links.repo}/tree/main/docs/user`} rel="noopener">docs/user</a>
+    </p>
+  </section>
+
+  <script is:inline>
+    // Search over the guide (SITE-003): every word of the query must occur
+    // in the section; title and heading matches rank first.
+    (() => {
+      const box = document.querySelector('[data-search]');
+      if (!box || !window.fetch) return;
+      const ui = JSON.parse(box.dataset.search);
+      const input = box.querySelector('input');
+      const status = box.querySelector('#docs-status');
+      const list = box.querySelector('#docs-results');
+      const listing = document.getElementById('docs-list');
+      const norm = (s) => s.toLowerCase().replace(/ё/g, 'е').normalize('NFKD').replace(/[̀-ͯ]/g, '');
+      let records = null;
+      box.hidden = false;
+      const load = () =>
+        (records ??= fetch(ui.index)
+          .then((r) => r.json())
+          .then((rs) => rs.map((r) => ({ ...r, h: norm(`${r.t} ${r.s}`), b: norm(r.x) }))));
+      const snippet = (raw, words) => {
+        const low = norm(raw);
+        const found = words.map((w) => low.indexOf(w)).filter((i) => i >= 0);
+        const at = found.length ? Math.max(0, Math.min(...found) - 60) : 0;
+        return (at ? '…' : '') + raw.slice(at, at + 220) + (raw.length > at + 220 ? '…' : '');
+      };
+      const show = async (q) => {
+        const words = norm(q).split(/\s+/).filter(Boolean);
+        list.replaceChildren();
+        listing.hidden = words.length > 0;
+        if (!words.length) {
+          status.textContent = '';
+          return;
+        }
+        const hits = (await load())
+          .filter((r) => words.every((w) => r.h.includes(w) || r.b.includes(w)))
+          .map((r) => ({ r, score: words.filter((w) => r.h.includes(w)).length }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 30);
+        status.textContent = hits.length ? ui.count.replace('{n}', hits.length) : ui.none;
+        for (const { r } of hits) {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = `${ui.base}${r.p}/${r.a ? '#' + r.a : ''}`;
+          a.textContent = r.s ? `${r.t} — ${r.s}` : r.t;
+          const p = document.createElement('p');
+          p.textContent = snippet(r.x, words);
+          li.append(a, p);
+          list.append(li);
+        }
+      };
+      let timer;
+      input.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => show(input.value), 120);
+      });
+      box.querySelector('form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        show(input.value);
+      });
+      const q = new URLSearchParams(location.search).get('q');
+      if (q) {
+        input.value = q;
+        show(q);
+      }
+    })();
+  </script>
+</Base>

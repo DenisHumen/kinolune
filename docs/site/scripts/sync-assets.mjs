@@ -3,8 +3,8 @@
 // generated design tokens (colours come only from here, so the palette v2
 // swap in design/tokens needs no site change), the logo, favicons and the
 // release screenshots, and the API spec and schemas (DOC-004). The copies
-// are git-ignored.
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+// are git-ignored. The user guide's screenshots too (SITE-003).
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,6 +27,19 @@ const files = [
   ['docs/api/releases.schema.json', 'public/api/releases.schema.json'],
   ['docs/api/channels.schema.json', 'public/api/channels.schema.json'],
 ];
+
+// User guide (SITE-003): the screenshots that docs/user pages show
+// (../../screenshots/…), copied to src/generated/userdocs/ so that the build
+// only sees and optimizes those, not the whole docs/screenshots tree.
+const userDir = join(repo, 'docs/user');
+const shots = new Set();
+for (const lang of readdirSync(userDir).filter((d) => /^[a-z]{2}$/.test(d))) {
+  for (const file of readdirSync(join(userDir, lang)).filter((f) => f.endsWith('.md'))) {
+    const md = readFileSync(join(userDir, lang, file), 'utf8');
+    for (const m of md.matchAll(/!\[[^\]]*\]\(\.\.\/\.\.\/screenshots\/([^)\s]+)/g)) shots.add(m[1]);
+  }
+}
+for (const shot of shots) files.push([`docs/screenshots/${shot}`, `src/generated/userdocs/${shot}`]);
 
 rmSync(join(site, 'src/generated'), { recursive: true, force: true });
 rmSync(join(site, 'public'), { recursive: true, force: true });
