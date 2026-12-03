@@ -17,10 +17,11 @@ use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
 use pa_pairing::{DeviceIdentity, DeviceKind, Family, FamilyKey, Roster};
 use pa_secrets::MemoryStore;
+use pa_sync::backend::{Cursors, SyncBackend};
+use pa_sync::lan::backend::LanBackend;
 use pa_sync::lan::{LanConfig, LanEvent, LanNode};
 use pa_sync::proto::{PlayState, PlaybackUpdate};
 use pa_sync::{OpBody, OpId, Replica};
-use tokio::sync::mpsc::UnboundedReceiver;
 
 const T0: i64 = 1_763_000_000_000;
 
@@ -31,6 +32,10 @@ fn now_ms() -> i64 {
     static START: OnceLock<Instant> = OnceLock::new();
     let start = *START.get_or_init(Instant::now);
     T0 + i64::try_from(start.elapsed().as_millis()).unwrap()
+}
+
+fn now_u() -> u64 {
+    now_ms().unsigned_abs()
 }
 
 fn title(n: u32) -> MediaKey {
@@ -100,11 +105,11 @@ impl Keys {
     }
 }
 
-/// One app: its node, its replica and library, and what it was told.
+/// One app: its LAN path (through the common `SyncBackend`, SUB-004),
+/// its replica and library, and what it was told.
 struct Dev {
     id: String,
-    node: LanNode,
-    rx: UnboundedReceiver<LanEvent>,
+    lan: LanBackend,
     replica: Replica,
     conn: Connection,
     acked: HashSet<OpId>,
@@ -124,11 +129,10 @@ impl Dev {
     }
 
     async fn start_with(keys: &Keys, id: &str, config: LanConfig) -> Self {
-        let (node, rx) = LanNode::start(config, keys.family(id)).await.unwrap();
+        let lan = LanBackend::start(config, keys.family(id)).await.unwrap();
         Self {
             id: id.to_owned(),
-            node,
-            rx,
+            lan,
             replica: Replica::new(id).unwrap(),
             conn: pa_library::open_in_memory().unwrap(),
             acked: HashSet::new(),
@@ -137,26 +141,32 @@ impl Dev {
     }
 
     fn sees(&self, other: &Dev, class: DeviceClass) {
-        self.node.peer_up(&other.id, class, other.node.local_addr());
+        self.lan
+            .node()
+            .peer_up(&other.id, class, other.lan.node().local_addr());
     }
 
     fn record(&mut self, body: OpBody) -> OpId {
         let op = self.replica.record(&self.conn, body, now_ms()).unwrap();
-        self.node.publish(&op).unwrap();
+        self.lan
+            .send(&self.id, std::slice::from_ref(&op), now_u())
+            .unwrap();
         op.op_id
     }
 
     fn pump(&mut self) {
-        while let Ok(event) = self.rx.try_recv() {
-            match event {
-                LanEvent::Op(op) => {
-                    self.replica.receive(&op, now_ms()).unwrap();
-                }
-                LanEvent::Acked(id) => {
-                    self.acked.insert(id);
-                }
-                LanEvent::Playback(u) => self.playback.push(u),
-                _ => {}
+        let replica = &mut self.replica;
+        let received = self
+            .lan
+            .receive(&self.id, &mut Cursors::new(), now_u(), &mut |op| {
+                replica.receive(op, now_ms()).map_err(|e| e.to_string())
+            })
+            .unwrap();
+        assert_eq!(received.skipped, 0, "an op was refused");
+        self.acked.extend(received.acked);
+        for event in self.lan.take_events() {
+            if let LanEvent::Playback(u) = event {
+                self.playback.push(u);
             }
         }
     }
@@ -208,13 +218,13 @@ async fn three_devices_converge_and_replace_a_lost_hub() {
     // link as up once it has checked the hub's `auth`, the hub once it has
     // checked the dialer's: either may come first, so wait for both sides.
     wait_until(&mut [&mut pc, &mut tv, &mut phone], "hub = pc", |d| {
-        d[1].node.hub().as_deref() == Some("pc")
-            && d[2].node.hub().as_deref() == Some("pc")
-            && d[0].node.links() == ["phone", "tv"]
+        d[1].lan.node().hub().as_deref() == Some("pc")
+            && d[2].lan.node().hub().as_deref() == Some("pc")
+            && d[0].lan.node().links() == ["phone", "tv"]
     })
     .await;
-    assert_eq!(pc.node.hub(), None);
-    assert_eq!(pc.node.links(), ["phone", "tv"]);
+    assert_eq!(pc.lan.node().hub(), None);
+    assert_eq!(pc.lan.node().links(), ["phone", "tv"]);
 
     // Each device writes; everyone converges, the same title included.
     pc.record(progress(1, 1_000));
@@ -245,7 +255,7 @@ async fn three_devices_converge_and_replace_a_lost_hub() {
             .tick(u64::try_from(now_ms()).unwrap()),
         ttl_ms: None,
     };
-    phone.node.playback(update.clone()).unwrap();
+    phone.lan.node().playback(update.clone()).unwrap();
     wait_until(&mut [&mut pc, &mut tv], "pb.update fan-out", |d| {
         d.iter().all(|d| d.playback.last() == Some(&update))
     })
@@ -255,7 +265,7 @@ async fn three_devices_converge_and_replace_a_lost_hub() {
     let lost = Instant::now();
     drop(pc);
     wait_until(&mut [&mut tv, &mut phone], "hub = tv", |d| {
-        d[0].node.hub().is_none() && d[1].node.hub().as_deref() == Some("tv")
+        d[0].lan.node().hub().is_none() && d[1].lan.node().hub().as_deref() == Some("tv")
     })
     .await;
     let failover = lost.elapsed();
@@ -281,8 +291,8 @@ async fn three_devices_converge_and_replace_a_lost_hub() {
         &mut [&mut pc, &mut tv, &mut phone],
         "restarted pc catches up",
         |d| {
-            d[1].node.hub().as_deref() == Some("pc")
-                && d[2].node.hub().as_deref() == Some("pc")
+            d[1].lan.node().hub().as_deref() == Some("pc")
+                && d[2].lan.node().hub().as_deref() == Some("pc")
                 && same_state(d, 4)
         },
     )
@@ -307,23 +317,23 @@ async fn hub_back_at_a_new_address_before_the_next_tick_is_dialed() {
     let mut tv = Dev::start_with(&keys, "tv", slow).await;
     mesh(&keys, &[&pc, &tv]);
     wait_until(&mut [&mut pc, &mut tv], "hub = pc", |d| {
-        d[1].node.hub().as_deref() == Some("pc") && d[0].node.links() == ["tv"]
+        d[1].lan.node().hub().as_deref() == Some("pc") && d[0].lan.node().links() == ["tv"]
     })
     .await;
 
-    let old = pc.node.local_addr();
+    let old = pc.lan.node().local_addr();
     drop(pc);
     // The link closes at once; the supervisor sees it only on its tick.
     wait_until(&mut [&mut tv], "link to the old pc closed", |d| {
-        d[0].node.hub().is_none()
+        d[0].lan.node().hub().is_none()
     })
     .await;
     let mut pc = Dev::start(&keys, "pc").await;
-    assert_ne!(pc.node.local_addr(), old);
+    assert_ne!(pc.lan.node().local_addr(), old);
     mesh(&keys, &[&pc, &tv]);
     let back = Instant::now();
     wait_until(&mut [&mut pc, &mut tv], "tv dials the restarted pc", |d| {
-        d[1].node.hub().as_deref() == Some("pc") && d[0].node.links() == ["tv"]
+        d[1].lan.node().hub().as_deref() == Some("pc") && d[0].lan.node().links() == ["tv"]
     })
     .await;
     let took = back.elapsed();
@@ -346,16 +356,16 @@ async fn hub_back_at_the_same_address_is_dialed_again_quickly() {
     let mut phone = Dev::start(&keys, "phone").await;
     mesh(&keys, &[&pc, &tv, &phone]);
     wait_until(&mut [&mut pc, &mut tv, &mut phone], "hub = pc", |d| {
-        d[1].node.hub().as_deref() == Some("pc")
-            && d[2].node.hub().as_deref() == Some("pc")
-            && d[0].node.links() == ["phone", "tv"]
+        d[1].lan.node().hub().as_deref() == Some("pc")
+            && d[2].lan.node().hub().as_deref() == Some("pc")
+            && d[0].lan.node().links() == ["phone", "tv"]
     })
     .await;
 
-    let addr = pc.node.local_addr();
+    let addr = pc.lan.node().local_addr();
     drop(pc);
     wait_until(&mut [&mut tv, &mut phone], "hub = tv", |d| {
-        d[0].node.hub().is_none() && d[1].node.hub().as_deref() == Some("tv")
+        d[0].lan.node().hub().is_none() && d[1].lan.node().hub().as_deref() == Some("tv")
     })
     .await;
     // Several election ticks: both have marked the old pc dead by now.
@@ -369,15 +379,15 @@ async fn hub_back_at_the_same_address_is_dialed_again_quickly() {
         ..config(DeviceClass::Desktop)
     };
     let mut pc = Dev::start_with(&keys, "pc", same).await;
-    assert_eq!(pc.node.local_addr(), addr);
+    assert_eq!(pc.lan.node().local_addr(), addr);
     mesh(&keys, &[&pc, &tv, &phone]);
     wait_until(
         &mut [&mut pc, &mut tv, &mut phone],
         "tv and phone dial the restarted pc",
         |d| {
-            d[1].node.hub().as_deref() == Some("pc")
-                && d[2].node.hub().as_deref() == Some("pc")
-                && d[0].node.links() == ["phone", "tv"]
+            d[1].lan.node().hub().as_deref() == Some("pc")
+                && d[2].lan.node().hub().as_deref() == Some("pc")
+                && d[0].lan.node().links() == ["phone", "tv"]
         },
     )
     .await;
@@ -408,8 +418,8 @@ async fn strangers_and_revoked_devices_are_refused() {
     tokio::time::sleep(Duration::from_secs(2)).await;
     pc.pump();
     evil.pump();
-    assert_eq!(evil.node.hub(), None);
-    assert!(pc.node.links().is_empty());
+    assert_eq!(evil.lan.node().hub(), None);
+    assert!(pc.lan.node().links().is_empty());
     assert!(pc.replica.state().progress.is_empty());
 
     // A revoked phone cannot connect either.
@@ -456,9 +466,11 @@ async fn devices_find_each_other_over_mdns() {
     for id in ["pc", "tv", "phone"] {
         let dev = Dev::start(&keys, id).await;
         let advertiser = Advertiser::with_config(&mdns).unwrap();
-        let registration = advertiser.announce(&dev.node.announcement(id)).unwrap();
+        let registration = advertiser
+            .announce(&dev.lan.node().announcement(id))
+            .unwrap();
         let discovery = Discovery::new(MdnsBackend::with_config(mdns.clone()).unwrap(), [id]);
-        let watcher = dev.node.watch_discovery(discovery.subscribe());
+        let watcher = dev.lan.node().watch_discovery(discovery.subscribe());
         discovery.browse([ServiceKind::SyncPeer]).unwrap();
         keep.push((advertiser, registration, discovery, watcher));
         devs.push(dev);
@@ -467,7 +479,8 @@ async fn devices_find_each_other_over_mdns() {
         unreachable!()
     };
     wait_until(&mut [pc, tv, phone], "hub = pc over mDNS", |d| {
-        d[1].node.hub().as_deref() == Some("pc") && d[2].node.hub().as_deref() == Some("pc")
+        d[1].lan.node().hub().as_deref() == Some("pc")
+            && d[2].lan.node().hub().as_deref() == Some("pc")
     })
     .await;
     phone.record(progress(7, 7_000));
@@ -477,7 +490,7 @@ async fn devices_find_each_other_over_mdns() {
     })
     .await;
     assert_eq!(
-        pc.node.peer_txt().fingerprint,
+        pc.lan.node().peer_txt().fingerprint,
         Some(keys.family("pc").identity().public().fingerprint())
     );
 }
@@ -537,14 +550,15 @@ async fn silent_hub_is_replaced_within_10_s() {
     let mut tv = Dev::start(&keys, "tv").await;
     let mut phone = Dev::start(&keys, "phone").await;
     // The others reach the desktop only through the relay.
-    let (relay, frozen) = freezable_relay(pc.node.local_addr()).await;
+    let (relay, frozen) = freezable_relay(pc.lan.node().local_addr()).await;
     for d in [&tv, &phone] {
-        d.node.peer_up("pc", DeviceClass::Desktop, relay);
+        d.lan.node().peer_up("pc", DeviceClass::Desktop, relay);
     }
     tv.sees(&phone, DeviceClass::Mobile);
     phone.sees(&tv, DeviceClass::Tv);
     wait_until(&mut [&mut pc, &mut tv, &mut phone], "hub = pc", |d| {
-        d[1].node.hub().as_deref() == Some("pc") && d[2].node.hub().as_deref() == Some("pc")
+        d[1].lan.node().hub().as_deref() == Some("pc")
+            && d[2].lan.node().hub().as_deref() == Some("pc")
     })
     .await;
 
@@ -552,7 +566,7 @@ async fn silent_hub_is_replaced_within_10_s() {
     let lost = Instant::now();
     frozen.store(true, Ordering::SeqCst);
     wait_until(&mut [&mut tv, &mut phone], "hub = tv", |d| {
-        d[0].node.hub().is_none() && d[1].node.hub().as_deref() == Some("tv")
+        d[0].lan.node().hub().is_none() && d[1].lan.node().hub().as_deref() == Some("tv")
     })
     .await;
     let failover = lost.elapsed();
@@ -597,17 +611,29 @@ impl Clocked {
     fn record(&mut self, body: OpBody) -> pa_sync::Op {
         let now = self.physical();
         let op = self.dev.replica.record(&self.dev.conn, body, now).unwrap();
-        self.dev.node.publish(&op).unwrap();
+        let id = self.dev.id.clone();
+        self.dev
+            .lan
+            .send(&id, std::slice::from_ref(&op), now.unsigned_abs())
+            .unwrap();
         op
     }
 
     fn pump(&mut self) {
         let now = self.physical();
-        while let Ok(event) = self.dev.rx.try_recv() {
-            if let LanEvent::Op(op) = event {
-                self.dev.replica.receive(&op, now).unwrap();
-            }
-        }
+        let replica = &mut self.dev.replica;
+        let received = self
+            .dev
+            .lan
+            .receive(
+                &self.dev.id,
+                &mut Cursors::new(),
+                now.unsigned_abs(),
+                &mut |op| replica.receive(op, now).map_err(|e| e.to_string()),
+            )
+            .unwrap();
+        assert_eq!(received.skipped, 0, "an op was refused");
+        self.dev.lan.take_events();
     }
 }
 

@@ -2969,6 +2969,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-ai"
+version = "0.1.0"
+dependencies = [
+ "pa-metadata",
+ "pa-runtime",
+ "serde_json",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "pa-anime-mappings"
 version = "0.1.0"
 dependencies = [
@@ -3602,6 +3613,7 @@ dependencies = [
  "pa-library",
  "pa-model",
  "pa-pairing",
+ "pa-runtime",
  "pa-secrets",
  "pa-twitch",
  "pa-vfs",

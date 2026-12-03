@@ -2,7 +2,7 @@
 [package]
 name = "pa-sync"
 version = "0.1.0"
-description = "Serverless state sync: hybrid logical clock, sync operations, LWW merge, the SQLite outbox (SYNC-001), the LAN P2P transport (SYNC-006) and journals in a shared folder (SYNC-007)"
+description = "Serverless state sync: hybrid logical clock, sync operations, LWW merge, the SQLite outbox (SYNC-001), the LAN P2P transport (SYNC-006), journals in a shared folder (SYNC-007) behind one SyncBackend interface (SUB-004)"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -37,6 +37,8 @@ pa-library = { path = "../pa-library" }
 pa-model = { path = "../pa-model" }
 pa-vfs = { path = "../pa-vfs" }
 pa-pairing = { path = "../pa-pairing", optional = true }
+# SUB-004: the Kinolune+ cloud backend asks Entitlements (cloud_sync).
+pa-runtime = { path = "../pa-runtime" }
 pa-secrets = { path = "../pa-secrets", optional = true }
 rcgen = { workspace = true, optional = true, features = ["crypto", "ring"] }
 rustls = { workspace = true, optional = true, features = ["ring", "std"] }

@@ -13,6 +13,7 @@ use std::path::Path;
 
 use pa_library::rusqlite::Connection;
 use pa_model::{MediaKey, MediaKind};
+use pa_sync::backend::{FolderBackend, SyncBackend};
 use pa_sync::folder::{self, Cursors, Folder};
 use pa_sync::{Op, OpBody, Replica, SyncState};
 use pa_vfs::{
@@ -129,28 +130,28 @@ impl Device {
         folder::signed_payload(self.keys, op).unwrap()
     }
 
-    /// One online round: write what is new, read the others, compact.
+    /// One online round through the common [`SyncBackend`] (SUB-004):
+    /// write what is new, read the others, compact.
     fn sync(&mut self, vfs: &dyn Vfs, now_ms: u64, compact: bool) -> folder::ReadReport {
-        let f = Folder::with_trust(vfs, self.keys);
+        let mut backend = FolderBackend::new(Folder::with_trust(vfs, self.keys), self.snapshot);
         let now = self.clock(now_ms);
-        let written = f.write(&self.id, &self.unsent, now).unwrap();
-        if !written.read_only {
+        let sent = backend.send(&self.id, &self.unsent, now).unwrap();
+        if !sent.held {
             self.unsent.clear();
         }
         let replica = &mut self.replica;
-        let report = f
-            .read(&self.id, &mut self.cursors, now, &mut |op| {
+        backend
+            .receive(&self.id, &mut self.cursors, now, &mut |op| {
                 replica
                     .receive(op, i64::try_from(now).unwrap())
                     .map_err(|e| e.to_string())
             })
             .unwrap();
-        if (compact || folder::should_compact(written.size, self.snapshot))
-            && let Some(size) = f.compact(&self.id, now).unwrap()
-        {
-            self.snapshot = size;
+        if compact {
+            backend.compact_now(&self.id, now).unwrap();
         }
-        report
+        self.snapshot = backend.snapshot_size();
+        backend.last_report().unwrap().clone()
     }
 }
 
