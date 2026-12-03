@@ -17,6 +17,7 @@ import '../video/osd_model.dart';
 import 'adaptive_buffer.dart';
 import 'audio_processing.dart';
 import 'audio_profile.dart';
+import 'embed_probe.dart';
 import 'macos_gl.dart';
 import 'mpv_stats.dart';
 import 'native_heap.dart';
@@ -156,6 +157,21 @@ class MediaKitEngine
   final List<StreamSubscription<Object?>> _subs = [];
   bool _disposed = false;
   late final Future<void> _ready;
+
+  /// PLAY-DSK-001 (ADR-0009): measures the texture path and prints one
+  /// `SPIKE_RESULT` line; null unless `KINOLUNE_EMBED_PROBE` is set.
+  late final EmbedProbe? _probe = _isVideo ? _makeProbe() : null;
+
+  EmbedProbe? _makeProbe() {
+    final config = EmbedProbeConfig.fromEnvironment(Platform.environment);
+    if (config == null) return null;
+    return EmbedProbe(config, (name) async {
+      final p = _player.platform;
+      if (_disposed || p is! mk.NativePlayer) return null;
+      return p.getProperty(name);
+    });
+  }
+
   int _chapterGeneration = 0;
   Timer? _statsTimer;
 
@@ -853,6 +869,7 @@ class MediaKitEngine
         ),
     ];
     await _player.open(mk.Playlist(medias, index: index), play: play);
+    _probe?.start();
   }
 
   /// Accepts plain paths as well as URIs.
@@ -1130,6 +1147,7 @@ class MediaKitEngine
     _disposed = true;
     _live.remove(this);
     PlaybackActivity.forget(this);
+    _probe?.cancel();
     _statsTimer?.cancel();
     _bufferTimer?.cancel();
     for (final s in _subs) {
