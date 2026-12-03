@@ -69,16 +69,12 @@ void main() {
     test('a refusal of the core becomes TokenVerificationException', () {
       final v = CorePlusTokenVerifier(
         keys: const [],
-        check:
-            ({
-              required token,
-              required publicKeys,
-              required nowMs,
-              required allowExpired,
-            }) => throw const core.PlusTokenError(
-              code: 'no_keys',
-              message: 'none',
-            ),
+        check: ({
+          required token,
+          required publicKeys,
+          required nowMs,
+          required allowExpired,
+        }) => throw const core.PlusTokenError(code: 'no_keys', message: 'none'),
       );
       expect(
         () => v.verify('kl1.x', now: now),
@@ -122,15 +118,17 @@ void main() {
     late FakeTokenVerifier verifier;
     setUp(() => verifier = FakeTokenVerifier());
 
-    String issue({bool plus = true, Duration grace = const Duration(days: 8)}) =>
-        FakeTokenVerifier.issue(
-          accountId: 'acct-1',
-          plus: plus,
-          until: plus ? now.add(const Duration(days: 2)) : null,
-          graceUntil: plus ? now.add(grace) : null,
-          issuedAt: now,
-          expiresAt: now.add(day),
-        );
+    String issue({
+      bool plus = true,
+      Duration grace = const Duration(days: 8),
+    }) => FakeTokenVerifier.issue(
+      accountId: 'acct-1',
+      plus: plus,
+      until: plus ? now.add(const Duration(days: 2)) : null,
+      graceUntil: plus ? now.add(grace) : null,
+      issuedAt: now,
+      expiresAt: now.add(day),
+    );
 
     test('the kept token counts offline until its grace end', () {
       var clock = now.add(const Duration(days: 3)); // token itself expired

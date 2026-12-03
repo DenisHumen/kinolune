@@ -235,7 +235,9 @@ class FakeTokenVerifier implements EntitlementTokenVerifier {
     final Map<String, Object?> c;
     try {
       c =
-          jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[2]))))
+          jsonDecode(
+                utf8.decode(base64Url.decode(base64Url.normalize(parts[2]))),
+              )
               as Map<String, Object?>;
     } on Object {
       throw const TokenVerificationException('malformed');

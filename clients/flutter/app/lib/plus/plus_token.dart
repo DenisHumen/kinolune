@@ -25,9 +25,7 @@ const kPlusAccountUrl = String.fromEnvironment('KINOLUNE_ACCOUNT_URL');
 /// The trusted public keys of entitlement tokens (Ed25519, base64url,
 /// comma-separated: the current one and the previous one while a key
 /// rotates). Never fetched from the backend that signs the tokens.
-const kPlusTokenKeysDefine = String.fromEnvironment(
-  'KINOLUNE_PLUS_TOKEN_KEYS',
-);
+const kPlusTokenKeysDefine = String.fromEnvironment('KINOLUNE_PLUS_TOKEN_KEYS');
 
 /// [kPlusTokenKeysDefine] as a list.
 List<String> plusTokenKeys([String define = kPlusTokenKeysDefine]) => [
@@ -36,13 +34,12 @@ List<String> plusTokenKeys([String define = kPlusTokenKeysDefine]) => [
 ];
 
 /// The core's check of one token; replaced in tests (no native core there).
-typedef PlusTokenCheck =
-    core.PlusTokenClaims Function({
-      required String token,
-      required List<String> publicKeys,
-      required int nowMs,
-      required bool allowExpired,
-    });
+typedef PlusTokenCheck = core.PlusTokenClaims Function({
+  required String token,
+  required List<String> publicKeys,
+  required int nowMs,
+  required bool allowExpired,
+});
 
 core.PlusTokenClaims _coreCheck({
   required String token,
