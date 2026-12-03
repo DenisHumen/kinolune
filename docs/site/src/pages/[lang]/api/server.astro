@@ -1,0 +1,205 @@
+---
+// SPDX-License-Identifier: MPL-2.0
+// Server HTTP API reference (DOC-004), generated at build time from
+// docs/api/openapi.json: endpoints by tag, WebSocket events, data schemas.
+// Static HTML, no scripts and no CDN. Descriptions come from the spec
+// (English, from the server's doc comments); the page chrome is localized.
+import Base from '../../../layouts/Base.astro';
+import { locales, useStrings, href } from '../../../i18n/strings.mjs';
+import {
+  constraints,
+  contentOf,
+  md,
+  mdInline,
+  missingSchemas,
+  operationId,
+  operationsByTag,
+  schemaId,
+  schemas,
+  serverEvents,
+  spec,
+  typeParts,
+} from '../../../lib/openapi.mjs';
+
+export function getStaticPaths() {
+  return locales.map((lang) => ({ params: { lang } }));
+}
+
+const { lang } = Astro.params;
+const t = useStrings(lang);
+const groups = operationsByTag();
+const events = serverEvents();
+const models = schemas();
+const missing = missingSchemas();
+if (missing.length && lang === locales[0]) {
+  console.warn(`openapi.json references undefined schemas: ${missing.join(', ')}`);
+}
+const statusClass = (code) => (code.startsWith('2') || code === '101' ? 'ok' : code.startsWith('3') ? 'info' : 'err');
+---
+<Base lang={lang} title={`${t('api.ref.title')} ${spec.info.version}`} description={t('api.ref.description')} path="api/server/">
+  <article class="api">
+    <p class="crumbs"><a href={href(`${lang}/api/`)}>← {t('api.back')}</a></p>
+    <header class="api-head">
+      <h1>{t('api.ref.title')}</h1>
+      <p class="badge">{t('api.ref.version')} {spec.info.version} · OpenAPI {spec.openapi}</p>
+      <p class="lead">{t('api.ref.lead')}</p>
+      <p>{t('api.ref.auth')}</p>
+      <p><a class="button" href={href('api/openapi.json')} download>{t('api.json')}</a></p>
+    </header>
+
+    <nav class="api-toc glass" aria-labelledby="toc-title">
+      <h2 id="toc-title">{t('api.ref.toc')}</h2>
+      <ul>
+        {groups.map((g) => (
+          <li>
+            <a href={`#tag-${g.name}`}>{g.name}</a>
+            <ul>
+              {g.operations.map((op) => (
+                <li>
+                  <a href={`#${operationId(op)}`}><span class={`method m-${op.method}`}>{op.websocket ? 'WS' : op.method.toUpperCase()}</span> <code>{op.path}</code></a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+        <li><a href="#events">{t('api.ref.events')}</a></li>
+        <li><a href="#schemas">{t('api.ref.schemas')}</a></li>
+      </ul>
+    </nav>
+
+    <section class="api-section" aria-labelledby="endpoints">
+      <h2 id="endpoints">{t('api.ref.endpoints')}</h2>
+      {groups.map((g) => (
+        <section class="api-tag" aria-labelledby={`tag-${g.name}`}>
+          <h3 id={`tag-${g.name}`}>{g.name}</h3>
+          {g.description && <p class="muted">{g.description}</p>}
+          {g.operations.map((op) => {
+            const body = contentOf(op.requestBody);
+            return (
+              <div class="op glass" id={operationId(op)}>
+                <h4 class="op-title">
+                  <span class={`method m-${op.method}`}>{op.method.toUpperCase()}</span>
+                  <code class="op-path">{op.path}</code>
+                </h4>
+                <p class="op-tags">
+                  {op.websocket && <span class="pill ws">{t('api.ref.websocket')}</span>}
+                  <span class={`pill ${op.secured ? 'lock' : 'open'}`}>{op.secured ? t('api.ref.secured') : t('api.ref.public')}</span>
+                  <span class="muted small">{op.operationId}</span>
+                </p>
+                {op.summary && <p class="op-summary">{op.summary}</p>}
+                {op.description && <div class="op-desc" set:html={md(op.description)} />}
+
+                {op.parameters.length > 0 && (
+                  <>
+                    <h5>{t('api.ref.params')}</h5>
+                    <div class="table-wrap">
+                      <table>
+                        <thead><tr><th>{t('api.ref.name')}</th><th>{t('api.ref.in')}</th><th>{t('api.ref.type')}</th><th>{t('api.ref.desc')}</th></tr></thead>
+                        <tbody>
+                          {op.parameters.map((p) => (
+                            <tr>
+                              <td><code>{p.name}</code>{p.required && <span class="req" title={t('api.ref.required')}>*</span>}</td>
+                              <td>{p.in}</td>
+                              <td><code>{typeParts(p.schema).map((x) => (x.href ? <a href={x.href}>{x.text}</a> : x.text))}</code>{constraints(p.schema).map((c) => <span class="muted small"> · {c}</span>)}</td>
+                              <td><Fragment set:html={md(p.description)} /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+
+                {body && (
+                  <>
+                    <h5>{t('api.ref.body')}</h5>
+                    <p><code>{body.type}</code> → <code>{typeParts(body.schema).map((x) => (x.href ? <a href={x.href}>{x.text}</a> : x.text))}</code>{op.requestBody.required ? '' : ` (${t('api.ref.optional')})`}</p>
+                  </>
+                )}
+
+                <h5>{t('api.ref.responses')}</h5>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>{t('api.ref.code')}</th><th>{t('api.ref.desc')}</th><th>{t('api.ref.type')}</th></tr></thead>
+                    <tbody>
+                      {Object.entries(op.responses ?? {}).map(([code, r]) => {
+                        const c = contentOf(r);
+                        return (
+                          <tr>
+                            <td><span class={`status s-${statusClass(code)}`}>{code}</span></td>
+                            <td><Fragment set:html={md(r.description)} /></td>
+                            <td>{c && <code>{typeParts(c.schema).map((x) => (x.href ? <a href={x.href}>{x.text}</a> : x.text))}</code>}{c && c.type !== 'application/json' && <span class="muted small"> · {c.type}</span>}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      ))}
+    </section>
+
+    <section class="api-section" aria-labelledby="events">
+      <h2 id="events">{t('api.ref.events')}</h2>
+      <p>{t('api.ref.events.lead')}</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><code>type</code></th><th>{t('api.ref.payload')}</th><th>{t('api.ref.desc')}</th></tr></thead>
+          <tbody>
+            {events.map((e) => (
+              <tr>
+                <td><code>{e.type}</code></td>
+                <td>{e.payload ? <a href={`#${schemaId(e.payload)}`}><code>{e.payload}</code></a> : '—'}</td>
+                <td><Fragment set:html={md(e.description)} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="api-section" aria-labelledby="schemas">
+      <h2 id="schemas">{t('api.ref.schemas')}</h2>
+      {models.map((m) => (
+        <div class="schema" id={schemaId(m.name)}>
+          <h3><code>{m.name}</code></h3>
+          {m.schema.description && <div class="muted" set:html={md(m.schema.description)} />}
+          {m.schema.enum && (
+            <p>{t('api.ref.values')}: {m.schema.enum.map((v, i) => <>{i > 0 && ', '}<code>{JSON.stringify(v)}</code></>)}</p>
+          )}
+          {(m.schema.oneOf || m.schema.anyOf) && (
+            <ul class="variants">
+              {(m.schema.oneOf ?? m.schema.anyOf).map((v) => (
+                <li>
+                  <code>{typeParts(v.allOf ? { allOf: v.allOf } : v).map((x) => (x.href ? <a href={x.href}>{x.text}</a> : x.text))}</code>
+                  {v.allOf?.find((p) => p.properties?.type?.enum) && <> · <code>type: {JSON.stringify(v.allOf.find((p) => p.properties?.type?.enum).properties.type.enum[0])}</code></>}
+                  {v.description && <span class="muted" set:html={` — ${mdInline(v.description)}`} />}
+                </li>
+              ))}
+            </ul>
+          )}
+          {m.properties.length > 0 && (
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>{t('api.ref.name')}</th><th>{t('api.ref.type')}</th><th>{t('api.ref.desc')}</th></tr></thead>
+                <tbody>
+                  {m.properties.map((p) => (
+                    <tr>
+                      <td><code>{p.name}</code>{p.required && <span class="req" title={t('api.ref.required')}>*</span>}</td>
+                      <td><code>{typeParts(p.schema).map((x) => (x.href ? <a href={x.href}>{x.text}</a> : x.text))}</code>{constraints(p.schema).map((c) => <span class="muted small"> · {c}</span>)}</td>
+                      <td><Fragment set:html={md(p.schema.description)} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ))}
+    </section>
+    <p class="muted small"><span class="req">*</span> {t('api.ref.required')}</p>
+  </article>
+</Base>

@@ -57,7 +57,19 @@ for (const file of walk(join(site, 'src'))) {
 if (!existsSync(dist)) {
   errors.push('dist/ is missing: run `npm run build` first');
 } else {
-  const required = ['index.html', '404.html', 'favicon.svg', ...locales.map((l) => `${l}/index.html`)];
+  const required = [
+    'index.html',
+    '404.html',
+    'favicon.svg',
+    'api/openapi.json',
+    ...locales.flatMap((l) => [
+      `${l}/index.html`,
+      // API documentation (DOC-004), generated from docs/api.
+      `${l}/api/index.html`,
+      `${l}/api/server/index.html`,
+      `${l}/api/sync-protocol/index.html`,
+    ]),
+  ];
   for (const f of required) if (!existsSync(join(dist, f))) errors.push(`build: ${f} is missing`);
   for (const f of ['apt', 'rpm', 'kinolune.asc']) {
     if (existsSync(join(dist, f))) errors.push(`build: /${f} belongs to the Linux repositories (linux-repo.yml)`);
