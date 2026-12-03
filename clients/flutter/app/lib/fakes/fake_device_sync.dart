@@ -158,7 +158,10 @@ class FakeDeviceSync implements DeviceSync {
         mode: folder.mode,
         sourceId: folder.sourceId,
         lastSync: clock(),
-        error: folder.error,
+        // BUG-040: the folder works once this device is in a family.
+        error: folder.error == FolderSyncError.unpaired && paired
+            ? null
+            : folder.error,
         devices: folder.devices,
         readOnly: folder.readOnly,
       );

@@ -339,6 +339,112 @@ impl Client {
     }
 }
 
+/// The last AniDB run of a server (SRV-024).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct AnidbRun {
+    /// Files that qualified (an ed2k hash, anime or unmatched).
+    #[serde(default)]
+    pub files: u64,
+    /// Files asked (one packet each).
+    #[serde(default)]
+    pub asked: u64,
+    /// Matches the hash confirmed.
+    #[serde(default)]
+    pub confirmed: u64,
+    /// Files the hash moved to another work.
+    #[serde(default)]
+    pub corrected: u64,
+    /// Files AniDB does not know.
+    #[serde(default)]
+    pub unknown: u64,
+    /// AniDB paused the server until then (Unix seconds).
+    #[serde(default)]
+    pub paused_until: Option<u64>,
+    /// Why the run stopped early (a refused login, …).
+    #[serde(default)]
+    pub error: Option<String>,
+    /// When the run ended (Unix ms).
+    #[serde(default)]
+    pub finished_at_ms: i64,
+}
+
+/// The AniDB account of a server (`GET /api/v1/anidb`, SRV-024). The
+/// password never comes back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct AnidbStatus {
+    /// An account is set: the server asks AniDB by hash.
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub username: Option<String>,
+    /// The last run since the server started.
+    #[serde(default)]
+    pub last_run: Option<AnidbRun>,
+    /// Files AniDB moved to another work that nobody has seen yet.
+    #[serde(default)]
+    pub unseen_notices: u64,
+}
+
+/// `true` for `http(s)://` addresses of this machine.
+fn loopback(address: &str) -> bool {
+    let rest = address.split_once("://").map_or(address, |(_, r)| r);
+    let host = rest.split('/').next().unwrap_or("");
+    let host = if let Some(v6) = host.strip_prefix('[') {
+        v6.split(']').next().unwrap_or("")
+    } else {
+        host.rsplit_once(':').map_or(host, |(h, _)| h)
+    };
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+impl Client {
+    /// The AniDB account of this server (SRV-024, API 1.9); `None` for a
+    /// server that does not know AniDB yet.
+    pub fn anidb_status(&self) -> Result<Option<AnidbStatus>> {
+        match self.get_json("/api/v1/anidb") {
+            Ok(s) => Ok(Some(s)),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Sets the AniDB account of this server; it starts asking AniDB at
+    /// once. The password travels only over HTTPS (or to this machine).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Forbidden`] over plain HTTP or for a non-owner,
+    /// `Status(400)` for an empty name or password.
+    pub fn set_anidb(&self, username: &str, password: &str) -> Result<AnidbStatus> {
+        if !(self.address().starts_with("https://") || loopback(self.address())) {
+            return Err(Error::Forbidden(
+                "the AniDB password travels only over HTTPS".into(),
+            ));
+        }
+        let url = self.url("/api/v1/anidb");
+        let body = serde_json::json!({ "username": username, "password": password }).to_string();
+        read_json(self.send(&|h| {
+            h.put(&url)
+                .header(CONTENT_TYPE, "application/json")
+                .body(body.clone())
+        })?)
+    }
+
+    /// Removes the AniDB account of this server; matches made stay.
+    pub fn remove_anidb(&self) -> Result<()> {
+        let url = self.url("/api/v1/anidb");
+        let response = self.send(&|h| h.delete(&url))?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(status_error(response))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,5 +510,42 @@ mod tests {
             Err(Error::Forbidden(_))
         ));
         assert!(matches!(client.family_key(), Err(Error::Forbidden(_))));
+    }
+
+    #[test]
+    fn anidb_bodies() {
+        let status: AnidbStatus = serde_json::from_value(serde_json::json!({
+            "enabled": true, "username": "neko", "unseen_notices": 2,
+            "last_run": {"files": 10, "asked": 9, "confirmed": 7, "corrected": 1,
+                "unknown": 1, "paused_until": 1_800_000_000u64, "error": null,
+                "finished_at_ms": 5}
+        }))
+        .unwrap();
+        assert!(status.enabled);
+        assert_eq!(status.username.as_deref(), Some("neko"));
+        let run = status.last_run.unwrap();
+        assert_eq!((run.files, run.confirmed, run.corrected), (10, 7, 1));
+        assert_eq!(run.paused_until, Some(1_800_000_000));
+        let off: AnidbStatus =
+            serde_json::from_value(serde_json::json!({"enabled": false, "username": null,
+                "last_run": null, "unseen_notices": 0, "later": 1}))
+            .unwrap();
+        assert_eq!(off, AnidbStatus::default());
+    }
+
+    #[test]
+    fn the_anidb_password_never_goes_over_plain_http() {
+        let client =
+            Client::new(&crate::Config::new("http://192.0.2.1:9", crate::Trust::System).unwrap())
+                .unwrap();
+        assert!(matches!(
+            client.set_anidb("neko", "secret"),
+            Err(Error::Forbidden(_))
+        ));
+        assert!(loopback("http://127.0.0.1:8487"));
+        assert!(loopback("http://[::1]:8487"));
+        assert!(loopback("http://localhost:8487/"));
+        assert!(!loopback("http://192.168.1.5:8487"));
+        assert!(!loopback("http://localhost.example:8487"));
     }
 }

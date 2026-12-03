@@ -142,6 +142,48 @@ class _CoreSession implements ServerSession {
   @override
   Future<void> rescan([int? id]) => _guard(() => _core.rescan(id: id));
 
+  static ServerAnidb _anidb(CoreServerAnidb a) => ServerAnidb(
+    enabled: a.enabled,
+    username: a.username,
+    unseenNotices: a.unseenNotices.toInt(),
+    lastRun: switch (a.lastRun) {
+      final r? => ServerAnidbRun(
+        files: r.files.toInt(),
+        asked: r.asked.toInt(),
+        confirmed: r.confirmed.toInt(),
+        corrected: r.corrected.toInt(),
+        unknown: r.unknown.toInt(),
+        pausedUntil: switch (r.pausedUntil) {
+          final s? => DateTime.fromMillisecondsSinceEpoch(s.toInt() * 1000),
+          null => null,
+        },
+        error: r.error,
+        finishedAt: r.finishedAtMs > 0
+            ? DateTime.fromMillisecondsSinceEpoch(r.finishedAtMs)
+            : null,
+      ),
+      null => null,
+    },
+  );
+
+  @override
+  Future<ServerAnidb?> anidb() => _guard(() async {
+    final a = await _core.anidbStatus();
+    return a == null ? null : _anidb(a);
+  });
+
+  @override
+  Future<ServerAnidb> setAnidb({
+    required String username,
+    required String password,
+  }) => _guard(
+    () async =>
+        _anidb(await _core.setAnidb(username: username, password: password)),
+  );
+
+  @override
+  Future<void> removeAnidb() => _guard(() => _core.removeAnidb());
+
   @override
   Stream<ServerEvent> events() => _core.events().map(
     (e) => ServerEvent(
