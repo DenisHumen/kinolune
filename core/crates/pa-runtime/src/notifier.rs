@@ -206,10 +206,11 @@ mod tests {
         let push = Arc::new(Recorder::default());
         let n = RoutedNotifier::local(local.clone(), Arc::new(PushOnly)).with_push(push.clone());
         assert!(n.notify(&notice("a")).is_ok());
-        let both_fail = RoutedNotifier::local(local, Arc::new(PushOnly)).with_push(Arc::new(Recorder {
-            fail: true,
-            ..Recorder::default()
-        }));
+        let both_fail =
+            RoutedNotifier::local(local, Arc::new(PushOnly)).with_push(Arc::new(Recorder {
+                fail: true,
+                ..Recorder::default()
+            }));
         assert!(matches!(
             both_fail.notify(&notice("b")),
             Err(NotifyError::Failed(_))
