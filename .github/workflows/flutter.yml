@@ -11,6 +11,11 @@
 #
 # `flutter-green` is the single required check: it passes when every job passed
 # or was skipped because there is no Flutter project yet.
+#
+# Pull requests run only what the change can break (docs/dev/ci-affected.md):
+# tools/ci/flutter_impacted.py picks the app test files that import a changed
+# file, the projects whose `check` it reaches and whether the Linux/Android
+# build smoke inputs changed. Push to main and manual runs run everything.
 
 name: Flutter
 
@@ -19,8 +24,19 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
-    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
-    # so batch queue PRs (head branch queue/…) always run the full suite.
+    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
+    # schedule and manual runs keep the full set.
+    paths:
+      - "clients/flutter/**"
+      - "design/flutter/**"
+      - "design/fonts/**"
+      - "design/scripts/fonts-fetch.mjs"
+      - "packaging/app/**"
+      # Read by test/settings_about_test.dart.
+      - "docs/legal/privacy-policy.md"
+      - "tools/ci/flutter_impacted.py"
+      - "tools/ci/flutter_shard.py"
+      - ".github/workflows/flutter.yml"
   push:
     branches: [main]
     paths:
@@ -52,25 +68,8 @@ env:
   TEST_CONCURRENCY: "4"
 
 jobs:
-  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
-  affected:
-    # Drafts skip the gate too: every job below needs a non-draft PR.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    uses: ./.github/workflows/affected.yml
-    with:
-      patterns: |
-        clients/flutter/**
-        design/flutter/**
-        design/fonts/**
-        design/scripts/fonts-fetch.mjs
-        packaging/app/**
-        .github/workflows/flutter.yml
-        .github/workflows/affected.yml
-        tools/ci/affected.py
-
   discover:
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Discover Flutter projects
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
@@ -79,12 +78,28 @@ jobs:
       projects: ${{ steps.find.outputs.projects }}
       has_projects: ${{ steps.find.outputs.has_projects }}
       has_app: ${{ steps.find.outputs.has_app }}
+      # App tests: full (everything), some (app_files only) or none.
+      app_mode: ${{ steps.plan.outputs.app_mode }}
+      app_files: ${{ steps.impacted.outputs.files }}
+      shards: ${{ steps.plan.outputs.shards }}
+      shard_count: ${{ steps.plan.outputs.shard_count }}
+      build: ${{ steps.plan.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # A PR checks out its merge commit; its first parent is the base tip.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - name: Impacted tests (pull requests)
+        id: impacted
+        if: ${{ github.event_name == 'pull_request' }}
+        # Fails open: on any error the tool answers mode=full.
+        run: python3 tools/ci/flutter_impacted.py --base HEAD^1 --head HEAD --project "$APP_DIR"
       - name: Find pubspec.yaml files
         id: find
+        env:
+          IMPACTED_MODE: ${{ steps.impacted.outputs.mode }}
+          IMPACTED_PROJECTS: ${{ steps.impacted.outputs.projects }}
         run: |
           # pa_design is included because the app depends on it; its heavier
           # token/icon checks stay in design.yml.
@@ -95,12 +110,41 @@ jobs:
               -not -path '*/.*' -not -path '*/build/*' -not -path '*/example/*' \
               -not -path '*/packages/media_kit_video/*' \
               -printf '%h\n' | sort | jq -R . | jq -cs .)
+          # A PR checks only the projects its change reaches (format, analyze, own tests).
+          if [ -n "$IMPACTED_MODE" ] && [ "$IMPACTED_MODE" != full ] && [ -n "$IMPACTED_PROJECTS" ]; then
+            projects=$(jq -cn --argjson all "$projects" --argjson hit "$IMPACTED_PROJECTS" '$all - ($all - $hit)')
+          fi
           {
             echo "projects=$projects"
             echo "has_projects=$([ "$projects" != "[]" ] && echo true || echo false)"
             echo "has_app=$([ -f "$APP_DIR/pubspec.yaml" ] && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
           echo "Flutter projects: $projects"
+      - name: Plan the app tests and build smoke
+        id: plan
+        env:
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+          MODE: ${{ steps.impacted.outputs.mode }}
+          COUNT: ${{ steps.impacted.outputs.count }}
+          SUMMARY: ${{ steps.impacted.outputs.summary }}
+          BUILD: ${{ steps.impacted.outputs.build }}
+        run: |
+          if [ "$IS_PR" != true ] || [ -z "$MODE" ]; then MODE=full; BUILD=true; SUMMARY="full suite"; fi
+          # Each shard builds the Rust core in the pa_core hook (1-6 min) before
+          # its first test: a small selection runs in one or two shards.
+          case $MODE in
+            full) n=3 ;;
+            some) if [ "$COUNT" -le 25 ]; then n=1; elif [ "$COUNT" -le 70 ]; then n=2; else n=3; fi ;;
+            *) n=0 ;;
+          esac
+          {
+            echo "app_mode=$MODE"
+            echo "build=$BUILD"
+            echo "shard_count=$n"
+            # Never an empty matrix: with app_mode=none the job is skipped anyway.
+            echo "shards=$(seq 1 "$(( n > 0 ? n : 1 ))" | jq -cs .)"
+          } >> "$GITHUB_OUTPUT"
+          echo "### Flutter app tests: $SUMMARY, $n shard(s) per flavor; build smoke: $BUILD" >> "$GITHUB_STEP_SUMMARY"
 
   check:
     name: check (${{ matrix.project }})
@@ -174,7 +218,9 @@ jobs:
   linux:
     name: Linux build smoke
     needs: discover
-    if: ${{ (needs.discover.outputs.has_app == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    # PRs: only when a build input changed (pubspec, platform runners, CMake,
+    # Gradle, the FRB/native core); otherwise after merge.
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 30
@@ -224,7 +270,7 @@ jobs:
   android:
     name: Android build smoke
     needs: discover
-    if: ${{ (needs.discover.outputs.has_app == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 40
@@ -272,20 +318,22 @@ jobs:
     # 18-25 min and hit the 45-min timeout (2026-12-02). `--total-shards` is
     # not used: it splits tests inside every file, so every shard would still
     # compile all ~180 files.
-    name: app tests (${{ matrix.flavor }} ${{ matrix.shard }}/3)
+    # On a PR only the impacted files (discover: app_mode/app_files), in 1-3 shards.
+    name: app tests (${{ matrix.flavor }} ${{ matrix.shard }}/${{ needs.discover.outputs.shard_count }})
     needs: discover
-    if: ${{ (needs.discover.outputs.has_app == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.app_mode != 'none' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         flavor: [store, full]
-        # Keep the count in the job name and SHARDS below in sync.
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(needs.discover.outputs.shards) }}
     env:
-      SHARDS: "3"
+      SHARDS: ${{ needs.discover.outputs.shard_count }}
       SHARD: ${{ matrix.shard }}
+      APP_MODE: ${{ needs.discover.outputs.app_mode }}
+      APP_FILES: ${{ needs.discover.outputs.app_files }}
       # Both halves of the flavor: Dart (dart-define) and the Rust core built
       # by the pa_core hook (docs/dev/flavors.md).
       KINOLUNE_FLAVOR: ${{ matrix.flavor }}
@@ -321,11 +369,18 @@ jobs:
           key: flutter-hook-pa-frb-${{ runner.os }}-${{ matrix.flavor }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'clients/flutter/app/pubspec.lock') }}
           restore-keys: flutter-hook-pa-frb-${{ runner.os }}-${{ matrix.flavor }}-
       - run: flutter pub get
-      - name: Tests (${{ matrix.flavor }}, shard ${{ matrix.shard }} of 3)
+      - name: Tests (${{ matrix.flavor }}, shard ${{ matrix.shard }} of ${{ needs.discover.outputs.shard_count }})
         run: |
-          mapfile -t files < <(python3 "$GITHUB_WORKSPACE/tools/ci/flutter_shard.py" list --dir . --shards "$SHARDS" --index "$SHARD")
-          echo "${#files[@]} test files in this shard"
           mkdir -p build
+          only=()
+          if [ "$APP_MODE" = some ]; then
+            printf '%s\n' "$APP_FILES" > build/impacted-tests.txt
+            only=(--files build/impacted-tests.txt)
+          fi
+          mapfile -t files < <(python3 "$GITHUB_WORKSPACE/tools/ci/flutter_shard.py" list --dir . --shards "$SHARDS" --index "$SHARD" "${only[@]}")
+          echo "${#files[@]} test files in this shard ($APP_MODE)"
+          # Without file arguments flutter test would run the whole suite.
+          if [ "${#files[@]}" -eq 0 ]; then echo "no test files in this shard"; exit 0; fi
           # Known flaky test files (tools/ci/quarantine.txt) get one retry.
           python3 "$GITHUB_WORKSPACE/tools/ci/quarantine.py" flutter \
             --suite flutter:clients/flutter/app --report build/test-report.json -- \
@@ -361,9 +416,8 @@ jobs:
 
   flutter-green:
     name: flutter-green
-    # Skipped with the rest when the PR does not touch the app (affected.yml).
-    if: ${{ (always()) && needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    needs: [affected, discover, check, app-tests, linux, android]
+    if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: [discover, check, app-tests, linux, android]
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5

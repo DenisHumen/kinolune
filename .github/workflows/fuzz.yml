@@ -15,8 +15,24 @@ name: Fuzz
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
-    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
-    # so batch queue PRs (head branch queue/…) always run the full suite.
+    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
+    # schedule and manual runs keep the full set.
+    paths:
+      - "core/fuzz/**"
+      - "core/crates/pa-recognition/src/**"
+      - "core/crates/pa-vfs-http/src/**"
+      - "core/crates/pa-twitch/src/playback/**"
+      - "core/crates/pa-sync/src/proto.rs"
+      - "core/crates/pa-vfs-webdav/src/**"
+      - "core/crates/pa-skip/src/import.rs"
+      - "core/crates/pa-lyrics/src/**"
+      - "server/src/fuzzing.rs"
+      - "server/src/media.rs"
+      - "server/src/stream.rs"
+      - "server/src/transcode/hls.rs"
+      - "server/src/transcode/keyframes.rs"
+      - "server/src/transcode/probe.rs"
+      - ".github/workflows/fuzz.yml"
   schedule:
     - cron: "41 1 * * *" # nightly, 30 minutes per target
   workflow_dispatch:
@@ -41,34 +57,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
-  affected:
-    # Drafts skip the gate too: every job below needs a non-draft PR.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    uses: ./.github/workflows/affected.yml
-    with:
-      patterns: |
-        core/fuzz/**
-        core/crates/pa-recognition/src/**
-        core/crates/pa-vfs-http/src/**
-        core/crates/pa-twitch/src/playback/**
-        core/crates/pa-sync/src/proto.rs
-        core/crates/pa-vfs-webdav/src/**
-        core/crates/pa-skip/src/import.rs
-        core/crates/pa-lyrics/src/**
-        server/src/fuzzing.rs
-        server/src/media.rs
-        server/src/stream.rs
-        server/src/transcode/hls.rs
-        server/src/transcode/keyframes.rs
-        server/src/transcode/probe.rs
-        .github/workflows/fuzz.yml
-        .github/workflows/affected.yml
-        tools/ci/affected.py
-
   fuzz:
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Fuzz ${{ matrix.target }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60

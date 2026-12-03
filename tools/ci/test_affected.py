@@ -106,46 +106,127 @@ class CrateClosureTest(unittest.TestCase):
 
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+WORKFLOWS = REPO / ".github/workflows"
+# Workflows that build or test something heavy: a PR starts them only through
+# their `paths` filter (docs/dev/ci-affected.md).
+HEAVY = (
+    "android-core", "apple-core", "distro", "distro-iso", "ffi-bindings", "ffmpeg",
+    "flavors", "flutter", "fuzz", "libmpv", "libsmb2", "linux-packages", "netem",
+    "pa-core", "rust", "server", "soak",
+)
 
 
-def workflow_patterns(name: str) -> list[str]:
-    """The `patterns: |` block of the affected job in one workflow."""
-    lines = (REPO / ".github/workflows" / name).read_text().splitlines()
-    start = next(i for i, l in enumerate(lines) if l.strip() == "patterns: |") + 1
-    indent = len(lines[start]) - len(lines[start].lstrip())
-    block = []
-    for line in lines[start:]:
-        if line.strip() and len(line) - len(line.lstrip()) < indent:
+def pr_paths(name: str) -> list[str]:
+    """`on.pull_request.paths` of one workflow (block or inline list), comments dropped."""
+    lines = (WORKFLOWS / name).read_text().splitlines()
+    on = lines.index("on:")
+    pr = next(i for i in range(on, len(lines)) if lines[i] == "  pull_request:")
+    for i in range(pr + 1, len(lines)):
+        line = lines[i]
+        if line.strip() and not line.startswith("    "):
             break
-        block.append(line)
-    return affected.expand(affected.parse_patterns("\n".join(block)), REPO)
+        if line.startswith("    paths: ["):
+            return [p.strip().strip("\"'") for p in line.split("[", 1)[1].rstrip("]").split(",")]
+        if line == "    paths:":
+            out = []
+            for item in lines[i + 1 :]:
+                if item.strip().startswith("#"):
+                    continue
+                if not item.startswith("      - "):
+                    break
+                out.append(item.strip()[2:].split(" #", 1)[0].strip().strip("\"'"))
+            return out
+    raise AssertionError(f"{name}: pull_request has no paths filter")
 
 
 @unittest.skipUnless((REPO / "Cargo.toml").is_file(), "needs the repository checkout")
 class RepoWorkflowsTest(unittest.TestCase):
-    """Fixtures on the real workflows: an under-matching gate would turn the
-    heavy suites into silent no-ops, so pin a few known answers."""
+    """Fixtures on the real workflows: an under-matching filter would turn the
+    heavy suites into silent no-ops on PRs, so pin a few known answers."""
+
+    def test_heavy_workflows_filter_pull_requests(self) -> None:
+        for name in HEAVY:
+            with self.subTest(workflow=name):
+                pats = pr_paths(f"{name}.yml")
+                self.assertTrue(pats)
+                self.assertTrue(affected.matches(f".github/workflows/{name}.yml", pats))
+
+    def test_docs_only_change_runs_nothing_heavy(self) -> None:
+        for name in HEAVY:
+            with self.subTest(workflow=name):
+                pats = pr_paths(f"{name}.yml")
+                self.assertFalse(affected.matches("docs/ROADMAP.md", pats))
+                self.assertFalse(affected.matches("docs/dev/testing.md", pats))
 
     def test_apple_core_follows_pa_ffi_closure(self) -> None:
-        pats = workflow_patterns("apple-core.yml")
+        pats = pr_paths("apple-core.yml")
         self.assertFalse(affected.matches("core/crates/pa-library/src/lib.rs", pats))
         self.assertTrue(affected.matches("core/crates/pa-vfs/src/lib.rs", pats))
         self.assertTrue(affected.matches("core/crates/pa-ffi/src/lib.rs", pats))
         self.assertTrue(affected.matches("Cargo.lock", pats))
+        self.assertFalse(affected.matches("core/crates/pa-vfs/README.md", pats))
 
     def test_ffi_bindings_sees_out_of_crate_inputs(self) -> None:
-        pats = workflow_patterns("ffi-bindings.yml")
+        pats = pr_paths("ffi-bindings.yml")
         self.assertTrue(affected.matches("clients/apple/TVApp/project.yml", pats))
         self.assertTrue(affected.matches("core/crates/pa-vfs/src/lib.rs", pats))
 
-    def test_docs_only_change_runs_nothing(self) -> None:
-        for wf in sorted((REPO / ".github/workflows").glob("*.yml")):
-            if "uses: ./.github/workflows/affected.yml" not in wf.read_text():
-                continue
+    def test_server_follows_pa_server_closure(self) -> None:
+        pats = pr_paths("server.yml")
+        self.assertTrue(affected.matches("core/crates/pa-library/src/lib.rs", pats))
+        self.assertFalse(affected.matches("core/crates/pa-twitch/src/lib.rs", pats))
+
+    def test_flutter_ui_change_skips_native_suites(self) -> None:
+        f = "clients/flutter/app/lib/screens/home_screen.dart"
+        self.assertTrue(affected.matches(f, pr_paths("flutter.yml")))
+        for name in ("flavors", "rust", "server", "apple-core", "pa-core", "soak", "netem"):
+            with self.subTest(workflow=name):
+                self.assertFalse(affected.matches(f, pr_paths(f"{name}.yml")))
+
+    def test_flavors_runs_for_build_inputs(self) -> None:
+        pats = pr_paths("flavors.yml")
+        self.assertTrue(affected.matches("clients/flutter/app/pubspec.yaml", pats))
+        self.assertTrue(affected.matches("clients/flutter/app/android/app/build.gradle.kts", pats))
+        self.assertTrue(affected.matches("core/crates/pa-twitch/src/lib.rs", pats))
+
+    def test_no_workflow_uses_the_removed_gate(self) -> None:
+        for wf in sorted(WORKFLOWS.glob("*.yml")):
             with self.subTest(workflow=wf.name):
-                pats = workflow_patterns(wf.name)
-                self.assertFalse(affected.matches("docs/ROADMAP.md", pats))
-                self.assertTrue(affected.matches(".github/workflows/affected.yml", pats))
+                text = wf.read_text()
+                self.assertNotIn("workflows/affected.yml", text)
+                self.assertNotIn("queue/", text, "the batch queue is parked")
+
+    def test_crate_blocks_are_in_sync(self) -> None:
+        for wf in sorted(WORKFLOWS.glob("*.yml")):
+            with self.subTest(workflow=wf.name):
+                text = wf.read_text()
+                self.assertEqual(affected.sync_text(text, REPO), text)
+
+
+class SyncPathsTest(CrateClosureTest):
+    def test_regenerates_stale_block(self) -> None:
+        wf = textwrap.dedent("""\
+            on:
+              pull_request:
+                paths:
+                  # BEGIN crate:b (tools/ci/affected.py sync-paths)
+                  - "core/crates/b/**"
+                  # END crate:b
+                  - "x/**"
+            """)
+        new = affected.sync_text(wf, self.root)
+        self.assertIn('      - "core/crates/c-shared/**"\n      - "core/crates/u/**"\n      # END crate:b', new)
+        self.assertEqual(affected.sync_text(new, self.root), new)
+        f = self.root / "w.yml"
+        f.write_text(wf)
+        self.assertEqual(affected.sync_paths([f], check=True, root=self.root), 1)
+        self.assertEqual(f.read_text(), wf)
+        self.assertEqual(affected.sync_paths([f], check=False, root=self.root), 0)
+        self.assertEqual(f.read_text(), new)
+
+    def test_unknown_package_fails_open(self) -> None:
+        wf = "    # BEGIN crate:gone (x)\n    - \"a/**\"\n    # END crate:gone\n"
+        self.assertIn('- "**"', affected.sync_text(wf, self.root))
 
 
 if __name__ == "__main__":

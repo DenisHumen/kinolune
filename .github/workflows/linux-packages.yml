@@ -14,31 +14,27 @@ name: Linux packages
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
-    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
-    # so batch queue PRs (head branch queue/…) always run the full suite.
+    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
+    # schedule and manual runs keep the full set.
+    paths:
+      - "packaging/linux/**"
+      - "packaging/app/linux/**"
+      - ".github/workflows/linux-packages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
-  affected:
-    # Drafts skip the gate too: every job below needs a non-draft PR.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    uses: ./.github/workflows/affected.yml
-    with:
-      patterns: |
-        packaging/linux/**
-        packaging/app/linux/**
-        .github/workflows/linux-packages.yml
-        .github/workflows/affected.yml
-        tools/ci/affected.py
+concurrency:
+  # A new run of the same PR replaces the old one; push, schedule and manual
+  # runs each get their own group and are never cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+jobs:
   repo-test:
     name: deb/rpm and APT/DNF repositories
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

@@ -11,8 +11,13 @@ missing from the table weighs the median, so new tests are never dropped:
 every file lands in exactly one shard.
 
   flutter_shard.py list  --dir clients/flutter/app --shards 3 --index 1
+  flutter_shard.py list  --dir clients/flutter/app --shards 2 --index 1 --files impacted.txt
   flutter_shard.py plan  --dir clients/flutter/app --shards 3
   flutter_shard.py timings report1.json [report2.json ...] > tools/ci/flutter-test-timings.tsv
+
+`--files` limits the plan to the listed test files (paths relative to --dir,
+one per line; a pull request's impacted tests, tools/ci/flutter_impacted.py).
+Listed files that do not exist are dropped; a shard may come out empty.
 
 `timings` reads JSON reports (the shards upload theirs as artifacts) and keeps,
 per file, the time from its first test start to its last test end.
@@ -108,6 +113,7 @@ def main():
         s.add_argument("--dir", required=True, help="Flutter package directory")
         s.add_argument("--shards", type=int, required=True)
         s.add_argument("--timings", default=DEFAULT_TIMINGS)
+        s.add_argument("--files", help="only these test files (one per line, relative to --dir)")
         if name == "list":
             s.add_argument("--index", type=int, required=True, help="1-based shard index")
     t = sub.add_parser("timings")
@@ -123,6 +129,10 @@ def main():
     if not files:
         print(f"no *_test.dart under {a.dir}/test", file=sys.stderr)
         return 1
+    if a.files:
+        with open(a.files, encoding="utf-8") as f:
+            wanted = {line.strip() for line in f if line.strip()}
+        files = [f for f in files if f in wanted]
     shards = plan(files, read_timings(a.timings), a.shards)
     if a.cmd == "plan":
         for i, (load, fs) in enumerate(shards, 1):
@@ -130,7 +140,9 @@ def main():
         return 0
     if not 1 <= a.index <= a.shards:
         p.error("--index must be in 1..--shards")
-    print("\n".join(shards[a.index - 1][1]))
+    chosen = shards[a.index - 1][1]
+    if chosen:  # nothing at all for an empty shard: not even a blank line
+        print("\n".join(chosen))
     return 0
 
 

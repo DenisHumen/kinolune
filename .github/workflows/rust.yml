@@ -7,6 +7,12 @@
 #
 # `all-green` is the single required check for branch protection: it passes
 # when every Rust job passed or was skipped because no Rust files changed.
+#
+# Pull requests (docs/dev/ci-affected.md): the workflow starts only when a
+# Rust input changed (`paths`). rustfmt and clippy check the whole workspace;
+# nextest and the doctests build and run only the changed crates and every
+# crate that depends on them (tools/ci/rust_impacted.py, nextest filterset
+# `rdeps(...)`). Push to main, the merge queue and manual runs test everything.
 
 name: Rust
 
@@ -15,6 +21,35 @@ on:
     # CI on PRs runs once when the PR is opened or marked ready (not on every
     # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
     types: [opened, reopened, ready_for_review]
+    paths:
+      - "**/*.rs"
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "**/rustfmt.toml"
+      - "**/.rustfmt.toml"
+      - "**/clippy.toml"
+      - "**/.clippy.toml"
+      - ".cargo/**"
+      - ".config/nextest.toml"
+      # Crate directories: SQL migrations, fixtures, builtin JSON next to the code.
+      - "core/crates/**"
+      - "server/**"
+      - "tools/crates/**"
+      # Read by tests outside their crate (tools/ci/rust_impacted.py EXTRA_INPUTS).
+      - "tools/recognition-eval/**"
+      - "clients/apple/TVApp/project.yml"
+      - "config/**"
+      - "tools/remote-config/**"
+      - "tools/qa/media/**"
+      - "docs/dev/db.md"
+      - "tools/ci/prebuilt.sh"
+      - "tools/ci/rust_impacted.py"
+      - "tools/ci/affected.py"
+      - "tools/ci/quarantine.py"
+      - "tools/ci/quarantine.txt"
+      - ".github/workflows/rust.yml"
+      - "!core/fuzz/**"
   push:
     branches: [main]
   merge_group:
@@ -37,52 +72,47 @@ env:
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
-  changes:
+  plan:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    name: Detect Rust changes
+    name: Plan Rust tests
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read # dorny/paths-filter lists PR files via the API
     outputs:
-      # Non-PR events (push to main, merge queue, manual) and the batch queue
-      # PRs (head branch queue/…, docs/dev/ci-affected.md) always run everything.
-      rust: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'queue/') || steps.filter.outputs.rust == 'true' }}
+      # Outside PRs, and if the tool wrote nothing, the whole workspace.
+      full: ${{ (github.event_name != 'pull_request' || steps.impacted.outputs.full != 'false') && 'true' || 'false' }}
+      packages: ${{ steps.impacted.outputs.packages }}
+      filterset: ${{ steps.impacted.outputs.filterset }}
+      tests: ${{ (github.event_name != 'pull_request' || steps.impacted.outputs.full != 'false' || steps.impacted.outputs.count != '0') && 'true' || 'false' }}
+      os_packages: ${{ github.event_name != 'pull_request' && 'pa-vfs pa-secrets pa-log' || steps.impacted.outputs.os_packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
         with:
           persist-credentials: false
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
+          # The PR merge commit and its first parent (the base tip).
+          fetch-depth: 2
+      - name: cargo metadata (crate directories and dependencies)
         if: github.event_name == 'pull_request'
-        with:
-          filters: |
-            rust:
-              - '**/*.rs'
-              - '**/Cargo.toml'
-              - 'Cargo.lock'
-              - 'rust-toolchain.toml'
-              - '**/rustfmt.toml'
-              - '**/.rustfmt.toml'
-              - '**/clippy.toml'
-              - '**/.clippy.toml'
-              - '.cargo/**'
-              - '.config/nextest.toml'
-              - '.github/workflows/rust.yml'
-              - 'tools/ci/prebuilt.sh'
-              # corpus data is checked by tests in these crates
-              - 'tools/recognition-eval/**'
-              - 'tools/crates/pa-eval/**'
-              # read by a pa-ffi test (include_str!)
-              - 'clients/apple/TVApp/project.yml'
+        # The runner's stable cargo is enough for --no-deps; on any failure the
+        # tool reads the Cargo.toml files instead.
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          timeout 120 cargo metadata --no-deps --format-version 1 --offline > "$RUNNER_TEMP/metadata.json" \
+            || echo "::warning::cargo metadata failed: rust_impacted.py reads Cargo.toml"
+      - name: Impacted crates
+        id: impacted
+        if: github.event_name == 'pull_request'
+        # Fails open: on any error the tool answers full=true.
+        run: |
+          python3 tools/ci/rust_impacted.py --base HEAD^1 --head HEAD --metadata "$RUNNER_TEMP/metadata.json"
 
   fmt:
     name: rustfmt
-    needs: changes
-    if: ${{ (needs.changes.outputs.rust == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
@@ -96,8 +126,7 @@ jobs:
 
   clippy:
     name: clippy
-    needs: changes
-    if: ${{ (needs.changes.outputs.rust == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -115,12 +144,16 @@ jobs:
 
   test:
     name: nextest
-    needs: changes
-    if: ${{ (needs.changes.outputs.rust == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: plan
+    if: ${{ needs.plan.outputs.tests == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     # Stays on GitHub-hosted runners: with 16 threads on the shared build
     # server several timing-sensitive server tests flake (2026-12-02).
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      FULL: ${{ needs.plan.outputs.full }}
+      PACKAGES: ${{ needs.plan.outputs.packages }}
+      FILTERSET: ${{ needs.plan.outputs.filterset }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,27 +170,42 @@ jobs:
         # Quarantined flaky tests (tools/ci/quarantine.txt) get retries from
         # .config/nextest.toml; one that still fails is a warning, not a
         # failure. --no-fail-fast: the wrapper needs every failure.
-        run: >-
-          python3 tools/ci/quarantine.py nextest --junit target/nextest/default/junit.xml --
-          cargo nextest run --workspace --all-features --locked --no-tests=pass --no-fail-fast
+        # A PR builds only the impacted packages (-p) and runs their tests
+        # through the filterset rdeps(<changed crate>) | ...
+        run: |
+          if [ "$FULL" = true ]; then scope=(--workspace); filter=()
+          else
+            scope=(); for p in $PACKAGES; do scope+=(-p "$p"); done
+            filter=(-E "$FILTERSET")
+          fi
+          echo "nextest: ${scope[*]} ${filter[*]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/ci/quarantine.py nextest --junit target/nextest/default/junit.xml -- \
+            cargo nextest run "${scope[@]}" "${filter[@]}" --all-features --locked --no-tests=pass --no-fail-fast
       # nextest does not run doctests.
       - name: cargo test --doc
-        run: cargo test --workspace --all-features --locked --doc
+        run: |
+          if [ "$FULL" = true ]; then scope=(--workspace)
+          else scope=(); for p in $PACKAGES; do scope+=(-p "$p"); done
+          fi
+          cargo test "${scope[@]}" --all-features --locked --doc
       # CI-008: pa-player-io's real-library tests (ADR-0027) run against our
       # prebuilt LGPL FFmpeg + libmpv: actions/cache of this branch or main,
       # else the release `prebuilt`. Nothing is built here; a recipe change
       # that is not built yet only skips those tests.
       - name: Prebuilt libmpv key
         id: prebuilt
+        if: ${{ (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ')) }}
         run: echo "key=$(tools/ci/prebuilt.sh key libmpv linux-x86_64)" >> "$GITHUB_OUTPUT"
       - name: Prebuilt libmpv from actions/cache
         id: libcache
+        if: ${{ (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ')) }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tools/mpv/out/linux-x86_64
           key: prebuilt-${{ steps.prebuilt.outputs.key }}
       - name: Prebuilt libmpv from the release, licence gate
         id: libs
+        if: ${{ (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ')) }}
         env:
           KEY: ${{ steps.prebuilt.outputs.key }}
           CACHE_HIT: ${{ steps.libcache.outputs.cache-hit }}
@@ -187,6 +235,7 @@ jobs:
       # pa-secrets against a real Secret Service: a throwaway gnome-keyring
       # in its own D-Bus session (no desktop on the runner).
       - name: pa-secrets with Secret Service
+        if: ${{ needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-secrets ') }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends gnome-keyring dbus
@@ -194,14 +243,16 @@ jobs:
       # SRV-023: the desktop notice agent against a fake notification
       # service (org.freedesktop.Notifications) on a private session bus.
       - name: pa-server-notice with a session bus
+        if: ${{ needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-server-notice ') }}
         run: dbus-run-session -- env PA_NOTICE_DBUS_TEST=1 cargo test --locked -p pa-server-notice --test desktop_agent
 
   # Crates whose behavior depends on the host OS (file systems, paths) also
   # run their tests on Windows and macOS. One `-p` per crate.
   test-os:
     name: tests (${{ matrix.os }})
-    needs: changes
-    if: ${{ (needs.changes.outputs.rust == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: plan
+    # PRs: only when one of these crates (or a dependency of one) changed.
+    if: ${{ needs.plan.outputs.os_packages != '' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     strategy:
       fail-fast: false
       matrix:
@@ -219,14 +270,18 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: cargo test
         # pa-secrets: also test the OS keychain (Keychain, Credential Manager).
+        shell: bash
         env:
           PA_SECRETS_NATIVE_TEST: "1"
-        run: cargo test --locked -p pa-vfs -p pa-secrets -p pa-log
+          OS_PACKAGES: ${{ needs.plan.outputs.os_packages }}
+        run: |
+          scope=(); for p in $OS_PACKAGES; do scope+=(-p "$p"); done
+          cargo test --locked "${scope[@]}"
 
   all-green:
     name: all-green
     if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    needs: [changes, fmt, clippy, test, test-os]
+    needs: [plan, fmt, clippy, test, test-os]
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -236,9 +291,9 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          # `changes` must succeed, otherwise skipped jobs would hide a broken filter.
-          if [ "$(echo "$NEEDS" | jq -r '.changes.result')" != "success" ]; then
-            echo "::error::Change detection did not succeed"
+          # `plan` must succeed, otherwise skipped jobs would hide a broken plan.
+          if [ "$(echo "$NEEDS" | jq -r '.plan.result')" != "success" ]; then
+            echo "::error::Test planning did not succeed"
             exit 1
           fi
           bad=$(echo "$NEEDS" | jq '[.[] | select(.result != "success" and .result != "skipped")] | length')

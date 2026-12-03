@@ -10,13 +10,43 @@ name: Workflow lint
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
-    paths: [".github/**", "tools/ci/check_signing_secrets.py", "tools/ci/test_check_signing_secrets.py", "tools/ci/affected.py", "tools/ci/test_affected.py"]
+    paths:
+      - ".github/**"
+      - "tools/ci/check_signing_secrets.py"
+      - "tools/ci/test_check_signing_secrets.py"
+      - "tools/ci/affected.py"
+      - "tools/ci/test_affected.py"
+      - "tools/ci/flutter_impacted.py"
+      - "tools/ci/test_flutter_impacted.py"
+      - "tools/ci/flutter_shard.py"
+      - "tools/ci/rust_impacted.py"
+      - "tools/ci/test_rust_impacted.py"
+      # The crate: blocks in the workflows' paths follow the Cargo manifests.
+      - "**/Cargo.toml"
   push:
     branches: [main]
-    paths: [".github/**", "tools/ci/check_signing_secrets.py", "tools/ci/test_check_signing_secrets.py", "tools/ci/affected.py", "tools/ci/test_affected.py"]
+    paths:
+      - ".github/**"
+      - "tools/ci/check_signing_secrets.py"
+      - "tools/ci/test_check_signing_secrets.py"
+      - "tools/ci/affected.py"
+      - "tools/ci/test_affected.py"
+      - "tools/ci/flutter_impacted.py"
+      - "tools/ci/test_flutter_impacted.py"
+      - "tools/ci/flutter_shard.py"
+      - "tools/ci/rust_impacted.py"
+      - "tools/ci/test_rust_impacted.py"
+      # The crate: blocks in the workflows' paths follow the Cargo manifests.
+      - "**/Cargo.toml"
 
 permissions:
   contents: read
+
+concurrency:
+  # A new run of the same PR replaces the old one; push, schedule and manual
+  # runs each get their own group and are never cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   zizmor:
@@ -44,7 +74,9 @@ jobs:
           persist-credentials: false
       - name: Lint tests
         run: python3 -m unittest tools/ci/test_check_signing_secrets.py
-      - name: Affected-only gate tests (docs/dev/ci-affected.md)
-        run: python3 -m unittest tools/ci/test_affected.py
+      - name: Affected-only CI tools (docs/dev/ci-affected.md)
+        run: python3 -m unittest tools/ci/test_affected.py tools/ci/test_flutter_impacted.py tools/ci/test_rust_impacted.py
+      - name: crate paths blocks match Cargo.toml (affected.py sync-paths)
+        run: python3 tools/ci/affected.py sync-paths --check
       - name: Signing secrets (BUG-047)
         run: python3 tools/ci/check_signing_secrets.py .github/workflows

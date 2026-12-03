@@ -16,8 +16,17 @@ on:
   pull_request:
     # Like flutter.yml: once when the PR is opened or marked ready.
     types: [opened, reopened, ready_for_review]
-    # No `paths` here: the `affected` job decides (docs/dev/ci-affected.md),
-    # so batch queue PRs (head branch queue/…) always run the full suite.
+    # Only the inputs of this workflow (docs/dev/ci-affected.md). Push to main,
+    # schedule and manual runs keep the full set.
+    paths:
+      - "clients/flutter/packages/media_kit_video/**"
+      - "clients/flutter/packages/pa_player/lib/src/engine/**"
+      - "clients/flutter/app/linux/**"
+      - "clients/flutter/app/tool/soak/**"
+      - "clients/flutter/app/pubspec.lock"
+      - "tools/qa/e2e/player_soak.sh"
+      - "tools/qa/e2e/soak_memory.py"
+      - ".github/workflows/soak.yml"
   workflow_dispatch:
     inputs:
       cycles:
@@ -37,27 +46,8 @@ env:
   FLUTTER_VERSION: "3.50.0"
 
 jobs:
-  # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
-  affected:
-    # Drafts skip the gate too: every job below needs a non-draft PR.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    uses: ./.github/workflows/affected.yml
-    with:
-      patterns: |
-        clients/flutter/packages/media_kit_video/**
-        clients/flutter/packages/pa_player/lib/src/engine/**
-        clients/flutter/app/linux/**
-        clients/flutter/app/tool/soak/**
-        clients/flutter/app/pubspec.lock
-        tools/qa/e2e/player_soak.sh
-        tools/qa/e2e/soak_memory.py
-        .github/workflows/soak.yml
-        .github/workflows/affected.yml
-        tools/ci/affected.py
-
   player-soak:
-    needs: affected
-    if: ${{ needs.affected.outputs.run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: Player memory soak (Linux, Xvfb)
     runs-on: ubuntu-24.04
     timeout-minutes: 60

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: MPL-2.0
 """Affected-only CI: does a pull request touch the inputs of a workflow?
 
-Used by the reusable workflow .github/workflows/affected.yml (the gate job of
-the heavy workflows, docs/dev/ci-affected.md). Patterns follow the GitHub
-`on.<event>.paths` syntax:
+Pull requests start a workflow only when they change one of its inputs: the
+native `on.pull_request.paths` filter (docs/dev/ci-affected.md). This tool
+keeps those filters right and answers the same question for a job inside a
+workflow (flavors.yml). Patterns follow the GitHub `on.<event>.paths` syntax:
 
 - `*` matches within one path segment, `**` across segments, `?` one
   character; `!pattern` excludes; the last matching pattern wins.
@@ -15,9 +16,22 @@ the heavy workflows, docs/dev/ci-affected.md). Patterns follow the GitHub
   dependency is picked up without editing any workflow. An unknown package
   fails open: it becomes `**` (with a warning), so the suite runs.
 
+GitHub's filter has no `crate:`. A workflow lists the closure instead, between
+generated marker comments, and `sync-paths` rewrites it from Cargo.toml:
+
+      paths:
+        # BEGIN crate:pa-ffi (tools/ci/affected.py sync-paths)
+        - "core/crates/pa-ffi/**"
+        ...
+        # END crate:pa-ffi
+
+`sync-paths --check` (workflow-lint.yml, on every Cargo.toml change) fails
+when a block is stale, e.g. after a new path dependency.
+
 Usage:
   affected.py match [--base REV --head REV | --files FILE]   (patterns in $PATTERNS)
   affected.py expand                                         (print expanded $PATTERNS)
+  affected.py sync-paths [--check] [WORKFLOW.yml ...]        (default: .github/workflows/*.yml)
 
 `match` prints the changed files that matched and writes `run=true|false`
 to $GITHUB_OUTPUT when it is set. Without --base/--files it diffs HEAD^1 and
@@ -180,6 +194,49 @@ def matches(path: str, patterns: list[str]) -> bool:
     return hit
 
 
+BLOCK_RE = re.compile(
+    r"^(?P<indent>[ \t]*)# BEGIN crate:(?P<pkg>[\w-]+)(?P<note>[^\n]*)\n"
+    r"(?P<body>(?:.*\n)*?)"
+    r"(?P=indent)# END crate:(?P=pkg)[ \t]*$",
+    re.M,
+)
+
+
+def sync_text(text: str, root: pathlib.Path = ROOT) -> str:
+    """The workflow text with every `crate:` block regenerated."""
+
+    def block(m: re.Match[str]) -> str:
+        indent, pkg = m.group("indent"), m.group("pkg")
+        try:
+            dirs = crate_closure(pkg, root)
+            lines = [f'{indent}- "{d}/**"' for d in dirs]
+        except UnknownPackage:
+            lines = [f'{indent}- "**"  # unknown package {pkg}: fix the marker']
+        return "\n".join(
+            [f"{indent}# BEGIN crate:{pkg}{m.group('note')}", *lines, f"{indent}# END crate:{pkg}"]
+        )
+
+    return BLOCK_RE.sub(block, text)
+
+
+def sync_paths(files: list[pathlib.Path], check: bool, root: pathlib.Path = ROOT) -> int:
+    stale = []
+    for f in files:
+        old = f.read_text()
+        new = sync_text(old, root)
+        if new != old:
+            stale.append(f)
+            if not check:
+                f.write_text(new)
+    for f in stale:
+        verb = "stale crate: paths block" if check else "updated"
+        print(f"{'::error::' if check else ''}{f}: {verb}", file=sys.stderr)
+    if check and stale:
+        print("run: python3 tools/ci/affected.py sync-paths", file=sys.stderr)
+        return 1
+    return 0
+
+
 def changed_files(base: str, head: str) -> list[str]:
     out = subprocess.run(
         ["git", "diff", "--name-only", "--no-renames", base, head],
@@ -190,11 +247,19 @@ def changed_files(base: str, head: str) -> list[str]:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["match", "expand"])
+    ap.add_argument("command", choices=["match", "expand", "sync-paths"])
     ap.add_argument("--base", default="HEAD^1")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--files", help="file with one changed path per line ('-' for stdin)")
+    ap.add_argument("--check", action="store_true", help="sync-paths: only report stale blocks")
+    ap.add_argument("workflows", nargs="*", help="sync-paths: workflow files")
     args = ap.parse_args(argv)
+
+    if args.command == "sync-paths":
+        files = [pathlib.Path(w) for w in args.workflows] or sorted(
+            (ROOT / ".github/workflows").glob("*.y*ml")
+        )
+        return sync_paths(files, args.check)
 
     patterns = expand(parse_patterns(os.environ.get("PATTERNS", "")))
     if args.command == "expand":

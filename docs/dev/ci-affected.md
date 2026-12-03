@@ -5,78 +5,163 @@
 > Обновлено 2026-12-03. Общая тест-стратегия — [testing.md §6](testing.md#6-ci-что-и-когда-запускается);
 > локальный цикл агентов — [agent-test-loop.md](agent-test-loop.md).
 
-Полный CI одного PR занимает 60–90 минут, а PR приземляются по одному. Поэтому PR запускает
-только те наборы тестов, входные файлы которых он меняет. Так делают Bazel и Nx: PR, который
-трогает только `clients/flutter/app/lib/features/twitch`, не собирает Apple-симуляторы, libmpv
-и FFmpeg, ISO дистрибутива и образ сервера.
+PR приземляется, когда зелёные быстрые проверки: DCO и заголовок, `check (…)` (format и analyze
+Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roadmap и каталог.
+Тяжёлые наборы не блокируют слияние. Они идут на PR как ранний сигнал и полностью — после
+слияния. Поэтому PR запускает только то, что его изменение может сломать.
 
-Полный набор запускается всегда:
+**Полный набор, как раньше:** push в `main`, расписание (ночные прогоны), ручной запуск
+(`workflow_dispatch`), `merge_group` и вызов из другого workflow (`release-app.yml`,
+`prebuilt.yml`, `apple-core.yml` → `libmpv.yml`). Фильтры путей у push не менялись.
 
-- на PR пакетной очереди (ветка `queue/…`): он проверяет несколько PR вместе поверх текущего `main`;
-- на push в `main` (с прежними фильтрами путей у push), по расписанию, при ручном запуске
-  (`workflow_dispatch`), в `merge_group` и при вызове из другого workflow (`release-app.yml`,
-  `prebuilt.yml`, `apple-core.yml` → `libmpv.yml`).
+## Что идёт на PR, а что — после слияния
 
-## Как это устроено
+| Набор | На PR | После слияния (push в `main`) |
+|---|---|---|
+| Любой workflow | только если PR меняет его входы (`on.pull_request.paths`) | по своим фильтрам push, как раньше |
+| `check (…)` в `flutter.yml` | format, analyze и тесты пакета — только для проектов, которые изменение достаёт по графу импортов; глобальный вход — все проекты | все проекты |
+| Тесты приложения Flutter | только затронутые файлы (`tools/ci/flutter_impacted.py`), 1–3 шарда на флейвор | все файлы, 3 шарда × 2 флейвора |
+| Linux и Android build smoke | только если менялись входы сборки | всегда |
+| `flavors.yml` | `rust` — при изменении ядра и инструментов флейворов; `android` — при изменении входов сборки приложения | оба |
+| `rust.yml`: rustfmt, clippy | весь воркспейс | весь воркспейс |
+| `rust.yml`: nextest и доктесты | изменённые крейты и все, кто от них зависит (`tools/ci/rust_impacted.py`) | весь воркспейс |
+| `rust.yml`: тесты на Windows и macOS | если затронут `pa-vfs`, `pa-secrets` или `pa-log` | всегда |
+| `dco`, `hygiene` | на каждом PR | — |
 
-PR-триггеры остаются прежними: тяжёлые workflow запускаются один раз, на `opened`, `reopened`
-и `ready_for_review`. По `synchronize` они не запускаются. Исключения — `pa-core.yml`, `fuzz.yml`
-и `linux-packages.yml`: они запускаются и на `synchronize`.
+Отдельных задач-«гейтов» больше нет. С #567 каждый PR запускал около 16 задач «Affected by this
+change?», по одной на тяжёлый workflow. Они стояли в общей очереди из 20 задач. Теперь решение
+принимает сам GitHub по `paths`, и незатронутый workflow вообще не стартует. Обязательных
+проверок в правилах ветки нет, поэтому отсутствующий workflow ничего не блокирует.
 
-В списке событий обязательно должен быть `ready_for_review`. Все задачи пропускаются на
-черновике, а PR очереди открывается черновиком и потом помечается готовым. Workflow без
-`ready_for_review` на PR очереди всегда пропущен и пакет не проверяет. Поэтому у `pa-core.yml`
-и `deps.yml` событие `ready_for_review` теперь указано явно.
+Пакетная очередь `queue/…` отложена. Особый случай для неё убран из всех workflow.
 
-На черновике пропускается и сама задача `affected`: она не занимает раннер, пока PR не готов.
+У всех workflow с `pull_request` есть `concurrency`: новый запуск того же PR отменяет старый.
+Push, расписание и ручные запуски получают собственную группу (`github.run_id`) и не
+отменяются. У тяжёлых workflow осталась прежняя группа по ветке: `main` и теги не отменяются.
 
-**Лёгкие workflow** (секунды или несколько минут) фильтруются штатным `on.pull_request.paths`.
-На PR очереди они запускаются, только если их пути менял кто-то из участников пакета. Diff PR
-очереди — это объединение diff всех участников, так что этого достаточно.
-
-**Тяжёлые workflow** не используют `paths` в `pull_request`, потому что фильтр путей не может
-учесть имя ветки. Вместо него первая задача `affected` вызывает переиспользуемый
-[`.github/workflows/affected.yml`](../../.github/workflows/affected.yml). Он:
-
-1. сразу отвечает `run=true` вне PR, для веток `queue/…` и при `force` (вызов из другого workflow);
-2. иначе делает разреженный checkout merge-коммита PR. Скачиваются только `tools/ci/` и все
-   `Cargo.toml`, глубина 2, без содержимого остальных файлов;
-3. сравнивает изменённые файлы (`git diff HEAD^1 HEAD`, merge-коммит против вершины базовой
-   ветки) с шаблонами workflow через [`tools/ci/affected.py`](../../tools/ci/affected.py).
-
-Корневые задачи workflow получают `needs: affected` и условие
-`needs.affected.outputs.run == 'true' && (…прежнее условие…)`. Остальные задачи пропускаются
-вслед за ними. Если задача ничего не затронула, workflow завершается со статусом «успех»: все
-задачи, кроме `affected`, пропущены. Обязательных проверок в правилах ветки нет. Лендер требует
-только, чтобы последний запуск каждого workflow не упал, так что пропуск ничего не блокирует.
+## Фильтры путей и `crate:`
 
 Шаблоны записываются в синтаксисе GitHub `paths`: `*` — внутри сегмента пути, `**` — через
-сегменты, `!` — исключение, побеждает последний подошедший шаблон. Есть одно расширение:
+сегменты, `!` — исключение, побеждает последний подошедший шаблон.
 
-- `crate:<пакет>` — каталоги этого пакета Cargo и всех крейтов workspace, от которых он зависит:
-  транзитивно, обычные и build-зависимости, включая `target.*` и `workspace = true`.
-  Dev-зависимости учитываются только у самого пакета. Замыкание читается из `Cargo.toml` во время
-  запуска, поэтому новая path-зависимость попадает в фильтр без правки workflow.
+У GitHub нет `crate:<пакет>`. Поэтому замыкание крейта (его каталог и каталоги всех крейтов
+workspace, от которых он зависит) записано в `paths` между сгенерированными маркерами:
 
-Если поменялись сами `affected.yml` или `affected.py`, запускаются все тяжёлые workflow.
-Тесты `affected.py` (`tools/ci/test_affected.py`, с проверками на настоящих workflow) идут в
-`workflow-lint.yml`.
-
-`crate:<пакет>` с неизвестным пакетом (крейт переименован или удалён) не роняет проверку, а
-раскрывается в `**` с предупреждением: набор запускается целиком, пока шаблон не поправят.
-
-Проверить шаблоны локально:
-
-```sh
-PATTERNS='crate:pa-ffi' python3 tools/ci/affected.py expand          # во что раскрывается
-git diff --name-only origin/main... | \
-  PATTERNS="$(cat my-patterns.txt)" python3 tools/ci/affected.py match --files -
-python3 -m unittest tools/ci/test_affected.py
+```yaml
+    paths:
+      # BEGIN crate:pa-ffi (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-discovery/**"
+      - "core/crates/pa-ffi/**"
+      # END crate:pa-ffi
 ```
+
+`python3 tools/ci/affected.py sync-paths` переписывает эти блоки из `Cargo.toml`.
+`workflow-lint.yml` запускается при любом изменении `**/Cargo.toml` и падает на устаревшем
+блоке (`sync-paths --check`). Новая path-зависимость не пройдёт незамеченной. Неизвестный пакет
+раскрывается в `**`, и набор идёт целиком.
+
+Ограничение GitHub: фильтр смотрит только первые 300 изменённых файлов PR. В огромном PR
+workflow может не стартовать. Его тогда запускают вручную (`gh workflow run <file> --ref
+<ветка>`), а после слияния он всё равно идёт по push.
+
+## Тесты приложения Flutter: `flutter_impacted.py`
+
+Задача `discover` во `flutter.yml` на PR сравнивает merge-коммит PR с вершиной базовой ветки
+(`HEAD^1`). Только stdlib Python, Flutter SDK не нужен.
+
+1. Строит граф импортов Dart по всем пакетам `clients/flutter/**` и `design/flutter/**`:
+   `import`, `export`, `part`, URI `package:` пакетов воркспейса и относительные, условные
+   импорты тоже.
+2. Выбирает тестовый файл, если он изменён сам, если он транзитивно достаёт изменённый файл
+   (через пакеты и их barrel-файлы) или если он назван по изменённому файлу
+   (`lib/x/foo_screen.dart` → `test/**/foo*_test.dart`).
+3. **Хабы.** Обход не идёт через сборочные файлы приложения: `lib/main.dart`, `lib/app.dart`,
+   `lib/shell/**`, `lib/screens/routes.dart`, `lib/services/app_services.dart`,
+   `test/support/test_app.dart`. Хабом считается и любой файл приложения, который импортирует
+   не меньше 30 файлов воркспейса (сейчас `settings_screen.dart`). Каждый тест целого
+   приложения (`testApp()`) достаёт через них все экраны. Без отсечки средний файл `lib/`
+   выбирал бы 165 из 201 теста, с ней — 67. Тест, который доходит до изменения только через
+   хаб, на PR не выбирается. Например, он поднимает всё приложение и переходит на изменённый
+   экран, не импортируя его. Такой тест ловит полный прогон после слияния.
+4. Файлы, которых нет в графе:
+   - golden-картинка, фикстура или исходник раннера выбирают тесты, которые их называют: по
+     имени файла или по шаблону строки с `$var` (`'goldens/shell_$name.png'`);
+   - тесты, которые сканируют `Directory('lib')` (линт-тесты), выбираются при любом изменении
+     Dart в `lib/` своего пакета;
+   - изменение ядра Rust (`core/crates/**`, `Cargo.*`) выбирает тесты с настоящим ядром
+     (`test/support/native_library.dart`);
+   - файл вне дерева Flutter выбирает тесты, которые читают его по имени
+     (`docs/legal/privacy-policy.md` → `settings_about_test.dart`);
+   - платформенные каталоги без упоминаний в тестах (`android/`, `linux/`…) и Markdown тестов
+     не выбирают.
+5. **Строки ARB.** Почти каждая задача добавляет ключи. Если каждый изменённый `.arb` только
+   добавляет ключи, выбираются тесты l10n (`test/l10n*_test.dart` и `test/text_scale*_test.dart`
+   прогоняют все локали) плюс тесты Dart-файлов с новыми ключами. Существующие ключи и их
+   `@`-метаданные при этом не меняются и не удаляются. Правка или удаление строки — полный набор.
+
+**Полный набор (fail-open)**, если изменилось:
+
+- `pubspec.yaml` или `pubspec.lock` любого пакета, `analysis_options.yaml`, `dart_test.yaml`,
+  `build.yaml`, `l10n.yaml`, `flutter_test_config.dart`, `flutter_rust_bridge.yaml`;
+- правка или удаление строки ARB, `lib/l10n/*.dart`;
+- привязки FRB `pa_core/lib/src/rust/**` и хук сборки `pa_core/hook/**`;
+- что угодно в `design/flutter/**` (pa_design), `design/fonts/**`, `fonts-fetch.mjs`;
+- вход, оболочка, роутер и тема: `main.dart`, `app.dart`, `lib/shell/**`, `routes.dart`,
+  `app_services.dart`, `lib/theme/**`, `assets/**`;
+- тестовый хелпер (не `_test.dart` в `test/`), до которого доходят не меньше **40** тестовых
+  файлов (`FLUTTER_IMPACTED_HELPER_FANIN`). `test_app.dart` достают 162 из 201, следующие
+  хелперы — не больше 8, так что порог отделяет «общий для всех» от узкого фейка;
+- фикстура в `test/` или ассет, который не называет ни один тест;
+- сам инструмент, `flutter_shard.py`, тайминги шардов, `quarantine.*`, `flutter.yml`;
+- любая ошибка инструмента.
+
+`discover` отдаёт `app_mode` (`full`, `some` или `none`) и список файлов. Число шардов на
+флейвор зависит от выбора: до 25 файлов — 1, до 70 — 2, больше — 3. Каждый шард сначала
+собирает ядро Rust в хуке `pa_core`, это 1–6 мин. При `none` задачи `app tests` пропускаются, а
+в сводке запуска написано «no impacted tests». `flutter_shard.py --files` делит выбранный
+список по таймингам так же, как полный.
+
+**Build smoke** (Linux, Android) на PR запускается при изменении входов сборки:
+`pubspec*`, каталогов `android/`, `ios/`, `linux/`, `macos/`, `windows/` приложения и плагинов,
+CMake, Gradle, `pa_core` (FRB и нативная часть), `packaging/app/**`, шрифтов, ядра Rust,
+`flutter.yml`. Список — `BUILD_PATTERNS` в инструменте.
+
+На 28 последних слитых PR с изменениями во Flutter (2026-12-03) получилось: 20 — полный набор,
+7 — часть (1–124 файла из ~200), 1 — ни одного файла. Чаще всего полный набор вызывали правки
+`test_app.dart`, привязки FRB, `main.dart`, pa_design и правки строк ARB. На таких PR экономия
+идёт за счёт остального: нет 16 гейтов, `check (…)` только по затронутым проектам, нет build
+smoke и Flavors для UI-правок, Rust по крейтам.
+
+## Тесты Rust: `rust_impacted.py`
+
+Задача `plan` в `rust.yml` на PR:
+
+1. Читает каталоги и зависимости крейтов из `cargo metadata --no-deps` (stable cargo раннера,
+   `--offline`). Если не вышло — из `Cargo.toml` (тот же разбор, что в `affected.py`).
+2. Сопоставляет изменённые файлы крейтам (самый глубокий каталог крейта). Файлы, которые тесты
+   читают из-за пределов своего крейта (`include_str!`, `CARGO_MANIFEST_DIR/../..`), идут через
+   `EXTRA_INPUTS`: `tools/recognition-eval/**`, фикстуры `pa-metadata`,
+   `clients/apple/TVApp/project.yml`, `config/**`, `tools/remote-config/**`, `tools/qa/media/**`,
+   `docs/dev/db.md`, `tools/ci/prebuilt.sh`. Тест `test_rust_impacted.py` ищет такие чтения в
+   коде и падает, если новое не учтено.
+3. Выбирает изменённые крейты и все крейты, которые от них зависят (обычные, build- и
+   dev-зависимости, транзитивно). Это ровно то, что выбирает фильтр nextest `rdeps()`.
+
+Задача `nextest` собирает только эти пакеты (`-p …`) и запускает
+`-E 'rdeps(a) | rdeps(b)'` через обёртку карантина (`quarantine.py nextest`, #566). Доктесты —
+с тем же `-p`. Шаги с настоящими библиотеками идут только при затронутом крейте:
+pa-player-io (prebuilt libmpv), pa-secrets (Secret Service), pa-server-notice (D-Bus).
+
+**Весь воркспейс (fail-open)**, если изменились корневой `Cargo.toml`, `Cargo.lock`,
+`rust-toolchain*`, `.cargo/**`, `.config/**` (в том числе `nextest.toml`), `rustfmt.toml`
+и `clippy.toml` в корне, сам инструмент, `affected.py`, `quarantine.*` или `rust.yml`. Ещё —
+если `.rs` или `Cargo.toml` не принадлежит ни одному крейту, и при любой ошибке. Остальные
+файлы вне крейтов ничего не выбирают: Dart-половина смешанного PR, Docker-файлы, документы,
+`core/fuzz/` (это не воркспейс, его собирает `fuzz.yml`).
 
 ## Карта зависимостей: область → пути → workflow
 
-Замыкания крейтов на 2026-12-03. Источник истины — `Cargo.toml`, таблица только поясняет.
+Замыкания крейтов на 2026-12-03. Источник истины — `Cargo.toml` и блоки `crate:` в workflow.
 
 | Замыкание | Крейты `core/crates/` |
 |---|---|
@@ -84,13 +169,13 @@ python3 -m unittest tools/ci/test_affected.py
 | `crate:pa-server` (сервер, образ) | `server/` и 36 крейтов: все, кроме pa-ffi, pa-flavor, pa-frb, pa-log, pa-lyrics, pa-playback, pa-remote-config, pa-scrobble, pa-skip, pa-trailers, pa-trakt, pa-twitch, pa-twitch-archive, pa-twitch-chat, pa-twitch-live, pa-update |
 | pa-frb (Flutter через FRB) | все 52 крейта, поэтому в шаблонах `core/crates/**` |
 
-| Область | Что меняется | Тяжёлые workflow (gate `affected`) | Лёгкие workflow (`paths`) |
+| Область | Что меняется | Тяжёлые workflow | Лёгкие workflow |
 |---|---|---|---|
-| Приложение Flutter | `clients/flutter/**`, `design/flutter/**`, `design/fonts/**`, `packaging/app/**` | `flutter`, `flavors`; `soak`, `netem` — только движок плеера (`pa_player/lib/src/engine`), `app/linux`, soak-инструменты; `pa-core` — только `packages/pa_core` | `roadmap` (`app/lib`, `pa_player/lib`), `legal` (`app/assets`, `pubspec.lock`) |
+| Приложение Flutter | `clients/flutter/**`, `design/flutter/**`, `design/fonts/**`, `packaging/app/**` | `flutter` (внутри — только затронутое); `flavors` — только входы сборки; `soak`, `netem` — только движок плеера (`pa_player/lib/src/engine`), `app/linux`, soak-инструменты; `pa-core` — только `packages/pa_core` | `roadmap` (`app/lib`, `pa_player/lib`), `legal` (`app/assets`, `pubspec.lock`) |
 | Ядро, общее для всех клиентов | крейты из замыкания `crate:pa-ffi` | `apple-core`, `android-core`, `ffi-bindings`, `pa-core`, `flavors`, `server` (если крейт в `crate:pa-server`), `rust` | `deps` (только `Cargo.toml`) |
 | Ядро, только Flutter и сервер (Twitch, библиотека, синхронизация, метаданные…) | крейт вне `crate:pa-ffi` | `pa-core`, `flavors`, `rust`, `server` (если в `crate:pa-server`), `fuzz` (парсеры из его списка), `libsmb2` (`pa-smb2`, `pa-vfs-smb`) | `parser-external` (`pa-recognition`) |
 | Сервер | `server/**`, `packaging/server/**` | `server`, `rust`, `fuzz` (парсеры сервера) | `openapi` (`docs/api/**`), `site` |
-| Зависимости Rust | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/**` | все, что собирают Rust: `apple-core`, `android-core`, `ffi-bindings`, `pa-core`, `flavors`, `server`, `rust` | `deps`, `legal` |
+| Зависимости Rust | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/**` | все, что собирают Rust: `apple-core`, `android-core`, `ffi-bindings`, `pa-core`, `flavors`, `server`, `rust` | `deps`, `legal`, `workflow-lint` (блоки `crate:`) |
 | Apple | `clients/apple/**`, `clients/flutter/packages/pa_player_apple/**`, `design/*/generated/apple/**` | `apple-core` | `legal` (`clients/apple/**`) |
 | Нативные библиотеки | `tools/mpv/**`, `tools/ffmpeg/**`, `tools/libsmb2/**`, `tools/media3-ffmpeg/**`, `tools/ci/prebuilt.sh` | `libmpv`, `ffmpeg`, `libsmb2`, `apple-core` (libmpv/FFmpeg), `server` (FFmpeg сервера) | `legal` (`tools/*/versions.sh`) |
 | Apple tvOS (вход тестов pa-ffi) | `clients/apple/TVApp/project.yml` (`include_str!` в `pa-ffi/src/discovery.rs`) | `ffi-bindings`, `apple-core`, `rust` | — |
@@ -98,32 +183,37 @@ python3 -m unittest tools/ci/test_affected.py
 | Дистрибутив | `distro/**` | `distro`, `distro-iso` | `distro-go` (`installer`, `updated`, `admin`) |
 | Пакеты Linux | `packaging/linux/**`, `packaging/app/linux/**` | `linux-packages`, `flutter` (`packaging/app/**`) | — |
 | Дизайн | `design/**` | `flutter` (`design/flutter`, шрифты), `apple-core` (сгенерированные Apple-ассеты) | `design`, `legal`, `site` (web-токены) |
-| QA-инструменты | `tools/qa/**` | `apple-core` (`tools/qa/media/**`), `libmpv` (эталоны субтитров), `netem`, `soak` | `test-media`, `roadmap` (каталог) |
-| Документация | `docs/**`, `*.md` | — (`!**/*.md` в Rust- и Apple-наборах) | `roadmap` (`ROADMAP.md`, `test-catalog.md`), `openapi`, `site` |
-| CI | `.github/workflows/<w>.yml` | сам `<w>`; `affected.yml` и `affected.py` — все тяжёлые | `workflow-lint` (`.github/**`) |
+| QA-инструменты | `tools/qa/**` | `apple-core` (`tools/qa/media/**`), `libmpv` (эталоны субтитров), `netem`, `soak`, `rust` (`tools/qa/media/**`) | `test-media`, `roadmap` (каталог) |
+| Документация | `docs/**`, `*.md` | — (`!**/*.md` в Rust- и Apple-наборах); исключения: `docs/dev/db.md` → `rust`, `docs/legal/privacy-policy.md` → `flutter` | `roadmap` (`ROADMAP.md`, `test-catalog.md`), `openapi`, `site` |
+| CI | `.github/workflows/<w>.yml`, `tools/ci/*` | сам `<w>`; `flutter_impacted.py`/`flutter_shard.py` → `flutter`; `rust_impacted.py`/`affected.py`/`quarantine.*` → `rust` | `workflow-lint` (`.github/**`, инструменты CI, `**/Cargo.toml`) |
 
 Всегда, без фильтров: `dco`, `hygiene` (на каждом PR), `progress` (метаданные PR).
 
-`rust.yml` с самого начала делит работу через `dorny/paths-filter`: задача `changes` и сводка
-`all-green`. Для веток `queue/…` её выход `rust` теперь тоже всегда `true`.
-
-`deps.yml` раньше запускался на каждом PR и на каждом push в него. Теперь на PR он запускается
-только при изменении `Cargo.toml`, `Cargo.lock`, `.cargo/**` и `rust-toolchain.toml`. Push в
-`main`, очередь и ежедневное расписание по-прежнему проверяют всё. Заодно новая уязвимость
-в RustSec больше не роняет посторонние PR.
+`deps.yml` на PR запускается только при изменении `Cargo.toml`, `Cargo.lock`, `.cargo/**` и
+`rust-toolchain.toml`. Push в `main` и ежедневное расписание проверяют всё.
 
 ## Как добавить workflow или вход
 
-- Новый **тяжёлый** workflow: в `pull_request` не пишите `paths`, добавьте задачу `affected`
-  (как в `server.yml`) и `needs: affected` с условием в корневые задачи. Если у workflow есть
-  задача-сводка с `always()`, добавьте `affected` в её `needs` и проверку
-  `needs.affected.outputs.run == 'true'` в её условие (как `flutter-green`). Иначе при пропуске
-  сводка упадёт.
-- Если workflow можно вызвать через `workflow_call`, добавьте вход `called` (по умолчанию `true`)
-  и передайте `force: ${{ inputs.called == true }}`. Вызванный workflow должен собирать всё.
-- Новый **лёгкий** workflow: обычный `paths`.
-- Набор зависит от крейта Rust — пишите `crate:<пакет>`, а не перечень каталогов.
-- Тест читает файл вне своего крейта (`include_str!`, `include_bytes!`, `build.rs`) — добавьте
-  этот файл в шаблоны набора и строку в карту выше. `crate:` видит только каталоги крейтов.
-- Сомневаетесь, входит ли файл в набор, — добавьте его. Лишний запуск дешевле пропущенной поломки:
-  пропущенное поймает только PR очереди.
+- Новый workflow: `on.pull_request.paths` с его входами; у push — свои фильтры или без них.
+  Добавьте имя в `HEAVY` в `tools/ci/test_affected.py`, если набор тяжёлый.
+- Набор зависит от крейта Rust — добавьте пустой блок `# BEGIN crate:<пакет> (…)` /
+  `# END crate:<пакет>` и запустите `python3 tools/ci/affected.py sync-paths`.
+- Тест Rust читает файл вне своего крейта — добавьте путь в `EXTRA_INPUTS`
+  (`rust_impacted.py`) и в `paths` у `rust.yml`.
+- Тест Flutter читает файл не через импорт — назовите файл в тесте (имя или шаблон строки), и
+  выбор его увидит. Добавьте путь в `paths` у `flutter.yml`, если файл вне дерева Flutter.
+- Сомневаетесь, входит ли файл в набор, — добавьте его. Лишний запуск дешевле пропущенной
+  поломки: её поймает только прогон после слияния.
+
+Проверить локально:
+
+```sh
+git diff --name-only origin/main... > /tmp/changed.txt
+python3 tools/ci/flutter_impacted.py --files /tmp/changed.txt --base origin/main --json
+python3 tools/ci/rust_impacted.py --files /tmp/changed.txt --json
+python3 tools/ci/affected.py sync-paths --check
+python3 -m unittest tools/ci/test_affected.py tools/ci/test_flutter_impacted.py tools/ci/test_rust_impacted.py
+```
+
+Для цикла разработки агентов есть свой выбор, быстрее и смелее:
+[`tools/dev/test-affected.sh`](agent-test-loop.md).
