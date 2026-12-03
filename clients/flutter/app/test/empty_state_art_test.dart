@@ -70,7 +70,10 @@ void main() {
       (svg.bytesLoader as SvgAssetLoader).assetName,
       'assets/empty-states/light/search.svg',
     );
-    expect(tester.getSize(find.byType(SvgPicture)).height, EmptyState.defaultArtHeight);
+    expect(
+      tester.getSize(find.byType(SvgPicture)).height,
+      EmptyState.defaultArtHeight,
+    );
   });
 
   testWidgets('decorative: screen readers get only the texts', (tester) async {

@@ -537,8 +537,7 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final art = this.art;
-    final roomy =
-        MediaQuery.sizeOf(context).height >= minScreenHeightForArt;
+    final roomy = MediaQuery.sizeOf(context).height >= minScreenHeightForArt;
     return _body(
       context,
       art != null && roomy ? EmptyArtImage(art, height: artHeight) : null,
