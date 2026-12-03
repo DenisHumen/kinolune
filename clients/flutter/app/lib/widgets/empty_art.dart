@@ -58,7 +58,6 @@ class EmptyArtImage extends StatelessWidget {
     final t = PaMotion.of(context).page;
     final picture = SvgPicture.asset(
       art.asset(brightness),
-      key: ValueKey('empty-art-${art.name}'),
       width: height * aspect,
       height: height,
       excludeFromSemantics: true,
