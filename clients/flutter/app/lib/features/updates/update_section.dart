@@ -195,18 +195,21 @@ class _UpdatesBody extends StatelessWidget {
             },
             onChanged: (m) => unawaited(c.setMode(m)),
           ),
-        SettingsChoiceTile<UpdateChannel>(
-          key: const ValueKey('updates-channel'),
-          icon: Icons.alt_route,
-          title: l.updatesChannel,
-          value: c.channel,
-          options: UpdateChannel.values,
-          label: (ch) => switch (ch) {
-            UpdateChannel.stable => l.updatesChannelStable,
-            UpdateChannel.beta => l.updatesChannelBeta,
-          },
-          onChanged: (ch) => unawaited(c.setChannel(ch)),
-        ),
+        // SUB-008: hidden until Kinolune+ launches (M13), then with the
+        // `beta_channel` entitlement.
+        if (c.canChooseChannel)
+          SettingsChoiceTile<UpdateChannel>(
+            key: const ValueKey('updates-channel'),
+            icon: Icons.alt_route,
+            title: l.updatesChannel,
+            value: c.channel,
+            options: UpdateChannel.values,
+            label: (ch) => switch (ch) {
+              UpdateChannel.stable => l.updatesChannelStable,
+              UpdateChannel.beta => l.updatesChannelBeta,
+            },
+            onChanged: (ch) => unawaited(c.setChannel(ch)),
+          ),
       ],
     );
   }
