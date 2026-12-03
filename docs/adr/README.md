@@ -212,7 +212,7 @@
 | [0204](0204-anidb-account.md) | AniDB с аккаунтом пользователя (META-011): UDP `FILE` по ed2k и размеру, HTTP с жёстким кэшем, хэш побеждает имя | Предложен | META-011 |
 | [0205](0205-twitch-auth-sync.md) | Вход в Twitch на всех своих устройствах (TWI-045): одна пара токенов на профиль в LWW-регистре `twitch_auth/<profile>` (`twitch_auth.set`/`.clear`), токены в E2E-контейнере `seal` ключа семьи (контекст `twitch-auth:<profile>:<user_id>`), валидатор не пропускает токен открытым текстом, в общую папку `set` не пишется; обновивший токен публикует новую пару, получивший `invalid_grant` берёт пару семьи и ждёт её до 2 мин; «выйти здесь» — флаг устройства `twitch_auth.device` без отзыва, «выйти везде» — `/oauth2/revoke` и надгробие; бесплатно, без нашего облака | Предложен | TWI-045 |
 | [0206](0206-server-secrets-key-outside-data.md) | Ключ секретов сервера — вне каталога данных (BUG-044) | Предложен | BUG-044 |
-| [NNNN](NNNN-avplayer-engine.md) | Движок AVPlayer (PLAY-APL-002): MP4 и HLS с нативным HDR/DV за контрактом `PlayerEngine`; дорожки из групп выбора медиа, sidecar SRT/WebVTT — свой разбор и оверлей UI, громкость без усиления, Match Content через `AVDisplayManager` | Предложен | PLAY-APL-002 |
+| [0208](0208-avplayer-engine.md) | Движок AVPlayer (PLAY-APL-002): MP4 и HLS с нативным HDR/DV за контрактом `PlayerEngine`; дорожки из групп выбора медиа, sidecar SRT/WebVTT — свой разбор и оверлей UI, громкость без усиления, Match Content через `AVDisplayManager` | Предложен | PLAY-APL-002 |
 
 ## Запланированные ADR
 

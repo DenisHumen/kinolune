@@ -42,7 +42,7 @@ public struct AVPlayerEngineConfiguration {
 /// Auto chain AVFoundation → own engine → libmpv (ADR-0003, ADR-0017). Core
 /// `select_engine` picks it for MP4/MOV/HLS with Apple codecs.
 ///
-/// How it maps the contract onto AVPlayer (ADR-NNNN):
+/// How it maps the contract onto AVPlayer (ADR-0208):
 ///
 /// - All state lives on one serial queue, as in `MPVEngine`. KVO, seek
 ///   completions and notifications hop onto it; stale callbacks of an

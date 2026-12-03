@@ -38,7 +38,7 @@ try engine.openMedia(request: OpenRequest(
 
 ## AVPlayer (PLAY-APL-002)
 
-[ADR-NNNN](../../../docs/adr/NNNN-avplayer-engine.md). Ядро выбирает его (`select_engine`) для MP4/MOV/HLS с кодеками Apple: remux-HLS нашего сервера (SRV-010) и Jellyfin, MP4 с `+faststart`.
+[ADR-0208](../../../docs/adr/0208-avplayer-engine.md). Ядро выбирает его (`select_engine`) для MP4/MOV/HLS с кодеками Apple: remux-HLS нашего сервера (SRV-010) и Jellyfin, MP4 с `+faststart`.
 
 ```swift
 let engine = AVPlayerEngine()
