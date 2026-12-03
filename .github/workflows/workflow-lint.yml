@@ -24,6 +24,8 @@ on:
       - "tools/release/release_manifest.py"
       - "tools/release/test_release_manifest.py"
       - "core/crates/pa-update/testdata/releases.json"
+      - "tools/ci/twitch_canary_issue.py"
+      - "tools/ci/test_twitch_canary_issue.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
   push:
@@ -42,6 +44,8 @@ on:
       - "tools/release/release_manifest.py"
       - "tools/release/test_release_manifest.py"
       - "core/crates/pa-update/testdata/releases.json"
+      - "tools/ci/twitch_canary_issue.py"
+      - "tools/ci/test_twitch_canary_issue.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
 
@@ -101,3 +105,17 @@ jobs:
         run: python3 tools/ci/check_signing_secrets.py .github/workflows
       - name: Release manifest generator (SITE-004)
         run: python3 -m unittest tools/release/test_release_manifest.py
+
+  twitch-canary-issue:
+    # The script that files the nightly Twitch canary issue (TWI-020) runs
+    # only on a schedule: test it on the PRs that change it.
+    name: Twitch canary issue script
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests (tools/ci/test_twitch_canary_issue.py)
+        run: python3 -B -m unittest tools/ci/test_twitch_canary_issue.py

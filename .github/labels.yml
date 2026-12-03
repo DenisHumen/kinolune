@@ -33,6 +33,9 @@
 - name: conduct
   color: "5319e7"
   description: "Кодекс поведения / Code of conduct"
+- name: twitch-canary
+  color: "e4e669"
+  description: "Сбой ночной канарейки Twitch (TWI-020) / Nightly Twitch canary failure"
 - name: dependencies
   color: "0366d6"
   description: "Обновление зависимостей / Dependency updates"
