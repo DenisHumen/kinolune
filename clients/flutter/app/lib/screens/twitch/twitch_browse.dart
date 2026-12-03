@@ -717,7 +717,7 @@ Future<void> showTwitchStreamMenu(
   final game = stream.gameName;
   final chosen = await showLongPressMenu<_StreamAction>(
     context,
-    label: l.longPressMenuLabel(stream.displayName),
+    label: l.commonCardMenuLabel(stream.displayName),
     origin: position,
     onPreviewTap: () =>
         playTwitch(context, TwitchPlayTarget.live(stream.login)),

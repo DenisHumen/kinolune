@@ -2709,9 +2709,9 @@
   "twitchLatencyBehindOffer": "Відставання від ефіру {time}",
   "twitchLatencyCatchUpAction": "Наздогнати ефір",
   "twitchLatencyDismiss": "Сховати",
-  "longPressMenuLabel": "Дії: {title}",
-  "longPressMenuClose": "Закрити меню",
-  "itemMenuDetails": "Докладніше",
-  "itemMenuCopyLink": "Скопіювати посилання",
-  "itemMenuLinkCopied": "Посилання скопійовано"
+  "commonCardMenuLabel": "Дії: {title}",
+  "commonCardMenuClose": "Закрити меню",
+  "libraryMenuDetails": "Докладніше",
+  "libraryMenuCopyLink": "Скопіювати посилання",
+  "libraryMenuLinkCopied": "Посилання скопійовано"
 }

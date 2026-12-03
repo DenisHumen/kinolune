@@ -111,7 +111,7 @@ Future<T?> showLongPressMenu<T>(
       inDuration: motion.previewIn.duration,
       outDuration: motion.previewOut.duration,
       curve: motion.emphasized,
-      dismissLabel: context.l10n.longPressMenuClose,
+      dismissLabel: context.l10n.commonCardMenuClose,
       capturedThemes: InheritedTheme.capture(
         from: context,
         to: Navigator.of(context, rootNavigator: true).context,

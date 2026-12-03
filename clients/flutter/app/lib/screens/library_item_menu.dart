@@ -124,7 +124,7 @@ Future<void> showLibraryItemMenu(
 
   final chosen = await showLongPressMenu<LibraryItemAction>(
     context,
-    label: l.longPressMenuLabel(item.title),
+    label: l.commonCardMenuLabel(item.title),
     origin: position,
     onPreviewTap: () => openItem(context, item),
     preview: LongPressMenuPreview(
@@ -206,7 +206,7 @@ Future<void> showLibraryItemMenu(
       Haptics.play(HapticEvent.success);
       if (context.mounted) {
         ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(SnackBar(content: Text(l.itemMenuLinkCopied)));
+            ?.showSnackBar(SnackBar(content: Text(l.libraryMenuLinkCopied)));
       }
     case LibraryItemAction.markUnwatched ||
         LibraryItemAction.favorite ||
@@ -335,8 +335,8 @@ String _label(
   LibraryItemAction.personal => l.personalMoveTo,
   LibraryItemAction.traktWatchlist =>
     listed ? l.traktWatchlistRemove : l.traktWatchlistAdd,
-  LibraryItemAction.details => l.itemMenuDetails,
-  LibraryItemAction.copyLink => l.itemMenuCopyLink,
+  LibraryItemAction.details => l.libraryMenuDetails,
+  LibraryItemAction.copyLink => l.libraryMenuCopyLink,
   LibraryItemAction.deleteDownload => l.offlineActionDelete,
 };
 

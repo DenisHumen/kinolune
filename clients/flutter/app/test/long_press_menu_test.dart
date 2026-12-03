@@ -249,7 +249,7 @@ void main() {
         ]) {
           expect(_key('item-menu-$a'), findsOneWidget, reason: a);
         }
-        expect(find.text(l.itemMenuDetails), findsOneWidget);
+        expect(find.text(l.libraryMenuDetails), findsOneWidget);
         expect(find.text(l.commonFixMatch), findsOneWidget);
         // No removal while the library cannot delete.
         expect(_key('item-menu-deleteDownload'), findsNothing);
