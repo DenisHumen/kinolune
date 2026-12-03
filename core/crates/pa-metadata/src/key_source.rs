@@ -44,11 +44,22 @@ pub enum Provider {
     Subdl,
     /// Fanart.tv project key (META-012).
     Fanart,
+    /// An OpenAI-compatible model with the user's own key (`pa-ai`,
+    /// SUB-007). Builds never carry one: the project does not pay for the
+    /// users' AI (ADR-0136 §2), so only the user's key or, later, our
+    /// service behind `Feature::Ai` answer.
+    Ai,
 }
 
 impl Provider {
     /// Every provider with a key.
-    pub const ALL: [Self; 4] = [Self::Tmdb, Self::OpenSubtitles, Self::Subdl, Self::Fanart];
+    pub const ALL: [Self; 5] = [
+        Self::Tmdb,
+        Self::OpenSubtitles,
+        Self::Subdl,
+        Self::Fanart,
+        Self::Ai,
+    ];
 
     /// Stable name (`tmdb`, `opensubtitles`…).
     pub fn as_str(self) -> &'static str {
@@ -57,6 +68,7 @@ impl Provider {
             Self::OpenSubtitles => "opensubtitles",
             Self::Subdl => "subdl",
             Self::Fanart => "fanart",
+            Self::Ai => "ai",
         }
     }
 
@@ -73,6 +85,8 @@ impl Provider {
             Self::Fanart => {
                 option_env!("PA_FANART_API_KEY").or(option_env!("CARGO_PA_FANART_API_KEY"))
             }
+            // Never a build key for AI (see the variant).
+            Self::Ai => None,
         };
         raw.and_then(ApiKey::new)
     }
@@ -342,6 +356,14 @@ mod tests {
                 provider.as_str()
             );
         }
+    }
+
+    #[test]
+    fn ai_never_has_a_build_key() {
+        assert_eq!(Provider::Ai.build_key(), None);
+        assert!(!Provider::Ai.has_build_key());
+        let keys = ApiKeySource::local_free().keys(Provider::Ai, None);
+        assert_eq!(ApiKeySource::local_free().choose(&keys), KeyChoice::NoKey);
     }
 
     #[test]

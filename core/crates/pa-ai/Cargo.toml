@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "pa-ai"
+version = "0.1.0"
+description = "AiProvider: the one seam for AI features (SUB-007, ADR-0136 §2): off by default, the user's own key, a local OpenAI-compatible model, later our service behind Entitlements; names leave the device only with consent, paths never"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# HttpTransport, ApiKeySource and KeyFailure: the same keys and transport
+# rules as every provider client (SUB-003).
+pa-metadata = { path = "../pa-metadata", default-features = false }
+# Entitlements: our AI service only with `Feature::Ai` (ADR-0136 §2).
+pa-runtime = { path = "../pa-runtime" }
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
