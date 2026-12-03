@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Context menu of a movie or show in the library grid (UI-008): long press,
-// right click or the menu key. Entries the library cannot do here are shown
-// disabled with a "soon" mark. "Download" makes an offline copy of a
-// network item (NET-019). Favorites and playlists (LIB-010) need a
-// library with [LibraryLists]. "Mark unwatched" clears the watched mark
-// through the core (QA-015); there is no "Delete" yet, so no entry for it.
-// Signed in to Trakt (SYNC-011), a movie or show can be added to or
-// removed from the Trakt watchlist, and watched marks reach Trakt too.
+// Context menu of a movie or show (UI-008, UI-063): a long press, a right
+// click, the menu key or a held OK. The card lifts into a preview (still,
+// title, year, progress, «Продолжить S2 · E5» for a show) over the blurred
+// screen, with the entries on a glass panel (widgets/long_press_menu.dart):
+// a quick row (Play, Favourite, Details, Copy link) and groups under it.
+// Entries the library cannot do here are shown disabled with a «soon»
+// mark. "Download" makes an offline copy of a network item (NET-019); a
+// downloaded one offers «Удалить загрузку» in red at the bottom, with a
+// confirmation. Favorites and playlists (LIB-010) need a library with
+// [LibraryLists]. "Mark unwatched" clears the watched mark through the
+// core (QA-015). Signed in to Trakt (SYNC-011), a movie or show can be
+// added to or removed from the Trakt watchlist, and watched marks reach
+// Trakt too. A restricted (kid) profile gets no editing and no removal.
+// The library cannot delete titles or files yet, so there is no entry for
+// that.
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_library/pa_library.dart'
     show LibraryWatchMarks, watchMarksOf;
 
@@ -19,13 +28,17 @@ import '../library/library_queries.dart';
 import '../offline/offline_downloads.dart';
 import '../offline/offline_ui.dart';
 import '../personal/personal_screen.dart' show moveItemToPersonal;
+import '../platform/app_links.dart' show AppLink;
 import '../services/app_services.dart';
 import '../sources/jellyfin_link.dart';
-import '../theme/kinolune_theme.dart';
 import '../trakt/trakt_link.dart';
+import '../widgets/artwork.dart';
+import '../widgets/format.dart' show episodeCode;
+import '../widgets/long_press_menu.dart';
 import 'fix_match_dialog.dart';
 import 'library_lists_ui.dart';
 import 'playback.dart';
+import 'routes.dart';
 
 /// Entries of [showLibraryItemMenu].
 enum LibraryItemAction {
@@ -38,13 +51,24 @@ enum LibraryItemAction {
   download,
   personal,
   traktWatchlist,
+  details,
+  copyLink,
+  deleteDownload,
 }
 
 /// Actions that need [LibraryLists] (LIB-010).
 const _needLists = {LibraryItemAction.favorite, LibraryItemAction.playlist};
 
-/// Shows the menu of [item] at [position] (global) and runs the chosen
-/// action.
+/// Actions a restricted (kid) profile does not get: changes to the
+/// library and removals (UI-063).
+const _notForKids = {
+  LibraryItemAction.editMetadata,
+  LibraryItemAction.personal,
+  LibraryItemAction.deleteDownload,
+};
+
+/// Shows the menu of [item] opened at [position] (global) and runs the
+/// chosen action.
 Future<void> showLibraryItemMenu(
   BuildContext context,
   LibraryItem item, {
@@ -52,17 +76,17 @@ Future<void> showLibraryItemMenu(
   ItemBadge? badge,
 }) async {
   final l = context.l10n;
+  final services = Services.read(context);
   final watched = badge?.state == WatchState.watched;
   final lists = libraryListsOf(context);
-  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-  final local = overlay.globalToLocal(position);
   final favorite = await _isFavorite(lists, item);
   if (!context.mounted) return;
   // NET-019: a copy of a network item (a show: every episode) when the
   // core runs downloads.
-  final offline = Services.read(context).offline;
+  final offline = services.offline;
   final downloaded = offline?.stateOf(item.id)?.state == OfflineState.done;
-  final marks = watchMarksOf(Services.read(context).library);
+  final marks = watchMarksOf(services.library);
+  final kid = services.profileControl.restricted;
   final soon = {
     if (marks == null) LibraryItemAction.markUnwatched,
     if (lists == null) ..._needLists,
@@ -70,54 +94,76 @@ Future<void> showLibraryItemMenu(
   };
   // UI-025: movies and shows move to personal media where the library
   // keeps it; elsewhere the entry is not shown.
-  final personal =
-      Services.read(context).personal != null && item.kind != ItemKind.track;
+  final personal = services.personal != null && item.kind != ItemKind.track;
   // SYNC-011: the Trakt watchlist, for movies and shows when signed in.
-  final trakt = Services.read(context).trakt;
+  final trakt = services.trakt;
   final traktShown =
       trakt?.account.value != null &&
       (item.kind == ItemKind.movie || item.kind == ItemKind.show);
   final listed = traktShown && await _inTraktWatchlist(trakt!, item);
+  // The preview: how far a movie is, where a show goes on.
+  final peek = await _peek(services.library, item, badge);
   if (!context.mounted) return;
-  final actions = [
-    LibraryItemAction.play,
-    watched ? LibraryItemAction.markUnwatched : LibraryItemAction.markWatched,
-    LibraryItemAction.favorite,
-    LibraryItemAction.playlist,
-    LibraryItemAction.editMetadata,
-    LibraryItemAction.download,
-    if (personal) LibraryItemAction.personal,
-    if (traktShown) LibraryItemAction.traktWatchlist,
+  bool shown(LibraryItemAction a) => !(kid && _notForKids.contains(a));
+  LongPressMenuAction<LibraryItemAction> entry(LibraryItemAction a) =>
+      LongPressMenuAction(
+        value: a,
+        key: ValueKey('item-menu-${a.name}'),
+        icon: _icon(a, favorite: favorite, listed: listed),
+        label: _label(l, a, favorite: favorite, listed: listed),
+        enabled: !soon.contains(a),
+        note: soon.contains(a) ? l.libraryMenuSoon : null,
+        destructive: a == LibraryItemAction.deleteDownload,
+      );
+  List<LongPressMenuAction<LibraryItemAction>> group(
+    List<LibraryItemAction> actions,
+  ) => [
+    for (final a in actions)
+      if (shown(a)) entry(a),
   ];
-  final chosen = await showMenu<LibraryItemAction>(
-    context: context,
-    position: RelativeRect.fromRect(
-      local & const Size(1, 1),
-      Offset.zero & overlay.size,
+
+  final chosen = await showLongPressMenu<LibraryItemAction>(
+    context,
+    label: l.commonCardMenuLabel(item.title),
+    origin: position,
+    onPreviewTap: () => openItem(context, item),
+    preview: LongPressMenuPreview(
+      art: Artwork(
+        url: item.backdropUrl ?? item.posterUrl,
+        seed: item.id,
+        style: ArtStyle.backdrop,
+        title: item.title,
+      ),
+      title: item.title,
+      subtitle: [
+        if (item.year case final y?) '$y',
+        if (item.originalTitle case final o? when o != item.title) o,
+      ].join(' · '),
+      progress: peek.progress,
+      action: peek.resume == null
+          ? null
+          : l.showResumeEpisode(episodeCode(l, peek.resume!)),
     ),
-    items: [
-      for (final a in actions)
-        PopupMenuItem(
-          key: ValueKey('item-menu-${a.name}'),
-          value: a,
-          enabled: !soon.contains(a),
-          child: _MenuRow(
-            icon: _icon(
-              a,
-              favorite: favorite,
-              downloaded: downloaded,
-              listed: listed,
-            ),
-            label: _label(
-              l,
-              a,
-              favorite: favorite,
-              downloaded: downloaded,
-              listed: listed,
-            ),
-            soon: soon.contains(a),
-          ),
-        ),
+    quick: group([
+      LibraryItemAction.play,
+      LibraryItemAction.favorite,
+      LibraryItemAction.details,
+      LibraryItemAction.copyLink,
+    ]),
+    sections: [
+      group([
+        watched
+            ? LibraryItemAction.markUnwatched
+            : LibraryItemAction.markWatched,
+      ]),
+      group([
+        LibraryItemAction.playlist,
+        if (traktShown) LibraryItemAction.traktWatchlist,
+        if (personal) LibraryItemAction.personal,
+      ]),
+      group([if (!downloaded) LibraryItemAction.download]),
+      group([LibraryItemAction.editMetadata]),
+      group([if (downloaded) LibraryItemAction.deleteDownload]),
     ],
   );
   if (chosen == null || !context.mounted) return;
@@ -125,7 +171,6 @@ Future<void> showLibraryItemMenu(
     case LibraryItemAction.play:
       await playLibraryItem(context, item);
     case LibraryItemAction.markWatched:
-      final services = Services.read(context);
       await markWatched(
         services.library,
         item,
@@ -133,7 +178,6 @@ Future<void> showLibraryItemMenu(
         trakt: services.trakt,
       );
     case LibraryItemAction.markUnwatched when marks != null:
-      final services = Services.read(context);
       await markUnwatched(
         services.library,
         marks,
@@ -147,19 +191,64 @@ Future<void> showLibraryItemMenu(
       await showAddToPlaylistDialog(context, lists, item);
     case LibraryItemAction.editMetadata:
       await showFixMatchDialog(context, item);
-    case LibraryItemAction.download when downloaded:
-      await confirmDeleteDownload(context, item.id, item.title);
     case LibraryItemAction.download:
       await downloadItem(context, item);
+    case LibraryItemAction.deleteDownload:
+      await confirmDeleteDownload(context, item.id, item.title);
     case LibraryItemAction.personal:
       await moveItemToPersonal(context, item);
     case LibraryItemAction.traktWatchlist:
       await _setTraktWatchlist(context, trakt, item, !listed);
+    case LibraryItemAction.details:
+      openItem(context, item);
+    case LibraryItemAction.copyLink:
+      await Clipboard.setData(ClipboardData(text: AppLink.item(item.id)));
+      Haptics.play(HapticEvent.success);
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(l.libraryMenuLinkCopied)));
+      }
     case LibraryItemAction.markUnwatched ||
         LibraryItemAction.favorite ||
         LibraryItemAction.playlist:
       break;
   }
+}
+
+/// What the preview of a menu shows besides the art.
+typedef _Peek = ({double? progress, LibraryItem? resume});
+
+Future<_Peek> _peek(Library library, LibraryItem item, ItemBadge? badge) async {
+  try {
+    if (item.kind == ItemKind.show) {
+      final next = await _resumeEpisode(library, item);
+      return (progress: next?.$2, resume: next?.$1);
+    }
+    final known = badge?.progress;
+    if (known != null) return (progress: known, resume: null);
+    final p = await library.progress(item.id);
+    if (p == null || p.watched || p.durationMs <= 0 || p.positionMs <= 0) {
+      return (progress: null, resume: null);
+    }
+    return (progress: p.positionMs / p.durationMs, resume: null);
+  } catch (e) {
+    debugPrint('Menu preview of ${item.id} not read: $e');
+    return (progress: null, resume: null);
+  }
+}
+
+/// The episode of [show] in progress and its watched share, or null.
+Future<(LibraryItem, double?)?> _resumeEpisode(
+  Library library,
+  LibraryItem show,
+) async {
+  for (final (i, p) in await library.continueWatching().first) {
+    if (i.showId == show.id) {
+      final d = p.durationMs;
+      return (i, d > 0 ? (p.positionMs / d).clamp(0.0, 1.0) : null);
+    }
+  }
+  return null;
 }
 
 Future<bool> _inTraktWatchlist(TraktLink trakt, LibraryItem item) async {
@@ -211,7 +300,6 @@ Future<bool> _isFavorite(LibraryLists? lists, LibraryItem item) async {
 IconData _icon(
   LibraryItemAction a, {
   bool favorite = false,
-  bool downloaded = false,
   bool listed = false,
 }) => switch (a) {
   LibraryItemAction.play => Icons.play_arrow_rounded,
@@ -221,18 +309,19 @@ IconData _icon(
     favorite ? Icons.favorite : Icons.favorite_border,
   LibraryItemAction.playlist => Icons.playlist_add,
   LibraryItemAction.editMetadata => Icons.edit_outlined,
-  LibraryItemAction.download =>
-    downloaded ? Icons.download_done_rounded : Icons.download_outlined,
+  LibraryItemAction.download => Icons.download_outlined,
   LibraryItemAction.personal => Icons.folder_special_outlined,
   LibraryItemAction.traktWatchlist =>
     listed ? Icons.bookmark_remove_outlined : Icons.bookmark_add_outlined,
+  LibraryItemAction.details => Icons.info_outline_rounded,
+  LibraryItemAction.copyLink => Icons.link_rounded,
+  LibraryItemAction.deleteDownload => Icons.delete_outline_rounded,
 };
 
 String _label(
   AppLocalizations l,
   LibraryItemAction a, {
   bool favorite = false,
-  bool downloaded = false,
   bool listed = false,
 }) => switch (a) {
   LibraryItemAction.play => l.commonPlay,
@@ -242,48 +331,14 @@ String _label(
     favorite ? l.libraryMenuUnfavorite : l.libraryMenuFavorite,
   LibraryItemAction.playlist => l.libraryMenuPlaylist,
   LibraryItemAction.editMetadata => l.commonFixMatch,
-  LibraryItemAction.download =>
-    downloaded ? l.offlineActionDelete : l.libraryMenuDownload,
+  LibraryItemAction.download => l.libraryMenuDownload,
   LibraryItemAction.personal => l.personalMoveTo,
   LibraryItemAction.traktWatchlist =>
     listed ? l.traktWatchlistRemove : l.traktWatchlistAdd,
+  LibraryItemAction.details => l.libraryMenuDetails,
+  LibraryItemAction.copyLink => l.libraryMenuCopyLink,
+  LibraryItemAction.deleteDownload => l.offlineActionDelete,
 };
-
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({required this.icon, required this.label, required this.soon});
-
-  final IconData icon;
-  final String label;
-  final bool soon;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = soon ? KColors.textTertiary : null;
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: color),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium?.copyWith(color: color),
-          ),
-        ),
-        if (soon) ...[
-          const SizedBox(width: 16),
-          Text(
-            context.l10n.libraryMenuSoon,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: KColors.textTertiary,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
 
 /// Plays a movie from its saved position; a show from its episode in
 /// progress, else its first unwatched episode, else the first one.

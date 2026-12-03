@@ -19,6 +19,7 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:kinolune/widgets/focusable.dart';
+import 'package:kinolune/widgets/long_press_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -366,7 +367,7 @@ void main() {
       // QA-015: no "Delete" until the library can delete.
       expect(find.byKey(const ValueKey('item-menu-delete')), findsNothing);
       bool enabled(String a) => t
-          .widget<PopupMenuItem<Object?>>(find.byKey(ValueKey('item-menu-$a')))
+          .widget<LongPressMenuEntry>(find.byKey(ValueKey('item-menu-$a')))
           .enabled;
       for (final a in [
         'play',

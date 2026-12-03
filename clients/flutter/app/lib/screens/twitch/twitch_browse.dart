@@ -16,10 +16,14 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_haptics/pa_haptics.dart';
 
 import '../../l10n/l10n.dart';
+import '../../platform/form_factor.dart';
 import '../../services/app_services.dart';
+import '../../services/external_links.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_backend.dart';
 import '../../twitch/twitch_models.dart';
@@ -28,6 +32,7 @@ import '../../twitch/twitch_service.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
+import '../../widgets/long_press_menu.dart';
 import '../library_grid_screen.dart' show FilterPill;
 import 'twitch_channel_screen.dart';
 import 'twitch_follow.dart';
@@ -682,10 +687,13 @@ class _TwitchCategoryStreamsState extends State<TwitchCategoryStreams> {
   }
 }
 
-enum _StreamAction { watch, channel, favorite, follow }
+enum _StreamAction { watch, channel, favorite, follow, openOnTwitch, copyLink }
 
 /// The menu of a live stream (right click, long press, the menu key or a
-/// held OK): watch, open the channel, add to or remove from favourites.
+/// held OK; UI-063): the card lifts into a live preview (frame, LIVE,
+/// rolling viewer count) over the blurred screen; watch, open the channel,
+/// add to or remove from favourites, follow (TWI-033), open on Twitch and
+/// copy the link.
 Future<void> showTwitchStreamMenu(
   BuildContext context,
   TwitchStream stream, {
@@ -698,35 +706,84 @@ Future<void> showTwitchStreamMenu(
   // TWI-033: signed in, the menu also follows on Twitch.
   final signedIn = twitch.account != null;
   final follows = twitch.followsOnTwitch(stream.login) == true;
-  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-  final chosen = await showMenu<_StreamAction>(
-    context: context,
-    position: RelativeRect.fromRect(
-      position & const Size(1, 1),
-      Offset.zero & overlay.size,
+  // A TV has no browser to open Twitch in.
+  final tv = FormFactorScope.of(context) == FormFactor.tv;
+  LongPressMenuAction<_StreamAction> entry(
+    _StreamAction a,
+    Key key,
+    IconData icon,
+    String label,
+  ) => LongPressMenuAction(value: a, key: key, icon: icon, label: label);
+  final game = stream.gameName;
+  final chosen = await showLongPressMenu<_StreamAction>(
+    context,
+    label: l.commonCardMenuLabel(stream.displayName),
+    origin: position,
+    onPreviewTap: () =>
+        playTwitch(context, TwitchPlayTarget.live(stream.login)),
+    preview: LongPressMenuPreview(
+      art: Artwork(
+        url: stream.preview(640, 360),
+        seed: 'live-${stream.login}',
+        style: ArtStyle.backdrop,
+      ),
+      overlays: const [Positioned(left: 10, top: 10, child: LiveBadge())],
+      title: stream.displayName,
+      subtitle: [stream.title, ?game].join(' · '),
+      footer: Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(
+          children: [
+            TwitchAvatar(channel: channel, size: 24, live: true),
+            const SizedBox(width: 8),
+            LiveViewerCount(stream: stream),
+          ],
+        ),
+      ),
     ),
-    items: [
-      PopupMenuItem(
-        key: const ValueKey('twitch-stream-menu-watch'),
-        value: _StreamAction.watch,
-        child: Text(l.twitchWatchLive),
+    quick: [
+      entry(
+        _StreamAction.watch,
+        const ValueKey('twitch-stream-menu-watch'),
+        Icons.play_arrow_rounded,
+        l.twitchWatchLive,
       ),
-      PopupMenuItem(
-        key: const ValueKey('twitch-stream-menu-channel'),
-        value: _StreamAction.channel,
-        child: Text(l.twitchStreamOpenChannel),
+      entry(
+        _StreamAction.channel,
+        const ValueKey('twitch-stream-menu-channel'),
+        Icons.account_circle_outlined,
+        l.twitchStreamOpenChannel,
       ),
-      PopupMenuItem(
-        key: const ValueKey('twitch-stream-menu-favorite'),
-        value: _StreamAction.favorite,
-        child: Text(favorite ? l.twitchRemoveFavorite : l.twitchAddFavorite),
+      entry(
+        _StreamAction.favorite,
+        const ValueKey('twitch-stream-menu-favorite'),
+        favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+        favorite ? l.twitchRemoveFavorite : l.twitchAddFavorite,
       ),
       if (signedIn)
-        PopupMenuItem(
-          key: const ValueKey('twitch-stream-menu-follow'),
-          value: _StreamAction.follow,
-          child: Text(follows ? l.twitchUnfollow : l.twitchFollow),
+        entry(
+          _StreamAction.follow,
+          const ValueKey('twitch-stream-menu-follow'),
+          follows ? Icons.favorite : Icons.favorite_border,
+          follows ? l.twitchUnfollow : l.twitchFollow,
         ),
+    ],
+    sections: [
+      [
+        if (!tv)
+          entry(
+            _StreamAction.openOnTwitch,
+            const ValueKey('twitch-stream-menu-open-on-twitch'),
+            Icons.open_in_new_rounded,
+            l.twitchOpenOnTwitch,
+          ),
+        entry(
+          _StreamAction.copyLink,
+          const ValueKey('twitch-stream-menu-copy-link'),
+          Icons.link_rounded,
+          l.twitchCopyLink,
+        ),
+      ],
     ],
   );
   if (chosen == null || !context.mounted) return;
@@ -739,6 +796,15 @@ Future<void> showTwitchStreamMenu(
       await twitch.toggleFavorite(channel);
     case _StreamAction.follow:
       await followOnTwitch(context, channel, unfollow: follows);
+    case _StreamAction.openOnTwitch:
+      await openExternalLink(Uri.parse(channel.url));
+    case _StreamAction.copyLink:
+      await Clipboard.setData(ClipboardData(text: channel.url));
+      Haptics.play(HapticEvent.success);
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(l.twitchLinkCopied)));
+      }
   }
 }
 

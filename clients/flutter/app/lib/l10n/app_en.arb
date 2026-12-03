@@ -1080,6 +1080,19 @@
   },
   "commonBack": "Back",
   "commonCancel": "Cancel",
+  "commonCardMenuClose": "Close menu",
+  "@commonCardMenuClose": {
+    "description": "Screen reader label of the blurred area around the long-press menu: closes it."
+  },
+  "commonCardMenuLabel": "Actions: {title}",
+  "@commonCardMenuLabel": {
+    "description": "Screen reader name of the long-press menu of a card (UI-063).",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "commonClear": "Clear",
   "commonDismiss": "Dismiss",
   "commonFixMatch": "Fix match",
@@ -2893,10 +2906,19 @@
   "libraryFilterInProgress": "In progress",
   "libraryFilterUnwatched": "Unwatched",
   "libraryFilterWatched": "Watched",
+  "libraryMenuCopyLink": "Copy link",
+  "@libraryMenuCopyLink": {
+    "description": "Long-press menu: copy the kinolune:// link of the title."
+  },
   "libraryMenuDelete": "Delete",
+  "libraryMenuDetails": "Details",
+  "@libraryMenuDetails": {
+    "description": "Long-press menu of a movie or show: open its page."
+  },
   "libraryMenuDownload": "Download",
   "libraryMenuEditMetadata": "Edit metadata",
   "libraryMenuFavorite": "Add to favorites",
+  "libraryMenuLinkCopied": "Link copied",
   "libraryMenuMarkUnwatched": "Mark as unwatched",
   "libraryMenuMarkWatched": "Mark as watched",
   "libraryMenuPlaylist": "Add to playlist",

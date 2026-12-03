@@ -25,6 +25,7 @@ import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/long_press_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -228,6 +229,7 @@ void main() {
       await t.longPress(card.first);
       await settle(t, 4);
       expect(find.byType(PopupMenuItem<Object>), findsNothing);
+      expect(find.byType(LongPressMenuEntry), findsNothing);
       expect(find.byType(BottomSheet), findsNothing);
       _expectNoChrome();
     });
