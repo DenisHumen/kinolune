@@ -141,7 +141,9 @@ impl Dev {
     }
 
     fn sees(&self, other: &Dev, class: DeviceClass) {
-        self.lan.node().peer_up(&other.id, class, other.lan.node().local_addr());
+        self.lan
+            .node()
+            .peer_up(&other.id, class, other.lan.node().local_addr());
     }
 
     fn record(&mut self, body: OpBody) -> OpId {
@@ -464,7 +466,9 @@ async fn devices_find_each_other_over_mdns() {
     for id in ["pc", "tv", "phone"] {
         let dev = Dev::start(&keys, id).await;
         let advertiser = Advertiser::with_config(&mdns).unwrap();
-        let registration = advertiser.announce(&dev.lan.node().announcement(id)).unwrap();
+        let registration = advertiser
+            .announce(&dev.lan.node().announcement(id))
+            .unwrap();
         let discovery = Discovery::new(MdnsBackend::with_config(mdns.clone()).unwrap(), [id]);
         let watcher = dev.lan.node().watch_discovery(discovery.subscribe());
         discovery.browse([ServiceKind::SyncPeer]).unwrap();
@@ -475,7 +479,8 @@ async fn devices_find_each_other_over_mdns() {
         unreachable!()
     };
     wait_until(&mut [pc, tv, phone], "hub = pc over mDNS", |d| {
-        d[1].lan.node().hub().as_deref() == Some("pc") && d[2].lan.node().hub().as_deref() == Some("pc")
+        d[1].lan.node().hub().as_deref() == Some("pc")
+            && d[2].lan.node().hub().as_deref() == Some("pc")
     })
     .await;
     phone.record(progress(7, 7_000));
@@ -552,7 +557,8 @@ async fn silent_hub_is_replaced_within_10_s() {
     tv.sees(&phone, DeviceClass::Mobile);
     phone.sees(&tv, DeviceClass::Tv);
     wait_until(&mut [&mut pc, &mut tv, &mut phone], "hub = pc", |d| {
-        d[1].lan.node().hub().as_deref() == Some("pc") && d[2].lan.node().hub().as_deref() == Some("pc")
+        d[1].lan.node().hub().as_deref() == Some("pc")
+            && d[2].lan.node().hub().as_deref() == Some("pc")
     })
     .await;
 
@@ -619,9 +625,12 @@ impl Clocked {
         let received = self
             .dev
             .lan
-            .receive(&self.dev.id, &mut Cursors::new(), now.unsigned_abs(), &mut |op| {
-                replica.receive(op, now).map_err(|e| e.to_string())
-            })
+            .receive(
+                &self.dev.id,
+                &mut Cursors::new(),
+                now.unsigned_abs(),
+                &mut |op| replica.receive(op, now).map_err(|e| e.to_string()),
+            )
             .unwrap();
         assert_eq!(received.skipped, 0, "an op was refused");
         self.dev.lan.take_events();

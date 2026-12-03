@@ -30,7 +30,7 @@ const T: u64 = 1_763_000_000_000;
 const IDS: [&str; 3] = ["a", "b", "c"];
 
 fn key(n: u64) -> MediaKey {
-    format!("tmdb:movie:{n}").parse().unwrap()
+    format!("tmdb:movie:{}", 600 + n).parse().unwrap()
 }
 
 fn outbox_db() -> Connection {
@@ -139,7 +139,9 @@ fn titles() -> usize {
 fn converged(nodes: &[Node<'_>], titles: usize) -> bool {
     let first = nodes[0].replica.state();
     first.progress.len() == titles
-        && nodes.iter().all(|n| n.replica.state() == first && n.unsent.is_empty())
+        && nodes
+            .iter()
+            .all(|n| n.replica.state() == first && n.unsent.is_empty())
 }
 
 /// Runs the two phases (all offline, then sync; once more after that) and
@@ -179,6 +181,22 @@ async fn run(mut nodes: Vec<Node<'_>>) -> SyncState {
     nodes[0].replica.state().clone()
 }
 
+/// What a state holds, without the op ids (random UUIDv7, so they differ
+/// between runs): every register's value and its HLC.
+fn values(s: &SyncState) -> Vec<String> {
+    let mut out = Vec::new();
+    for (k, r) in &s.progress {
+        out.push(format!("progress {k:?} {:?} {:?}", r.value, r.stamp.0));
+    }
+    for (k, r) in &s.watched {
+        out.push(format!("watched {k:?} {:?} {:?}", r.value, r.stamp.0));
+    }
+    for (k, r) in &s.favorites {
+        out.push(format!("favorite {k:?} {:?} {:?}", r.value, r.stamp.0));
+    }
+    out
+}
+
 /// A family of the three devices, one [`Family`] per device.
 fn families() -> Vec<Family> {
     let mut identities: Vec<DeviceIdentity> = IDS
@@ -205,7 +223,7 @@ async fn over_memory() -> SyncState {
     let hub = MemoryHub::new();
     run(IDS
         .iter()
-        .map(|id| Node::new(*id, Box::new(hub.backend())))
+        .map(|id| Node::new(id, Box::new(hub.backend())))
         .collect())
     .await
 }
@@ -222,7 +240,7 @@ async fn over_folder() -> SyncState {
         .zip(&keys)
         .map(|(id, k)| {
             let backend = FolderBackend::new(Folder::with_trust(&vfs, k), 0);
-            Node::new(*id, Box::new(backend))
+            Node::new(id, Box::new(backend))
         })
         .collect();
     run(nodes).await
@@ -246,15 +264,14 @@ async fn over_lan() -> SyncState {
     for (i, a) in lans.iter().enumerate() {
         for (j, b) in lans.iter().enumerate() {
             if i != j {
-                a.node()
-                    .peer_up(IDS[j], classes[j], b.node().local_addr());
+                a.node().peer_up(IDS[j], classes[j], b.node().local_addr());
             }
         }
     }
     run(IDS
         .iter()
         .zip(lans)
-        .map(|(id, lan)| Node::new(*id, Box::new(lan)))
+        .map(|(id, lan)| Node::new(id, Box::new(lan)))
         .collect())
     .await
 }
@@ -263,11 +280,20 @@ async fn over_lan() -> SyncState {
 async fn memory_converges_with_the_folder_and_the_lan() {
     let memory = over_memory().await;
     let folder = over_folder().await;
-    assert_eq!(memory, folder, "memory and folder ended differently");
+    assert!(!memory.progress.is_empty());
+    assert_eq!(
+        values(&memory),
+        values(&folder),
+        "memory and folder ended differently"
+    );
     #[cfg(feature = "lan")]
     {
         let lan = over_lan().await;
-        assert_eq!(memory, lan, "memory and LAN ended differently");
+        assert_eq!(
+            values(&memory),
+            values(&lan),
+            "memory and LAN ended differently"
+        );
     }
 }
 
@@ -276,7 +302,7 @@ fn an_offline_memory_device_catches_up() {
     let hub = MemoryHub::new();
     let mut nodes: Vec<Node<'_>> = IDS
         .iter()
-        .map(|id| Node::new(*id, Box::new(hub.backend())))
+        .map(|id| Node::new(id, Box::new(hub.backend())))
         .collect();
     for (device, body, now) in script(0) {
         nodes[device].record(body, now);
@@ -335,8 +361,8 @@ async fn the_cloud_slot_follows_entitlements() {
 
     // With it: the same scenario converges like the free paths.
     service.replace(Arc::new(CloudOnly));
-    let state = run(IDS.iter().map(|id| cloud(*id)).collect()).await;
-    assert_eq!(state, over_memory().await);
+    let state = run(IDS.iter().map(|id| cloud(id)).collect()).await;
+    assert_eq!(values(&state), values(&over_memory().await));
 
     // The subscription ends: the cloud stops at once.
     service.replace(Arc::new(LocalFree));

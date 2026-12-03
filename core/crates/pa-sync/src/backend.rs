@@ -30,8 +30,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pa_runtime::{Entitlements, Feature};
 use pa_vfs::ErrorKind;
 
-pub use crate::folder::{Cursor, Cursors};
 use crate::folder::{self, Folder, FolderError, ReadReport};
+pub use crate::folder::{Cursor, Cursors};
 use crate::{Op, OpId};
 
 /// `status().error` and [`BackendError::code`]: stable codes for the UI.
@@ -501,7 +501,11 @@ impl SyncBackend for MemoryBackend {
             .cloned()
             .collect();
         let count = ops.len();
-        self.hub.lock().entry(me.to_owned()).or_default().extend(ops);
+        self.hub
+            .lock()
+            .entry(me.to_owned())
+            .or_default()
+            .extend(ops);
         self.status.ok(Health::Online, now_ms);
         Ok(Sent {
             ops: count,

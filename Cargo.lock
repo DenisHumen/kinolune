@@ -3602,6 +3602,7 @@ dependencies = [
  "pa-library",
  "pa-model",
  "pa-pairing",
+ "pa-runtime",
  "pa-secrets",
  "pa-twitch",
  "pa-vfs",
