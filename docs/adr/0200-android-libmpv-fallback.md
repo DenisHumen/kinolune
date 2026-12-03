@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Запасной движок libmpv на Android выбирает Auto ядра до запуска Media3
+# ADR-0200: Запасной движок libmpv на Android выбирает Auto ядра до запуска Media3
 
 - **Статус:** Принят
 - **Дата:** 2026-12-02
