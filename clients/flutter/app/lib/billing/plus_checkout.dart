@@ -58,8 +58,7 @@ Uri? plusCheckoutUri({
       ? languageCode
       : 'en';
   return Uri.parse('$kPlusCheckoutSite/$lang/$kPlusCheckoutPath').replace(
-    fragment: Uri(
-      queryParameters: {'plan': plan.name, 'link': linkToken},
-    ).query,
+    fragment: Uri(queryParameters: {'plan': plan.name, 'link': linkToken})
+        .query,
   );
 }

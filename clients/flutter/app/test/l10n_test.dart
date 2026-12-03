@@ -264,6 +264,8 @@ void main() {
         'airing',
         // UI-064: unpaired folder sync and the server's AniDB account.
         'ui064',
+        // SUB-010: the web checkout of the subscription (full builds).
+        'plusCheckout',
       ];
       for (final k in _keys(en)) {
         expect(

@@ -16,13 +16,12 @@ import 'package:material_ui/material_ui.dart';
 const _token = 'AbCdEfGhIjKlMnOpQrStUv_-12'; // gitleaks:allow (fake token)
 final _get = find.byKey(const ValueKey('kinolune-plus-get'));
 
-Widget _host(Widget child, {Locale locale = const Locale('ru')}) =>
-    MaterialApp(
-      locale: locale,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(body: child),
-    );
+Widget _host(Widget child, {Locale locale = const Locale('ru')}) => MaterialApp(
+  locale: locale,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  home: Scaffold(body: child),
+);
 
 void main() {
   final realOpener = openExternalLink;
@@ -71,7 +70,12 @@ void main() {
     });
 
     test('a token the backend would not issue is refused', () {
-      for (final bad in ['', 'short', 'has space in it 1234567890', 'a/b' * 10]) {
+      for (final bad in [
+        '',
+        'short',
+        'has space in it 1234567890',
+        'a/b' * 10,
+      ]) {
         expect(plusCheckoutUri(linkToken: bad, languageCode: 'en'), isNull);
       }
     });
