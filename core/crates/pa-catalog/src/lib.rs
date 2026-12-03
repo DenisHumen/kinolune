@@ -57,6 +57,10 @@
 //! - music metadata (META-021): MusicBrainz albums and artists, Cover Art
 //!   Archive covers and normalized genres
 //!   ([`Catalog::fetch_music_metadata`], [`music_metadata`]);
+//! - music recognised by sound (MUS-017): untagged tracks fingerprinted
+//!   with Chromaprint and looked up at AcoustID, only after the user's
+//!   consent, decided per album folder ([`Catalog::recognize_music_by_sound`],
+//!   [`music_sound`]);
 //! - the change watcher ([`watch::LibraryWatcher`], LIB-005): OS change
 //!   notifications for local folders, a timer for network shares, and
 //!   incremental rescans of the changed folders
@@ -139,6 +143,7 @@ mod matching;
 pub mod metadata;
 mod music;
 pub mod music_metadata;
+pub mod music_sound;
 pub mod numbering;
 mod offline;
 pub mod pending;

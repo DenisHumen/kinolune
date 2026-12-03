@@ -87,6 +87,9 @@ ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 # switchable in the app, ADR-NNNN).
 russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }
 russh-sftp = "3.0"
+# Chromaprint audio fingerprints for AcoustID (pa-catalog, MUS-017): the
+# pure-Rust port (MIT), no linked LGPL code.
+rusty-chromaprint = "0.3"
 rustls = { version = "0.23", default-features = false }
 # Lock check of the default keyring without an unlock prompt (pa-secrets); same
 # version and features as zbus-secret-service-keyring-store uses.

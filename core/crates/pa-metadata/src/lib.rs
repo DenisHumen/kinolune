@@ -25,6 +25,8 @@
 //! built on the shared [`fetch`] pipeline (META-010). Music (META-021):
 //! [`musicbrainz`] (releases, release groups, artists; one request per
 //! second) and [`coverart`] (Cover Art Archive image index), keyless too.
+//! [`acoustid`] (MUS-017): the recordings and releases an audio
+//! fingerprint belongs to, only after the user's consent and with a key.
 //! [`openlibrary`] (MUS-019): audiobook descriptions and covers, keyless.
 //! [`tracemoe`] (META-031): which anime and episode a video frame is from,
 //! only after the user's consent. [`opensubtitles`] (PLAY-008): subtitles
@@ -62,6 +64,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod acoustid;
 pub mod anidb;
 pub mod anilist;
 pub mod attribution;

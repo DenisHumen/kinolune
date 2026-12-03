@@ -50,6 +50,7 @@ const TABLES: &[&str] = &[
     "music_artists",
     "music_genres",
     "music_plays",
+    "music_sound_matches",
     "music_track_artists",
     "music_track_genres",
     "music_tracks",
