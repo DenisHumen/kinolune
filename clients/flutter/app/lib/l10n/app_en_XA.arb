@@ -1172,6 +1172,8 @@
   "personalUnrated": "[Ñóţ ŕáţéð····]",
   "personalVideoCount": "{count, plural, one{{count} ṽíðéó··} other{{count} ṽíðéóš···}}",
   "personalWait": "[Ţóó ɱáñý ŵŕóñĝ áţţéɱþţš, ŵáíţ············ {time}]",
+  "plusCheckoutFailed": "[Çóúļðñ'ţ óþéñ ţĥé çĥéçķóúţ þáĝé. Çĥéçķ ţĥé çóññéçţíóñ áñð ţŕý áĝáíñ.····························]",
+  "plusCheckoutGet": "[Ĝéţ·· {name}]",
   "profilesActive": "[Çúŕŕéñţ···]",
   "profilesAdd": "[Åðð þŕóƒíļé·····]",
   "profilesAddKid": "[Åðð ķíð þŕóƒíļé······]",
