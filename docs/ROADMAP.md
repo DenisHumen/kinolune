@@ -1683,6 +1683,7 @@ project_alpha/
   - Что: локальное избранное плюс публичные данные через GQL против обязательного входа через DCF; оценка рисков и отчёт для DEC-006; проверка пунктов «[ПРОВЕРИТЬ]» из 06.
   - deps: TWI-001, TWI-004 · size: M · parallel: yes · веха: M7 · ref: S §6, 06 §1.3
   - done when: отчёт в `docs/adr/`, решение DEC-006 принято.
+  - Сделано частично 2026-12-03: отчёт и решение — ADR «Twitch без входа» (`docs/adr/NNNN-twitch-no-login-public-gql.md`): DEC-006 подтверждён (DCF + локальное избранное), в store без входа только избранное, в full — публичные данные избранного (`user_id`, аватар, статус эфира) обычным GQL-запросом `users(logins:)` за флагом `twitch.public_gql` (по умолчанию выключен). Прототип `pa_twitch::public` с тестами на фикстурах в обоих флейворах; таблица пунктов «[ПРОВЕРИТЬ]» в ADR. Осталось для галочки: живой прогон запроса без integrity (канарейка TWI-020), проверка стоимости `channel.chat.message` и лимита Helix после регистрации client id.
 - [x] **TWI-004** Воспроизведение: GQL → usher и удалённый конфиг
   - Что: PlaybackAccessToken → master playlist для live и VOD; `supported_codecs` по возможностям устройства; выбор качества и audio_only; client-id и хэши persisted queries — в секции `twitch` файла `config/remote-config.json` (подпись minisign, CORE-014, ADR-0039); флаги `twitch.gql_playback`, `chapters_gql`, `chat_replay`, `archive`, `player=embed`; kill-switch по версии приложения.
   - deps: TWI-001, CORE-014 · size: M · parallel: yes · веха: M7 · ref: 06 §2.1, §2.6–2.7
