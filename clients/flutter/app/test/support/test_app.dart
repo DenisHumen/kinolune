@@ -31,6 +31,7 @@ import 'package:kinolune/sources/jellyfin_link.dart';
 import 'package:kinolune/sources/kinolune_link.dart';
 import 'package:kinolune/sources/server_admin.dart';
 import 'package:kinolune/sources/cloud_link.dart';
+import 'package:kinolune/sources/nextcloud_link.dart';
 import 'package:kinolune/sources/plex_link.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:kinolune/sources/subsonic_link.dart';
@@ -124,6 +125,8 @@ Future<AppServices> demoServices({
   TwitchArchive? twitchArchive,
   JellyfinLink? jellyfin,
   PlexLink? plex,
+  // NET-025: a Nextcloud client, when a test gives one.
+  NextcloudLink? nextcloud,
   SubsonicLink? subsonic,
   TraktLink? trakt,
   CloudLink? cloud,
@@ -164,6 +167,7 @@ Future<AppServices> demoServices({
     jellyfin: jellyfin,
     // NET-012: a Plex client, when a test gives one.
     plex: plex,
+    nextcloud: nextcloud,
     // NET-016: a Subsonic client, when a test gives one.
     subsonic: subsonic,
     // SYNC-011: a Trakt link, when a test gives one.

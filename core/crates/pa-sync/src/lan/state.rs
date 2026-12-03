@@ -109,6 +109,8 @@ pub(crate) struct State {
     seen_uploads: HashSet<Hlc>,
     /// Traffic of `up` frames on this node (LIB-028 load measure).
     pub(crate) upload_traffic: crate::upload::Traffic,
+    /// Offsets to the peers go here (SYNC-018).
+    time: crate::skew::ClusterTime,
 }
 
 /// An open `input` request as received.
@@ -163,6 +165,7 @@ impl Shared {
             seen_music: HashSet::new(),
             seen_uploads: HashSet::new(),
             upload_traffic: crate::upload::Traffic::default(),
+            time: config.time.clone(),
         };
         Ok(Self {
             tls_server: Arc::new(super::tls::server_config()?),
@@ -650,8 +653,30 @@ impl State {
         }
     }
 
+    /// Asks the peer of link `id` for its clock (SYNC-018).
+    pub(crate) fn measure(&self, id: u64) {
+        if let Some(link) = self.links.get(&id) {
+            let ask = crate::proto::TimeFrame::ask(self.time.physical_ms());
+            Self::send(&link.tx, &Message::Time(ask));
+        }
+    }
+
+    /// A `time` frame of link `id` that came at `at` (physical ms): answers
+    /// an ask, adds the sample of an answer.
+    fn on_time(&self, id: u64, t: crate::proto::TimeFrame, at: u64) {
+        let Some(link) = self.links.get(&id) else {
+            return;
+        };
+        if let Some(answer) = t.answer(at, self.time.physical_ms()) {
+            Self::send(&link.tx, &Message::Time(answer));
+        } else if let Some(sample) = t.sample(at) {
+            self.time.sample(&link.device_id, sample, at);
+        }
+    }
+
     /// Handles one message of link `id`.
     pub(crate) fn on_message(&mut self, id: u64, raw: &str, msg: Message) {
+        let at = self.time.physical_ms();
         let Some(link) = self.links.get_mut(&id) else {
             return;
         };
@@ -760,6 +785,7 @@ impl State {
                 }
             }
             Message::Digest(d) => self.on_digest(&tx, &d),
+            Message::Time(t) => self.on_time(id, t, at),
             Message::Input(f) => self.on_input(raw, f, Source::Link(id)),
             Message::Music(f) => self.on_music(raw, f, Source::Link(id)),
             Message::Upload(f) => self.on_upload(raw, f, Source::Link(id)),
