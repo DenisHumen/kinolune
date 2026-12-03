@@ -127,7 +127,7 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | NAV-24 | Крупный шрифт в системе (Android «Размер шрифта» и iOS «Крупный текст» до 200 %, десктоп 200 %, Android TV 130 %) → тексты крупнее, ряды карточек, шапка главной и строки выше, кнопки переносятся, ничего не обрезается и не налезает; мини-плеер растёт до 130 %, полный размер — в «Сейчас играет» (QA-009); то же в формах и диалогах источников, профилях и PIN, загрузках, личных медиа, аудиокнигах, плеере и чате Twitch; «Сейчас играет», плеер книги и Twitch на телефоне и планшете в альбомной ориентации (UI-061) | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | NAV-25 | Экранный диктор (TalkBack / VoiceOver / Экранный диктор / Orca) на главной, в медиатеке, музыке, поиске, настройках и Twitch → каждый пункт меню и карточка называются один раз, без «Главная, Главная» и безымянных «изображение»; QR-код называется «QR-код»; на первом шаге онбординга панель с QR-кодом читается до выбора языка (QA-009), и на Linux тоже: в дереве AT-SPI (Orca) панель с QR-кодом и «Присоединиться к вашим устройствам?» стоят на своём месте, хотя появляются позже; заголовки первого шага — «заголовок», а не «панель» (UI-059) | 🤖 | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: NAV-01…NAV-03, NAV-06, NAV-08, NAV-11 — `test/navigation_test.dart`; NAV-07 — `test/section_reselect_test.dart` (десктоп, узкая панель, телефон, ТВ); NAV-04 — `test/navigation_test.dart` (телефон); NAV-06, NAV-10 — `test/app_test.dart`, `test/a11y_focus_test.dart` (ТВ); NAV-14 — `test/app_test.dart`; NAV-15 — `test/safe_area_test.dart`; NAV-16 — `test/a11y_test.dart`; NAV-18…NAV-23 — `test/in_app_notices_test.dart`. NAV-24 — `test/text_scale_test.dart` (телефон, планшет, десктоп, ТВ, телефон и планшет в альбомной ориентации; ru и en); NAV-25 — `test/a11y_test.dart` («no doubled names»), `test/new_device_setup_test.dart`, `test/stable_semantics_slot_test.dart`; дерево AT-SPI под Wayland — `tools/qa/atspi/run.sh`, `docs/qa/qa-009-a11y-l10n-audit.md`.
+Автотесты: NAV-01…NAV-03, NAV-06, NAV-08, NAV-11 — `test/navigation_test.dart`; NAV-07 — `test/section_reselect_test.dart` (десктоп, узкая панель, телефон, ТВ); NAV-04 — `test/navigation_test.dart` (телефон); NAV-06, NAV-10 — `test/app_test.dart`, `test/a11y_focus_test.dart` (ТВ); NAV-14 — `test/app_test.dart`; NAV-15 — `test/safe_area_test.dart`; NAV-16 — `test/a11y_test.dart`; NAV-18…NAV-23 — `test/in_app_notices_test.dart`. NAV-24 — `test/text_scale_*_test.dart` (телефон, планшет, десктоп, ТВ, телефон и планшет в альбомной ориентации; ru и en); NAV-25 — `test/a11y_test.dart` («no doubled names»), `test/new_device_setup_test.dart`, `test/stable_semantics_slot_test.dart`; дерево AT-SPI под Wayland — `tools/qa/atspi/run.sh`, `docs/qa/qa-009-a11y-l10n-audit.md`.
 
 ## 3. Главная
 
@@ -230,7 +230,7 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | LIB-17 | Ряд кнопок над сеткой шире экрана → прокручивается вбок, правый край затухает; на ТВ пульт проходит по кнопкам и чипам по очереди | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | LIB-18 | Нажать постер или строку списка → открывается карточка фильма или сериала | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | ✅ 2026-11-21 | 🤖 |
 
-Автотесты: LIB-01, LIB-03 … LIB-09, LIB-12, LIB-13, LIB-15, LIB-16, LIB-18 — `test/library_grid_test.dart`; LIB-04, LIB-05 — также `test/l10n_layout_test.dart`.
+Автотесты: LIB-01, LIB-03 … LIB-09, LIB-12, LIB-13, LIB-15, LIB-16, LIB-18 — `test/library_grid_test.dart`; LIB-04, LIB-05 — также `test/l10n_layout_*_test.dart`.
 
 ### Отметки на постерах
 
@@ -2018,7 +2018,7 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | SET-63 | «Как в системе», «English», «Русский», «Українська» → интерфейс сразу переключается, выбор сохраняется; «Псевдолокаль (отладка)» — только в debug-сборке | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | SET-115 | Украинский язык системы и «Как в системе» → весь интерфейс и плеер на украинском («Налаштування», «Продовжити перегляд»), числа «1 фільм / 3 фільми / 5 фільмів»; описания и названия TMDB — на украинском (uk-UA), если в «Метаданных» выбран язык интерфейса (UI-052) | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: SET-115 — `test/l10n_uk_test.dart`, `test/l10n_layout_test.dart` (десктоп, телефон, ТВ), `packages/pa_player/test/l10n_uk_test.dart`.
+Автотесты: SET-115 — `test/l10n_uk_test.dart`, `test/l10n_layout_*_test.dart` (десктоп, телефон, ТВ), `packages/pa_player/test/l10n_uk_test.dart`.
 
 ### Стримы Twitch
 
