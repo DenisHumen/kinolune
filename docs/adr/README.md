@@ -215,6 +215,7 @@
 | [0208](0208-store-payments-policy.md) | Деньги в store-сборках: только биллинг стора, ссылок на оплату нет; донаты, чаевые и Kinolune+ через шов `StorePayments` (LEGAL-008) | Принят | LEGAL-008, PKG-015, SUB-016 |
 | [0209](0209-server-storage.md) | Хранилище на сервере: места, квоты, корзина, дашборд, `storage.alert` (SRV-015) | Предложен | SRV-015 |
 | [0210](0210-music-recognition-by-sound.md) | Распознавание музыки по звуку (MUS-017): Chromaprint на чистом Rust (`rusty-chromaprint`, MIT) по звуку из LGPL FFmpeg, AcoustID только по согласию и с ключом проекта или пользователя, решение по папке альбома, неуверенное — на проверку | Предложен | MUS-017 |
+| [0211](0211-avplayer-engine.md) | Движок AVPlayer (PLAY-APL-002): MP4 и HLS с нативным HDR/DV за контрактом `PlayerEngine`; дорожки из групп выбора медиа, sidecar SRT/WebVTT — свой разбор и оверлей UI, громкость без усиления, Match Content через `AVDisplayManager` | Предложен | PLAY-APL-002 |
 
 ## Запланированные ADR
 

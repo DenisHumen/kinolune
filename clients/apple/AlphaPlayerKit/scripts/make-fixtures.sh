@@ -8,6 +8,10 @@
 # Usage: scripts/make-fixtures.sh <out-dir>     (needs ffmpeg)
 #   contract-1.mkv  12 s, contract-2.mkv  10 s: H.264 320x240,
 #   AAC stereo (eng, default) + AC-3 stereo (rus), SRT (eng, not default)
+#   contract-1.mp4, contract-2.mp4 (PLAY-APL-002, AVPlayer): the same
+#   picture, AAC (eng, default) + AAC (rus), mov_text (eng, not default),
+#   +faststart; the tracks of one type share an alternate group, so
+#   AVFoundation lists them as media selection options
 #   external.srt
 
 set -euo pipefail
@@ -57,7 +61,26 @@ make() {
     -t "$seconds" "$out/$name"
 }
 
+make_mp4() {
+  local name="$1" seconds="$2"
+  ffmpeg -hide_banner -nostdin -loglevel error -y \
+    -f lavfi -i "testsrc2=size=320x240:rate=24:duration=$seconds" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=$seconds" \
+    -f lavfi -i "sine=frequency=660:sample_rate=48000:duration=$seconds" \
+    -i "$out/embedded.srt" \
+    -map 0:v -map 1:a -map 2:a -map 3:s \
+    "${vcodec[@]}" \
+    -c:a aac -b:a 96k -ac 2 -c:s mov_text \
+    -metadata:s:a:0 language=eng -metadata:s:a:0 title=English \
+    -metadata:s:a:1 language=rus -metadata:s:a:1 title=Russian \
+    -metadata:s:s:0 language=eng \
+    -disposition:a:0 default -disposition:a:1 0 -disposition:s:0 0 \
+    -movflags +faststart -t "$seconds" "$out/$name"
+}
+
 make contract-1.mkv 12
 make contract-2.mkv 10
+make_mp4 contract-1.mp4 12
+make_mp4 contract-2.mp4 10
 rm -f "$out/embedded.srt"
 ls -l "$out"
