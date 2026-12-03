@@ -16,10 +16,16 @@ const ALLOWED: &[(&str, &str)] = &[
     ("pa-runtime", "Entitlements itself, Notifier"),
     ("pa-ffi", "facade: exposes Entitlements to the UI"),
     ("pa-frb", "facade: exposes Entitlements to the UI"),
-    ("pa-sync", "SyncBackend (cloud_sync), RemoteAccess (remote_relay)"),
+    (
+        "pa-sync",
+        "SyncBackend (cloud_sync), RemoteAccess (remote_relay)",
+    ),
     ("pa-metadata", "ApiKeySource (provider_quota)"),
     ("pa-update", "beta_channel"),
-    ("pa-server-notice", "push relay behind Notifier (SRV-023, push)"),
+    (
+        "pa-server-notice",
+        "push relay behind Notifier (SRV-023, push)",
+    ),
 ];
 
 /// Crates from the "free forever" list, named so that the test fails
@@ -79,7 +85,10 @@ fn crates(root: &Path) -> Vec<(String, PathBuf)> {
         if let Ok(entries) = fs::read_dir(root.join(parent)) {
             for entry in entries.flatten() {
                 if entry.path().join("Cargo.toml").is_file() {
-                    out.push((entry.file_name().to_string_lossy().into_owned(), entry.path()));
+                    out.push((
+                        entry.file_name().to_string_lossy().into_owned(),
+                        entry.path(),
+                    ));
                 }
             }
         }

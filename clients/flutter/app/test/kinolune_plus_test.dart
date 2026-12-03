@@ -36,8 +36,9 @@ void main() {
     expect(kKinolunePlusLaunched, isFalse);
   });
 
-  testWidgets('before the launch the badge and the account place are empty',
-      (t) async {
+  testWidgets('before the launch the badge and the account place are empty', (
+    t,
+  ) async {
     await t.pumpWidget(
       _host(
         const Column(
@@ -52,8 +53,9 @@ void main() {
     _expectNothingPaid();
   });
 
-  testWidgets('after the launch the badge shows only when not entitled',
-      (t) async {
+  testWidgets('after the launch the badge shows only when not entitled', (
+    t,
+  ) async {
     debugKinolunePlusLaunched = true;
     await t.pumpWidget(_host(const KinolunePlusBadge()));
     expect(_badge, findsOneWidget);
@@ -76,9 +78,8 @@ void main() {
     expect(find.byType(KinolunePlusAccountSlot), findsOneWidget);
     _expectNothingPaid();
 
-    Navigator.of(t.element(find.byType(SettingsScreen))).push(
-      MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
-    );
+    Navigator.of(t.element(find.byType(SettingsScreen)))
+        .push(MaterialPageRoute<void>(builder: (_) => const AboutScreen()));
     await settle(t, 8);
     expect(find.byType(AboutScreen), findsOneWidget);
     expect(

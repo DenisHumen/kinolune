@@ -43,9 +43,7 @@ class KinolunePlusBadge extends StatelessWidget {
       ),
       child: Text(
         kPlusName,
-        style: Theme.of(context)
-            .textTheme
-            .labelSmall
+        style: Theme.of(context).textTheme.labelSmall
             ?.copyWith(color: scheme.onPrimaryContainer),
       ),
     );
@@ -65,10 +63,7 @@ class KinolunePlusAccountSlot extends StatelessWidget {
     return const Padding(
       key: ValueKey('kinolune-plus-account'),
       padding: EdgeInsets.symmetric(vertical: 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: KinolunePlusBadge(),
-      ),
+      child: Align(alignment: Alignment.centerLeft, child: KinolunePlusBadge()),
     );
   }
 }
