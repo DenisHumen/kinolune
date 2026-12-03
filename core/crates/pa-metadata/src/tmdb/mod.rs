@@ -210,7 +210,7 @@ impl TmdbClient {
     pub fn live(config: TmdbConfig, user_key: Option<&str>, cache: Arc<dyn ProviderCache>) -> Self {
         Self::new(
             config,
-            Keys::tmdb_from_build().with_user_key(user_key),
+            crate::key_source::ApiKeySource::local_free().keys(crate::key_source::Provider::Tmdb, user_key),
             Arc::new(crate::http::UreqTransport::new(crate::USER_AGENT)),
             cache,
             Arc::new(crate::clock::SystemClock::default()),

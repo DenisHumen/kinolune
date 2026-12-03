@@ -699,7 +699,8 @@ impl OpenSubtitlesClient {
     pub fn live(user_key: Option<&str>, account: Option<Account>) -> Self {
         Self::new(
             OpenSubtitlesConfig::default(),
-            Keys::opensubtitles_from_build().with_user_key(user_key),
+            crate::key_source::ApiKeySource::local_free()
+                .keys(crate::key_source::Provider::OpenSubtitles, user_key),
             account,
             Arc::new(crate::http::UreqTransport::with_timeout(
                 USER_AGENT,
