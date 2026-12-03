@@ -10,7 +10,7 @@ import 'package:pa_library/pa_library.dart'
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../sources/source_manager.dart' show ManagedSource;
-import '../sources/source_text.dart' show sourceTypeIcon;
+import '../sources/source_text.dart' show SourceTypeIcon;
 import 'files_controller.dart';
 
 /// The text of a failed file operation.
@@ -283,7 +283,7 @@ class _FolderPickerState extends State<_FolderPicker> {
                 for (final s in sources)
                   ListTile(
                     key: ValueKey('files-pick-source-${s.id}'),
-                    leading: Icon(sourceTypeIcon(s.type)),
+                    leading: SourceTypeIcon(s.type),
                     title: Text(s.name),
                     onTap: () => _go(int.parse(s.id), ''),
                   ),

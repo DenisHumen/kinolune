@@ -612,7 +612,7 @@ class _FoundRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
-          Icon(sourceTypeIcon(source.type), size: 26),
+          SourceTypeIcon(source.type, size: 26),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -675,10 +675,8 @@ class _AddedSources extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 6),
             child: Row(
               children: [
-                Icon(
-                  sourceTypeIcon(
-                    services.managedSource(s.id)?.type ?? SourceType.local,
-                  ),
+                SourceTypeIcon(
+                  services.managedSource(s.id)?.type ?? SourceType.local,
                   size: 20,
                 ),
                 const SizedBox(width: 10),
