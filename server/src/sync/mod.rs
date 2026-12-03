@@ -116,13 +116,15 @@ pub struct Hub {
 impl Hub {
     /// A hub with the journal at `journal` that writes progress into
     /// `library`, with the device family in `data_dir` (founded on first
-    /// start; `addr` goes into pairing QR codes). Blocking (opens SQLite).
+    /// start; `addr` goes into pairing QR codes, `secrets` says where the key
+    /// of its secrets file is). Blocking (opens SQLite).
     pub fn open(
         journal: &std::path::Path,
         library: Library,
         config: &SyncConfig,
         data_dir: &std::path::Path,
         addr: Option<String>,
+        secrets: &crate::config::SecretsConfig,
     ) -> Result<Self, Error> {
         let journal_path = journal.to_owned();
         let journal = SqliteJournal::open(journal).map_err(|source| Error::Sync {
@@ -130,7 +132,7 @@ impl Hub {
             source,
         })?;
         let hub_id = journal.hub_id().to_owned();
-        let pairing = Pairing::open(data_dir, journal.hub_id(), addr)?;
+        let pairing = Pairing::open(data_dir, journal.hub_id(), addr, secrets)?;
         let (events, _) = broadcast::channel(FANOUT_CAPACITY);
         let max_connections = config.max_connections.max(1);
         Ok(Self {

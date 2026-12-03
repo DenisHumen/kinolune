@@ -953,6 +953,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerAnidb dco_decode_box_autoadd_core_server_anidb(dynamic raw);
+
+  @protected
+  CoreServerAnidbRun dco_decode_box_autoadd_core_server_anidb_run(dynamic raw);
+
+  @protected
   CoreSetupReceived dco_decode_box_autoadd_core_setup_received(dynamic raw);
 
   @protected
@@ -1598,6 +1604,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerAdminError dco_decode_core_server_admin_error(dynamic raw);
+
+  @protected
+  CoreServerAnidb dco_decode_core_server_anidb(dynamic raw);
+
+  @protected
+  CoreServerAnidbRun dco_decode_core_server_anidb_run(dynamic raw);
 
   @protected
   CoreServerEvent dco_decode_core_server_event(dynamic raw);
@@ -2484,6 +2496,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreSecretStoreInfo? dco_decode_opt_box_autoadd_core_secret_store_info(
+    dynamic raw,
+  );
+
+  @protected
+  CoreServerAnidb? dco_decode_opt_box_autoadd_core_server_anidb(dynamic raw);
+
+  @protected
+  CoreServerAnidbRun? dco_decode_opt_box_autoadd_core_server_anidb_run(
     dynamic raw,
   );
 
@@ -3521,6 +3541,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerAnidb sse_decode_box_autoadd_core_server_anidb(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerAnidbRun sse_decode_box_autoadd_core_server_anidb_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreSetupReceived sse_decode_box_autoadd_core_setup_received(
     SseDeserializer deserializer,
   );
@@ -4324,6 +4354,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreServerAdminError sse_decode_core_server_admin_error(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerAnidb sse_decode_core_server_anidb(SseDeserializer deserializer);
+
+  @protected
+  CoreServerAnidbRun sse_decode_core_server_anidb_run(
     SseDeserializer deserializer,
   );
 
@@ -5578,6 +5616,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreServerAnidb? sse_decode_opt_box_autoadd_core_server_anidb(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreServerAnidbRun? sse_decode_opt_box_autoadd_core_server_anidb_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreSetupReceived? sse_decode_opt_box_autoadd_core_setup_received(
     SseDeserializer deserializer,
   );
@@ -6821,6 +6869,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_server_anidb(
+    CoreServerAnidb self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_server_anidb_run(
+    CoreServerAnidbRun self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_setup_received(
     CoreSetupReceived self,
     SseSerializer serializer,
@@ -7930,6 +7990,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_server_admin_error(
     CoreServerAdminError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_anidb(
+    CoreServerAnidb self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_anidb_run(
+    CoreServerAnidbRun self,
     SseSerializer serializer,
   );
 
@@ -9532,6 +9604,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_secret_store_info(
     CoreSecretStoreInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_server_anidb(
+    CoreServerAnidb? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_server_anidb_run(
+    CoreServerAnidbRun? self,
     SseSerializer serializer,
   );
 

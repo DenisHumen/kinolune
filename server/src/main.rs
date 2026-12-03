@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! `alpha-media`: the Kinolune media server binary.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use pa_runtime::{Runtime, RuntimeConfig};
@@ -11,6 +11,11 @@ const USAGE: &str = "\
 Kinolune media server
 
 Usage: alpha-media [--config <file.toml>]
+       alpha-media [--config <file.toml>] rotate-token-key
+
+Commands:
+  rotate-token-key     New key for access tokens; every session ends and
+                       everyone signs in again. Stop the server first.
 
 Options:
   -c, --config <file>  TOML configuration (default: none, built-in defaults)
@@ -29,16 +34,25 @@ Environment (overrides the file):
   ALPHA_MEDIA_MDNS        on (default: announce _projectalpha._tcp) or off
   ALPHA_MEDIA_FFMPEG      ffmpeg program for transcoding (ffprobe next to it)
   ALPHA_MEDIA_TRANSCODE   on (default) or off: transcode for limited players
+  ALPHA_MEDIA_SECRETS_KEY_FILE  key of the secrets file, kept outside the data
+                          directory (a Docker secret, `openssl rand -hex 32`)
+  ALPHA_MEDIA_SECRETS_KEY_CREATE  on: make that key file when it is missing
+                          (a volume of its own in Docker Compose)
 ";
+
+/// Held by a running server; `rotate-token-key` refuses to run beside it.
+const LOCK_FILE: &str = "server.lock";
 
 enum Command {
     Run(Option<PathBuf>),
+    RotateTokenKey(Option<PathBuf>),
     Exit(&'static str),
     OpenApi,
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
     let mut config = std::env::var_os("ALPHA_MEDIA_CONFIG").map(PathBuf::from);
+    let mut rotate = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "-h" | "--help" => return Ok(Command::Exit(USAGE)),
@@ -48,15 +62,25 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Command, String>
                 let path = args.next().ok_or("--config needs a file")?;
                 config = Some(PathBuf::from(path));
             }
+            "rotate-token-key" => rotate = true,
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
-    Ok(Command::Run(config))
+    Ok(if rotate {
+        Command::RotateTokenKey(config)
+    } else {
+        Command::Run(config)
+    })
 }
 
 fn main() -> ExitCode {
+    let mut rotate = false;
     let config_path = match parse_args(std::env::args().skip(1)) {
         Ok(Command::Run(path)) => path,
+        Ok(Command::RotateTokenKey(path)) => {
+            rotate = true;
+            path
+        }
         Ok(Command::Exit(text)) => {
             println!("{}", text.trim_end());
             return ExitCode::SUCCESS;
@@ -81,7 +105,12 @@ fn main() -> ExitCode {
         eprintln!("alpha-media: {e}");
         return ExitCode::from(2);
     }
-    match run(&config) {
+    let result = if rotate {
+        rotate_token_key(&config)
+    } else {
+        run(&config)
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             tracing::error!(error = %e, "server failed");
@@ -90,8 +119,51 @@ fn main() -> ExitCode {
     }
 }
 
+/// Takes the lock of the data directory: one server per directory, and no
+/// `rotate-token-key` beside a running server (it would write the old key
+/// back). The lock lasts as long as the returned file is open. A file system
+/// without locks (some network shares) only gets a warning.
+fn lock_data_dir(data: &Path) -> Result<Option<std::fs::File>, pa_server::Error> {
+    let path = data.join(LOCK_FILE);
+    let io = |source| pa_server::Error::Io {
+        context: format!("lock {}", path.display()),
+        source,
+    };
+    std::fs::create_dir_all(data).map_err(io)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(io)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Err(pa_server::Error::Config(format!(
+            "a server is running with the data directory {}; stop it first \
+             (systemctl stop kinolune-server, docker compose stop)",
+            data.display()
+        ))),
+        Err(std::fs::TryLockError::Error(e)) => {
+            tracing::warn!(error = %e, file = %path.display(), "data directory not locked");
+            Ok(None)
+        }
+    }
+}
+
+fn rotate_token_key(config: &Config) -> Result<(), pa_server::Error> {
+    let data = config.dirs()?.data;
+    let _lock = lock_data_dir(&data)?;
+    let ended = pa_server::auth::Auth::rotate_signing_key(&data, &config.secrets)?;
+    println!(
+        "The token signing key is new; {ended} session(s) ended. Start the server: \
+         everyone signs in again."
+    );
+    Ok(())
+}
+
 fn run(config: &Config) -> Result<(), pa_server::Error> {
     let dirs = config.dirs()?;
+    let _lock = lock_data_dir(&dirs.data)?;
     let runtime = Runtime::start(RuntimeConfig {
         app_dir_name: config::APP_DIR_NAME.to_owned(),
         ..RuntimeConfig::default().with_dirs(dirs)

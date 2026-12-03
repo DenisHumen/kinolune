@@ -413,7 +413,16 @@ class RemotePlayback {
 }
 
 /// Why the last round of folder sync failed.
-enum FolderSyncError { unavailable, denied, full, other }
+enum FolderSyncError {
+  unavailable,
+  denied,
+  full,
+
+  /// This device is in no family: the folder carries only signed
+  /// operations of family members (BUG-040), so nothing moves (UI-064).
+  unpaired,
+  other,
+}
 
 /// Who picks the sync folder (SYNC-015).
 enum FolderSyncMode {
@@ -884,6 +893,7 @@ class CoreDeviceSync implements DeviceSync {
       'unavailable' => FolderSyncError.unavailable,
       'denied' => FolderSyncError.denied,
       'full' => FolderSyncError.full,
+      'unpaired' => FolderSyncError.unpaired,
       _ => FolderSyncError.other,
     },
     devices: s.devices,
