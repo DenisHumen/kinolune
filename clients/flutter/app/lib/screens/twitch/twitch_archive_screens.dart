@@ -438,67 +438,126 @@ class _SavedTile extends StatelessWidget {
       if (file.sizeBytes > 0) archiveSize(file.sizeBytes),
       origin,
     ].join(' · ');
-    return Padding(
+    return InkWell(
       key: ValueKey('twitch-saved-${file.assetId}'),
-      padding: EdgeInsets.fromLTRB(d.pageInsets.left, 8, d.pageInsets.right, 8),
-      child: Row(
-        children: [
-          Icon(
-            file.kind == TwitchSavedKind.recording
-                ? Icons.radio_button_checked
-                : file.kind == TwitchSavedKind.clip
-                ? Icons.content_cut
-                : Icons.video_file_outlined,
-            color: KColors.textSecondary,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  file.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  details,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    if (file.chapters > 0)
-                      _Badge(
-                        text: l.twitchArchiveChapters(file.chapters),
-                        color: KColors.textSecondary,
-                        icon: Icons.segment_rounded,
-                      ),
-                    if (file.hasChat)
-                      _Badge(
-                        text: l.twitchArchiveChat,
-                        color: KColors.textSecondary,
-                        icon: Icons.chat_bubble_outline,
-                      ),
-                    if (file.hasAdsMarked)
-                      _Badge(
-                        text: l.twitchArchiveAds,
-                        color: KColors.textSecondary,
-                        icon: Icons.campaign_outlined,
-                      ),
-                  ],
+      // TWI-028: plays offline with its chat, chapters and cover.
+      onTap: () => unawaited(playArchiveFile(context, file)),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          d.pageInsets.left,
+          8,
+          d.pageInsets.right,
+          8,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              file.kind == TwitchSavedKind.recording
+                  ? Icons.radio_button_checked
+                  : file.kind == TwitchSavedKind.clip
+                  ? Icons.content_cut
+                  : Icons.video_file_outlined,
+              color: KColors.textSecondary,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    file.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    details,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      if (file.chapters > 0)
+                        _Badge(
+                          text: l.twitchArchiveChapters(file.chapters),
+                          color: KColors.textSecondary,
+                          icon: Icons.segment_rounded,
+                        ),
+                      if (file.hasChat)
+                        _Badge(
+                          text: l.twitchArchiveChat,
+                          color: KColors.textSecondary,
+                          icon: Icons.chat_bubble_outline,
+                        ),
+                      if (file.hasAdsMarked)
+                        _Badge(
+                          text: l.twitchArchiveAds,
+                          color: KColors.textSecondary,
+                          icon: Icons.campaign_outlined,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            PopupMenuButton<String>(
+              key: ValueKey('twitch-saved-menu-${file.assetId}'),
+              tooltip: l.commonMore,
+              onSelected: (_) =>
+                  unawaited(exportForTwitchDownloader(context, file)),
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  key: const ValueKey('twitch-saved-export'),
+                  value: 'export',
+                  child: Text(l.twitchArchiveExport),
                 ),
               ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+}
+
+/// Asks for a folder and copies [file] there for TwitchDownloader: the
+/// video, `<name>.json` with the chat, title, date and chapters, the cover
+/// (TWI-028). [path] skips the folder picker (tests).
+Future<TwitchExportResult?> exportForTwitchDownloader(
+  BuildContext context,
+  TwitchSavedFile file, {
+  String? path,
+}) async {
+  final archive = Services.read(context).visibleArchive;
+  if (archive == null) return null;
+  final l = context.l10n;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  var dir = path;
+  if (dir == null) {
+    try {
+      dir = await FilePicker.getDirectoryPath(
+        dialogTitle: l.twitchArchiveExportPick,
+      );
+    } catch (e) {
+      debugPrint('Folder picker: $e');
+    }
+  }
+  if (dir == null) return null;
+  try {
+    final r = await archive.exportForTwitchDownloader(file.assetId, dir);
+    messenger?.showSnackBar(
+      SnackBar(content: Text(l.twitchArchiveExportDone(r.folder))),
+    );
+    return r;
+  } catch (e) {
+    messenger?.showSnackBar(
+      SnackBar(content: Text(l.twitchArchiveExportError('$e'))),
+    );
+    return null;
   }
 }
 
