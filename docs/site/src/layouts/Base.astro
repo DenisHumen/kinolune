@@ -64,6 +64,7 @@ const canonical = new URL(href(`${lang}/${path}`), Astro.site);
     </main>
     <footer class="footer">
       <p>{t('footer.license')} <a href={links.repo} rel="noopener">GitHub</a></p>
+      <p><a href={href(`${lang}/api/`)}>{t('api.footer')}</a></p>
       <p class="muted">{t('footer.trademarks')}</p>
     </footer>
     <script is:inline>

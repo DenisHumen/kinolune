@@ -176,11 +176,14 @@ impl Snapshot {
 
 /// Headers that a reverse proxy adds: a request with any of them came from
 /// elsewhere, even when its TCP peer is this machine.
+#[cfg(test)]
 const PROXY_HEADERS: [&str; 3] = ["forwarded", "x-forwarded-for", "x-real-ip"];
 
-/// The request comes from the server machine itself, not through a proxy.
+/// The request comes from the server machine itself, not through a proxy
+/// nor from a browser page of another site (the same rule as every other
+/// loopback trust, `http::machine_itself`).
 fn from_this_machine(peer: IpAddr, headers: &HeaderMap) -> bool {
-    peer.to_canonical().is_loopback() && !PROXY_HEADERS.iter().any(|h| headers.contains_key(*h))
+    peer.to_canonical().is_loopback() && crate::http::machine_itself(headers)
 }
 
 /// Reports whether the server is busy (for OS updates).

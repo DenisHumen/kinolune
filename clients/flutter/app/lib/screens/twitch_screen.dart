@@ -14,6 +14,9 @@
 //   <name>".
 // The section is called "Streams", never after Twitch; Twitch is credited
 // in text at the bottom (brand guidelines, research 06 §1.5).
+// On a computer and a tablet the followed channels sit in a side rail on
+// the left (TWI-047, twitch/twitch_followed_rail.dart); on a phone they
+// are a fifth tab, "Followed".
 
 import 'dart:async';
 
@@ -36,11 +39,20 @@ import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_browse.dart';
 import 'twitch/twitch_channel_screen.dart';
 import 'twitch/twitch_downloads_screen.dart';
+import 'twitch/twitch_followed_rail.dart';
 import 'twitch/twitch_multiview_screen.dart';
 import 'twitch/twitch_play.dart';
 import 'twitch/twitch_widgets.dart';
 
-enum TwitchTab { home, browse, channels, search }
+enum TwitchTab {
+  home,
+  browse,
+  channels,
+  search,
+
+  /// The followed rail as a tab: phones only (TWI-047).
+  followed,
+}
 
 class TwitchScreen extends StatefulWidget {
   const TwitchScreen({
@@ -175,14 +187,82 @@ class _TwitchScreenState extends State<TwitchScreen> {
     }
   }
 
+  /// The followed rail is a side panel here (a computer or a tablet), not
+  /// a tab (a phone). TV keeps the plain section (remote focus).
+  static bool railBeside(KDensity d, Size screen) =>
+      !d.isTv && !multiviewIsPhone(d.formFactor, screen);
+
+  /// Below this width the side rail shows avatars only.
+  static const railCollapseBelow = 840.0;
+
+  /// The rail of follows (or favourites without a sign-in): the list Home
+  /// already loaded, live data seeded from Home and kept by LiveStats.
+  Widget _rail(
+    TwitchService twitch,
+    TwitchRailMode mode, {
+    bool forceCollapsed = false,
+  }) => FutureBuilder<TwitchHome>(
+    future: _home,
+    builder: (context, snap) {
+      final home = snap.data ?? _lastHome;
+      final followed = twitch.followedChannels;
+      final following = followed != null && followed.isNotEmpty;
+      final channels = following
+          ? followed
+          : [for (final f in twitch.favorites) twitch.channelOf(f.login)];
+      if (channels.isEmpty && mode == TwitchRailMode.side) {
+        return const SizedBox.shrink();
+      }
+      return TwitchFollowedRail(
+        channels: channels,
+        following: following,
+        mode: mode,
+        forceCollapsed: forceCollapsed,
+        liveKnown: home?.liveKnown ?? false,
+        seeds: {
+          for (final e in home?.favorites ?? const <TwitchFavoriteEntry>[])
+            e.channel.login: ?e.live,
+          for (final s in home?.live ?? const <TwitchStream>[]) s.login: s,
+        },
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final twitch = _twitch!;
-    return NotificationListener<ScrollNotification>(
+    final screen = MediaQuery.sizeOf(context);
+    final beside = railBeside(d, screen);
+    final content = NotificationListener<ScrollNotification>(
       onNotification: _scrollEnd.onScroll,
-      child: _slivers(context, d, l, twitch),
+      child: _slivers(context, d, l, twitch, railTab: !beside && !d.isTv),
+    );
+    if (!beside) return content;
+    // Tab goes through the rail, then the section: a tall rail beside a
+    // short title row would otherwise fall out of the reading order.
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FocusTraversalOrder(
+            order: const NumericFocusOrder(1),
+            child: _rail(
+              twitch,
+              TwitchRailMode.side,
+              forceCollapsed: screen.width < railCollapseBelow,
+            ),
+          ),
+          Expanded(
+            child: FocusTraversalOrder(
+              order: const NumericFocusOrder(2),
+              child: FocusTraversalGroup(child: content),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -190,8 +270,13 @@ class _TwitchScreenState extends State<TwitchScreen> {
     BuildContext context,
     KDensity d,
     AppLocalizations l,
-    TwitchService twitch,
-  ) {
+    TwitchService twitch, {
+    required bool railTab,
+  }) {
+    // A phone turned into a tablet: the rail is beside, not a tab.
+    final shown = !railTab && _tab == TwitchTab.followed
+        ? TwitchTab.home
+        : _tab;
     return CustomScrollView(
       clipBehavior: Clip.none,
       slivers: [
@@ -233,6 +318,13 @@ class _TwitchScreenState extends State<TwitchScreen> {
             children: [
               for (final (tab, label) in [
                 (TwitchTab.home, l.twitchTabHome),
+                if (railTab)
+                  (
+                    TwitchTab.followed,
+                    twitch.followedChannels?.isNotEmpty ?? false
+                        ? l.twitchFollowing
+                        : l.twitchFavorites,
+                  ),
                 (TwitchTab.browse, l.twitchTabBrowse),
                 (TwitchTab.channels, l.twitchTabChannels),
                 (TwitchTab.search, l.twitchTabSearch),
@@ -240,13 +332,13 @@ class _TwitchScreenState extends State<TwitchScreen> {
                 FilterPill(
                   key: ValueKey('twitch-tab-${tab.name}'),
                   label: label,
-                  selected: _tab == tab,
+                  selected: shown == tab,
                   onTap: () => _select(tab),
                 ),
             ],
           ),
         ),
-        ...switch (_tab) {
+        ...switch (shown) {
           TwitchTab.home => [
             SliverToBoxAdapter(
               child: FutureBuilder<TwitchHome>(
@@ -281,6 +373,9 @@ class _TwitchScreenState extends State<TwitchScreen> {
           ],
           TwitchTab.search => [
             SliverToBoxAdapter(child: _SearchTab(twitch: twitch)),
+          ],
+          TwitchTab.followed => [
+            SliverToBoxAdapter(child: _rail(twitch, TwitchRailMode.tab)),
           ],
         },
         const SliverToBoxAdapter(child: TwitchAttribution()),
