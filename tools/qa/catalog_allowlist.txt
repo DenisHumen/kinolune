@@ -51,7 +51,6 @@ home-live-frame-*  # dynamic prefix; live frame image of a Home live card, cited
 home-live-leaving-*  # dynamic prefix; fading copy of a Home live card that went offline, not focusable (TWI-711)
 home-live-uptime-*  # dynamic prefix; time-on-air text of a Home live card (TWI-710)
 home-live-viewers-*  # dynamic prefix; viewer count of a Home live card (TWI-710)
-kinolune-plus-account  # SUB-002: hidden account place in Settings/About, empty until M13
 kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M13
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34

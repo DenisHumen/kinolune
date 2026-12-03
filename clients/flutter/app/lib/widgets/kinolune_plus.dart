@@ -12,7 +12,12 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_controller.dart';
+import '../account/account_screen.dart';
 import '../branding.dart';
+import '../l10n/l10n.dart';
+import '../services/app_services.dart';
+import 'settings_tiles.dart';
 
 /// Whether the subscription has launched (M13). Until then nothing paid is
 /// shown, whatever the entitlements say.
@@ -58,20 +63,32 @@ class KinolunePlusBadge extends StatelessWidget {
   }
 }
 
-/// Where the account and the subscription will live in Settings and About.
-/// Builds nothing before the launch (M13).
+/// Where the account and the subscription live in Settings and About: a
+/// row that opens the account screen (SUB-010). Builds nothing before the
+/// launch (M13).
 class KinolunePlusAccountSlot extends StatelessWidget {
   const KinolunePlusAccountSlot({super.key});
 
   @override
   Widget build(BuildContext context) {
     if (!_launched) return const SizedBox.shrink();
-    // SUB-010 fills this in (sign-in, plan, manage). Until then a launched
-    // build shows only the name, so the place is visible in tests.
-    return const Padding(
-      key: ValueKey('kinolune-plus-account'),
-      padding: EdgeInsets.symmetric(vertical: 8),
-      child: Align(alignment: Alignment.centerLeft, child: KinolunePlusBadge()),
+    return Padding(
+      key: const ValueKey('kinolune-plus-account'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: SettingsTile(
+        icon: Icons.account_circle_outlined,
+        title: context.l10n.accountTitle,
+        trailing: const KinolunePlusBadge(),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AccountScreen(
+              controller: sharedAccountController(
+                Services.read(context).secureStore,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

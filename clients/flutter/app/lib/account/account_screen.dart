@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-010 (ADR-NNNN): the cloud account screen — sign in with Apple or
+// Google (through the browser, with a QR code of the page for a TV), "signed
+// in as", the subscription status from `Entitlements`, export of the data,
+// sign out and account deletion (App Store 5.1.1(v)). Reached only from
+// `KinolunePlusAccountSlot`, which builds nothing before the launch (M13).
+// Buying the subscription is not here: the store/web purchase (SUB-016)
+// plugs in through [AccountScreen.subscribe].
+
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/l10n.dart';
+import '../services/external_links.dart';
+import '../widgets/qr_code.dart';
+import '../widgets/settings_tiles.dart';
+import 'account_backend.dart';
+import 'account_controller.dart';
+
+/// Saves the exported data; returns whether it was saved.
+typedef AccountExportSaver =
+    Future<bool> Function(BuildContext context, List<int> bytes);
+
+Future<bool> _saveWithPicker(BuildContext context, List<int> bytes) async {
+  final uri = await FilePicker.saveFile(
+    fileName: 'kinolune-account.json', // l10n-ignore
+    bytes: Uint8List.fromList(bytes),
+    mimeType: 'application/json', // l10n-ignore
+    dialogTitle: context.l10n.accountExport,
+  );
+  return uri != null;
+}
+
+class AccountScreen extends StatefulWidget {
+  const AccountScreen({
+    super.key,
+    required this.controller,
+    this.openUrl,
+    this.saveExport = _saveWithPicker,
+    this.subscribe,
+  });
+
+  final AccountController controller;
+
+  /// Opens the sign-in page; default [openExternalLink].
+  final AccountUrlOpener? openUrl;
+  final AccountExportSaver saveExport;
+
+  /// The purchase flow (SUB-016); without it the screen has no buy button.
+  final VoidCallback? subscribe;
+
+  @override
+  State<AccountScreen> createState() => _AccountScreenState();
+}
+
+class _AccountScreenState extends State<AccountScreen> {
+  AccountController get _c => widget.controller;
+
+  void _say(String text) => ScaffoldMessenger.maybeOf(
+    context,
+  )?.showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _signIn(AccountProvider provider) async {
+    final ok = await _c.signIn(provider, widget.openUrl ?? openExternalLink);
+    if (!mounted) return;
+    if (ok) {
+      _say(context.l10n.accountSignedInDone);
+    } else if (_c.error != null) {
+      _say(accountErrorText(context.l10n, _c.error!));
+    }
+  }
+
+  Future<void> _export() async {
+    final l = context.l10n;
+    final bytes = await _c.exportData();
+    if (!mounted) return;
+    if (bytes == null) {
+      _say(accountErrorText(l, _c.error ?? 'server'));
+      return;
+    }
+    try {
+      if (await widget.saveExport(context, bytes) && mounted) {
+        _say(l.accountExportSaved);
+      }
+    } catch (_) {
+      if (mounted) _say(l.accountExportFailed);
+    }
+  }
+
+  Future<void> _delete() async {
+    final l = context.l10n;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l.accountDeleteTitle),
+        content: Text(l.accountDeleteBody),
+        actions: [
+          TextButton(
+            key: const ValueKey('account-delete-cancel'),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.commonCancel),
+          ),
+          FilledButton(
+            key: const ValueKey('account-delete-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.accountDelete),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final ok = await _c.deleteAccount();
+    if (!mounted) return;
+    _say(ok ? l.accountDeleted : accountErrorText(l, _c.error ?? 'server'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Scaffold(
+      appBar: AppBar(title: Text(l.accountTitle)),
+      body: ListenableBuilder(
+        listenable: _c,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            switch (_c.phase) {
+              AccountPhase.unavailable => SettingsTile(
+                key: const ValueKey('account-unavailable'),
+                icon: Icons.cloud_off_outlined,
+                title: l.accountUnavailable,
+                subtitle: l.accountFreeWithout,
+                subtitleLines: 3,
+              ),
+              AccountPhase.signedOut => _signedOut(l),
+              AccountPhase.waitingForBrowser => _waiting(l),
+              AccountPhase.signedIn => _signedIn(l),
+            },
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _signedOut(AppLocalizations l) => SettingsSection(
+    key: const ValueKey('account-signed-out'),
+    icon: Icons.account_circle_outlined,
+    title: l.accountSignInTitle,
+    subtitle: l.accountSignInHint,
+    children: [
+      SettingsTile(
+        key: const ValueKey('account-sign-in-apple'),
+        icon: Icons.apple,
+        title: l.accountSignInApple,
+        onTap: _c.busy ? null : () => _signIn(AccountProvider.apple),
+      ),
+      SettingsTile(
+        key: const ValueKey('account-sign-in-google'),
+        icon: Icons.g_mobiledata,
+        title: l.accountSignInGoogle,
+        onTap: _c.busy ? null : () => _signIn(AccountProvider.google),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          l.accountFreeWithout,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    ],
+  );
+
+  Widget _waiting(AppLocalizations l) {
+    final url = _c.pendingUrl;
+    return SettingsSection(
+      key: const ValueKey('account-waiting'),
+      icon: Icons.open_in_browser,
+      title: l.accountWaitingBrowser,
+      subtitle: l.accountWaitingHint,
+      children: [
+        if (url != null) ...[
+          Center(child: QrCodeView(data: url.toString(), size: 180)),
+          const SizedBox(height: 8),
+          SettingsTile(
+            key: const ValueKey('account-open-browser'),
+            icon: Icons.open_in_new,
+            title: l.accountOpenBrowser,
+            onTap: () =>
+                unawaited((widget.openUrl ?? openExternalLink)(url)),
+          ),
+        ],
+        SettingsTile(
+          key: const ValueKey('account-cancel-sign-in'),
+          icon: Icons.close,
+          title: l.commonCancel,
+          onTap: _c.cancelSignIn,
+        ),
+      ],
+    );
+  }
+
+  Widget _signedIn(AppLocalizations l) {
+    final account = _c.account;
+    final sub = _c.subscription;
+    final features = _c.allowedFeatures;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsSection(
+          key: const ValueKey('account-signed-in'),
+          icon: Icons.account_circle_outlined,
+          title: account == null
+              ? l.accountSignedIn
+              : l.accountSignedInAs(account.label),
+          subtitle: account == null
+              ? null
+              : switch (account.provider) {
+                  AccountProvider.apple => l.accountViaApple,
+                  AccountProvider.google => l.accountViaGoogle,
+                },
+          children: [
+            SettingsTile(
+              key: const ValueKey('account-subscription'),
+              icon: Icons.workspace_premium_outlined,
+              title: _statusText(l, sub),
+              subtitle: _c.offline
+                  ? l.accountOffline
+                  : features.isEmpty
+                  ? null
+                  : l.accountFeatures(
+                      features.map((f) => featureName(l, f)).join(', '),
+                    ),
+              subtitleLines: 3,
+              trailing: _c.busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
+            ),
+            if (widget.subscribe != null && !sub.status.entitles)
+              SettingsTile(
+                key: const ValueKey('account-subscribe'),
+                icon: Icons.shopping_bag_outlined,
+                title: l.accountSubscribe,
+                onTap: widget.subscribe,
+              ),
+            SettingsTile(
+              key: const ValueKey('account-refresh'),
+              icon: Icons.refresh,
+              title: l.accountRefresh,
+              onTap: _c.busy ? null : () => unawaited(_c.refresh()),
+            ),
+            SettingsTile(
+              key: const ValueKey('account-export'),
+              icon: Icons.download_outlined,
+              title: l.accountExport,
+              subtitle: l.accountExportHint,
+              subtitleLines: 2,
+              onTap: _c.busy ? null : _export,
+            ),
+            SettingsTile(
+              key: const ValueKey('account-sign-out'),
+              icon: Icons.logout,
+              title: l.accountSignOut,
+              subtitle: l.accountSignOutHint,
+              subtitleLines: 2,
+              onTap: _c.busy ? null : () => unawaited(_c.signOut()),
+            ),
+            SettingsTile(
+              key: const ValueKey('account-delete'),
+              icon: Icons.delete_forever_outlined,
+              title: l.accountDelete,
+              subtitle: l.accountDeleteHint,
+              subtitleLines: 2,
+              onTap: _c.busy ? null : _delete,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String _statusText(AppLocalizations l, AccountSubscription s) {
+    final until = s.expiresAtMs == null
+        ? null
+        : MaterialLocalizations.of(context).formatMediumDate(
+            DateTime.fromMillisecondsSinceEpoch(s.expiresAtMs!),
+          );
+    return switch (s.status) {
+      SubscriptionStatus.none => l.accountPlanNone,
+      SubscriptionStatus.expired => l.accountPlanExpired,
+      SubscriptionStatus.trial =>
+        until == null ? l.accountPlanTrial : l.accountPlanTrialUntil(until),
+      SubscriptionStatus.grace => l.accountPlanGrace,
+      SubscriptionStatus.active =>
+        until == null
+            ? l.accountPlanActive
+            : s.willRenew
+            ? l.accountPlanRenews(until)
+            : l.accountPlanEnds(until),
+    };
+  }
+}
+
+/// A feature of `Entitlements` (ADR-0136 §2) in words.
+String featureName(AppLocalizations l, String feature) => switch (feature) {
+  'remote_relay' => l.accountFeatureRemoteRelay,
+  'cloud_sync' => l.accountFeatureCloudSync,
+  'push' => l.accountFeaturePush,
+  'provider_quota' => l.accountFeatureProviderQuota,
+  'ai' => l.accountFeatureAi,
+  'beta_channel' => l.accountFeatureBetaChannel,
+  'cosmetics' => l.accountFeatureCosmetics,
+  _ => feature,
+};
+
+/// An [AccountException.code] in words.
+String accountErrorText(AppLocalizations l, String code) => switch (code) {
+  'network' => l.accountErrorNetwork,
+  'denied' => l.accountErrorDenied,
+  'expired' => l.accountErrorExpired,
+  'unauthorized' => l.accountErrorUnauthorized,
+  _ => l.accountErrorServer,
+};

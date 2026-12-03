@@ -146,6 +146,231 @@
       }
     }
   },
+  "accountDelete": "Delete account",
+  "@accountDelete": {
+    "description": "Button: delete the cloud account."
+  },
+  "accountDeleteBody": "The account, the link to its subscription and everything the service keeps about you are deleted for good. A store subscription is cancelled in the store's settings. Libraries and progress on your devices stay.",
+  "@accountDeleteBody": {
+    "description": "Body of the confirmation dialog."
+  },
+  "accountDeleteHint": "Deletes the account and everything the service keeps. Local data stays.",
+  "@accountDeleteHint": {
+    "description": "Hint under the delete button."
+  },
+  "accountDeleteTitle": "Delete the account?",
+  "@accountDeleteTitle": {
+    "description": "Title of the confirmation dialog."
+  },
+  "accountDeleted": "Account deleted",
+  "@accountDeleted": {
+    "description": "Snackbar after the account was deleted."
+  },
+  "accountErrorDenied": "Sign-in was cancelled",
+  "@accountErrorDenied": {
+    "description": "Error: the user cancelled in the browser."
+  },
+  "accountErrorExpired": "The sign-in page has expired. Try again.",
+  "@accountErrorExpired": {
+    "description": "Error: the sign-in page timed out."
+  },
+  "accountErrorNetwork": "No connection to the account service",
+  "@accountErrorNetwork": {
+    "description": "Error: the account service is not reachable."
+  },
+  "accountErrorServer": "The account service answered with an error. Try later.",
+  "@accountErrorServer": {
+    "description": "Error: unexpected answer of the account service."
+  },
+  "accountErrorUnauthorized": "The session has ended. Sign in again.",
+  "@accountErrorUnauthorized": {
+    "description": "Error: the session is no longer valid."
+  },
+  "accountExport": "Export my data",
+  "@accountExport": {
+    "description": "Button: download everything the account service keeps."
+  },
+  "accountExportFailed": "Could not save the file",
+  "@accountExportFailed": {
+    "description": "Snackbar when the export file could not be saved."
+  },
+  "accountExportHint": "Everything the account service keeps about you, as a JSON file.",
+  "@accountExportHint": {
+    "description": "Hint under the export button."
+  },
+  "accountExportSaved": "Data saved",
+  "@accountExportSaved": {
+    "description": "Snackbar after the export file was saved."
+  },
+  "accountFeatureAi": "AI features",
+  "@accountFeatureAi": {
+    "description": "Feature name in the list of included features."
+  },
+  "accountFeatureBetaChannel": "beta updates",
+  "@accountFeatureBetaChannel": {
+    "description": "Feature name in the list of included features."
+  },
+  "accountFeatureCloudSync": "cloud sync",
+  "@accountFeatureCloudSync": {
+    "description": "Feature name in the list of included features."
+  },
+  "accountFeatureCosmetics": "themes and icons",
+  "@accountFeatureCosmetics": {
+    "description": "Feature name in the list of included features."
+  },
+  "accountFeatureProviderQuota": "metadata without your own keys",
+  "@accountFeatureProviderQuota": {
+    "description": "Feature name in the list of included features."
+  },
+  "accountFeaturePush": "push notifications",
+  "@accountFeaturePush": {
+    "description": "Feature name in the list of included features."
+  },
+  "accountFeatureRemoteRelay": "access outside home",
+  "@accountFeatureRemoteRelay": {
+    "description": "Feature name in the list of included features."
+  },
+  "accountFeatures": "Included: {features}",
+  "@accountFeatures": {
+    "description": "{features} is a comma-separated list of feature names.",
+    "placeholders": {
+      "features": {
+        "type": "String"
+      }
+    }
+  },
+  "accountFreeWithout": "Everything free works without an account: the library, playback, your own server and sync at home.",
+  "@accountFreeWithout": {
+    "description": "Reassurance on the account screen."
+  },
+  "accountOffline": "No connection to the account service: showing the last known status.",
+  "@accountOffline": {
+    "description": "The status could not be refreshed."
+  },
+  "accountOpenBrowser": "Open the page again",
+  "@accountOpenBrowser": {
+    "description": "Button: open the sign-in page in the browser again."
+  },
+  "accountPlanActive": "Kinolune+ is active",
+  "@accountPlanActive": {
+    "description": "Subscription status: active, end unknown."
+  },
+  "accountPlanEnds": "Kinolune+ is active until {date}",
+  "@accountPlanEnds": {
+    "description": "Subscription status: active, not renewing. {date} is a formatted date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPlanExpired": "The Kinolune+ subscription has ended",
+  "@accountPlanExpired": {
+    "description": "Subscription status: ended."
+  },
+  "accountPlanGrace": "Kinolune+: payment problem, the features stay on for now",
+  "@accountPlanGrace": {
+    "description": "Subscription status: billing grace period."
+  },
+  "accountPlanNone": "No Kinolune+ subscription",
+  "@accountPlanNone": {
+    "description": "Subscription status: none."
+  },
+  "accountPlanRenews": "Kinolune+ is active, renews on {date}",
+  "@accountPlanRenews": {
+    "description": "Subscription status: active and renewing. {date} is a formatted date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountPlanTrial": "Kinolune+ trial",
+  "@accountPlanTrial": {
+    "description": "Subscription status: free trial, end unknown."
+  },
+  "accountPlanTrialUntil": "Kinolune+ trial until {date}",
+  "@accountPlanTrialUntil": {
+    "description": "Subscription status: free trial. {date} is a formatted date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountRefresh": "Check the status again",
+  "@accountRefresh": {
+    "description": "Button: ask the account service again."
+  },
+  "accountSignInApple": "Sign in with Apple",
+  "@accountSignInApple": {
+    "description": "Button: sign in with an Apple ID."
+  },
+  "accountSignInGoogle": "Sign in with Google",
+  "@accountSignInGoogle": {
+    "description": "Button: sign in with a Google account."
+  },
+  "accountSignInHint": "No password: sign in with Apple or Google in the browser. A Kinolune+ subscription needs an account.",
+  "@accountSignInHint": {
+    "description": "Explains how the sign-in works."
+  },
+  "accountSignInTitle": "Sign in",
+  "@accountSignInTitle": {
+    "description": "Section title when signed out."
+  },
+  "accountSignOut": "Sign out",
+  "@accountSignOut": {
+    "description": "Button: sign out of the cloud account."
+  },
+  "accountSignOutHint": "Libraries, profiles and progress stay on this device.",
+  "@accountSignOutHint": {
+    "description": "Hint under the sign-out button."
+  },
+  "accountSignedIn": "Signed in",
+  "@accountSignedIn": {
+    "description": "Account title when the account name is unknown."
+  },
+  "accountSignedInAs": "Signed in as {account}",
+  "@accountSignedInAs": {
+    "description": "{account} is the e-mail or name of the cloud account.",
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSignedInDone": "Signed in",
+  "@accountSignedInDone": {
+    "description": "Snackbar after a successful sign-in."
+  },
+  "accountSubscribe": "Subscribe",
+  "@accountSubscribe": {
+    "description": "Button that starts the purchase of the subscription."
+  },
+  "accountTitle": "Kinolune+ account",
+  "@accountTitle": {
+    "description": "Title of the cloud account screen (SUB-010)."
+  },
+  "accountUnavailable": "Cloud accounts are not available in this build.",
+  "@accountUnavailable": {
+    "description": "The build has no account service configured."
+  },
+  "accountViaApple": "With Apple",
+  "@accountViaApple": {
+    "description": "The account signs in with Apple."
+  },
+  "accountViaGoogle": "With Google",
+  "@accountViaGoogle": {
+    "description": "The account signs in with Google."
+  },
+  "accountWaitingBrowser": "Finish signing in in the browser",
+  "@accountWaitingBrowser": {
+    "description": "While the sign-in page is open in the browser."
+  },
+  "accountWaitingHint": "The sign-in page is open in the browser. On a TV, scan the code with your phone.",
+  "@accountWaitingHint": {
+    "description": "Hint under the QR code of the sign-in page."
+  },
   "addSourceBrowse": "Browse…",
   "addSourceDisplayName": "Display name (optional)",
   "addSourceErrorNoFolder": "Choose a folder.",

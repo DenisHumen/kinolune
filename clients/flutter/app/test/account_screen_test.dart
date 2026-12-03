@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-010: the account screen with an in-memory fake backend — sign in,
+// "signed in as", the subscription status from Entitlements, export, sign
+// out, delete with confirmation; the slot in Settings opens it only after
+// the launch.
+//   flutter test test/account_screen_test.dart
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
+import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/account/account_screen.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// In-memory backend: the browser sign-in completes on the first poll.
+class _Backend implements AccountBackend {
+  AccountSubscription sub = AccountSubscription.none;
+  final calls = <String>[];
+  bool deny = false;
+
+  static const _account = CloudAccount(
+    id: 'acc-1',
+    provider: AccountProvider.apple,
+    email: 'hidden@privaterelay.example',
+  );
+
+  @override
+  Future<BrowserSignIn> startBrowserSignIn(AccountProvider p) async {
+    calls.add('start ${p.wire}');
+    return BrowserSignIn(
+      requestId: 'r',
+      url: Uri.parse('https://accounts.example.org/r'),
+      interval: Duration.zero,
+    );
+  }
+
+  @override
+  Future<AccountSession?> pollBrowserSignIn(BrowserSignIn r) async {
+    if (deny) throw const AccountException('denied');
+    return const AccountSession(token: 't', account: _account);
+  }
+
+  @override
+  Future<AccountSession> signInWithIdToken(
+    AccountProvider p,
+    String idToken, {
+    String? nonce,
+  }) async => const AccountSession(token: 't', account: _account);
+
+  @override
+  Future<CloudAccount> account(String token) async => _account;
+
+  @override
+  Future<AccountSubscription> subscription(String token) async => sub;
+
+  @override
+  Future<void> signOut(String token) async => calls.add('signOut');
+
+  @override
+  Future<void> deleteAccount(String token) async => calls.add('delete');
+
+  @override
+  Future<Uint8List> exportData(String token) async =>
+      Uint8List.fromList(utf8.encode('{"account":"acc-1"}'));
+}
+
+Widget _app(Widget child) => MaterialApp(
+  locale: const Locale('en'),
+  supportedLocales: AppLocalizations.supportedLocales,
+  localizationsDelegates: kLocalizationsDelegates,
+  home: child,
+);
+
+void main() {
+  late _Backend backend;
+  late MemoryEntitlements entitlements;
+  late AccountController controller;
+  late List<Uri> opened;
+  late List<List<int>> exported;
+
+  Future<bool> open(Uri url) async {
+    opened.add(url);
+    return true;
+  }
+
+  Widget screen({VoidCallback? subscribe}) => _app(
+    AccountScreen(
+      controller: controller,
+      openUrl: open,
+      subscribe: subscribe,
+      saveExport: (_, bytes) async {
+        exported.add(bytes);
+        return true;
+      },
+    ),
+  );
+
+  setUp(() {
+    backend = _Backend();
+    entitlements = MemoryEntitlements();
+    controller = AccountController(
+      backend: backend,
+      store: MemorySecureStore(),
+      entitlements: entitlements,
+    );
+    opened = [];
+    exported = [];
+  });
+
+  tearDown(() => debugKinolunePlusLaunched = null);
+
+  testWidgets('signed out: Apple and Google, free things need no account', (
+    t,
+  ) async {
+    await t.pumpWidget(screen());
+    expect(find.byKey(const ValueKey('account-sign-in-apple')), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-sign-in-google')), findsOneWidget);
+    expect(find.textContaining('Everything free works'), findsWidgets);
+  });
+
+  testWidgets('without a backend the screen says so', (t) async {
+    controller = AccountController(
+      backend: null,
+      store: MemorySecureStore(),
+      entitlements: entitlements,
+    );
+    await t.pumpWidget(screen());
+    expect(find.byKey(const ValueKey('account-unavailable')), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-sign-in-apple')), findsNothing);
+  });
+
+  testWidgets('sign in shows the account and the subscription status', (
+    t,
+  ) async {
+    backend.sub = AccountSubscription(
+      status: SubscriptionStatus.active,
+      plan: 'monthly',
+      features: const ['push', 'cloud_sync'],
+      expiresAtMs: DateTime(2099, 1, 15).millisecondsSinceEpoch,
+      willRenew: true,
+    );
+    await t.pumpWidget(screen(subscribe: () {}));
+    await t.tap(find.byKey(const ValueKey('account-sign-in-apple')));
+    await t.pumpAndSettle();
+    expect(opened.single.host, 'accounts.example.org');
+    expect(
+      find.text('Signed in as hidden@privaterelay.example'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Kinolune+ is active, renews on'), findsOneWidget);
+    expect(
+      find.text('Included: push notifications, cloud sync'),
+      findsOneWidget,
+    );
+    // Entitled: no buy button.
+    expect(find.byKey(const ValueKey('account-subscribe')), findsNothing);
+    expect(entitlements.allowed(), ['push', 'cloud_sync']);
+  });
+
+  testWidgets('no subscription: the purchase hook shows when given', (
+    t,
+  ) async {
+    var asked = 0;
+    await t.pumpWidget(screen(subscribe: () => asked++));
+    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await t.pumpAndSettle();
+    expect(find.text('No Kinolune+ subscription'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('account-subscribe')));
+    expect(asked, 1);
+  });
+
+  testWidgets('a cancelled sign-in says so', (t) async {
+    backend.deny = true;
+    await t.pumpWidget(screen());
+    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await t.pumpAndSettle();
+    expect(find.text('Sign-in was cancelled'), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-sign-in-google')), findsOneWidget);
+  });
+
+  testWidgets('export, sign out', (t) async {
+    backend.sub = const AccountSubscription(
+      status: SubscriptionStatus.trial,
+      features: ['ai'],
+    );
+    await t.pumpWidget(screen());
+    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await t.pumpAndSettle();
+    expect(find.text('Kinolune+ trial'), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('account-export')));
+    await t.pumpAndSettle();
+    expect(utf8.decode(exported.single), '{"account":"acc-1"}');
+    expect(find.text('Data saved'), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('account-sign-out')));
+    await t.pumpAndSettle();
+    expect(backend.calls, contains('signOut'));
+    expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
+    expect(entitlements.allowed(), isEmpty);
+  });
+
+  testWidgets('delete asks first, then deletes', (t) async {
+    await t.pumpWidget(screen());
+    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const ValueKey('account-delete')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('account-delete-cancel')));
+    await t.pumpAndSettle();
+    expect(backend.calls, isNot(contains('delete')));
+    expect(find.byKey(const ValueKey('account-signed-in')), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('account-delete')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('account-delete-confirm')));
+    await t.pumpAndSettle();
+    expect(backend.calls, contains('delete'));
+    expect(find.text('Account deleted'), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
+  });
+
+  testWidgets('the slot is empty before the launch', (t) async {
+    await t.pumpWidget(_app(const Scaffold(body: KinolunePlusAccountSlot())));
+    expect(find.byKey(const ValueKey('kinolune-plus-account')), findsNothing);
+    debugKinolunePlusLaunched = true;
+    await t.pumpWidget(_app(const Scaffold(body: KinolunePlusAccountSlot())));
+    await t.pump();
+    expect(find.byKey(const ValueKey('kinolune-plus-account')), findsOneWidget);
+    expect(find.text('Kinolune+ account'), findsOneWidget);
+  });
+}

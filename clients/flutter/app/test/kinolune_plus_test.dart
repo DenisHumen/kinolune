@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/branding.dart';
+import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -20,7 +21,11 @@ import 'support/test_app.dart';
 final _badge = find.byKey(const ValueKey('kinolune-plus-badge'));
 final _account = find.byKey(const ValueKey('kinolune-plus-account'));
 
-Widget _host(Widget child) => MaterialApp(home: Scaffold(body: child));
+Widget _host(Widget child) => MaterialApp(
+  supportedLocales: AppLocalizations.supportedLocales,
+  localizationsDelegates: kLocalizationsDelegates,
+  home: Scaffold(body: child),
+);
 
 void _expectNothingPaid() {
   expect(find.text(kPlusName), findsNothing);
