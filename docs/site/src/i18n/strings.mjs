@@ -102,6 +102,65 @@ export const strings = {
     'notfound.title': 'Сторінку не знайдено',
     'notfound.text': 'Такої сторінки немає. Можливо, посилання застаріло.',
     'notfound.home': 'На головну',
+    'api.footer': 'Документація API',
+    'api.meta.title': 'API Kinolune — документація для розробників',
+    'api.meta.description':
+      'HTTP API медіасервера Kinolune, події WebSocket і протокол синхронізації пристроїв.',
+    'api.title': 'Документація API',
+    'api.lead':
+      'Для тих, хто пише клієнт, скрипт або інтеграцію. Серверів проєкту немає: усе нижче — API медіасервера, який ви запускаєте в себе, і протокол обміну між вашими пристроями.',
+    'api.server.title': 'HTTP API сервера',
+    'api.server.text':
+      'Медіатеки, елементи, пошук, файли й потоки, прогрес, завдання, сімʼя серверів, облікові записи. Сторінку зібрано з openapi.json, який генерується з коду сервера.',
+    'api.events.title': 'Події WebSocket',
+    'api.events.text':
+      'GET /api/v1/events — потік подій у реальному часі: завдання, сканування, зміни медіатек, що зараз грає, нові сервери в мережі.',
+    'api.sync.title': 'Протокол синхронізації',
+    'api.sync.text':
+      'Кадри, версії й сумісність, журнали та курсори, миттєве продовження перегляду, сімʼя пристроїв. Один протокол для LAN, сервера й спільної папки.',
+    'api.schemas.title': 'JSON-схеми',
+    'api.schemas.text': 'Схеми файлів, які застосунок читає без сервера.',
+    'api.schemas.remote': 'Віддалений конфіг (remote-config.json)',
+    'api.schemas.releases': 'Відповідь GitHub Releases для оновлень застосунку',
+    'api.schemas.channels': 'Канали оновлень Kinolune OS (чернетка)',
+    'api.compat.title': 'Версії та сумісність',
+    'api.compat.text':
+      'Усередині мажорної версії API лише додає поля й ендпоінти. Клієнти й сервери, чиї мажорні версії відрізняються не більш ніж на одну, працюють разом (ADR-0118).',
+    'api.json': 'Завантажити openapi.json',
+    'api.back': 'Усі розділи API',
+    'api.ref.title': 'HTTP API сервера Kinolune',
+    'api.ref.description':
+      'Довідник HTTP API медіасервера Kinolune: ендпоінти, параметри, відповіді, схеми даних і події WebSocket.',
+    'api.ref.lead':
+      'Описи ендпоінтів і полів — англійською: сторінка збирається з openapi.json, який генерується з коду сервера. Помилки повертаються як JSON {"error": "…"}.',
+    'api.ref.version': 'Версія API',
+    'api.ref.auth':
+      'Захищені ендпоінти чекають заголовок Authorization: Bearer <токен>. Токен (PASETO v4.public) дають /api/v1/auth/login, /pin, /device і /refresh; він живе 15 хвилин.',
+    'api.ref.toc': 'Зміст',
+    'api.ref.endpoints': 'Ендпоінти',
+    'api.ref.secured': 'Потрібен токен',
+    'api.ref.public': 'Без токена',
+    'api.ref.websocket': 'WebSocket',
+    'api.ref.params': 'Параметри',
+    'api.ref.body': 'Тіло запиту',
+    'api.ref.responses': 'Відповіді',
+    'api.ref.name': 'Назва',
+    'api.ref.in': 'Де',
+    'api.ref.type': 'Тип',
+    'api.ref.required': 'обовʼязкове',
+    'api.ref.optional': 'необовʼязкове',
+    'api.ref.desc': 'Опис',
+    'api.ref.code': 'Код',
+    'api.ref.schemas': 'Схеми даних',
+    'api.ref.events': 'Події WebSocket',
+    'api.ref.events.lead':
+      'GET /api/v1/events надсилає текстові кадри JSON, по одній події ServerEvent у кадрі; поле type визначає вид події, решта полів — як у схемі в колонці «Поля». Перший кадр — hello.',
+    'api.ref.payload': 'Поля',
+    'api.ref.values': 'Значення',
+    'api.sync.page.description':
+      'Протокол синхронізації пристроїв Kinolune: кадри, версії, журнали, миттєве продовження, сімʼя пристроїв.',
+    'api.sync.note': 'Цей документ поки є лише російською.',
+    'api.sync.source': 'Джерело на GitHub',
   },
   en: {
     'meta.title': 'Kinolune — a free media player for your home',
@@ -173,6 +232,65 @@ export const strings = {
     'notfound.title': 'Page not found',
     'notfound.text': 'There is no such page. The link may be out of date.',
     'notfound.home': 'Home',
+    'api.footer': 'API documentation',
+    'api.meta.title': 'Kinolune API — developer documentation',
+    'api.meta.description':
+      'HTTP API of the Kinolune media server, WebSocket events and the device sync protocol.',
+    'api.title': 'API documentation',
+    'api.lead':
+      'For anyone writing a client, a script or an integration. The project runs no servers: everything below is the API of the media server you run yourself and the protocol your own devices speak.',
+    'api.server.title': 'Server HTTP API',
+    'api.server.text':
+      'Libraries, items, search, files and streams, progress, jobs, the server family, accounts. Built from openapi.json, which is generated from the server code.',
+    'api.events.title': 'WebSocket events',
+    'api.events.text':
+      'GET /api/v1/events — a live stream of events: jobs, scans, library changes, what is playing, new servers on the network.',
+    'api.sync.title': 'Sync protocol',
+    'api.sync.text':
+      'Frames, versions and compatibility, logs and cursors, instant resume, the device family. One protocol for the LAN, the server and a shared folder.',
+    'api.schemas.title': 'JSON schemas',
+    'api.schemas.text': 'Schemas of the files the app reads without a server.',
+    'api.schemas.remote': 'Remote config (remote-config.json)',
+    'api.schemas.releases': 'GitHub Releases response for app updates',
+    'api.schemas.channels': 'Kinolune OS update channels (draft)',
+    'api.compat.title': 'Versions and compatibility',
+    'api.compat.text':
+      'Within a major version the API only adds fields and endpoints. Clients and servers whose major versions differ by at most one work together (ADR-0118).',
+    'api.json': 'Download openapi.json',
+    'api.back': 'All API sections',
+    'api.ref.title': 'Kinolune server HTTP API',
+    'api.ref.description':
+      'Reference of the Kinolune media server HTTP API: endpoints, parameters, responses, data schemas and WebSocket events.',
+    'api.ref.lead':
+      'This page is built from openapi.json, which is generated from the server code. Errors come back as JSON {"error": "…"}.',
+    'api.ref.version': 'API version',
+    'api.ref.auth':
+      'Protected endpoints expect an Authorization: Bearer <token> header. The token (PASETO v4.public) comes from /api/v1/auth/login, /pin, /device and /refresh and lives for 15 minutes.',
+    'api.ref.toc': 'Contents',
+    'api.ref.endpoints': 'Endpoints',
+    'api.ref.secured': 'Token required',
+    'api.ref.public': 'No token',
+    'api.ref.websocket': 'WebSocket',
+    'api.ref.params': 'Parameters',
+    'api.ref.body': 'Request body',
+    'api.ref.responses': 'Responses',
+    'api.ref.name': 'Name',
+    'api.ref.in': 'In',
+    'api.ref.type': 'Type',
+    'api.ref.required': 'required',
+    'api.ref.optional': 'optional',
+    'api.ref.desc': 'Description',
+    'api.ref.code': 'Code',
+    'api.ref.schemas': 'Data schemas',
+    'api.ref.events': 'WebSocket events',
+    'api.ref.events.lead':
+      'GET /api/v1/events sends JSON text frames, one ServerEvent per frame; the type field names the event and the other fields follow the schema in the «Fields» column. The first frame is hello.',
+    'api.ref.payload': 'Fields',
+    'api.ref.values': 'Values',
+    'api.sync.page.description':
+      'The Kinolune device sync protocol: frames, versions, logs, instant resume, the device family.',
+    'api.sync.note': 'This document is only in Russian for now.',
+    'api.sync.source': 'Source on GitHub',
   },
   ru: {
     'meta.title': 'Kinolune — свободный медиаплеер для дома',
@@ -244,6 +362,65 @@ export const strings = {
     'notfound.title': 'Страница не найдена',
     'notfound.text': 'Такой страницы нет. Возможно, ссылка устарела.',
     'notfound.home': 'На главную',
+    'api.footer': 'Документация API',
+    'api.meta.title': 'API Kinolune — документация для разработчиков',
+    'api.meta.description':
+      'HTTP API медиасервера Kinolune, события WebSocket и протокол синхронизации устройств.',
+    'api.title': 'Документация API',
+    'api.lead':
+      'Для тех, кто пишет клиент, скрипт или интеграцию. Серверов у проекта нет: всё ниже — API медиасервера, который вы запускаете у себя, и протокол обмена между вашими устройствами.',
+    'api.server.title': 'HTTP API сервера',
+    'api.server.text':
+      'Медиатеки, элементы, поиск, файлы и потоки, прогресс, задачи, семья серверов, учётные записи. Страница собрана из openapi.json, который генерируется из кода сервера.',
+    'api.events.title': 'События WebSocket',
+    'api.events.text':
+      'GET /api/v1/events — поток событий в реальном времени: задачи, сканирование, изменения медиатек, что сейчас играет, новые серверы в сети.',
+    'api.sync.title': 'Протокол синхронизации',
+    'api.sync.text':
+      'Кадры, версии и совместимость, журналы и курсоры, мгновенное продолжение просмотра, семья устройств. Один протокол для LAN, сервера и общей папки.',
+    'api.schemas.title': 'JSON-схемы',
+    'api.schemas.text': 'Схемы файлов, которые приложение читает без сервера.',
+    'api.schemas.remote': 'Удалённый конфиг (remote-config.json)',
+    'api.schemas.releases': 'Ответ GitHub Releases для обновлений приложения',
+    'api.schemas.channels': 'Каналы обновлений Kinolune OS (черновик)',
+    'api.compat.title': 'Версии и совместимость',
+    'api.compat.text':
+      'Внутри major-версии API только добавляет поля и эндпоинты. Клиенты и серверы, чьи major-версии отличаются не больше чем на одну, работают вместе (ADR-0118).',
+    'api.json': 'Скачать openapi.json',
+    'api.back': 'Все разделы API',
+    'api.ref.title': 'HTTP API сервера Kinolune',
+    'api.ref.description':
+      'Справочник HTTP API медиасервера Kinolune: эндпоинты, параметры, ответы, схемы данных и события WebSocket.',
+    'api.ref.lead':
+      'Описания эндпоинтов и полей — на английском: страница собирается из openapi.json, который генерируется из кода сервера. Ошибки возвращаются как JSON {"error": "…"}.',
+    'api.ref.version': 'Версия API',
+    'api.ref.auth':
+      'Защищённые эндпоинты ждут заголовок Authorization: Bearer <токен>. Токен (PASETO v4.public) выдают /api/v1/auth/login, /pin, /device и /refresh; он живёт 15 минут.',
+    'api.ref.toc': 'Содержание',
+    'api.ref.endpoints': 'Эндпоинты',
+    'api.ref.secured': 'Нужен токен',
+    'api.ref.public': 'Без токена',
+    'api.ref.websocket': 'WebSocket',
+    'api.ref.params': 'Параметры',
+    'api.ref.body': 'Тело запроса',
+    'api.ref.responses': 'Ответы',
+    'api.ref.name': 'Имя',
+    'api.ref.in': 'Где',
+    'api.ref.type': 'Тип',
+    'api.ref.required': 'обязательное',
+    'api.ref.optional': 'необязательное',
+    'api.ref.desc': 'Описание',
+    'api.ref.code': 'Код',
+    'api.ref.schemas': 'Схемы данных',
+    'api.ref.events': 'События WebSocket',
+    'api.ref.events.lead':
+      'GET /api/v1/events шлёт текстовые кадры JSON, по одному событию ServerEvent в кадре; поле type задаёт вид события, остальные поля — по схеме из колонки «Поля». Первый кадр — hello.',
+    'api.ref.payload': 'Поля',
+    'api.ref.values': 'Значения',
+    'api.sync.page.description':
+      'Протокол синхронизации устройств Kinolune: кадры, версии, журналы, мгновенное продолжение, семья устройств.',
+    'api.sync.note': 'Документ пока только на русском.',
+    'api.sync.source': 'Исходник на GitHub',
   },
 };
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Ephemeral self-hosted GitHub Actions runner for TRUSTED CI only (ADR-NNNN).
+# Ephemeral self-hosted GitHub Actions runner for TRUSTED CI only (ADR-0197).
 # One container = one job (--ephemeral), then it is destroyed. No sudo, no
 # Docker CLI, no privileges; the supervisor (supervisor.sh) adds the network
 # and resource limits. Toolchains that change often (Rust toolchain, Flutter,
@@ -19,6 +19,8 @@ ARG ANDROID_CMDLINE_TOOLS_SHA256=0877a1d048fe4a24efe2eff536ca4223f7adeb58648bb81
 USER root
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
+# No ffmpeg binary: like on GitHub-hosted images, tests that need one skip
+# (server/tests/transcode.rs would otherwise run against Ubuntu's FFmpeg).
 # Build dependencies the workflows install with `sudo apt-get install` on
 # GitHub-hosted runners. Inside this image `sudo` is a shim (sudo-shim.sh)
 # that accepts such a line only when every package is already here.
@@ -30,7 +32,7 @@ RUN apt-get update -qq \
       libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libsecret-1-dev \
       libpam0g-dev libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64 \
       libfontconfig1 fonts-dejavu-core xvfb dbus dbus-daemon gnome-keyring \
-      sway grim ffmpeg rpm createrepo-c \
+      sway grim rpm createrepo-c \
  && SUDO_FORCE_REMOVE=yes apt-get purge -y -qq sudo \
  && rm -rf /var/lib/apt/lists/* /usr/bin/docker /usr/local/bin/docker* \
  && { gpasswd -d runner sudo >/dev/null 2>&1 || true; } \
@@ -66,6 +68,9 @@ RUN chown root:root /usr/local/bin/kinolune-job-guard.sh /usr/local/bin/kinolune
  && chown -R root:root /home/runner/bin /home/runner/externals \
  && find /home/runner -maxdepth 1 -type f -name '*.sh' -exec chown root:root {} +
 
+# Debug builds with line tables only and no incremental state: a fresh
+# container never reuses incremental data, and full debuginfo makes every
+# Rust target directory several times larger on the shared disk.
 ENV KR_CACHE=/home/runner/cache \
     ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/bin/kinolune-job-guard.sh
 ENV CARGO_HOME=${KR_CACHE}/cargo \
@@ -79,6 +84,10 @@ ENV CARGO_HOME=${KR_CACHE}/cargo \
     npm_config_cache=${KR_CACHE}/npm \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
     ImageOS=ubuntu24 \
+    NODE_USE_ENV_PROXY=1 \
+    CARGO_INCREMENTAL=0 \
+    CARGO_PROFILE_DEV_DEBUG=line-tables-only \
+    CARGO_PROFILE_TEST_DEBUG=line-tables-only \
     PATH=/home/runner/cache/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 USER runner
