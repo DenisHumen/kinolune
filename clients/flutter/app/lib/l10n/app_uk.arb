@@ -2677,13 +2677,5 @@
   "twitchRailExpand": "Розгорнути панель",
   "twitchRailShowMore": "Показати ще",
   "twitchRailShowLess": "Показати менше",
-  "twitchRailResize": "Ширина панелі",
-  "twitchLatencyShort": "≈ {seconds} с",
-  "twitchLatencySemantics": "Відставання від ефіру: {seconds} с",
-  "twitchLatencyCatchingUp": "наздоганяємо ефір",
-  "twitchLatencyAutoCatchUp": "Наздоганяти автоматично",
-  "twitchLatencyAutoCatchUpHint": "Трохи пришвидшує відтворення (до 1,1×), доки не повернеться до ефіру. Під час реклами — ні.",
-  "twitchLatencyBehindOffer": "Відставання від ефіру {time}",
-  "twitchLatencyCatchUpAction": "Наздогнати ефір",
-  "twitchLatencyDismiss": "Сховати"
+  "twitchRailResize": "Ширина панелі"
 }

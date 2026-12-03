@@ -83,7 +83,6 @@ final Set<String> setupSettingKeys = {
   Preferences.twitchLiveNotifications,
   Preferences.twitchQuality,
   Preferences.twitchLatencyMode,
-  Preferences.twitchAutoCatchUp,
   Preferences.trackPolicy('default'),
   Preferences.audioProcessing('default'),
 };
