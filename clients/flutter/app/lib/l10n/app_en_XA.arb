@@ -2740,5 +2740,12 @@
   "watchedNotYet": "[Ñóţ ŵáţçĥéð·····]",
   "watchedPercent": "[{percent} % ŵáţçĥéð····]",
   "watchedSpoilerHidden": "[{episode}: šţíļļ ĥíððéñ ţó áṽóíð šþóíļéŕš·············]",
-  "watchedStarted": "[Šţáŕţéð···]"
+  "watchedStarted": "[Šţáŕţéð···]",
+  "twitchLinksTab": "[Çĥáññéļ ļíñķš······]",
+  "twitchLinksTabCount": "[Çĥáññéļ ļíñķš:······ {count}]",
+  "twitchLinksOpensInBrowser": "[óþéñš íñ ýóúŕ ƀŕóŵšéŕ ··········· {domain}]",
+  "twitchLinksExtensionsOnTwitch": "[Éẋţéñšíóñš áŕé óñ Ţŵíţçĥ··········]",
+  "twitchLinksEmpty": "[Ţĥé çĥáññéļ ĥáš ñó ļíñķš.··········]",
+  "twitchLinksOpenOnPhone": "[Óþéñ óñ ýóúŕ þĥóñé········]",
+  "twitchLinksQrHint": "[Þóíñţ ýóúŕ þĥóñé'š çáɱéŕá áţ ţĥé çóðé ţó óþéñ ţĥé ļíñķ íñ íţš ƀŕóŵšéŕ.····························]"
 }
