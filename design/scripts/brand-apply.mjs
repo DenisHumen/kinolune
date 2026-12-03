@@ -3,7 +3,8 @@
 //
 // Copy the current brand export (design/brand/export, logo v2 glass crescent, DSN-027) into
 // every app and package tree that keeps its own copy of the icons:
-//   Flutter app: Android mipmaps + TV banner, macOS AppIcon, Windows app_icon.ico, in-app mark
+//   Flutter app: Android mipmaps + TV banner, macOS AppIcon, Windows app_icon.ico, in-app mark,
+//                empty-state illustrations
 //   tvOS TVApp:  layered App Icon & Top Shelf asset catalog
 //   Linux:       hicolor PNG/SVG/symbolic icons and AppStream metainfo for AppImage, deb and rpm (packaging/app/linux)
 // The OS image (distro/) keeps the v1 icons until its own logo pass.
@@ -50,6 +51,9 @@ export async function plan() {
   pairs.push(['windows/app.ico', `${APP}/windows/runner/resources/app_icon.ico`]);
   // Flutter app — the mark drawn by KinoluneLogo (about, onboarding, side bar).
   pairs.push(['logo/mark.svg', `${APP}/assets/brand/mark.svg`]);
+  // Flutter app — empty-state illustrations (DSN-016) drawn by EmptyState (DSN-021).
+  await tree('empty-states/dark', `${APP}/assets/empty-states/dark`);
+  await tree('empty-states/light', `${APP}/assets/empty-states/light`);
   // tvOS app.
   await tree('apple/tvos/Assets.xcassets', 'clients/apple/TVApp/Resources/Assets.xcassets');
   // Linux AppImage, deb and rpm.
