@@ -484,6 +484,68 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "GET /api/v1/files/{id}/trickplay/{position_ms}",
             vec![call("GET", "/api/v1/files/1/trickplay/1000", 401)],
         ),
+        // Storage (SRV-015): `server/tests/storage.rs` covers the flows.
+        (
+            "GET /api/v1/storage",
+            vec![call("GET", "/api/v1/storage", 200)],
+        ),
+        (
+            "PUT /api/v1/storage/targets/{id}",
+            vec![
+                json(
+                    "PUT",
+                    "/api/v1/storage/targets/x",
+                    r#"{"kind":"music","path":"/"}"#,
+                    400,
+                ),
+                json(
+                    "PUT",
+                    "/api/v1/storage/targets/x",
+                    r#"{"kind":"downloads","path":"/no/such/kinolune/folder"}"#,
+                    404,
+                ),
+                json("PUT", "/api/v1/storage/targets/x", "[]", 400),
+            ],
+        ),
+        (
+            "DELETE /api/v1/storage/targets/{id}",
+            vec![call("DELETE", "/api/v1/storage/targets/nope", 404)],
+        ),
+        (
+            "PUT /api/v1/storage/retention",
+            vec![
+                json(
+                    "PUT",
+                    "/api/v1/storage/retention",
+                    r#"{"target_id":"nope","keep_last":1}"#,
+                    404,
+                ),
+                json("PUT", "/api/v1/storage/retention", "[]", 400),
+            ],
+        ),
+        (
+            "DELETE /api/v1/storage/retention",
+            vec![
+                call("DELETE", "/api/v1/storage/retention?target_id=nope", 404),
+                call("DELETE", "/api/v1/storage/retention", 400),
+            ],
+        ),
+        (
+            "GET /api/v1/storage/trash",
+            vec![call("GET", "/api/v1/storage/trash", 200)],
+        ),
+        (
+            "POST /api/v1/storage/trash/{id}/restore",
+            vec![call("POST", "/api/v1/storage/trash/999999/restore", 404)],
+        ),
+        (
+            "DELETE /api/v1/storage/trash/{id}",
+            vec![call("DELETE", "/api/v1/storage/trash/999999", 404)],
+        ),
+        (
+            "POST /api/v1/storage/cleanup",
+            vec![call("POST", "/api/v1/storage/cleanup", 201)],
+        ),
     ]
 }
 
