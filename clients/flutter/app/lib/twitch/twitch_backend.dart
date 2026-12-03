@@ -23,6 +23,10 @@ enum TwitchUnavailableReason {
   other,
 }
 
+/// Order of a channel's videos on its page (TWI-036): «Новые» or
+/// «Популярные» (Helix `sort=time|views`).
+enum TwitchVideoSort { time, views }
+
 class TwitchUnavailable implements Exception {
   const TwitchUnavailable(this.reason, [this.message]);
 
@@ -85,8 +89,20 @@ abstract interface class TwitchBackend {
     String userId, {
     TwitchVideoType? type,
     int limit = 20,
+    TwitchVideoSort sort = TwitchVideoSort.time,
   });
-  Future<List<TwitchClip>> clips(String userId, {int limit = 20});
+
+  /// Clips of a channel, most viewed first; [since]: only clips made after
+  /// it (the channel page's periods, TWI-036), null = all time.
+  Future<List<TwitchClip>> clips(
+    String userId, {
+    int limit = 20,
+    DateTime? since,
+  });
+
+  /// How many accounts follow the channel (`channels/followers` `total`,
+  /// any viewer's sign-in); null when Twitch did not say (TWI-036).
+  Future<int?> followersTotal(String userId);
   Future<List<TwitchScheduleSegment>> schedule(String userId);
   Future<List<TwitchChannel>> searchChannels(String query);
   Future<List<TwitchCategory>> searchCategories(String query);
@@ -188,11 +204,18 @@ class LocalTwitchBackend implements TwitchBackend {
     String userId, {
     TwitchVideoType? type,
     int limit = 20,
+    TwitchVideoSort sort = TwitchVideoSort.time,
   }) async => _off();
 
   @override
-  Future<List<TwitchClip>> clips(String userId, {int limit = 20}) async =>
-      _off();
+  Future<List<TwitchClip>> clips(
+    String userId, {
+    int limit = 20,
+    DateTime? since,
+  }) async => _off();
+
+  @override
+  Future<int?> followersTotal(String userId) async => _off();
 
   @override
   Future<List<TwitchScheduleSegment>> schedule(String userId) async => _off();

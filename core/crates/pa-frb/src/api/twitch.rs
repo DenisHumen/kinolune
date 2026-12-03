@@ -1037,6 +1037,23 @@ impl CoreTwitch {
         video_type: String,
         limit: u32,
     ) -> TwitchResult<Vec<CoreTwitchVideo>> {
+        self.channel_videos_sorted(user_id, video_type, String::new(), limit)
+    }
+
+    /// [`Self::channel_videos`] in the order of the channel page's
+    /// «Новые / Популярные» (TWI-036): `sort` is `time` (default) or
+    /// `views`; the answer keeps Helix's order.
+    pub fn channel_videos_sorted(
+        &self,
+        user_id: String,
+        video_type: String,
+        sort: String,
+        limit: u32,
+    ) -> TwitchResult<Vec<CoreTwitchVideo>> {
+        let sort = match sort.as_str() {
+            "views" => Some("views".to_owned()),
+            _ => None,
+        };
         let kind = match video_type.as_str() {
             "archive" => Some(tw::VideoType::Archive),
             "highlight" => Some(tw::VideoType::Highlight),
@@ -1045,6 +1062,7 @@ impl CoreTwitch {
         };
         let q = tw::VideosQuery {
             video_type: kind,
+            sort,
             first: Some(limit.clamp(1, 100)),
             ..tw::VideosQuery::by_user(user_id.clone())
         };
@@ -1065,10 +1083,15 @@ impl CoreTwitch {
             .iter()
             .map(|v| (v.id.as_str(), (v.user_login.as_str(), v.user_name.as_str())))
             .collect();
-        let all = lt::channel_videos(&conn, PROFILE, &user_id, &lt::VideoQuery::default())?;
+        let mut all: Vec<_> =
+            lt::channel_videos(&conn, PROFILE, &user_id, &lt::VideoQuery::default())?
+                .into_iter()
+                .filter(|e| ids.contains(&e.video.video_id))
+                .collect();
+        // Helix's order (newest or most viewed first), not the cache's.
+        all.sort_by_key(|e| ids.iter().position(|i| *i == e.video.video_id));
         Ok(all
             .into_iter()
-            .filter(|e| ids.contains(&e.video.video_id))
             .map(|e| {
                 let (login, name) = names
                     .get(e.video.video_id.as_str())
@@ -1081,8 +1104,23 @@ impl CoreTwitch {
 
     /// Clips of a channel, most viewed first.
     pub fn clips(&self, user_id: String, limit: u32) -> TwitchResult<Vec<CoreTwitchClip>> {
+        self.clips_since(user_id, limit, None)
+    }
+
+    /// Clips of a channel made since `started_at_ms` (the channel page's
+    /// «24 часа / 7 дней / 30 дней», TWI-036; `None`: all time), most
+    /// viewed first. Helix ends a range without `ended_at` a week after
+    /// its start, so the range ends now.
+    pub fn clips_since(
+        &self,
+        user_id: String,
+        limit: u32,
+        started_at_ms: Option<i64>,
+    ) -> TwitchResult<Vec<CoreTwitchClip>> {
         let q = tw::ClipsQuery {
             broadcaster_id: Some(user_id),
+            started_at: started_at_ms.map(tw::format_rfc3339_ms),
+            ended_at: started_at_ms.map(|_| tw::format_rfc3339_ms(now_ms())),
             first: Some(limit.clamp(1, 100)),
             ..tw::ClipsQuery::default()
         };
@@ -1104,6 +1142,17 @@ impl CoreTwitch {
                 duration_secs: c.duration,
             })
             .collect())
+    }
+
+    /// How many accounts follow the channel («О канале», TWI-036): any
+    /// viewer's sign-in gets the total of `channels/followers`. `None`
+    /// when Twitch did not say.
+    pub fn channel_followers(&self, user_id: String) -> TwitchResult<Option<i64>> {
+        let total = self.call(|h| {
+            let id = user_id.clone();
+            async move { h.get_channel_followers_total(&id).await }
+        })?;
+        Ok(total.map(signed))
     }
 
     /// Upcoming broadcasts of a channel (empty without a schedule).
@@ -2179,5 +2228,65 @@ mod tests {
         assert_eq!(rows[0].position_ms, 600_000);
         assert_eq!(rows[0].video.as_ref().unwrap().title, "Night run");
         assert_eq!(rows[0].user.as_ref().unwrap().login, "pixelheron");
+    }
+
+    /// TWI-036: «Популярные» keeps Helix's order (most viewed first), not
+    /// the cache's newest-first one.
+    #[test]
+    fn popular_videos_keep_the_helix_order() {
+        let video = |id: &str, at: &str, views: u32| {
+            format!(
+                r#"{{"id":"{id}","stream_id":"","user_id":"7001","user_login":"pixelheron",
+                "user_name":"PixelHeron","title":"V{id}","description":"","created_at":"{at}",
+                "published_at":"{at}","url":"https://www.twitch.tv/videos/{id}",
+                "thumbnail_url":"","viewable":"public","view_count":{views},"language":"en",
+                "type":"archive","duration":"1h","muted_segments":null}}"#
+            )
+        };
+        let page = format!(
+            r#"{{"status":200,"body":{{"data":[{},{}],"pagination":{{}}}}}}"#,
+            video("9002", "2026-11-01T18:00:00Z", 900),
+            video("9003", "2026-11-20T18:00:00Z", 10),
+        );
+        let helix = Arc::new(FixtureTransport::new());
+        helix.push_fixture(&page);
+        let t = core(helix.clone());
+        let vods = t
+            .channel_videos_sorted("7001".into(), "archive".into(), "views".into(), 20)
+            .unwrap();
+        let ids: Vec<_> = vods.iter().map(|v| v.video_id.as_str()).collect();
+        assert_eq!(ids, ["9002", "9003"]);
+        let url = &helix.requests()[0].url;
+        assert!(url.contains("sort=views"), "{url}");
+    }
+
+    /// TWI-036: a clip period sends both bounds; all time sends none. The
+    /// followers' total comes from `channels/followers`.
+    #[test]
+    fn clips_of_a_period_and_followers_total() {
+        let clips = r#"{"status":200,"body":{"data":[],"pagination":{}}}"#;
+        let followers = r#"{"status":200,"body":{"total":321,"data":[],"pagination":{}}}"#;
+        let helix = Arc::new(FixtureTransport::new());
+        helix
+            .push_fixture(clips)
+            .push_fixture(clips)
+            .push_fixture(followers);
+        let t = core(helix.clone());
+        t.clips_since("7001".into(), 20, Some(1_795_543_200_000))
+            .unwrap();
+        t.clips_since("7001".into(), 20, None).unwrap();
+        assert_eq!(t.channel_followers("7001".into()).unwrap(), Some(321));
+        let urls: Vec<_> = helix.requests().into_iter().map(|r| r.url).collect();
+        assert!(
+            urls[0].contains("started_at=2026-11-24T18%3A00%3A00Z&ended_at="),
+            "{}",
+            urls[0]
+        );
+        assert!(!urls[1].contains("started_at"), "{}", urls[1]);
+        assert!(
+            urls[2].ends_with("channels/followers?broadcaster_id=7001&first=1"),
+            "{}",
+            urls[2]
+        );
     }
 }

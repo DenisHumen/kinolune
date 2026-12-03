@@ -3,6 +3,10 @@
 //! folder, offline and online in any order, converge. Also: secrets never
 //! reach the folder, read-only folders only receive, cut and broken lines
 //! are skipped, a backend without append, compaction into snapshots.
+//! Every device is a member of one family (BUG-040: signed ops).
+
+#[path = "support/family.rs"]
+mod family;
 
 use std::io::Read;
 use std::path::Path;
@@ -92,6 +96,7 @@ struct Device {
     cursors: Cursors,
     snapshot: u64,
     skew_ms: i64,
+    keys: &'static family::Keys,
 }
 
 impl Device {
@@ -104,6 +109,7 @@ impl Device {
             cursors: Cursors::new(),
             snapshot: 0,
             skew_ms,
+            keys: family::member(id).unwrap(),
         }
     }
 
@@ -118,9 +124,14 @@ impl Device {
         op
     }
 
+    /// An op line as this device writes it (signed), without its log place.
+    fn line(&self, op: &Op) -> String {
+        folder::signed_payload(self.keys, op).unwrap()
+    }
+
     /// One online round: write what is new, read the others, compact.
     fn sync(&mut self, vfs: &dyn Vfs, now_ms: u64, compact: bool) -> folder::ReadReport {
-        let f = Folder::new(vfs);
+        let f = Folder::with_trust(vfs, self.keys);
         let now = self.clock(now_ms);
         let written = f.write(&self.id, &self.unsent, now).unwrap();
         if !written.read_only {
@@ -396,7 +407,7 @@ fn cut_broken_and_foreign_lines_are_skipped() {
     );
     // Written by hand below, not by `sync`.
     a.unsent.clear();
-    let line = format!("{}\n", pa_sync::outbox::encode(&op).unwrap());
+    let line = format!("{}\n", a.line(&op));
     let (first, rest) = line.split_at(20);
     // Half a line: not read yet.
     append_raw(dir.path(), "a", first.as_bytes());
@@ -407,7 +418,8 @@ fn cut_broken_and_foreign_lines_are_skipped() {
     assert_eq!((r.ops, r.changed), (1, 1));
     assert!(b.replica.state().is_watched("default", &key(0)));
 
-    // Garbage, an op claiming another device, an op from far in the future.
+    // Garbage, an op claiming another device, an op from far in the future
+    // (both unsigned: BUG-040).
     let mut c = Device::new("c", 0);
     let spoof = c.record(
         OpBody::Watched {
@@ -437,8 +449,8 @@ fn cut_broken_and_foreign_lines_are_skipped() {
     std::fs::write(dir.path().join(".kinolune/state/junk.txt"), "x").unwrap();
     std::fs::write(dir.path().join(".kinolune/state/bad name.jsonl"), "x").unwrap();
     std::fs::write(
-        dir.path().join(".kinolune/state/z.jsonl"),
-        "{\"kinolune_state\":99,\"device\":\"z\",\"gen\":1}\n",
+        dir.path().join(".kinolune/state/c.jsonl"),
+        "{\"kinolune_state\":99,\"device\":\"c\",\"gen\":1}\n",
     )
     .unwrap();
     let r = b.sync(&vfs, now, false);
@@ -614,9 +626,11 @@ fn every_device_shows_up_even_before_its_first_change() {
 fn journals_are_listed_and_own_ops_read_back() {
     let dir = tempfile::tempdir().unwrap();
     let vfs = LocalFs::new(dir.path()).unwrap();
-    let f = Folder::new(&vfs);
+    let f = Folder::with_trust(&vfs, family::member("a").unwrap());
     assert!(f.journals().unwrap().is_empty());
     assert!(f.own_ops("a").unwrap().is_empty());
+    // Without the keys of "a", nothing is "a"'s own.
+    assert!(Folder::new(&vfs).own_ops("a").unwrap().is_empty());
 
     let mut a = Device::new("a", 0);
     let mut b = Device::new("b", 0);
@@ -639,7 +653,8 @@ fn journals_are_listed_and_own_ops_read_back() {
     b.sync(&vfs, 40, false);
     std::fs::write(dir.path().join(".kinolune/state/a.jsonl.part"), b"x").unwrap();
     std::fs::write(dir.path().join(".kinolune/state/notes.txt"), b"x").unwrap();
-    // A foreign line in a's journal is not a's op.
+    // A foreign line in a's journal is not a's op; neither is an unsigned
+    // line with a's id (BUG-040).
     let foreign = b.record(
         OpBody::Watched {
             profile: "default".into(),
@@ -647,10 +662,23 @@ fn journals_are_listed_and_own_ops_read_back() {
         },
         50,
     );
+    let mut fake = Device::new("a", 0);
+    let unsigned = fake.record(
+        OpBody::Watched {
+            profile: "default".into(),
+            key: key(2),
+        },
+        60,
+    );
     append_raw(
         dir.path(),
         "a",
-        format!("{}\n", pa_sync::outbox::encode(&foreign).unwrap()).as_bytes(),
+        format!(
+            "{}\n{}\n",
+            b.line(&foreign),
+            pa_sync::outbox::encode(&unsigned).unwrap()
+        )
+        .as_bytes(),
     );
 
     let listed = f.journals().unwrap();
@@ -676,7 +704,8 @@ fn journals_are_node_logs_and_older_lines_are_numbered() {
     let now = 1_763_000_000_000;
     let mut a = Device::new("a", 0);
     a.sync(&vfs, now, false);
-    // Two lines written by an older build.
+    // Two lines without a log place, as an older build wrote them (signed
+    // here: unsigned lines are never applied, BUG-040).
     for i in 0..2 {
         let op = a.record(
             OpBody::Watched {
@@ -686,11 +715,7 @@ fn journals_are_node_logs_and_older_lines_are_numbered() {
             now + i,
         );
         a.unsent.clear();
-        append_raw(
-            dir.path(),
-            "a",
-            format!("{}\n", pa_sync::outbox::encode(&op).unwrap()).as_bytes(),
-        );
+        append_raw(dir.path(), "a", format!("{}\n", a.line(&op)).as_bytes());
     }
     // This build appends the third.
     a.record(
@@ -705,7 +730,7 @@ fn journals_are_node_logs_and_older_lines_are_numbered() {
     let last = text.lines().last().unwrap();
     assert!(last.starts_with("{\"seq\":3,\"prev\":\""), "{last}");
 
-    let f = Folder::new(&vfs);
+    let f = Folder::with_trust(&vfs, family::member("b").unwrap());
     let read = |log: &mut NodeLog| {
         let mut cursors = Cursors::new();
         let mut applied = 0;
