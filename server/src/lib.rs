@@ -50,6 +50,7 @@ pub mod sync;
 pub mod tls;
 pub mod transcode;
 pub mod trickplay;
+pub mod twitch;
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -239,6 +240,7 @@ pub struct Server {
     previews: trickplay::Previews,
     /// Storage targets, quotas, retention (SRV-015).
     storage: storage::Storage,
+    twitch: twitch::TwitchControl,
     /// Compatibility with the current apps (PKG-001).
     compat: compat::CompatWatch,
 }
@@ -264,7 +266,7 @@ impl Server {
             .map(|a| a.to_string());
         let activity = activity::Activity::default();
         let events = events::Events::default();
-        let (library, media, hub, auth, jobs, tls, family, anidb, previews, storage) = {
+        let (library, media, hub, auth, jobs, tls, family, anidb, previews, storage, twitch) = {
             let path = path.clone();
             let sync_config = config.sync.clone();
             let auth_config = config.auth.clone();
@@ -275,6 +277,7 @@ impl Server {
             let transcode_config = config.transcode.clone();
             let secrets_config = config.secrets.clone();
             let storage_config = config.storage.clone();
+            let twitch_config = config.twitch.clone();
             let data_dir = data_dir.to_owned();
             let activity = activity.clone();
             let events = events.clone();
@@ -339,8 +342,20 @@ impl Server {
                     jobs.queue(),
                     &events,
                 )?;
+                // SRV-016: Twitch sign-in, live monitor and recordings.
+                let twitch = twitch::TwitchControl::open(twitch::TwitchDeps {
+                    config: &twitch_config,
+                    data_dir: &data_dir,
+                    library_path: &path,
+                    library: library.clone(),
+                    secrets: hub.pairing().secrets(),
+                    queue: jobs.queue().clone(),
+                    storage: storage.manager().clone(),
+                    trickplay: &trickplay_config,
+                    transcode: &transcode_config,
+                });
                 Ok::<_, Error>((
-                    library, media, hub, auth, jobs, tls, family, anidb, previews, storage,
+                    library, media, hub, auth, jobs, tls, family, anidb, previews, storage, twitch,
                 ))
             })
             .await
@@ -392,6 +407,7 @@ impl Server {
             anidb,
             previews,
             storage,
+            twitch,
             transcoder,
             optimizer,
             listener,
@@ -508,6 +524,11 @@ impl Server {
     /// Storage targets, quotas, retention and the trash (SRV-015).
     pub fn storage(&self) -> &storage::Storage {
         &self.storage
+    }
+
+    /// Twitch sign-in, live monitor and recordings (SRV-016).
+    pub fn twitch(&self) -> &twitch::TwitchControl {
+        &self.twitch
     }
 
     /// The transcode manager (SRV-008).
@@ -704,10 +725,17 @@ impl Server {
             announcer.clone(),
             family_stopped,
         ));
+        // SRV-016: the Twitch monitor starts when the server is signed in.
+        {
+            let twitch = self.twitch.clone();
+            tokio::spawn(async move { twitch.start().await });
+        }
         let hub = self.hub.clone();
         let events = self.events.clone();
+        let twitch = self.twitch.clone();
         let shutdown = async move {
             shutdown.await;
+            twitch.stop();
             // WebSocket connections are not tracked by the graceful
             // shutdown of axum: close them ourselves.
             hub.close();

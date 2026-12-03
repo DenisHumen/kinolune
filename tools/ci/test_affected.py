@@ -159,7 +159,9 @@ class RepoWorkflowsTest(unittest.TestCase):
     def test_server_follows_pa_server_closure(self) -> None:
         pats = pr_paths("server.yml")
         self.assertTrue(affected.matches("core/crates/pa-library/src/lib.rs", pats))
-        self.assertFalse(affected.matches("core/crates/pa-twitch/src/lib.rs", pats))
+        # SRV-016: the server runs Twitch jobs, so pa-twitch is in its closure now.
+        self.assertTrue(affected.matches("core/crates/pa-twitch/src/lib.rs", pats))
+        self.assertFalse(affected.matches("core/crates/pa-lyrics/src/lib.rs", pats))
 
     def test_flutter_ui_change_skips_native_suites(self) -> None:
         f = "clients/flutter/app/lib/screens/home_screen.dart"

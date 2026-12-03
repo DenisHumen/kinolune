@@ -121,6 +121,19 @@ pub fn stream_open(url: String) -> Result<Arc<CoreByteSource>, StreamError> {
     }
 }
 
+/// Whether [`stream_open`] would open this URL in-process (it belongs to a
+/// live loopback proxy of this library), without opening anything.
+///
+/// For players that must pick the path before reading: libmpv on Apple
+/// loads such a URL through its `stream_cb` protocol over
+/// [`CoreByteSource`] instead of HTTP (PLAY-APL-003). `false` means: read
+/// the URL over HTTP.
+#[uniffi::export]
+#[must_use]
+pub fn stream_is_local(url: String) -> bool {
+    pa_proxy::is_local(&url)
+}
+
 #[cfg(feature = "testing")]
 pub use testing::*;
 
@@ -270,6 +283,8 @@ mod tests {
     #[test]
     fn opens_urls_of_a_proxy_in_this_library() {
         let proxy = Proxy::start(Arc::new(One), ProxyOptions::default()).unwrap();
+        assert!(stream_is_local(proxy.url("movie.mkv")));
+        assert!(!stream_is_local("http://127.0.0.1:1/x/movie.mkv".into()));
         let s = stream_open(proxy.url("movie.mkv")).unwrap();
         assert_eq!(s.size(), 5000);
         let part = s.read_at(10, 20).unwrap();
@@ -301,6 +316,7 @@ mod tests {
 
         let url = proxy.url("movie.mkv");
         drop(proxy);
+        assert!(!stream_is_local(url.clone()));
         assert!(matches!(stream_open(url), Err(StreamError::NotLocal)));
         assert!(matches!(
             stream_open("file:///movie.mkv".into()),

@@ -53,17 +53,7 @@ pub(crate) fn unregister(shared: &Arc<Shared>) {
 /// and is never part of an error message.
 #[must_use]
 pub fn open_local(url: &str) -> Option<pa_vfs::Result<Arc<dyn ByteSource>>> {
-    let (port, path) = split_url(url)?;
-    let path = path.split(['?', '#']).next().unwrap_or("");
-    let (token, resource) = match path.split_once('/') {
-        Some((t, r)) => (t, r),
-        None => (path, ""),
-    };
-    let shared = proxies()
-        .iter()
-        .filter(|e| e.port == port)
-        .filter_map(|e| e.shared.upgrade())
-        .find(|s| s.token == token && !s.stop.load(std::sync::atomic::Ordering::Relaxed))?;
+    let (shared, resource) = find(url)?;
     if resource.is_empty() {
         return Some(Err(VfsError::new(
             ErrorKind::InvalidPath,
@@ -77,6 +67,32 @@ pub fn open_local(url: &str) -> Option<pa_vfs::Result<Arc<dyn ByteSource>>> {
         )));
     };
     Some(shared.opener.open(&resource))
+}
+
+/// Whether [`open_local`] would handle the URL (`Some`), without opening
+/// anything: the URL belongs to a live proxy of this process. Cheap; for a
+/// player that picks the in-process path before it starts reading
+/// (libmpv `stream_cb` on Apple, PLAY-APL-003).
+#[must_use]
+pub fn is_local(url: &str) -> bool {
+    find(url).is_some()
+}
+
+/// The live proxy of this process serving `url` and the still encoded
+/// resource part of its path (empty when the URL names none).
+fn find(url: &str) -> Option<(Arc<Shared>, &str)> {
+    let (port, path) = split_url(url)?;
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    let (token, resource) = match path.split_once('/') {
+        Some((t, r)) => (t, r),
+        None => (path, ""),
+    };
+    let shared = proxies()
+        .iter()
+        .filter(|e| e.port == port)
+        .filter_map(|e| e.shared.upgrade())
+        .find(|s| s.token == token && !s.stop.load(std::sync::atomic::Ordering::Relaxed))?;
+    Some((shared, resource))
 }
 
 /// `http://127.0.0.1:<port>/<rest>` or `http://localhost:<port>/<rest>`:

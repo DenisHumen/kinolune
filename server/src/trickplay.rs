@@ -164,7 +164,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The FFmpeg libraries for generation: `[trickplay] ffmpeg_lib_dir`,
 /// `$PA_FFMPEG_LIB_DIR`, `lib/` next to the transcode FFmpeg, the system
 /// loader.
-fn load_ffmpeg(
+pub(crate) fn load_ffmpeg(
     config: &TrickplayConfig,
     transcode: &TranscodeConfig,
 ) -> Result<&'static pa_probe::Ffmpeg, String> {

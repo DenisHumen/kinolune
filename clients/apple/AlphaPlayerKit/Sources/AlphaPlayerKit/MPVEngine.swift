@@ -67,6 +67,9 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
     private var videoSuspended = false
     /// Owner of an mpv render context; released before mpv is destroyed.
     private weak var renderContextOwner: MPVRenderContextOwner?
+    /// PLAY-APL-003: `pa-core://` reads files of sources from the core;
+    /// registered on mpv, so it lives as long as the engine.
+    private let streamProtocol: MPVCoreStreamProtocol
 
     /// Creates and starts an mpv core. Throws `EngineError.Internal` if mpv
     /// cannot start with the configuration.
@@ -74,12 +77,17 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         self.configuration = configuration
         configuredVideoDriver = Self.videoDriver(configuration.videoOutput)
         appliedVideoDriver = configuredVideoDriver
+        streamProtocol = MPVCoreStreamProtocol(resolver: configuration.byteSources)
         queue.setSpecific(key: onQueue, value: true)
         guard let mpv = MPVHandle() else {
             throw EngineError.Internal(details: "mpv_create failed")
         }
         do {
             try Self.configure(mpv, configuration)
+            let code = streamProtocol.register(on: mpv.raw)
+            if code < 0 {
+                throw EngineError.Internal(details: "mpv stream_cb \(MPVCoreStreamProtocol.scheme): \(MPVHandle.describe(code))")
+            }
         } catch {
             mpv.destroy()
             throw error
@@ -267,7 +275,7 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         // (keep-open) and `Position` is clamped to the duration.
         mpv.set("start", String(format: "%.3f", Double(startMs) / 1000))
         let uri = items[Int(index)].uri
-        let code = mpv.command(["loadfile", Self.mpvPath(uri), "replace"])
+        let code = mpv.command(["loadfile", path(uri), "replace"])
         if code < 0 {
             load = nil
             emit(.error(error: .Source(details: "cannot open \(uri): \(MPVHandle.describe(code))")))
@@ -301,7 +309,10 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
             guard pending.entryID == entryID else { return }
             load = nil
             let uri = items[Int(pending.index)].uri
-            emit(.error(error: .Source(details: "cannot open \(uri): \(reason)")))
+            // The core's reason (no file, access denied, ...) beats mpv's
+            // "loading failed" for files read through `pa-core://`.
+            let detail = streamProtocol.takeOpenError(for: uri).map { "\(reason): \($0)" } ?? reason
+            emit(.error(error: .Source(details: "cannot open \(uri): \(detail)")))
         } else if entryID == currentEntryID, current.loaded {
             stopTimer()
             emit(.error(error: .Decoder(details: reason)))
@@ -456,6 +467,12 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
     private static func milliseconds(_ seconds: Double) -> UInt64 {
         guard seconds.isFinite, seconds > 0 else { return 0 }
         return UInt64((seconds * 1000).rounded())
+    }
+
+    /// What mpv loads for a media URI: `pa-core://<uri>` when the core
+    /// serves the file in-process (PLAY-APL-003), otherwise `mpvPath`.
+    private func path(_ uri: String) -> String {
+        streamProtocol.mpvURI(for: uri) ?? Self.mpvPath(uri)
     }
 
     /// mpv takes plain paths and URLs; `file://` URLs become paths.

@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 12;
+pub const API_MINOR: u32 = 13;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -51,6 +51,7 @@ pub fn api_version() -> String {
         (name = "events", description = "Live events over WebSocket: jobs, scans, library, playback, new servers (SRV-011)"),
         (name = "libraries", description = "Library folders, scans and folder browsing for administrators (SRV-005)"),
         (name = "family", description = "Server family for administrators: status, key, leave (SRV-025)"),
+        (name = "twitch", description = "Twitch jobs of the server for administrators: sign-in, live monitor, recordings by rules (SRV-016, full builds)"),
         (name = "anidb", description = "AniDB account of the server for administrators: files matched by ed2k hash (SRV-024)"),
         (name = "storage", description = "Storage targets, quotas, retention, trash and use for administrators (SRV-015)"),
         (name = "transcode", description = "Hardware transcoding and tone mapping for administrators (SRV-009)"),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-010 (ADR-0221, docs/adr/0221-cloud-account-client.md): the client of
+// SUB-010 (ADR-NNNN, docs/adr/NNNN-cloud-account-client.md): the client of
 // our account backend (SUB-024). A cloud account has no password: the user
 // signs in with Apple or Google, and a Kinolune+ subscription needs such an
 // account (owner decision 2026-11-22). The backend's base URL comes from
@@ -237,7 +237,7 @@ class AccountException implements Exception {
 }
 
 /// Our account backend (SUB-024, private repository). The calls the app
-/// makes are described in ADR-0221.
+/// makes are described in ADR-NNNN.
 abstract class AccountBackend {
   /// Starts a browser sign-in with [provider].
   Future<BrowserSignIn> startBrowserSignIn(AccountProvider provider);

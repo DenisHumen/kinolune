@@ -37,6 +37,11 @@ public struct MPVEngineConfiguration {
     public var logLevel: String
     /// Receives mpv log lines on the engine queue.
     public var log: ((_ level: String, _ prefix: String, _ text: String) -> Void)?
+    /// PLAY-APL-003: media URIs the resolver calls local (URLs of the
+    /// loopback proxy of this copy of the core) are read through the mpv
+    /// protocol `pa-core://` straight from the core, without HTTP. Other
+    /// URIs, and all of them with `.disabled`, go to mpv as they are.
+    public var byteSources: ByteSourceResolver
 
     public init(
         videoOutput: VideoOutput = .none,
@@ -45,7 +50,8 @@ public struct MPVEngineConfiguration {
         positionInterval: TimeInterval = 0.25,
         extraOptions: [(name: String, value: String)] = [],
         logLevel: String = "warn",
-        log: ((_ level: String, _ prefix: String, _ text: String) -> Void)? = nil
+        log: ((_ level: String, _ prefix: String, _ text: String) -> Void)? = nil,
+        byteSources: ByteSourceResolver = .core
     ) {
         self.videoOutput = videoOutput
         self.audioOutput = audioOutput
@@ -54,5 +60,6 @@ public struct MPVEngineConfiguration {
         self.extraOptions = extraOptions
         self.logLevel = logLevel
         self.log = log
+        self.byteSources = byteSources
     }
 }

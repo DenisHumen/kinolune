@@ -66,7 +66,7 @@
 mod http;
 mod local;
 
-pub use local::open_local;
+pub use local::{is_local, open_local};
 
 use std::fmt;
 use std::io;
