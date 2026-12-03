@@ -29,12 +29,13 @@ import '../sources/availability.dart';
 /// The network sources the app can reach now, by source id: up, or not
 /// probed yet (the first probe may still be running; the TV is at home
 /// with its server far more often than not).
-Map<String, TwitchSourceReach> twitchReach(AvailabilityService availability) => {
-  for (final t in availability.targets)
-    if (t.sourceId case final id?)
-      if (t.status.isUp || t.status == Availability.unknown)
-        id: TwitchSourceReach.lan,
-};
+Map<String, TwitchSourceReach> twitchReach(AvailabilityService availability) =>
+    {
+      for (final t in availability.targets)
+        if (t.sourceId case final id?)
+          if (t.status.isUp || t.status == Availability.unknown)
+            id: TwitchSourceReach.lan,
+    };
 
 /// What to play and where to start.
 class TwitchPlayPlan {

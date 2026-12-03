@@ -46,11 +46,8 @@ class _File {
 
 /// What the core would answer, without the core.
 class _SourcesLibrary extends FakeLibrary implements LibraryTwitchSources {
-  _SourcesLibrary({
-    this.files = const [],
-    this.online = true,
-    this.resume,
-  }) : super(scanStepDelay: Duration.zero);
+  _SourcesLibrary({this.files = const [], this.online = true, this.resume})
+    : super(scanStepDelay: Duration.zero);
 
   final List<_File> files;
   final bool online;
@@ -236,9 +233,8 @@ void main() {
         twitchNative: true,
         library: library,
         availability: FakeAvailability([_server(server)]),
-        engineFactory: ({bool video = true}) => FakePlayerEngine(
-          loadedDuration: const Duration(hours: 4),
-        ),
+        engineFactory: ({bool video = true}) =>
+            FakePlayerEngine(loadedDuration: const Duration(hours: 4)),
       );
       await s.setShowTwitch(true);
       final online = <TwitchPlayTarget>[];
