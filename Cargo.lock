@@ -3740,6 +3740,8 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
  "pa-remote-config",
+ "serde",
+ "serde_json",
  "sha2",
  "tempfile",
  "thiserror",

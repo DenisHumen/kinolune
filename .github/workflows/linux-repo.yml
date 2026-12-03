@@ -4,7 +4,12 @@
 # artifact with two parts:
 #   - the website (SITE-001, docs/site, Astro): /, /uk/, /en/, /ru/, 404, and
 #     the API documentation built from docs/api (DOC-004): /<lang>/api/;
-#   - signed APT and DNF repositories (PKG-023): /apt, /rpm, /kinolune.asc.
+#   - signed APT and DNF repositories (PKG-023): /apt, /rpm, /kinolune.asc;
+#   - signed manifests (SITE-004, tools/release/pages_manifests.sh): the
+#     remote config /config/remote-config.json(.minisig) and the release
+#     manifests /updates/app/{stable,beta}/releases.json(.minisig), copied
+#     unchanged and checked with the clients' public keys. No signing key
+#     here: they are signed offline (config) or in release-app.yml (release).
 # The site never writes to the repository paths (docs/site/scripts/check.mjs
 # fails the build if it does), and both are rebuilt together on every run.
 #
@@ -31,6 +36,9 @@ on:
       - "design/brand/export/**"
       - "docs/screenshots/0.1/**"
       - "docs/api/**"
+      - "config/remote-config.json"
+      - "config/remote-config.json.minisig"
+      - "tools/release/pages_manifests.sh"
 
 permissions:
   contents: read
@@ -81,7 +89,11 @@ jobs:
       - name: Install repository tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends apt-utils createrepo-c rpm gnupg
+          sudo apt-get install -y -qq --no-install-recommends apt-utils createrepo-c rpm gnupg minisign
+      - name: Signed manifests (SITE-004)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/release/pages_manifests.sh "$RUNNER_TEMP/site"
       - name: Download packages of recent releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -163,3 +175,17 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Manifests are readable cross-origin (SITE-004)
+        # Browser clients fetch the manifests from another origin: Pages
+        # answers with Access-Control-Allow-Origin: *. A warning only: the
+        # CDN may need a moment after the deploy.
+        env:
+          PAGE_URL: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          url="${PAGE_URL%/}/config/remote-config.json"
+          if curl -fsSI --retry 3 --retry-delay 10 -H 'Origin: https://example.org' "$url" |
+              grep -qi '^access-control-allow-origin: \*'; then
+            echo "CORS ok: $url"
+          else
+            echo "::warning::$url: no Access-Control-Allow-Origin: * (or not reachable yet)"
+          fi
