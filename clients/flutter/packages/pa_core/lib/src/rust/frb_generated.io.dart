@@ -1612,6 +1612,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerAnidbRun dco_decode_core_server_anidb_run(dynamic raw);
 
   @protected
+  CoreServerCompat dco_decode_core_server_compat(dynamic raw);
+
+  @protected
   CoreServerEvent dco_decode_core_server_event(dynamic raw);
 
   @protected
@@ -4364,6 +4367,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreServerAnidbRun sse_decode_core_server_anidb_run(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CoreServerCompat sse_decode_core_server_compat(SseDeserializer deserializer);
 
   @protected
   CoreServerEvent sse_decode_core_server_event(SseDeserializer deserializer);
@@ -8002,6 +8008,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_server_anidb_run(
     CoreServerAnidbRun self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_server_compat(
+    CoreServerCompat self,
     SseSerializer serializer,
   );
 
