@@ -2493,6 +2493,13 @@
   "twitchLatencySemantics": "Отставание от эфира: {seconds} с",
   "twitchLatencyShort": "≈ {seconds} с",
   "twitchLinkCopied": "Ссылка скопирована",
+  "twitchLinksEmpty": "У канала нет ссылок.",
+  "twitchLinksExtensionsOnTwitch": "Расширения — на Twitch",
+  "twitchLinksOpenOnPhone": "Открыть на телефоне",
+  "twitchLinksOpensInBrowser": "откроется в браузере · {domain}",
+  "twitchLinksQrHint": "Наведите камеру телефона на код, чтобы открыть ссылку в его браузере.",
+  "twitchLinksTab": "Ссылки канала",
+  "twitchLinksTabCount": "Ссылки канала: {count}",
   "twitchLiveBadge": "ЭФИР",
   "twitchLiveNotificationChannel": "Эфиры стримеров",
   "twitchLiveNotificationOpen": "Открыть",
@@ -2761,12 +2768,5 @@
   "watchedNotYet": "Не просмотрено",
   "watchedPercent": "просмотрено {percent} %",
   "watchedSpoilerHidden": "{episode}: кадр скрыт от спойлеров",
-  "watchedStarted": "Начато",
-  "twitchLinksTab": "Ссылки канала",
-  "twitchLinksTabCount": "Ссылки канала: {count}",
-  "twitchLinksOpensInBrowser": "откроется в браузере · {domain}",
-  "twitchLinksExtensionsOnTwitch": "Расширения — на Twitch",
-  "twitchLinksEmpty": "У канала нет ссылок.",
-  "twitchLinksOpenOnPhone": "Открыть на телефоне",
-  "twitchLinksQrHint": "Наведите камеру телефона на код, чтобы открыть ссылку в его браузере."
+  "watchedStarted": "Начато"
 }

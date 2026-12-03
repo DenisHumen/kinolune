@@ -9075,6 +9075,46 @@
     }
   },
   "twitchLinkCopied": "Link copied",
+  "twitchLinksEmpty": "The channel has no links.",
+  "@twitchLinksEmpty": {
+    "description": "Channel links tab without panels or links."
+  },
+  "twitchLinksExtensionsOnTwitch": "Extensions are on Twitch",
+  "@twitchLinksExtensionsOnTwitch": {
+    "description": "Button: the channel's extension panels are not shown in the app."
+  },
+  "twitchLinksOpenOnPhone": "Open on your phone",
+  "@twitchLinksOpenOnPhone": {
+    "description": "Title of the QR dialog of a channel link (TV)."
+  },
+  "twitchLinksOpensInBrowser": "opens in your browser · {domain}",
+  "@twitchLinksOpensInBrowser": {
+    "description": "Second line of a channel link button: the real domain it opens.",
+    "placeholders": {
+      "domain": {
+        "type": "String",
+        "example": "example.com"
+      }
+    }
+  },
+  "twitchLinksQrHint": "Point your phone's camera at the code to open the link in its browser.",
+  "@twitchLinksQrHint": {
+    "description": "Hint under the QR code of a channel link."
+  },
+  "twitchLinksTab": "Channel links",
+  "@twitchLinksTab": {
+    "description": "Tab next to the chat (TWI-037): the channel's panels and links."
+  },
+  "twitchLinksTabCount": "Channel links: {count}",
+  "@twitchLinksTabCount": {
+    "description": "Screen reader label of the channel links tab with the number of links.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
   "twitchLiveBadge": "LIVE",
   "@twitchLiveBadge": {
     "description": "Badge on a live stream card and avatar."
@@ -10146,45 +10186,5 @@
   "watchedStarted": "Started",
   "@watchedStarted": {
     "description": "UI-037: read by screen readers for a started title whose position is unknown."
-  },
-  "twitchLinksTab": "Channel links",
-  "@twitchLinksTab": {
-    "description": "Tab next to the chat (TWI-037): the channel's panels and links."
-  },
-  "twitchLinksTabCount": "Channel links: {count}",
-  "@twitchLinksTabCount": {
-    "description": "Screen reader label of the channel links tab with the number of links.",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "3"
-      }
-    }
-  },
-  "twitchLinksOpensInBrowser": "opens in your browser · {domain}",
-  "@twitchLinksOpensInBrowser": {
-    "description": "Second line of a channel link button: the real domain it opens.",
-    "placeholders": {
-      "domain": {
-        "type": "String",
-        "example": "example.com"
-      }
-    }
-  },
-  "twitchLinksExtensionsOnTwitch": "Extensions are on Twitch",
-  "@twitchLinksExtensionsOnTwitch": {
-    "description": "Button: the channel's extension panels are not shown in the app."
-  },
-  "twitchLinksEmpty": "The channel has no links.",
-  "@twitchLinksEmpty": {
-    "description": "Channel links tab without panels or links."
-  },
-  "twitchLinksOpenOnPhone": "Open on your phone",
-  "@twitchLinksOpenOnPhone": {
-    "description": "Title of the QR dialog of a channel link (TV)."
-  },
-  "twitchLinksQrHint": "Point your phone's camera at the code to open the link in its browser.",
-  "@twitchLinksQrHint": {
-    "description": "Hint under the QR code of a channel link."
   }
 }

@@ -2493,6 +2493,13 @@
   "twitchLatencySemantics": "[{seconds} š ƀéĥíñð ţĥé ƀŕóáðçášţ·········]",
   "twitchLatencyShort": "[≈ {seconds} š·]",
   "twitchLinkCopied": "[Ļíñķ çóþíéð·····]",
+  "twitchLinksEmpty": "[Ţĥé çĥáññéļ ĥáš ñó ļíñķš.··········]",
+  "twitchLinksExtensionsOnTwitch": "[Éẋţéñšíóñš áŕé óñ Ţŵíţçĥ··········]",
+  "twitchLinksOpenOnPhone": "[Óþéñ óñ ýóúŕ þĥóñé········]",
+  "twitchLinksOpensInBrowser": "[óþéñš íñ ýóúŕ ƀŕóŵšéŕ ··········· {domain}]",
+  "twitchLinksQrHint": "[Þóíñţ ýóúŕ þĥóñé'š çáɱéŕá áţ ţĥé çóðé ţó óþéñ ţĥé ļíñķ íñ íţš ƀŕóŵšéŕ.····························]",
+  "twitchLinksTab": "[Çĥáññéļ ļíñķš······]",
+  "twitchLinksTabCount": "[Çĥáññéļ ļíñķš:······ {count}]",
   "twitchLiveBadge": "[ĻÍṼÉ··]",
   "twitchLiveNotificationChannel": "[Ļíṽé šţŕéáɱš·····]",
   "twitchLiveNotificationOpen": "[Óþéñ··]",
@@ -2761,12 +2768,5 @@
   "watchedNotYet": "[Ñóţ ŵáţçĥéð·····]",
   "watchedPercent": "[{percent} % ŵáţçĥéð····]",
   "watchedSpoilerHidden": "[{episode}: šţíļļ ĥíððéñ ţó áṽóíð šþóíļéŕš·············]",
-  "watchedStarted": "[Šţáŕţéð···]",
-  "twitchLinksTab": "[Çĥáññéļ ļíñķš······]",
-  "twitchLinksTabCount": "[Çĥáññéļ ļíñķš:······ {count}]",
-  "twitchLinksOpensInBrowser": "[óþéñš íñ ýóúŕ ƀŕóŵšéŕ ··········· {domain}]",
-  "twitchLinksExtensionsOnTwitch": "[Éẋţéñšíóñš áŕé óñ Ţŵíţçĥ··········]",
-  "twitchLinksEmpty": "[Ţĥé çĥáññéļ ĥáš ñó ļíñķš.··········]",
-  "twitchLinksOpenOnPhone": "[Óþéñ óñ ýóúŕ þĥóñé········]",
-  "twitchLinksQrHint": "[Þóíñţ ýóúŕ þĥóñé'š çáɱéŕá áţ ţĥé çóðé ţó óþéñ ţĥé ļíñķ íñ íţš ƀŕóŵšéŕ.····························]"
+  "watchedStarted": "[Šţáŕţéð···]"
 }

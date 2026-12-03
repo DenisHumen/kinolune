@@ -2493,6 +2493,13 @@
   "twitchLatencySemantics": "Відставання від ефіру: {seconds} с",
   "twitchLatencyShort": "≈ {seconds} с",
   "twitchLinkCopied": "Посилання скопійовано",
+  "twitchLinksEmpty": "Канал не має посилань.",
+  "twitchLinksExtensionsOnTwitch": "Розширення — на Twitch",
+  "twitchLinksOpenOnPhone": "Відкрити на телефоні",
+  "twitchLinksOpensInBrowser": "відкриється в браузері · {domain}",
+  "twitchLinksQrHint": "Наведіть камеру телефона на код, щоб відкрити посилання в його браузері.",
+  "twitchLinksTab": "Посилання каналу",
+  "twitchLinksTabCount": "Посилання каналу: {count}",
   "twitchLiveBadge": "ЕФІР",
   "twitchLiveNotificationChannel": "Ефіри стримерів",
   "twitchLiveNotificationOpen": "Відкрити",
@@ -2761,12 +2768,5 @@
   "watchedNotYet": "Не переглянуто",
   "watchedPercent": "переглянуто {percent} %",
   "watchedSpoilerHidden": "{episode}: кадр приховано від спойлерів",
-  "watchedStarted": "Розпочато",
-  "twitchLinksTab": "Посилання каналу",
-  "twitchLinksTabCount": "Посилання каналу: {count}",
-  "twitchLinksOpensInBrowser": "відкриється в браузері · {domain}",
-  "twitchLinksExtensionsOnTwitch": "Розширення — на Twitch",
-  "twitchLinksEmpty": "Канал не має посилань.",
-  "twitchLinksOpenOnPhone": "Відкрити на телефоні",
-  "twitchLinksQrHint": "Наведіть камеру телефона на код, щоб відкрити посилання в його браузері."
+  "watchedStarted": "Розпочато"
 }
