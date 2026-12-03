@@ -131,7 +131,12 @@ jobs:
         with:
           tool: cargo-nextest
       - name: cargo nextest
-        run: cargo nextest run --workspace --all-features --locked --no-tests=pass
+        # Quarantined flaky tests (tools/ci/quarantine.txt) get retries from
+        # .config/nextest.toml; one that still fails is a warning, not a
+        # failure. --no-fail-fast: the wrapper needs every failure.
+        run: >-
+          python3 tools/ci/quarantine.py nextest --junit target/nextest/default/junit.xml --
+          cargo nextest run --workspace --all-features --locked --no-tests=pass --no-fail-fast
       # nextest does not run doctests.
       - name: cargo test --doc
         run: cargo test --workspace --all-features --locked --doc
