@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Покупать Kinolune+ в store-сборках через RevenueCat, подключая SDK стора только в store-релизе
+# ADR-0220: Покупать Kinolune+ в store-сборках через RevenueCat, подключая SDK стора только в store-релизе
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-03

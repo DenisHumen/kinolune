@@ -2,7 +2,7 @@
 
 # Покупки Kinolune+ в store-сборках (SUB-016)
 
-Kinolune+ — подписка на функции нашего бэкенда (ADR-0136, решение владельца 2026-12-01). В store-сборках (App Store, Google Play) она покупается только через биллинг стора (ADR-0208); объединитель прав — RevenueCat (`purchases_flutter`, MIT). Решение и раскладка пакетов — [ADR-NNNN](../adr/NNNN-store-purchases-revenuecat.md).
+Kinolune+ — подписка на функции нашего бэкенда (ADR-0136, решение владельца 2026-12-01). В store-сборках (App Store, Google Play) она покупается только через биллинг стора (ADR-0208); объединитель прав — RevenueCat (`purchases_flutter`, MIT). Решение и раскладка пакетов — [ADR-0220](../adr/0220-store-purchases-revenuecat.md).
 
 **Сейчас всё в тестовом режиме и скрыто:** `kKinolunePlusLaunched = false` (`clients/flutter/app/lib/widgets/kinolune_plus.dart`), ключей RevenueCat в репозитории нет, реальных товаров и данных продавца нет. Данные продавца, банк и налоги владелец вводит только в кабинетах App Store Connect, Google Play Console и RevenueCat.
 
