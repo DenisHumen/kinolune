@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Music recognised by sound (MUS-017, ADR-NNNN): tracks without tags, or
+//! Music recognised by sound (MUS-017, ADR-0208): tracks without tags, or
 //! with junk tags («Track 01», «Unknown Artist»), get their title, artists,
 //! album and track number from an audio fingerprint.
 //!
