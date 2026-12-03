@@ -11,7 +11,8 @@
 # (tests/vm_api_check.py): login with OS users and roles, CSRF, lockout,
 # restart, journal, Wi-Fi radio, firewall openings, mount/unmount of a data
 # disk, update proxy (a fake alpha-updated on its unix socket), LAN-only
-# filter, reboot with confirmation, certificate kept across the reboot.
+# filter (CGNAT only with -allow-net, BUG-048), reboot with confirmation,
+# certificate kept across the reboot.
 # DIST-018 (tests/vm_samba_check.py plus smbclient from outside the VM
 # through QEMU's port forward and the VM's firewall): SSH on at the first
 # boot because keys were installed, keys only; firewall with 445/tcp and no
@@ -164,14 +165,40 @@ log "OK test users, data disk and a fake alpha-updated socket in place"
 vm python3 - main < "${ADMIN_TESTS}/vm_api_check.py"
 
 # --- LAN only ----------------------------------------------------------------------------
-vm "ip addr add 192.168.77.7/32 dev lo && ip addr add 203.0.113.7/32 dev lo"
+# CGNAT 100.64/10 is not the home network (BUG-048): refused by default, opened only by
+# -allow-net plus the same range in IPAddressAllow= (Tailscale), both in a drop-in.
+vm "ip addr add 192.168.77.7/32 dev lo && ip addr add 203.0.113.7/32 dev lo && ip addr add 100.100.7.7/32 dev lo"
 vm "curl -fsSk --max-time 5 --interface 192.168.77.7 https://192.168.77.7/healthz" >/dev/null \
     || die "a LAN client (192.168.77.7) was refused"
 if vm "curl -fsSk --max-time 5 --interface 203.0.113.7 https://203.0.113.7/healthz" >/dev/null 2>&1; then
     die "a public client (203.0.113.7) was served"
 fi
-vm "ip addr del 192.168.77.7/32 dev lo; ip addr del 203.0.113.7/32 dev lo"
-log "OK LAN client served, public address refused"
+if vm "curl -fsSk --max-time 5 --interface 100.100.7.7 https://100.100.7.7/healthz" >/dev/null 2>&1; then
+    die "a CGNAT client (100.100.7.7) was served without -allow-net"
+fi
+vm bash -s <<'EOF'
+set -e
+mkdir -p /run/systemd/system/alpha-admin.service.d
+printf '[Service]\nIPAddressAllow=100.64.0.0/10\nExecStart=\nExecStart=/usr/libexec/alpha/alpha-admin -allow-net 100.64.0.0/10\n' \
+    > /run/systemd/system/alpha-admin.service.d/tailscale.conf
+systemctl daemon-reload
+systemctl restart alpha-admin
+for i in $(seq 1 40); do curl -fsSk --max-time 2 https://127.0.0.1/healthz >/dev/null && break; sleep 0.5; done
+EOF
+vm "curl -fsSk --max-time 5 --interface 100.100.7.7 https://100.100.7.7/healthz" >/dev/null \
+    || die "a CGNAT client (100.100.7.7) was refused with -allow-net 100.64.0.0/10"
+if vm "curl -fsSk --max-time 5 --interface 203.0.113.7 https://203.0.113.7/healthz" >/dev/null 2>&1; then
+    die "-allow-net 100.64.0.0/10 opened a public client (203.0.113.7)"
+fi
+vm bash -s <<'EOF'
+set -e
+rm -f /run/systemd/system/alpha-admin.service.d/tailscale.conf
+systemctl daemon-reload
+systemctl restart alpha-admin
+for i in $(seq 1 40); do curl -fsSk --max-time 2 https://127.0.0.1/healthz >/dev/null && break; sleep 0.5; done
+ip addr del 192.168.77.7/32 dev lo; ip addr del 203.0.113.7/32 dev lo; ip addr del 100.100.7.7/32 dev lo
+EOF
+log "OK LAN client served; public and CGNAT refused; CGNAT served only with -allow-net"
 
 # --- Samba, users, firewall, SSH (DIST-018) ----------------------------------------------
 sleep 30   # the login rate limit (10 a minute per address) refills
