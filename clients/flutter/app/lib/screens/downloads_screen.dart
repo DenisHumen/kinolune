@@ -212,6 +212,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           ),
           child: EmptyState(
             icon: Icons.download_for_offline_outlined,
+            art: EmptyArt.offline,
             title: l.downloadsEmptyTitle,
             message: l.offlineEmpty,
           ),

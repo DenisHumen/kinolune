@@ -10,8 +10,11 @@ import '../integration/library.dart';
 import '../review/review_marks.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
+import 'empty_art.dart';
 import 'focusable.dart';
 import 'watched_art.dart';
+
+export 'empty_art.dart' show EmptyArt;
 
 /// 2:3 poster with a caption underneath.
 class PosterCard extends StatelessWidget {
@@ -506,6 +509,7 @@ class EmptyState extends StatelessWidget {
     required this.title,
     this.message,
     this.action,
+    this.art,
   });
 
   final IconData icon;
@@ -513,8 +517,39 @@ class EmptyState extends StatelessWidget {
   final String? message;
   final Widget? action;
 
+  /// Illustration drawn instead of [icon] (DSN-021) when there is room for
+  /// it; [icon] stays for tight spaces such as a phone in landscape.
+  final EmptyArt? art;
+
+  /// Height of the illustration.
+  static const artHeight = 150.0;
+
+  /// Below this height for the illustration [icon] is shown instead.
+  static const minArtHeight = 96.0;
+
+  /// Room the title, the hint and the paddings need under the picture.
+  static const _textRoom = 150.0;
+
   @override
   Widget build(BuildContext context) {
+    final art = this.art;
+    if (art == null) return _body(context, null);
+    // Sized from the space it gets: in a sliver (unbounded) from the screen.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final screen = MediaQuery.sizeOf(context).height;
+        final room =
+            (box.hasBoundedHeight ? box.maxHeight : screen) - _textRoom;
+        final size = room.clamp(0.0, artHeight);
+        return _body(
+          context,
+          size >= minArtHeight ? EmptyArtImage(art, height: size) : null,
+        );
+      },
+    );
+  }
+
+  Widget _body(BuildContext context, Widget? picture) {
     final theme = Theme.of(context);
     // Scrolls when large text (QA-009) makes it taller than its space.
     return Center(
@@ -523,7 +558,7 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 56, color: KColors.textTertiary),
+            picture ?? Icon(icon, size: 56, color: KColors.textTertiary),
             const SizedBox(height: 16),
             Text(
               title,
