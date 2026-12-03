@@ -68,3 +68,7 @@ required-features = ["lan"]
 [[test]]
 name = "service"
 required-features = ["lan"]
+
+[[test]]
+name = "handoff_latency"
+required-features = ["lan"]
