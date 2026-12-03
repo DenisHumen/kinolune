@@ -191,8 +191,7 @@ fn validate(m: &ReleaseManifest) -> Result<(), ManifestError> {
                     .split('.')
                     .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
         })
-        && m
-            .version
+        && m.version
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
     if !version_ok {
@@ -222,7 +221,11 @@ fn validate(m: &ReleaseManifest) -> Result<(), ManifestError> {
         if !names.insert(a.name.as_str()) {
             return invalid(format!("{} is listed twice", a.name));
         }
-        if a.sha256.len() != 64 || !a.sha256.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        if a.sha256.len() != 64
+            || !a
+                .sha256
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         {
             return invalid(format!("sha256 of {}", a.name));
         }

@@ -24,8 +24,13 @@ fn stable_body() -> String {
 #[test]
 fn generator_output_verifies_on_beta() {
     let (s, sig) = signed(FIXTURE);
-    let m = verify_manifest(FIXTURE.as_bytes(), Some(&sig), &s.public_b64(), Channel::Beta)
-        .unwrap();
+    let m = verify_manifest(
+        FIXTURE.as_bytes(),
+        Some(&sig),
+        &s.public_b64(),
+        Channel::Beta,
+    )
+    .unwrap();
     assert_eq!(m.version, "0.1.0-alpha.24");
     assert_eq!(m.channel, Channel::Beta);
     assert_eq!(m.assets.len(), 2);
@@ -73,7 +78,12 @@ fn unsigned_or_tampered_is_refused() {
     ));
     let other = TestSigner::generate();
     assert!(matches!(
-        verify_manifest(FIXTURE.as_bytes(), Some(&sig), &other.public_b64(), Channel::Beta),
+        verify_manifest(
+            FIXTURE.as_bytes(),
+            Some(&sig),
+            &other.public_b64(),
+            Channel::Beta
+        ),
         Err(ManifestError::BadSignature(_))
     ));
 }
@@ -83,7 +93,12 @@ fn signature_of_another_file_is_refused() {
     let s = TestSigner::generate();
     let sig = s.sign_file(FIXTURE.as_bytes(), crate::SUMS_FILE);
     assert!(matches!(
-        verify_manifest(FIXTURE.as_bytes(), Some(&sig), &s.public_b64(), Channel::Beta),
+        verify_manifest(
+            FIXTURE.as_bytes(),
+            Some(&sig),
+            &s.public_b64(),
+            Channel::Beta
+        ),
         Err(ManifestError::BadSignature(_))
     ));
 }
@@ -111,7 +126,10 @@ fn newer_schema_is_unsupported() {
 fn signed_but_inconsistent_is_invalid() {
     let cases = [
         FIXTURE.replace("\"product\": \"app\"", "\"product\": \"server\""),
-        FIXTURE.replace("\"tag\": \"app-v0.1.0-alpha.24\"", "\"tag\": \"app-v9.9.9\""),
+        FIXTURE.replace(
+            "\"tag\": \"app-v0.1.0-alpha.24\"",
+            "\"tag\": \"app-v9.9.9\"",
+        ),
         FIXTURE.replace("\"prerelease\": true", "\"prerelease\": false"),
         FIXTURE.replace("\"channel\": \"beta\"", "\"channel\": \"stable\""),
         FIXTURE.replace(
@@ -140,8 +158,13 @@ fn signed_but_inconsistent_is_invalid() {
 #[test]
 fn sha256sums_round_trip_through_the_sums_parser() {
     let (s, sig) = signed(FIXTURE);
-    let m = verify_manifest(FIXTURE.as_bytes(), Some(&sig), &s.public_b64(), Channel::Beta)
-        .unwrap();
+    let m = verify_manifest(
+        FIXTURE.as_bytes(),
+        Some(&sig),
+        &s.public_b64(),
+        Channel::Beta,
+    )
+    .unwrap();
     let sums = crate::Sha256Sums::parse(m.sha256sums().as_bytes()).unwrap();
     assert_eq!(sums.names().count(), 2);
 }
