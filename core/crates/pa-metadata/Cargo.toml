@@ -21,6 +21,8 @@ anidb-emulator = []
 # Raw deflate of subtitle ZIP archives (Subdl, PLAY-016); already in the tree.
 flate2.workspace = true
 pa-recognition = { path = "../pa-recognition" }
+# Entitlements: the proxy step of ApiKeySource (SUB-003, ADR-0136 §2).
+pa-runtime = { path = "../pa-runtime" }
 quick-xml.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

@@ -195,7 +195,8 @@ impl FanartClient {
         let transport = crate::http::UreqTransport::new(&config.user_agent);
         Self::new(
             config,
-            Keys::fanart_from_build().with_user_key(personal_key),
+            crate::key_source::ApiKeySource::local_free()
+                .keys(crate::key_source::Provider::Fanart, personal_key),
             Arc::new(transport),
             cache,
             Arc::new(crate::clock::SystemClock::default()),

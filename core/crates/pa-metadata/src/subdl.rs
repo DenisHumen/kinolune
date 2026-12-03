@@ -580,7 +580,8 @@ impl SubdlClient {
     pub fn live(user_key: Option<&str>) -> Self {
         Self::new(
             SubdlConfig::default(),
-            Keys::subdl_from_build().with_user_key(user_key),
+            crate::key_source::ApiKeySource::local_free()
+                .keys(crate::key_source::Provider::Subdl, user_key),
             Arc::new(crate::http::UreqTransport::with_timeout(
                 USER_AGENT,
                 Duration::from_secs(30),

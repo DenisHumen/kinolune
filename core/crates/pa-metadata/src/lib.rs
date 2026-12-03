@@ -14,6 +14,8 @@
 //! - [`cache`]: `ProviderCache` with TTL, stale fallback and the six-month
 //!   hard limit from TMDB's terms; in-memory and SQLite implementations;
 //! - [`key`]: project key from the build plus the user's own key;
+//! - [`key_source`]: `ApiKeySource`, the one order user → build → proxy
+//!   and one code for key and quota failures (SUB-003);
 //! - [`clock`]: injectable time;
 //! - [`attribution`]: what the Credits screen (UI-016) must show.
 //!
@@ -76,6 +78,7 @@ pub mod fetch;
 mod flight;
 pub mod http;
 pub mod key;
+pub mod key_source;
 pub mod musicbrainz;
 pub mod openlibrary;
 pub mod opensubtitles;
