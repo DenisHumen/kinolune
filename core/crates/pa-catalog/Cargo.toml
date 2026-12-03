@@ -44,6 +44,7 @@ tracing.workspace = true
 pa-metadata = { path = "../pa-metadata", features = ["anidb-emulator"] }
 pa-discovery = { path = "../pa-discovery" }
 pa-imagecache = { path = "../pa-imagecache", default-features = false }
+pa-pairing = { path = "../pa-pairing" }
 pa-sync = { path = "../pa-sync", features = ["lan"] }
 tempfile.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt", "std"] }

@@ -110,7 +110,8 @@ struct Candidate {
 
 fn candidates(conn: &Connection, now_ms: i64, recheck_ms: i64) -> Result<Vec<Candidate>, Error> {
     let mut stmt = conn.prepare(concat!(
-        "SELECT f.id, f.size_bytes, f.ed2k
+        "SELECT f.id, f.size_bytes, f.ed2k, f.path,
+                (m.id IS NULL OR w.kind = 'anime' OR f.crc32_in_name IS NOT NULL)
          FROM files f
          LEFT JOIN matches m ON m.file_id = f.id AND m.state <> 'rejected'
          LEFT JOIN works w ON w.id = m.work_id
@@ -120,20 +121,41 @@ fn candidates(conn: &Connection, now_ms: i64, recheck_ms: i64) -> Result<Vec<Can
                       'video') = 'video'
            AND (m.id IS NULL OR (m.state IN ('auto', 'auto_review')
                                  AND m.decided_by <> 'hash_anidb'))
-           AND (m.id IS NULL OR w.kind = 'anime' OR f.crc32_in_name IS NOT NULL)
            AND (a.ed2k IS NULL OR a.aid IS NOT NULL OR a.checked_at_ms < ?1)
            AND NOT ",
         pa_library::file_personal!("f"),
         " ORDER BY f.size_bytes, f.id"
     ))?;
     let rows = stmt.query_map([now_ms - recheck_ms], |r| {
-        Ok(Candidate {
-            file_id: r.get(0)?,
-            size: u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0),
-            ed2k: r.get(2)?,
-        })
+        let path: String = r.get(3)?;
+        let eligible: bool = r.get(4)?;
+        Ok((
+            eligible || crc32_in_name(&path),
+            Candidate {
+                file_id: r.get(0)?,
+                size: u64::try_from(r.get::<_, i64>(1)?).unwrap_or(0),
+                ed2k: r.get(2)?,
+            },
+        ))
     })?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    let rows: Vec<(bool, Candidate)> = rows.collect::<Result<_, _>>()?;
+    Ok(rows
+        .into_iter()
+        .filter(|(e, _)| *e)
+        .map(|(_, c)| c)
+        .collect())
+}
+
+/// Whether the file name carries a CRC32 in brackets (`[ABCD1234]`,
+/// `(ABCD1234)`): a fansub release, worth a packet even when the name gave
+/// no anime title (SRV-024: scans do not fill `files.crc32_in_name`).
+fn crc32_in_name(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let b = name.as_bytes();
+    b.windows(10).any(|w| {
+        matches!((w[0], w[9]), (b'[', b']') | (b'(', b')'))
+            && w[1..9].iter().all(u8::is_ascii_hexdigit)
+    })
 }
 
 /// The cached answer for (ed2k, size): `Some(None)` = AniDB does not know
@@ -695,6 +717,15 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_crc_in_the_name_is_seen() {
+        assert!(crc32_in_name("/Downloads/[SubsPlease] [1A2B3C4D].mkv"));
+        assert!(crc32_in_name("x/[Grp] Show - 05 (abcd1234).mkv"));
+        assert!(!crc32_in_name("/Movies/Dune (2021).mkv"));
+        assert!(!crc32_in_name("/[ABCD1234]/movie.mkv"));
+        assert!(!crc32_in_name("/a/[GHIJ1234].mkv"));
+    }
 
     #[test]
     fn anime_types() {

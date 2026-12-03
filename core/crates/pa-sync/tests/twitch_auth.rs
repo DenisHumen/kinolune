@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //! TWI-045 on two devices in memory: the shared Twitch sign-in over
 //! `pa-sync` with `pa_twitch::TwitchAuth` and a fake Twitch identity
-//! service (single-use refresh tokens, revocation, validation).
+//! service (single-use refresh tokens, revocation, validation). BUG-045:
+//! a device removed from the family loses the pair it has opened.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -13,7 +15,7 @@ use pa_sync::seal::SealKey;
 use pa_sync::twitch_auth::{self, Action};
 use pa_sync::{Op, OpBody, Replica, folder, outbox};
 use pa_twitch::testing::ManualClock;
-use pa_twitch::{AuthConfig, AuthError, ClientId, SharedTokens, TokenSync, TwitchAuth};
+use pa_twitch::{AuthConfig, AuthError, ClientId, OldRefresh, SharedTokens, TokenSync, TwitchAuth};
 use pa_twitch::{BoxFuture, HttpRequest, HttpResponse, Transport, TransportError};
 
 const PROFILE: &str = "default";
@@ -37,7 +39,12 @@ struct IdState {
 }
 
 #[derive(Default)]
-struct FakeTwitch(Mutex<IdState>);
+struct FakeTwitch(Mutex<IdState>, Reusable);
+
+/// A Twitch that does not spend a used refresh token (the BUG-045 check
+/// must notice it).
+#[derive(Default)]
+struct Reusable(AtomicBool);
 
 /// 30 characters of `[a-z0-9]`, like real Twitch tokens.
 fn token(kind: char, n: u32) -> String {
@@ -98,7 +105,12 @@ impl FakeTwitch {
             ),
             "token" if f.get("grant_type").map(String::as_str) == Some("refresh_token") => {
                 let spent = f["refresh_token"].clone();
-                if !self.0.lock().unwrap().refresh.remove(&spent) {
+                let known = if self.1.0.load(Ordering::SeqCst) {
+                    self.0.lock().unwrap().refresh.contains(&spent)
+                } else {
+                    self.0.lock().unwrap().refresh.remove(&spent)
+                };
+                if !known {
                     return json(
                         400,
                         serde_json::json!({"status": 400, "message": "Invalid refresh token"}),
@@ -146,6 +158,10 @@ impl FakeTwitch {
     fn is_valid(&self, access: &str) -> bool {
         self.0.lock().unwrap().access.contains(access)
     }
+
+    fn refresh_valid(&self, refresh: &str) -> bool {
+        self.0.lock().unwrap().refresh.contains(refresh)
+    }
 }
 
 impl Transport for FakeTwitch {
@@ -163,12 +179,17 @@ struct Family {
     device: String,
     conn: Mutex<Connection>,
     replica: Mutex<Replica>,
-    key: SealKey,
+    /// The family key; a revoke moves the remaining devices to a new epoch.
+    key: Mutex<SealKey>,
     clock: Arc<ManualClock>,
     log: Mutex<Vec<String>>,
 }
 
 impl Family {
+    fn key(&self) -> SealKey {
+        self.key.lock().unwrap().clone()
+    }
+
     fn now_ms(&self) -> i64 {
         use pa_twitch::Clock;
         let secs = self
@@ -213,7 +234,7 @@ impl TokenSync for Family {
     fn publish(&self, tokens: &SharedTokens) {
         let payload = tokens.to_payload().unwrap();
         let body = twitch_auth::set_op(
-            &self.key,
+            &self.key(),
             PROFILE,
             tokens.user_id(),
             tokens.login(),
@@ -230,7 +251,7 @@ impl TokenSync for Family {
         if account.user_id != user_id {
             return None;
         }
-        let opened = twitch_auth::open_tokens(&self.key, PROFILE, account).ok()?;
+        let opened = twitch_auth::open_tokens(&self.key(), PROFILE, account).ok()?;
         SharedTokens::from_payload(&opened).ok()
     }
 }
@@ -239,6 +260,8 @@ struct Device {
     family: Arc<Family>,
     auth: Arc<TwitchAuth>,
     store: Arc<MemoryStore>,
+    /// What the last rotation learned about the old refresh token.
+    rotation: Mutex<Option<OldRefresh>>,
 }
 
 impl Device {
@@ -247,7 +270,7 @@ impl Device {
             device: name.to_owned(),
             conn: Mutex::new(pa_library::open_in_memory().unwrap()),
             replica: Mutex::new(Replica::new(name).unwrap()),
-            key: SealKey::new("fam-1", 1, &[42; 32]),
+            key: Mutex::new(SealKey::new("fam-1", 1, &[42; 32])),
             clock: clock.clone(),
             log: Mutex::new(Vec::new()),
         });
@@ -265,6 +288,7 @@ impl Device {
             family,
             auth,
             store,
+            rotation: Mutex::new(None),
         }
     }
 
@@ -281,7 +305,7 @@ impl Device {
             let replica = self.family.replica.lock().unwrap();
             twitch_auth::plan(
                 replica.state(),
-                &self.family.key,
+                &self.family.key(),
                 PROFILE,
                 &self.family.device,
                 has_local,
@@ -300,8 +324,24 @@ impl Device {
                 self.family.mark_active();
             }
             Action::Forget { .. } => self.auth.forget_local().await.unwrap(),
-            Action::Nothing | Action::Reseal => {}
+            // As the app's glue: rotate, or wait for the device that did.
+            Action::Rotate { .. } if has_local => match self.auth.rotate().await {
+                Ok(rotation) => *self.rotation.lock().unwrap() = Some(rotation.old_refresh),
+                Err(AuthError::AwaitingSync) => {}
+                Err(e) => self.family.log.lock().unwrap().push(format!("rotate: {e}")),
+            },
+            Action::Nothing | Action::Rotate { .. } => {}
         }
+    }
+
+    /// The refresh token of this device's pair (to check it at Twitch).
+    fn refresh(&self) -> Option<String> {
+        self.auth
+            .export()
+            .map(|t| {
+                serde_json::from_str::<serde_json::Value>(t.to_payload().unwrap().expose()).unwrap()
+            })
+            .map(|v| v["refresh_token"].as_str().unwrap().to_owned())
     }
 
     /// "Sign out on this device".
@@ -593,9 +633,184 @@ async fn an_op_with_a_clear_token_is_refused() {
             profile: PROFILE.into(),
             user_id: user_id.into(),
         };
-        let set = twitch_auth::set_op(&t.a.family.key, PROFILE, user_id, login, b"x");
+        let set = twitch_auth::set_op(&t.a.family.key(), PROFILE, user_id, login, b"x");
         assert!(op.validate().is_err() || set.is_err());
     }
+}
+
+// ----- BUG-045: a device removed from the family -------------------------
+
+/// One sync round among `devices`, every op to every other device (a
+/// revoked device is simply left out); then each applies the result.
+async fn sync_all(devices: &[&Device]) -> Vec<Op> {
+    devices[0].family.clock.advance(Duration::from_secs(1));
+    let mut crossed = Vec::new();
+    for from in devices {
+        let ops: Vec<Op> = {
+            let conn = from.family.conn.lock().unwrap();
+            outbox::due(&conn, i64::MAX, 1000)
+                .unwrap()
+                .into_iter()
+                .map(|p| p.op)
+                .collect()
+        };
+        for op in &ops {
+            let wire: Op = serde_json::from_str(&serde_json::to_string(op).unwrap()).unwrap();
+            for to in devices
+                .iter()
+                .filter(|d| d.family.device != from.family.device)
+            {
+                let now = to.family.now_ms();
+                to.family
+                    .replica
+                    .lock()
+                    .unwrap()
+                    .receive(&wire, now)
+                    .unwrap();
+            }
+            outbox::ack(&from.family.conn.lock().unwrap(), op.op_id).unwrap();
+        }
+        crossed.extend(ops);
+    }
+    for d in devices {
+        d.apply().await;
+    }
+    crossed
+}
+
+struct Three {
+    twitch: Arc<FakeTwitch>,
+    clock: Arc<ManualClock>,
+    /// Removed from the family below.
+    phone: Device,
+    tv: Device,
+    laptop: Device,
+}
+
+/// Signed in on the phone, taken by the TV and the laptop; then the phone
+/// is revoked: the others move to epoch 2 of the family key, the phone
+/// keeps epoch 1 and the pair it has opened.
+async fn three_then_revoke_phone() -> (Three, Vec<Op>) {
+    let twitch = Arc::new(FakeTwitch::default());
+    let clock = Arc::new(ManualClock::at_unix(START));
+    let phone = Device::new("phone", &twitch, &clock);
+    let tv = Device::new("tv", &twitch, &clock);
+    let laptop = Device::new("laptop", &twitch, &clock);
+    phone.sign_in().await;
+    let mut crossed = sync_all(&[&phone, &tv, &laptop]).await;
+    crossed.extend(sync_all(&[&phone, &tv, &laptop]).await);
+    assert!(tv.auth.account().is_some() && laptop.auth.account().is_some());
+    assert_eq!(phone.access(), tv.access());
+    for d in [&tv, &laptop] {
+        *d.family.key.lock().unwrap() = SealKey::new("fam-1", 2, &[43; 32]);
+    }
+    (
+        Three {
+            twitch,
+            clock,
+            phone,
+            tv,
+            laptop,
+        },
+        crossed,
+    )
+}
+
+fn shared_epoch(d: &Device) -> Option<u32> {
+    let replica = d.family.replica.lock().unwrap();
+    let account = twitch_auth::shared_account(replica.state(), PROFILE)?;
+    pa_sync::seal::epoch_of(&account.sealed)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revoked_device_loses_the_shared_pair() {
+    let (t, mut crossed) = three_then_revoke_phone().await;
+    let known_to_phone = t.phone.refresh().unwrap();
+    assert!(t.twitch.refresh_valid(&known_to_phone));
+    // The first round after the revoke: both see the old epoch, the TV
+    // rotates first, the laptop's refresh token is spent by it and waits.
+    crossed.extend(sync_all(&[&t.tv, &t.laptop]).await);
+    assert!(
+        !t.twitch.refresh_valid(&known_to_phone),
+        "the refresh token the phone knows is spent"
+    );
+    assert_eq!(*t.tv.rotation.lock().unwrap(), Some(OldRefresh::Spent));
+    assert!(t.laptop.auth.account().is_some(), "the laptop only waits");
+    // The next round brings the new pair, sealed with the new key.
+    crossed.extend(sync_all(&[&t.tv, &t.laptop]).await);
+    assert_eq!(shared_epoch(&t.tv), Some(2));
+    assert_eq!(t.tv.access(), t.laptop.access(), "one pair again");
+    let token = t.laptop.auth.access_token().await.unwrap();
+    assert!(t.twitch.is_valid(token.secret()));
+    assert_ne!(t.tv.refresh(), Some(known_to_phone.clone()));
+    // Nothing rotates again in later rounds.
+    let before = t.tv.refresh();
+    crossed.extend(sync_all(&[&t.tv, &t.laptop]).await);
+    assert_eq!(t.tv.refresh(), before);
+    // The phone cannot refresh any more and gets nothing newer.
+    assert_eq!(
+        t.phone.auth.refresh().await.unwrap_err(),
+        AuthError::AwaitingSync
+    );
+    t.clock
+        .advance(pa_twitch::PEER_GRACE + Duration::from_secs(1));
+    assert_eq!(
+        t.phone.auth.refresh().await.unwrap_err(),
+        AuthError::ReauthRequired
+    );
+    // The family is still signed in.
+    let token = t.tv.auth.access_token().await.unwrap();
+    assert!(t.twitch.is_valid(token.secret()));
+    let mut traces = t.tv.traces(&crossed);
+    traces.push_str(&t.laptop.traces(&crossed));
+    let minted = t.twitch.0.lock().unwrap().minted.clone();
+    for token in minted {
+        assert!(!traces.contains(&token), "a token leaked: {traces}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn twitch_keeping_the_old_refresh_token_is_noticed() {
+    let (t, _) = three_then_revoke_phone().await;
+    t.twitch.1.0.store(true, Ordering::SeqCst);
+    let known_to_phone = t.phone.refresh().unwrap();
+    sync_all(&[&t.tv, &t.laptop]).await;
+    assert_eq!(
+        *t.tv.rotation.lock().unwrap(),
+        Some(OldRefresh::StillValid),
+        "the app offers \"sign out on all devices\""
+    );
+    assert!(
+        t.twitch.refresh_valid(&known_to_phone),
+        "this Twitch keeps it"
+    );
+    // Here the laptop's refresh works too, so it rotates as well; the
+    // last pair wins in the register and both take it.
+    sync_all(&[&t.tv, &t.laptop]).await;
+    let access = t.tv.access().unwrap();
+    assert_eq!(Some(access.clone()), t.laptop.access());
+    assert!(t.twitch.is_valid(&access));
+    // The pairs Twitch made for the checks are revoked at once, never the
+    // family's pair.
+    let revoked = t.twitch.0.lock().unwrap().revoked.clone();
+    assert!(!revoked.is_empty());
+    assert!(!revoked.contains(&access));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_without_the_pair_does_not_rotate() {
+    let (t, _) = three_then_revoke_phone().await;
+    t.laptop.sign_out_here().await;
+    let known_to_phone = t.phone.refresh().unwrap();
+    // Only the laptop, signed out here, is online after the revoke.
+    sync_all(&[&t.laptop]).await;
+    assert!(
+        t.twitch.refresh_valid(&known_to_phone),
+        "nobody rotated yet"
+    );
+    assert!(t.laptop.auth.account().is_none());
+    sync_all(&[&t.tv, &t.laptop]).await;
+    assert!(!t.twitch.refresh_valid(&known_to_phone));
 }
 
 #[test]

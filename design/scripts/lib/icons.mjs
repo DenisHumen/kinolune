@@ -21,3 +21,8 @@ export function camelCase(name) {
   const reserved = new Set(['default', 'switch', 'case', 'repeat', 'import', 'in', 'is', 'class', 'enum']);
   return reserved.has(id) ? `${id}Icon` : id;
 }
+
+/** Source and service icon registry (DSN-007): icons/sources.json. */
+export async function loadSources() {
+  return JSON.parse(await readFile(path.join(DESIGN_DIR, 'icons', 'sources.json'), 'utf8'));
+}

@@ -188,3 +188,43 @@ fn exported_mock_harness_passes_every_case() {
         assert_eq!(failure, None, "{case}");
     }
 }
+
+/// PLAY-AND-007: the Android Auto the Kotlin plugin calls before Media3.
+#[test]
+fn select_android_engine_sends_avi_and_wmv_to_libmpv() {
+    let engine = |facts: &str, missing: &[&str]| {
+        let answer = pa_ffi::select_android_engine(
+            facts.to_owned(),
+            false,
+            missing.iter().map(|s| (*s).to_owned()).collect(),
+        );
+        let v: serde_json::Value = serde_json::from_str(&answer).expect("json");
+        v["engine"].as_str().map(str::to_owned)
+    };
+    assert_eq!(
+        engine(
+            r#"{"container":"avi","video_codec":"mpeg4","audio_formats":["mp3"]}"#,
+            &[]
+        )
+        .as_deref(),
+        Some("mpv")
+    );
+    assert_eq!(
+        engine(
+            r#"{"container":"asf","video_codec":"wmv2","audio_formats":["wmav2"]}"#,
+            &[]
+        )
+        .as_deref(),
+        Some("mpv")
+    );
+    assert_eq!(
+        engine(r#"{"file_name":"/x/clip.WMV"}"#, &[]).as_deref(),
+        Some("mpv")
+    );
+    let mkv = r#"{"container":"matroska,webm","video_codec":"h264","audio_formats":["aac"]}"#;
+    assert_eq!(engine(mkv, &[]).as_deref(), Some("media3"));
+    assert_eq!(engine(mkv, &["h264"]).as_deref(), Some("mpv"));
+    // Unknown type or broken JSON: no decision.
+    assert_eq!(engine(r#"{"file_name":"stream"}"#, &[]), None);
+    assert_eq!(engine("not json", &[]), None);
+}

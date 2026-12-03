@@ -76,14 +76,36 @@ abstract final class PaTokens {
   static const double glassThinBlur = 30.0;
   /// `glass.thin.saturation`
   static const double glassThinSaturation = 1.2;
+  /// `glass.thin.opacity`
+  static const double glassThinOpacity = 0.45;
   /// `glass.regular.blur`
   static const double glassRegularBlur = 45.0;
   /// `glass.regular.saturation`
   static const double glassRegularSaturation = 1.3;
+  /// `glass.regular.opacity`
+  static const double glassRegularOpacity = 0.5;
   /// `glass.thick.blur`
   static const double glassThickBlur = 60.0;
   /// `glass.thick.saturation`
   static const double glassThickSaturation = 1.4;
+  /// `glass.thick.opacity`
+  static const double glassThickOpacity = 0.55;
+  /// `motion.duration.instant`
+  static const Duration motionDurationInstant = Duration(milliseconds: 100);
+  /// `motion.duration.fast`
+  static const Duration motionDurationFast = Duration(milliseconds: 200);
+  /// `motion.duration.normal`
+  static const Duration motionDurationNormal = Duration(milliseconds: 300);
+  /// `motion.duration.slow`
+  static const Duration motionDurationSlow = Duration(milliseconds: 500);
+  /// `motion.curve.standard`
+  static const Cubic motionCurveStandard = Cubic(0.2, 0.8, 0.2, 1.0);
+  /// `motion.curve.emphasized`
+  static const Cubic motionCurveEmphasized = Cubic(0.2, 0.0, 0.0, 1.0);
+  /// `motion.curve.decelerate`
+  static const Cubic motionCurveDecelerate = Cubic(0.0, 0.0, 0.2, 1.0);
+  /// `motion.curve.accelerate`
+  static const Cubic motionCurveAccelerate = Cubic(0.4, 0.0, 1.0, 1.0);
   /// `motion.focus.response`
   static const Duration motionFocusResponse = Duration(milliseconds: 300);
   /// `motion.focus.damping`
@@ -106,6 +128,20 @@ abstract final class PaTokens {
   static const Duration motionCrossfadeDebounce = Duration(milliseconds: 200);
   /// `motion.hero`
   static const PaTransition motionHero = PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0));
+  /// `motion.preview.delay`
+  static const Duration motionPreviewDelay = Duration(milliseconds: 3000);
+  /// `motion.preview.in`
+  static const PaTransition motionPreviewIn = PaTransition(duration: Duration(milliseconds: 300), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.0, 0.0, 1.0));
+  /// `motion.preview.out`
+  static const PaTransition motionPreviewOut = PaTransition(duration: Duration(milliseconds: 200), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0));
+  /// `motion.dim.transition`
+  static const PaTransition motionDimTransition = PaTransition(duration: Duration(milliseconds: 500), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 1.0, 1.0));
+  /// `motion.dim.saturation`
+  static const double motionDimSaturation = 0.6;
+  /// `motion.dim.brightness`
+  static const double motionDimBrightness = 0.8;
+  /// `motion.count.roll`
+  static const PaTransition motionCountRoll = PaTransition(duration: Duration(milliseconds: 750), delay: Duration(milliseconds: 0), curve: Cubic(0.215, 0.61, 0.355, 1.0));
   /// `shape.control`
   static const double shapeControl = 9999.0;
   /// `poster.aspect-ratio`
@@ -182,12 +218,21 @@ final class PaColorScheme {
     required this.focusLabel,
     required this.focusRing,
     required this.glassThinTint,
+    required this.glassThinSheen,
+    required this.glassThinShadowColor,
+    required this.glassThinShadow,
     required this.glassThinHighlight,
     required this.glassThinFallback,
     required this.glassRegularTint,
+    required this.glassRegularSheen,
+    required this.glassRegularShadowColor,
+    required this.glassRegularShadow,
     required this.glassRegularHighlight,
     required this.glassRegularFallback,
     required this.glassThickTint,
+    required this.glassThickSheen,
+    required this.glassThickShadowColor,
+    required this.glassThickShadow,
     required this.glassThickHighlight,
     required this.glassThickFallback,
     required this.posterProgressTrack,
@@ -224,12 +269,21 @@ final class PaColorScheme {
     focusLabel: Color(0xFF000000),
     focusRing: Color(0xFF49D1D8),
     glassThinTint: Color(0x14FFFFFF),
+    glassThinSheen: Color(0x1FFFFFFF),
+    glassThinShadowColor: Color(0x3D000000),
+    glassThinShadow: BoxShadow(color: Color(0x3D000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0x1FFFFFFF),
     glassThinFallback: Color(0xD916161C),
     glassRegularTint: Color(0x1FFFFFFF),
+    glassRegularSheen: Color(0x29FFFFFF),
+    glassRegularShadowColor: Color(0x61000000),
+    glassRegularShadow: BoxShadow(color: Color(0x61000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0x29FFFFFF),
     glassRegularFallback: Color(0xE016161C),
     glassThickTint: Color(0x29FFFFFF),
+    glassThickSheen: Color(0x29FFFFFF),
+    glassThickShadowColor: Color(0x73000000),
+    glassThickShadow: BoxShadow(color: Color(0x73000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0x3DFFFFFF),
     glassThickFallback: Color(0xEB16161C),
     posterProgressTrack: Color(0x3DFFFFFF),
@@ -266,12 +320,21 @@ final class PaColorScheme {
     focusLabel: Color(0xFFFFFFFF),
     focusRing: Color(0xFF00777D),
     glassThinTint: Color(0x8CFFFFFF),
+    glassThinSheen: Color(0xA3FFFFFF),
+    glassThinShadowColor: Color(0x14000000),
+    glassThinShadow: BoxShadow(color: Color(0x14000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
     glassThinHighlight: Color(0xA3FFFFFF),
     glassThinFallback: Color(0xD9FFFFFF),
     glassRegularTint: Color(0xA3FFFFFF),
+    glassRegularSheen: Color(0xD9FFFFFF),
+    glassRegularShadowColor: Color(0x1F000000),
+    glassRegularShadow: BoxShadow(color: Color(0x1F000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
     glassRegularHighlight: Color(0xD9FFFFFF),
     glassRegularFallback: Color(0xE0FFFFFF),
     glassThickTint: Color(0xD9FFFFFF),
+    glassThickSheen: Color(0xD9FFFFFF),
+    glassThickShadowColor: Color(0x29000000),
+    glassThickShadow: BoxShadow(color: Color(0x29000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
     glassThickHighlight: Color(0xFFFFFFFF),
     glassThickFallback: Color(0xEBFFFFFF),
     posterProgressTrack: Color(0x29000000),
@@ -332,18 +395,36 @@ final class PaColorScheme {
   final Color focusRing;
   /// `glass.thin.tint`
   final Color glassThinTint;
+  /// `glass.thin.sheen`
+  final Color glassThinSheen;
+  /// `glass.thin.shadow-color`
+  final Color glassThinShadowColor;
+  /// `glass.thin.shadow`
+  final BoxShadow glassThinShadow;
   /// `glass.thin.highlight`
   final Color glassThinHighlight;
   /// `glass.thin.fallback`
   final Color glassThinFallback;
   /// `glass.regular.tint`
   final Color glassRegularTint;
+  /// `glass.regular.sheen`
+  final Color glassRegularSheen;
+  /// `glass.regular.shadow-color`
+  final Color glassRegularShadowColor;
+  /// `glass.regular.shadow`
+  final BoxShadow glassRegularShadow;
   /// `glass.regular.highlight`
   final Color glassRegularHighlight;
   /// `glass.regular.fallback`
   final Color glassRegularFallback;
   /// `glass.thick.tint`
   final Color glassThickTint;
+  /// `glass.thick.sheen`
+  final Color glassThickSheen;
+  /// `glass.thick.shadow-color`
+  final Color glassThickShadowColor;
+  /// `glass.thick.shadow`
+  final BoxShadow glassThickShadow;
   /// `glass.thick.highlight`
   final Color glassThickHighlight;
   /// `glass.thick.fallback`
@@ -616,4 +697,343 @@ final class PaDensity {
   final double buttonHeight;
   /// `dialog.radius`
   final double dialogRadius;
+}
+
+/// One level of the liquid-glass material (DSN-024): the `glass.<level>.*` tokens.
+final class PaGlassTokens {
+  const PaGlassTokens({
+    required this.blur,
+    required this.saturation,
+    required this.opacity,
+    required this.tint,
+    required this.sheen,
+    required this.shadowColor,
+    required this.shadow,
+    required this.highlight,
+    required this.fallback,
+  });
+
+  /// `glass.<level>.blur`
+  final double blur;
+  /// `glass.<level>.saturation`
+  final double saturation;
+  /// `glass.<level>.opacity`
+  final double opacity;
+  /// `glass.<level>.tint`
+  final Color tint;
+  /// `glass.<level>.sheen`
+  final Color sheen;
+  /// `glass.<level>.shadow-color`
+  final Color shadowColor;
+  /// `glass.<level>.shadow`
+  final BoxShadow shadow;
+  /// `glass.<level>.highlight`
+  final Color highlight;
+  /// `glass.<level>.fallback`
+  final Color fallback;
+}
+
+/// Liquid-glass material per colour scheme and palette (DSN-024). Palette values are
+/// derived from the palette's roles by design/tokens/palette.derive.json.
+final class PaGlassScheme {
+  const PaGlassScheme._({
+    required this.thin,
+    required this.regular,
+    required this.thick,
+  });
+
+  /// `dark`
+  static const dark = PaGlassScheme._(
+    thin: PaGlassTokens(
+      blur: 30.0,
+      saturation: 1.2,
+      opacity: 0.45,
+      tint: Color(0x14FFFFFF),
+      sheen: Color(0x1FFFFFFF),
+      shadowColor: Color(0x3D000000),
+      shadow: BoxShadow(color: Color(0x3D000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+      highlight: Color(0x1FFFFFFF),
+      fallback: Color(0xD916161C),
+    ),
+    regular: PaGlassTokens(
+      blur: 45.0,
+      saturation: 1.3,
+      opacity: 0.5,
+      tint: Color(0x1FFFFFFF),
+      sheen: Color(0x29FFFFFF),
+      shadowColor: Color(0x61000000),
+      shadow: BoxShadow(color: Color(0x61000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+      highlight: Color(0x29FFFFFF),
+      fallback: Color(0xE016161C),
+    ),
+    thick: PaGlassTokens(
+      blur: 60.0,
+      saturation: 1.4,
+      opacity: 0.55,
+      tint: Color(0x29FFFFFF),
+      sheen: Color(0x29FFFFFF),
+      shadowColor: Color(0x73000000),
+      shadow: BoxShadow(color: Color(0x73000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+      highlight: Color(0x3DFFFFFF),
+      fallback: Color(0xEB16161C),
+    ),
+  );
+
+  /// `light`
+  static const light = PaGlassScheme._(
+    thin: PaGlassTokens(
+      blur: 30.0,
+      saturation: 1.2,
+      opacity: 0.45,
+      tint: Color(0x8CFFFFFF),
+      sheen: Color(0xA3FFFFFF),
+      shadowColor: Color(0x14000000),
+      shadow: BoxShadow(color: Color(0x14000000), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+      highlight: Color(0xA3FFFFFF),
+      fallback: Color(0xD9FFFFFF),
+    ),
+    regular: PaGlassTokens(
+      blur: 45.0,
+      saturation: 1.3,
+      opacity: 0.5,
+      tint: Color(0xA3FFFFFF),
+      sheen: Color(0xD9FFFFFF),
+      shadowColor: Color(0x1F000000),
+      shadow: BoxShadow(color: Color(0x1F000000), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+      highlight: Color(0xD9FFFFFF),
+      fallback: Color(0xE0FFFFFF),
+    ),
+    thick: PaGlassTokens(
+      blur: 60.0,
+      saturation: 1.4,
+      opacity: 0.55,
+      tint: Color(0xD9FFFFFF),
+      sheen: Color(0xD9FFFFFF),
+      shadowColor: Color(0x29000000),
+      shadow: BoxShadow(color: Color(0x29000000), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+      highlight: Color(0xFFFFFFFF),
+      fallback: Color(0xEBFFFFFF),
+    ),
+  );
+
+  /// `bordeaux-graphite`
+  static const bordeauxGraphite = PaGlassScheme._(
+    thin: PaGlassTokens(
+      blur: 30.0,
+      saturation: 1.2,
+      opacity: 0.45,
+      tint: Color(0x73251C1F),
+      sheen: Color(0x24EFE6E6),
+      shadowColor: Color(0x590E0C0D),
+      shadow: BoxShadow(color: Color(0x590E0C0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+      highlight: Color(0x1FEFE6E6),
+      fallback: Color(0xD9251C1F),
+    ),
+    regular: PaGlassTokens(
+      blur: 45.0,
+      saturation: 1.3,
+      opacity: 0.5,
+      tint: Color(0x80251C1F),
+      sheen: Color(0x29EFE6E6),
+      shadowColor: Color(0x730E0C0D),
+      shadow: BoxShadow(color: Color(0x730E0C0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+      highlight: Color(0x24EFE6E6),
+      fallback: Color(0xEB251C1F),
+    ),
+    thick: PaGlassTokens(
+      blur: 60.0,
+      saturation: 1.4,
+      opacity: 0.55,
+      tint: Color(0x8C251C1F),
+      sheen: Color(0x2EEFE6E6),
+      shadowColor: Color(0x8C0E0C0D),
+      shadow: BoxShadow(color: Color(0x8C0E0C0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+      highlight: Color(0x29EFE6E6),
+      fallback: Color(0xF2251C1F),
+    ),
+  );
+
+  static const values = <String, PaGlassScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite};
+
+  /// `glass.thin.*`
+  final PaGlassTokens thin;
+  /// `glass.regular.*`
+  final PaGlassTokens regular;
+  /// `glass.thick.*`
+  final PaGlassTokens thick;
+}
+
+/// Motion tokens (DSN-025): durations, curves, focus spring, preview delay, neighbour
+/// grey-out and rolling numbers. Read them through `PaMotion.of(context)`, which applies
+/// Reduce Motion; [standard] is the set generated from design/tokens.
+final class PaMotionTokens {
+  const PaMotionTokens({
+    required this.durationInstant,
+    required this.durationFast,
+    required this.durationNormal,
+    required this.durationSlow,
+    required this.curveStandard,
+    required this.curveEmphasized,
+    required this.curveDecelerate,
+    required this.curveAccelerate,
+    required this.focusResponse,
+    required this.focusDamping,
+    required this.focusOutDuration,
+    required this.press,
+    required this.page,
+    required this.osd,
+    required this.osdOffset,
+    required this.osdAutohide,
+    required this.crossfadeArt,
+    required this.crossfadeDebounce,
+    required this.hero,
+    required this.previewDelay,
+    required this.previewIn,
+    required this.previewOut,
+    required this.dimTransition,
+    required this.dimSaturation,
+    required this.dimBrightness,
+    required this.countRoll,
+  });
+
+  /// The values from design/tokens.
+  static const standard = PaMotionTokens(
+    durationInstant: Duration(milliseconds: 100),
+    durationFast: Duration(milliseconds: 200),
+    durationNormal: Duration(milliseconds: 300),
+    durationSlow: Duration(milliseconds: 500),
+    curveStandard: Cubic(0.2, 0.8, 0.2, 1.0),
+    curveEmphasized: Cubic(0.2, 0.0, 0.0, 1.0),
+    curveDecelerate: Cubic(0.0, 0.0, 0.2, 1.0),
+    curveAccelerate: Cubic(0.4, 0.0, 1.0, 1.0),
+    focusResponse: Duration(milliseconds: 300),
+    focusDamping: 0.8,
+    focusOutDuration: Duration(milliseconds: 200),
+    press: PaTransition(duration: Duration(milliseconds: 100), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0)),
+    page: PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0)),
+    osd: PaTransition(duration: Duration(milliseconds: 250), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0)),
+    osdOffset: 8.0,
+    osdAutohide: Duration(milliseconds: 4000),
+    crossfadeArt: PaTransition(duration: Duration(milliseconds: 700), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 0.2, 1.0)),
+    crossfadeDebounce: Duration(milliseconds: 200),
+    hero: PaTransition(duration: Duration(milliseconds: 400), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.8, 0.2, 1.0)),
+    previewDelay: Duration(milliseconds: 3000),
+    previewIn: PaTransition(duration: Duration(milliseconds: 300), delay: Duration(milliseconds: 0), curve: Cubic(0.2, 0.0, 0.0, 1.0)),
+    previewOut: PaTransition(duration: Duration(milliseconds: 200), delay: Duration(milliseconds: 0), curve: Cubic(0.0, 0.0, 0.2, 1.0)),
+    dimTransition: PaTransition(duration: Duration(milliseconds: 500), delay: Duration(milliseconds: 0), curve: Cubic(0.4, 0.0, 1.0, 1.0)),
+    dimSaturation: 0.6,
+    dimBrightness: 0.8,
+    countRoll: PaTransition(duration: Duration(milliseconds: 750), delay: Duration(milliseconds: 0), curve: Cubic(0.215, 0.61, 0.355, 1.0)),
+  );
+
+  /// `motion.duration.instant`
+  final Duration durationInstant;
+  /// `motion.duration.fast`
+  final Duration durationFast;
+  /// `motion.duration.normal`
+  final Duration durationNormal;
+  /// `motion.duration.slow`
+  final Duration durationSlow;
+  /// `motion.curve.standard`
+  final Cubic curveStandard;
+  /// `motion.curve.emphasized`
+  final Cubic curveEmphasized;
+  /// `motion.curve.decelerate`
+  final Cubic curveDecelerate;
+  /// `motion.curve.accelerate`
+  final Cubic curveAccelerate;
+  /// `motion.focus.response`
+  final Duration focusResponse;
+  /// `motion.focus.damping`
+  final double focusDamping;
+  /// `motion.focus.out-duration`
+  final Duration focusOutDuration;
+  /// `motion.press`
+  final PaTransition press;
+  /// `motion.page`
+  final PaTransition page;
+  /// `motion.osd`
+  final PaTransition osd;
+  /// `motion.osd-offset`
+  final double osdOffset;
+  /// `motion.osd-autohide`
+  final Duration osdAutohide;
+  /// `motion.crossfade-art`
+  final PaTransition crossfadeArt;
+  /// `motion.crossfade-debounce`
+  final Duration crossfadeDebounce;
+  /// `motion.hero`
+  final PaTransition hero;
+  /// `motion.preview.delay`
+  final Duration previewDelay;
+  /// `motion.preview.in`
+  final PaTransition previewIn;
+  /// `motion.preview.out`
+  final PaTransition previewOut;
+  /// `motion.dim.transition`
+  final PaTransition dimTransition;
+  /// `motion.dim.saturation`
+  final double dimSaturation;
+  /// `motion.dim.brightness`
+  final double dimBrightness;
+  /// `motion.count.roll`
+  final PaTransition countRoll;
+
+  /// A copy with some tokens replaced.
+  PaMotionTokens copyWith({
+    Duration? durationInstant,
+    Duration? durationFast,
+    Duration? durationNormal,
+    Duration? durationSlow,
+    Cubic? curveStandard,
+    Cubic? curveEmphasized,
+    Cubic? curveDecelerate,
+    Cubic? curveAccelerate,
+    Duration? focusResponse,
+    double? focusDamping,
+    Duration? focusOutDuration,
+    PaTransition? press,
+    PaTransition? page,
+    PaTransition? osd,
+    double? osdOffset,
+    Duration? osdAutohide,
+    PaTransition? crossfadeArt,
+    Duration? crossfadeDebounce,
+    PaTransition? hero,
+    Duration? previewDelay,
+    PaTransition? previewIn,
+    PaTransition? previewOut,
+    PaTransition? dimTransition,
+    double? dimSaturation,
+    double? dimBrightness,
+    PaTransition? countRoll,
+  }) =>
+      PaMotionTokens(
+        durationInstant: durationInstant ?? this.durationInstant,
+        durationFast: durationFast ?? this.durationFast,
+        durationNormal: durationNormal ?? this.durationNormal,
+        durationSlow: durationSlow ?? this.durationSlow,
+        curveStandard: curveStandard ?? this.curveStandard,
+        curveEmphasized: curveEmphasized ?? this.curveEmphasized,
+        curveDecelerate: curveDecelerate ?? this.curveDecelerate,
+        curveAccelerate: curveAccelerate ?? this.curveAccelerate,
+        focusResponse: focusResponse ?? this.focusResponse,
+        focusDamping: focusDamping ?? this.focusDamping,
+        focusOutDuration: focusOutDuration ?? this.focusOutDuration,
+        press: press ?? this.press,
+        page: page ?? this.page,
+        osd: osd ?? this.osd,
+        osdOffset: osdOffset ?? this.osdOffset,
+        osdAutohide: osdAutohide ?? this.osdAutohide,
+        crossfadeArt: crossfadeArt ?? this.crossfadeArt,
+        crossfadeDebounce: crossfadeDebounce ?? this.crossfadeDebounce,
+        hero: hero ?? this.hero,
+        previewDelay: previewDelay ?? this.previewDelay,
+        previewIn: previewIn ?? this.previewIn,
+        previewOut: previewOut ?? this.previewOut,
+        dimTransition: dimTransition ?? this.dimTransition,
+        dimSaturation: dimSaturation ?? this.dimSaturation,
+        dimBrightness: dimBrightness ?? this.dimBrightness,
+        countRoll: countRoll ?? this.countRoll,
+      );
 }

@@ -641,6 +641,17 @@ impl SyncService {
         self.inner.own_family_id(&lock(&self.inner.state))
     }
 
+    /// The family's keys for sync through a shared folder (BUG-040): this
+    /// device signs its op lines with them, the others' are checked against
+    /// the current roster. `None` without a family: the folder then reads
+    /// and writes no ops. Ask again every round, the roster changes.
+    pub fn folder_trust(&self) -> Option<pa_pairing::opsig::OpSigner> {
+        lock(&self.inner.state)
+            .family
+            .as_ref()
+            .map(pa_pairing::opsig::OpSigner::new)
+    }
+
     /// Whether this device has other active devices in its family.
     pub fn is_paired(&self) -> bool {
         lock(&self.inner.state)

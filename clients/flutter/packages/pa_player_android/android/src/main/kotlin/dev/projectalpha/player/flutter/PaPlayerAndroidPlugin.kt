@@ -14,10 +14,12 @@ import io.flutter.plugin.common.PluginRegistry
 /**
  * `pa_player_android` channel of the app engine: `open` starts [PlayerActivity] and answers with the final engine
  * state (JSON) when it closes; `prewarmOsd` starts the OSD engine in advance; `takeLastPlayback` gives the state of a
- * playback whose answer was lost with the app's engine ([LastPlayback]).
+ * playback whose answer was lost with the app's engine ([LastPlayback]); `chooseEngine` says whether Media3 or the
+ * libmpv fallback plays a file ([EngineChooser], PLAY-AND-007).
  */
 class PaPlayerAndroidPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler, PluginRegistry.ActivityResultListener {
     private var channel: MethodChannel? = null
+    private var appContext: android.content.Context? = null
     private var binding: ActivityPluginBinding? = null
     private var pending: MethodChannel.Result? = null
 
@@ -25,6 +27,7 @@ class PaPlayerAndroidPlugin : FlutterPlugin, ActivityAware, MethodChannel.Method
         // PLAY-AND-003 (ADR-0127): one core for Dart and Media3, so the player reads the app's network files
         // in-process; without libpa_frb.so the bindings keep libpa_ffi.so and files go through the proxy.
         CoreLibrary.preferAppCore()
+        appContext = flutter.applicationContext
         channel = MethodChannel(flutter.binaryMessenger, "pa_player_android").also { it.setMethodCallHandler(this) }
     }
 
@@ -56,6 +59,20 @@ class PaPlayerAndroidPlugin : FlutterPlugin, ActivityAware, MethodChannel.Method
             "takeLastPlayback" -> {
                 val context = activity ?: return result.error("no_activity", "needs an Activity", null)
                 result.success(LastPlayback.take(context))
+            }
+            "chooseEngine" -> {
+                val context = appContext ?: return result.error("no_context", "the plugin is detached", null)
+                val facts = call.argument<String>("facts") ?: return result.error("invalid_argument", "no facts", null)
+                // The core call is quick (no I/O), but the decoder list is read once: off the main thread.
+                Thread {
+                    val answer = runCatching { EngineChooser.choose(context, facts) }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        answer.fold(
+                            { result.success(it) },
+                            { result.error("choose_failed", it.message ?: it.toString(), null) },
+                        )
+                    }
+                }.start()
             }
             "prewarmOsd" -> {
                 val context = activity ?: return result.error("no_activity", "needs an Activity", null)

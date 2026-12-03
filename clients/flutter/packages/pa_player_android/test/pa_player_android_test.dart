@@ -80,6 +80,38 @@ void main() {
     });
   });
 
+  group('PaPlayerAndroid.chooseEngine (PLAY-AND-007)', () {
+    test('sends the probe facts as JSON and returns the engine', () async {
+      MethodCall? sent;
+      messenger.setMockMethodCallHandler(PaPlayerAndroid.channel, (call) async {
+        sent = call;
+        return jsonEncode({'engine': 'mpv', 'evaluations': []});
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(PaPlayerAndroid.channel, null));
+
+      final engine = await PaPlayerAndroid.chooseEngine({
+        'container': 'avi',
+        'video_codec': 'mpeg4',
+        'audio_formats': ['mp3'],
+      });
+
+      expect(engine, 'mpv');
+      expect(sent!.method, 'chooseEngine');
+      final facts = jsonDecode((sent!.arguments as Map)['facts'] as String) as Map;
+      expect(facts['container'], 'avi');
+      expect(facts['audio_formats'], ['mp3']);
+    });
+
+    test('an unknown type is null', () async {
+      messenger.setMockMethodCallHandler(
+        PaPlayerAndroid.channel,
+        (call) async => jsonEncode({'engine': null, 'evaluations': []}),
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(PaPlayerAndroid.channel, null));
+      expect(await PaPlayerAndroid.chooseEngine({'file_name': 'stream'}), isNull);
+    });
+  });
+
   group('PlayerOsdBridge', () {
     const commands = MethodChannel('test/osd');
     const events = EventChannel('test/events');
