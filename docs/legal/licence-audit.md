@@ -69,7 +69,7 @@ python3 -B -m unittest discover -s tools/legal -t tools/legal
 - [x] **Референсы `LicenseRef-Reference-Only`** (4 снимка чужих интерфейсов для редизайна) — только в `docs/design/references/`, в сборки не входят; CI проверяет, что этот идентификатор в `REUSE.toml` не стоит ни на чём вне этой папки.
 - [x] **Данные:** база аниме (ODbL) — с уведомлением и текстом лицензии в приложении; данные TMDB в git и бандл не кладём.
 
-Guidelines брендов, когда понадобятся логотипы (DSN-007): TMDB — https://www.themoviedb.org/about/logos-attribution, Twitch — https://brand.twitch.tv; для Plex, Jellyfin и Emby ссылку на официальный brand-kit вносит DSN-007 вместе с первым файлом.
+Guidelines брендов (DSN-007): ссылки на Plex, Jellyfin, Emby, Nextcloud, облака, Twitch и TMDB — в таблице «Brand-ассеты сторонних сервисов» `design/LICENSES.md`, реестр — `design/icons/sources.json` (линтер `icons:lint` проверяет, что ссылка есть). Логотипов сервисов в сборках по-прежнему нет: только нейтральные глифы и названия текстом.
 
 ## Решения владельца
 
