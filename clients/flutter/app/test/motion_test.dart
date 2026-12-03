@@ -4,6 +4,7 @@
 // OS flag or the app's own setting) there is no focus scale, no parallax
 // light or tilt, and pages only fade in.
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
