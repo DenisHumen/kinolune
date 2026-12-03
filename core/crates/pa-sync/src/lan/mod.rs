@@ -25,10 +25,14 @@
 //! [`LanEvent::Playback`]. On start the app publishes its outbox
 //! ([`outbox::due`](crate::outbox::due)) with [`LanNode::publish`].
 //!
+//! [`backend::LanBackend`] is the same node behind the common
+//! [`SyncBackend`](crate::backend::SyncBackend) interface (SUB-004).
+//!
 //! [`pair`] runs pairing by QR code or 6-digit code between two apps, and
 //! [`service::SyncService`] ties identity, family, pairing and the node
 //! together for one app (UI-019).
 
+pub mod backend;
 pub mod election;
 pub mod folder_trust;
 pub mod join;
