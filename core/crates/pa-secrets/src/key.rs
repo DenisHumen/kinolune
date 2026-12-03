@@ -118,7 +118,7 @@ mod tests {
             SecretKey::cloud_device_key("0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b")
                 .unwrap()
                 .as_str(),
-            "cloud.device_key:0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+            "cloud.device_key:0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b" // gitleaks:allow (made-up id)
         );
     }
 

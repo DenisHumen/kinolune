@@ -2,7 +2,7 @@
 [package]
 name = "pa-plus-token"
 version = "0.1.0"
-description = "Kinolune+ tokens: Ed25519-signed entitlement and service tokens (kl2), device keys and request proofs (SUB-024, SUB-033)"
+description = "Kinolune+ passes signed with Ed25519 (format kl2): app and service passes, per-device signing and request proofs (SUB-024, SUB-033)"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
