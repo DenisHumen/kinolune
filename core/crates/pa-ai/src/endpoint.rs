@@ -105,7 +105,11 @@ mod tests {
 
         let v6 = Endpoint::parse("http://[::1]:8080/v1").unwrap();
         assert!(v6.is_loopback());
-        assert!(Endpoint::parse("http://127.0.0.2/v1").unwrap().is_loopback());
+        assert!(
+            Endpoint::parse("http://127.0.0.2/v1")
+                .unwrap()
+                .is_loopback()
+        );
 
         let api = Endpoint::parse("HTTPS://api.example.org/v1").unwrap();
         assert!(api.is_https() && api.safe_for_key());

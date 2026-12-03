@@ -95,10 +95,14 @@ fn token_is_path(token: &str) -> bool {
     let unix = b.first() == Some(&b'/') && token[1..].contains('/');
     let home = token.starts_with("~/") || token.starts_with("~\\");
     let unc = token.starts_with("\\\\");
-    let drive = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
-    let url = token
-        .find("://")
-        .is_some_and(|i| i > 0 && token[..i].bytes().all(|c| c.is_ascii_alphanumeric() || c == b'+'));
+    let drive =
+        b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
+    let url = token.find("://").is_some_and(|i| {
+        i > 0
+            && token[..i]
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'+')
+    });
     unix || home || unc || drive || url
 }
 

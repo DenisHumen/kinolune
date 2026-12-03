@@ -126,7 +126,11 @@ mod tests {
     #[test]
     fn request_numbers_at_most_ten_candidates() {
         let candidates: Vec<Candidate> = (0..15)
-            .map(|i| Candidate::new(&format!("Heat {i}")).year(1995).kind("movie"))
+            .map(|i| {
+                Candidate::new(&format!("Heat {i}"))
+                    .year(1995)
+                    .kind("movie")
+            })
             .collect();
         let request = rank_request(clue(), &candidates).unwrap();
         let text = request.user_text();
