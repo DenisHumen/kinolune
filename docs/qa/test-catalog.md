@@ -497,8 +497,9 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | PLAY-68 | Наведение мыши на шкалу → то же превью без нажатия; мышь ушла → превью скрылось | ⬜ | — | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 | PLAY-69 | Метки глав на шкале (`chapter-marker-*`) у фильма с главами; без глав меток нет | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PLAY-70 | Видео из медиатеки получает превью сервера или созданные ядром; без превью шкала работает без кадров | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| PLAY-640 | Первый просмотр фильма с SMB, у которого ещё нет превью: в первые 10 с нет остановки ≥ 1 с; превью перемотки появляются позже (создание начинается через ~20 с после старта и читает файл не быстрее 2 МиБ/с) | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
 
-Автотесты: PLAY-66, PLAY-67, PLAY-70 — `pa_player/test/trickplay_test.dart`; PLAY-69 — `pa_player/test/osd_test.dart`; PLAY-70 — `app/test/playback_trickplay_test.dart`.
+Автотесты: PLAY-66, PLAY-67, PLAY-70 — `pa_player/test/trickplay_test.dart`; PLAY-69 — `pa_player/test/osd_test.dart`; PLAY-70 — `app/test/playback_trickplay_test.dart`. PLAY-640 (ядро: генерация не читает файл, пока стартует плеер; время до первого кадра с генерацией не хуже, чем без неё) — `pa-trickplay/tests/startup_priority.rs`; стенд — пример `pa-trickplay/examples/first_play.rs`.
 
 ### Пропуск заставок и следующая серия
 
