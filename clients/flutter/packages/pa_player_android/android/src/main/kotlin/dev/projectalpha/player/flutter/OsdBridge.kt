@@ -94,6 +94,7 @@ internal class OsdBridge(
         if (it < 0) throw EngineException.InvalidArgument("negative value $it")
     }
 
+    /** The whole PLAY-010 model in its wire form (snake_case, unknown → null), as `PlaybackStats.fromJson` reads it. */
     private fun statsJson(): String = engine.stats().let { s ->
         JSONObject()
             .put("video_codec", s.videoCodec)
@@ -103,8 +104,37 @@ internal class OsdBridge(
             .put("dropped_frames", s.droppedFrames.toLong())
             .put("bitrate_bps", s.bitrateBps?.toLong())
             .put("buffered_ms", s.bufferedMs.toLong())
+            .put("engine", s.engine)
+            .put("container", s.container)
+            .put("video_profile", s.videoProfile)
+            .put("video_width", s.videoWidth?.toLong())
+            .put("video_height", s.videoHeight?.toLong())
+            .put("video_fps", s.videoFps)
+            .put("video_bit_depth", s.videoBitDepth?.toInt())
+            .put("dynamic_range", s.dynamicRange?.wire())
+            .put("max_cll", s.maxCll?.toLong())
+            .put("max_fall", s.maxFall?.toLong())
+            .put("dv_profile", s.dvProfile?.toInt())
+            .put("hw_decoder", s.hwDecoder)
+            .put("decoder_dropped_frames", s.decoderDroppedFrames?.toLong())
+            .put("output_width", s.outputWidth?.toLong())
+            .put("output_height", s.outputHeight?.toLong())
+            .put("output_fps", s.outputFps)
+            .put("output_range", s.outputRange?.wire())
+            .put("afr", s.afr?.wire())
+            .put("audio_path", s.audioPath?.wire())
+            .put("audio_channels", s.audioChannels?.toLong())
+            .put("audio_output_channels", s.audioOutputChannels?.toLong())
+            .put("audio_sample_rate", s.audioSampleRate?.toLong())
+            .put("source", s.source?.wire())
+            .put("network_bps", s.networkBps?.toLong())
+            .put("buffer_target_ms", s.bufferTargetMs?.toLong())
+            .put("stalls", s.stalls?.toLong())
             .toString()
     }
+
+    /** Enum values as serde writes them (`DOLBY_VISION8` → `dolby_vision8`, `HDR10_PLUS` → `hdr10_plus`). */
+    private fun Enum<*>.wire(): String = name.lowercase(java.util.Locale.ROOT)
 
     private fun errorCode(e: EngineException): String = when (e) {
         is EngineException.InvalidState -> "invalid_state"

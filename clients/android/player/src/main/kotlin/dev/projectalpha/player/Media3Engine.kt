@@ -2,9 +2,11 @@
 package dev.projectalpha.player
 
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.Surface
 import android.view.SurfaceView
 import androidx.annotation.MainThread
@@ -12,6 +14,7 @@ import androidx.annotation.OptIn
 import androidx.annotation.VisibleForTesting
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaLibraryInfo
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.MediaItem
@@ -26,6 +29,8 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.DecoderCounters
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -111,6 +116,15 @@ class Media3Engine(
     private var ticking = false
     private var droppedFrames = 0L
     private var videoDecoder: String? = null
+
+    // Stats overlay (PLAY-AND-010), per item.
+    /** Decoder drops of the video decoders this item had before the current one (a decoder's counters restart). */
+    private var decoderDropBase = 0L
+    private var decoderCounters: DecoderCounters? = null
+    /** Rebuffers while playing, not counting the start and seeks. */
+    private var stalls = 0
+    private var seekPending = false
+    private var displayFpsAtOpen: Float? = null
     private var overlay: SubtitleOverlay? = null
 
     /** Native Dolby Vision or the base layer (PLAY-AND-005); read by the video renderer on the playback thread. */
@@ -125,6 +139,9 @@ class Media3Engine(
      */
     @Volatile var audioBitstream: Boolean? = null
         private set
+
+    /** Channels of the current `AudioTrack` (stats overlay), null before the first audio. */
+    @Volatile private var audioOutputChannels: Int? = null
 
     /** The video format of the current item, when it is known or changes (main thread): for the display mode. */
     @Volatile var onVideoFormat: ((Format) -> Unit)? = null
@@ -180,6 +197,7 @@ class Media3Engine(
         onMain { p ->
             val duration = p.duration.takeIf { it != C.TIME_UNSET } ?: Long.MAX_VALUE
             val target = positionMs.coerceAtMost(duration.toULong()).toLong()
+            seekPending = true
             p.seekTo(target)
             emitPosition(p, force = true)
             reconcile(p)
@@ -432,6 +450,12 @@ class Media3Engine(
         pendingExternal = null
         pendingSelection.clear()
         droppedFrames = 0
+        // The video renderer may stay enabled across items: start this item's count from its current drops.
+        decoderCounters = p.videoDecoderCounters
+        decoderDropBase = -(decoderCounters?.droppedInputBufferCount?.toLong() ?: 0)
+        stalls = 0
+        seekPending = false
+        displayFpsAtOpen = display()?.mode?.refreshRate
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
@@ -528,19 +552,50 @@ class Media3Engine(
     }
 
     private fun updateStats(p: ExoPlayer) {
-        val video = Media3Mapping.selectedFormat(p.currentTracks, C.TRACK_TYPE_VIDEO)
-        val audio = Media3Mapping.selectedFormat(p.currentTracks, C.TRACK_TYPE_AUDIO)
-        statsSnapshot = PlaybackStats(
-            videoCodec = Media3Mapping.codecName(video),
-            audioCodec = Media3Mapping.codecName(audio),
-            hwDecoding = videoDecoder?.let(Media3Mapping::isHardwareDecoder),
-            // PLAY-AND-004: what the AudioTrack was opened with, not what the setting asks for.
-            audioPassthrough = audio?.let { audioBitstream ?: false },
-            droppedFrames = droppedFrames.toULong(),
-            bitrateBps = (video?.bitrate ?: audio?.bitrate)?.takeIf { it > 0 }?.toULong(),
-            bufferedMs = (p.bufferedPosition - p.currentPosition).coerceAtLeast(0).toULong(),
+        val mode = display()?.mode
+        statsSnapshot = Media3Stats.build(
+            Media3StatsInput(
+                engineVersion = MediaLibraryInfo.VERSION,
+                video = Media3Mapping.selectedFormat(p.currentTracks, C.TRACK_TYPE_VIDEO),
+                audio = Media3Mapping.selectedFormat(p.currentTracks, C.TRACK_TYPE_AUDIO),
+                uri = items.getOrNull(p.currentMediaItemIndex)?.uri,
+                live = p.isCurrentMediaItemLive,
+                videoDecoder = videoDecoder,
+                droppedFrames = droppedFrames,
+                decoderDroppedFrames = decoderDrops(p),
+                // PLAY-AND-004: what the AudioTrack was opened with, not what the setting asks for.
+                audioBitstream = audioBitstream,
+                audioOutputChannels = audioOutputChannels,
+                bufferedMs = p.bufferedPosition - p.currentPosition,
+                bufferTargetMs = DefaultLoadControl.DEFAULT_MAX_BUFFER_MS.toLong(),
+                networkBps = DefaultBandwidthMeter.getSingletonInstance(appContext).bitrateEstimate,
+                stalls = stalls,
+                displayWidth = mode?.physicalWidth,
+                displayHeight = mode?.physicalHeight,
+                displayFps = mode?.refreshRate,
+                displayFpsAtOpen = displayFpsAtOpen,
+                displayHdr = dynamicRange.capabilities?.hdr,
+                afrOff = dynamicRange.options.frameRate == FrameRateMatch.OFF,
+            ),
         )
     }
+
+    /**
+     * Input buffers the video decoders dropped to catch up since the item opened. Media3 gives each enabled video
+     * renderer new counters; the drops of the previous ones are kept so the number only grows.
+     */
+    private fun decoderDrops(p: ExoPlayer): Long? {
+        val counters = p.videoDecoderCounters
+        if (counters !== decoderCounters) {
+            decoderDropBase += decoderCounters?.droppedInputBufferCount?.toLong() ?: 0
+            decoderCounters = counters
+        }
+        counters ?: return null
+        return decoderDropBase + counters.droppedInputBufferCount
+    }
+
+    private fun display(): Display? =
+        (appContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)
 
     private val tick: Runnable = object : Runnable {
         override fun run() {
@@ -569,6 +624,7 @@ class Media3Engine(
                 if (index != current().playlistIndex.toInt()) startLoading(p, index)
             }
             if (events.contains(Player.EVENT_POSITION_DISCONTINUITY)) emitPosition(p)
+            countStall(p, events)
             val ended = events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && p.playbackState == Player.STATE_ENDED
             if (ended && !awaitLoaded && !current().completed) {
                 emitPosition(p, force = true)
@@ -579,6 +635,18 @@ class Media3Engine(
                 return
             }
             reconcile(p)
+        }
+
+        /** A rebuffer while playing a loaded item is a stall; the first load and seeks are not. */
+        private fun countStall(p: ExoPlayer, events: Player.Events) {
+            val state = p.playbackState
+            if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && state == Player.STATE_BUFFERING &&
+                !seekPending && !awaitLoaded && p.playWhenReady
+            ) {
+                stalls++
+            }
+            // A seek inside the buffer may never leave READY: it is over at the first event in READY.
+            if (state == Player.STATE_READY || state == Player.STATE_ENDED) seekPending = false
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -601,6 +669,7 @@ class Media3Engine(
             audioTrackConfig: AudioSink.AudioTrackConfig,
         ) {
             audioBitstream = AudioPassthrough.isBitstream(audioTrackConfig.encoding)
+            audioOutputChannels = Integer.bitCount(audioTrackConfig.channelConfig).takeIf { it > 0 }
         }
 
         override fun onVideoDecoderInitialized(
