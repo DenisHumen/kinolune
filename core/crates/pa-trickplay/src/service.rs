@@ -13,6 +13,7 @@ use crate::Error;
 use crate::bif::Bif;
 use crate::cache::{TrickplayCache, Usage};
 use crate::generate::{self, GenerateOptions, LiveFrames};
+use crate::pace::PacedSource;
 use crate::sidecar::{self, Crop, JellyfinSheets, Sidecar};
 
 /// A media file to preview.
@@ -231,6 +232,12 @@ impl Session {
     /// Stops a running generation (nothing is cached then).
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+        // Wakes a generation still waiting for its start.
+        let _status = self
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.changed.notify_all();
     }
 
     /// A user of the session is done with it; the last one stops a running
@@ -244,6 +251,29 @@ impl Session {
     fn is_cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
     }
+
+    /// Waits `delay` unless cancelled first; `false` if cancelled.
+    fn sleep(&self, delay: Duration) -> bool {
+        let deadline = Instant::now() + delay;
+        let mut status = self
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        loop {
+            if self.is_cancelled() {
+                return false;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return true;
+            }
+            status = self
+                .changed
+                .wait_timeout(status, left)
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .0;
+        }
+    }
 }
 
 /// Settings of a [`Trickplay`] service.
@@ -256,6 +286,38 @@ pub struct TrickplayOptions {
     pub generation: GenerateOptions,
     /// Size limit of the disk cache.
     pub cache_max_bytes: u64,
+    /// Generation starts this long after [`Trickplay::prepare`], so the
+    /// player of the same file fills its first buffer alone (BUG-002).
+    /// Sidecars and the cache are still looked up at once. Clients use
+    /// [`CLIENT_START_DELAY`]; the server's background job none.
+    pub start_delay: Duration,
+    /// Cap on the read throughput of generation, all its workers together
+    /// ([`PacedSource`]); `None`: unpaced. Clients use
+    /// [`CLIENT_READ_LIMIT`] so playback keeps the link (BUG-002).
+    pub read_limit: Option<u64>,
+}
+
+/// [`TrickplayOptions::start_delay`] for clients: longer than a player
+/// needs to open a file on a slow share and buffer its first seconds.
+pub const CLIENT_START_DELAY: Duration = Duration::from_secs(20);
+
+/// [`TrickplayOptions::read_limit`] for clients: 2 MiB/s, below even a
+/// weak Wi-Fi link that still plays 1080p; coarse to fine, previews cover
+/// the timeline of a two-hour film within a minute or two and are complete
+/// within minutes.
+pub const CLIENT_READ_LIMIT: u64 = 2 * 1024 * 1024;
+
+impl TrickplayOptions {
+    /// Options of a playback client: generation in the background of
+    /// playback ([`CLIENT_START_DELAY`], [`CLIENT_READ_LIMIT`]).
+    #[must_use]
+    pub fn client() -> Self {
+        Self {
+            start_delay: CLIENT_START_DELAY,
+            read_limit: Some(CLIENT_READ_LIMIT),
+            ..Self::default()
+        }
+    }
 }
 
 impl Default for TrickplayOptions {
@@ -264,6 +326,8 @@ impl Default for TrickplayOptions {
             generate: true,
             generation: GenerateOptions::default(),
             cache_max_bytes: crate::cache::DEFAULT_MAX_BYTES,
+            start_delay: Duration::ZERO,
+            read_limit: None,
         }
     }
 }
@@ -421,13 +485,21 @@ fn fill(
     if !options.generate {
         return session.set_status(Status::Unavailable("generation is off".into()));
     }
+    // Playback first: the player opens the same file right now (BUG-002).
+    if !session.sleep(options.start_delay) {
+        return session.set_status(Status::Unavailable("cancelled".into()));
+    }
+    let source: Arc<dyn ByteSource> = match options.read_limit {
+        Some(limit) => Arc::new(PacedSource::new(Arc::clone(&media.source), limit)),
+        None => Arc::clone(&media.source),
+    };
     let ffmpeg = match ffmpeg.map_or_else(Ffmpeg::shared, Ok) {
         Ok(f) => f,
         Err(e) => return session.set_status(Status::Unavailable(e.to_string())),
     };
     let mut opts = options.generation.clone();
     opts.cancel = Some(Arc::clone(&session.cancel));
-    let live = match generate::prepare(ffmpeg, &media.source, &opts) {
+    let live = match generate::prepare(ffmpeg, &source, &opts) {
         Ok(live) => live,
         Err(e) => return session.set_status(Status::Unavailable(e.to_string())),
     };
@@ -436,7 +508,7 @@ fn fill(
         done: 0,
         total: live.total(),
     });
-    match generate::run(ffmpeg, &media.source, &opts, &live) {
+    match generate::run(ffmpeg, &source, &opts, &live) {
         Ok(_) => {
             // A failed write only costs a later regeneration.
             let _ = cache.store(&media.key, &live.to_bif());
