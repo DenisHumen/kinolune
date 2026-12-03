@@ -29,9 +29,12 @@ pub mod announce;
 pub mod api;
 pub mod auth;
 pub mod config;
+pub mod conns;
 pub mod events;
 pub mod family;
 pub mod family_admin;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 mod http;
 pub mod jobs;
 pub mod libraries;
@@ -670,13 +673,16 @@ impl Server {
         let served = match &self.tls {
             Some(identity) => {
                 let config = identity.server_config()?;
-                let (listener, accept_task) =
-                    tls::TlsListener::start(self.listener, config, self.clients).map_err(
-                        |source| Error::Io {
-                            context: "TLS listener".to_owned(),
-                            source,
-                        },
-                    )?;
+                let (listener, accept_task) = tls::TlsListener::start(
+                    self.listener,
+                    config,
+                    self.clients,
+                    conns::Connections::default(),
+                )
+                .map_err(|source| Error::Io {
+                    context: "TLS listener".to_owned(),
+                    source,
+                })?;
                 let served = axum::serve(
                     listener,
                     app.into_make_service_with_connect_info::<http::PeerAddr>(),

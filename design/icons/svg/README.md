@@ -27,4 +27,4 @@
 
 CI (`.github/workflows/design.yml`) падает, если SVG нарушает стиль или сгенерированные файлы устарели.
 
-Не класть сюда: SF Symbols, иконки Infuse/Firecore, логотипы сервисов (те — отдельно по DSN-007).
+Не класть сюда: SF Symbols, иконки Infuse/Firecore, логотипы сервисов. Значки источников и сервисов (группа `source`, DSN-007) — нейтральные глифы; какому сервису какой глиф и ссылка на его brand guidelines — в [`../sources.json`](../sources.json), генерируется `PaSourceIcon` (Flutter, Swift).

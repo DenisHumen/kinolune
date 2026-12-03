@@ -950,6 +950,17 @@ class TwitchService extends ChangeNotifier {
     return _followed?.contains(login);
   }
 
+  /// The channels the signed-in user follows, in the order of the last
+  /// `channels/followed` answer (Home asks for it on every load); null
+  /// signed out or before that answer. The followed rail (TWI-047) reads
+  /// it instead of asking Helix again.
+  List<TwitchChannel>? get followedChannels {
+    final a = account;
+    final followed = _followed;
+    if (a == null || followed == null || _followedOf != a.userId) return null;
+    return [for (final login in followed) channelOf(login)];
+  }
+
   void _setFollowed(List<TwitchChannel> followed) {
     final next = {for (final c in followed) c.login};
     final of = account?.userId;

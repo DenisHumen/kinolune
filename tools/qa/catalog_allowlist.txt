@@ -32,9 +32,16 @@ folder-numbering-summary  # current numbering text; cited as REV-21
 folder-rule-*  # folder rule text line; cited as REV-28
 folder-rules  # container of the «Тип и нумерация» section
 handoff-*  # FutureBuilder container of the Home handoff banner; cited as handoff-banner
+home-live  # container of the «Сейчас в эфире» row on Home (TWI-046), the row is cited as home-live-shelf in TWI-710
+home-live-frame-*  # dynamic prefix; live frame image of a Home live card, cited as TWI-711
+home-live-leaving-*  # dynamic prefix; fading copy of a Home live card that went offline, not focusable (TWI-711)
+home-live-uptime-*  # dynamic prefix; time-on-air text of a Home live card (TWI-710)
+home-live-viewers-*  # dynamic prefix; viewer count of a Home live card (TWI-710)
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
+live-frame-incoming  # the new live frame fading in over the old one (TWI-711)
+live-frame-shown  # the live frame on screen under a fading new one (TWI-711)
 music-header-details  # album/artist header text line (MusicBrainz details)
 np-history  # history list view container
 np-queue  # queue list scroll view container
@@ -155,3 +162,6 @@ server-library-*  # dynamic prefix; row of a server library; its buttons are cit
 settings-section-server  # section container of Settings → Server (SRV-021)
 settings-server-none  # «Сервера пока нет» text (SRV-021)
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
+twitch-chat-mentions  # list of the "Mentions" tab, not interactive itself (TWI-049; tabs: TWI-752)
+twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
+twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
