@@ -438,6 +438,39 @@ impl OpBody {
         parts.join("\u{1f}")
     }
 
+    /// Whether the op only clears its register (a deletion, an unset
+    /// value, "not a member"): a register that holds it reads the same as
+    /// one that does not exist. Such tombstones are dropped once the whole
+    /// cluster holds them ([`crate::nodelog::NodeLog::compact`], ADR-0157
+    /// §6).
+    pub fn is_tombstone(&self) -> bool {
+        match self {
+            Self::Unwatch { .. }
+            | Self::PlaylistDelete { .. }
+            | Self::SourceDelete { .. }
+            | Self::ProfileDelete { .. }
+            | Self::CategoryDelete { .. }
+            | Self::TwitchAuthClear { .. } => true,
+            Self::Favorite { favorite, .. } => !favorite,
+            Self::Rating { rating, .. } => rating.is_none(),
+            Self::FolderRule { rule, .. } => rule.is_none(),
+            Self::Setting { value, .. } => value.is_none(),
+            Self::TwitchFollow { followed, .. } => !followed,
+            Self::CategoryItem { member, .. } => !member,
+            Self::TagSet { tagged, .. } => !tagged,
+            Self::ProgressUpsert { .. }
+            | Self::Watched { .. }
+            | Self::PlaylistUpsert { .. }
+            | Self::PlaylistItems { .. }
+            | Self::SourceUpsert { .. }
+            | Self::ProfileUpsert { .. }
+            | Self::CategoryUpsert { .. }
+            | Self::UploadEvent { .. }
+            | Self::TwitchAuthSet { .. }
+            | Self::TwitchAuthDevice { .. } => false,
+        }
+    }
+
     /// Checks ids, ranges and the no-secrets rule. Ops are validated before
     /// they are recorded and when they are received.
     pub fn validate(&self) -> Result<(), Error> {

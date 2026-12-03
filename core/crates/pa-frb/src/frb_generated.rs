@@ -65,7 +65,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 736046890;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 573649029;
 
 // Section: executor
 
@@ -30022,6 +30022,49 @@ let api_callback = decode_DartFn_Inputs_platform_secret_call_Output_platform_sec
                     })())
                 } })
 }
+fn wire__crate__api__server_admin__server_compat_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "server_compat",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_address = <String>::sse_decode(&mut deserializer);
+            let api_expected_fingerprint = <Option<String>>::sse_decode(&mut deserializer);
+            let api_release_key = <Option<String>>::sse_decode(&mut deserializer);
+            let api_beta = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::server_admin::CoreServerAdminError>(
+                    (move || {
+                        let output_ok = crate::api::server_admin::server_compat(
+                            api_address,
+                            api_expected_fingerprint,
+                            api_release_key,
+                            api_beta,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__server_family__server_family_admin_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -34958,6 +35001,24 @@ impl SseDecode for crate::api::server_admin::CoreServerAnidbRun {
             paused_until: var_pausedUntil,
             error: var_error,
             finished_at_ms: var_finishedAtMs,
+        };
+    }
+}
+
+impl SseDecode for crate::api::server_admin::CoreServerCompat {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_serverMajor = <u32>::sse_decode(deserializer);
+        let mut var_appAdvice = <String>::sse_decode(deserializer);
+        let mut var_appVersion = <Option<String>>::sse_decode(deserializer);
+        let mut var_serverAdvice = <Option<String>>::sse_decode(deserializer);
+        let mut var_serverAppVersion = <Option<String>>::sse_decode(deserializer);
+        return crate::api::server_admin::CoreServerCompat {
+            server_major: var_serverMajor,
+            app_advice: var_appAdvice,
+            app_version: var_appVersion,
+            server_advice: var_serverAdvice,
+            server_app_version: var_serverAppVersion,
         };
     }
 }
@@ -42318,33 +42379,36 @@ fn pde_ffi_dispatcher_primary_impl(
         587 => {
             wire__crate__api__secrets__secrets_open_platform_impl(port, ptr, rust_vec_len, data_len)
         }
-        588 => wire__crate__api__server_family__server_family_admin_impl(
+        588 => {
+            wire__crate__api__server_admin__server_compat_impl(port, ptr, rust_vec_len, data_len)
+        }
+        589 => wire__crate__api__server_family__server_family_admin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        589 => wire__crate__api__server_family__server_family_catalog_impl(
+        590 => wire__crate__api__server_family__server_family_catalog_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        590 => wire__crate__api__server_family__server_family_file_impl(
+        591 => wire__crate__api__server_family__server_family_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        592 => wire__crate__api__server_family__server_family_search_impl(
+        593 => wire__crate__api__server_family__server_family_search_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        593 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
-        596 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
-        598 => wire__crate__api__app_update__update_verify_artifact_impl(
+        594 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
+        597 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
+        599 => wire__crate__api__app_update__update_verify_artifact_impl(
             port,
             ptr,
             rust_vec_len,
@@ -42725,18 +42789,18 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        591 => {
+        592 => {
             wire__crate__api__server_family__server_family_new_key_impl(ptr, rust_vec_len, data_len)
         }
-        594 => {
+        595 => {
             wire__crate__api__sources__sources_set_ssh_rsa_allowed_impl(ptr, rust_vec_len, data_len)
         }
-        595 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
+        596 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        597 => {
+        598 => {
             wire__crate__api__twitch_play__twitch_master_variants_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -47686,6 +47750,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::server_admin::CoreServerAnidb
     for crate::api::server_admin::CoreServerAnidbRun
 {
     fn into_into_dart(self) -> crate::api::server_admin::CoreServerAnidbRun {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::server_admin::CoreServerCompat {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.server_major.into_into_dart().into_dart(),
+            self.app_advice.into_into_dart().into_dart(),
+            self.app_version.into_into_dart().into_dart(),
+            self.server_advice.into_into_dart().into_dart(),
+            self.server_app_version.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::server_admin::CoreServerCompat
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::server_admin::CoreServerCompat>
+    for crate::api::server_admin::CoreServerCompat
+{
+    fn into_into_dart(self) -> crate::api::server_admin::CoreServerCompat {
         self
     }
 }
@@ -53982,6 +54070,17 @@ impl SseEncode for crate::api::server_admin::CoreServerAnidbRun {
         <Option<u64>>::sse_encode(self.paused_until, serializer);
         <Option<String>>::sse_encode(self.error, serializer);
         <i64>::sse_encode(self.finished_at_ms, serializer);
+    }
+}
+
+impl SseEncode for crate::api::server_admin::CoreServerCompat {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.server_major, serializer);
+        <String>::sse_encode(self.app_advice, serializer);
+        <Option<String>>::sse_encode(self.app_version, serializer);
+        <Option<String>>::sse_encode(self.server_advice, serializer);
+        <Option<String>>::sse_encode(self.server_app_version, serializer);
     }
 }
 

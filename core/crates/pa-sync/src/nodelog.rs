@@ -26,6 +26,12 @@
 //! [`DIGEST_INTERVAL_MS`] and after a long break; the ops of differing
 //! partitions are applied again and sent to the peer.
 //!
+//! Once every member of the cluster holds a prefix of a log (causal
+//! stability, [`crate::cluster`]), [`NodeLog::compact`] folds it into a
+//! base: only the entry that won each register is kept, tombstones go after
+//! a second round of acks, and a node that is too far behind takes a
+//! [`Snapshot`] instead of the log (SYNC-019, ADR-0157 §5–6).
+//!
 //! The module is sans-IO and in memory; the server hub persists the same
 //! entries in SQLite, the shared folder in its journal lines.
 
@@ -57,6 +63,8 @@ pub const MAX_DIGEST_PARTS: usize = 8_192;
 pub const BUCKETS: u8 = 16;
 /// How often nodes compare digests (ADR-0157 §2: every 10 minutes).
 pub const DIGEST_INTERVAL_MS: u64 = 10 * 60 * 1000;
+/// Version of the [`Snapshot`] layout.
+pub const SNAPSHOT_VERSION: u32 = 1;
 
 const DOMAIN: &[u8] = b"kinolune.log.v1\0";
 
@@ -280,21 +288,68 @@ pub enum Inserted {
 
 #[derive(Debug, Clone, Default)]
 struct OriginLog {
-    /// Entries and their hashes by `seq`: `1..=contiguous` and waiting ones.
+    /// Entries and their hashes by `seq`: `base+1..=contiguous` and waiting
+    /// ones.
     entries: BTreeMap<u64, (Entry, String)>,
     contiguous: u64,
+    /// Entries `1..=base` were compacted ([`NodeLog::compact`]).
+    base: u64,
+    /// Hash of entry `base` (`None` while `base` is 0).
+    base_hash: Option<String>,
 }
 
 impl OriginLog {
     fn head(&self) -> &str {
-        self.entries
-            .get(&self.contiguous)
-            .map_or(GENESIS, |(_, h)| h.as_str())
+        match self.entries.get(&self.contiguous) {
+            Some((_, h)) => h,
+            None => self.base_hash.as_deref().unwrap_or(GENESIS),
+        }
     }
 
     fn pending(&self) -> usize {
-        self.entries.len() - usize::try_from(self.contiguous).unwrap_or(usize::MAX)
+        let held = usize::try_from(self.contiguous - self.base).unwrap_or(usize::MAX);
+        self.entries.len().saturating_sub(held)
     }
+}
+
+/// The last compacted entry of an origin: where its log goes on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Head {
+    pub seq: u64,
+    pub hash: String,
+}
+
+/// What [`NodeLog::compact`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Compacted {
+    /// Log entries folded into the base.
+    pub folded: usize,
+    /// Tombstones dropped for good, with the register they held. The
+    /// caller forgets them in its state ([`crate::SyncState::forget`]).
+    pub tombstones: Vec<(String, OpId)>,
+}
+
+/// State of a node for a new member or one that is too far behind
+/// (ADR-0157 §5): where each origin's log was compacted, the entries that
+/// won the compacted registers (and the unreadable compacted ones, passed
+/// on unchanged), and the log above the base.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snapshot {
+    /// [`SNAPSHOT_VERSION`].
+    pub v: u32,
+    pub base: BTreeMap<String, Head>,
+    pub kept: Vec<OpFrame>,
+    pub log: Vec<OpFrame>,
+}
+
+/// A compacted entry kept for its register, or because this build cannot
+/// read it.
+#[derive(Debug, Clone)]
+struct Kept {
+    entry: Entry,
+    /// For a tombstone: the frontier of the cluster when it was first seen
+    /// stable; it is dropped once that frontier is stable too.
+    drop_after: Option<VersionVector>,
 }
 
 /// The logs a node holds: its own and every other origin's.
@@ -305,6 +360,10 @@ pub struct NodeLog {
     /// Newest stamp per register among the readable stored entries: the
     /// state the logs materialise, for [`NodeLog::digest`].
     winners: HashMap<String, Stamp>,
+    /// Compacted entries that won their register, by register.
+    kept: BTreeMap<String, Kept>,
+    /// Compacted entries this build cannot read, by `(origin, seq)`.
+    opaque: BTreeMap<(String, u64), Entry>,
 }
 
 impl NodeLog {
@@ -318,6 +377,8 @@ impl NodeLog {
             me,
             logs: BTreeMap::new(),
             winners: HashMap::new(),
+            kept: BTreeMap::new(),
+            opaque: BTreeMap::new(),
         })
     }
 
@@ -401,6 +462,10 @@ impl NodeLog {
             return Inserted::Corrupt { want: one };
         }
         let log = self.logs.entry(entry.origin.clone()).or_default();
+        if entry.seq <= log.base {
+            // Compacted: every member held it.
+            return Inserted::Duplicate;
+        }
         if let Some((_, held)) = log.entries.get(&entry.seq) {
             return if *held == real {
                 Inserted::Duplicate
@@ -479,12 +544,191 @@ impl NodeLog {
         self.logs.get(origin).map_or(0, |l| l.contiguous)
     }
 
+    /// Where the log of `origin` was compacted (0: not at all).
+    pub fn base(&self, origin: &str) -> u64 {
+        self.logs.get(origin).map_or(0, |l| l.base)
+    }
+
+    /// The compaction bases of all origins.
+    pub fn bases(&self) -> VersionVector {
+        VersionVector(
+            self.logs
+                .iter()
+                .filter(|(_, l)| l.base > 0)
+                .map(|(o, l)| (o.clone(), l.base))
+                .collect(),
+        )
+    }
+
+    /// Whether a peer with vector `theirs` lacks entries that were
+    /// compacted here: it cannot catch up from the log and takes a
+    /// [`Snapshot`] (a new node, or a member back after being left out of
+    /// the barrier, ADR-0157 §6).
+    pub fn needs_snapshot(&self, theirs: &VersionVector) -> bool {
+        self.logs.iter().any(|(o, l)| l.base > theirs.get(o))
+    }
+
+    /// Folds the entries every member holds (`stable`, the pointwise
+    /// minimum of the members' vectors) into the base (ADR-0157 §6). Of
+    /// the folded readable entries only the one that won each register is
+    /// kept; unreadable ones are kept as they are, to pass them on.
+    ///
+    /// A tombstone that won its register is dropped in two rounds: the
+    /// first time it is stable, the `frontier` (pointwise maximum of the
+    /// members' vectors) is noted; once `stable` covers that frontier,
+    /// every op a member made before it saw the tombstone is folded too,
+    /// so no older write can bring the value back. Tombstones stamped
+    /// after `cluster_ms` + [`crate::skew::FUTURE_MS`] (a clock from the
+    /// future) are never dropped: later writes of other nodes may carry
+    /// smaller stamps.
+    pub fn compact(
+        &mut self,
+        stable: &VersionVector,
+        frontier: &VersionVector,
+        cluster_ms: u64,
+    ) -> Compacted {
+        let mut out = Compacted::default();
+        let mut folded = Vec::new();
+        for (origin, log) in &mut self.logs {
+            let upto = stable.get(origin).min(log.contiguous);
+            if upto <= log.base {
+                continue;
+            }
+            let rest = log.entries.split_off(&(upto + 1));
+            let done = std::mem::replace(&mut log.entries, rest);
+            log.base_hash = done.get(&upto).map(|(_, h)| h.clone());
+            log.base = upto;
+            folded.extend(done.into_values().map(|(e, _)| e));
+        }
+        out.folded = folded.len();
+        for entry in folded {
+            self.keep(entry);
+        }
+        let limit = cluster_ms.saturating_add(crate::skew::FUTURE_MS);
+        let mut gone = Vec::new();
+        for (register, kept) in &mut self.kept {
+            let Some(op) = kept.entry.open() else {
+                continue;
+            };
+            if !op.body.is_tombstone() || op.hlc.wall_ms > limit {
+                continue;
+            }
+            match &kept.drop_after {
+                None => kept.drop_after = Some(frontier.clone()),
+                Some(after) if stable.covers(after) => gone.push((register.clone(), op.op_id)),
+                Some(_) => {}
+            }
+        }
+        for (register, op_id) in &gone {
+            self.kept.remove(register);
+            if self.winners.get(register).is_some_and(|w| w.1 == *op_id) {
+                self.winners.remove(register);
+            }
+        }
+        out.tombstones = gone;
+        out
+    }
+
+    fn keep(&mut self, entry: Entry) {
+        let Some(op) = entry.open() else {
+            self.opaque.insert((entry.origin.clone(), entry.seq), entry);
+            return;
+        };
+        let register = op.body.register();
+        let stamp: Stamp = (op.hlc, op.op_id);
+        let newer = self.kept.get(&register).is_none_or(|k| {
+            k.entry
+                .open()
+                .is_none_or(|held| (held.hlc, held.op_id) < stamp)
+        });
+        if newer {
+            self.kept.insert(
+                register,
+                Kept {
+                    entry,
+                    drop_after: None,
+                },
+            );
+        }
+    }
+
+    /// Compacted entries kept: the winners of their registers and the
+    /// unreadable ones. With [`NodeLog::gapless`] they are what this node
+    /// materialises.
+    pub fn kept(&self) -> impl Iterator<Item = &Entry> {
+        self.kept
+            .values()
+            .map(|k| &k.entry)
+            .chain(self.opaque.values())
+    }
+
+    /// The snapshot of this node: bases, kept entries and the gapless log.
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            v: SNAPSHOT_VERSION,
+            base: self
+                .logs
+                .iter()
+                .filter_map(|(o, l)| {
+                    Some((
+                        o.clone(),
+                        Head {
+                            seq: l.base,
+                            hash: l.base_hash.clone()?,
+                        },
+                    ))
+                })
+                .collect(),
+            kept: self.kept().map(Entry::frame).collect(),
+            log: self.gapless().map(Entry::frame).collect(),
+        }
+    }
+
+    /// Logs of node `me` started from a peer's snapshot. Kept entries are
+    /// checked against their hashes, log entries against the chain from
+    /// the base; a damaged snapshot is refused as a whole.
+    pub fn from_snapshot(me: impl Into<String>, snap: &Snapshot) -> Result<Self, Error> {
+        if snap.v != SNAPSHOT_VERSION {
+            return Err(Error::Invalid("snapshot version"));
+        }
+        let mut log = Self::new(me)?;
+        for (origin, head) in &snap.base {
+            if !is_valid_device_id(origin) || head.seq == 0 || !is_hash(&head.hash) {
+                return Err(Error::Invalid("snapshot base"));
+            }
+            log.logs.insert(
+                origin.clone(),
+                OriginLog {
+                    entries: BTreeMap::new(),
+                    contiguous: head.seq,
+                    base: head.seq,
+                    base_hash: Some(head.hash.clone()),
+                },
+            );
+        }
+        for frame in &snap.kept {
+            let (entry, hash) = Entry::from_frame(frame).ok_or(Error::Invalid("snapshot entry"))?;
+            if entry.hash() != hash || entry.seq > log.base(&entry.origin) {
+                return Err(Error::Invalid("snapshot entry"));
+            }
+            log.note_winner(&entry);
+            log.keep(entry);
+        }
+        for frame in &snap.log {
+            match log.insert_frame(frame) {
+                Some(Inserted::New { .. } | Inserted::Duplicate) => {}
+                _ => return Err(Error::Invalid("snapshot log")),
+            }
+        }
+        Ok(log)
+    }
+
     /// Entries a peer with vector `theirs` lacks, by origin and `seq`. Only
     /// the gapless part is sent: the peer could not place the rest yet.
     pub fn missing_for(&self, theirs: &VersionVector) -> Vec<Entry> {
         let mut out = Vec::new();
         for (origin, log) in &self.logs {
-            let from = theirs.get(origin) + 1;
+            let from = (theirs.get(origin) + 1).max(log.base + 1);
             if from > log.contiguous {
                 continue;
             }
