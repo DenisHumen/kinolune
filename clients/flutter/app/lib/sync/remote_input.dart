@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../notices/in_app_notices.dart';
+import '../notices/notifier.dart';
 import 'device_sync.dart';
 
 /// Id of the TV's notice card.
@@ -110,11 +111,17 @@ class TvRemoteInput {
   TvRemoteInput({
     required this.sync,
     required this.notices,
+    Notifier? notifier,
     this.delay = const Duration(milliseconds: 400),
-  });
+  }) : notifier = notifier ?? LocalNotifier.banners(notices);
 
   final DeviceSync sync;
+
+  /// The banner queue: whether the card is still there.
   final InAppNotices notices;
+
+  /// Where the card is posted (SUB-005).
+  final Notifier notifier;
 
   /// The focus must stay on a field this long before it asks: walking
   /// through a form with the remote does not wake every phone.
@@ -221,7 +228,7 @@ class TvRemoteInput {
     s.typistName = f.deviceName;
     final name = f.deviceName ?? f.deviceId;
     final target = s.target;
-    notices.post(
+    notifier.post(
       InAppNotice(
         id: remoteInputNoticeId,
         kind: InAppNoticeKind.remoteInput,
@@ -593,11 +600,15 @@ class RemoteInputHost extends StatefulWidget {
     required this.tv,
     required this.phone,
     this.notifier,
+    this.appNotifier,
     required this.child,
   });
 
   final DeviceSync sync;
   final InAppNotices notices;
+
+  /// Where the TV's card goes (SUB-005); banners into [notices] when null.
+  final Notifier? appNotifier;
 
   /// The app's navigator: the phone's sheet opens on it.
   final GlobalKey<NavigatorState> navigatorKey;
@@ -647,7 +658,11 @@ class _RemoteInputHostState extends State<RemoteInputHost>
   void _attach() {
     if (!widget.sync.available) return;
     if (widget.tv) {
-      _tv = TvRemoteInput(sync: widget.sync, notices: widget.notices)..start();
+      _tv = TvRemoteInput(
+        sync: widget.sync,
+        notices: widget.notices,
+        notifier: widget.appNotifier,
+      )..start();
     } else if (widget.phone) {
       final phone = PhoneRemoteInput(
         sync: widget.sync,
