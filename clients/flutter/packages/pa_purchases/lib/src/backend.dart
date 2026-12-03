@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-016: the seam between the paywall and a store SDK. The app talks only
+// to [PurchaseBackend]; the RevenueCat implementation lives in the
+// `pa_store_billing` variant that store builds link (ADR-NNNN), tests use
+// `FakePurchaseBackend`.
+
+import 'models.dart';
+
+/// The store's billing for Kinolune+ on this device.
+abstract interface class PurchaseBackend {
+  /// Which store this is (the paywall names it in "manage in …").
+  BillingStore get store;
+
+  /// The plans on sale here, with store prices and the trial this user may
+  /// still get. Throws [PurchaseException].
+  Future<List<PlusPlan>> plans();
+
+  /// The subscription as the store knows it now. Throws [PurchaseException].
+  Future<PlusStatus> status();
+
+  /// Opens the store's purchase sheet for [plan]. Never throws: failures
+  /// come back as [PurchaseFailed].
+  Future<PurchaseOutcome> buy(PlusPlan plan);
+
+  /// "Restore purchases": asks the store for this user's purchases again
+  /// (a new device, a reinstall). Throws [PurchaseException].
+  Future<PlusStatus> restore();
+
+  /// Status changes the store reports by itself (renewal, expiry, refund,
+  /// an Ask to Buy approved later).
+  Stream<PlusStatus> get statusChanges;
+
+  /// What our backend needs to check the purchase itself (SUB-024): the
+  /// store and the purchaser id. [accountId] links the store purchases to
+  /// a Kinolune account first (RevenueCat `logIn`), so the backend finds
+  /// them by that id. Throws [PurchaseException].
+  Future<StoreProof> proof({required String accountId});
+}
+
+/// Who bought, so our backend can look the purchase up at the store or in
+/// RevenueCat (never a receipt the client could forge on its own).
+final class StoreProof {
+  const StoreProof({required this.store, required this.appUserId});
+
+  final BillingStore store;
+
+  /// The purchaser id in RevenueCat (equal to the account id after
+  /// [PurchaseBackend.proof] linked them).
+  final String appUserId;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StoreProof &&
+      other.store == store &&
+      other.appUserId == appUserId;
+
+  @override
+  int get hashCode => Object.hash(store, appUserId);
+}
+
+/// What a store build needs to set its billing up. Keys come from the
+/// build (`--dart-define`), never from the repository.
+final class StoreBillingConfig {
+  const StoreBillingConfig({
+    this.appleApiKey = '',
+    this.googleApiKey = '',
+    this.entitlementId = 'plus',
+  });
+
+  /// From `--dart-define=KINOLUNE_REVENUECAT_APPLE_KEY=…` and
+  /// `KINOLUNE_REVENUECAT_GOOGLE_KEY=…` (RevenueCat public SDK keys; use the
+  /// sandbox/test-store ones until the owner launches Kinolune+).
+  const StoreBillingConfig.fromEnvironment()
+    : appleApiKey = const String.fromEnvironment(
+        'KINOLUNE_REVENUECAT_APPLE_KEY',
+      ),
+      googleApiKey = const String.fromEnvironment(
+        'KINOLUNE_REVENUECAT_GOOGLE_KEY',
+      ),
+      entitlementId = 'plus';
+
+  /// RevenueCat public SDK key of the App Store app; empty = not set up.
+  final String appleApiKey;
+
+  /// RevenueCat public SDK key of the Google Play app; empty = not set up.
+  final String googleApiKey;
+
+  /// The RevenueCat entitlement that means "Kinolune+".
+  final String entitlementId;
+}
+
+/// What both `pa_store_billing` variants export as `createStoreBilling`:
+/// the billing of this build and platform, or null when there is none
+/// (full builds, desktops without a store, a build without keys).
+typedef StoreBillingFactory =
+    PurchaseBackend? Function(StoreBillingConfig config);

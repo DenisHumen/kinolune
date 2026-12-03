@@ -32,6 +32,7 @@ import '../episode_row.dart';
 import '../library_grid_screen.dart' show FilterPill;
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_screens.dart' show archiveDuration;
+import 'twitch_saved_player.dart';
 
 /// The title of a playthrough: «Прохождение X», «Прохождение X (2)».
 String playthroughTitle(AppLocalizations l, TwitchPlaythrough p) {
@@ -321,7 +322,8 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
       if (file.duration case final du?) archiveDuration(du),
     ].where((s) => s.isNotEmpty).join(' · '),
     progress: _progress[file.progressKey],
-    art: null,
+    // TWI-028: the cover saved beside the video (a local path).
+    art: file.thumbnailPath,
     seed: 'stream-${file.assetId}',
     onTap: () async {
       await playArchiveFile(
@@ -848,6 +850,22 @@ class _PartCard extends StatelessWidget {
                 ),
                 child: Stack(
                   children: [
+                    // TWI-028: the cover saved with the stream, offline.
+                    if (f.thumbnailPath case final cover?)
+                      Positioned.fill(
+                        key: ValueKey('twitch-part-cover-${f.assetId}'),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Opacity(
+                            opacity: .55,
+                            child: Artwork(
+                              url: cover,
+                              seed: 'stream-${f.assetId}',
+                              style: ArtStyle.backdrop,
+                            ),
+                          ),
+                        ),
+                      ),
                     Center(
                       child: Text(
                         '${part.number}',
@@ -933,13 +951,8 @@ PlayRequest _request(
   String title,
   Progress? p, {
   Duration gameStart = Duration.zero,
-}) => PlayRequest(
-  uri: f.path,
-  title: title,
-  itemId: f.progressKey,
-  durationMs: f.duration?.inMilliseconds,
-  startPositionMs: _startMs(p, gameStart),
-);
+}) =>
+    savedFileRequest(f, title: title, startPositionMs: _startMs(p, gameStart));
 
 typedef _OnProgress = void Function(int positionMs, int durationMs);
 
@@ -974,13 +987,14 @@ Future<void> playArchivePart(
   String title(int i) =>
       '${playthroughTitle(l, run)} · ${l.twitchArchivePart(run.parts[i].number)}';
 
-  Future<UpNextItem?> Function() nextOf(int i) => () async {
+  Future<TwitchSavedNext?> Function() nextOf(int i) => () async {
     final n = i + 1;
     if (n >= run.parts.length) return null;
     final part = run.parts[n];
     final key = part.file.progressKey;
     final p = key == null ? null : await services.library.progress(key);
-    return UpNextItem(
+    return TwitchSavedNext(
+      file: part.file,
       request: _request(part.file, title(n), p, gameStart: part.gameStart),
       onProgress: _saver(services, part.file),
       loadNext: nextOf(n),
@@ -991,6 +1005,7 @@ Future<void> playArchivePart(
   await _openPlayer(
     context,
     services,
+    part.file,
     _request(part.file, title(index), progress, gameStart: part.gameStart),
     onProgress: _saver(services, part.file),
     loadNext: nextOf(index),
@@ -1007,6 +1022,7 @@ Future<void> playArchiveFile(
   return _openPlayer(
     context,
     services,
+    file,
     _request(file, file.title, progress),
     onProgress: _saver(services, file),
   );
@@ -1015,24 +1031,21 @@ Future<void> playArchiveFile(
 Future<void> _openPlayer(
   BuildContext context,
   AppServices services,
+  TwitchSavedFile file,
   PlayRequest request, {
   required _OnProgress onProgress,
-  Future<UpNextItem?> Function()? loadNext,
+  Future<TwitchSavedNext?> Function()? loadNext,
 }) async {
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (_) => PlayerScreen(
+      // TWI-028: video, chat, chapters and cover together, offline.
+      builder: (_) => TwitchSavedPlayerScreen(
+        file: file,
         request: request,
         onProgress: onProgress,
         loadNext: loadNext,
-        continuousPlayback: services.continuousPlayback.value,
-        engineFactory: services.playerEngineFactory,
-        subtitleSettings: services.subtitleSettings,
-        subtitleLanguages: services.subtitleLanguages,
-        seekStep: Duration(seconds: services.skipSeconds.value),
-        speeds: const [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3],
       ),
     ),
   );

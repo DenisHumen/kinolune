@@ -1,0 +1,100 @@
+{
+  "identifier" : "6B7C2E4A-1F0D-4C8E-9A35-5E1B7D3C9F20",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "21500001",
+      "localizations" : [
+        {
+          "description" : "Access away from home, cloud sync and instant notifications",
+          "displayName" : "Kinolune+",
+          "locale" : "en_US"
+        }
+      ],
+      "name" : "Kinolune+",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "1.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6750000001",
+          "introductoryOffer" : {
+            "internalID" : "6750000011",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P1M"
+          },
+          "localizations" : [
+            {
+              "description" : "Kinolune+ for one month",
+              "displayName" : "Kinolune+ monthly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "app.kinolune.plus.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "Kinolune+ monthly",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "19.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6750000002",
+          "introductoryOffer" : {
+            "internalID" : "6750000012",
+            "paymentMode" : "free",
+            "subscriptionPeriod" : "P1M"
+          },
+          "localizations" : [
+            {
+              "description" : "Kinolune+ for one year",
+              "displayName" : "Kinolune+ yearly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "app.kinolune.plus.annual",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Kinolune+ yearly",
+          "subscriptionGroupID" : "21500001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : [
+
+          ]
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

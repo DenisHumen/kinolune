@@ -17,12 +17,14 @@ const ALLOWED: &[(&str, &str)] = &[
     ("pa-runtime", "Entitlements itself, Notifier"),
     ("pa-ffi", "facade: exposes Entitlements to the UI"),
     ("pa-frb", "facade: exposes Entitlements to the UI"),
-    (
-        "pa-sync",
-        "SyncBackend (cloud_sync), RemoteAccess (remote_relay)",
-    ),
+    ("pa-sync", "SyncBackend (cloud_sync)"),
+    ("pa-remote", "RemoteAccess (remote_relay, SUB-006)"),
     ("pa-metadata", "ApiKeySource (provider_quota)"),
     ("pa-update", "beta_channel"),
+    (
+        "pa-plus-token",
+        "offline check of the Kinolune+ entitlement token (SUB-024)",
+    ),
     (
         "pa-server-notice",
         "push relay behind Notifier (SRV-023, push)",

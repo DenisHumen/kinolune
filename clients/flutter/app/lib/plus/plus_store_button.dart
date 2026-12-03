@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-016: the way into the Kinolune+ paywall of store builds. Builds
+// nothing unless `StorePayments.plusPurchase` allows the store's billing
+// (ADR-0208: store builds only, and only where the store's billing exists),
+// so full builds never show it; their web checkout is SUB-010's button.
+// The launch flag is the caller's (KinolunePlusAccountSlot).
+
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_purchases/pa_purchases.dart';
+
+import '../l10n/l10n.dart';
+import '../store_payments.dart';
+import 'plus_paywall.dart';
+import 'plus_store.dart';
+
+/// The store billing the paywall may use in this build, or null when
+/// Kinolune+ is not sold through a store here.
+PurchaseBackend? plusStoreBillingForPaywall() {
+  final billing = plusBilling();
+  final channel = StorePayments.plusPurchase(
+    storeBillingAvailable: billing != null,
+  );
+  return channel == PaymentChannel.storeBilling ? billing : null;
+}
+
+/// Opens the paywall over [billing] (the account screen's "subscribe" hook
+/// of SUB-010 can call it too).
+Future<void> openPlusPaywall(BuildContext context, PurchaseBackend billing) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PlusPaywall(controller: plusController(billing)),
+      ),
+    );
+
+/// "Subscribe" next to the badge in store builds: opens the paywall.
+class PlusStoreButton extends StatelessWidget {
+  const PlusStoreButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final billing = plusStoreBillingForPaywall();
+    if (billing == null) return const SizedBox.shrink();
+    return FilledButton(
+      key: const ValueKey('kinolune-plus-open'),
+      onPressed: () => openPlusPaywall(context, billing),
+      child: Text(context.l10n.plusPaywallSubscribe),
+    );
+  }
+}

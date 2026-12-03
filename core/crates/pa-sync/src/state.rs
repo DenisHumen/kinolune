@@ -282,6 +282,40 @@ impl SyncState {
         out
     }
 
+    /// Forgets the registers won by `ops`: tombstones the whole cluster
+    /// holds ([`crate::nodelog::Compacted::tombstones`], SYNC-019). Returns
+    /// how many registers went.
+    pub fn forget(&mut self, ops: &std::collections::BTreeSet<OpId>) -> usize {
+        fn drop_in<K: Ord, V>(
+            map: &mut BTreeMap<K, Reg<V>>,
+            ops: &std::collections::BTreeSet<OpId>,
+        ) -> usize {
+            let before = map.len();
+            map.retain(|_, r| !ops.contains(&r.stamp.1));
+            before - map.len()
+        }
+        if ops.is_empty() {
+            return 0;
+        }
+        drop_in(&mut self.progress, ops)
+            + drop_in(&mut self.watched, ops)
+            + drop_in(&mut self.favorites, ops)
+            + drop_in(&mut self.ratings, ops)
+            + drop_in(&mut self.playlists, ops)
+            + drop_in(&mut self.playlist_items, ops)
+            + drop_in(&mut self.folder_rules, ops)
+            + drop_in(&mut self.settings, ops)
+            + drop_in(&mut self.twitch_follows, ops)
+            + drop_in(&mut self.sources, ops)
+            + drop_in(&mut self.profiles, ops)
+            + drop_in(&mut self.categories, ops)
+            + drop_in(&mut self.category_items, ops)
+            + drop_in(&mut self.tags, ops)
+            + drop_in(&mut self.uploads, ops)
+            + drop_in(&mut self.twitch_auth, ops)
+            + drop_in(&mut self.twitch_auth_devices, ops)
+    }
+
     /// Digest of this state (SYNC-017, [`crate::nodelog::Digest`]).
     pub fn digest(&self) -> crate::nodelog::Digest {
         let regs = self.registers();

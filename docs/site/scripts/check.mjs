@@ -9,7 +9,10 @@
 //     SITE-004);
 //   - every docs/user page is on the site in every locale (SITE-003);
 //   - every internal link and #anchor resolves;
-//   - no third-party scripts, styles or fonts (the site promises no trackers).
+//   - no third-party scripts, styles or fonts (the site promises no trackers);
+//   - the Kinolune+ checkout (SUB-010) exists only in a SITE_PLUS=1 build, and
+//     Paddle.js is mentioned only there, never as a <script src> tag (the
+//     page loads it when the user presses "Pay").
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +81,13 @@ if (!existsSync(dist)) {
     ]),
   ];
   for (const f of required) if (!existsSync(join(dist, f))) errors.push(`build: ${f} is missing`);
+  // Kinolune+ checkout (SUB-010, ADR-NNNN): hidden until the launch.
+  const plus = process.env.SITE_PLUS === '1';
+  for (const l of locales) {
+    const page = `${l}/plus/checkout/index.html`;
+    if (plus && !existsSync(join(dist, page))) errors.push(`build: ${page} is missing (SITE_PLUS=1)`);
+    if (!plus && existsSync(join(dist, l, 'plus'))) errors.push(`build: /${l}/plus/ is hidden until Kinolune+ launches (SITE_PLUS)`);
+  }
   for (const f of ['apt', 'rpm', 'kinolune.asc']) {
     if (existsSync(join(dist, f))) errors.push(`build: /${f} belongs to the Linux repositories (linux-repo.yml)`);
   }
@@ -131,6 +141,9 @@ if (!existsSync(dist)) {
       }
     }
     if (/@import\s+url\(\s*["']?https?:|fonts\.googleapis/.test(html)) errors.push(`${name}: third-party font or style`);
+    if (/paddle\.com/.test(html) && !/^[a-z]{2}\/plus\/checkout\/index\.html$/.test(name.replaceAll('\\', '/'))) {
+      errors.push(`${name}: Paddle is allowed only on the Kinolune+ checkout page`);
+    }
   }
   for (const css of walk(dist).filter((f) => f.endsWith('.css'))) {
     if (/url\(\s*["']?(?:https?:)?\/\//.test(readFileSync(css, 'utf8'))) {
