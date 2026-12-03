@@ -20,7 +20,9 @@ String? serverCompatText(AppLocalizations l, ServerCompat c) {
   switch (c.app) {
     case ServerCompatAdvice.updateApp:
       final v = c.appVersion;
-      return v == null ? l.serverCompatUpdateAppAny : l.serverCompatUpdateApp(v);
+      return v == null
+          ? l.serverCompatUpdateAppAny
+          : l.serverCompatUpdateApp(v);
     case ServerCompatAdvice.updateServer:
       return l.serverCompatUpdateServer;
     case ServerCompatAdvice.compatible ||

@@ -435,9 +435,7 @@ class _CheckFailed extends StatelessWidget {
       children: [
         _ErrorLine(serverErrorText(l, error)),
         // PKG-001: who must update, by the signed releases.json.
-        if (error case ServerAdminException(
-          code: ServerErrorCode.incompatible,
-        ))
+        if (error case ServerAdminException(code: ServerErrorCode.incompatible))
           ServerCompatNotice(
             address: server.address,
             fingerprint: server.fingerprint,

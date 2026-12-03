@@ -633,10 +633,7 @@ void main() {
       await settle(tester);
       final source = env.services.managedSources.single;
       await _tap(tester, 'settings-server-${source.id}');
-      expect(
-        find.text(l.serverCompatServerOutdated('2.0.0')),
-        findsOneWidget,
-      );
+      expect(find.text(l.serverCompatServerOutdated('2.0.0')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
