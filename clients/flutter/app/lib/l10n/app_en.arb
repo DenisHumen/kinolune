@@ -4585,6 +4585,15 @@
       }
     }
   },
+  "plusCheckoutFailed": "Couldn't open the checkout page. Check the connection and try again.",
+  "plusCheckoutGet": "Get {name}",
+  "@plusCheckoutGet": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "profilesActive": "Current",
   "@profilesActive": {
     "description": "Badge of the active profile in the list."
@@ -5527,6 +5536,32 @@
   "secretsWhyLocked": "is locked",
   "secretsWhyTimeout": "did not respond",
   "secretsWhyUnavailable": "is not available on this system",
+  "serverCompatServerOutdated": "The server is outdated: Kinolune {version} no longer works with it. Update the server.",
+  "@serverCompatServerOutdated": {
+    "description": "Server screen (PKG-001): the server's own check says the newest app no longer speaks its API.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverCompatUpdateApp": "This server is newer than the app. Update Kinolune to {version}.",
+  "@serverCompatUpdateApp": {
+    "description": "Server screen (PKG-001): a newer app release works with this server.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverCompatUpdateAppAny": "This server is newer than the app. Update Kinolune.",
+  "@serverCompatUpdateAppAny": {
+    "description": "Server screen (PKG-001): the server is newer than the app, no release known yet."
+  },
+  "serverCompatUpdateServer": "The server is too old for this version of the app. Update the server.",
+  "@serverCompatUpdateServer": {
+    "description": "Server screen (PKG-001): the server is too old for this app."
+  },
   "serverManageAddFolder": "Add a folder",
   "@serverManageAddFolder": {
     "description": "Adds a folder to the server."
@@ -8075,6 +8110,24 @@
   "twitchArchiveDownloads": "Downloads",
   "twitchArchiveDownloadsFolder": "Downloads folder",
   "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder.",
+  "twitchArchiveExport": "Copy for TwitchDownloader…",
+  "twitchArchiveExportDone": "Copied with chat and chapters: {folder}",
+  "@twitchArchiveExportDone": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchArchiveExportError": "Could not copy: {error}",
+  "@twitchArchiveExportError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchArchiveExportPick": "Folder for the copy",
   "twitchArchiveFolderPick": "Choose a folder",
   "twitchArchiveFree": "{size} free on the disk",
   "@twitchArchiveFree": {

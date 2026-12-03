@@ -171,7 +171,13 @@ fn run(config: &Config) -> Result<(), pa_server::Error> {
     tracing::info!(data = %runtime.dirs().data.display(), "core runtime started");
     let result = runtime.block_on(async {
         let server = Server::bind(config, &runtime.dirs().data).await?;
-        server.run(shutdown_signal()).await
+        // PKG-001: the app channel's releases.json, every few hours.
+        let compat = server.compat().start();
+        let result = server.run(shutdown_signal()).await;
+        if let Some(task) = compat {
+            task.abort();
+        }
+        result
     });
     // Stops background tasks and checkpoints the settings database.
     let stopped = runtime.shutdown();

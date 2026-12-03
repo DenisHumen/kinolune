@@ -89,6 +89,7 @@ review-sample-path  # file path text on the review page
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
 server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
 server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
+server-compat-advice  # «Обновите приложение/сервер» text on the server screens, not interactive (PKG-001)
 server-folder-empty  # «Здесь нет папок» text (SRV-021)
 server-folder-path  # path text of the open folder (SRV-021)
 server-kind-dialog  # container of the folder-type dialog; its options are cited as SRC-173

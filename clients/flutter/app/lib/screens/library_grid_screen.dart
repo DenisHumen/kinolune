@@ -357,6 +357,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             hasScrollBody: false,
             child: EmptyState(
               icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
+              art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
               title: _filter.isEmpty
                   ? (movies ? l.libraryNoMovies : l.libraryNoShows)
                   : l.libraryNoMatches,

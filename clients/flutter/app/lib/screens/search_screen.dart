@@ -310,6 +310,8 @@ class _SearchScreenState extends State<SearchScreen> {
           height: 260,
           child: EmptyState(
             icon: Icons.search,
+            art: EmptyArt.search,
+            artHeight: 96,
             title: l.searchPromptTitle,
             message: l.searchPromptMessage,
           ),
@@ -333,6 +335,8 @@ class _SearchScreenState extends State<SearchScreen> {
         height: 260,
         child: EmptyState(
           icon: Icons.search_off,
+          art: EmptyArt.search,
+          artHeight: 96,
           title: l.searchNoResults(search.query),
         ),
       );
@@ -705,6 +709,8 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
               height: 260,
               child: EmptyState(
                 icon: Icons.search_off,
+                art: EmptyArt.search,
+                artHeight: 96,
                 title: l.searchNoResults(widget.query),
               ),
             );

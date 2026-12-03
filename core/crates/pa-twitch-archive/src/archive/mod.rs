@@ -2,6 +2,7 @@
 //! The downloader (compiled only with `cfg(pa_twitch_archive)`).
 
 mod bitmap;
+pub mod export;
 pub mod fetch;
 pub mod import;
 mod job;

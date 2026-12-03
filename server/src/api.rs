@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 10;
+pub const API_MINOR: u32 = 12;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -53,6 +53,7 @@ pub fn api_version() -> String {
         (name = "family", description = "Server family for administrators: status, key, leave (SRV-025)"),
         (name = "anidb", description = "AniDB account of the server for administrators: files matched by ed2k hash (SRV-024)"),
         (name = "storage", description = "Storage targets, quotas, retention, trash and use for administrators (SRV-015)"),
+        (name = "transcode", description = "Hardware transcoding and tone mapping for administrators (SRV-009)"),
     ),
     // Frames of the event stream: no operation returns them as a body.
     components(schemas(crate::events::ServerEvent)),
@@ -184,6 +185,11 @@ pub struct Health {
     /// No owner yet: the server waits to be set up from an app (SRV-021,
     /// `POST /api/v1/auth/setup`). Also announced as mDNS TXT `setup=1`.
     pub setup_required: bool,
+    /// The server's view of the newest app of its channel, from the signed
+    /// `releases.json` (PKG-001, API 1.12); absent before the first check
+    /// or with `[updates] compat_check = false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compat: Option<crate::compat::ServerCompat>,
 }
 
 /// A new pairing invitation.

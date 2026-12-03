@@ -20,6 +20,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'server_anidb_section.dart';
+import 'server_compat_notice.dart';
 import 'server_family_screen.dart';
 import 'server_setup_screen.dart';
 
@@ -334,7 +335,13 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     final theme = Theme.of(context);
     final session = _session;
     final status = _status;
-    final children = <Widget>[];
+    final children = <Widget>[
+      // PKG-001: «обновите приложение» / «обновите сервер».
+      ServerCompatNotice(
+        address: widget.source.address,
+        fingerprint: widget.source.tlsPin,
+      ),
+    ];
     if (session == null) {
       children.addAll([
         Text(l.serverManageSignInTitle, style: theme.textTheme.headlineSmall),

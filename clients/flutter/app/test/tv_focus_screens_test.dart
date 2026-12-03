@@ -1,0 +1,380 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// TV-002: no focus traps on the TV screens the shell walk does not reach —
+// the first-run setup, the settings sub-pages and the source forms. On
+// each screen every control in view is reached with the arrows alone
+// (remote, keyboard, gamepad cross) from where the screen puts focus, no
+// arrow loses focus or moves it off the screen or under the screen, a
+// text field is left with Up and Down, and Back (Esc, gamepad B) leaves
+// the screen.
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/diagnostics/health_screen.dart' show openHealthScreen;
+import 'package:kinolune/fakes/fake_device_sync.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_source_manager.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/profiles/profiles_screen.dart';
+import 'package:kinolune/screens/about_screen.dart';
+import 'package:kinolune/screens/add_source_dialog.dart';
+import 'package:kinolune/screens/devices_screen.dart';
+import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/screens/settings_screen.dart';
+import 'package:kinolune/screens/sources_screen.dart';
+import 'package:kinolune/screens/subtitle_settings_screen.dart';
+import 'package:kinolune/screens/track_settings_screen.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/image_cache_control.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/source_manager.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/testing.dart';
+
+import 'support/fake_cloud.dart';
+import 'support/fake_jellyfin.dart';
+import 'support/fake_nextcloud.dart';
+import 'support/fake_plex.dart';
+import 'support/test_app.dart';
+
+const _size = Size(960, 540);
+final _screen = Offset.zero & _size;
+
+const _arrows = [
+  LogicalKeyboardKey.arrowUp,
+  LogicalKeyboardKey.arrowDown,
+  LogicalKeyboardKey.arrowLeft,
+  LogicalKeyboardKey.arrowRight,
+];
+
+/// The route [node] is in.
+ModalRoute<Object?>? _route(FocusNode node) {
+  final ctx = node.context;
+  if (ctx == null || !ctx.mounted) return null;
+  return ModalRoute.of(ctx);
+}
+
+/// What the user can focus on the top route: focusable, in the traversal
+/// and at least partly on the screen.
+List<FocusNode> _controls(ModalRoute<Object?> route) => [
+  for (final n in FocusManager.instance.rootScope.traversalDescendants)
+    if (n.context != null &&
+        n is! FocusScopeNode &&
+        n.canRequestFocus &&
+        !n.skipTraversal &&
+        n.context!.mounted &&
+        _route(n) == route &&
+        n.rect.width > 0 &&
+        n.rect.height > 0 &&
+        _screen.overlaps(n.rect))
+      n,
+];
+
+String _name(FocusNode n) {
+  final ctx = n.context;
+  String? text;
+  if (ctx != null && ctx.mounted) {
+    void visit(Element e) {
+      if (text != null) return;
+      final w = e.widget;
+      if (w is Text && (w.data?.isNotEmpty ?? false)) {
+        text = w.data;
+        return;
+      }
+      if (w is EditableText) {
+        text = 'field «${w.controller.text}»';
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    (ctx as Element).visitChildren(visit);
+  }
+  final kind = ctx == null || !ctx.mounted
+      ? n.runtimeType
+      : (ctx as Element).widget.runtimeType;
+  return '${text ?? n.debugLabel ?? ''} [$kind] @${n.rect}';
+}
+
+bool _isField(FocusNode n) {
+  final ctx = n.context;
+  return ctx != null &&
+      ctx.mounted &&
+      (ctx.widget is EditableText ||
+          ctx.findAncestorWidgetOfExactType<EditableText>() != null);
+}
+
+/// Walks the screen on top from its current focus: every arrow from every
+/// control reached. Fails on a lost focus, a control off screen, a text
+/// field that keeps Up and Down, or a control in view never reached.
+Future<void> _expectNoTraps(
+  WidgetTester t,
+  String screen, {
+  String? menu,
+}) async {
+  await settle(t, 4);
+  var start = FocusManager.instance.primaryFocus;
+  final route = start == null ? null : _route(start);
+  // A screen that leaves focus outside itself: Down brings it in.
+  if (start == null || route == null || !route.isCurrent) {
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    start = FocusManager.instance.primaryFocus;
+  }
+  expect(start, isNotNull, reason: '$screen: nothing focused');
+  final top = _route(start!);
+  expect(top?.isCurrent, isTrue, reason: '$screen: focus not on the screen');
+  final seen = <FocusNode>{start};
+  final all = <FocusNode>{..._controls(top!)};
+  final queue = [start];
+  final problems = <String>[];
+  while (queue.isNotEmpty) {
+    final from = queue.removeAt(0);
+    if (!(from.context?.mounted ?? false)) continue;
+    for (final key in _arrows) {
+      if (!(from.context?.mounted ?? false)) break;
+      from.requestFocus();
+      await settle(t, 1);
+      // As the D-pad got there: the element scrolled into view.
+      if (from.context?.mounted ?? false) {
+        await Scrollable.ensureVisible(from.context!);
+      }
+      await settle(t, 2);
+      if (!top.isCurrent) break;
+      await pressKey(t, key);
+      if (!top.isCurrent) {
+        // An arrow that closed the screen: a trap of another kind.
+        problems.add('${key.debugName} from ${_name(from)} left the screen');
+        fail('$screen: ${problems.join('\n')}');
+      }
+      final to = FocusManager.instance.primaryFocus;
+      if (to == null || !(to.context?.mounted ?? false)) {
+        problems.add('${key.debugName} from ${_name(from)}: focus lost');
+        continue;
+      }
+      // Up from the top of a page goes to its section in the menu.
+      if (to.debugLabel?.startsWith('menu-') ?? false) {
+        if (to.debugLabel != menu) {
+          problems.add(
+            '${key.debugName} from ${_name(from)}: to ${to.debugLabel}',
+          );
+          fail('$screen:\n${problems.join('\n')}');
+        }
+        continue;
+      }
+      if (_route(to) != top) {
+        problems.add(
+          '${key.debugName} from ${_name(from)}: focus left the screen to '
+          '${_name(to)}',
+        );
+        continue;
+      }
+      if (!_screen.inflate(1).overlaps(to.rect)) {
+        problems.add(
+          '${key.debugName} from ${_name(from)}: ${_name(to)} off screen',
+        );
+      }
+      final up = key == LogicalKeyboardKey.arrowUp;
+      if (_isField(from) &&
+          (up || key == LogicalKeyboardKey.arrowDown) &&
+          identical(to, from)) {
+        // Kept in the field: fine only at the edge of the screen.
+        final others = _controls(top).where(
+          (n) => up
+              ? n.rect.bottom <= from.rect.top
+              : n.rect.top >= from.rect.bottom,
+        );
+        if (others.isNotEmpty) {
+          problems.add('${key.debugName} kept in ${_name(from)}');
+        }
+      }
+      all.addAll(_controls(top));
+      if (seen.add(to)) queue.add(to);
+    }
+  }
+  final missed = all.where(
+    (n) => !seen.contains(n) && (n.context?.mounted ?? false),
+  );
+  for (final n in missed) {
+    problems.add('never reached: ${_name(n)}');
+  }
+  expect(problems, isEmpty, reason: '$screen:\n${problems.join('\n')}');
+}
+
+/// Presses Back (Esc or gamepad B) until [route] is gone; false when it
+/// stays (a trap).
+Future<bool> _backLeaves(
+  WidgetTester t,
+  ModalRoute<Object?> route, {
+  required bool gamepad,
+}) async {
+  for (var i = 0; i < 6 && route.isActive; i++) {
+    await pressKey(
+      t,
+      gamepad ? LogicalKeyboardKey.gameButtonB : LogicalKeyboardKey.escape,
+    );
+  }
+  return !route.isActive;
+}
+
+ModalRoute<Object?> _topRoute() => _route(FocusManager.instance.primaryFocus!)!;
+
+Future<AppServices> _services() async {
+  final s = await demoServices(
+    advancedSettings: true,
+    jellyfin: FakeJellyfinLink(),
+    plex: FakePlexLink(),
+    nextcloud: FakeNextcloudLink(),
+    cloud: FakeCloudLink(),
+    discovery: demoDiscovery,
+  );
+  await s.setLocale(const Locale('en'));
+  return s;
+}
+
+Future<void> _done(WidgetTester t, AppServices services) async {
+  services.music.pause();
+  await t.pumpWidget(const SizedBox());
+  await settle(t, 2);
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  group('the first-run setup on TV', () {
+    Future<AppServices> fresh() async {
+      final lib = FakeLibrary(scanStepDelay: Duration.zero);
+      final s = AppServices(
+        library: lib,
+        secureStore: MemorySecureStore(),
+        preferences: MemoryPreferences(),
+        playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+        sourceManager: FakeSourceManager(lib),
+        discovery: demoDiscovery,
+        sync: FakeDeviceSync.demo(),
+        clock: () => demoNow,
+        imageCache: demoImageCache(),
+      );
+      await s.init();
+      await s.setLocale(const Locale('en'));
+      return s;
+    }
+
+    testWidgets('every step is walked with the arrows, OK goes on', (t) async {
+      setSurface(t, _size, dpr: 2);
+      final services = await fresh();
+      await t.pumpWidget(testApp(services, formFactor: FormFactor.tv));
+      await settle(t, 10);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      for (var step = 1; step <= 3; step++) {
+        await _expectNoTraps(t, 'setup step $step');
+        if (step == 3) break;
+        // «Next» is reached with the arrows and taken with OK.
+        final next = find.byKey(const ValueKey('onboarding-next'));
+        final node = Focus.of(t.element(next));
+        node.requestFocus();
+        await settle(t, 2);
+        await pressKey(t, LogicalKeyboardKey.select);
+        await settle(t, 6);
+      }
+      await _done(t, services);
+    });
+  });
+
+  group('settings sub-pages on TV', () {
+    final pages = <(String, Widget Function())>[
+      ('Sources', () => const SourcesScreen()),
+      ('Subtitles', () => const SubtitleSettingsScreen()),
+      ('Tracks', () => const TrackSettingsScreen()),
+      ('Devices', () => const DevicesScreen()),
+      ('Profiles', () => const ProfilesScreen()),
+      ('About', () => const AboutScreen()),
+    ];
+    for (final (name, page) in pages) {
+      for (final gamepad in [false, true]) {
+        testWidgets('$name: ${gamepad ? 'gamepad' : 'remote'}', (t) async {
+          setSurface(t, _size, dpr: 2);
+          final services = await _services();
+          await t.pumpWidget(
+            testApp(
+              services,
+              formFactor: FormFactor.tv,
+              section: Section.settings,
+            ),
+          );
+          await settle(t, 10);
+          final ctx = t.element(find.byType(SettingsScreen));
+          Navigator.of(ctx)
+              .push(MaterialPageRoute<void>(builder: (_) => page()));
+          await settle(t, 10);
+          await _expectNoTraps(t, name, menu: 'menu-settings');
+          final route = _topRoute();
+          expect(
+            await _backLeaves(t, route, gamepad: gamepad),
+            isTrue,
+            reason: 'Back stays on $name',
+          );
+          await _done(t, services);
+        });
+      }
+    }
+
+    testWidgets('Health: remote', (t) async {
+      setSurface(t, _size, dpr: 2);
+      final services = await _services();
+      await t.pumpWidget(
+        testApp(services, formFactor: FormFactor.tv, section: Section.settings),
+      );
+      await settle(t, 10);
+      openHealthScreen(t.element(find.byType(SettingsScreen)));
+      await settle(t, 10);
+      await _expectNoTraps(t, 'Health', menu: 'menu-settings');
+      expect(await _backLeaves(t, _topRoute(), gamepad: true), isTrue);
+      await _done(t, services);
+    });
+  });
+
+  group('source forms on TV', () {
+    final kinds = <SourceType?>[
+      null,
+      SourceType.webdav,
+      SourceType.smb,
+      SourceType.ftp,
+      SourceType.sftp,
+      SourceType.jellyfin,
+      SourceType.plex,
+      SourceType.nextcloud,
+      SourceType.mega,
+    ];
+    for (final kind in kinds) {
+      for (final gamepad in [false, true]) {
+        testWidgets('${kind?.name ?? 'kind chooser'}: '
+            '${gamepad ? 'gamepad' : 'remote'}', (t) async {
+          setSurface(t, _size, dpr: 2);
+          final services = await _services();
+          await t.pumpWidget(
+            testApp(
+              services,
+              formFactor: FormFactor.tv,
+              section: Section.settings,
+            ),
+          );
+          await settle(t, 10);
+          showAddSourceDialog(
+            t.element(find.byType(SettingsScreen)),
+            type: kind,
+          );
+          await settle(t, 10);
+          await _expectNoTraps(t, kind?.name ?? 'kind chooser');
+          expect(
+            await _backLeaves(t, _topRoute(), gamepad: gamepad),
+            isTrue,
+            reason: 'Back stays on the form',
+          );
+          await _done(t, services);
+        });
+      }
+    }
+  });
+}

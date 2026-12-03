@@ -12,6 +12,7 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use super::decide::{AudioPlan, Decision, VideoPlan};
+use super::hwaccel::{self, VideoSetup};
 
 /// HLS segment length, seconds (research 04 §1.5: 4–6 s).
 pub const SEGMENT_SECS: u32 = 4;
@@ -108,7 +109,12 @@ pub struct Run<'a> {
     pub input: &'a Path,
     /// What to make (never direct play).
     pub decision: &'a Decision,
+    /// Software encoder (used when `video` has no hardware).
     pub encoder: Encoder,
+    /// Hardware, tone mapping (SRV-009, [`super::hwaccel`]).
+    pub video: &'a VideoSetup,
+    /// Size of the source picture (0 when unknown).
+    pub source_size: (u32, u32),
     /// First segment of this run.
     pub start_segment: u32,
     /// Where that segment starts on the file's timeline, ms.
@@ -186,6 +192,8 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
     // first fragment has audio and every stream of it lines up.
     if copy {
         lit(&mut a, &["-noaccurate_seek"]);
+    } else if run.decision.video.is_some() {
+        a.extend(run.video.input_args());
     }
     // Seek before the input (fast, then exact), keep the file's timeline
     // so every run writes the same timestamps for the same segment.
@@ -231,24 +239,14 @@ pub fn transcode(run: &Run<'_>) -> Vec<OsString> {
             height,
             bitrate_kbps,
         }) => {
+            let (w, h) = run.source_size;
             a.push("-vf".into());
-            a.push(format!("scale=-2:{height}:flags=bicubic,format=yuv420p").into());
-            match run.encoder {
-                Encoder::OpenH264 => {
-                    lit(&mut a, &["-c:v", "libopenh264", "-allow_skip_frames", "0"])
-                }
-                Encoder::X264 => lit(
-                    &mut a,
-                    &[
-                        "-c:v",
-                        "libx264",
-                        "-preset",
-                        "veryfast",
-                        "-sc_threshold",
-                        "0",
-                    ],
-                ),
-            }
+            a.push(
+                run.video
+                    .filter(hwaccel::scaled_width(w, h, height), height)
+                    .into(),
+            );
+            a.extend(run.video.encoder_args(run.encoder));
             a.push("-b:v".into());
             a.push(format!("{bitrate_kbps}k").into());
             a.push("-maxrate".into());
@@ -456,6 +454,7 @@ mod tests {
     use super::*;
     use crate::transcode::decide::Method;
     use proptest::prelude::*;
+    use std::path::PathBuf;
 
     /// Every literal an FFmpeg command line may contain.
     const ALLOWED: &[&str] = &[
@@ -535,7 +534,84 @@ mod tests {
         "+faststart",
         "mp4",
         "-y",
+        // Hardware and tone mapping (SRV-009).
+        "-hwaccel",
+        "-hwaccel_device",
+        "-hwaccel_output_format",
+        "-init_hw_device",
+        "-filter_hw_device",
+        "vaapi",
+        "qsv",
+        "cuda",
+        "videotoolbox",
+        "d3d11va",
+        "hw",
+        "qsv=hw@va",
+        "opencl=ocl",
+        "ocl",
+        "h264_nvenc",
+        "h264_qsv",
+        "h264_vaapi",
+        "h264_videotoolbox",
+        "h264_amf",
+        "h264_rkmpp",
+        "h264_v4l2m2m",
+        "p4",
+        "-forced-idr",
+        "-forced_idr",
+        "-color_primaries",
+        "-color_trc",
+        "-colorspace",
+        "bt709",
     ];
+
+    /// Filters a chain may hold, with the options each may set and their
+    /// literal values (numbers are always allowed as values).
+    const FILTERS: &[(&str, &[&str], &[&str])] = &[
+        ("scale", &["flags"], &["-2", "bicubic"]),
+        ("format", &[], &["yuv420p", "nv12", "p010le", "gbrpf32le"]),
+        ("hwupload", &["extra_hw_frames"], &[]),
+        ("hwdownload", &[], &[]),
+        ("scale_vaapi", &["w", "h", "format"], &["nv12"]),
+        (
+            "tonemap_vaapi",
+            &["format", "t", "m", "p"],
+            &["nv12", "bt709"],
+        ),
+        ("vpp_qsv", &["w", "h", "format", "tonemap"], &["nv12"]),
+        (
+            "tonemap_opencl",
+            &["tonemap", "t", "m", "p", "format"],
+            &["hable", "bt709", "nv12"],
+        ),
+        (
+            "zscale",
+            &["w", "h", "filter", "t", "npl", "p", "m", "r"],
+            &["bicubic", "linear", "bt709", "tv"],
+        ),
+        ("tonemap", &["tonemap", "desat"], &["hable"]),
+    ];
+
+    /// A filter chain made only of [`FILTERS`] and numbers.
+    fn filter_chain(arg: &str) -> bool {
+        let num = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+        arg.split(',').all(|f| {
+            let (name, opts) = f.split_once('=').unwrap_or((f, ""));
+            let Some((_, keys, values)) = FILTERS.iter().find(|(n, _, _)| *n == name) else {
+                return false;
+            };
+            opts.is_empty()
+                || opts.split(':').enumerate().all(|(i, o)| {
+                    let (k, v) = match o.split_once('=') {
+                        Some((k, v)) => (Some(k), v),
+                        // Positional (`scale=-2:720`, `format=nv12`).
+                        None if i < 2 => (None, o),
+                        None => return false,
+                    };
+                    k.is_none_or(|k| keys.contains(&k)) && (num(v) || values.contains(&v))
+                })
+        })
+    }
 
     /// The rule of the module: a literal, a number, a value made of
     /// numbers in a fixed shape, or one of the server's paths.
@@ -547,9 +623,19 @@ mod tests {
         if arg == format!("file:{input}") || arg == format!("{dir}/%d.m4s") {
             return true;
         }
-        let shapes: [(&str, &str); 6] = [
+        // The render node is the server's own path.
+        if [
+            DEVICE,
+            &format!("vaapi=hw:{DEVICE}"),
+            &format!("vaapi=va:{DEVICE}"),
+        ]
+        .contains(&arg)
+            || filter_chain(arg)
+        {
+            return true;
+        }
+        let shapes: [(&str, &str); 5] = [
             ("0:a:", ""),
-            ("scale=-2:", ":flags=bicubic,format=yuv420p"),
             ("init-", ".mp4"),
             (&format!("{dir}/ffmpeg-"), ".m3u8"),
             ("", "k"),
@@ -594,6 +680,8 @@ mod tests {
             input: Path::new("/media/Movies/-rf; rm -rf ~ $(x).mkv"),
             decision: &d,
             encoder: Encoder::OpenH264,
+            video: &VideoSetup::default(),
+            source_size: (1920, 1080),
             start_segment: 150,
             start_ms: 600_000,
             video_tag: None,
@@ -632,6 +720,8 @@ mod tests {
             input: Path::new("/m/a.mkv"),
             decision: &d,
             encoder: Encoder::X264,
+            video: &VideoSetup::default(),
+            source_size: (0, 0),
             start_segment: 0,
             start_ms: 0,
             video_tag: None,
@@ -658,6 +748,8 @@ mod tests {
             input: Path::new("/m/film.mkv"),
             decision: &d,
             encoder: Encoder::OpenH264,
+            video: &VideoSetup::default(),
+            source_size: (3840, 2160),
             start_segment: 12,
             start_ms: 56_667,
             video_tag: VideoTag::of("hevc", Some(8)),
@@ -711,6 +803,32 @@ mod tests {
         assert_eq!(Encoder::detect(" A....D aac  AAC\n"), None);
     }
 
+    /// Render node in the tests.
+    const DEVICE: &str = "/dev/dri/renderD128";
+
+    fn setup() -> impl Strategy<Value = VideoSetup> {
+        use crate::transcode::hwaccel::{Hw, HwKind, Tonemap};
+        let kind = prop_oneof![
+            Just(None),
+            proptest::sample::select(HwKind::ALL.to_vec()).prop_map(Some),
+        ];
+        let tonemap = prop_oneof![
+            Just(None),
+            Just(Some(Tonemap::Vaapi)),
+            Just(Some(Tonemap::Qsv)),
+            Just(Some(Tonemap::Opencl)),
+            Just(Some(Tonemap::Zscale)),
+        ];
+        (kind, any::<bool>(), tonemap).prop_map(|(kind, hw_decode, tonemap)| VideoSetup {
+            hw: kind.map(|kind| Hw {
+                kind,
+                device: kind.needs_device().then(|| PathBuf::from(DEVICE)),
+            }),
+            hw_decode,
+            tonemap,
+        })
+    }
+
     fn video() -> impl Strategy<Value = Option<VideoPlan>> {
         prop_oneof![
             Just(None),
@@ -755,6 +873,8 @@ mod tests {
             tag in prop_oneof![Just(None), Just(Some(VideoTag::Hvc1)), Just(Some(VideoTag::Dvh1))],
             dolby_vision in any::<bool>(),
             name in "[^\0/]{1,40}",
+            setup in setup(),
+            size in (0u32..10_000, 0u32..10_000),
         ) {
             let input = format!("/media/{name}");
             let d = decision(v, au);
@@ -762,6 +882,8 @@ mod tests {
                 input: Path::new(&input),
                 decision: &d,
                 encoder: if x264 { Encoder::X264 } else { Encoder::OpenH264 },
+                video: &setup,
+                source_size: size,
                 start_segment: start,
                 start_ms,
                 video_tag: tag,
