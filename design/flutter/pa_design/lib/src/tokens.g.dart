@@ -164,6 +164,32 @@ abstract final class PaTokens {
   static const double cardFocusScale = 1.08;
   /// `card.focus.shadow`
   static const BoxShadow cardFocusShadow = BoxShadow(color: Color(0x8C000000), offset: Offset(0.0, 20.0), blurRadius: 50.0, spreadRadius: 0.0);
+  /// `card.hover.scale`
+  static const double cardHoverScale = 1.08;
+  /// `card.press.scale`
+  static const double cardPressScale = 0.97;
+  /// `card.disabled.opacity`
+  static const double cardDisabledOpacity = 0.45;
+  /// `card.progress.fill`
+  static const Color cardProgressFill = Color(0xFF00777D);
+  /// `card.progress.height`
+  static const double cardProgressHeight = 4.0;
+  /// `card.preview.width`
+  static const double cardPreviewWidth = 320.0;
+  /// `card.preview.gap`
+  static const double cardPreviewGap = 16.0;
+  /// `card.preview.margin`
+  static const double cardPreviewMargin = 16.0;
+  /// `card.preview.radius`
+  static const double cardPreviewRadius = 24.0;
+  /// `card.inset`
+  static const double cardInset = 8.0;
+  /// `card.badge-gap`
+  static const double cardBadgeGap = 4.0;
+  /// `card.text-gap`
+  static const double cardTextGap = 8.0;
+  /// `card.row.gap`
+  static const double cardRowGap = 16.0;
   /// `button.radius`
   static const double buttonRadius = 9999.0;
   /// `button.primary.bg`
@@ -236,6 +262,7 @@ final class PaColorScheme {
     required this.glassThickHighlight,
     required this.glassThickFallback,
     required this.posterProgressTrack,
+    required this.cardProgressTrack,
     required this.buttonSecondaryBg,
     required this.buttonSecondaryLabel,
     required this.buttonFocusedBg,
@@ -287,6 +314,7 @@ final class PaColorScheme {
     glassThickHighlight: Color(0x3DFFFFFF),
     glassThickFallback: Color(0xEB16161C),
     posterProgressTrack: Color(0x3DFFFFFF),
+    cardProgressTrack: Color(0x3DFFFFFF),
     buttonSecondaryBg: Color(0x1FFFFFFF),
     buttonSecondaryLabel: Color(0xFFFFFFFF),
     buttonFocusedBg: Color(0xFFFFFFFF),
@@ -338,6 +366,7 @@ final class PaColorScheme {
     glassThickHighlight: Color(0xFFFFFFFF),
     glassThickFallback: Color(0xEBFFFFFF),
     posterProgressTrack: Color(0x29000000),
+    cardProgressTrack: Color(0x29000000),
     buttonSecondaryBg: Color(0xA3FFFFFF),
     buttonSecondaryLabel: Color(0xE6000000),
     buttonFocusedBg: Color(0xFF16161C),
@@ -431,6 +460,8 @@ final class PaColorScheme {
   final Color glassThickFallback;
   /// `poster.progress.track`
   final Color posterProgressTrack;
+  /// `card.progress.track`
+  final Color cardProgressTrack;
   /// `button.secondary.bg`
   final Color buttonSecondaryBg;
   /// `button.secondary.label`

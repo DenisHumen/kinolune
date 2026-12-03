@@ -78,6 +78,19 @@
   --pa-card-aspect-ratio: 1.778;
   --pa-card-focus-scale: 1.08;
   --pa-card-focus-shadow: 0px 20px 50px 0px #0000008c;
+  --pa-card-hover-scale: 1.08;
+  --pa-card-press-scale: 0.97;
+  --pa-card-disabled-opacity: 0.45;
+  --pa-card-progress-fill: #00777d;
+  --pa-card-progress-height: 4px;
+  --pa-card-preview-width: 320px;
+  --pa-card-preview-gap: 16px;
+  --pa-card-preview-margin: 16px;
+  --pa-card-preview-radius: 24px;
+  --pa-card-inset: 8px;
+  --pa-card-badge-gap: 4px;
+  --pa-card-text-gap: 8px;
+  --pa-card-row-gap: 16px;
   --pa-button-radius: 9999px;
   --pa-button-primary-bg: #00777d;
   --pa-button-primary-label: #ffffff;
@@ -137,6 +150,7 @@
   --pa-glass-thick-highlight: #ffffff3d;
   --pa-glass-thick-fallback: #16161ceb;
   --pa-poster-progress-track: #ffffff3d;
+  --pa-card-progress-track: #ffffff3d;
   --pa-button-secondary-bg: #ffffff1f;
   --pa-button-secondary-label: #ffffff;
   --pa-button-focused-bg: #ffffff;
@@ -189,6 +203,7 @@
   --pa-glass-thick-highlight: #ffffff;
   --pa-glass-thick-fallback: #ffffffeb;
   --pa-poster-progress-track: #00000029;
+  --pa-card-progress-track: #00000029;
   --pa-button-secondary-bg: #ffffffa3;
   --pa-button-secondary-label: #000000e6;
   --pa-button-focused-bg: #16161c;
@@ -431,6 +446,7 @@
   --pa-state-watched: #c27580;
   --pa-badge-new: #c27580;
   --pa-poster-progress-fill: #c27580;
+  --pa-card-progress-fill: #c27580;
   --pa-button-primary-bg: #c27580;
   --pa-button-primary-label: #161214;
   --pa-bg-base: #161214;
@@ -474,6 +490,7 @@
   --pa-glass-thick-highlight: #efe6e629;
   --pa-glass-thick-fallback: #251c1ff2;
   --pa-poster-progress-track: #efe6e63d;
+  --pa-card-progress-track: #efe6e63d;
   --pa-button-secondary-bg: #251c1f80;
   --pa-button-secondary-label: #efe6e6;
   --pa-button-focused-bg: #efe6e6;

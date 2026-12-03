@@ -229,6 +229,32 @@ public enum PaTokens {
     public static let cardFocusScale: Double = 1.08
     /// `card.focus.shadow`
     public static let cardFocusShadow: PaShadow = PaShadow(color: Color(paRGB: 0x000000, opacity: 0.55), x: 0, y: 20, blur: 50, spread: 0)
+    /// `card.hover.scale`
+    public static let cardHoverScale: Double = 1.08
+    /// `card.press.scale`
+    public static let cardPressScale: Double = 0.97
+    /// `card.disabled.opacity`
+    public static let cardDisabledOpacity: Double = 0.45
+    /// `card.progress.fill`
+    public static let cardProgressFill: Color = Color(paRGB: 0x00777D)
+    /// `card.progress.height`
+    public static let cardProgressHeight: CGFloat = 4
+    /// `card.preview.width`
+    public static let cardPreviewWidth: CGFloat = 320
+    /// `card.preview.gap`
+    public static let cardPreviewGap: CGFloat = 16
+    /// `card.preview.margin`
+    public static let cardPreviewMargin: CGFloat = 16
+    /// `card.preview.radius`
+    public static let cardPreviewRadius: CGFloat = 24
+    /// `card.inset`
+    public static let cardInset: CGFloat = 8
+    /// `card.badge-gap`
+    public static let cardBadgeGap: CGFloat = 4
+    /// `card.text-gap`
+    public static let cardTextGap: CGFloat = 8
+    /// `card.row.gap`
+    public static let cardRowGap: CGFloat = 16
     /// `button.radius`
     public static let buttonRadius: CGFloat = 9999
     /// `button.primary.bg`
@@ -301,6 +327,7 @@ public struct PaColorScheme {
         glassThickHighlight: Color(paRGB: 0xFFFFFF, opacity: 0.24),
         glassThickFallback: Color(paRGB: 0x16161C, opacity: 0.92),
         posterProgressTrack: Color(paRGB: 0xFFFFFF, opacity: 0.24),
+        cardProgressTrack: Color(paRGB: 0xFFFFFF, opacity: 0.24),
         buttonSecondaryBg: Color(paRGB: 0xFFFFFF, opacity: 0.12),
         buttonSecondaryLabel: Color(paRGB: 0xFFFFFF),
         buttonFocusedBg: Color(paRGB: 0xFFFFFF),
@@ -352,6 +379,7 @@ public struct PaColorScheme {
         glassThickHighlight: Color(paRGB: 0xFFFFFF),
         glassThickFallback: Color(paRGB: 0xFFFFFF, opacity: 0.92),
         posterProgressTrack: Color(paRGB: 0x000000, opacity: 0.16),
+        cardProgressTrack: Color(paRGB: 0x000000, opacity: 0.16),
         buttonSecondaryBg: Color(paRGB: 0xFFFFFF, opacity: 0.64),
         buttonSecondaryLabel: Color(paRGB: 0x000000, opacity: 0.9),
         buttonFocusedBg: Color(paRGB: 0x16161C),
@@ -445,6 +473,8 @@ public struct PaColorScheme {
     public let glassThickFallback: Color
     /// `poster.progress.track`
     public let posterProgressTrack: Color
+    /// `card.progress.track`
+    public let cardProgressTrack: Color
     /// `button.secondary.bg`
     public let buttonSecondaryBg: Color
     /// `button.secondary.label`
