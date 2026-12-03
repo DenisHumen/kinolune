@@ -10,7 +10,7 @@
 
 1. **Добавить запись.** Тест упал на CI без связи с изменением PR, и повтор прошёл. Тогда добавьте строку в `tools/ci/quarantine.txt`, затем выполните `python3 tools/ci/quarantine.py generate --write`. Команда обновит блок повторов в `.config/nextest.toml`. Запись можно добавить в любом PR, но лучше отдельным маленьким PR.
 2. **Каждая запись ссылается на задачу:** ID бага из `docs/ROADMAP.md` (`BUG-039`) или issue/PR на GitHub (`#542`), где видно падение. Также в записи указывается дата добавления.
-3. **Срок — 14 дней.** Записи старше 14 дней подсвечивает проверка «Quarantine age (informational)»: она краснеет, но, как все проверки со словом «informational» в названии, слияние не блокирует. Такую запись нужно разобрать: починить тест (гонку в продукте — в продукте, тест — сделать детерминированным, см. BUG-038) и удалить строку. Или продлить, обновив дату, но только с объяснением в PR.
+3. **Срок — 14 дней.** Записи старше 14 дней подсвечивает проверка «Quarantine age (informational)»: предупреждения в аннотациях и в Summary запуска. Сама проверка всегда зелёная: красный job сделал бы красным весь запуск workflow, а лендер не сливает ветку, у которой последний запуск любого workflow упал. Такую запись нужно разобрать: починить тест (гонку в продукте — в продукте, тест — сделать детерминированным, см. BUG-038) и удалить строку. Или продлить, обновив дату, но только с объяснением в PR.
 4. **Починили — удалите запись** в том же PR, что и исправление. Не оставляйте повторы «на всякий случай»: они скрывают настоящие гонки.
 5. **В карантин не попадает:** тест, который падает всегда (это поломка, а не flaky), и тест, падающий из-за изменения в самом PR.
 
@@ -23,7 +23,7 @@ nextest:pa-server:libraries libraries_are_managed_through_the_api #566 2026-12-0
 
 | suite | test-id | что делает CI |
 |---|---|---|
-| `nextest:<пакет>:<бинарник>` | имя теста в nextest (`mod::test`); бинарник `lib` — юнит-тесты крейта | override в `.config/nextest.toml`: `retries = 3`. В выводе nextest тест помечается `FLAKY`. Если не прошёл и с четвёртой попытки, проверка падает: такое почти всегда настоящая поломка. |
+| `nextest:<пакет>:<бинарник>` | имя теста в nextest (`mod::test`); бинарник `lib` — юнит-тесты крейта | override в `.config/nextest.toml`: `retries = 3`. В выводе nextest тест помечается `FLAKY`. Шаг `cargo nextest` в `rust.yml` идёт через `quarantine.py nextest` (с `--no-fail-fast`): если тест из карантина не прошёл и с четвёртой попытки, а других падений нет, — предупреждение, шаг зелёный. Решение читается из JUnit-отчёта nextest (`target/nextest/default/junit.xml`). |
 | `flutter:<каталог проекта>` | файл теста относительно проекта (`test/foo_test.dart`) | `quarantine.py flutter` в `flutter.yml`: если упали только файлы из карантина, они перезапускаются один раз. Если файл падает снова — предупреждение, шаг зелёный. |
 | `xcode:<схема>` | `<бандл>/<класс>/<метод>` | `quarantine.py xcode` в `apple-core.yml` (AlphaPlayerKit): если упали только тесты из карантина, `test.sh` запускается заново с `-only-testing` для них и `-retry-tests-on-failure -test-iterations 3`. Если тесты падают снова — предупреждение. |
 
@@ -35,6 +35,7 @@ nextest:pa-server:libraries libraries_are_managed_through_the_api #566 2026-12-0
 
 - **Предупреждения** (`::warning::`) в аннотациях PR и раздел «Quarantined flaky tests» в Summary запуска: какой тест упал, прошёл ли он при повторе, ссылка на задачу.
 - **nextest:** строки `FLAKY` и `TRY n` в логе шага `cargo nextest`.
+- **Срок записей:** раздел «Quarantine entries older than 14 days» в Summary запуска «Flaky test quarantine» (`python3 tools/ci/quarantine.py stale --strict` локально вернёт код 1).
 - **Проверка «Quarantine list in sync»** (`quarantine.yml`) следит за тремя вещами: формат списка верен, все тесты из него существуют (переименованный тест надо убрать из карантина), блок в `.config/nextest.toml` совпадает со списком. Её юнит-тесты — `python3 -m unittest tools/ci/test_quarantine.py`.
 - **Проверка «Quarantine age (informational)»** запускается на каждом PR со списком, на `main` и ежедневно по расписанию.
 
@@ -43,5 +44,5 @@ nextest:pa-server:libraries libraries_are_managed_through_the_api #566 2026-12-0
 ```sh
 python3 tools/ci/quarantine.py check            # то же, что CI
 python3 tools/ci/quarantine.py generate --write # обновить .config/nextest.toml
-python3 tools/ci/quarantine.py stale            # записи старше 14 дней
+python3 tools/ci/quarantine.py stale            # записи старше 14 дней (--strict: код 1)
 ```

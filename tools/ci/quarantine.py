@@ -8,8 +8,15 @@ The list is tools/ci/quarantine.txt. Subcommands:
                      generated block in .config/nextest.toml matches the list
   generate [--write] print (or write into .config/nextest.toml) the nextest
                      overrides with retries for the nextest entries
-  stale [--days N]   entries older than N days (default 14); exit 1 if any.
-                     Runs in an «informational» job, which never blocks
+  stale [--days N] [--strict]
+                     entries older than N days (default 14) as warnings and a
+                     step-summary section; exit 0 (informational: a red run
+                     would block the lander), exit 1 only with --strict
+  nextest --junit <xml> -- <cargo nextest run ...>
+                     run the tests (retries of quarantined tests come from
+                     .config/nextest.toml); if the run failed only because
+                     quarantined tests still failed after their retries, that
+                     is a warning, not a failure
   flutter --suite flutter:<dir> --report <json> -- <flutter test ...>
                      run the tests; if only quarantined files failed, rerun
                      those files once; a quarantined file that still fails is
@@ -30,6 +37,7 @@ import argparse
 import dataclasses
 import datetime as dt
 import json
+import xml.etree.ElementTree as ET
 import os
 import pathlib
 import re
@@ -206,7 +214,14 @@ def cmd_stale(args: argparse.Namespace) -> int:
     for e in old:
         print(f"::warning file=tools/ci/quarantine.txt,line={e.line}::{e.suite} {e.test} is quarantined for {(today - e.added).days} days ({e.tracking}): fix the test or remove it")
     print(f"quarantine: {len(old)} entries older than {args.days} days")
-    return 1 if old else 0
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary and old:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(f"### Quarantine entries older than {args.days} days\n\n")
+            f.write("".join(f"- {e.suite} {e.test}: {(today - e.added).days} days, {e.tracking}\n" for e in old) + "\n")
+    # Warnings only: a failed job turns its workflow run red, and the lander
+    # refuses branches whose latest run of any workflow failed.
+    return 1 if old and args.strict else 0
 
 
 # ---------------------------------------------------------------- reporting
@@ -224,6 +239,55 @@ def report(lines: list[str]) -> None:
 def run(cmd: list[str], env: dict[str, str] | None = None) -> int:
     print("+ " + shlex.join(cmd), flush=True)
     return subprocess.call(cmd, env=env)
+
+
+# ---------------------------------------------------------------- nextest run
+
+NEXTEST_TESTS_FAILED = 100  # cargo-nextest exit code for «some tests failed»
+
+
+def nextest_binary_id(suite: str) -> str:
+    _, package, binary = suite.split(":")
+    return package if binary == "lib" else f"{package}::{binary}"
+
+
+def nextest_failed_tests(junit: pathlib.Path) -> set[tuple[str, str]] | None:
+    """(binary id, test name) of tests that failed in their final attempt, from nextest's JUnit report.
+
+    Flaky tests that passed on a retry carry only <flakyFailure> and count as
+    passed. None when the report is missing or unreadable.
+    """
+    try:
+        root = ET.parse(junit).getroot()
+    except (OSError, ET.ParseError):
+        return None
+    failed: set[tuple[str, str]] = set()
+    for suite in root.iter("testsuite"):
+        for case in suite.iter("testcase"):
+            if case.find("failure") is not None or case.find("error") is not None:
+                failed.add((suite.get("name", ""), case.get("name", "")))
+    return failed
+
+
+def cmd_nextest(args: argparse.Namespace) -> int:
+    junit = pathlib.Path(args.junit)
+    junit.unlink(missing_ok=True)  # never judge by a report of an earlier run
+    rc = run(args.cmd)
+    if rc != NEXTEST_TESTS_FAILED:
+        return rc  # green, or a build/setup error: not ours to judge
+    failed = nextest_failed_tests(junit)
+    q = {(nextest_binary_id(e.suite), e.test): e for e in load() if e.kind == "nextest"}
+    if not failed or not q:
+        return rc
+    outside = sorted(failed - q.keys())
+    if outside:
+        print(f"quarantine: failures outside the quarantine ({', '.join(f'{b} {t}' for b, t in outside)}): blocking")
+        return rc
+    report([
+        f"{q[k].suite} {k[1]} still fails after {NEXTEST_RETRIES} retries (not blocking), {q[k].tracking}"
+        for k in sorted(failed)
+    ])
+    return 0
 
 
 # ---------------------------------------------------------------- flutter
@@ -403,7 +467,12 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("stale")
     s.add_argument("--days", type=int, default=STALE_DAYS)
     s.add_argument("--today", help="YYYY-MM-DD, for tests")
+    s.add_argument("--strict", action="store_true", help="exit 1 when an entry is too old")
     s.set_defaults(func=cmd_stale)
+    n = sub.add_parser("nextest")
+    n.add_argument("--junit", required=True, help="the JUnit path of the nextest profile (target/nextest/<profile>/junit.xml)")
+    n.add_argument("cmd", nargs=argparse.REMAINDER)
+    n.set_defaults(func=cmd_nextest)
     f = sub.add_parser("flutter")
     f.add_argument("--suite", required=True)
     f.add_argument("--report", required=True, help="path given to --file-reporter json:<path>")

@@ -94,8 +94,86 @@ class Stale(unittest.TestCase):
             path = pathlib.Path(tmp) / "q.txt"
             path.write_text(LIST, encoding="utf-8")
             with mock.patch.object(q, "LIST", path), mock.patch.object(q, "load", lambda p=path: q.parse(p.read_text())[0]):
-                self.assertEqual(q.main(["stale", "--today", "2026-12-15"]), 0)
-                self.assertEqual(q.main(["stale", "--today", "2026-12-16"]), 1)
+                self.assertEqual(q.main(["stale", "--strict", "--today", "2026-12-15"]), 0)
+                self.assertEqual(q.main(["stale", "--strict", "--today", "2026-12-16"]), 1)
+                # Without --strict (CI): warnings only, the workflow stays green.
+                summary = pathlib.Path(tmp) / "summary.md"
+                with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}):
+                    self.assertEqual(q.main(["stale", "--today", "2027-06-01"]), 0)
+                self.assertIn("libraries_are_managed_through_the_api", summary.read_text())
+
+
+# A fake `cargo nextest run`: writes a JUnit report like nextest's to $JUNIT
+# with the tests named in FAILED (a comma list of <binary-id>/<test>) failing
+# in their last attempt and FLAKY ones passing on a retry, exits with $RC.
+FAKE_NEXTEST = r"""
+import os, sys
+failed = [x for x in os.environ.get("FAILED", "").split(",") if x]
+flaky = [x for x in os.environ.get("FLAKY", "").split(",") if x]
+cases = {}
+for x in failed + flaky + ["pa-server::libraries/other_test", "pa-library/profiles::tests::ok"]:
+    b, t = x.split("/", 1)
+    cases.setdefault(b, []).append(t)
+if os.environ.get("NO_REPORT") != "1":
+    with open(os.environ["JUNIT"], "w") as out:
+        out.write('<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="nextest-run">\n')
+        for b, ts in cases.items():
+            out.write(f'<testsuite name="{b}">\n')
+            for t in ts:
+                out.write(f'<testcase name="{t}" classname="{b}">')
+                if f"{b}/{t}" in failed:
+                    out.write('<failure type="test failure"/><rerunFailure type="test failure"/>')
+                elif f"{b}/{t}" in flaky:
+                    out.write('<flakyFailure type="test failure"/>')
+                out.write("</testcase>\n")
+            out.write("</testsuite>\n")
+        out.write("</testsuites>\n")
+sys.exit(int(os.environ.get("RC", "0")))
+"""
+
+
+class NextestRun(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = pathlib.Path(self.tmp.name)
+        (self.dir / "nextest.py").write_text(FAKE_NEXTEST)
+        self.junit = self.dir / "junit.xml"
+        entries, _ = q.parse(LIST)
+        self.patch = mock.patch.object(q, "load", lambda: entries)
+        self.patch.start()
+
+    def tearDown(self) -> None:
+        self.patch.stop()
+        self.tmp.cleanup()
+
+    def wrap(self, rc: int, failed: str = "", flaky: str = "", no_report: bool = False) -> int:
+        env = {"JUNIT": str(self.junit), "RC": str(rc), "FAILED": failed, "FLAKY": flaky,
+               "NO_REPORT": "1" if no_report else "0"}
+        with mock.patch.dict(os.environ, env):
+            return q.main(["nextest", "--junit", str(self.junit), "--", sys.executable, str(self.dir / "nextest.py")])
+
+    def test_green(self) -> None:
+        self.assertEqual(self.wrap(0, flaky="pa-server::libraries/libraries_are_managed_through_the_api"), 0)
+
+    def test_quarantined_still_failing_is_not_blocking(self) -> None:
+        self.assertEqual(self.wrap(100, failed="pa-server::libraries/libraries_are_managed_through_the_api"), 0)
+
+    def test_lib_binary_id(self) -> None:
+        self.assertEqual(self.wrap(100, failed="pa-library/profiles::tests::pin_hash_round_trip"), 0)
+
+    def test_other_failure_blocks(self) -> None:
+        self.assertEqual(self.wrap(100, failed="pa-server::libraries/libraries_are_managed_through_the_api,pa-server::libraries/other_test"), 100)
+
+    def test_same_name_in_another_binary_blocks(self) -> None:
+        self.assertEqual(self.wrap(100, failed="pa-server::sync_hub/libraries_are_managed_through_the_api"), 100)
+
+    def test_build_error_keeps_code(self) -> None:
+        self.assertEqual(self.wrap(101, failed="pa-server::libraries/libraries_are_managed_through_the_api"), 101)
+
+    def test_missing_or_stale_report_blocks(self) -> None:
+        self.junit.write_text('<testsuites><testsuite name="pa-server::libraries"><testcase name="libraries_are_managed_through_the_api"><failure/></testcase></testsuite></testsuites>')
+        self.assertEqual(self.wrap(100, no_report=True), 100)  # the old report is removed first
+        self.assertFalse(self.junit.exists())
 
 
 class Flutter(unittest.TestCase):

@@ -38,8 +38,9 @@ jobs:
         run: python3 tools/ci/quarantine.py check
 
   age:
-    # Red when an entry is older than 14 days; checks named «informational»
-    # never block landing.
+    # Warnings (annotations + step summary) for entries older than 14 days.
+    # Always exits 0: a failed job would turn the whole workflow run red, and
+    # the lander refuses branches whose latest run of any workflow failed.
     name: Quarantine age (informational)
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-24.04
