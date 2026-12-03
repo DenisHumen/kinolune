@@ -66,7 +66,9 @@ impl SafeLink {
         let labels_ok = host
             .split('.')
             .all(|l| !l.is_empty() && !l.starts_with('-') && !l.ends_with('-'));
-        let chars_ok = host.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '.');
+        let chars_ok = host
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == '.');
         if host.is_empty() || !host.contains('.') || !labels_ok || !chars_ok {
             return None;
         }
@@ -136,7 +138,9 @@ const MAX_TEXT: usize = 10_000;
 
 /// Parses a panel text into blocks (see the module docs).
 pub fn parse_markdown(text: &str) -> Vec<Block> {
-    let text = cut(text, MAX_TEXT).replace("\r\n", "\n").replace('\r', "\n");
+    let text = cut(text, MAX_TEXT)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
     let text = strip_html(&text);
     let mut blocks = Vec::new();
     let mut para: Vec<String> = Vec::new();
@@ -315,7 +319,11 @@ fn strip_html(text: &str) -> String {
             && !lower.starts_with("http://")
             && !lower.starts_with("https://");
         if is_tag {
-            if lower.starts_with("br") || lower.starts_with("/p") || lower.starts_with("p ") || lower == "p" {
+            if lower.starts_with("br")
+                || lower.starts_with("/p")
+                || lower.starts_with("p ")
+                || lower == "p"
+            {
                 out.push('\n');
             }
         } else {
@@ -466,7 +474,8 @@ fn autolink(text: &str, bold: bool) -> Vec<Inline> {
         // Trailing punctuation belongs to the sentence.
         while end > 0 {
             let last = tail[..end].chars().next_back().unwrap_or(' ');
-            let unbalanced = last == ')' && tail[..end].matches('(').count() < tail[..end].matches(')').count();
+            let unbalanced =
+                last == ')' && tail[..end].matches('(').count() < tail[..end].matches(')').count();
             if matches!(last, '.' | ',' | ';' | ':' | '!' | '?') || unbalanced {
                 end -= last.len_utf8();
             } else {
@@ -517,7 +526,10 @@ fn merge_text(runs: Vec<Inline>) -> Vec<Inline> {
         match (out.last_mut(), run) {
             (_, Inline::Text { text, .. }) if text.is_empty() => {}
             (
-                Some(Inline::Text { text: prev, bold: pb }),
+                Some(Inline::Text {
+                    text: prev,
+                    bold: pb,
+                }),
                 Inline::Text { text, bold },
             ) if *pb == bold => prev.push_str(&text),
             (_, run) => out.push(run),
@@ -566,7 +578,12 @@ mod tests {
     fn only_http_and_https_with_a_real_host() {
         let ok = SafeLink::parse("https://WWW.Example.com/shop?x=1").unwrap();
         assert_eq!(ok.domain, "example.com");
-        assert_eq!(SafeLink::parse("http://shop.example.org:8080/").unwrap().domain, "shop.example.org");
+        assert_eq!(
+            SafeLink::parse("http://shop.example.org:8080/")
+                .unwrap()
+                .domain,
+            "shop.example.org"
+        );
         for bad in [
             "javascript:alert(1)",
             "data:text/html,hi",
@@ -590,7 +607,10 @@ mod tests {
 
     #[test]
     fn idn_hosts_keep_their_letters() {
-        assert_eq!(SafeLink::parse("https://пример.укр/").unwrap().domain, "пример.укр");
+        assert_eq!(
+            SafeLink::parse("https://пример.укр/").unwrap().domain,
+            "пример.укр"
+        );
     }
 
     #[test]
@@ -609,7 +629,10 @@ mod tests {
                 ]),
                 Block::List {
                     ordered: false,
-                    items: vec![vec![text("one")], vec![link("two", "https://two.example.com")]],
+                    items: vec![
+                        vec![text("one")],
+                        vec![link("two", "https://two.example.com")]
+                    ],
                 },
                 Block::List {
                     ordered: true,
@@ -634,10 +657,15 @@ mod tests {
     #[test]
     fn bare_urls_become_links_without_trailing_punctuation() {
         assert_eq!(
-            parse_markdown("Discord: https://discord.example.gg/abc. Twitter (https://x.example.com/me)"),
+            parse_markdown(
+                "Discord: https://discord.example.gg/abc. Twitter (https://x.example.com/me)"
+            ),
             vec![Block::Paragraph(vec![
                 text("Discord: "),
-                link("https://discord.example.gg/abc", "https://discord.example.gg/abc"),
+                link(
+                    "https://discord.example.gg/abc",
+                    "https://discord.example.gg/abc"
+                ),
                 text(". Twitter ("),
                 link("https://x.example.com/me", "https://x.example.com/me"),
                 text(")"),
@@ -648,7 +676,9 @@ mod tests {
     #[test]
     fn html_images_headings_and_rules_are_cleaned() {
         assert_eq!(
-            parse_markdown("# Rules\n---\n<b>Be nice</b><br>![logo](https://img.example.com/a.png) <script>x</script>"),
+            parse_markdown(
+                "# Rules\n---\n<b>Be nice</b><br>![logo](https://img.example.com/a.png) <script>x</script>"
+            ),
             vec![
                 Block::Paragraph(vec![bold("Rules")]),
                 Block::Paragraph(vec![text("Be nice"), Inline::Break, text("logo x")]),

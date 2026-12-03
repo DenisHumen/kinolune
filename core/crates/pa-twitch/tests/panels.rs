@@ -38,7 +38,11 @@ fn parse(json: &str) -> Result<panels::ChannelPanels, PanelsError> {
     panels::parse_response(response.status, &response.body)
 }
 
-fn client(gql: PanelsGql, transport: &Arc<FixtureTransport>, clock: &Arc<ManualClock>) -> PanelsClient {
+fn client(
+    gql: PanelsGql,
+    transport: &Arc<FixtureTransport>,
+    clock: &Arc<ManualClock>,
+) -> PanelsClient {
     let c = PanelsClient::with_clock(gql, transport.clone(), clock.clone());
     #[cfg(pa_twitch_native)]
     let c = c.with_gql_endpoint("https://gql.test/gql");
@@ -48,18 +52,34 @@ fn client(gql: PanelsGql, transport: &Arc<FixtureTransport>, clock: &Arc<ManualC
 #[test]
 fn panels_parse_into_the_model() {
     let parsed = parse(fx!("gql_panels")).unwrap();
-    assert_eq!(parsed.extensions_hidden, 1, "extension panels are counted, not shown");
-    assert_eq!(parsed.panels.len(), 2, "the empty panel and null are dropped");
+    assert_eq!(
+        parsed.extensions_hidden, 1,
+        "extension panels are counted, not shown"
+    );
+    assert_eq!(
+        parsed.panels.len(),
+        2,
+        "the empty panel and null are dropped"
+    );
 
     let support = &parsed.panels[0];
     assert_eq!(support.id, "901");
     assert_eq!(support.title.as_deref(), Some("Support the stream"));
-    assert_eq!(support.image_url.as_deref(), Some("https://panels.example.com/support.png"));
+    assert_eq!(
+        support.image_url.as_deref(),
+        Some("https://panels.example.com/support.png")
+    );
     let link = support.link.as_ref().unwrap();
     assert_eq!(link.url, "https://shop.example.com/cozy");
     assert_eq!(link.domain, "shop.example.com");
 
-    let [Block::Paragraph(intro), Block::List { ordered: false, items }] = support.body.as_slice()
+    let [
+        Block::Paragraph(intro),
+        Block::List {
+            ordered: false,
+            items,
+        },
+    ] = support.body.as_slice()
     else {
         panic!("paragraph then bullets: {:?}", support.body);
     };
@@ -97,7 +117,10 @@ fn links_that_are_not_http_or_https_are_dropped() {
     assert_eq!(bad.title.as_deref(), Some("Bad links"));
     assert_eq!(bad.link, None, "javascript: is dropped");
     assert_eq!(bad.image_url, None, "a banner must be https");
-    assert!(bad.links().is_empty(), "user-info and ftp links are dropped");
+    assert!(
+        bad.links().is_empty(),
+        "user-info and ftp links are dropped"
+    );
     assert_eq!(
         bad.body,
         vec![Block::Paragraph(vec![Inline::Text {
@@ -109,10 +132,22 @@ fn links_that_are_not_http_or_https_are_dropped() {
 
 #[test]
 fn unknown_channel_and_gql_errors() {
-    assert_eq!(parse(fx!("gql_unknown_channel")).unwrap(), Default::default());
-    assert_eq!(parse(fx!("gql_hash_invalid")), Err(PanelsError::GqlHashInvalid));
-    assert_eq!(parse(fx!("gql_integrity")), Err(PanelsError::IntegrityRequired));
-    assert_eq!(parse(fx!("gql_integrity")).unwrap_err().code(), "integrity_required");
+    assert_eq!(
+        parse(fx!("gql_unknown_channel")).unwrap(),
+        Default::default()
+    );
+    assert_eq!(
+        parse(fx!("gql_hash_invalid")),
+        Err(PanelsError::GqlHashInvalid)
+    );
+    assert_eq!(
+        parse(fx!("gql_integrity")),
+        Err(PanelsError::IntegrityRequired)
+    );
+    assert_eq!(
+        parse(fx!("gql_integrity")).unwrap_err().code(),
+        "integrity_required"
+    );
     assert!(matches!(
         panels::parse_response(500, b"<html>oops</html>"),
         Err(PanelsError::Gql { status: 500, .. })
@@ -238,7 +273,11 @@ async fn full_build_asks_gql_once_a_day() {
     let request = &requests[0];
     assert_eq!(request.url, "https://gql.test/gql");
     assert_eq!(request.header("Client-ID"), Some("test-client-id-not-real"));
-    assert_eq!(request.header("Authorization"), None, "no user token goes to GQL");
+    assert_eq!(
+        request.header("Authorization"),
+        None,
+        "no user token goes to GQL"
+    );
     let body: serde_json::Value = serde_json::from_slice(request.body.as_ref().unwrap()).unwrap();
     assert_eq!(body["operationName"], PANELS_OPERATION);
     assert_eq!(body["variables"]["id"], CHANNEL);
@@ -262,6 +301,9 @@ async fn full_build_asks_gql_once_a_day() {
     assert_eq!(c.panels(CHANNEL).await, Err(PanelsError::GqlHashInvalid));
 
     // Ids that are not numbers never reach GQL.
-    assert!(matches!(c.panels("7001\"}").await, Err(PanelsError::Decode(_))));
+    assert!(matches!(
+        c.panels("7001\"}").await,
+        Err(PanelsError::Decode(_))
+    ));
     assert_eq!(transport.requests().len(), 3);
 }

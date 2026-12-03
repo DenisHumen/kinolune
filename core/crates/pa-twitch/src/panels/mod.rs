@@ -94,7 +94,10 @@ impl Panel {
 
     /// Nothing to show: no title, no image, no link and no text.
     pub fn is_empty(&self) -> bool {
-        self.title.is_none() && self.image_url.is_none() && self.link.is_none() && self.body.is_empty()
+        self.title.is_none()
+            && self.image_url.is_none()
+            && self.link.is_none()
+            && self.body.is_empty()
     }
 }
 
@@ -257,7 +260,11 @@ impl PanelsClient {
     }
 
     /// A client with an injected clock (tests).
-    pub fn with_clock(gql: PanelsGql, transport: Arc<dyn Transport>, clock: Arc<dyn Clock>) -> Self {
+    pub fn with_clock(
+        gql: PanelsGql,
+        transport: Arc<dyn Transport>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         #[cfg(not(pa_twitch_native))]
         let _ = transport;
         Self {
@@ -377,7 +384,13 @@ mod tests {
             body: parse_markdown("Again: https://example.com/a and https://shop.example.com"),
         };
         let panels = ChannelPanels {
-            panels: vec![panel.clone(), Panel { id: "2".into(), ..panel }],
+            panels: vec![
+                panel.clone(),
+                Panel {
+                    id: "2".into(),
+                    ..panel
+                },
+            ],
             extensions_hidden: 0,
         };
         assert_eq!(panels.link_count(), 2);

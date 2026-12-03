@@ -16,7 +16,10 @@ pub(super) const GQL_URL: &str = "https://gql.twitch.tv/gql";
 const MAX_TITLE: usize = 120;
 
 #[cfg(pa_twitch_native)]
-pub(super) fn request_body(settings: &super::GqlPanelsSettings, channel_id: &str) -> serde_json::Value {
+pub(super) fn request_body(
+    settings: &super::GqlPanelsSettings,
+    channel_id: &str,
+) -> serde_json::Value {
     serde_json::json!({
         "operationName": super::PANELS_OPERATION,
         "variables": { "id": channel_id },
