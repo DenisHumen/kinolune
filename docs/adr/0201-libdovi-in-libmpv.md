@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-# ADR-NNNN. libdovi в LGPL-сборке libmpv: статически внутри libplacebo, Rust из рецепта
+# ADR-0201. libdovi в LGPL-сборке libmpv: статически внутри libplacebo, Rust из рецепта
 
 - **Статус:** Принят
 - **Дата:** 2026-12-02
