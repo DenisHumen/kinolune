@@ -2672,5 +2672,10 @@
   "reviewHashNoticesLine": "{count, plural, one{ÅñíÐƁ çóŕŕéçţéð······ {count} ƒíļé ƀý íţš ĥášĥ·······} other{ÅñíÐƁ çóŕŕéçţéð······ {count} ƒíļéš ƀý ţĥéíŕ ĥášĥ········}}",
   "reviewHashNoticesTitle": "[Çóŕŕéçţéð ƀý ÅñíÐƁ ĥášĥ··········]",
   "reviewHashNoticeBody": "[Ţĥé ñáɱé šáíð «······{oldTitle}», ţĥé ĥášĥ šáýš «········{newTitle}»]",
-  "reviewHashNoticesDone": "[Ĝóţ íţ···]"
+  "reviewHashNoticesDone": "[Ĝóţ íţ···]",
+  "twitchRailCollapse": "[Çóļļáþšé ţĥé þáñéļ········]",
+  "twitchRailExpand": "[Éẋþáñð ţĥé þáñéļ·······]",
+  "twitchRailShowMore": "[Šĥóŵ ɱóŕé····]",
+  "twitchRailShowLess": "[Šĥóŵ ļéšš····]",
+  "twitchRailResize": "[Þáñéļ ŵíðţĥ·····]"
 }

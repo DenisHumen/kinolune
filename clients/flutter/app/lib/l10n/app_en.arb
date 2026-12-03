@@ -9767,5 +9767,25 @@
   "reviewHashNoticesDone": "Got it",
   "@reviewHashNoticesDone": {
     "description": "Dialog button: mark the hash notices as seen."
+  },
+  "twitchRailCollapse": "Collapse the panel",
+  "@twitchRailCollapse": {
+    "description": "Followed rail (TWI-047): button that shrinks the side panel to avatars."
+  },
+  "twitchRailExpand": "Expand the panel",
+  "@twitchRailExpand": {
+    "description": "Followed rail: button that widens the side panel back."
+  },
+  "twitchRailShowMore": "Show more",
+  "@twitchRailShowMore": {
+    "description": "Followed rail: shows more channels."
+  },
+  "twitchRailShowLess": "Show less",
+  "@twitchRailShowLess": {
+    "description": "Followed rail: back to the first channels."
+  },
+  "twitchRailResize": "Panel width",
+  "@twitchRailResize": {
+    "description": "Followed rail: drag handle that changes the panel width (screen reader)."
   }
 }
