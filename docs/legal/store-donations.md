@@ -1,13 +1,13 @@
 # Донаты и «чаевые» в store-сборках (LEGAL-008)
 
-> **Черновик для владельца и юриста · 2026-11-25, обновлён 2026-12-03 (Kinolune+, [ADR-NNNN](../adr/NNNN-store-payments-policy.md)). Не юридическая консультация.** Сводка публичных правил App Store, Google Play и Microsoft Store, составленная участниками проекта (с помощью AI-агента) по официальным страницам на дату выше. Правила сторов меняются — перед каждой подачей в стор сверяйтесь с первоисточником. Пометка **[проверить]** — то, что не подтверждено и требует проверки владельцем или юристом.
+> **Черновик для владельца и юриста · 2026-11-25, обновлён 2026-12-03 (Kinolune+, [ADR-0208](../adr/0208-store-payments-policy.md)). Не юридическая консультация.** Сводка публичных правил App Store, Google Play и Microsoft Store, составленная участниками проекта (с помощью AI-агента) по официальным страницам на дату выше. Правила сторов меняются — перед каждой подачей в стор сверяйтесь с первоисточником. Пометка **[проверить]** — то, что не подтверждено и требует проверки владельцем или юристом.
 
 ## Что уже решено
 
 - **Деньги проекта — только добровольные пожертвования** (GitHub Sponsors, Open Collective, Liberapay, Ko-fi; российских площадок нет — [ADR-0142](../adr/0142-no-russian-services.md)). Ссылки — на сайте, в README и в «О программе» full-сборок ([STRATEGY.md](../STRATEGY.md) §4).
 - **store-флейвор** (App Store, Google Play, Microsoft Store) не содержит внешних донат-ссылок ([ADR-0007](../adr/0007-store-full-build-flavors.md)). В коде: `AppFlavor.donationLinks` в `clients/flutter/app/lib/flavor.dart` равен `isFull`, раздел донатов в `about_screen.dart` компилируется только в full-сборку (UI-016).
 - **DEC-003 закрыт** [ADR-0011](../adr/0011-maintainer-decisions-release-0-1.md) п. 2: «в первых store-релизах донатов нет» (вариант 1 из ADR-0007; ADR-0007 обновлён ссылкой). «Чаевые» через IAP (PKG-015) — возможная отдельная задача позже.
-- **Правила оплаты в store-сборках** — [ADR-NNNN](../adr/NNNN-store-payments-policy.md): ссылок на оплату нет, деньги только через биллинг стора, при недоступном биллинге оплата не предлагается (без запасного пути через веб). То же для подписки Kinolune+ (после M13, [ADR-0136](../adr/0136-subscription-ready-architecture.md)).
+- **Правила оплаты в store-сборках** — [ADR-0208](../adr/0208-store-payments-policy.md): ссылок на оплату нет, деньги только через биллинг стора, при недоступном биллинге оплата не предлагается (без запасного пути через веб). То же для подписки Kinolune+ (после M13, [ADR-0136](../adr/0136-subscription-ready-architecture.md)).
 - **Шов в коде** — `clients/flutter/app/lib/store_payments.dart`: `StorePayments.externalPaymentLinks`, `plusPurchase(…)` и `tip(…)` возвращают канал `none` / `storeBilling` / `web`; store-флейвор никогда не получает `web`. Тест `test/store_payments_test.dart` гоняется в обоих флейворах и следит, что адреса платёжных площадок есть только в `branding.dart`.
 
 ## Правила сторов (по официальным текстам)
@@ -52,4 +52,4 @@
 
 ## Связанные документы
 
-[ADR-0007](../adr/0007-store-full-build-flavors.md) · [ADR-NNNN](../adr/NNNN-store-payments-policy.md) · [ADR-0136](../adr/0136-subscription-ready-architecture.md) · [ADR-0011](../adr/0011-maintainer-decisions-release-0-1.md) · [ADR-0142](../adr/0142-no-russian-services.md) · [STRATEGY.md](../STRATEGY.md) §4, §6 · [Анкеты приватности сторов](store-privacy.md) · задачи PKG-015, UI-016, SUB-010, SUB-016, SUB-017 в [ROADMAP](../ROADMAP.md)
+[ADR-0007](../adr/0007-store-full-build-flavors.md) · [ADR-0208](../adr/0208-store-payments-policy.md) · [ADR-0136](../adr/0136-subscription-ready-architecture.md) · [ADR-0011](../adr/0011-maintainer-decisions-release-0-1.md) · [ADR-0142](../adr/0142-no-russian-services.md) · [STRATEGY.md](../STRATEGY.md) §4, §6 · [Анкеты приватности сторов](store-privacy.md) · задачи PKG-015, UI-016, SUB-010, SUB-016, SUB-017 в [ROADMAP](../ROADMAP.md)

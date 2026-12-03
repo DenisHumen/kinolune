@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// LEGAL-008 (ADR-NNNN, docs/adr/NNNN-store-payments-policy.md and
+// LEGAL-008 (ADR-0208, docs/adr/0208-store-payments-policy.md and
 // docs/legal/store-donations.md): where a build may
 // take money. App Store (3.1.1, 3.1.1(a)), Google Play (Payments policy)
 // and Microsoft Store (10.8) builds — the `store` flavor — never link to a
@@ -32,7 +32,7 @@ enum PaymentChannel {
   web,
 }
 
-/// The payment rules of this build (ADR-NNNN).
+/// The payment rules of this build (ADR-0208).
 abstract final class StorePayments {
   /// Whether the build may show links to donation platforms or to any page
   /// whose purpose is to take a payment. False in the store flavor.
