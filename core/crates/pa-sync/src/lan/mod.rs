@@ -30,6 +30,7 @@
 //! together for one app (UI-019).
 
 pub mod election;
+pub mod folder_trust;
 pub mod join;
 pub mod pair;
 pub mod service;

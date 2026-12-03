@@ -174,6 +174,53 @@ def lyrics() -> list[bytes]:
     ]
 
 
+SERVER = FUZZ.parent.parent / "server"
+
+
+def server_literals(globs: list[str], keep) -> list[bytes]:
+    found: list[bytes] = []
+    for pattern in globs:
+        for path in sorted(SERVER.glob(pattern)):
+            found += [lit for lit in rust_literals(path) if keep(lit)]
+    return found
+
+
+def server_range() -> list[bytes]:
+    sizes = [0, 1, 100, 1 << 40]
+    headers = server_literals(["src/media.rs", "tests/media.rs", "tests/stream.rs"],
+                              lambda s: b"bytes" in s or re.fullmatch(rb"\s*\d*-\d*\s*", s) is not None)
+    headers += [b"bytes=0-", b"bytes=-0", b"bytes=0-0,1-1", b"bytes=18446744073709551615-"]
+    return [n.to_bytes(8, "little") + h for n in sizes for h in headers]
+
+
+def server_hls_link() -> list[bytes]:
+    parts = server_literals(["src/transcode/*.rs", "tests/transcode.rs"],
+                            lambda s: s.endswith((b".m4s", b".m3u8", b".mp4")) and len(s) < 64)
+    parts += [b"index.m3u8", b"init.mp4", b"0.m4s", b"007.m4s", b"4294967296.m4s"]
+    tokens = [b"AQAAAAAAAAAABwAAAAAAAABkc2Vzc2lvbg", b"", b"%2e%2e"]
+    return [t + b"/" + p for t in tokens for p in parts]
+
+
+def server_path() -> list[bytes]:
+    return [b"a.mkv", b"/a.mkv", b"Films/b.mkv", b"Films/Sub/c d.srt", b"../secret",
+            b"Films/../../secret", b"out.mkv", b"outdir/s.mkv", b"Films/up/a.mkv",
+            b"in.mkv", b"./a.mkv", b"Films//b.mkv", b"C:\\a.mkv", b"%2e%2e/secret"]
+
+
+def server_matroska() -> list[bytes]:
+    return files(["../../server/tests/fixtures/**/*.mkv"]) + [
+        bytes.fromhex("1a45dfa3") + b"\x80",
+        bytes.fromhex("18538067") + b"\x01\x00\x00\x00\x00\x00\x00\x10" + bytes(16),
+    ]
+
+
+def server_probe() -> list[bytes]:
+    return server_literals(["src/transcode/probe.rs", "src/transcode/decide.rs"],
+                           lambda s: s.lstrip().startswith(b"{")) + [
+        b'{"format":{"format_name":"matroska,webm","duration":"1.5"},"streams":[]}',
+    ]
+
+
 TARGETS = {
     "recognition_path": recognition,
     "m3u_playlist": m3u,
@@ -182,6 +229,11 @@ TARGETS = {
     "webdav_propfind": webdav,
     "skip_markers": skip,
     "lyrics_text": lyrics,
+    "server_range": server_range,
+    "server_hls_link": server_hls_link,
+    "server_path": server_path,
+    "server_matroska_cues": server_matroska,
+    "server_probe_json": server_probe,
 }
 
 

@@ -52,6 +52,7 @@ import 'playback_media3.dart';
 import 'display_match_settings.dart';
 import 'downloads_screen.dart';
 import 'haptics_settings.dart';
+import 'home_live_shelf.dart' show HomeLiveRefresh, homeLiveRefreshOptions;
 import 'onboarding_screen.dart';
 import 'show_detail_screen.dart' show orderLabel;
 import 'sources_screen.dart';
@@ -1555,6 +1556,24 @@ class _TwitchSection extends StatelessWidget {
             subtitle: l.settingsShowTwitchSubtitle,
             value: show,
             onChanged: services.setShowTwitch,
+          ),
+        ),
+        // TWI-046: how often «Сейчас в эфире» on Home asks Twitch.
+        ValueListenableBuilder<Duration>(
+          valueListenable: HomeLiveRefresh.of(services.preferences),
+          builder: (context, period, _) => SettingsChoiceTile<Duration>(
+            key: const ValueKey('settings-home-live-refresh'),
+            icon: Icons.update_rounded,
+            title: l.settingsHomeLiveRefresh,
+            hint: l.settingsHomeLiveRefreshHint,
+            value: period,
+            options: homeLiveRefreshOptions,
+            label: (d) => switch (d.inSeconds) {
+              < 60 => l.settingsHomeLiveEverySeconds(d.inSeconds),
+              60 => l.settingsHomeLiveEveryMinute,
+              _ => l.settingsHomeLiveEveryMinutes(d.inMinutes),
+            },
+            onChanged: HomeLiveRefresh.of(services.preferences).set,
           ),
         ),
         // TWI-009: "X is live" for favourites, with what the platform can
