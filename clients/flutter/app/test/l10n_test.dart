@@ -262,6 +262,8 @@ void main() {
         'nextcloud',
         // UI-057: when the next episode of an ongoing show airs.
         'airing',
+        // UI-064: unpaired folder sync and the server's AniDB account.
+        'ui064',
       ];
       for (final k in _keys(en)) {
         expect(

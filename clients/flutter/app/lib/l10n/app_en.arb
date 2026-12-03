@@ -9684,6 +9684,116 @@
   },
   "twitchWatchLive": "Watch live",
   "twitchWatchOnTwitch": "Watch on Twitch",
+  "ui064AnidbBody": "With an AniDB account the server recognizes anime by the file hash. The password is kept only on the server and sent only over HTTPS.",
+  "@ui064AnidbBody": {
+    "description": "Explains what the server AniDB account does."
+  },
+  "ui064AnidbEmpty": "Enter the AniDB user name and password.",
+  "@ui064AnidbEmpty": {
+    "description": "Validation."
+  },
+  "ui064AnidbHttpsOnly": "The AniDB password is sent only over HTTPS. Connect to the server over HTTPS.",
+  "@ui064AnidbHttpsOnly": {
+    "description": "The server is reached over plain HTTP."
+  },
+  "ui064AnidbNoRun": "The server has not asked AniDB yet.",
+  "@ui064AnidbNoRun": {
+    "description": "No AniDB run since the server started."
+  },
+  "ui064AnidbNotices": "Corrected matches not looked at yet: {count}",
+  "@ui064AnidbNotices": {
+    "description": "Files AniDB moved to another work.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ui064AnidbPassword": "AniDB password",
+  "@ui064AnidbPassword": {
+    "description": "Text field label."
+  },
+  "ui064AnidbPaused": "AniDB asked to wait until {time}; the server goes on by itself.",
+  "@ui064AnidbPaused": {
+    "description": "AniDB paused the server (busy or a ban).",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ui064AnidbRun": "Last run: files: {files} · confirmed: {confirmed} · corrected: {corrected} · not in AniDB: {unknown}",
+  "@ui064AnidbRun": {
+    "description": "Counts of the last AniDB run on the server.",
+    "placeholders": {
+      "files": {
+        "type": "int"
+      },
+      "confirmed": {
+        "type": "int"
+      },
+      "corrected": {
+        "type": "int"
+      },
+      "unknown": {
+        "type": "int"
+      }
+    }
+  },
+  "ui064AnidbRunError": "AniDB answered with an error: {error}",
+  "@ui064AnidbRunError": {
+    "description": "The last AniDB run stopped early.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "ui064AnidbSignIn": "Sign in to AniDB",
+  "@ui064AnidbSignIn": {
+    "description": "Button."
+  },
+  "ui064AnidbSignOut": "Sign out of AniDB",
+  "@ui064AnidbSignOut": {
+    "description": "Button."
+  },
+  "ui064AnidbSignOutConfirm": "Sign the server out of AniDB? Matches found so far stay.",
+  "@ui064AnidbSignOutConfirm": {
+    "description": "Confirmation dialog."
+  },
+  "ui064AnidbSignedIn": "Signed in as {name}",
+  "@ui064AnidbSignedIn": {
+    "description": "The AniDB account the server uses.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ui064AnidbTitle": "AniDB account",
+  "@ui064AnidbTitle": {
+    "description": "Section title in Settings → Server → <server>."
+  },
+  "ui064AnidbUnsupported": "This server does not support AniDB yet: update it.",
+  "@ui064AnidbUnsupported": {
+    "description": "Server older than API 1.9."
+  },
+  "ui064AnidbUser": "AniDB user name",
+  "@ui064AnidbUser": {
+    "description": "Text field label."
+  },
+  "ui064FolderPair": "Connect to the family",
+  "@ui064FolderPair": {
+    "description": "Button: show the ways to join the device family (code, QR, LAN)."
+  },
+  "ui064FolderUnpaired": "Device is not in the family — sync through the folder is off",
+  "@ui064FolderUnpaired": {
+    "description": "Folder sync status when this device is in no device family: the shared folder carries only changes of family members."
+  },
+  "ui064FolderUnpairedHint": "The shared folder carries only changes of your own devices. Connect this device to the family and sync starts by itself.",
+  "@ui064FolderUnpairedHint": {
+    "description": "Explains the unpaired folder sync status."
+  },
   "updatesAllowInstalls": "Allow installs",
   "updatesApkReady": "Version {version} is downloaded and verified.",
   "@updatesApkReady": {

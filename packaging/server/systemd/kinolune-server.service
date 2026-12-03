@@ -13,6 +13,13 @@
 # server.toml (`--config`) and /etc/kinolune-server/env (ALPHA_MEDIA_*).
 # Give the user read access to your media folders (e.g. a shared group) and
 # keep `ReadOnlyPaths` below in sync if you add folders.
+#
+# Key of the secrets file (BUG-044): install-server.sh adds a drop-in with
+#   Environment=ALPHA_MEDIA_SECRETS_KEY_FILE=/etc/kinolune-server/secrets.key
+# (`openssl rand -hex 32`, root:kinolune-server 0640). A credential works
+# too: LoadCredential=secrets-key:<file> ($CREDENTIALS_DIRECTORY/secrets-key).
+# Without either the key lives in the data directory, mixed with
+# /etc/machine-id.
 [Unit]
 Description=Kinolune media server
 Documentation=https://github.com/DenisHumen/kinolune/tree/main/packaging/server

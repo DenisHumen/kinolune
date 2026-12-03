@@ -302,6 +302,55 @@ impl From<pa_remote::admin::LibraryInfo> for CoreServerLibrary {
     }
 }
 
+/// The AniDB account of a server and its last run (SRV-024, UI-064). The
+/// password never comes back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerAnidb {
+    /// An account is set: the server asks AniDB by hash.
+    pub enabled: bool,
+    pub username: Option<String>,
+    /// The last run since the server started, if any.
+    pub last_run: Option<CoreServerAnidbRun>,
+    /// Files AniDB moved to another work that nobody has seen yet.
+    pub unseen_notices: u64,
+}
+
+/// One AniDB run of a server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreServerAnidbRun {
+    pub files: u64,
+    pub asked: u64,
+    pub confirmed: u64,
+    pub corrected: u64,
+    pub unknown: u64,
+    /// AniDB paused the server until then (Unix seconds).
+    pub paused_until: Option<u64>,
+    /// Why the run stopped early (a refused login, …).
+    pub error: Option<String>,
+    /// When it ended (Unix ms).
+    pub finished_at_ms: i64,
+}
+
+impl From<pa_remote::admin::AnidbStatus> for CoreServerAnidb {
+    fn from(s: pa_remote::admin::AnidbStatus) -> Self {
+        Self {
+            enabled: s.enabled,
+            username: s.username,
+            last_run: s.last_run.map(|r| CoreServerAnidbRun {
+                files: r.files,
+                asked: r.asked,
+                confirmed: r.confirmed,
+                corrected: r.corrected,
+                unknown: r.unknown,
+                paused_until: r.paused_until,
+                error: r.error,
+                finished_at_ms: r.finished_at_ms,
+            }),
+            unseen_notices: s.unseen_notices,
+        }
+    }
+}
+
 fn client(address: &str, fingerprint: Option<&str>) -> AdminResult<Client> {
     let address = pa_remote::normalize_address(address)?;
     let trust = match fingerprint.map(str::trim).filter(|f| !f.is_empty()) {
@@ -504,6 +553,24 @@ impl CoreServerAdmin {
         Ok(self.client.leave_family()?)
     }
 
+    /// The AniDB account of this server (SRV-024); `None` for a server
+    /// that does not know AniDB yet.
+    pub fn anidb_status(&self) -> AdminResult<Option<CoreServerAnidb>> {
+        Ok(self.client.anidb_status()?.map(Into::into))
+    }
+
+    /// Sets the AniDB account of this server; it starts matching by hash at
+    /// once. The password is kept only on the server and travels only over
+    /// HTTPS.
+    pub fn set_anidb(&self, username: String, password: String) -> AdminResult<CoreServerAnidb> {
+        Ok(self.client.set_anidb(username.trim(), &password)?.into())
+    }
+
+    /// Removes the AniDB account of this server.
+    pub fn remove_anidb(&self) -> AdminResult<()> {
+        Ok(self.client.remove_anidb()?)
+    }
+
     /// `host:port` of this server, as other members link to it.
     #[frb(sync)]
     pub fn peer_address(&self) -> String {
@@ -613,6 +680,22 @@ mod tests {
         assert_eq!(code(pa_remote::Error::Status(409, "x".into())), "conflict");
         assert_eq!(code(pa_remote::Error::Status(400, "x".into())), "invalid");
         assert_eq!(code(pa_remote::Error::Network("x".into())), "network");
+    }
+
+    #[test]
+    fn anidb_maps_without_the_password() {
+        let s: pa_remote::admin::AnidbStatus = serde_json::from_value(serde_json::json!({
+            "enabled": true, "username": "neko", "unseen_notices": 1,
+            "last_run": {"files": 3, "asked": 3, "confirmed": 2, "corrected": 1,
+                "unknown": 0, "paused_until": null, "error": "login refused",
+                "finished_at_ms": 7}
+        }))
+        .unwrap();
+        let c = CoreServerAnidb::from(s);
+        assert_eq!(c.username.as_deref(), Some("neko"));
+        let run = c.last_run.unwrap();
+        assert_eq!((run.files, run.corrected), (3, 1));
+        assert_eq!(run.error.as_deref(), Some("login refused"));
     }
 
     #[test]

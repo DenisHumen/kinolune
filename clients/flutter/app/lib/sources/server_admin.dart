@@ -201,6 +201,55 @@ class ServerEvent {
   final String? error;
 }
 
+/// One AniDB run of the server (SRV-024).
+class ServerAnidbRun {
+  const ServerAnidbRun({
+    this.files = 0,
+    this.asked = 0,
+    this.confirmed = 0,
+    this.corrected = 0,
+    this.unknown = 0,
+    this.pausedUntil,
+    this.error,
+    this.finishedAt,
+  });
+
+  /// Files that qualified (an ed2k hash, anime or unmatched).
+  final int files;
+  final int asked;
+  final int confirmed;
+
+  /// Files AniDB moved to another work.
+  final int corrected;
+  final int unknown;
+
+  /// AniDB asked the server to wait until then.
+  final DateTime? pausedUntil;
+
+  /// Why the run stopped early, as the server says it.
+  final String? error;
+  final DateTime? finishedAt;
+}
+
+/// The AniDB account of the server (SRV-024, UI-064). The password never
+/// comes back from the server.
+class ServerAnidb {
+  const ServerAnidb({
+    this.enabled = false,
+    this.username,
+    this.lastRun,
+    this.unseenNotices = 0,
+  });
+
+  /// An account is set: the server matches anime by file hash.
+  final bool enabled;
+  final String? username;
+  final ServerAnidbRun? lastRun;
+
+  /// Files AniDB moved to another work that nobody has looked at yet.
+  final int unseenNotices;
+}
+
 /// The owner's session on one server.
 abstract class ServerSession {
   /// `https://host:port`.
@@ -221,6 +270,20 @@ abstract class ServerSession {
 
   /// Scans library [id] again; null: every library.
   Future<void> rescan([int? id]);
+
+  /// The AniDB account of the server (SRV-024); null for a server that
+  /// does not know AniDB yet.
+  Future<ServerAnidb?> anidb();
+
+  /// Sets the AniDB account; the server keeps the password and starts
+  /// matching at once. Only over HTTPS.
+  Future<ServerAnidb> setAnidb({
+    required String username,
+    required String password,
+  });
+
+  /// Removes the AniDB account of the server.
+  Future<void> removeAnidb();
 
   /// Live events while listened to.
   Stream<ServerEvent> events();
