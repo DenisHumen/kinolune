@@ -30,11 +30,13 @@ FROM ${RUST_IMAGE} AS build
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY . .
+# --features twitch: Twitch recordings on the server (SRV-016; the image is
+# a full-flavour channel, ADR-0007).
 ENV CARGO_PROFILE_RELEASE_STRIP=symbols \
     CARGO_TERM_COLOR=never
 RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=kinolune-server-target,target=/src/target \
-    cargo build --locked --release -p pa-server --bin alpha-media \
+    cargo build --locked --release -p pa-server --features twitch --bin alpha-media \
  && install -D -m 0755 target/release/alpha-media /out/usr/local/bin/alpha-media \
  && mkdir -p /out/var/lib/kinolune-server /out/var/lib/kinolune-keys /out/media \
  && chmod 0700 /out/var/lib/kinolune-keys \

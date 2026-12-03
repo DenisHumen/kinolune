@@ -41,6 +41,7 @@ on:
       - "core/crates/pa-cloud/**"
       - "core/crates/pa-discovery/**"
       - "core/crates/pa-dlna/**"
+      - "core/crates/pa-flavor/**"
       - "core/crates/pa-imagecache/**"
       - "core/crates/pa-jellyfin/**"
       - "core/crates/pa-jobs/**"
@@ -68,6 +69,10 @@ on:
       - "core/crates/pa-subsonic/**"
       - "core/crates/pa-sync/**"
       - "core/crates/pa-trickplay/**"
+      - "core/crates/pa-twitch/**"
+      - "core/crates/pa-twitch-archive/**"
+      - "core/crates/pa-twitch-chat/**"
+      - "core/crates/pa-twitch-live/**"
       - "core/crates/pa-update/**"
       - "core/crates/pa-vfs/**"
       - "core/crates/pa-vfs-ftp/**"
@@ -175,7 +180,7 @@ jobs:
       # No Rust cache on purpose: these binaries are published, so they are
       # built from scratch (no cache poisoning); a build takes a few minutes.
       - name: Build
-        run: cargo build --locked --release -p pa-server --bin alpha-media --target "$TARGET"
+        run: cargo build --locked --release -p pa-server --features twitch --bin alpha-media --target "$TARGET"
       - name: Smoke test (/health)
         run: packaging/server/test/binary-smoke.sh bin "target/$TARGET/release/alpha-media"
       - name: systemd unit (systemctl start in a systemd container)
