@@ -250,6 +250,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
       tv: widget.formFactor == FormFactor.tv,
       phone: widget.formFactor == FormFactor.phone,
       notifier: _remoteInputNotifier,
+      appNotifier: _services.notifier,
       // SYNC-015: «“TV” wants to join» on every trusted device.
       child: FamilyJoinHost(
         sync: _services.sync,

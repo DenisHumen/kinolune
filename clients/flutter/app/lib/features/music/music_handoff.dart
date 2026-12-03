@@ -21,6 +21,7 @@ import 'package:pa_player/pa_player.dart'
     show MusicPlayerController, MusicQueue, PlayRequest, musicRequestFromJson;
 
 import '../../notices/in_app_notices.dart';
+import '../../notices/notifier.dart';
 import '../../sync/device_sync.dart';
 
 /// Version of the handoff JSON.
@@ -158,7 +159,7 @@ class MusicHandoffController extends ChangeNotifier {
     required this.sync,
     required this.player,
     required this.libraryTracks,
-    this.notices,
+    this.notifier,
     DateTime Function()? clock,
     this.pullTimeout = const Duration(seconds: 5),
   }) : _clock = clock ?? DateTime.now;
@@ -170,7 +171,8 @@ class MusicHandoffController extends ChangeNotifier {
   /// cannot be read.
   final Future<Iterable<PlayRequest>?> Function() libraryTracks;
 
-  final InAppNotices? notices;
+  /// Where the "sent to" / "received from" banners go (SUB-005).
+  final Notifier? notifier;
   final DateTime Function() _clock;
 
   /// How long «Забрать сюда» waits for the other device.
@@ -218,7 +220,7 @@ class MusicHandoffController extends ChangeNotifier {
     );
     if (id == null) return false;
     player.pause();
-    notices?.post(
+    notifier?.post(
       InAppNotice(
         id: 'music-handoff',
         kind: InAppNoticeKind.handoff,
@@ -308,7 +310,7 @@ class MusicHandoffController extends ChangeNotifier {
     if (currentKept) player.seek(start);
     player.resume();
     final from = f.deviceName ?? f.deviceId;
-    notices?.post(
+    notifier?.post(
       InAppNotice(
         id: 'music-handoff',
         kind: InAppNoticeKind.handoff,
