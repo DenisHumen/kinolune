@@ -157,6 +157,59 @@ pub struct Config {
     pub trickplay: TrickplayConfig,
     /// Where the key of the secrets file comes from (BUG-044).
     pub secrets: SecretsConfig,
+    /// Storage targets, quotas and retention (SRV-015).
+    pub storage: StorageConfig,
+}
+
+/// Storage of the server (`[storage]`, SRV-015): targets jobs write to,
+/// their quota and free-space reserve, the monitor and the cleanup.
+/// Targets can also be added from an app (`PUT /api/v1/storage/targets/{id}`);
+/// the ones here are applied at every start and win over the API.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StorageConfig {
+    /// How often free space is checked, seconds. Jobs of a target below
+    /// its reserve are paused and the administrators get `storage.alert`.
+    pub monitor_secs: u64,
+    /// How often retention runs (the `cleanup` job), hours; also once at
+    /// start. `0`: only on request.
+    pub cleanup_hours: u64,
+    /// Targets (`[[storage.targets]]`).
+    pub targets: Vec<StorageTargetConfig>,
+}
+
+impl Default for StorageConfig {
+    fn default() -> Self {
+        Self {
+            monitor_secs: 60,
+            cleanup_hours: 6,
+            targets: Vec::new(),
+        }
+    }
+}
+
+/// One storage target (`[[storage.targets]]`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StorageTargetConfig {
+    /// `[a-z0-9_-]+`; jobs refer to it.
+    pub id: String,
+    /// `library`, `downloads`, `recordings` or `transcode_cache`.
+    pub kind: String,
+    /// Absolute path of the folder (one volume).
+    pub path: PathBuf,
+    /// At most this many GiB of kept files.
+    #[serde(default)]
+    pub quota_gb: Option<u64>,
+    /// At most this share of the volume, percent.
+    #[serde(default)]
+    pub quota_percent: Option<u8>,
+    /// Keep at least this many GiB free.
+    #[serde(default)]
+    pub reserve_gb: Option<u64>,
+    /// Keep at least this share of the volume free, percent.
+    #[serde(default)]
+    pub reserve_percent: Option<u8>,
 }
 
 /// Key of the server's secrets file (`[secrets]`, BUG-044).
@@ -467,6 +520,7 @@ impl Default for Config {
             anidb: AnidbConfig::default(),
             trickplay: TrickplayConfig::default(),
             secrets: SecretsConfig::default(),
+            storage: StorageConfig::default(),
         }
     }
 }

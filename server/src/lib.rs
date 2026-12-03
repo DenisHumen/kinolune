@@ -47,6 +47,7 @@ pub mod stream;
 pub mod sync;
 pub mod tls;
 pub mod transcode;
+pub mod storage;
 pub mod trickplay;
 
 use std::future::Future;
@@ -235,6 +236,8 @@ pub struct Server {
     anidb: anidb::AnidbControl,
     /// Trickplay previews (SRV-024).
     previews: trickplay::Previews,
+    /// Storage targets, quotas, retention (SRV-015).
+    storage: storage::Storage,
 }
 
 impl Server {
@@ -258,7 +261,7 @@ impl Server {
             .map(|a| a.to_string());
         let activity = activity::Activity::default();
         let events = events::Events::default();
-        let (library, media, hub, auth, jobs, tls, family, anidb, previews) = {
+        let (library, media, hub, auth, jobs, tls, family, anidb, previews, storage) = {
             let path = path.clone();
             let sync_config = config.sync.clone();
             let auth_config = config.auth.clone();
@@ -268,6 +271,7 @@ impl Server {
             let trickplay_config = config.trickplay.clone();
             let transcode_config = config.transcode.clone();
             let secrets_config = config.secrets.clone();
+            let storage_config = config.storage.clone();
             let data_dir = data_dir.to_owned();
             let activity = activity.clone();
             let events = events.clone();
@@ -324,8 +328,16 @@ impl Server {
                     media.clone(),
                 )?;
                 previews.register(&jobs);
+                // SRV-015: admission by free space, the monitor, cleanup.
+                let storage = storage::Storage::open(
+                    &path,
+                    &storage_config,
+                    std::sync::Arc::new(pa_storage::SystemFs),
+                    jobs.queue(),
+                    &events,
+                )?;
                 Ok::<_, Error>((
-                    library, media, hub, auth, jobs, tls, family, anidb, previews,
+                    library, media, hub, auth, jobs, tls, family, anidb, previews, storage,
                 ))
             })
             .await
@@ -375,6 +387,7 @@ impl Server {
         Ok(Self {
             anidb,
             previews,
+            storage,
             transcoder,
             optimizer,
             listener,
@@ -481,6 +494,11 @@ impl Server {
     /// Trickplay previews (SRV-024).
     pub fn previews(&self) -> &trickplay::Previews {
         &self.previews
+    }
+
+    /// Storage targets, quotas, retention and the trash (SRV-015).
+    pub fn storage(&self) -> &storage::Storage {
+        &self.storage
     }
 
     /// The transcode manager (SRV-008).
@@ -607,6 +625,15 @@ impl Server {
         let housekeeping = self.transcoder.start_housekeeping();
         // Jobs run from now on; `playback.now` follows the sync hub.
         let driver = self.jobs.start();
+        // SRV-015: pause jobs of targets short of space, tell the admins;
+        // retention runs as the `cleanup` job.
+        let storage_monitor = {
+            let storage = self.storage.clone();
+            tokio::task::spawn_blocking(move || storage.start_monitor())
+                .await
+                .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+        };
+        let storage_cleanup = self.storage.schedule_cleanup(self.jobs.clone());
         let playback = self.events.forward_playback(&self.hub);
         // Scans of the libraries manager (SRV-005) show on the event
         // stream as `scan.progress` and `library.updated` (SRV-011).
@@ -736,6 +763,10 @@ impl Server {
         playback.abort();
         library_events.abort();
         previews_after_scans.abort();
+        if let Some(cleanup) = storage_cleanup {
+            cleanup.abort();
+        }
+        let _ = tokio::task::spawn_blocking(move || drop(storage_monitor)).await;
         {
             let libraries = self.libraries.clone();
             let _ = tokio::task::spawn_blocking(move || libraries.stop()).await;
