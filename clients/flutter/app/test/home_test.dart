@@ -80,7 +80,8 @@ void main() {
   // row.
   testWidgets('the Continue row subscribes again without errors', (t) async {
     final s = await twitchServices();
-    setSurface(t, const Size(1280, 480));
+    // Tall enough for the Continue row under «Сейчас в эфире» (TWI-046).
+    setSurface(t, const Size(1280, 720));
     await t.pumpWidget(testApp(s));
     await settle(t);
     final pos = t.state<ScrollableState>(_homeScroll).position;
