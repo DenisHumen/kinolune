@@ -29,6 +29,10 @@ const kOpenSubtitlesUrl = 'https://www.opensubtitles.com';
 
 /// Privacy policy and third-party notices in the repository (About, Privacy).
 const kPrivacyPolicyUrl = '$kRepoUrl/blob/main/docs/legal/privacy-policy.md';
+
+/// Terms of the paid subscription, linked from the paywall (SUB-016, App
+/// Store Guideline 3.1.2). A draft until SUB-017 publishes them on the site.
+const kPlusTermsUrl = '$kRepoUrl/blob/main/docs/legal/kinolune-plus-terms.md';
 const kThirdPartyNoticesUrl =
     '$kRepoUrl/blob/main/packaging/app/THIRD-PARTY-NOTICES.md';
 

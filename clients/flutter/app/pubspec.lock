@@ -833,6 +833,20 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  pa_purchases:
+    dependency: "direct main"
+    description:
+      path: "../packages/pa_purchases"
+      relative: true
+    source: path
+    version: "0.1.0"
+  pa_store_billing:
+    dependency: "direct main"
+    description:
+      path: "../packages/pa_store_billing"
+      relative: true
+    source: path
+    version: "0.1.0"
   package_config:
     dependency: transitive
     description:

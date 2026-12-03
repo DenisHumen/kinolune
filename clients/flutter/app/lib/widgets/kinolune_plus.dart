@@ -13,6 +13,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../branding.dart';
+import '../plus/plus_store_button.dart';
 
 /// Whether the subscription has launched (M13). Until then nothing paid is
 /// shown, whatever the entitlements say.
@@ -58,20 +59,40 @@ class KinolunePlusBadge extends StatelessWidget {
   }
 }
 
-/// Where the account and the subscription will live in Settings and About.
-/// Builds nothing before the launch (M13).
+/// The subscription's name as a title (the paywall, SUB-016): the one
+/// place besides the badge that spells it.
+class KinolunePlusName extends StatelessWidget {
+  const KinolunePlusName({super.key, this.style});
+
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Text(kPlusName, style: style);
+}
+
+/// Where the account and the subscription live in Settings and About.
+/// Builds nothing before the launch (M13). After it: the name and, in store
+/// builds with the store's billing, the button to the paywall (SUB-016,
+/// [PlusStoreButton]); full builds never offer store purchases (ADR-0208).
 class KinolunePlusAccountSlot extends StatelessWidget {
   const KinolunePlusAccountSlot({super.key});
 
   @override
   Widget build(BuildContext context) {
     if (!_launched) return const SizedBox.shrink();
-    // SUB-010 fills this in (sign-in, plan, manage). Until then a launched
-    // build shows only the name, so the place is visible in tests.
+    // SUB-010 fills the rest in (sign-in, plan, manage).
     return const Padding(
       key: ValueKey('kinolune-plus-account'),
       padding: EdgeInsets.symmetric(vertical: 8),
-      child: Align(alignment: Alignment.centerLeft, child: KinolunePlusBadge()),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [KinolunePlusBadge(), PlusStoreButton()],
+        ),
+      ),
     );
   }
 }

@@ -264,6 +264,8 @@ void main() {
         'airing',
         // UI-064: unpaired folder sync and the server's AniDB account.
         'ui064',
+        // SUB-016: the Kinolune+ paywall and its account row.
+        'plus',
       ];
       for (final k in _keys(en)) {
         expect(

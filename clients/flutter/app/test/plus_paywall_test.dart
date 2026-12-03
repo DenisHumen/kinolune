@@ -1,0 +1,430 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-016: the Kinolune+ paywall over fake store backends — plans with the
+// store's prices and the trial, buy, cancel, pending, errors, «Восстановить
+// покупки», terms and privacy links, the store's renewal terms, the result
+// in PlusEntitlements and the token exchange with an account; the account
+// row only in store builds after the launch (ADR-0208, hidden until M13).
+//   flutter test test/plus_paywall_test.dart
+//   flutter test --dart-define=KINOLUNE_FLAVOR=full test/plus_paywall_test.dart
+
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/branding.dart';
+import 'package:kinolune/flavor.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/plus/plus_entitlements.dart';
+import 'package:kinolune/plus/plus_paywall.dart';
+import 'package:kinolune/plus/plus_purchase_controller.dart';
+import 'package:kinolune/plus/plus_store.dart';
+import 'package:kinolune/services/external_links.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_purchases/pa_purchases.dart';
+
+final ru = lookupAppLocalizations(const Locale('ru'));
+final now = DateTime(2026, 12, 3, 12);
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+Widget _app(Widget home, {FormFactor form = FormFactor.phone}) =>
+    FormFactorScope(
+      formFactor: form,
+      child: MaterialApp(
+        locale: const Locale('ru'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: kLocalizationsDelegates,
+        home: home,
+      ),
+    );
+
+String _text(WidgetTester t, String key) => t
+    .widget<Text>(
+      find
+          .descendant(
+            of: _key(key),
+            matching: find.byType(Text),
+            matchRoot: true,
+          )
+          .first,
+    )
+    .data!;
+
+void main() {
+  late FakePurchaseBackend store;
+  late PlusEntitlements ents;
+
+  setUp(() {
+    store = FakePurchaseBackend(clock: () => now);
+    ents = PlusEntitlements(clock: () => now);
+  });
+
+  Future<PlusPurchaseController> open(
+    WidgetTester t, {
+    EntitlementTokenExchange? exchange,
+    PlusAccount? account,
+  }) async {
+    t.view.physicalSize = const Size(800, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final c = PlusPurchaseController(
+      backend: store,
+      entitlements: ents,
+      exchange: exchange,
+      account: () => account,
+    );
+    await t.pumpWidget(_app(PlusPaywall(controller: c)));
+    await t.pumpAndSettle();
+    return c;
+  }
+
+  testWidgets('plans with store prices and the trial; annual preselected', (
+    t,
+  ) async {
+    await open(t);
+    expect(_key('plus-paywall'), findsOneWidget);
+    expect(find.text(kPlusName), findsOneWidget);
+    expect(find.text(ru.plusPaywallFree), findsOneWidget);
+    expect(_key('plus-paywall-plan-monthly'), findsOneWidget);
+    expect(_key('plus-paywall-plan-annual'), findsOneWidget);
+    final month = ru.plusPaywallTrialMonths(1);
+    expect(
+      find.text(
+        ru.plusPaywallTrialThen(month, ru.plusPaywallPerMonth(r'$1.99')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        ru.plusPaywallTrialThen(month, ru.plusPaywallPerYear(r'$19.99')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      t.widget<ListTile>(_key('plus-paywall-plan-annual')).selected,
+      isTrue,
+    );
+    expect(_text(t, 'plus-paywall-buy'), ru.plusPaywallStartTrial);
+    // Apple 3.1.2: renewal terms, the trial note, terms and privacy.
+    expect(
+      _text(t, 'plus-paywall-legal'),
+      '${ru.plusPaywallLegalAppStore} ${ru.plusPaywallLegalTrial}',
+    );
+    expect(_key('plus-paywall-restore'), findsOneWidget);
+    expect(_key('plus-paywall-terms'), findsOneWidget);
+    expect(_key('plus-paywall-privacy'), findsOneWidget);
+  });
+
+  testWidgets('buying the chosen plan turns Kinolune+ on', (t) async {
+    await open(t);
+    await t.tap(_key('plus-paywall-plan-monthly'));
+    await t.pump();
+    expect(
+      t.widget<ListTile>(_key('plus-paywall-plan-monthly')).selected,
+      isTrue,
+    );
+    await t.tap(_key('plus-paywall-buy'));
+    await t.pumpAndSettle();
+    expect(store.calls, contains('buy:$kTestMonthlyProductId'));
+    expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallPurchased);
+    expect(_key('plus-paywall-status'), findsOneWidget);
+    expect(
+      find.textContaining(ru.plusPaywallActiveTrial('').trim()),
+      findsOneWidget,
+    );
+    expect(_key('plus-paywall-buy'), findsNothing);
+    expect(_key('plus-paywall-plan-monthly'), findsNothing);
+    expect(ents.value.source, PlusGrantSource.store);
+    for (final f in kPlusFeatures) {
+      expect(ents.allows(f), isTrue, reason: f);
+    }
+  });
+
+  testWidgets('the buy button is disabled while the store works', (t) async {
+    store.buyGate = Completer<void>();
+    await open(t);
+    await t.tap(_key('plus-paywall-buy'));
+    await t.pump();
+    expect(t.widget<FilledButton>(_key('plus-paywall-buy')).onPressed, isNull);
+    expect(
+      t.widget<TextButton>(_key('plus-paywall-restore')).onPressed,
+      isNull,
+    );
+    store.buyGate!.complete();
+    await t.pumpAndSettle();
+    expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallPurchased);
+  });
+
+  testWidgets('cancel says nothing; pending says it waits', (t) async {
+    await open(t);
+    store.nextBuy = const PurchaseCancelled();
+    await t.tap(_key('plus-paywall-buy'));
+    await t.pumpAndSettle();
+    expect(_key('plus-paywall-notice'), findsNothing);
+    expect(ents.allows('cloud_sync'), isFalse);
+
+    store.nextBuy = const PurchasePending();
+    await t.tap(_key('plus-paywall-buy'));
+    await t.pumpAndSettle();
+    expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallPending);
+    expect(ents.allows('cloud_sync'), isFalse);
+
+    // Ask to Buy approved later: the store reports it by itself.
+    store.emit(PlusStatus(active: true, expiresAt: DateTime(2027)));
+    await t.pumpAndSettle();
+    expect(_key('plus-paywall-status'), findsOneWidget);
+    expect(ents.allows('cloud_sync'), isTrue);
+  });
+
+  testWidgets('store errors are explained', (t) async {
+    await open(t);
+    for (final (kind, text) in [
+      (PurchaseErrorKind.network, ru.plusPaywallErrorNetwork),
+      (PurchaseErrorKind.notAllowed, ru.plusPaywallErrorNotAllowed),
+      (PurchaseErrorKind.alreadyOwned, ru.plusPaywallErrorAlreadyOwned),
+      (PurchaseErrorKind.productUnavailable, ru.plusPaywallErrorUnavailable),
+      (PurchaseErrorKind.storeProblem, ru.plusPaywallErrorStore),
+      (PurchaseErrorKind.unknown, ru.plusPaywallErrorUnknown),
+    ]) {
+      store.nextBuy = PurchaseFailed(PurchaseException(kind));
+      await t.tap(_key('plus-paywall-buy'));
+      await t.pumpAndSettle();
+      expect(_text(t, 'plus-paywall-notice'), text, reason: kind.name);
+    }
+    expect(ents.value.source, PlusGrantSource.none);
+  });
+
+  testWidgets('restore: found, nothing, failed', (t) async {
+    await open(t);
+    await t.tap(_key('plus-paywall-restore'));
+    await t.pumpAndSettle();
+    expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallNothingToRestore);
+
+    store.restoreError = const PurchaseException(PurchaseErrorKind.network);
+    await t.tap(_key('plus-paywall-restore'));
+    await t.pumpAndSettle();
+    expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallErrorNetwork);
+
+    store.restoreFinds = PlusStatus(
+      active: true,
+      expiresAt: DateTime(2027, 6),
+      willRenew: true,
+    );
+    await t.tap(_key('plus-paywall-restore'));
+    await t.pumpAndSettle();
+    expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallRestored);
+    expect(_key('plus-paywall-status'), findsOneWidget);
+    expect(ents.allows('push'), isTrue);
+  });
+
+  testWidgets('plans that fail to load: error, retry; none on sale', (t) async {
+    store.plansError = const PurchaseException(PurchaseErrorKind.network);
+    await open(t);
+    expect(
+      _text(t, 'plus-paywall-load-error'),
+      '${ru.plusPaywallLoadError} ${ru.plusPaywallErrorNetwork}',
+    );
+    // Restore and the links stay reachable without plans.
+    expect(_key('plus-paywall-restore'), findsOneWidget);
+    expect(_key('plus-paywall-terms'), findsOneWidget);
+    expect(_key('plus-paywall-buy'), findsNothing);
+
+    store.setPlans(const []);
+    await t.tap(_key('plus-paywall-retry'));
+    await t.pumpAndSettle();
+    expect(_key('plus-paywall-no-plans'), findsOneWidget);
+    expect(_key('plus-paywall-buy'), findsNothing);
+    expect(_key('plus-paywall-legal'), findsNothing);
+  });
+
+  testWidgets('Google Play: its renewal terms; a plan without a trial', (
+    t,
+  ) async {
+    store = FakePurchaseBackend(store: BillingStore.playStore)
+      ..setPlans(const [
+        PlusPlan(
+          id: kTestMonthlyProductId,
+          period: PlanPeriod.monthly,
+          price: '79,99 ₴',
+        ),
+      ]);
+    await open(t);
+    expect(find.text(ru.plusPaywallPerMonth('79,99 ₴')), findsOneWidget);
+    expect(_text(t, 'plus-paywall-buy'), ru.plusPaywallSubscribe);
+    expect(_text(t, 'plus-paywall-legal'), ru.plusPaywallLegalPlayStore);
+  });
+
+  testWidgets('terms and privacy open their pages', (t) async {
+    final opened = <Uri>[];
+    final prev = openExternalLink;
+    openExternalLink = (u) async {
+      opened.add(u);
+      return true;
+    };
+    addTearDown(() => openExternalLink = prev);
+    await open(t);
+    await t.tap(_key('plus-paywall-terms'));
+    await t.tap(_key('plus-paywall-privacy'));
+    expect(opened, [Uri.parse(kPlusTermsUrl), Uri.parse(kPrivacyPolicyUrl)]);
+  });
+
+  testWidgets('with an account the purchase is traded for our token', (
+    t,
+  ) async {
+    final backend = FakeTokenExchange(clock: () => now);
+    await open(t, exchange: backend, account: (id: 'acct-7', session: 's-1'));
+    await t.tap(_key('plus-paywall-buy'));
+    await t.pumpAndSettle();
+    expect(store.calls, contains('proof:acct-7'));
+    final (session, proof) = backend.requests.single;
+    expect(session, 's-1');
+    expect(proof.appUserId, 'acct-7');
+    expect(ents.value.source, PlusGrantSource.backend);
+    expect(ents.value.token?.token, 'fake-token-for-acct-7');
+    // The backend's grant outlives the store's view on this device.
+    store.emit(PlusStatus.none);
+    await t.pumpAndSettle();
+    expect(ents.value.source, PlusGrantSource.backend);
+  });
+
+  testWidgets('a failed exchange keeps the store grant', (t) async {
+    final backend = FakeTokenExchange(clock: () => now)
+      ..nextError = const TokenExchangeException(TokenExchangeError.network);
+    final c = await open(
+      t,
+      exchange: backend,
+      account: (id: 'acct-7', session: 's-1'),
+    );
+    await t.tap(_key('plus-paywall-buy'));
+    await t.pumpAndSettle();
+    expect(ents.value.source, PlusGrantSource.store);
+    expect(c.exchangeError, TokenExchangeError.network);
+    expect(_text(t, 'plus-paywall-notice'), ru.plusPaywallPurchased);
+  });
+
+  group('PlusEntitlements', () {
+    test('a store grant ends with its period', () {
+      var clock = now;
+      final e = PlusEntitlements(clock: () => clock)
+        ..applyStore(PlusStatus(active: true, expiresAt: DateTime(2027)));
+      expect(e.allows('ai'), isTrue);
+      expect(e.allows('playback'), isFalse);
+      clock = DateTime(2027, 1, 2);
+      expect(e.allows('ai'), isFalse);
+      e.applyStore(PlusStatus.none);
+      expect(e.value.source, PlusGrantSource.none);
+    });
+
+    test('the token wins over the store and lives until its grace end', () {
+      var clock = now;
+      final e = PlusEntitlements(clock: () => clock)
+        ..applyToken(
+          EntitlementToken(
+            token: 't',
+            plan: 'plus',
+            expiresAt: now.add(const Duration(days: 1)),
+            graceUntil: now.add(const Duration(days: 8)),
+          ),
+        )
+        ..applyStore(PlusStatus.none);
+      expect(e.value.source, PlusGrantSource.backend);
+      clock = now.add(const Duration(days: 3));
+      expect(e.allows('cloud_sync'), isTrue);
+      clock = now.add(const Duration(days: 9));
+      expect(e.allows('cloud_sync'), isFalse);
+      e.clear();
+      expect(e.value.source, PlusGrantSource.none);
+    });
+  });
+
+  group('account row (hidden until the launch, store builds only)', () {
+    tearDown(() {
+      debugKinolunePlusLaunched = null;
+      debugPlusBillingFactory = null;
+    });
+
+    Future<void> pumpSlot(WidgetTester t) async {
+      await t.pumpWidget(_app(const Scaffold(body: KinolunePlusAccountSlot())));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('before the launch nothing, even with store billing', (
+      t,
+    ) async {
+      debugPlusBillingFactory = () => store;
+      await pumpSlot(t);
+      expect(_key('kinolune-plus-account'), findsNothing);
+      expect(_key('kinolune-plus-open'), findsNothing);
+    });
+
+    testWidgets('after the launch without store billing: only the badge', (
+      t,
+    ) async {
+      debugKinolunePlusLaunched = true;
+      debugPlusBillingFactory = () => null;
+      await pumpSlot(t);
+      expect(_key('kinolune-plus-account'), findsOneWidget);
+      expect(_key('kinolune-plus-open'), findsNothing);
+    });
+
+    testWidgets('after the launch: the button opens the paywall in store builds', (
+      t,
+    ) async {
+      debugKinolunePlusLaunched = true;
+      debugPlusBillingFactory = () => store;
+      await pumpSlot(t);
+      if (AppFlavor.isFull) {
+        // ADR-0208: full builds never offer store purchases.
+        expect(_key('kinolune-plus-open'), findsNothing);
+        return;
+      }
+      expect(_key('kinolune-plus-badge'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: _key('kinolune-plus-open'),
+          matching: find.text(ru.plusPaywallSubscribe),
+        ),
+        findsOneWidget,
+      );
+      await t.tap(_key('kinolune-plus-open'));
+      await t.pumpAndSettle();
+      expect(_key('plus-paywall'), findsOneWidget);
+      expect(_key('plus-paywall-plan-annual'), findsOneWidget);
+    });
+
+    test('from the start the store status feeds the entitlements', () async {
+      addTearDown(debugResetPlusStore);
+      final until = DateTime.now().add(const Duration(days: 30));
+      final s = FakePurchaseBackend(
+        status: PlusStatus(
+          active: true,
+          expiresAt: until,
+          willRenew: true,
+          productId: kTestMonthlyProductId,
+        ),
+      );
+      debugPlusBillingFactory = () => s;
+      await startPlusStoreSync();
+      expect(plusEntitlements.value.source, PlusGrantSource.store);
+      expect(plusEntitlements.allows('cloud_sync'), isTrue);
+      // An expiry or a refund the store reports by itself.
+      s.emit(PlusStatus.none);
+      await Future<void>.delayed(Duration.zero);
+      expect(plusEntitlements.allows('cloud_sync'), isFalse);
+    });
+
+    test('without store billing there is nothing to sync', () async {
+      addTearDown(debugResetPlusStore);
+      debugPlusBillingFactory = () => null;
+      await startPlusStoreSync();
+      expect(plusEntitlements.value.source, PlusGrantSource.none);
+    });
+
+    test('a full build has no store billing of its own', () {
+      if (!AppFlavor.isFull) return;
+      expect(plusBilling(), isNull);
+    });
+  });
+}
