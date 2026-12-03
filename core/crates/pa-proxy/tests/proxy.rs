@@ -314,7 +314,9 @@ fn is_local_matches_open_local_without_opening() {
     assert!(pa_proxy::is_local(&format!("{}/", proxy.base_url())));
 
     let port = proxy.local_addr().port();
-    assert!(!pa_proxy::is_local(&format!("http://127.0.0.1:{port}/00000000/x.mkv")));
+    assert!(!pa_proxy::is_local(&format!(
+        "http://127.0.0.1:{port}/00000000/x.mkv"
+    )));
     assert!(!pa_proxy::is_local(&url.replace("127.0.0.1", "192.0.2.1")));
     assert!(!pa_proxy::is_local(&url.replace("http://", "https://")));
     assert!(!pa_proxy::is_local("file:///movie.mkv"));
