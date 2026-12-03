@@ -15,7 +15,10 @@
 # Pull requests run only what the change can break (docs/dev/ci-affected.md):
 # tools/ci/flutter_impacted.py picks the app test files that import a changed
 # file, the projects whose `check` it reaches and whether the Linux/Android
-# build smoke inputs changed. Push to main and manual runs run everything.
+# build smoke inputs changed. Push to main and manual runs run everything,
+# except a push that changes only the Rust core (no Flutter input): it runs
+# just the tests that load the real core - the app's *_rust_test.dart files
+# (same selection tool) and the pa_core and pa_library package checks.
 
 name: Flutter
 
@@ -46,6 +49,13 @@ on:
       - "design/scripts/fonts-fetch.mjs"
       - "packaging/app/**"
       - ".github/workflows/flutter.yml"
+      # Rust core only: the real-core tests (see the header). Not on PRs.
+      - "core/crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - "!**/*.md"
   merge_group:
   workflow_dispatch:
 
@@ -89,10 +99,23 @@ jobs:
         with:
           persist-credentials: false
           # A PR checks out its merge commit; its first parent is the base tip.
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
-      - name: Impacted tests (pull requests)
+          # A push to main is one squash commit; its parent is the old main.
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 2 || 1 }}
+      - name: Push that changes only the Rust core?
+        id: rustonly
+        if: ${{ github.event_name == 'push' }}
+        # No Flutter input (the push paths above, core aside) changed: the run
+        # exists only for the core, so only the real-core tests run. Anything
+        # unclear (no parent, git error) keeps the full suite.
+        run: |
+          if changed=$(git diff --name-only --no-renames HEAD^1 HEAD) && [ -n "$changed" ] &&
+             ! grep -qE '^(clients/flutter/|design/flutter/|design/fonts/|design/scripts/fonts-fetch\.mjs$|packaging/app/|\.github/workflows/flutter\.yml$)' <<<"$changed"; then
+            echo "rust_only=true" >> "$GITHUB_OUTPUT"
+            echo "Rust-only push: real-core tests only."
+          fi
+      - name: Impacted tests (pull requests, Rust-only push)
         id: impacted
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ github.event_name == 'pull_request' || steps.rustonly.outputs.rust_only == 'true' }}
         # Fails open: on any error the tool answers mode=full.
         run: python3 tools/ci/flutter_impacted.py --base HEAD^1 --head HEAD --project "$APP_DIR"
       - name: Find pubspec.yaml files
@@ -100,6 +123,7 @@ jobs:
         env:
           IMPACTED_MODE: ${{ steps.impacted.outputs.mode }}
           IMPACTED_PROJECTS: ${{ steps.impacted.outputs.projects }}
+          RUST_ONLY: ${{ steps.rustonly.outputs.rust_only }}
         run: |
           # pa_design is included because the app depends on it; its heavier
           # token/icon checks stay in design.yml.
@@ -110,8 +134,12 @@ jobs:
               -not -path '*/.*' -not -path '*/build/*' -not -path '*/example/*' \
               -not -path '*/packages/media_kit_video/*' \
               -printf '%h\n' | sort | jq -R . | jq -cs .)
-          # A PR checks only the projects its change reaches (format, analyze, own tests).
-          if [ -n "$IMPACTED_MODE" ] && [ "$IMPACTED_MODE" != full ] && [ -n "$IMPACTED_PROJECTS" ]; then
+          if [ "$RUST_ONLY" = true ] && [ "$IMPACTED_MODE" = some ]; then
+            # A Rust-only push checks the packages whose tests load the real core.
+            projects=$(jq -cn --argjson all "$projects" \
+              '$all - ($all - ["clients/flutter/packages/pa_core", "clients/flutter/packages/pa_library"])')
+          elif [ -n "$IMPACTED_MODE" ] && [ "$IMPACTED_MODE" != full ] && [ -n "$IMPACTED_PROJECTS" ]; then
+            # A PR checks only the projects its change reaches (format, analyze, own tests).
             projects=$(jq -cn --argjson all "$projects" --argjson hit "$IMPACTED_PROJECTS" '$all - ($all - $hit)')
           fi
           {
@@ -123,13 +151,16 @@ jobs:
       - name: Plan the app tests and build smoke
         id: plan
         env:
-          IS_PR: ${{ github.event_name == 'pull_request' }}
+          SELECTIVE: ${{ github.event_name == 'pull_request' || steps.rustonly.outputs.rust_only == 'true' }}
+          RUST_ONLY: ${{ steps.rustonly.outputs.rust_only }}
           MODE: ${{ steps.impacted.outputs.mode }}
           COUNT: ${{ steps.impacted.outputs.count }}
           SUMMARY: ${{ steps.impacted.outputs.summary }}
           BUILD: ${{ steps.impacted.outputs.build }}
         run: |
-          if [ "$IS_PR" != true ] || [ -z "$MODE" ]; then MODE=full; BUILD=true; SUMMARY="full suite"; fi
+          if [ "$SELECTIVE" != true ] || [ -z "$MODE" ]; then MODE=full; BUILD=true; SUMMARY="full suite"; fi
+          # Rust-only push: tests only; flavors.yml builds the core on push.
+          if [ "$RUST_ONLY" = true ] && [ "$MODE" != full ]; then BUILD=false; SUMMARY="Rust-only push, $SUMMARY"; fi
           # Each shard builds the Rust core in the pa_core hook (1-6 min) before
           # its first test: a small selection runs in one or two shards.
           case $MODE in

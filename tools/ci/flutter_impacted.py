@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """Which Flutter app tests a pull request can break (docs/dev/ci-affected.md).
 
-flutter.yml runs this on pull requests only. Push to main, the nightly run and
+flutter.yml runs this on pull requests and on a push to main that changes only
+the Rust core (its real-core tests). Other pushes, the nightly run and
 manual runs keep the whole suite. Stdlib only, no Flutter SDK needed.
 
 The tool builds the Dart import graph of every Flutter package in the
