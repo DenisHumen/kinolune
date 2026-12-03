@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.12"
+    "version": "1.11"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -4880,63 +4880,24 @@
         }
       }
     },
-    "/api/v1/twitch": {
+    "/api/v1/transcode/hwaccel": {
       "get": {
         "tags": [
-          "twitch"
+          "transcode"
         ],
-        "summary": "Twitch on this server.",
-        "description": "Whether Twitch jobs can run here, the signed-in account (login only,\nnever a token), a pending sign-in, whether recording is allowed now and\nwhat the monitor watches. For administrators.",
-        "operationId": "twitchStatus",
+        "summary": "Hardware transcoding: which method and tone mapping the server uses and\nhow each test run went.",
+        "description": "Detection runs once after start (a short test run of every method this\nFFmpeg offers); this only reads its result. For administrators.",
+        "operationId": "getHwaccel",
         "responses": {
           "200": {
-            "description": "Twitch on this server",
+            "description": "Hardware in use",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TwitchStatus"
+                  "$ref": "#/components/schemas/HwStatus"
                 }
               }
             }
-          },
-          "401": {
-            "description": "Sign-in required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not an administrator",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {},
-          {
-            "bearer": []
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "twitch"
-        ],
-        "summary": "Signs the server out of Twitch.",
-        "description": "The monitor stops and the tokens are revoked and deleted; recordings\nrunning now end. For administrators.",
-        "operationId": "twitchSignOut",
-        "responses": {
-          "204": {
-            "description": "Signed out"
           },
           "401": {
             "description": "Sign-in required",
@@ -4967,92 +4928,21 @@
         ]
       }
     },
-    "/api/v1/twitch/login": {
+    "/api/v1/transcode/hwaccel/test": {
       "post": {
         "tags": [
-          "twitch"
+          "transcode"
         ],
-        "summary": "Starts the owner's Twitch sign-in (Device Code Flow).",
-        "description": "Answers the code to type on the activation page; the server waits for\nthe confirmation by itself and starts the monitor. A new call replaces\na pending sign-in. For administrators.",
-        "operationId": "startTwitchLogin",
-        "responses": {
-          "202": {
-            "description": "Type the code on the activation page",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TwitchDeviceLogin"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not an administrator",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Twitch jobs are not available here",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Twitch did not answer",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {},
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/twitch/rules": {
-      "get": {
-        "tags": [
-          "twitch"
-        ],
-        "summary": "The household's record rules.",
-        "description": "Rules of every profile: the server records a channel when any enabled\nrule covers it. For administrators.",
-        "operationId": "twitchRules",
+        "summary": "Runs the hardware test again (a new GPU, a driver update, a changed\n`[transcode] hwaccel`) and uses what passes for new playback.",
+        "description": "Playback already running keeps its encoder. For administrators.",
+        "operationId": "testHwaccel",
         "responses": {
           "200": {
-            "description": "Record rules",
+            "description": "What the test found",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/TwitchRule"
-                  }
+                  "$ref": "#/components/schemas/HwStatus"
                 }
               }
             }
@@ -5069,165 +4959,6 @@
           },
           "403": {
             "description": "Not an administrator",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {},
-          {
-            "bearer": []
-          }
-        ]
-      }
-    },
-    "/api/v1/twitch/rules/{channel}": {
-      "put": {
-        "tags": [
-          "twitch"
-        ],
-        "summary": "Records a channel on the server.",
-        "description": "Creates or replaces the rule of the caller's profile for the channel\nwith the login `channel` (resolved through Helix, so the server must\nbe signed in). The monitor watches it at once. Defaults follow TWI-019: `best`, chat on,\n14 days or 10 broadcasts. For administrators.",
-        "operationId": "setTwitchRule",
-        "parameters": [
-          {
-            "name": "channel",
-            "in": "path",
-            "description": "Twitch login of the channel",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TwitchRuleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The rule",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TwitchRule"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "A bad login or rule",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not an administrator",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such channel",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Twitch is not available or not signed in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {},
-          {
-            "bearer": []
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "twitch"
-        ],
-        "summary": "Stops recording a channel on the server.",
-        "description": "Removes the rules of every profile for the channel with the user id\n`channel`; a recording running now goes on to the end of the\nbroadcast. For administrators.",
-        "operationId": "deleteTwitchRule",
-        "parameters": [
-          {
-            "name": "channel",
-            "in": "path",
-            "description": "Twitch user id of the channel",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Removed"
-          },
-          "401": {
-            "description": "Sign-in required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not an administrator",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No rule for the channel",
             "content": {
               "application/json": {
                 "schema": {
@@ -6454,6 +6185,151 @@
           "server_id": {
             "type": "string",
             "description": "Stable id of this server (mDNS TXT `id`)."
+          }
+        }
+      },
+      "HwKind": {
+        "type": "string",
+        "description": "A hardware encoding method.",
+        "enum": [
+          "nvenc",
+          "qsv",
+          "vaapi",
+          "videotoolbox",
+          "amf",
+          "rkmpp",
+          "v4l2m2m"
+        ]
+      },
+      "HwStatus": {
+        "type": "object",
+        "description": "What the administrator sees of detection.",
+        "required": [
+          "mode",
+          "available",
+          "offered",
+          "tests",
+          "tested_ms"
+        ],
+        "properties": {
+          "active": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HwKind",
+                "description": "Hardware method in use; `None`: software."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "FFmpeg found and transcoding on."
+          },
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Render node of the method."
+          },
+          "encoder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Video encoder in use (`h264_nvenc`, `libopenh264`, …); `None`: the\nserver cannot make video."
+          },
+          "ffmpeg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ffmpeg -version`, first line."
+          },
+          "mode": {
+            "type": "string",
+            "description": "`[transcode] hwaccel`: `auto`, `none` or a method."
+          },
+          "offered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HwKind"
+            },
+            "description": "Methods this FFmpeg has an encoder for."
+          },
+          "software_tonemap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Tonemap",
+                "description": "Tone mapping when a session falls back to the software encoder."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tested_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When detection ran, Unix ms."
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HwTest"
+            },
+            "description": "Test runs, in order."
+          },
+          "tonemap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Tonemap",
+                "description": "HDR → SDR tone mapping with the method in use; `None`: HDR files\nare transcoded with pale colours."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "HwTest": {
+        "type": "object",
+        "description": "One test run.",
+        "required": [
+          "method",
+          "ok",
+          "ms"
+        ],
+        "properties": {
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Render node tried."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What FFmpeg said (first lines), when it failed."
+          },
+          "method": {
+            "type": "string",
+            "description": "`nvenc`, `vaapi+tonemap_vaapi`, `software+tonemap_zscale`, …"
+          },
+          "ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it took, ms.",
+            "minimum": 0
+          },
+          "ok": {
+            "type": "boolean"
           }
         }
       },
@@ -9113,6 +8989,16 @@
           }
         }
       },
+      "Tonemap": {
+        "type": "string",
+        "description": "How HDR is tone-mapped to SDR.",
+        "enum": [
+          "vaapi",
+          "qsv",
+          "opencl",
+          "zscale"
+        ]
+      },
       "TrickplayInfo": {
         "type": "object",
         "description": "`GET /api/v1/files/{id}/trickplay`.",
@@ -9162,256 +9048,6 @@
             ],
             "format": "int64",
             "description": "Thumbnails to make (while generating).",
-            "minimum": 0
-          }
-        }
-      },
-      "TwitchDeviceLogin": {
-        "type": "object",
-        "description": "A pending Device Code Flow sign-in: what the admin shows.",
-        "required": [
-          "user_code",
-          "verification_uri",
-          "expires_at_ms"
-        ],
-        "properties": {
-          "expires_at_ms": {
-            "type": "integer",
-            "format": "int64",
-            "description": "When the code stops working (Unix ms)."
-          },
-          "user_code": {
-            "type": "string",
-            "description": "The code to type on the activation page."
-          },
-          "verification_uri": {
-            "type": "string",
-            "description": "The activation page (it carries the code: a QR code of it is enough)."
-          }
-        }
-      },
-      "TwitchRule": {
-        "type": "object",
-        "description": "A record rule of the household (`GET /api/v1/twitch/rules`).",
-        "required": [
-          "profile_id",
-          "user_id",
-          "quality",
-          "with_chat",
-          "enabled"
-        ],
-        "properties": {
-          "categories": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "Record only these categories (game ids)."
-          },
-          "display_name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Display name of the channel, when known."
-          },
-          "enabled": {
-            "type": "boolean",
-            "description": "The rule records."
-          },
-          "keep_last_n": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Keep this many latest recordings.",
-            "minimum": 0
-          },
-          "login": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Login of the channel, when known."
-          },
-          "profile_id": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Library profile the rule belongs to."
-          },
-          "quality": {
-            "type": "string",
-            "description": "`best`, `1080p60`, `720p`, `audio_only`…"
-          },
-          "retention_days": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Keep recordings this many days.",
-            "minimum": 0
-          },
-          "user_id": {
-            "type": "string",
-            "description": "Twitch user id of the channel."
-          },
-          "with_chat": {
-            "type": "boolean",
-            "description": "Record the chat alongside."
-          }
-        }
-      },
-      "TwitchRuleRequest": {
-        "type": "object",
-        "description": "`PUT /api/v1/twitch/rules/{channel}` (a login): every field optional.",
-        "properties": {
-          "categories": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "Record only these categories (game ids); default all.",
-            "default": null
-          },
-          "enabled": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Default `true`.",
-            "default": null
-          },
-          "keep_last_n": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Default 10 (TWI-019).",
-            "default": null,
-            "minimum": 0
-          },
-          "quality": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Default `best`.",
-            "default": null
-          },
-          "retention_days": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Default 14 (TWI-019).",
-            "default": null,
-            "minimum": 0
-          },
-          "with_chat": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Default `true`.",
-            "default": null
-          }
-        },
-        "additionalProperties": false
-      },
-      "TwitchStatus": {
-        "type": "object",
-        "description": "`GET /api/v1/twitch`.",
-        "required": [
-          "available",
-          "signed_in",
-          "recording_allowed",
-          "monitoring",
-          "watched_channels",
-          "recordings_started"
-        ],
-        "properties": {
-          "available": {
-            "type": "boolean",
-            "description": "Twitch jobs can run here: a full build with the `twitch` feature, a\nTwitch application id and `[twitch] enabled`."
-          },
-          "login": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Twitch login of the signed-in account."
-          },
-          "login_error": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The last sign-in failed: `access_denied`, `expired`, …"
-          },
-          "monitoring": {
-            "type": "boolean",
-            "description": "The live monitor runs."
-          },
-          "pending_login": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/TwitchDeviceLogin",
-                "description": "A sign-in waiting for the code to be typed."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "recording_allowed": {
-            "type": "boolean",
-            "description": "Recording is allowed now (flavor, remote config, native playback)."
-          },
-          "recording_blocked": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why recording is not allowed (an error code), when signed in."
-          },
-          "recordings_started": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Recordings started by the server since it started.",
-            "minimum": 0
-          },
-          "signed_in": {
-            "type": "boolean",
-            "description": "The owner is signed in."
-          },
-          "unavailable_reason": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why not available: `not_in_this_build`, `no_client_id`, `disabled`."
-          },
-          "user_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Twitch user id of the signed-in account."
-          },
-          "watched_channels": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Channels of enabled rules the monitor watches.",
             "minimum": 0
           }
         }
@@ -9593,16 +9229,16 @@
       "description": "Server family for administrators: status, key, leave (SRV-025)"
     },
     {
-      "name": "twitch",
-      "description": "Twitch jobs of the server for administrators: sign-in, live monitor, recordings by rules (SRV-016, full builds)"
-    },
-    {
       "name": "anidb",
       "description": "AniDB account of the server for administrators: files matched by ed2k hash (SRV-024)"
     },
     {
       "name": "storage",
       "description": "Storage targets, quotas, retention, trash and use for administrators (SRV-015)"
+    },
+    {
+      "name": "transcode",
+      "description": "Hardware transcoding and tone mapping for administrators (SRV-009)"
     }
   ]
 }

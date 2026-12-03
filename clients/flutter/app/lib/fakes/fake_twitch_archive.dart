@@ -343,6 +343,24 @@ class FakeTwitchArchive implements TwitchArchive {
     return importResult;
   }
 
+  /// `(assetId, folder)` of every export, in order.
+  final exported = <(int, String)>[];
+
+  @override
+  Future<TwitchExportResult> exportForTwitchDownloader(
+    int assetId,
+    String folder,
+  ) async {
+    final f = _saved.firstWhere((f) => f.assetId == assetId);
+    exported.add((assetId, folder));
+    return TwitchExportResult(
+      folder: folder,
+      comments: f.hasChat ? 120 : 0,
+      chapters: f.chapterList.length,
+      cover: f.thumbnailPath != null,
+    );
+  }
+
   @override
   Future<void> forget(int assetId) async =>
       _saved.removeWhere((f) => f.assetId == assetId);
