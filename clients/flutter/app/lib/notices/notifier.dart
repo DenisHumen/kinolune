@@ -52,23 +52,25 @@ abstract interface class Notifier {
 /// The free local implementation: banners in [banners], system
 /// notifications through [system].
 class LocalNotifier implements Notifier {
-  LocalNotifier({required this.banners, LiveNotifier Function()? system})
-    : _system = system;
+  LocalNotifier({required this.banners, this.system});
 
   /// Banners only: system notifications are dropped (a widget without the
   /// app's services, tests).
   LocalNotifier.banners(InAppNotices banners) : this(banners: banners);
 
   final InAppNotices banners;
-  final LiveNotifier Function()? _system;
+
+  /// The platform notifier (flutter_local_notifications), read at each
+  /// call; null drops system notifications.
+  final LiveNotifier Function()? system;
 
   @override
   bool post(InAppNotice notice) => banners.post(notice);
 
   @override
   Future<void> show(SystemNotice notice) async {
-    final system = _system?.call();
-    if (system == null) return;
-    await system.show(notice.target, title: notice.title, body: notice.body);
+    final platform = system?.call();
+    if (platform == null) return;
+    await platform.show(notice.target, title: notice.title, body: notice.body);
   }
 }

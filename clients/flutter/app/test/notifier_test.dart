@@ -84,10 +84,10 @@ void main() {
         expect(rec.post(_n(kind.name, kind)), isTrue);
       }
       expect(rec.kinds, InAppNoticeKind.values.toSet());
-      expect([
-        ?queue.current,
-        ...queue.queued,
-      ].map((n) => n.kind), InAppNoticeKind.values);
+      expect(
+        [?queue.current, ...queue.queued].map((n) => n.kind),
+        InAppNoticeKind.values,
+      );
     });
 
     test('the queue filter still refuses (UI-025)', () {
