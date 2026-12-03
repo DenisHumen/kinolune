@@ -160,6 +160,7 @@ pub mod subtitle_search;
 mod subtitles;
 mod sync;
 mod twitch_auth;
+mod twitch_source;
 pub mod uri;
 pub mod video_frames;
 pub mod watch;
@@ -237,6 +238,7 @@ pub use subtitle_search::{
     SubtitleTarget,
 };
 pub use subtitles::Sidecar;
+pub use twitch_source::{Reach, Route, TwitchResume, TwitchSource};
 
 /// Device id written with local progress changes until profiles and
 /// device identity reach the app (SYNC-*).
