@@ -29,6 +29,7 @@ use tokio_rustls::TlsAcceptor;
 use tokio_rustls::server::TlsStream;
 
 use crate::Error;
+use crate::conns::{Connections, Limited};
 
 /// Directory with the generated pair inside the data directory.
 pub const TLS_DIR: &str = "tls";
@@ -186,18 +187,20 @@ fn write_atomic(path: &Path, data: &[u8], private: bool) -> io::Result<()> {
 /// TLS connections for `axum::serve`: a background task accepts TCP and
 /// runs handshakes; finished ones come out of [`accept`](axum::serve::Listener::accept).
 pub struct TlsListener {
-    ready: mpsc::Receiver<(TlsStream<TcpStream>, SocketAddr)>,
+    ready: mpsc::Receiver<(Limited<TlsStream<TcpStream>>, SocketAddr)>,
     local_addr: SocketAddr,
 }
 
 impl TlsListener {
     /// Starts accepting on `listener`; peers that `clients` refuses are
     /// closed before the handshake. The returned task owns the socket:
-    /// abort it to close the port.
+    /// abort it to close the port. Every connection holds a slot of
+    /// `conns` from `accept` until it closes (SRV-017).
     pub fn start(
         listener: TcpListener,
         config: Arc<rustls::ServerConfig>,
         clients: crate::net::Clients,
+        conns: Connections,
     ) -> io::Result<(Self, JoinHandle<()>)> {
         let local_addr = listener.local_addr()?;
         let (tx, ready) = mpsc::channel(64);
@@ -221,13 +224,16 @@ impl TlsListener {
                     crate::net::refused(peer);
                     continue;
                 }
+                let Some(slot) = conns.admit(peer.ip()) else {
+                    continue;
+                };
                 let acceptor = acceptor.clone();
                 let tx = tx.clone();
                 tokio::spawn(async move {
                     let _permit = permit;
                     match tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(tcp)).await {
                         Ok(Ok(stream)) => {
-                            let _ = tx.send((stream, peer)).await;
+                            let _ = tx.send((Limited::new(stream, slot), peer)).await;
                         }
                         Ok(Err(e)) => tracing::debug!(%peer, error = %e, "TLS handshake failed"),
                         Err(_) => tracing::debug!(%peer, "TLS handshake timed out"),
@@ -240,7 +246,7 @@ impl TlsListener {
 }
 
 impl axum::serve::Listener for TlsListener {
-    type Io = TlsStream<TcpStream>;
+    type Io = Limited<TlsStream<TcpStream>>;
     type Addr = SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {

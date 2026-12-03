@@ -21,6 +21,11 @@ workspace остаётся на стабильном Rust).
 | `webdav_propfind` | ответ `207 Multi-Status` на PROPFIND и разбор href | `pa-vfs-webdav` (фича `fuzzing`) |
 | `skip_markers` | метки заставки/титров других программ: EDL, Plex XML/JSON, Jellyfin JSON | `pa-skip::import` |
 | `lyrics_text` | текст `.lrc`/`.txt` рядом с треком: BOM, UTF-16, CP1251 | `pa-lyrics::decode_text` |
+| `server_range` | заголовок `Range` запросов к файлам, потокам и копиям сервера: отданный диапазон всегда внутри файла | `pa-server` (фича `fuzzing`), `media::parse_range` |
+| `server_hls_link` | токен ссылки direct play/HLS и имя части (`index.m3u8`, `init.mp4`, `<n>.m4s`): чужой токен не проходит, у части одно имя | `pa-server::stream::Streams`, `transcode::hls::part` |
+| `server_path` | относительный путь файла библиотеки (`..`, абсолютные части, ссылки наружу): найденный файл всегда внутри корня | `pa-server::media::inside` |
+| `server_matroska_cues` | индекс ключевых кадров (`Cues`) Matroska-файла библиотеки для remux | `pa-server::transcode::keyframes` |
+| `server_probe_json` | JSON `ffprobe` файла библиотеки (теги — из файла) | `pa-server::transcode::probe` |
 
 Чего здесь нет и почему:
 
