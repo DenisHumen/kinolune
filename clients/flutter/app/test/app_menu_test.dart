@@ -407,15 +407,7 @@ void main() {
         actions: actions,
         sections: _allSections,
       );
-      expect(keys.keys.map(label).toSet(), {
-        '1',
-        '2',
-        '3',
-        '5',
-        'F',
-        ',',
-        'O',
-      });
+      expect(keys.keys.map(label).toSet(), {'1', '2', '3', '5', 'F', ',', 'O'});
       for (final entry in keys.entries) {
         entry.value();
       }
