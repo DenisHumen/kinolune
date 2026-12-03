@@ -28,8 +28,8 @@ import 'subtitles.dart';
 import 'trailers.dart';
 import 'watch_marks.dart';
 
-// These functions are ignored because they are not marked as `pub`: `anime_lists`, `catalog`, `count`, `flush_sync`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed`, `small`, `twitch_vod_key`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed`, `small`, `twitch_vod_key`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
 Future<bool> isLegacyV0Library({required String path}) =>
@@ -434,6 +434,9 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   Future<void> lockPersonalLibrary({required PlatformInt64 id});
 
+  /// Marks notices as seen; an empty list marks all.
+  Future<int> markMatchNoticesSeen({required Int64List ids});
+
   /// Clears "watched" and the position of a movie or an episode (a show:
   /// call it for each episode). `false`: there was nothing to clear.
   Future<bool> markUnwatched({
@@ -443,6 +446,9 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// The results the last search of an item's work weighed.
   Future<List<CoreMatchCandidate>> matchCandidates({required String itemId});
+
+  /// Notices the user has not seen yet (META-011), newest first.
+  Future<List<CoreMatchNotice>> matchNotices();
 
   /// Moves a video that came from the main library back; how many files
   /// moved.
@@ -1374,7 +1380,63 @@ enum CoreItemKind {
   track,
 }
 
-/// Settings of a metadata run.
+/// A notice for the user (META-011): the file's name said one work, its
+/// hash (AniDB) another, and the hash won.
+class CoreMatchNotice {
+  final PlatformInt64 id;
+
+  /// Path of the file, relative to its source.
+  final String path;
+
+  /// `anidb`.
+  final String provider;
+
+  /// The id the hash named (AniDB `aid`).
+  final String extId;
+
+  /// The work the name gave.
+  final String? oldTitle;
+
+  /// The work the hash named.
+  final String newTitle;
+  final PlatformInt64 createdAtMs;
+
+  const CoreMatchNotice({
+    required this.id,
+    required this.path,
+    required this.provider,
+    required this.extId,
+    this.oldTitle,
+    required this.newTitle,
+    required this.createdAtMs,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      path.hashCode ^
+      provider.hashCode ^
+      extId.hashCode ^
+      oldTitle.hashCode ^
+      newTitle.hashCode ^
+      createdAtMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreMatchNotice &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          path == other.path &&
+          provider == other.provider &&
+          extId == other.extId &&
+          oldTitle == other.oldTitle &&
+          newTitle == other.newTitle &&
+          createdAtMs == other.createdAtMs;
+}
+
+/// Settings of a metadata run. `Debug` never shows keys or the AniDB
+/// password.
 class CoreMetadataSettings {
   /// The user's own TMDB key (v3 key or v4 token); `None` uses the key
   /// built into the app, if any. Without any key only anime is matched
@@ -1419,6 +1481,15 @@ class CoreMetadataSettings {
   /// default; off: no frame is read or sent.
   final bool animeFrameSearch;
 
+  /// The user's AniDB account (META-011), from Settings on a desktop:
+  /// files with an ed2k hash are recognised through AniDB's UDP API
+  /// with it, and the hash wins over the name. `None` (or on a phone):
+  /// AniDB is not asked. Never logged.
+  final String? anidbUsername;
+
+  /// Password of [`anidb_username`](Self::anidb_username).
+  final String? anidbPassword;
+
   const CoreMetadataSettings({
     this.tmdbApiKey,
     this.tvdbApiKey,
@@ -1430,6 +1501,8 @@ class CoreMetadataSettings {
     required this.animeDataUpdates,
     required this.retryFailed,
     required this.animeFrameSearch,
+    this.anidbUsername,
+    this.anidbPassword,
   });
 
   @override
@@ -1443,7 +1516,9 @@ class CoreMetadataSettings {
       animeDbBundled.hashCode ^
       animeDataUpdates.hashCode ^
       retryFailed.hashCode ^
-      animeFrameSearch.hashCode;
+      animeFrameSearch.hashCode ^
+      anidbUsername.hashCode ^
+      anidbPassword.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1459,7 +1534,9 @@ class CoreMetadataSettings {
           animeDbBundled == other.animeDbBundled &&
           animeDataUpdates == other.animeDataUpdates &&
           retryFailed == other.retryFailed &&
-          animeFrameSearch == other.animeFrameSearch;
+          animeFrameSearch == other.animeFrameSearch &&
+          anidbUsername == other.anidbUsername &&
+          anidbPassword == other.anidbPassword;
 }
 
 /// Stage of a metadata run (LIB-023).

@@ -3,6 +3,7 @@
 // Settings → Devices (UI-019): pair this device with the user's other
 // devices by QR code or 6-digit code, see which are online, unpair. Paired
 // devices sync progress, "Continue watching" and watched marks over the LAN.
+// TWI-045: where Twitch is signed in, sign out on a chosen device or on all.
 
 import 'dart:async';
 
@@ -17,6 +18,7 @@ import '../sync/device_sync.dart';
 import '../sync/family_join.dart';
 import '../sync/new_device_setup.dart';
 import '../theme/kinolune_theme.dart';
+import '../twitch/twitch_auth_sync.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
@@ -25,10 +27,14 @@ import 'new_device_screen.dart';
 import 'qr_scan_screen.dart';
 
 class DevicesScreen extends StatefulWidget {
-  const DevicesScreen({super.key, this.scanQr});
+  const DevicesScreen({super.key, this.scanQr, this.twitchAuth});
 
   /// Opens the camera and returns a scanned code; tests replace it.
   final Future<String?> Function(BuildContext context)? scanQr;
+
+  /// The family Twitch sign-in (TWI-045); defaults to the app's
+  /// [twitchAuthSync].
+  final TwitchAuthSync? twitchAuth;
 
   @override
   State<DevicesScreen> createState() => _DevicesScreenState();
@@ -259,6 +265,12 @@ class _DevicesScreenState extends State<DevicesScreen> {
                               ),
                           ],
                         ),
+                        // TWI-045: the Twitch sign-in of the family.
+                        if (services.twitchVisible)
+                          _TwitchSignInPanel(
+                            auth: widget.twitchAuth ?? twitchAuthSync.value,
+                            devices: devices,
+                          ),
                         _Panel(
                           title: l.newDeviceSendPanelTitle,
                           subtitle: l.newDeviceSendPanelBody(kAppName),
@@ -647,6 +659,165 @@ class _Panel extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Twitch on the family's devices (TWI-045): who is signed in, "sign out"
+/// on a chosen device and on all of them.
+class _TwitchSignInPanel extends StatelessWidget {
+  const _TwitchSignInPanel({required this.auth, required this.devices});
+
+  final TwitchAuthSync? auth;
+  final List<SyncDevice> devices;
+
+  Future<void> _signOutEverywhere(BuildContext context) async {
+    final l = context.l10n;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(l.devicesTwitchSignOutAllTitle),
+        content: Text(l.devicesTwitchSignOutAllBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(l.commonCancel),
+          ),
+          TextButton(
+            key: const ValueKey('devices-twitch-signout-all-confirm'),
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(l.devicesTwitchSignOutAll),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await auth?.signOutEverywhere();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = this.auth;
+    if (auth == null) return const SizedBox.shrink();
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return ValueListenableBuilder<TwitchSharedState>(
+      valueListenable: auth.state,
+      builder: (context, state, _) {
+        if (!state.visible && !state.offHere) return const SizedBox.shrink();
+        final login = state.login;
+        return _Panel(
+          title: l.devicesTwitchTitle,
+          subtitle: login == null ? null : l.devicesTwitchAccount(login),
+          children: [
+            if (state.offHere)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  l.devicesTwitchOffHere,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            if (state.removedDeviceMaySignIn && login != null)
+              Padding(
+                key: const ValueKey('devices-twitch-removed-device-warning'),
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: KColors.statusWarning,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        l.twitchRevokeRotationWarning,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            for (final d in devices)
+              _TwitchDeviceRow(
+                device: d,
+                active: state.activeOn(d.id),
+                onSignOut: () => auth.signOutDevice(d.id),
+              ),
+            if (login != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: KButton(
+                  key: const ValueKey('devices-twitch-signout-all'),
+                  label: l.devicesTwitchSignOutAll,
+                  icon: Icons.logout,
+                  onPressed: () => _signOutEverywhere(context),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _TwitchDeviceRow extends StatelessWidget {
+  const _TwitchDeviceRow({
+    required this.device,
+    required this.active,
+    required this.onSignOut,
+  });
+
+  final SyncDevice device;
+  final bool active;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final name = device.thisDevice
+        ? '${device.name} · ${l.devicesThisDeviceTag}'
+        : device.name;
+    return Padding(
+      key: ValueKey('devices-twitch-${device.id}'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(
+            active ? Icons.live_tv_outlined : Icons.tv_off_outlined,
+            color: active ? KColors.accent : KColors.textTertiary,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: theme.textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  active ? l.devicesTwitchActive : l.devicesTwitchInactive,
+                  style: theme.textTheme.labelSmall,
+                ),
+              ],
+            ),
+          ),
+          if (active)
+            KButton(
+              key: ValueKey('devices-twitch-signout-${device.id}'),
+              label: device.thisDevice
+                  ? l.devicesTwitchSignOutHere
+                  : l.devicesTwitchSignOutThere,
+              onPressed: onSignOut,
+            ),
+        ],
       ),
     );
   }

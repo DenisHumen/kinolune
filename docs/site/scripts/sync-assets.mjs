@@ -2,7 +2,8 @@
 // Copies the shared design assets into the site before a build (SITE-001):
 // generated design tokens (colours come only from here, so the palette v2
 // swap in design/tokens needs no site change), the logo, favicons and the
-// release screenshots. The copies are git-ignored.
+// release screenshots, and the API spec and schemas (DOC-004). The copies
+// are git-ignored.
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,12 @@ const files = [
   ['docs/screenshots/0.1/desktop-home.png', 'public/assets/desktop-home.png'],
   ['docs/screenshots/0.1/phone-home.png', 'public/assets/phone-home.png'],
   ['docs/screenshots/0.1/tv-home.png', 'public/assets/tv-home.png'],
+  // API documentation (DOC-004): the generated server spec and the schemas,
+  // downloadable next to the pages that render them.
+  ['docs/api/openapi.json', 'public/api/openapi.json'],
+  ['docs/api/remote-config.schema.json', 'public/api/remote-config.schema.json'],
+  ['docs/api/releases.schema.json', 'public/api/releases.schema.json'],
+  ['docs/api/channels.schema.json', 'public/api/channels.schema.json'],
 ];
 
 rmSync(join(site, 'src/generated'), { recursive: true, force: true });

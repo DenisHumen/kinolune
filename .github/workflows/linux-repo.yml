@@ -2,7 +2,8 @@
 #
 # GitHub Pages of Kinolune (https://denishumen.github.io/kinolune/), one
 # artifact with two parts:
-#   - the website (SITE-001, docs/site, Astro): /, /uk/, /en/, /ru/, 404;
+#   - the website (SITE-001, docs/site, Astro): /, /uk/, /en/, /ru/, 404, and
+#     the API documentation built from docs/api (DOC-004): /<lang>/api/;
 #   - signed APT and DNF repositories (PKG-023): /apt, /rpm, /kinolune.asc.
 # The site never writes to the repository paths (docs/site/scripts/check.mjs
 # fails the build if it does), and both are rebuilt together on every run.
@@ -29,6 +30,7 @@ on:
       - "design/tokens/generated/web/**"
       - "design/brand/export/**"
       - "docs/screenshots/0.1/**"
+      - "docs/api/**"
 
 permissions:
   contents: read

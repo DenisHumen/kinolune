@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// TWI-045: Settings → Devices shows where the shared Twitch sign-in is
+// active and signs out on a chosen device or on all of them. BUG-045: a
+// warning when Twitch kept a removed device's refresh token.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/twitch/twitch_auth_sync.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/test_app.dart';
+
+final _en = lookupAppLocalizations(const Locale('en'));
+
+Future<void> _openDevices(WidgetTester t) async {
+  await t.ensureVisible(find.text(_en.devicesTitle).last);
+  await settle(t, 4);
+  await t.tap(find.text(_en.devicesTitle).last);
+  await settle(t, 10);
+}
+
+Future<FakeTwitchAuthSync> _pump(
+  WidgetTester t, {
+  bool twitch = true,
+  bool removedDeviceMaySignIn = false,
+  Map<String, bool> devices = const {
+    'kdemo-desktop': true,
+    'kdemo-tv': true,
+    'kdemo-phone': false,
+  },
+}) async {
+  setSurface(t, const Size(1280, 1400));
+  final services = await demoServices();
+  if (twitch) {
+    await services.preferences.write(Preferences.showTwitch, 'true');
+    await services.init();
+  }
+  final auth = FakeTwitchAuthSync(
+    thisDevice: 'kdemo-desktop',
+    devices: devices,
+    removedDeviceMaySignIn: removedDeviceMaySignIn,
+  );
+  twitchAuthSync.value = auth;
+  addTearDown(() => twitchAuthSync.value = null);
+  await t.pumpWidget(testApp(services, section: Section.settings));
+  await settle(t);
+  await _openDevices(t);
+  return auth;
+}
+
+Finder _row(String id) => find.byKey(ValueKey('devices-twitch-$id'));
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  testWidgets('lists where Twitch is signed in', (t) async {
+    await _pump(t);
+    expect(find.text(_en.devicesTwitchTitle), findsOneWidget);
+    expect(
+      find.text(_en.devicesTwitchAccount('kinolune_demo')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: _row('kdemo-tv'),
+        matching: find.text(_en.devicesTwitchActive),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: _row('kdemo-phone'),
+        matching: find.text(_en.devicesTwitchInactive),
+      ),
+      findsOneWidget,
+    );
+    // Only signed-in devices offer to sign out; this one says "here".
+    expect(
+      find.byKey(const ValueKey('devices-twitch-signout-kdemo-phone')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: _row('kdemo-desktop'),
+        matching: find.text(_en.devicesTwitchSignOutHere),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('signs out on the chosen device only', (t) async {
+    final auth = await _pump(t);
+    final button = find.byKey(
+      const ValueKey('devices-twitch-signout-kdemo-tv'),
+    );
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await settle(t, 4);
+    expect(auth.actions, ['device:kdemo-tv']);
+    expect(
+      find.descendant(
+        of: _row('kdemo-tv'),
+        matching: find.text(_en.devicesTwitchInactive),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: _row('kdemo-desktop'),
+        matching: find.text(_en.devicesTwitchActive),
+      ),
+      findsOneWidget,
+      reason: 'this device stays signed in',
+    );
+  });
+
+  testWidgets('signs out here and shows the note', (t) async {
+    final auth = await _pump(t);
+    final button = find.byKey(
+      const ValueKey('devices-twitch-signout-kdemo-desktop'),
+    );
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await settle(t, 4);
+    expect(auth.actions, ['here']);
+    expect(find.text(_en.devicesTwitchOffHere), findsOneWidget);
+    expect(
+      find.descendant(
+        of: _row('kdemo-tv'),
+        matching: find.text(_en.devicesTwitchActive),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('signs out on all devices after a confirmation', (t) async {
+    final auth = await _pump(t);
+    final all = find.byKey(const ValueKey('devices-twitch-signout-all'));
+    await t.ensureVisible(all);
+    await t.tap(all);
+    await settle(t, 4);
+    expect(find.text(_en.devicesTwitchSignOutAllTitle), findsOneWidget);
+    await t.tap(find.text(_en.commonCancel));
+    await settle(t, 4);
+    expect(auth.actions, isEmpty);
+    await t.ensureVisible(all);
+    await t.tap(all);
+    await settle(t, 4);
+    await t.tap(
+      find.byKey(const ValueKey('devices-twitch-signout-all-confirm')),
+    );
+    await settle(t, 4);
+    expect(auth.actions, ['everywhere']);
+    expect(find.text(_en.devicesTwitchTitle), findsNothing);
+  });
+
+  testWidgets('warns when a removed device may still sign in', (t) async {
+    final warning = find.byKey(
+      const ValueKey('devices-twitch-removed-device-warning'),
+    );
+    final auth = await _pump(t, removedDeviceMaySignIn: true);
+    expect(warning, findsOneWidget);
+    expect(find.text(_en.twitchRevokeRotationWarning), findsOneWidget);
+    final all = find.byKey(const ValueKey('devices-twitch-signout-all'));
+    await t.ensureVisible(all);
+    await t.tap(all);
+    await settle(t, 4);
+    await t.tap(
+      find.byKey(const ValueKey('devices-twitch-signout-all-confirm')),
+    );
+    await settle(t, 4);
+    expect(auth.actions, ['everywhere']);
+    expect(warning, findsNothing);
+  });
+
+  testWidgets('no warning after a clean rotation', (t) async {
+    await _pump(t);
+    expect(
+      find.byKey(const ValueKey('devices-twitch-removed-device-warning')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('no panel while the Twitch module is off', (t) async {
+    await _pump(t, twitch: false);
+    expect(find.text(_en.devicesTwitchTitle), findsNothing);
+  });
+}

@@ -76,6 +76,11 @@ pub struct SyncState {
     /// Library uploads (LIB-028) by upload id: the newest step and its
     /// info. The library keeps them in `live_uploads`.
     pub uploads: BTreeMap<String, Reg<(UploadPhase, String)>>,
+    /// Shared Twitch sign-in (TWI-045) by profile: the account with its
+    /// sealed tokens, `None` after "sign out on all devices".
+    pub twitch_auth: BTreeMap<String, Reg<Option<crate::twitch_auth::SharedAccount>>>,
+    /// Whether a device takes the shared sign-in, by `(profile, device)`.
+    pub twitch_auth_devices: BTreeMap<ProfileKey<String>, Reg<bool>>,
 }
 
 /// `(profile sync_id, category sync id or tag name key, item target)`.
@@ -193,6 +198,25 @@ impl SyncState {
                 phase,
                 info,
             } => lww(&mut self.uploads, upload, s, (phase, info)),
+            OpBody::TwitchAuthSet {
+                profile,
+                user_id,
+                login,
+                secret,
+            } => {
+                let account = crate::twitch_auth::SharedAccount {
+                    user_id,
+                    login,
+                    sealed: secret,
+                };
+                lww(&mut self.twitch_auth, profile, s, Some(account))
+            }
+            OpBody::TwitchAuthClear { profile, .. } => lww(&mut self.twitch_auth, profile, s, None),
+            OpBody::TwitchAuthDevice {
+                profile,
+                device,
+                active,
+            } => lww(&mut self.twitch_auth_devices, (profile, device), s, active),
         }
     }
 
@@ -248,6 +272,12 @@ impl SyncState {
         }
         for (k, r) in &self.uploads {
             out.push((format!("upload{S}{S}{k}"), &r.stamp));
+        }
+        for (k, r) in &self.twitch_auth {
+            out.push((format!("twitch_auth{S}{S}{k}"), &r.stamp));
+        }
+        for ((p, d), r) in &self.twitch_auth_devices {
+            out.push((format!("twitch_auth_device{S}{p}{S}{d}"), &r.stamp));
         }
         out
     }

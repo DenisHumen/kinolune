@@ -52,7 +52,11 @@ uuid.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+# BUG-040: the folder tests sign ops with a real family's keys.
+pa-pairing = { path = "../pa-pairing" }
 pa-secrets = { path = "../pa-secrets" }
+# TWI-045: the shared Twitch sign-in on two devices with a fake Twitch.
+pa-twitch = { path = "../pa-twitch", default-features = false, features = ["testing"] }
 proptest.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
@@ -63,4 +67,8 @@ required-features = ["lan"]
 
 [[test]]
 name = "service"
+required-features = ["lan"]
+
+[[test]]
+name = "handoff_latency"
 required-features = ["lan"]
