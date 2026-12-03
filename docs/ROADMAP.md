@@ -918,6 +918,7 @@ project_alpha/
   - Что: render API в Texture (SDR, v1) против нативного дочернего окна (HWND, X11, Wayland subsurface, NSView) с `vo=gpu-next` для HDR; влияние на OSD и фокус.
   - deps: — · size: M · parallel: yes · веха: M0 · ref: 02 §2.8 (встраивание во Flutter)
   - done when: ADR-0009 с замерами на Windows, Linux (Wayland и X11) и macOS.
+  - Сделано частично: спайк `tools/desktop-player-spike/` (#10) и ADR-0009 с замерами на Linux (Wayland и X11, headless sway); Texture-путь уже работает в приложении на трёх ОС через media_kit (PKG-019, PKG-020). Зонд в приложении `pa_player/lib/src/engine/embed_probe.dart` (выключен, пока не задан `KINOLUNE_EMBED_PROBE`): печатает `SPIKE_RESULT` с метриками спайка и стоимостью кадра Flutter на Linux, Windows и macOS; `summarize.py` сводит его строки. Осталось для галочки: замеры зондом на Windows, macOS и реальном GNOME/KDE — PLAY-DSK-009.
 - [ ] **PLAY-DSK-002** Плагин `pa_player_desktop`
   - Что: хост libmpv (Rust или C++) по схеме из ADR, `stream_cb` для ByteSource, `PlayerEngine` через FRB, события и треки.
   - deps: PLAY-DSK-001, PLAY-002, PLAY-003, NET-008, UI-001 · size: L · parallel: no · веха: M1 · ref: 02 §2.2, §2.8
