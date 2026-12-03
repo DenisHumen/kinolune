@@ -177,7 +177,9 @@ fn top_result(response: &Value, title: &str, year: Option<u32>) -> Option<(WorkG
     Some((WorkGuess { kind, ids }, confidence))
 }
 
-fn numbering_from_parse(parse: &ParsedName) -> Vec<Numbering> {
+/// Episode numbering a bare parse implies: `SxxEyy` in TMDB order, a lone
+/// number as TVDB absolute.
+pub fn numbering_from_parse(parse: &ParsedName) -> Vec<Numbering> {
     let whole = |v: &f64| (v.fract() == 0.0 && *v >= 0.0).then_some(*v as u32);
     if let (Some(season), Some(episodes)) = (parse.season, &parse.episodes) {
         return episodes

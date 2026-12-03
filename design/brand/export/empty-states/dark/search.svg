@@ -9,15 +9,14 @@
 <rect width="512" height="384" fill="url(#glow)"/>
 <ellipse cx="256" cy="330" rx="170" ry="17" fill="url(#floor)"/>
 <circle cx="236" cy="176" r="86" fill="#251C1F" fill-opacity=".7"/>
-<svg x="188" y="128" width="96" height="96" viewBox="0 0 1024 1024" opacity=".55">
-<title>Kinolune mark</title>
+<g transform="translate(188 128) scale(0.09375)" opacity=".55">
 <defs>
   <linearGradient id="mm" x1="220" y1="190" x2="660" y2="860" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F7EEE6"/><stop offset="1" stop-color="#C8B6A6"/></linearGradient>
   <linearGradient id="mp" x1="0" y1="283.47" x2="0" y2="619.47" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F2B9C1"/><stop offset="1" stop-color="#C27580"/></linearGradient>
 </defs>
 <path id="moon" fill="url(#mm)" d="M553.13 169.55A318 318 0 1 0 845.79 593.61A258 258 0 1 1 553.13 169.55Z"/>
 <path id="play" fill="url(#mp)" d="M780.03 416.83A40 40 0 0 1 780.03 486.11L648.03 562.32A40 40 0 0 1 588.03 527.68L588.03 375.26A40 40 0 0 1 648.03 340.62Z"/>
-</svg>
+</g>
 <circle cx="236" cy="176" r="86" fill="none" stroke="#C8B6A6" stroke-opacity="0.55" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M300 240 L352 292" fill="none" stroke="#C8B6A6" stroke-opacity="0.55" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="364" cy="120" r="5" fill="#C8B6A6" fill-opacity="0.55"/><circle cx="384" cy="148" r="3.5" fill="#C8B6A6" fill-opacity="0.55"/><circle cx="130" cy="236" r="4" fill="#C8B6A6" fill-opacity="0.55"/>

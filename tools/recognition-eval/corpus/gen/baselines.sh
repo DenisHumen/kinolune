@@ -128,3 +128,46 @@ if [ -f "$aod" ]; then
 else
     echo "skipping candidate and scorer reports: $aod not found (run tools/anime-mappings/build.sh)" >&2
 fi
+
+# META-004: external baselines on recorded fixtures (research 03 §6.3).
+# guessit and hunch parses are recorded once by
+# external/baselines/record.sh (network, pinned versions); here they only
+# drive the same naive search, top-1, over the synthetic TMDB of all kinds
+# (not TMDB data). Threshold 0.5 accepts every top-1 result, as home-made
+# scanners do; 0.8 accepts title matches only. The product's library
+# matcher and scorer at the auto threshold 0.92, and Jellyfin when its
+# predictions are recorded (external/baselines/jellyfin.py), go into the
+# same table. Fixtures follow the corpus: re-record after generate.py
+# changes the paths.
+ext="$here/../../external/baselines"
+m4="$(mktemp -d)"
+trap 'rm -rf "$misses" "${tmp:-}" "$m4"' EXIT
+syn=(--synthetic-tmdb "$out/title-catalog.jsonl" --synthetic-tmdb "$out/tmdb-anime-catalog.jsonl")
+summary=()
+for p in guessit hunch; do
+    "$bin/pa-eval" run --recognizer search --name "$p+search" --parses "$out/meta004-$p.parses.jsonl" \
+        "${syn[@]}" --threshold 0.5 --json "$m4/$p.json" --md "$out/meta004-$p.md" "$corpus"/*.jsonl
+    summary+=("$p + поиск, топ-1=$m4/$p.json")
+done
+"$bin/pa-eval" run --recognizer search --parses "$out/meta004-guessit.parses.jsonl" --name guessit+search \
+    "${syn[@]}" --threshold 0.8 --json "$m4/guessit-t080.json" --md /dev/null "$corpus"/*.jsonl
+summary+=("guessit + поиск, порог 0.8=$m4/guessit-t080.json")
+"$bin/pa-eval" run --recognizer search "${syn[@]}" --threshold 0.5 \
+    --json "$m4/parser.json" --md "$out/meta004-parser.md" "$corpus"/*.jsonl
+summary+=("парсер Kinolune + поиск, топ-1=$m4/parser.json")
+if [ -f "$out/meta004-jellyfin.predictions.jsonl" ]; then
+    "$bin/pa-eval" run --recognizer recorded --name jellyfin \
+        --predictions "$out/meta004-jellyfin.predictions.jsonl" --threshold 0.5 \
+        --json "$m4/jellyfin.json" --md "$out/meta004-jellyfin.md" "$corpus"/*.jsonl
+    summary+=("Jellyfin=$m4/jellyfin.json")
+fi
+if [ -f "$aod" ]; then
+    lists=(--anime-lists "$out/anime-lists-synthetic.xml")
+    "$bin/pa-eval" run --recognizer tmdb "${syn[@]}" "${lists[@]}" --anime "$aod" --threshold 0.92 \
+        --json "$m4/library.json" --md /dev/null "$corpus"/*.jsonl
+    "$bin/pa-eval" run --recognizer scorer --anime "$aod" --catalog "$out/title-catalog.jsonl" \
+        "${lists[@]}" --threshold 0.92 --json "$m4/scorer.json" --md /dev/null "$corpus"/*.jsonl
+    summary+=("Kinolune: медиатека=$m4/library.json" "Kinolune: скорер=$m4/scorer.json")
+fi
+python3 -I "$ext/summary.py" --taxonomy "$here/../../schema/taxonomy.v1.json" \
+    --md "$out/meta004-categories.md" "${summary[@]}"

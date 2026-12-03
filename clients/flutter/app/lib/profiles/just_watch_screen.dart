@@ -135,6 +135,7 @@ class _JustWatchScreenState extends State<JustWatchScreen> {
                         child: EmptyState(
                           key: const ValueKey('just-watch-empty'),
                           icon: Icons.favorite_border,
+                          art: EmptyArt.watchlist,
                           title: l.justWatchEmptyTitle,
                           message: l.justWatchEmptyMessage,
                         ),

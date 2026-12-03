@@ -10,8 +10,10 @@
 //! (META-007) without any provider calls; [`scorer`] adapts the scorer v0
 //! (META-026) to [`Recognizer`]; [`tmdb`] adapts the library's basic TMDB
 //! matcher with folder groups (META-013); [`errors`] compares the errors per
-//! category of two reports (META-014).
+//! category of two reports (META-014); [`baseline`] scores recorded output
+//! of external systems (guessit, hunch, Jellyfin; META-004).
 
+pub mod baseline;
 pub mod candidates;
 pub mod corpus;
 pub mod episodes;
