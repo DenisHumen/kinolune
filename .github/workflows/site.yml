@@ -19,6 +19,7 @@ on:
       - "design/brand/export/**"
       - "docs/screenshots/0.1/**"
       - "docs/api/**"
+      - "docs/user/**"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 

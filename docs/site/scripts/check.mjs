@@ -7,6 +7,7 @@
 //     /kinolune.asc — linux-repo.yml, PKG-023) or the signed manifests
 //     (/config, /updates, /channels — tools/release/pages_manifests.sh,
 //     SITE-004);
+//   - every docs/user page is on the site in every locale (SITE-003);
 //   - every internal link and #anchor resolves;
 //   - no third-party scripts, styles or fonts (the site promises no trackers).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -70,6 +71,10 @@ if (!existsSync(dist)) {
       `${l}/api/index.html`,
       `${l}/api/server/index.html`,
       `${l}/api/sync-protocol/index.html`,
+      // User guide (SITE-003), rendered from docs/user.
+      `${l}/docs/index.html`,
+      `${l}/docs/search.json`,
+      `${l}/docs/install/index.html`,
     ]),
   ];
   for (const f of required) if (!existsSync(join(dist, f))) errors.push(`build: ${f} is missing`);
@@ -132,7 +137,27 @@ if (!existsSync(dist)) {
       errors.push(`${relative(dist, css)}: third-party url() in CSS`);
     }
   }
-  console.log(`site check: ${pages.length} pages`);
+  // User guide (SITE-003): every docs/user page is on the site in every
+  // locale, and the search index covers it.
+  const userDir = join(site, '..', 'user');
+  const slugs = new Set(
+    readdirSync(userDir)
+      .filter((d) => /^[a-z]{2}$/.test(d))
+      .flatMap((d) => readdirSync(join(userDir, d)))
+      .map((f) => /^\d+-([a-z0-9-]+)\.md$/.exec(f)?.[1])
+      .filter(Boolean),
+  );
+  for (const l of locales) {
+    for (const slug of slugs) {
+      if (!existsSync(join(dist, l, 'docs', slug, 'index.html'))) errors.push(`build: ${l}/docs/${slug}/ is missing`);
+    }
+    const index = join(dist, l, 'docs', 'search.json');
+    if (existsSync(index)) {
+      const covered = new Set(JSON.parse(readFileSync(index, 'utf8')).map((r) => r.p));
+      for (const slug of slugs) if (!covered.has(slug)) errors.push(`search: ${l}/docs/search.json lacks ${slug}`);
+    }
+  }
+  console.log(`site check: ${pages.length} pages, guide: ${slugs.size} sections`);
 }
 
 if (errors.length) {

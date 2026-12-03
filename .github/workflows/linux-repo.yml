@@ -4,6 +4,7 @@
 # artifact with two parts:
 #   - the website (SITE-001, docs/site, Astro): /, /uk/, /en/, /ru/, 404, and
 #     the API documentation built from docs/api (DOC-004): /<lang>/api/;
+#     the user guide built from docs/user (SITE-003): /<lang>/docs/;
 #   - signed APT and DNF repositories (PKG-023): /apt, /rpm, /kinolune.asc;
 #   - signed manifests (SITE-004, tools/release/pages_manifests.sh): the
 #     remote config /config/remote-config.json(.minisig) and the release
@@ -36,6 +37,7 @@ on:
       - "design/brand/export/**"
       - "docs/screenshots/0.1/**"
       - "docs/api/**"
+      - "docs/user/**"
       - "config/remote-config.json"
       - "config/remote-config.json.minisig"
       - "tools/release/pages_manifests.sh"

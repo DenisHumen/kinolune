@@ -1,0 +1,46 @@
+---
+// SPDX-License-Identifier: MPL-2.0
+// One page of the user guide (SITE-003): docs/user/<lang>/NN-<slug>.md
+// rendered as is, with the section list, previous/next and the source link.
+import Base from '../../../layouts/Base.astro';
+import { links, locales, useStrings, href } from '../../../i18n/strings.mjs';
+import { docPath, guide } from '../../../lib/userdocs.mjs';
+
+export async function getStaticPaths() {
+  const paths = [];
+  for (const lang of locales) {
+    const pages = await guide(lang);
+    pages.forEach((page, i) => {
+      paths.push({ params: { lang, slug: page.slug }, props: { page, prev: pages[i - 1], next: pages[i + 1] } });
+    });
+  }
+  return paths;
+}
+
+const { lang } = Astro.params;
+const { page, prev, next } = Astro.props;
+const t = useStrings(lang);
+---
+<Base lang={lang} title={`${page.title} — Kinolune`} description={`${t('docs.title')}: ${page.title}`} path={`docs/${page.slug}/`}>
+  <article class="api prose docs">
+    <p class="crumbs"><a href={href(`${lang}/docs/`)}>← {t('docs.back')}</a></p>
+    <h1>{page.title}</h1>
+    {page.fallback && <p class="badge">{t(`docs.lang.${page.lang}`)}</p>}
+    {page.headings.length > 1 && (
+      <nav class="api-toc glass" aria-labelledby="toc-title">
+        <h2 id="toc-title">{t('docs.toc')}</h2>
+        <ul>
+          {page.headings.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
+        </ul>
+      </nav>
+    )}
+    <div lang={page.lang} set:html={page.html} />
+    <nav class="docs-pager" aria-label={t('docs.pager')}>
+      {prev ? <a href={href(docPath(lang, prev.slug))} rel="prev">← {prev.title}</a> : <span />}
+      {next && <a href={href(docPath(lang, next.slug))} rel="next">{next.title} →</a>}
+    </nav>
+    <p class="muted small">
+      <a href={`${links.repo}/blob/main/${page.source}`} rel="noopener">{t('docs.source')}</a>
+    </p>
+  </article>
+</Base>

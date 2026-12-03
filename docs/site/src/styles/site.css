@@ -720,3 +720,69 @@ main {
   background: var(--pa-bg-sunken);
   font-size: 0.875rem;
 }
+
+/* User guide (SITE-003): pages rendered from docs/user. */
+.docs-search {
+  margin-bottom: 2rem;
+}
+
+.docs-search input {
+  width: 100%;
+  padding: 0.875rem 1.125rem;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-card);
+  background: var(--pa-bg-sunken);
+  color: inherit;
+  font: inherit;
+}
+
+.docs-search input:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.docs-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docs-results li {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--site-border);
+}
+
+.docs-results p {
+  margin: 0.25rem 0 0;
+  color: var(--site-text-muted);
+  font-size: 0.9375rem;
+}
+
+.docs-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 1rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.docs-pages .badge {
+  margin: 0 0 0.5rem;
+}
+
+.docs img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--site-radius-card);
+}
+
+.docs-pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 3rem 0 1rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--site-border);
+}
