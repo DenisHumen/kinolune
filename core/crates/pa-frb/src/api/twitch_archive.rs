@@ -187,6 +187,34 @@ pub struct CoreSavedFile {
     pub has_ads_marked: bool,
     /// The categories on air in the file, the longest first (TWI-026).
     pub games: Vec<CoreSavedGame>,
+    /// The chapters in time order, for the offline player (TWI-028).
+    pub chapter_list: Vec<CoreSavedChapter>,
+    /// The chat log of the file (absolute), if it is on disk (TWI-028).
+    pub chat_path: Option<String>,
+    /// The cover saved beside the video, if any (TWI-028).
+    pub thumbnail_path: Option<String>,
+}
+
+/// A chapter of a saved file (TWI-028).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreSavedChapter {
+    pub start_ms: i64,
+    /// `None`: up to the end of the file.
+    pub end_ms: Option<i64>,
+    pub game_id: String,
+    pub name: Option<String>,
+    pub box_art_url: Option<String>,
+}
+
+/// What an export for TwitchDownloader wrote (TWI-028).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreTwitchExportReport {
+    pub video: String,
+    /// The chat JSON `<stem>.json` (metadata and chapters too).
+    pub chat: String,
+    pub thumbnail: Option<String>,
+    pub comments: u32,
+    pub chapters: u32,
 }
 
 /// A category of a saved file (TWI-026): the archive library groups by it.
@@ -477,6 +505,21 @@ impl CoreTwitchDownloads {
     pub fn import_folder(&self, path: String) -> Result<CoreTwitchImportReport, CoreDownloadError> {
         full_only!(self.inner.import_folder(&path), {
             let _ = path;
+            store_build()
+        })
+    }
+
+    /// Exports a saved file into the folder `dest` as TwitchDownloader
+    /// keeps a VOD: the video, `<stem>.json` (chat, title, date, chapters)
+    /// and the cover (TWI-028). Fails with `invalid` (no such file, `dest`
+    /// is its own folder, an unreadable chat or a disk error).
+    pub fn export_twitch_downloader(
+        &self,
+        asset_id: i64,
+        dest: String,
+    ) -> Result<CoreTwitchExportReport, CoreDownloadError> {
+        full_only!(self.inner.export_twitch_downloader(asset_id, &dest), {
+            let _ = (asset_id, dest);
             store_build()
         })
     }
@@ -1220,6 +1263,19 @@ mod imp {
                             start_ms: i64::try_from(g.start_ms).unwrap_or(i64::MAX),
                         })
                         .collect(),
+                    chapter_list: e
+                        .chapter_list
+                        .into_iter()
+                        .map(|c| CoreSavedChapter {
+                            start_ms: i64::try_from(c.start_ms).unwrap_or(i64::MAX),
+                            end_ms: c.end_ms.and_then(|x| i64::try_from(x).ok()),
+                            game_id: c.game_id,
+                            name: c.name,
+                            box_art_url: c.box_art_url,
+                        })
+                        .collect(),
+                    chat_path: e.chat_path.map(|p| p.to_string_lossy().into_owned()),
+                    thumbnail_path: e.thumbnail_path.map(|p| p.to_string_lossy().into_owned()),
                 })
                 .collect())
         }
@@ -1253,6 +1309,28 @@ mod imp {
                 no_user: n(r.no_user.len()),
                 skipped: n(r.skipped.len()),
                 chapters: n(r.chapters),
+            })
+        }
+
+        pub(super) fn export_twitch_downloader(
+            &self,
+            asset_id: i64,
+            dest: &str,
+        ) -> Result<CoreTwitchExportReport, CoreDownloadError> {
+            let r = pa_twitch_archive::export::export_twitch_downloader(
+                &self.conn()?,
+                asset_id,
+                &PathBuf::from(dest.trim()),
+                now_ms(),
+            )
+            .map_err(|e| CoreDownloadError::new("invalid", e))?;
+            let s = |p: PathBuf| p.to_string_lossy().into_owned();
+            Ok(CoreTwitchExportReport {
+                video: s(r.video),
+                chat: s(r.chat),
+                thumbnail: r.thumbnail.map(s),
+                comments: u32::try_from(r.comments).unwrap_or(u32::MAX),
+                chapters: u32::try_from(r.chapters).unwrap_or(u32::MAX),
             })
         }
 
