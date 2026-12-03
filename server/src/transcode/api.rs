@@ -11,7 +11,7 @@
 //! - `DELETE /api/v1/hls/{token}`: the player is done; FFmpeg stops.
 
 use axum::Extension;
-use axum::extract::{Path as UrlPath, State};
+use axum::extract::{ConnectInfo, Path as UrlPath, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use serde::{Deserialize, Serialize};
@@ -19,10 +19,12 @@ use utoipa::ToSchema;
 
 use super::decide::{self, AudioPlan, ClientProfile, Method, Reason, VideoPlan};
 use super::hls::{self, Part};
+use super::hwaccel::HwStatus;
 use super::{TranscodeError, Transcoder};
 use crate::Library;
 use crate::api::ApiError;
 use crate::auth::{Auth, AuthError, Principal};
+use crate::http::PeerAddr;
 use crate::media::{Media, private, user};
 use crate::stream::{self, Target, now_ms};
 
@@ -316,4 +318,61 @@ pub(crate) async fn hls_close(
     let session = session_of(&media, &auth, &transcoder, &token).await?;
     transcoder.close(session.id).await;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+// --- hardware (SRV-009) ---------------------------------------------------------
+
+type Who = Option<Extension<Principal>>;
+
+/// Hardware transcoding: which method and tone mapping the server uses and
+/// how each test run went.
+///
+/// Detection runs once after start (a short test run of every method this
+/// FFmpeg offers); this only reads its result. For administrators.
+#[utoipa::path(
+    get,
+    path = "/api/v1/transcode/hwaccel",
+    tag = "transcode",
+    operation_id = "getHwaccel",
+    security((), ("bearer" = [])),
+    responses(
+        (status = 200, description = "Hardware in use", body = HwStatus),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Not an administrator", body = ApiError),
+    )
+)]
+pub(crate) async fn hwaccel(
+    ConnectInfo(PeerAddr(peer)): ConnectInfo<PeerAddr>,
+    State(auth): State<Auth>,
+    State(transcoder): State<Transcoder>,
+    who: Who,
+) -> Result<Json<HwStatus>, AuthError> {
+    auth.require_admin(who.as_ref().map(|Extension(p)| p), peer.ip())?;
+    Ok(Json(transcoder.hw_status().await))
+}
+
+/// Runs the hardware test again (a new GPU, a driver update, a changed
+/// `[transcode] hwaccel`) and uses what passes for new playback.
+///
+/// Playback already running keeps its encoder. For administrators.
+#[utoipa::path(
+    post,
+    path = "/api/v1/transcode/hwaccel/test",
+    tag = "transcode",
+    operation_id = "testHwaccel",
+    security((), ("bearer" = [])),
+    responses(
+        (status = 200, description = "What the test found", body = HwStatus),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Not an administrator", body = ApiError),
+    )
+)]
+pub(crate) async fn hwaccel_test(
+    ConnectInfo(PeerAddr(peer)): ConnectInfo<PeerAddr>,
+    State(auth): State<Auth>,
+    State(transcoder): State<Transcoder>,
+    who: Who,
+) -> Result<Json<HwStatus>, AuthError> {
+    auth.require_admin(who.as_ref().map(|Extension(p)| p), peer.ip())?;
+    Ok(Json(transcoder.retest_hw().await))
 }

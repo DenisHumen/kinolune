@@ -1516,6 +1516,7 @@ project_alpha/
   - Что: VAAPI и QSV (Intel), NVENC (NVIDIA), AMF (AMD, Windows), VideoToolbox (macOS), V4L2 и RKMPP (ARM); автодетект и тестовый прогон из админки; HDR → SDR (tonemap_opencl, tonemap_vaapi или libplacebo).
   - deps: SRV-008 · size: L · parallel: yes · веха: M4 · ref: 04 §1.5, 05 §4.3
   - done when: Intel N100 держит ≥ 2 потока HEVC 4K HDR → 1080p SDR; NVENC проверен на реальной карте.
+  - Сделано частично 2026-12-03 (ADR-NNNN, API 1.11): `server/src/transcode/hwaccel.rs` — NVENC, QSV, VA-API, VideoToolbox, AMF, RKMPP, V4L2: автодетект по `-encoders`/`-filters`/`-hwaccels` и тестовому прогону каждого метода, программный запасной путь (и во время работы: без GPU-декодера, затем OpenH264); тон-маппинг HDR → SDR BT.709 (`tonemap_vaapi`, `vpp_qsv`, `tonemap_opencl`, `zscale`); `[transcode] hwaccel`/`hwaccel_device`/`tonemap`; админка `GET /api/v1/transcode/hwaccel`, `POST …/hwaccel/test`; в серверной сборке FFmpeg — libzimg. NVENC проверен на RTX 4070 (сервер сборки, LGPL-сборка с `--enable-nvenc`): 2 потока 4K HEVC HDR10 → 1080p SDR H.264, 1,8× реального времени каждый под чужой нагрузкой. Осталось для галочки: Intel N100 (VA-API/QSV, ≥ 2 потока) и драйвер VA в Docker-образе.
 - [ ] **SRV-010** Remux для AVPlayer и транскод аудио
   - Что: MKV → HLS fMP4 (`-c copy`) для AVPlayer; TrueHD и DTS → E-AC-3 или AAC для мобильных устройств.
   - deps: SRV-008 · size: M · parallel: yes · веха: M4 · ref: 04 §1.5 (транскодинг п.2–3), 02 §2.2
