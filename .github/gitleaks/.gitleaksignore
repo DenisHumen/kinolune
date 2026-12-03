@@ -37,3 +37,7 @@ f482bb531359eb20968d093f8e6906a217ed47b7:distro/installer/internal/install/samba
 # TWI-045 tests: made-up token literals (validator and Debug-redaction tests), not real secrets
 cc6918a997ced408f4007362a32b373a2f3e828f:core/crates/pa-sync/src/twitch_auth.rs:generic-api-key:317
 cc6918a997ced408f4007362a32b373a2f3e828f:core/crates/pa-twitch/src/auth.rs:generic-api-key:1114
+# TWI-045 on main: the squash commit of #516 carries the same made-up test tokens
+# (fingerprints include the commit, so the PR-branch entries above do not match it)
+55eb4a0174ede552438b0328e8ab59f63f1f8b23:core/crates/pa-sync/src/twitch_auth.rs:generic-api-key:316
+55eb4a0174ede552438b0328e8ab59f63f1f8b23:core/crates/pa-twitch/src/auth.rs:generic-api-key:1114
