@@ -4,6 +4,9 @@
 #   signoff  — every commit carries a DCO `Signed-off-by` line (ADR-0005)
 #   pr-title — the PR title follows CONTRIBUTING.md:
 #              `<type>(<scope>): <summary> [<ID>]`
+#              (Hosted Weblate keeps its own title, COMM-006)
+#   weblate-scope — a PR opened by the Hosted Weblate bot changes only
+#              translated ARB files (docs/dev/translations.md)
 #
 # Fork-safe: `pull_request` only (never `pull_request_target`), read-only
 # token, no secrets; the PR title is passed through an env var, never
@@ -66,7 +69,16 @@ jobs:
       - name: Check Conventional Commits title with task ID
         env:
           TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          # COMM-006: Hosted Weblate opens translation PRs with a fixed title
+          # ("Translations update from Hosted Weblate"). Accepted only from
+          # the bot itself (the PR author cannot be forged); weblate-scope
+          # below limits such PRs to translated ARB files.
+          if [ "$PR_AUTHOR" = "weblate" ] && [[ "$TITLE" =~ ^Translations\ update\ from\ [^\ ].*[^\ ]$ ]]; then
+            printf 'Weblate translation PR: %s\n' "$TITLE"
+            exit 0
+          fi
           # Workstream scopes from CONTRIBUTING.md plus `deps` for Dependabot.
           scopes='core|net|lib|meta|play|play-and|play-apl|play-dsk|ui|tv|sync|srv|mus|twi|dist|dsn|pkg|qa|docs|legal|site|comm|repo|ci|roadmap|deps|app|release'
           types='feat|fix|docs|ci|build|chore|test|refactor|perf|style|revert'
@@ -100,3 +112,36 @@ jobs:
             fail "'$type' PRs must end with the ROADMAP task ID, e.g. [CORE-012]"
           fi
           echo "PR title OK"
+
+  weblate-scope:
+    # COMM-006: translation PRs from Hosted Weblate may change only the
+    # translated app strings, never the English template, the generated
+    # pseudo-locale, code or workflows. A new Weblate component (user docs,
+    # tvOS strings) adds its paths here and in docs/dev/translations.md.
+    name: Weblate PR scope
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'weblate' && github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Only translated ARB files changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bad=0
+          while IFS= read -r f; do
+            case "$f" in
+              clients/flutter/app/lib/l10n/app_en.arb|clients/flutter/app/lib/l10n/app_en_XA.arb)
+                echo "::error file=$f::Weblate must not change the template or the pseudo-locale"; bad=1 ;;
+              clients/flutter/app/lib/l10n/app_*.arb) echo "ok: $f" ;;
+              *) echo "::error file=$f::Not a translation file"; bad=1 ;;
+            esac
+          done < <(git diff --name-only "$BASE...$HEAD")
+          exit $bad
+      - name: Translations are valid
+        run: python3 -I tools/l10n/check_arb.py
