@@ -2460,6 +2460,8 @@
   "twitchEmbedFullscreen": "Повний екран (F)",
   "twitchEmbedNeedsWebKit": "Щоб дивитися Twitch у Kinolune, встановіть WebKitGTK (пакет libwebkit2gtk-4.1 вашого дистрибутива) і перезапустіть застосунок. А поки дивіться на Twitch.",
   "twitchEmbedNeedsWebView2": "Щоб дивитися Twitch у Kinolune, встановіть Microsoft Edge WebView2 Runtime (безкоштовно, із сайту Microsoft) і перезапустіть застосунок. А поки дивіться на Twitch.",
+  "twitchEmbedOpenNative": "Відкрити в нашому плеєрі",
+  "twitchEmbedReload": "Перезапустити плеєр",
   "twitchEmbedRetry": "Повторити",
   "twitchEmbedTitle": "Плеєр Twitch",
   "twitchExpiresIn": "{days, plural, =0{Видалиться сьогодні} one{Видалиться через {days} день} few{Видалиться через {days} дні} many{Видалиться через {days} днів} other{Видалиться через {days} дня}}",
