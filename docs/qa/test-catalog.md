@@ -1613,6 +1613,15 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 
 Автотесты: SRC-132…SRC-138 — `test/cloud_source_test.dart`. Ядро — `pa-cloud/tests/{mega,gdrive,onedrive,dropbox}.rs` (контракт `pa-vfs` против моков API, расшифровка MEGA CTR с невыровненных смещений, вход MEGA с 2FA, ротация refresh token, истёкшие ссылки загрузки), `pa-sources/tests/cloud.rs`. Настоящие аккаунты — вручную по [чек-листу](cloud-storages-checklist.md).
 
+### Значки источников и сервисов (DSN-007)
+
+| ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| SRC-640 | «Добавить источник», список «Источники», первый шаг пути в «Файлах», первый запуск: у каждого типа свой контурный значок (папка, сетевая папка, WebDAV, SFTP, FTP, медиасервер, музыкальный сервер, UPnP/DLNA, плейлист, облако, свой сервер — полумесяц знака); цвет и размер как у остальных иконок, в светлой и тёмной теме | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| SRC-641 | Ни одного чужого логотипа: Plex, Jellyfin, Emby, MEGA, Google Drive, OneDrive, Dropbox показаны нейтральным значком и названием текстом | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+
+Автотесты: SRC-640, SRC-641 — `test/source_icons_test.dart`, `design/flutter/pa_design/test/pa_design_test.dart`; реестр и ссылки на guidelines — `npm run icons:lint` и `npm test` в `design/`.
+
 ### Обзор файлов источника
 
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
