@@ -43,6 +43,11 @@
 //   it, the delay buttons move it ±N s; «Чат записи недоступен» when
 //   Twitch gives none.
 //
+// - Mini player (TWI-051, twitch_mini_player.dart): «Свернуть» in the top
+//   bar of a live stream (a swipe down on a phone) moves this very player
+//   into a window over the app; a tap on it brings it back with the same
+//   engine, proxy session and chat. Not on TV.
+//
 // The OSD is pa_player's `PlayerScreen` (UI-013) with Twitch buttons in its
 // top bar and the live bar in place of the scrubber.
 
@@ -69,6 +74,7 @@ import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_downloads.dart' show TwitchDuplicateDownload;
 import '../../twitch/twitch_from_start.dart';
 import '../../twitch/twitch_latency.dart';
+import '../../twitch/twitch_mini_player.dart';
 import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
@@ -171,6 +177,29 @@ Future<void> openTwitchNative(
   TwitchReplayFactory? replay,
 }) {
   Services.read(context).music.pause();
+  // TWI-051: a live stream can go into the shell's mini window.
+  final mini = TwitchMiniPlayerController.maybeOf(context);
+  if (target.isLive &&
+      mini != null &&
+      FormFactorScope.of(context) != FormFactor.tv) {
+    return mini.open(
+      context,
+      target,
+      (key, onMinimize) => ErrorBoundary(
+        key: key,
+        name: 'twitch-player',
+        child: TwitchPlayerScreen(
+          target: target,
+          source: source,
+          engineFactory: engineFactory,
+          chat: chat,
+          findStreamVod: findStreamVod,
+          replay: replay,
+          onMinimize: onMinimize,
+        ),
+      ),
+    );
+  }
   return Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
@@ -288,6 +317,7 @@ class TwitchPlayerScreen extends StatefulWidget {
     this.chat,
     this.findStreamVod,
     this.replay,
+    this.onMinimize,
   });
 
   final TwitchPlayTarget target;
@@ -306,12 +336,16 @@ class TwitchPlayerScreen extends StatefulWidget {
   /// The chat replay of a VOD (TWI-016, full builds); null: none.
   final TwitchReplayFactory? replay;
 
+  /// «Свернуть» into the mini window (TWI-051); null: not offered.
+  final VoidCallback? onMinimize;
+
   @override
   State<TwitchPlayerScreen> createState() => TwitchPlayerScreenState();
 }
 
 /// Public for tests.
-class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
+class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
+    implements TwitchMiniPlayable {
   late final AppServices _services;
   TwitchNativeStream? _stream;
   TwitchQuality? _quality;
@@ -376,7 +410,27 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
 
   /// The VOD chat replay, when it is open (tests).
   ReplayChatFeed? get replay => _replay;
+  @override
   PlayerEngine? get engine => _engine;
+
+  /// The live chat feed (tests: the same one after the mini window).
+  ChatFeed? get chatFeed => _chat;
+
+  /// TWI-051: the controls go away in the mini window and come back with
+  /// the player.
+  @override
+  void miniChanged(bool mini) {
+    final osd = _playerKey.currentState?.osd;
+    if (osd == null) return;
+    osd.closePanel();
+    mini ? osd.hide() : osd.show();
+  }
+
+  /// «Свернуть» is offered: a live stream in a shell, not on TV.
+  bool _canMinimize(BuildContext context) =>
+      isLive &&
+      widget.onMinimize != null &&
+      FormFactorScope.of(context) != FormFactor.tv;
 
   @override
   void initState() {
@@ -931,6 +985,12 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
       );
     } else {
       body = _layout(context, _player(context, q));
+      // TWI-051: a swipe down minimizes on a phone.
+      if (_canMinimize(context) &&
+          !TwitchMiniMode.of(context) &&
+          FormFactorScope.of(context) == FormFactor.phone) {
+        body = _SwipeDownToMinimize(state: this, child: body);
+      }
     }
     return Scaffold(
       key: const ValueKey('twitch-player'),
@@ -1082,7 +1142,17 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
         600 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2);
     final game = firstGame;
     final engine = _engine;
+    final minimize = widget.onMinimize;
     return [
+      // TWI-051: the stream goes on in a window over the app.
+      if (minimize != null && _canMinimize(context))
+        IconButton(
+          key: const ValueKey('twitch-minimize'),
+          color: KColors.onArt,
+          tooltip: l.twitchMiniMinimize,
+          icon: const Icon(Icons.picture_in_picture_alt_rounded),
+          onPressed: minimize,
+        ),
       // TWI-027: while the talk at the start plays.
       if (game != null && engine != null)
         ValueListenableBuilder<EngineState>(
@@ -1381,7 +1451,8 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen> {
             formFactor: f,
             chatOn: _chatOn ?? true,
             theater: _theater,
-            pip: pip,
+            // TWI-051: the mini window shows only the video too.
+            pip: pip || TwitchMiniMode.of(context),
           );
           switch (layout) {
             case TwitchChatLayout.none:
@@ -2167,4 +2238,61 @@ class _Failed extends StatelessWidget {
       ),
     );
   }
+}
+
+/// TWI-051: a quick swipe down over the player (a phone) minimizes it, as
+/// in the Twitch app. The player reads a vertical swipe as brightness or
+/// volume as well: what the swipe changed is put back.
+class _SwipeDownToMinimize extends StatefulWidget {
+  const _SwipeDownToMinimize({required this.state, required this.child});
+
+  final TwitchPlayerScreenState state;
+  final Widget child;
+
+  @override
+  State<_SwipeDownToMinimize> createState() => _SwipeDownToMinimizeState();
+}
+
+class _SwipeDownToMinimizeState extends State<_SwipeDownToMinimize> {
+  int? _pointer;
+  Offset _start = Offset.zero;
+  Duration _startTime = Duration.zero;
+  double? _brightness;
+  double? _volume;
+
+  void _down(PointerDownEvent e) {
+    if (_pointer != null || e.kind != PointerDeviceKind.touch) {
+      _pointer = null;
+      return;
+    }
+    _pointer = e.pointer;
+    _start = e.position;
+    _startTime = e.timeStamp;
+    final player = widget.state._playerKey.currentState;
+    _brightness = player?.brightness.value;
+    _volume = widget.state.engine?.state.value.volume;
+  }
+
+  void _up(PointerUpEvent e) {
+    if (e.pointer != _pointer) return;
+    _pointer = null;
+    final d = e.position - _start;
+    final height = context.size?.height ?? 600;
+    final quick = e.timeStamp - _startTime < const Duration(milliseconds: 700);
+    if (!quick || d.dy < math.max(96.0, height * 0.18)) return;
+    if (d.dy < d.dx.abs() * 2) return;
+    final player = widget.state._playerKey.currentState;
+    final b = _brightness, v = _volume;
+    if (player != null && b != null) player.setBrightness(b);
+    if (player != null && v != null) player.setVolume(v);
+    widget.state.widget.onMinimize?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _down,
+    onPointerUp: _up,
+    onPointerCancel: (_) => _pointer = null,
+    child: widget.child,
+  );
 }

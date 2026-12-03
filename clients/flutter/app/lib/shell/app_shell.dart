@@ -13,6 +13,8 @@
 // restricted profiles (UI-015); Music when a profile's folder white list
 // leaves no tracks. Settings of a restricted profile and Search with Search
 // Lock show a PIN pad instead of their pages (profile_locks.dart).
+// TWI-051: a minimized Twitch live stream floats over every section
+// (twitch_mini_player.dart); not on TV.
 
 import 'dart:async';
 import 'dart:io';
@@ -51,6 +53,7 @@ import '../platform/form_factor.dart';
 import '../profiles/profile_avatar.dart';
 import '../profiles/profile_locks.dart';
 import '../theme/kinolune_theme.dart';
+import '../twitch/twitch_mini_player.dart';
 import '../widgets/focusable.dart';
 import '../widgets/hidden_semantics.dart';
 import '../widgets/logo.dart';
@@ -117,6 +120,9 @@ class AppShellState extends State<AppShell> {
   bool _showMusic = true;
 
   Section get section => _section;
+
+  /// The minimized Twitch live stream (TWI-051).
+  final twitchMini = TwitchMiniPlayerController();
 
   /// PLAY-AND-009: Watch Next and launcher links on Android TV.
   AndroidTvLauncher? _tv;
@@ -285,6 +291,8 @@ class AppShellState extends State<AppShell> {
       _showTwitch = show;
       _showMusic = music;
       if (!show && _section == Section.twitch) _section = Section.home;
+      // The module went off (or the profile may not watch): no stream.
+      if (!show) twitchMini.close();
       if (!music && _section == Section.music) _section = Section.home;
     });
   }
@@ -394,6 +402,7 @@ class AppShellState extends State<AppShell> {
     _tv?.dispose();
     _share?.dispose();
     _links?.dispose();
+    twitchMini.dispose();
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();
@@ -544,7 +553,15 @@ class AppShellState extends State<AppShell> {
     // VoiceOver, Narrator and Orca.
     final content = Semantics(
       container: true,
-      child: NavLayoutScope(layout: layout, child: stack),
+      child: NavLayoutScope(
+        layout: layout,
+        // TWI-051: the mini window keeps clear of the music bar.
+        child: TwitchMiniPlayerHost(
+          controller: twitchMini,
+          padding: const EdgeInsets.only(bottom: 76),
+          child: stack,
+        ),
+      ),
     );
 
     final canExit =

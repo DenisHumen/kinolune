@@ -2724,6 +2724,31 @@
   "@twitchPlayerTheater": {
     "description": "Button: video full width, chat over the picture."
   },
+  "twitchMiniMinimize": "Minimize",
+  "@twitchMiniMinimize": {
+    "description": "Button in the Twitch player: keep the live stream playing in a small window over the app (TWI-051)."
+  },
+  "twitchMiniExpand": "Expand the player",
+  "@twitchMiniExpand": {
+    "description": "Accessibility hint of the Twitch mini player window: tapping it opens the player again."
+  },
+  "twitchMiniClose": "Close the stream",
+  "@twitchMiniClose": {
+    "description": "Button on the Twitch mini player window: stop the stream."
+  },
+  "twitchMiniPause": "Pause",
+  "@twitchMiniPause": {
+    "description": "Button on the Twitch mini player window: pause the stream."
+  },
+  "twitchMiniLabel": "Mini player: {channel}",
+  "@twitchMiniLabel": {
+    "description": "Accessibility label of the Twitch mini player window.",
+    "placeholders": {
+      "channel": {
+        "type": "String"
+      }
+    }
+  },
   "twitchPlayerOffline": "{channel} is offline right now.",
   "@twitchPlayerOffline": {
     "description": "The channel is not live.",
