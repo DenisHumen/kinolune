@@ -1658,7 +1658,7 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
 |---|---|---|---|---|---|---|---|---|---|
 | SRC-640 | «Добавить источник», список «Источники», первый шаг пути в «Файлах», первый запуск: у каждого типа свой контурный значок (папка, сетевая папка, WebDAV, SFTP, FTP, медиасервер, музыкальный сервер, UPnP/DLNA, плейлист, облако, свой сервер — полумесяц знака); цвет и размер как у остальных иконок, в светлой и тёмной теме | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
-| SRC-641 | Ни одного чужого логотипа: Plex, Jellyfin, Emby, MEGA, Google Drive, OneDrive, Dropbox показаны нейтральным значком и названием текстом | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| SRC-641 | Ни одного чужого логотипа: Plex, Jellyfin, Emby, Nextcloud, MEGA, Google Drive, OneDrive, Dropbox показаны нейтральным значком и названием текстом | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 
 Автотесты: SRC-640, SRC-641 — `test/source_icons_test.dart`, `design/flutter/pa_design/test/pa_design_test.dart`; реестр и ссылки на guidelines — `npm run icons:lint` и `npm test` в `design/`.
 
