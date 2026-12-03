@@ -294,6 +294,14 @@ fn read_body(response: Response, max: u64) -> Result<Vec<u8>> {
     Ok(body)
 }
 
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
 pub(crate) fn read_json<T: DeserializeOwned>(response: Response) -> Result<T> {
     let status = response.status();
     if !status.is_success() {
@@ -359,6 +367,9 @@ pub struct Client {
     connect_timeout: Duration,
     session: Mutex<Session>,
     sink: Option<TokenSink>,
+    /// The pinned certificate over HTTPS: the setup code is sent only
+    /// after the server proved it for this certificate (BUG-046).
+    pinned: Option<Fingerprint>,
 }
 
 impl fmt::Debug for Client {
@@ -411,6 +422,10 @@ impl Client {
         let ws_tls = ws_tls
             .filter(|_| address.starts_with("https://"))
             .map(Arc::new);
+        let pinned = match config.trust {
+            Trust::Pinned(fp) if address.starts_with("https://") => Some(fp),
+            _ => None,
+        };
         let http = builder
             .build()
             .map_err(|e| Error::Network(format!("HTTP client: {e}")))?;
@@ -421,6 +436,7 @@ impl Client {
             connect_timeout: config.connect_timeout,
             session: Mutex::new(Session::default()),
             sink: None,
+            pinned,
         })
     }
 
@@ -495,6 +511,17 @@ impl Client {
     ///
     /// # Errors
     ///
+    /// With a pinned certificate and a code, the server first proves that
+    /// it knows the code and holds that certificate
+    /// ([`pa_discovery::setup_proof`], BUG-046); the name, password and
+    /// code are sent only then. A man in the middle that presents its own
+    /// certificate cannot prove it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Untrusted`] when the server did not prove the code for the
+    /// pinned certificate (a wrong code, or somebody impersonates the
+    /// server), [`Error::Incompatible`] for a server too old to prove it,
     /// [`Error::Forbidden`] for a wrong or missing code,
     /// [`Error::Status`] 409 when the server has an owner already,
     /// [`Error::Status`] 400 for a name or password the server refuses
@@ -503,6 +530,9 @@ impl Client {
     pub fn setup(&self, name: &str, password: &str, setup_code: Option<&str>) -> Result<String> {
         let mut body = serde_json::json!({"name": name, "password": password});
         if let Some(code) = setup_code.map(str::trim).filter(|c| !c.is_empty()) {
+            if let Some(pin) = self.pinned {
+                self.check_setup_proof(code, &pin)?;
+            }
             body["setup_code"] = serde_json::Value::String(code.to_owned());
         }
         let response = self
@@ -514,6 +544,51 @@ impl Client {
             .map_err(|e| network(&e))?;
         let created: crate::model::SetupResponse = read_json(response)?;
         Ok(self.adopt(created.tokens))
+    }
+
+    /// Asks the server to prove `code` for certificate `pin` (BUG-046).
+    fn check_setup_proof(&self, code: &str, pin: &Fingerprint) -> Result<()> {
+        #[derive(serde::Deserialize)]
+        struct Answer {
+            proof: String,
+        }
+        let mut nonce = [0u8; 32];
+        getrandom::fill(&mut nonce).map_err(|e| Error::Network(format!("random: {e}")))?;
+        let body = serde_json::json!({ "nonce": hex(&nonce) });
+        let response = self
+            .http
+            .post(self.url("/api/v1/auth/setup/proof"))
+            .header(CONTENT_TYPE, "application/json")
+            .body(body.to_string())
+            .send()
+            .map_err(|e| network(&e))?;
+        let answer: Answer = match read_json(response) {
+            Err(Error::NotFound(_)) => {
+                return Err(Error::Incompatible(
+                    "the server cannot prove its certificate with the setup code: update the \
+                     server"
+                        .into(),
+                ));
+            }
+            other => other?,
+        };
+        let expected = hex(&pa_discovery::setup_proof(code, &nonce, pin));
+        let given = answer.proof.trim().to_ascii_lowercase();
+        let same = given.len() == expected.len()
+            && given
+                .bytes()
+                .zip(expected.bytes())
+                .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+                == 0;
+        if same {
+            Ok(())
+        } else {
+            Err(Error::Untrusted(
+                "the server did not prove the setup code for this certificate: check the code; \
+                 if it is right, another device pretends to be the server"
+                    .into(),
+            ))
+        }
     }
 
     /// Ends the session on the server (best effort) and forgets the tokens.
