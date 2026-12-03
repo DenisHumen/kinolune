@@ -12,6 +12,9 @@
 *-watched-*  # dynamic prefix; watched check on a personal video tile, cited as PERS-11
 audiobooks-grid  # audiobooks grid sliver container
 audiobooks-screen  # audiobooks page scroll view
+availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-156
+availability-row-*  # UI-053: status line container; its button is availability-fix-*
+availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
 book-chapter-list  # chapter sheet list view container
 book-chapter-title  # current chapter title text
 book-left  # "time left" status text
@@ -19,6 +22,15 @@ book-player  # book player page scaffold
 book-title  # book title text
 browser-breadcrumbs  # container of the breadcrumbs; crumbs cited as browser-crumb-*
 browser-scroll  # scroll view of the file browser
+connection-status-channel-*  # UI-053: sync channel status text
+connection-status-details-*  # UI-053: target details text (kind, RTT, last answer)
+connection-status-folder-outbox  # UI-053: folder outbox count text, cited as SRC-158
+connection-status-history  # UI-053: section container
+connection-status-list  # UI-053: page scroll view
+connection-status-outbox  # UI-053: LAN outbox count text, cited as SRC-158
+connection-status-page  # UI-053: «Состояние подключений» scaffold, cited as SRC-160
+connection-status-sync  # UI-053: section container
+connection-status-targets  # UI-053: section container
 downloads-page  # page scaffold of the Downloads screen
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
 files-list  # list view container of the file view
@@ -31,7 +43,9 @@ folder-numbering-example  # example text of the numbering editor; cited as REV-2
 folder-numbering-summary  # current numbering text; cited as REV-21
 folder-rule-*  # folder rule text line; cited as REV-28
 folder-rules  # container of the «Тип и нумерация» section
+found-server-*  # dynamic prefix; card of a Kinolune server found on the LAN; its buttons are cited as SRC-170, SRC-177
 handoff-*  # FutureBuilder container of the Home handoff banner; cited as handoff-banner
+health-list  # list of the health screen (UI-044)
 home-live  # container of the «Сейчас в эфире» row on Home (TWI-046), the row is cited as home-live-shelf in TWI-710
 home-live-frame-*  # dynamic prefix; live frame image of a Home live card, cited as TWI-711
 home-live-leaving-*  # dynamic prefix; fading copy of a Home live card that went offline, not focusable (TWI-711)
@@ -42,9 +56,18 @@ knowledge-error  # error text under «Сохранить в файлах»; cite
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
 live-frame-incoming  # the new live frame fading in over the old one (TWI-711)
 live-frame-shown  # the live frame on screen under a fading new one (TWI-711)
+live-upload-detail-*  # bytes, speed and time left inside a grey card (LIB-028, OFF-39)
+live-upload-guess-text  # text of the guess snack bar (LIB-028); the snack bar is cited as OFF-37
+live-upload-status-*  # status line inside a grey card (LIB-028); the card is cited as OFF-39
 music-header-details  # album/artist header text line (MusicBrainz details)
+network-icon-*  # the icon glyph inside the network button (HOME-15)
+network-message  # outcome text of the network panel
+network-panel  # container of the Wi-Fi and network panel (DIST-032); its controls cited as HOME-15 – HOME-24
+network-status  # status text of the network panel (Wi-Fi name, address)
+network-wired  # cable status text of the network panel
 np-history  # history list view container
 np-queue  # queue list scroll view container
+osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
 osd-panels  # layout row of the OSD panel buttons on a narrow screen
 osd-transport  # layout row of the OSD transport buttons on a narrow screen
 own-video-frame-*  # preview frame image of an own clip
@@ -61,13 +84,29 @@ pin-dots  # PIN pad dots showing how many digits are typed (status)
 profile-section-parental  # section container in the profile editor
 profile-section-pin  # section container in the profile editor
 review-sample-path  # file path text on the review page
+rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
+server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
+server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
+server-folder-empty  # «Здесь нет папок» text (SRV-021)
+server-folder-path  # path text of the open folder (SRV-021)
+server-kind-dialog  # container of the folder-type dialog; its options are cited as SRC-173
+server-library-*  # dynamic prefix; row of a server library; its buttons are cited as SRC-180, SRC-181
+server-manage  # page of Settings → Server (SRV-021)
+server-manage-empty  # no folders on the server text (SRV-021)
+server-manage-error  # error text of Settings → Server (SRV-021)
+server-manage-status  # «Всё актуально» / «Идёт сканирование» text (SRV-021, SRC-179)
+server-scan-*  # dynamic prefix; scan row of a chosen folder (SRV-021, SRC-174)
+server-scan-files-*  # dynamic prefix; «Найдено N файлов» text (SRV-021, SRC-174)
+server-setup  # page of the own-server setup (SRV-021); its steps are cited as SRC-170…SRC-176
+server-setup-error  # error text of the server setup (SRV-021, SRC-172)
+server-setup-name  # server name text on the owner step (SRV-021)
+server-setup-step  # «Шаг N из 3» text of the server setup (SRV-021)
 settings-advanced-header  # «Расширенные» heading above the advanced sections (UI-041)
 settings-search-empty  # «nothing found» text of the settings search, cited as SET-98
 settings-section-about  # settings section container
+settings-section-connections  # UI-053: settings section container
 settings-section-devices  # settings section container
-settings-section-trakt  # settings section container
 settings-section-diagnostics  # settings section container
-settings-section-scrobble  # settings section container (MUS-015)
 settings-section-downloads  # settings section container
 settings-section-language  # settings section container
 settings-section-library  # settings section container
@@ -79,10 +118,14 @@ settings-section-personal-storage  # settings section container
 settings-section-playback  # settings section container
 settings-section-privacy  # settings section container
 settings-section-profiles  # settings section container
+settings-section-scrobble  # settings section container (MUS-015)
+settings-section-server  # section container of Settings → Server (SRV-021)
 settings-section-shows  # settings section container
 settings-section-storage  # settings section container
 settings-section-trailers  # settings section container
+settings-section-trakt  # settings section container
 settings-section-twitch  # settings section container
+settings-server-none  # «Сервера пока нет» text (SRV-021)
 smb-browser  # container of the SMB folder browser step
 smb-error  # container of the SMB error box (texts cited in error rows)
 smb-files  # status text: file count in the current SMB folder
@@ -94,71 +137,28 @@ source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
+twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
+twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)
+twitch-archive-no-matches  # «Ничего не нашлось» status text of the archive search (TWI-187)
 twitch-archive-page  # archive library page scaffold
+twitch-archive-row-*  # dynamic prefix; row container of a streamer's playthroughs (TWI-186)
 twitch-archive-settings-page  # archive settings page scaffold
 twitch-attribution  # attribution text line
 twitch-category-page-*  # category page scaffold
 twitch-channel-page-*  # channel page scaffold
+twitch-clip-busy  # spinner while Twitch makes a clip (TWI-040); the button is cited as TWI-196
+twitch-clip-url  # selectable link text on the clip card (TWI-040); the card is cited as TWI-198
 twitch-downloads-later  # placeholder info text, no action
 twitch-downloads-page  # downloads page scaffold
 twitch-embed-surface-*  # embed WebView subtree container
 twitch-player  # native player page scaffold
 twitch-player-loading  # loading spinner
 twitch-player-video  # video subtree container
-twitch-replay-loading  # spinner of the VOD chat replay until the first lines (TWI-016)
-twitch-rule-page-*  # record rule page scaffold
-osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
-video-current  # status text of the only video stream in the video tab
-health-list  # list of the health screen (UI-044)
-availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-156
-availability-row-*  # UI-053: status line container; its button is availability-fix-*
-availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
-connection-status-page  # UI-053: «Состояние подключений» scaffold, cited as SRC-160
-connection-status-list  # UI-053: page scroll view
-connection-status-targets  # UI-053: section container
-connection-status-sync  # UI-053: section container
-connection-status-history  # UI-053: section container
-connection-status-outbox  # UI-053: LAN outbox count text, cited as SRC-158
-connection-status-folder-outbox  # UI-053: folder outbox count text, cited as SRC-158
-connection-status-channel-*  # UI-053: sync channel status text
-connection-status-details-*  # UI-053: target details text (kind, RTT, last answer)
-settings-section-connections  # UI-053: settings section container
-network-panel  # container of the Wi-Fi and network panel (DIST-032); its controls cited as HOME-15 – HOME-24
-network-status  # status text of the network panel (Wi-Fi name, address)
-network-wired  # cable status text of the network panel
-network-message  # outcome text of the network panel
-network-icon-*  # the icon glyph inside the network button (HOME-15)
-twitch-sent-bubble-*  # per-bubble slot of the sent-bubble stack (TWI-039); the tappable bubble is cited as TWI-165
+twitch-playthrough-parts  # row container of a playthrough's parts (TWI-190)
 twitch-record-live-busy  # spinner while a recording starts (TWI-035)
 twitch-record-live-recording  # row of the recording indicator; its parts are cited as TWI-182, TWI-183
-live-upload-status-*  # status line inside a grey card (LIB-028); the card is cited as OFF-39
-live-upload-detail-*  # bytes, speed and time left inside a grey card (LIB-028, OFF-39)
-live-upload-guess-text  # text of the guess snack bar (LIB-028); the snack bar is cited as OFF-37
-twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
-twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)
-twitch-archive-no-matches  # «Ничего не нашлось» status text of the archive search (TWI-187)
-twitch-archive-row-*  # dynamic prefix; row container of a streamer's playthroughs (TWI-186)
-twitch-playthrough-parts  # row container of a playthrough's parts (TWI-190)
-twitch-clip-busy  # spinner while Twitch makes a clip (TWI-040); the button is cited as TWI-196
-twitch-clip-url  # selectable link text on the clip card (TWI-040); the card is cited as TWI-198
+twitch-replay-loading  # spinner of the VOD chat replay until the first lines (TWI-016)
+twitch-rule-page-*  # record rule page scaffold
+twitch-sent-bubble-*  # per-bubble slot of the sent-bubble stack (TWI-039); the tappable bubble is cited as TWI-165
 twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is cited as TWI-197
-server-setup  # page of the own-server setup (SRV-021); its steps are cited as SRC-170…SRC-176
-server-setup-step  # «Шаг N из 3» text of the server setup (SRV-021)
-server-setup-name  # server name text on the owner step (SRV-021)
-server-setup-error  # error text of the server setup (SRV-021, SRC-172)
-server-kind-dialog  # container of the folder-type dialog; its options are cited as SRC-173
-server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
-server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
-server-folder-path  # path text of the open folder (SRV-021)
-server-folder-empty  # «Здесь нет папок» text (SRV-021)
-server-scan-*  # dynamic prefix; scan row of a chosen folder (SRV-021, SRC-174)
-server-scan-files-*  # dynamic prefix; «Найдено N файлов» text (SRV-021, SRC-174)
-found-server-*  # dynamic prefix; card of a Kinolune server found on the LAN; its buttons are cited as SRC-170, SRC-177
-server-manage  # page of Settings → Server (SRV-021)
-server-manage-status  # «Всё актуально» / «Идёт сканирование» text (SRV-021, SRC-179)
-server-manage-empty  # no folders on the server text (SRV-021)
-server-manage-error  # error text of Settings → Server (SRV-021)
-server-library-*  # dynamic prefix; row of a server library; its buttons are cited as SRC-180, SRC-181
-settings-section-server  # section container of Settings → Server (SRV-021)
-settings-server-none  # «Сервера пока нет» text (SRV-021)
-rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
+video-current  # status text of the only video stream in the video tab
