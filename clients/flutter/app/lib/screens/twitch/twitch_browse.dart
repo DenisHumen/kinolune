@@ -710,14 +710,13 @@ Future<void> showTwitchStreamMenu(
   final tv = FormFactorScope.of(context) == FormFactor.tv;
   LongPressMenuAction<_StreamAction> entry(
     _StreamAction a,
-    String id,
+    Key key,
     IconData icon,
     String label,
-  ) => LongPressMenuAction(value: a, id: id, icon: icon, label: label);
+  ) => LongPressMenuAction(value: a, key: key, icon: icon, label: label);
   final game = stream.gameName;
   final chosen = await showLongPressMenu<_StreamAction>(
     context,
-    keyPrefix: 'twitch-stream-menu',
     label: l.longPressMenuLabel(stream.displayName),
     origin: position,
     onPreviewTap: () =>
@@ -737,10 +736,7 @@ Future<void> showTwitchStreamMenu(
           children: [
             TwitchAvatar(channel: channel, size: 24, live: true),
             const SizedBox(width: 8),
-            LiveViewerCount(
-              key: ValueKey('twitch-stream-menu-viewers-${stream.login}'),
-              stream: stream,
-            ),
+            LiveViewerCount(stream: stream),
           ],
         ),
       ),
@@ -748,26 +744,26 @@ Future<void> showTwitchStreamMenu(
     quick: [
       entry(
         _StreamAction.watch,
-        'watch',
+        const ValueKey('twitch-stream-menu-watch'),
         Icons.play_arrow_rounded,
         l.twitchWatchLive,
       ),
       entry(
         _StreamAction.channel,
-        'channel',
+        const ValueKey('twitch-stream-menu-channel'),
         Icons.account_circle_outlined,
         l.twitchStreamOpenChannel,
       ),
       entry(
         _StreamAction.favorite,
-        'favorite',
+        const ValueKey('twitch-stream-menu-favorite'),
         favorite ? Icons.star_rounded : Icons.star_outline_rounded,
         favorite ? l.twitchRemoveFavorite : l.twitchAddFavorite,
       ),
       if (signedIn)
         entry(
           _StreamAction.follow,
-          'follow',
+          const ValueKey('twitch-stream-menu-follow'),
           follows ? Icons.favorite : Icons.favorite_border,
           follows ? l.twitchUnfollow : l.twitchFollow,
         ),
@@ -777,13 +773,13 @@ Future<void> showTwitchStreamMenu(
         if (!tv)
           entry(
             _StreamAction.openOnTwitch,
-            'open-on-twitch',
+            const ValueKey('twitch-stream-menu-open-on-twitch'),
             Icons.open_in_new_rounded,
             l.twitchOpenOnTwitch,
           ),
         entry(
           _StreamAction.copyLink,
-          'copy-link',
+          const ValueKey('twitch-stream-menu-copy-link'),
           Icons.link_rounded,
           l.twitchCopyLink,
         ),
@@ -806,9 +802,8 @@ Future<void> showTwitchStreamMenu(
       await Clipboard.setData(ClipboardData(text: channel.url));
       Haptics.play(HapticEvent.success);
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text(l.twitchLinkCopied)));
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(l.twitchLinkCopied)));
       }
   }
 }

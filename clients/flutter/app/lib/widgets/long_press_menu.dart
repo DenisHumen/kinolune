@@ -20,6 +20,7 @@
 
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
@@ -48,7 +49,7 @@ const kLongPressMenuSwipeClose = 72.0;
 class LongPressMenuAction<T> {
   const LongPressMenuAction({
     required this.value,
-    required this.id,
+    required this.key,
     required this.icon,
     required this.label,
     this.enabled = true,
@@ -59,8 +60,8 @@ class LongPressMenuAction<T> {
   /// What [showLongPressMenu] completes with when this entry is picked.
   final T value;
 
-  /// The entry's key is `ValueKey('<keyPrefix>-<id>')`.
-  final String id;
+  /// The key of the entry's widget (tests, the test catalog).
+  final Key key;
   final IconData icon;
   final String label;
 
@@ -87,7 +88,6 @@ Future<T?> showLongPressMenu<T>(
   BuildContext context, {
   required Widget preview,
   required String label,
-  required String keyPrefix,
   List<LongPressMenuAction<T>> quick = const [],
   List<List<LongPressMenuAction<T>>> sections = const [],
   Offset? origin,
@@ -97,11 +97,10 @@ Future<T?> showLongPressMenu<T>(
   // UI-062: a distinct tap when the menu opens (KFocusable plays it for the
   // long press already; the throttle drops the repeat).
   Haptics.play(HapticEvent.longPress);
-  return Navigator.of(context).push<T>(
+  return Navigator.of(context, rootNavigator: true).push<T>(
     _LongPressMenuRoute<T>(
       preview: preview,
       label: label,
-      keyPrefix: keyPrefix,
       quick: quick,
       sections: [
         for (final s in sections)
@@ -115,7 +114,7 @@ Future<T?> showLongPressMenu<T>(
       dismissLabel: context.l10n.longPressMenuClose,
       capturedThemes: InheritedTheme.capture(
         from: context,
-        to: Navigator.of(context).context,
+        to: Navigator.of(context, rootNavigator: true).context,
       ),
     ),
   );
@@ -158,7 +157,6 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
   _LongPressMenuRoute({
     required this.preview,
     required this.label,
-    required this.keyPrefix,
     required this.quick,
     required this.sections,
     required this.origin,
@@ -172,7 +170,6 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
 
   final Widget preview;
   final String label;
-  final String keyPrefix;
   final List<LongPressMenuAction<T>> quick;
   final List<List<LongPressMenuAction<T>>> sections;
   final Offset? origin;
@@ -214,7 +211,6 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
         animation: curved,
         preview: preview,
         label: label,
-        keyPrefix: keyPrefix,
         quick: quick,
         sections: sections,
         origin: origin,
@@ -230,7 +226,6 @@ class _LongPressMenuView<T> extends StatefulWidget {
     required this.animation,
     required this.preview,
     required this.label,
-    required this.keyPrefix,
     required this.quick,
     required this.sections,
     required this.origin,
@@ -241,7 +236,6 @@ class _LongPressMenuView<T> extends StatefulWidget {
   final Animation<double> animation;
   final Widget preview;
   final String label;
-  final String keyPrefix;
   final List<LongPressMenuAction<T>> quick;
   final List<List<LongPressMenuAction<T>>> sections;
   final Offset? origin;
@@ -373,7 +367,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
         child: SizedBox(
           width: previewWidth,
           child: GestureDetector(
-            key: ValueKey('${widget.keyPrefix}-preview'),
+            key: const ValueKey('long-press-menu-preview'),
             behavior: HitTestBehavior.opaque,
             onTap: widget.onPreviewTap == null
                 ? () {}
@@ -402,7 +396,6 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
             onPointerUp: _onPointerUp,
             onPointerCancel: _onPointerCancel,
             child: _Panel<T>(
-              keyPrefix: widget.keyPrefix,
               quick: widget.quick,
               sections: widget.sections,
               slide: _slide,
@@ -420,7 +413,10 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [preview, gap, panel],
           )
-        : Column(mainAxisSize: MainAxisSize.min, children: [preview, gap, panel]);
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [preview, gap, panel],
+          );
 
     return Shortcuts(
       shortcuts: const {
@@ -452,7 +448,10 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
                   final t = a.value.clamp(0.0, 1.0);
                   final dim = ColoredBox(
                     color: KColors.sunken.withValues(
-                      alpha: (opaque ? kLongPressMenuDimOpaque : kLongPressMenuDim) *
+                      alpha:
+                          (opaque
+                              ? kLongPressMenuDimOpaque
+                              : kLongPressMenuDim) *
                           t,
                     ),
                   );
@@ -480,7 +479,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
                       onTap: _close,
                       label: widget.dismissLabel,
                       child: GestureDetector(
-                        key: ValueKey('${widget.keyPrefix}-barrier'),
+                        key: const ValueKey('long-press-menu-barrier'),
                         behavior: HitTestBehavior.opaque,
                         excludeFromSemantics: true,
                         onTap: _close,
@@ -522,7 +521,6 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
 /// The glass panel: the quick row, then the sections.
 class _Panel<T> extends StatelessWidget {
   const _Panel({
-    required this.keyPrefix,
     required this.quick,
     required this.sections,
     required this.slide,
@@ -530,7 +528,6 @@ class _Panel<T> extends StatelessWidget {
     required this.onPick,
   });
 
-  final String keyPrefix;
   final List<LongPressMenuAction<T>> quick;
   final List<List<LongPressMenuAction<T>>> sections;
   final LongPressMenuAction<T>? slide;
@@ -556,7 +553,7 @@ class _Panel<T> extends StatelessWidget {
               for (final a in quick)
                 Expanded(
                   child: LongPressMenuEntry(
-                    key: ValueKey('$keyPrefix-${a.id}'),
+                    key: a.key,
                     boxKey: keyOf(a),
                     action: a,
                     quick: true,
@@ -573,7 +570,7 @@ class _Panel<T> extends StatelessWidget {
           Divider(height: 9, thickness: 1, color: KColors.stroke),
         for (final a in section)
           LongPressMenuEntry(
-            key: ValueKey('$keyPrefix-${a.id}'),
+            key: a.key,
             boxKey: keyOf(a),
             action: a,
             autofocus: takeFirst() && a.enabled,

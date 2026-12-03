@@ -2708,5 +2708,10 @@
   "twitchLatencyAutoCatchUpHint": "[Þļáýš šļíĝĥţļý ƒášţéŕ (úþ ţó 1.1×) úñţíļ ƀáçķ áţ ţĥé ļíṽé éðĝé. Ñéṽéŕ ðúŕíñĝ áðš.·································]",
   "twitchLatencyBehindOffer": "[Ɓéĥíñð ţĥé ƀŕóáðçášţ ƀý·········· {time}]",
   "twitchLatencyCatchUpAction": "[Çáţçĥ úþ····]",
-  "twitchLatencyDismiss": "[Ðíšɱíšš···]"
+  "twitchLatencyDismiss": "[Ðíšɱíšš···]",
+  "longPressMenuLabel": "[Åçţíóñš:···· {title}]",
+  "longPressMenuClose": "[Çļóšé ɱéñú····]",
+  "itemMenuDetails": "[Ðéţáíļš···]",
+  "itemMenuCopyLink": "[Çóþý ļíñķ····]",
+  "itemMenuLinkCopied": "[Ļíñķ çóþíéð·····]"
 }

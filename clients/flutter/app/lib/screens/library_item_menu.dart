@@ -108,7 +108,7 @@ Future<void> showLibraryItemMenu(
   LongPressMenuAction<LibraryItemAction> entry(LibraryItemAction a) =>
       LongPressMenuAction(
         value: a,
-        id: a.name,
+        key: ValueKey('item-menu-${a.name}'),
         icon: _icon(a, favorite: favorite, listed: listed),
         label: _label(l, a, favorite: favorite, listed: listed),
         enabled: !soon.contains(a),
@@ -124,7 +124,6 @@ Future<void> showLibraryItemMenu(
 
   final chosen = await showLongPressMenu<LibraryItemAction>(
     context,
-    keyPrefix: 'item-menu',
     label: l.longPressMenuLabel(item.title),
     origin: position,
     onPreviewTap: () => openItem(context, item),
@@ -153,7 +152,9 @@ Future<void> showLibraryItemMenu(
     ]),
     sections: [
       group([
-        watched ? LibraryItemAction.markUnwatched : LibraryItemAction.markWatched,
+        watched
+            ? LibraryItemAction.markUnwatched
+            : LibraryItemAction.markWatched,
       ]),
       group([
         LibraryItemAction.playlist,
@@ -204,9 +205,8 @@ Future<void> showLibraryItemMenu(
       await Clipboard.setData(ClipboardData(text: AppLink.item(item.id)));
       Haptics.play(HapticEvent.success);
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(SnackBar(content: Text(l.itemMenuLinkCopied)));
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(l.itemMenuLinkCopied)));
       }
     case LibraryItemAction.markUnwatched ||
         LibraryItemAction.favorite ||
@@ -222,10 +222,7 @@ Future<_Peek> _peek(Library library, LibraryItem item, ItemBadge? badge) async {
   try {
     if (item.kind == ItemKind.show) {
       final next = await _resumeEpisode(library, item);
-      return (
-        progress: next?.$2,
-        resume: next?.$1,
-      );
+      return (progress: next?.$2, resume: next?.$1);
     }
     final known = badge?.progress;
     if (known != null) return (progress: known, resume: null);

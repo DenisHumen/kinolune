@@ -15,11 +15,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/library_item_menu.dart';
+import 'package:kinolune/screens/twitch/twitch_widgets.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/external_links.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart' show KProgressBar;
@@ -29,7 +32,6 @@ import 'package:kinolune/widgets/undo_snack.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 import 'package:pa_haptics/pa_haptics.dart';
-import 'package:pa_library/pa_library.dart' show LibraryProfile;
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
@@ -179,7 +181,9 @@ Future<void> _openBy(WidgetTester t, _Device d, String id) async {
     case _Device.tv:
       Focus.of(
         t.element(
-          find.descendant(of: _poster(id), matching: find.byType(Focus)).first,
+          find
+              .descendant(of: _poster(id), matching: find.byType(AnimatedScale))
+              .first,
         ),
       ).requestFocus();
       await settle(t, 2);
@@ -196,7 +200,7 @@ Future<void> _openFor(WidgetTester t, LibraryItem item) async {
   await settle(t, 8);
 }
 
-bool _menuOpen() => _key('item-menu-preview').evaluate().isNotEmpty;
+bool _menuOpen() => _key('long-press-menu-preview').evaluate().isNotEmpty;
 
 void main() {
   setUpAll(loadAppFonts);
@@ -218,14 +222,14 @@ void main() {
         // The lifted preview: title, year, the progress of the film.
         expect(
           find.descendant(
-            of: _key('item-menu-preview'),
+            of: _key('long-press-menu-preview'),
             matching: find.text('Alpha Station'),
           ),
           findsOneWidget,
         );
         expect(
           find.descendant(
-            of: _key('item-menu-preview'),
+            of: _key('long-press-menu-preview'),
             matching: find.byType(KProgressBar),
           ),
           findsOneWidget,
@@ -249,7 +253,10 @@ void main() {
         expect(find.text(l.commonFixMatch), findsOneWidget);
         // No removal while the library cannot delete.
         expect(_key('item-menu-deleteDownload'), findsNothing);
-        expect(haptics.played.map((e) => e.$1), contains(HapticEvent.longPress));
+        expect(
+          haptics.played.map((e) => e.$1),
+          contains(HapticEvent.longPress),
+        );
 
         // A tap beside the menu closes it.
         await t.tapAt(const Offset(4, 4));
@@ -315,7 +322,7 @@ void main() {
     expect(_menuOpen(), isTrue);
     expect(
       find.descendant(
-        of: _key('item-menu-preview'),
+        of: _key('long-press-menu-preview'),
         matching: find.text('Episode 3'),
       ),
       findsOneWidget,
@@ -391,7 +398,6 @@ void main() {
                   onPressed: () async {
                     final v = await showLongPressMenu<String>(
                       context,
-                      keyPrefix: 'menu',
                       label: 'Recording',
                       preview: const LongPressMenuPreview(
                         art: ColoredBox(color: PaTokens.bgSunken),
@@ -400,7 +406,7 @@ void main() {
                       quick: const [
                         LongPressMenuAction(
                           value: 'watch',
-                          id: 'watch',
+                          key: ValueKey('menu-watch'),
                           icon: Icons.play_arrow,
                           label: 'Watch',
                         ),
@@ -409,7 +415,7 @@ void main() {
                         [
                           LongPressMenuAction(
                             value: 'soon',
-                            id: 'soon',
+                            key: ValueKey('menu-soon'),
                             icon: Icons.schedule,
                             label: 'Later',
                             enabled: false,
@@ -419,7 +425,7 @@ void main() {
                         [
                           LongPressMenuAction(
                             value: 'delete',
-                            id: 'delete',
+                            key: ValueKey('menu-delete'),
                             icon: Icons.delete_outline,
                             label: 'Delete recording',
                             destructive: true,
@@ -454,12 +460,12 @@ void main() {
     );
     await t.tap(_key('open'));
     await settle(t, 6);
-    expect(_key('menu-preview'), findsOneWidget);
+    expect(_key('long-press-menu-preview'), findsOneWidget);
     // A disabled entry does nothing.
     expect(t.widget<LongPressMenuEntry>(_key('menu-soon')).enabled, isFalse);
     await t.tap(_key('menu-soon'));
     await settle(t, 4);
-    expect(_key('menu-preview'), findsOneWidget);
+    expect(_key('long-press-menu-preview'), findsOneWidget);
 
     final label = t.widget<Text>(
       find.descendant(
@@ -467,7 +473,10 @@ void main() {
         matching: find.text('Delete recording'),
       ),
     );
-    expect(label.style?.color, isNot(t.widget<Text>(find.text('Watch')).style?.color));
+    expect(
+      label.style?.color,
+      isNot(t.widget<Text>(find.text('Watch')).style?.color),
+    );
     haptics.clear();
     await t.tap(_key('menu-delete'));
     await settle(t, 6);
@@ -492,6 +501,76 @@ void main() {
     expect(removed, isFalse);
   });
 
+  testWidgets('a Twitch stream card: live preview, open on Twitch, link', (
+    t,
+  ) async {
+    setSurface(t, const Size(1280, 800));
+    final opened = <Uri>[];
+    final before = openExternalLink;
+    openExternalLink = (url) async {
+      opened.add(url);
+      return true;
+    };
+    addTearDown(() => openExternalLink = before);
+    String? copied;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final services = await twitchServices(
+      twitch: FakeTwitchBackend.demo(now: demoNow),
+    );
+    services.locale.value = const Locale('en');
+    await t.pumpWidget(testApp(services, section: Section.twitch));
+    await settle(t);
+    final card = find.byType(TwitchLiveCard).first;
+    final stream = t.widget<TwitchLiveCard>(card).stream;
+    await t.ensureVisible(card);
+    await settle(t, 4);
+    await t.tap(card, buttons: kSecondaryMouseButton);
+    await settle(t, 6);
+    expect(_menuOpen(), isTrue);
+    final preview = _key('long-press-menu-preview');
+    expect(
+      find.descendant(of: preview, matching: find.byType(LiveBadge)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: preview, matching: find.byType(LiveViewerCount)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: preview, matching: find.text(stream.displayName)),
+      findsOneWidget,
+    );
+    expect(_key('twitch-stream-menu-watch'), findsOneWidget);
+    expect(_key('twitch-stream-menu-channel'), findsOneWidget);
+    expect(_key('twitch-stream-menu-favorite'), findsOneWidget);
+    await t.tap(_key('twitch-stream-menu-copy-link'));
+    await settle(t, 6);
+    expect(copied, 'https://www.twitch.tv/${stream.login}');
+    expect(find.text('Link copied'), findsOneWidget);
+
+    await t.tap(card, buttons: kSecondaryMouseButton);
+    await settle(t, 6);
+    await t.tap(_key('twitch-stream-menu-open-on-twitch'));
+    await settle(t, 6);
+    expect(opened, [Uri.parse('https://www.twitch.tv/${stream.login}')]);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
   testWidgets('Reduce transparency: no blur, the panel is opaque', (t) async {
     setSurface(t, const Size(390, 844), dpr: 2);
     await t.pumpWidget(
@@ -509,7 +588,6 @@ void main() {
                   key: const ValueKey('open'),
                   onPressed: () => showLongPressMenu<int>(
                     context,
-                    keyPrefix: 'menu',
                     label: 'x',
                     preview: const LongPressMenuPreview(
                       art: ColoredBox(color: PaTokens.bgSunken),
@@ -519,7 +597,7 @@ void main() {
                       [
                         LongPressMenuAction(
                           value: 1,
-                          id: 'one',
+                          key: ValueKey('menu-one'),
                           icon: Icons.check,
                           label: 'One',
                         ),
