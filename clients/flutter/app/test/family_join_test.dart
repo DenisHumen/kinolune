@@ -100,7 +100,7 @@ void main() {
       find.text(en.familyJoinRequestTitle('Living room TV')),
       findsOneWidget,
     );
-    expect(find.text(ask.shortCode), findsOneWidget);
+    expect(find.text(ask.shortCode!), findsOneWidget);
     expect(find.text(en.familyJoinRequestDuplicate), findsNothing);
     await capture(t, 'sync-015-request');
 
@@ -195,7 +195,7 @@ void main() {
     await t.tap(join);
     await settle(t);
     final ask = tv.asking!;
-    expect(find.text(en.familyJoinCode(ask.shortCode)), findsOneWidget);
+    expect(find.text(en.familyJoinCode(ask.shortCode!)), findsOneWidget);
     expect(phone.requests.single.shortCode, ask.shortCode);
     await capture(t, 'sync-015-offer-waiting');
 
@@ -204,5 +204,30 @@ void main() {
     expect(tv.paired, isTrue);
     expect(find.byKey(const ValueKey('family-join-done')), findsOneWidget);
     expect(find.text(en.familyJoinDoneTitle('Pixel')), findsOneWidget);
+  });
+
+  testWidgets('BUG-043: the code shows once a trusted device answered', (
+    t,
+  ) async {
+    final (:tv, :phone) = _lan();
+    tv.answerLater = true;
+    final services = await _services(tv, firstRun: true);
+    setSurface(t, const Size(1280, 1400));
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+
+    await t.tap(find.byKey(ValueKey('family-join-${phone.offeredFamilyId}')));
+    await settle(t);
+    expect(find.text(en.familyJoinWaitingTitle), findsOneWidget);
+    expect(find.byKey(const ValueKey('family-join-my-code')), findsNothing);
+
+    tv.answered = true;
+    await settle(t);
+    final code = phone.requests.single.shortCode;
+    expect(find.text(en.familyJoinCode(code)), findsOneWidget);
+
+    await phone.joinAllow(phone.requests.single.id);
+    await settle(t, 20);
+    expect(find.byKey(const ValueKey('family-join-done')), findsOneWidget);
   });
 }
