@@ -23,6 +23,7 @@ The script installs what it needs and creates the system user `kinolune-server`,
 - **Remove:** `curl -fsSL …/install-server.sh | sudo sh -s -- --uninstall`. Your library and settings stay in `/var/lib/kinolune-server` and `/etc/kinolune-server`. If you install the server again, they come back. To delete them as well, add `--purge --yes`.
 - **Intel/AMD hardware video:** add `--with-vaapi` and the script installs the VA-API drivers.
 - **Log:** `journalctl -u kinolune-server -f`. **Settings:** `/etc/kinolune-server/env`. After you edit it, run `sudo systemctl restart kinolune-server`.
+- **Secrets key.** The server's keys (sign-in signing, device family keys) are encrypted with `/etc/kinolune-server/secrets.key`, which only root and the server service can read. It is kept apart from the data: a copy of `/var/lib/kinolune-server` without it opens nothing. Keep a copy of the key apart from your data backups: without it, devices have to be connected to the server again.
 
 Authenticity: the script checks the download against the release's `SHA256SUMS`. If [cosign](https://docs.sigstore.dev/) is installed, it also checks the signature of `SHA256SUMS`.
 
@@ -36,11 +37,35 @@ curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging
 KINOLUNE_MEDIA=/path/to/media docker compose up -d
 ```
 
+The key that encrypts the server's keys (sign-in signing, device family keys) is made by the server on its first start in a volume of its own, `kinolune-keys`, not in the data volume: a stolen or copied backup of the data volume opens nothing. Keep a copy of the key apart from the backups of the data:
+
+```bash
+docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-secrets.key
+```
+
+If the key is lost, your devices have to be connected to the server again. If your backup takes all Docker volumes at once, keep the key as a file of your own (a Docker secret): see `packaging/server/README.md`.
+
 - You can also set the media folder in a `.env` file next to `compose.yaml`: `KINOLUNE_MEDIA=/volume1/video`.
 - The server uses the host network (`network_mode: host`) so that the apps can find it by themselves.
 - **Update:** `docker compose pull && docker compose up -d`. **Log:** `docker compose logs -f`.
 - **Setup code.** On the first start the server writes to the log (`docker compose logs kinolune-server`) that the code is in `/var/lib/kinolune-server/setup-code.txt`. To show it: `docker compose exec kinolune-server cat /var/lib/kinolune-server/setup-code.txt`. The app asks for it when you add the server.
 - Hardware video (`/dev/dri`) is off by default. To turn it on, uncomment the `devices` block in `compose.yaml`.
+- **Set up earlier, without a key?** Download the new `compose.yaml` and run `docker compose up -d`. The server makes the key, re-encrypts its secrets with it and deletes the old key from the data volume.
+
+## If the keys may have leaked
+
+If a copy of the server's data got into someone else's hands, give the server a new sign-in signing key. Every device is signed out and has to sign in again.
+
+- Linux:
+
+  ```bash
+  sudo systemctl stop kinolune-server
+  sudo -u kinolune-server env ALPHA_MEDIA_DATA_DIR=/var/lib/kinolune-server \
+    ALPHA_MEDIA_SECRETS_KEY_FILE=/etc/kinolune-server/secrets.key alpha-media rotate-token-key
+  sudo systemctl start kinolune-server
+  ```
+
+- Docker: `docker compose stop && docker compose run --rm kinolune-server rotate-token-key && docker compose start`.
 
 ## Connecting
 

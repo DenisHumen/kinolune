@@ -14,6 +14,9 @@
 #   - creates the system user `kinolune-server`, the data directory
 #     /var/lib/kinolune-server and the systemd service kinolune-server
 #     (started now and on every boot);
+#   - keeps the key of the server's secrets (token signing key, family keys)
+#     in /etc/kinolune-server/secrets.key (root, readable by the service
+#     only), outside the data, so a copy of the data alone opens nothing;
 #   - opens port 8487/tcp and mDNS (5353/udp) for the home network only, if
 #     firewalld or ufw is active (the server itself also refuses the internet);
 #   - prints the address and waits until the server answers.
@@ -44,6 +47,11 @@ CONF_DIR=/etc/$SERVICE
 ENV_FILE=$CONF_DIR/env
 DATA_DIR=/var/lib/$SERVICE
 STAMP=$CONF_DIR/installed-by
+# Key of the server's secrets file (token signing key, family keys), kept
+# out of $DATA_DIR so a copy of the data alone opens nothing (BUG-044).
+# Owned by root, readable by the service group only.
+SECRETS_KEY=$CONF_DIR/secrets.key
+SECRETS_DROPIN=/etc/systemd/system/$SERVICE.service.d/secrets-key.conf
 PORT=8487
 # Home-network ranges, the same as the server's own filter (server/src/net.rs).
 LAN4="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16"
@@ -430,6 +438,24 @@ ENV
     chgrp "$SVC_USER" "$ENV_FILE"
 fi
 
+# The secrets key: made once, never replaced (the server cannot open its
+# secrets without it); the server moves an older data directory to it.
+if [ ! -s "$SECRETS_KEY" ]; then
+    (umask 077 && od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$SECRETS_KEY.new" && echo >> "$SECRETS_KEY.new")
+    chown root:"$SVC_USER" "$SECRETS_KEY.new"
+    chmod 0640 "$SECRETS_KEY.new"
+    mv -f "$SECRETS_KEY.new" "$SECRETS_KEY"
+fi
+install -d -m 0755 "${SECRETS_DROPIN%/*}"
+cat > "$SECRETS_DROPIN" <<DROPIN
+# Written by install-server.sh (BUG-044): the key of the secrets file lives
+# outside $DATA_DIR. Back it up apart from the data: without it the server
+# cannot open its keys and devices must be paired again.
+[Service]
+Environment=ALPHA_MEDIA_SECRETS_KEY_FILE=$SECRETS_KEY
+DROPIN
+chmod 0644 "$SECRETS_DROPIN"
+
 step "Installing the service $SERVICE" "Устанавливаю службу $SERVICE" "Встановлюю службу $SERVICE"
 install -m 0755 "$work/pkg/alpha-media" "$BIN.new"
 mv -f "$BIN.new" "$BIN"
@@ -476,6 +502,9 @@ else
 fi
 say "  Address:  https://$addr:$port  (home network only)" "  Адрес:    https://$addr:$port  (только домашняя сеть)" "  Адреса:   https://$addr:$port  (лише домашня мережа)"
 say "  Data:     $DATA_DIR" "  Данные:   $DATA_DIR" "  Дані:     $DATA_DIR"
+say "  Key:      $SECRETS_KEY  (back it up apart from the data)" \
+    "  Ключ:     $SECRETS_KEY  (храните копию отдельно от данных)" \
+    "  Ключ:     $SECRETS_KEY  (зберігайте копію окремо від даних)"
 say "  Log:      journalctl -u $SERVICE -f" "  Журнал:   journalctl -u $SERVICE -f" "  Журнал:   journalctl -u $SERVICE -f"
 say "  Media:    give the server read access, e.g. sudo setfacl -R -m u:$SVC_USER:rX /srv/media" \
     "  Медиа:    дайте серверу доступ на чтение, например sudo setfacl -R -m u:$SVC_USER:rX /srv/media" \
