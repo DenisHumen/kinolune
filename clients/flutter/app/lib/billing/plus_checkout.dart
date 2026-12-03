@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-010 (ADR-NNNN, docs/adr/NNNN-paddle-web-checkout.md): the full build
+// SUB-010 (ADR-0218, docs/adr/0218-paddle-web-checkout.md): the full build
 // buys the subscription on the site, where Paddle Billing (merchant of
 // record) takes the payment. The app only opens the site's checkout page in
 // the browser and hands it a one-time account-link token; it never sees a
