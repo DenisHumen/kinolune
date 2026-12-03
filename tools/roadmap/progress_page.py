@@ -315,6 +315,7 @@ def build(
         b("Система", main, f"по объёму {roadmap.pct(wd, wt)}%"),
         b("Эксперименты", [t for t in nobug if t.milestone in roadmap.EXPERIMENTAL_MILESTONES], "M11, M12"),
         b("Подписка", [t for t in nobug if t.milestone in roadmap.SUBSCRIPTION_MILESTONES], "M13"),
+        b(roadmap.CLOUD_LABEL, roadmap.cloud_tasks(nobug), "[cloud] во всех вехах"),
         b("Социальное", [t for t in nobug if t.milestone in roadmap.SOCIAL_MILESTONES], "M15"),
         b("Экосистема", [t for t in nobug if t.milestone in roadmap.ECOSYSTEM_MILESTONES], "M16"),
         b("Диски", [t for t in nobug if t.milestone in roadmap.DISC_MILESTONES], "M14"),

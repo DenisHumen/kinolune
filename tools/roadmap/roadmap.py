@@ -42,6 +42,13 @@ PR_ID_RE = re.compile(rf"\[({ID_RE})\]")
 NO_DEPS = "—"
 SUMMARY_HEADING = "Сводка по количеству задач"
 SUMMARY_ROW_RE = re.compile(r"\|\s*([A-Z]+(?:-[A-Z]+)*)\s*\|\s*(\d+)\s*(?=\|)")
+#: Title marks (ROADMAP §0.1): `[full]` — code only for full builds,
+#: `[store]` — only for store builds, `[cloud]` — the server part lives in our
+#: Kinolune+ cloud backend (private repo), so the feature works only with the
+#: subscription (owner 2026-12-01, ADR-0136). Any other lowercase `[word]`
+#: in a title is a typo of one of them.
+TITLE_TAGS = ("full", "store", "cloud")
+TITLE_TAG_RE = re.compile(r"\[([a-z]+)\]")
 
 
 @dataclass
@@ -60,6 +67,16 @@ class Task:
     parallel: str | None = None
     milestone: int | None = None
     fields: dict[str, list[str]] = field(default_factory=dict)
+
+    @property
+    def tags(self) -> set[str]:
+        """Lowercase `[word]` marks of the title (`full`, `store`, `cloud`)."""
+        return set(TITLE_TAG_RE.findall(self.title))
+
+    @property
+    def cloud(self) -> bool:
+        """Needs our Kinolune+ cloud backend (`[cloud]` in the title)."""
+        return "cloud" in self.tags
 
 
 @dataclass
@@ -209,6 +226,14 @@ def lint(text: str) -> tuple[list[Task], Report]:
             continue
         if not t.title:
             report.error(t.line, f"{t.id}: empty title")
+        for tag in sorted(t.tags - set(TITLE_TAGS)):
+            report.error(
+                t.line,
+                f"{t.id}: unknown title mark [{tag}] (known: "
+                + ", ".join(f"[{x}]" for x in TITLE_TAGS) + ")",
+            )
+        if {"full", "store"} <= t.tags:
+            report.error(t.line, f"{t.id}: [full] and [store] exclude each other")
         for key in ("Что", "deps", "done when"):
             values = t.fields.get(key, [])
             if not values:
@@ -423,9 +448,21 @@ THEMES: list[tuple[str, tuple[str, ...]]] = [
     ("Дистрибутив", ("DIST",)),
     ("Сборка и релизы", ("PKG", "CI", "REPO")),
     ("Качество и тесты", ("QA",)),
-    ("Документы и право", ("DOC", "LEGAL", "SITE", "COMM", "DEC")),
+    ("Документы и право", ("DOC", "LEGAL", "COMM", "DEC")),
+    ("Сайт", ("SITE",)),
     ("Заготовки подписки", ("SUB",)),
 ]
+
+#: The cross-cutting bar of the features that need our cloud backend
+#: (owner 2026-12-03): every live `[cloud]` task of any milestone or track,
+#: so they show up in it besides their own bar (Система, Подписка, Экосистема…).
+CLOUD_LABEL = "Облачные функции (Kinolune+)"
+
+
+def cloud_tasks(tasks: list[Task]) -> list[Task]:
+    """Live `[cloud]` tasks of every milestone, bugs excluded."""
+    return [t for t in tasks if t.cloud and not t.cancelled and t.workstream not in BUG_WORKSTREAMS]
+
 
 #: The manual test catalog (QA-014): rows of features × platforms.
 DEFAULT_CATALOG = Path(__file__).resolve().parents[2] / "docs" / "qa" / "test-catalog.md"
@@ -555,7 +592,9 @@ def tree_lines(
 ) -> list[str]:
     """Progress as a tree of bars (owner, 2026-11-19): the project at the
     root, then the system with its sizes and themes (and, with `deep`, the
-    workstreams of each theme), experiments, subscription and device checks."""
+    workstreams of each theme), experiments, subscription, the cloud
+    features of every milestone (`[cloud]`), the other tracks, bugs and
+    device checks."""
     live = [t for t in tasks if not t.cancelled]
     side = SIDE_MILESTONES
     bugs = [t for t in live if t.workstream in BUG_WORKSTREAMS]
@@ -566,11 +605,16 @@ def tree_lines(
     disc = [t for t in live if t.milestone in DISC_MILESTONES]
     social = [t for t in live if t.milestone in SOCIAL_MILESTONES]
     eco = [t for t in live if t.milestone in ECOSYSTEM_MILESTONES]
+    cloud = cloud_tasks(live)
     ready = ready_tasks(main)
     rows: list[tuple[str, str, str]] = []  # (prefix + label, bar, note)
 
     def node(prefix: str, label: str, group: list[Task], note: str = "", width: int = 16) -> None:
         rows.append((prefix + label, bar(sum(t.done for t in group), len(group), width), note))
+
+    def milestones(group: list[Task]) -> str:
+        ms = sorted({t.milestone for t in group if t.milestone is not None})
+        return ", ".join(f"M{m} {sum(t.milestone == m for t in group)}" for m in ms)
 
     def sizes(group: list[Task]) -> str:
         return " ".join(
@@ -614,6 +658,10 @@ def tree_lines(
         ))
     node("├─ ", "Эксперименты", exp, "M11, M12")
     node("├─ ", "Подписка", sub, "M13")
+    cd, ct = weighted(cloud)
+    node("├─ ", CLOUD_LABEL, cloud,
+         f"[cloud] во всех вехах ({milestones(cloud)}) · объём {pct(cd, ct)}% · {sizes(cloud)}"
+         if cloud else "[cloud] во всех вехах")
     node("├─ ", "Социальное", social, "M15, после подписки")
     node("├─ ", "Экосистема", eco, "M16, по команде владельца")
     node("├─ ", "Диски", disc, "M14, последним")

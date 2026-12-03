@@ -203,6 +203,30 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(sum(len(g[2]) for g in pp.groups(page.entries)), len(page.entries))
 
 
+    def test_cloud_and_site_bars(self):
+        text = ROADMAP + section("SITE", task("SITE-001", mark="x", title="Site")) + section(
+            "SUB",
+            task("SUB-001", mark="x", title="[cloud] Accounts", milestone=13),
+            task("SUB-002", title="[cloud] Relay", milestone=13),
+            task("SUB-003", title="Seam"),
+        )
+        page = pp.build(
+            roadmap.parse(text), CATALOG, pp.prs_from_json(PRS),
+            repo=REPO, sha=SHA, generated="2026-11-20 10:00 UTC",
+        )
+        bars = {label: (done, total, note) for label, done, total, note in page.bars}
+        self.assertEqual(bars[roadmap.CLOUD_LABEL][:2], (1, 2))
+        self.assertEqual(bars["Подписка"][:2], (1, 2))
+        names = [g[0] for g in pp.groups(page.entries)]
+        self.assertIn("Сайт", names)
+        self.assertLess(names.index("Документы и право"), names.index("Сайт"))
+        # The cloud bar overlaps other bars, so it is not a group of its own.
+        self.assertNotIn(roadmap.CLOUD_LABEL, names)
+        self.assertEqual(sum(len(g[2]) for g in pp.groups(page.entries)), len(page.entries))
+        md = pp.render_markdown(page)
+        self.assertIn(roadmap.CLOUD_LABEL, md)
+
+
 class CommandTest(unittest.TestCase):
     def test_page_command_writes_files(self):
         with tempfile.TemporaryDirectory() as d:
