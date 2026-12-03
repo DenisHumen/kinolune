@@ -10,7 +10,9 @@
 // the system media keys do ([SystemMediaSession]).
 //
 // Windows and Linux have no menu bar: their windows keep the plain native
-// title bar (runner), as research 01 §4.10 asks.
+// title bar (runner), as research 01 §4.10 asks. They get the menu's
+// shortcuts with Ctrl instead of ⌘ ([buildDesktopShortcuts]): Ctrl+1…7 for
+// the sections, Ctrl+F search, Ctrl+, settings, Ctrl+O sources.
 
 import 'dart:async';
 import 'dart:io';
@@ -35,6 +37,10 @@ const kReportIssueUrl = '$kRepoUrl/issues/new/choose';
 
 /// Whether this build shows the macOS menu bar.
 bool get appMenuPlatform => !kIsWeb && Platform.isMacOS;
+
+/// Whether this build takes the Ctrl shortcuts of the menu (Windows, Linux).
+bool get desktopShortcutsPlatform =>
+    !kIsWeb && (Platform.isWindows || Platform.isLinux);
 
 /// The shell the menu bar acts on and the sections it may open.
 class AppMenuModel extends ChangeNotifier {
@@ -374,7 +380,27 @@ List<PlatformMenuItem> buildAppMenus({
   ];
 }
 
-/// The menu bar over the app (macOS only; elsewhere [child] as is).
+SingleActivator _ctrl(LogicalKeyboardKey key) =>
+    SingleActivator(key, control: true);
+
+/// The menu's shortcuts with Ctrl, for Windows and Linux (no menu bar
+/// there). Only the shown [sections] get their number. Playback, Back and
+/// Close stay with the player's keys, Esc and the window: Ctrl+P is print,
+/// Alt+← moves the caret in a text field, Ctrl+W/Alt+F4 belong to the
+/// window manager.
+Map<ShortcutActivator, VoidCallback> buildDesktopShortcuts({
+  required AppMenuActions actions,
+  required List<Section> sections,
+}) => {
+  for (final MapEntry(key: s, value: k) in kSectionShortcuts.entries)
+    if (sections.contains(s)) _ctrl(k): () => actions.openSection(s),
+  _ctrl(LogicalKeyboardKey.keyF): actions.search,
+  _ctrl(LogicalKeyboardKey.comma): actions.openSettings,
+  _ctrl(LogicalKeyboardKey.keyO): actions.openSources,
+};
+
+/// The menu bar over the app (macOS only; elsewhere [child] as is, with
+/// the Ctrl shortcuts on Windows and Linux).
 class AppMenuBar extends StatelessWidget {
   const AppMenuBar({
     super.key,
@@ -382,20 +408,40 @@ class AppMenuBar extends StatelessWidget {
     this.enabled,
     this.actions,
     this.model,
+    this.shortcuts,
   });
 
   final Widget child;
 
   /// Defaults to macOS.
   final bool? enabled;
+
+  /// The Ctrl shortcuts without a menu bar; defaults to Windows and Linux.
+  final bool? shortcuts;
   final AppMenuActions? actions;
   final AppMenuModel? model;
 
   @override
   Widget build(BuildContext context) {
-    if (!(enabled ?? appMenuPlatform)) return child;
+    final menuBar = enabled ?? appMenuPlatform;
+    final keys = !menuBar && (shortcuts ?? desktopShortcutsPlatform);
+    if (!menuBar && !keys) return child;
     final m = model ?? AppMenuModel.instance;
     final a = actions ?? ShellMenuActions(m);
+    if (keys) {
+      // Before there is a shell (onboarding, profile picker) the keys do
+      // nothing, as the menu items are disabled then.
+      return ListenableBuilder(
+        listenable: m,
+        builder: (context, child) => CallbackShortcuts(
+          bindings: m.shell == null
+              ? const {}
+              : buildDesktopShortcuts(actions: a, sections: m.sections),
+          child: child!,
+        ),
+        child: child,
+      );
+    }
     return ListenableBuilder(
       listenable: m,
       builder: (context, child) => PlatformMenuBar(
