@@ -168,6 +168,11 @@ impl DeviceIdentity {
     }
 
     /// Ed25519 signature of `msg`.
+    /// A copy of the signing key, for an [`crate::opsig::OpSigner`].
+    pub(crate) fn signing_key(&self) -> SigningKey {
+        self.sign.clone()
+    }
+
     pub(crate) fn sign(&self, msg: &[u8]) -> [u8; 64] {
         self.sign.sign(msg).to_bytes()
     }

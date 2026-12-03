@@ -457,6 +457,33 @@ pub fn scenarios() -> Vec<(&'static str, Vec<Call>)> {
             "DELETE /api/v1/family",
             vec![call("DELETE", "/api/v1/family", 204)],
         ),
+        ("GET /api/v1/anidb", vec![call("GET", "/api/v1/anidb", 200)]),
+        (
+            // A valid account would make the server talk to AniDB: only
+            // the refusals here (the account itself: tests/anidb_server.rs).
+            "PUT /api/v1/anidb",
+            vec![
+                json(
+                    "PUT",
+                    "/api/v1/anidb",
+                    r#"{"username":" ","password":"x"}"#,
+                    400,
+                ),
+                json("PUT", "/api/v1/anidb", "[]", 400),
+            ],
+        ),
+        (
+            "DELETE /api/v1/anidb",
+            vec![call("DELETE", "/api/v1/anidb", 204)],
+        ),
+        (
+            "GET /api/v1/files/{id}/trickplay",
+            vec![call("GET", "/api/v1/files/1/trickplay", 401)],
+        ),
+        (
+            "GET /api/v1/files/{id}/trickplay/{position_ms}",
+            vec![call("GET", "/api/v1/files/1/trickplay/1000", 401)],
+        ),
     ]
 }
 

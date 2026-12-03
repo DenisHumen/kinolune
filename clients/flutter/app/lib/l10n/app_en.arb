@@ -9721,5 +9721,145 @@
   "reviewHashNoticesDone": "Got it",
   "@reviewHashNoticesDone": {
     "description": "Dialog button: mark the hash notices as seen."
+  },
+  "twitchRevokeRotationWarning": "After a device was removed, Twitch did not confirm that its copy of the sign-in stopped working. Sign out on all devices; to be sure, also disconnect Kinolune in Twitch settings → Connections.",
+  "@twitchRevokeRotationWarning": {
+    "description": "Devices → Twitch panel: shown when Twitch still accepted the old refresh token after a device was removed from the family (BUG-045)."
+  },
+  "homeLiveUptimeMinutes": "{minutes} min",
+  "@homeLiveUptimeMinutes": {
+    "description": "Time on air of a live stream on Home under an hour (TWI-046).",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "homeLiveUptimeHours": "{hours} h {minutes} min",
+  "@homeLiveUptimeHours": {
+    "description": "Time on air of a live stream on Home (TWI-046); minutes is two digits.",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "homeLiveCardLabel": "{name} is live: {caption}. Viewers: {viewers}",
+  "@homeLiveCardLabel": {
+    "description": "Screen reader label of a live card on Home (TWI-046): channel name, stream title and category, viewer count as shown.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "caption": {
+        "type": "String"
+      },
+      "viewers": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHomeLiveRefresh": "Refresh live streams on Home",
+  "@settingsHomeLiveRefresh": {
+    "description": "Settings → Twitch: refresh period of «Live now» on Home (TWI-046)."
+  },
+  "settingsHomeLiveRefreshHint": "How often “Live now” on Home updates the frames and viewer counts. Twitch is not asked while the row is off screen.",
+  "@settingsHomeLiveRefreshHint": {
+    "description": "Hint of the Home live refresh choice (TWI-046)."
+  },
+  "settingsHomeLiveEverySeconds": "{seconds, plural, =1{Every second} other{Every {seconds} seconds}}",
+  "@settingsHomeLiveEverySeconds": {
+    "description": "A refresh period in seconds (TWI-046).",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsHomeLiveEveryMinute": "Every minute",
+  "@settingsHomeLiveEveryMinute": {
+    "description": "A refresh period of one minute (TWI-046)."
+  },
+  "settingsHomeLiveEveryMinutes": "{minutes, plural, =1{Every {minutes} minute} other{Every {minutes} minutes}}",
+  "@settingsHomeLiveEveryMinutes": {
+    "description": "A refresh period in minutes (TWI-046).",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "twitchRailCollapse": "Collapse the panel",
+  "@twitchRailCollapse": {
+    "description": "Followed rail (TWI-047): button that shrinks the side panel to avatars."
+  },
+  "twitchRailExpand": "Expand the panel",
+  "@twitchRailExpand": {
+    "description": "Followed rail: button that widens the side panel back."
+  },
+  "twitchRailShowMore": "Show more",
+  "@twitchRailShowMore": {
+    "description": "Followed rail: shows more channels."
+  },
+  "twitchRailShowLess": "Show less",
+  "@twitchRailShowLess": {
+    "description": "Followed rail: back to the first channels."
+  },
+  "twitchRailResize": "Panel width",
+  "@twitchRailResize": {
+    "description": "Followed rail: drag handle that changes the panel width (screen reader)."
+  },
+  "twitchLatencyShort": "≈ {seconds} s",
+  "@twitchLatencyShort": {
+    "description": "Live latency on a phone: about how many seconds behind the broadcast.",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "twitchLatencySemantics": "{seconds} s behind the broadcast",
+  "@twitchLatencySemantics": {
+    "description": "Screen reader label of the live latency indicator.",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "twitchLatencyCatchingUp": "catching up",
+  "@twitchLatencyCatchingUp": {
+    "description": "Screen reader: the live player plays slightly faster to catch up with the broadcast."
+  },
+  "twitchLatencyAutoCatchUp": "Catch up automatically",
+  "@twitchLatencyAutoCatchUp": {
+    "description": "Switch in the live latency dialog: speed up slightly when behind the broadcast."
+  },
+  "twitchLatencyAutoCatchUpHint": "Plays slightly faster (up to 1.1×) until back at the live edge. Never during ads.",
+  "@twitchLatencyAutoCatchUpHint": {
+    "description": "Hint under the auto catch-up switch."
+  },
+  "twitchLatencyBehindOffer": "Behind the broadcast by {time}",
+  "@twitchLatencyBehindOffer": {
+    "description": "Shown over the live video after a pause: how far behind the broadcast.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "0:45"
+      }
+    }
+  },
+  "twitchLatencyCatchUpAction": "Catch up",
+  "@twitchLatencyCatchUpAction": {
+    "description": "Button: jump to the live edge after a pause."
+  },
+  "twitchLatencyDismiss": "Dismiss",
+  "@twitchLatencyDismiss": {
+    "description": "Tooltip: hide the catch-up offer."
   }
 }

@@ -277,6 +277,40 @@ pub fn engine_state_to_json(state: EngineState) -> String {
     serde_json::to_string(&state).unwrap_or_default()
 }
 
+/// Auto for a file of the library on Android (PLAY-AND-007,
+/// `pa_playback::select_for_file`): Media3, or libmpv for what Media3 does
+/// not take.
+///
+/// `facts_json` is a `pa_playback::ProbeFacts` (`container`, `video_codec`,
+/// `hdr`, `audio_formats`, `file_name`); `missing_video_decoders` are FFmpeg
+/// codec names the device has no `MediaCodec` decoder for. The answer is
+/// JSON: `{"engine": "media3" | "mpv" | null, "evaluations": [...]}` —
+/// `null` when the file's type is unknown (the caller keeps Media3, which
+/// falls back to libmpv if it cannot open the file); `evaluations` lists
+/// each candidate with its limitations, for logs.
+#[uniffi::export]
+pub fn select_android_engine(
+    facts_json: String,
+    tv: bool,
+    missing_video_decoders: Vec<String>,
+) -> String {
+    let facts: pa_playback::ProbeFacts = serde_json::from_str(&facts_json).unwrap_or_default();
+    let platform = if tv {
+        pa_playback::Platform::AndroidTv
+    } else {
+        pa_playback::Platform::Android
+    };
+    let missing: Vec<_> = missing_video_decoders
+        .iter()
+        .map(|c| pa_playback::probe::video_codec(c))
+        .collect();
+    let answer = match pa_playback::select_for_file(&facts, platform, &missing) {
+        Some(s) => serde_json::json!({ "engine": s.engine, "evaluations": s.evaluations }),
+        None => serde_json::json!({ "engine": null, "evaluations": [] }),
+    };
+    answer.to_string()
+}
+
 /// Receives engine events (foreign trait; Rust listeners work too).
 ///
 /// See `pa_playback::EngineListener`: called on an engine thread without

@@ -5,8 +5,10 @@
 // (it fell) while the rest stays put, and the width moves smoothly from the
 // old string to the new one, so "9 999 → 10 000" or "999,9 тыс. → 1 млн"
 // never makes the neighbours jump. Digits are tabular, so a digit change
-// alone keeps the width. Reduce Motion: the new value at once. Screen
-// readers hear only the final number, never a frame in between.
+// alone keeps the width. Duration and curve are the `motion.count.roll`
+// token (DSN-025, PaMotion). Reduce Motion (OS or app setting): the new
+// value at once. Screen readers hear only the final number, never a frame
+// in between.
 //
 // Built for viewer counts, but generic: any int, full ("12 345") or
 // compact ("12,3 тыс.", "12.3K") in the UI language.
@@ -16,13 +18,11 @@ import 'dart:ui' show FontFeature, lerpDouble;
 
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart' show NumberFormat;
+import 'package:pa_design/pa_design.dart' show PaMotion, PaMotionTokens;
 
-/// How long a roll takes. A local constant until the motion tokens of the
-/// redesign (DSN-025) give it a name.
-const rollingCountDuration = Duration(milliseconds: 750);
-
-/// The easing of a roll (see [rollingCountDuration]).
-const rollingCountCurve = Curves.easeOutCubic;
+/// How long a roll takes by default: the `motion.count.roll` token.
+final Duration rollingCountDuration =
+    PaMotionTokens.standard.countRoll.duration;
 
 /// [n] in the UI language [locale]: `12,345` / `12 345`, or with
 /// [compact] `12.3K` / `12,3 тыс.`.
@@ -40,7 +40,7 @@ class RollingCount extends StatefulWidget {
     this.style,
     this.format,
     this.semanticsLabel,
-    this.duration = rollingCountDuration,
+    this.duration,
   });
 
   final int value;
@@ -57,7 +57,9 @@ class RollingCount extends StatefulWidget {
   /// What a screen reader says for the shown text (e.g. "12 345
   /// viewers"); the text itself by default.
   final String Function(String text)? semanticsLabel;
-  final Duration duration;
+
+  /// Overrides the `motion.count.roll` duration (Reduce Motion still wins).
+  final Duration? duration;
 
   @override
   State<RollingCount> createState() => _RollingCountState();
@@ -65,10 +67,8 @@ class RollingCount extends StatefulWidget {
 
 class _RollingCountState extends State<RollingCount>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _roll = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-  )..addStatusListener(_onStatus);
+  late final AnimationController _roll = AnimationController(vsync: this)
+    ..addStatusListener(_onStatus);
 
   /// The text before the running roll; null while still.
   String? _from;
@@ -93,12 +93,17 @@ class _RollingCountState extends State<RollingCount>
     }
   }
 
+  /// The roll's duration in effect: zero under Reduce Motion.
+  Duration _duration(PaMotion m) =>
+      m.duration(widget.duration ?? m.tokens.countRoll.duration);
+
   @override
   void didUpdateWidget(RollingCount old) {
     super.didUpdateWidget(old);
-    _roll.duration = widget.duration;
+    final motion = PaMotion.of(context);
+    _roll.duration = _duration(motion);
     if (old.value == widget.value) return;
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduce = _roll.duration == Duration.zero;
     final before = _shown;
     final after = _text(context, widget.value);
     // Same text (a compact "12.3K" that stays): nothing to roll.
@@ -126,6 +131,7 @@ class _RollingCountState extends State<RollingCount>
     final style = DefaultTextStyle.of(context).style
         .merge(widget.style)
         .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    final motion = PaMotion.of(context);
     final text = _text(context, widget.value);
     _shown = text;
     final from = _from;
@@ -138,7 +144,7 @@ class _RollingCountState extends State<RollingCount>
               key: const ValueKey('rolling-count-frame'),
               from: from,
               to: text,
-              t: rollingCountCurve.transform(_roll.value),
+              t: motion.tokens.countRoll.curve.transform(_roll.value),
               up: _up,
               style: style,
             ),

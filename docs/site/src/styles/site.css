@@ -465,3 +465,258 @@ main {
 .picker .linkrow {
   justify-content: center;
 }
+
+/* API reference (DOC-004): pages generated from docs/api. */
+.api {
+  padding: clamp(1.5rem, 5vw, 3rem) 0 2rem;
+}
+
+.crumbs {
+  margin: 0 0 1rem;
+  font-size: 0.9375rem;
+}
+
+.api-head .badge {
+  margin-bottom: 1rem;
+}
+
+.card-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.api-toc {
+  margin: 2rem 0;
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--site-radius-panel);
+}
+
+.api-toc h2 {
+  font-size: 1.25rem;
+  margin: 0 0 0.75rem;
+}
+
+.api-toc > ul {
+  columns: 22rem auto;
+  column-gap: 2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.api-toc > ul > li {
+  break-inside: avoid;
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+
+.api-toc ul ul {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+
+.api-toc ul ul a {
+  text-decoration: none;
+}
+
+.api-section {
+  padding: 2rem 0;
+  border-top: 1px solid var(--site-border);
+}
+
+.api-tag h3 {
+  margin-top: 2rem;
+  font-size: 1.5rem;
+}
+
+.op {
+  margin: 1rem 0;
+  padding: 1rem 1.25rem;
+  border-radius: var(--site-radius-card);
+}
+
+.op-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.op-path {
+  overflow-wrap: anywhere;
+}
+
+.op-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.op-summary {
+  margin: 0.5rem 0;
+  font-weight: 600;
+}
+
+.op-desc p {
+  margin: 0.5rem 0;
+  color: var(--site-text-muted);
+}
+
+.op h5 {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--site-text-muted);
+}
+
+.method {
+  display: inline-block;
+  min-width: 3.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--site-radius-pill);
+  background: var(--site-surface-2);
+  color: var(--site-text);
+  font: 700 0.75rem/1.6 var(--site-mono);
+  text-align: center;
+}
+
+.m-get {
+  background: color-mix(in oklab, var(--pa-status-success) 30%, transparent);
+}
+
+.m-post,
+.m-put,
+.m-patch {
+  background: color-mix(in oklab, var(--site-accent) 35%, transparent);
+}
+
+.m-delete {
+  background: color-mix(in oklab, var(--pa-status-danger) 35%, transparent);
+}
+
+.pill {
+  padding: 0.0625rem 0.625rem;
+  border: 1px solid var(--site-border-strong);
+  border-radius: var(--site-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.pill.ws {
+  border-color: var(--site-link);
+  color: var(--site-link);
+}
+
+.pill.open {
+  color: var(--site-text-muted);
+}
+
+.status {
+  font: 700 0.8125rem var(--site-mono);
+}
+
+.s-ok {
+  color: var(--pa-status-success);
+}
+
+.s-info {
+  color: var(--site-link);
+}
+
+.s-err {
+  color: var(--pa-status-warning);
+}
+
+.req {
+  margin-left: 0.125rem;
+  color: var(--pa-status-danger);
+  font-weight: 700;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.api table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.api th,
+.api td {
+  padding: 0.375rem 0.75rem 0.375rem 0;
+  border-bottom: 1px solid var(--site-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.api th {
+  color: var(--site-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.api td p {
+  margin: 0;
+}
+
+.api code {
+  font: 0.875em/1.5 var(--site-mono);
+}
+
+.api :not(pre) > code {
+  overflow-wrap: anywhere;
+  padding: 0.0625rem 0.3125rem;
+  border-radius: 4px;
+  background: var(--pa-bg-sunken);
+}
+
+.api a > code,
+.api code a {
+  color: var(--site-link);
+}
+
+.schema {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--site-border);
+}
+
+.schema h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.variants {
+  padding-left: 1.25rem;
+}
+
+.prose h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+.prose h2 {
+  margin-top: 2.5rem;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+}
+
+.prose table {
+  display: block;
+  overflow-x: auto;
+}
+
+.prose pre {
+  padding: 1rem;
+  overflow-x: auto;
+  border-radius: var(--site-radius-card);
+  background: var(--pa-bg-sunken);
+  font-size: 0.875rem;
+}

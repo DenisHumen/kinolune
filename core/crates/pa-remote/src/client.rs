@@ -21,7 +21,8 @@ use crate::model::ClientProfile;
 use crate::model::{
     Account, Accounts, Details, File, FilePage, Health, ImageKind, Item, ItemPage, ItemQuery,
     Libraries, Library, OptimizedCopy, OptimizedList, Playback, PlaybackMethod, Profile, Progress,
-    ProgressList, ProgressUpdate, Search, Sidecar, SidecarPage, StreamLink, Tokens,
+    ProgressList, ProgressUpdate, Search, Sidecar, SidecarPage, StreamLink, Tokens, TrickplayFrame,
+    TrickplayInfo,
 };
 use crate::{API_MAJOR, DEFAULT_PORT, Error, Result};
 
@@ -955,6 +956,47 @@ impl Client {
             offset,
             len,
         )
+    }
+
+    // --- trickplay -----------------------------------------------------------------
+
+    /// The trickplay previews of media file `id` (SRV-024, API 1.9).
+    pub fn trickplay(&self, id: i64) -> Result<TrickplayInfo> {
+        self.get_json(&format!("/api/v1/files/{id}/trickplay"))
+    }
+
+    /// The trickplay preview of media file `id` at `position_ms`; `None`
+    /// when there is none for that time yet.
+    pub fn trickplay_frame(&self, id: i64, position_ms: u64) -> Result<Option<TrickplayFrame>> {
+        let url = self.url(&format!("/api/v1/files/{id}/trickplay/{position_ms}"));
+        let response = self.send(&|h| h.get(&url))?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            return Err(status_error(response));
+        }
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned)
+        };
+        let position_ms = header("x-trickplay-position")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(position_ms);
+        let image_id = header("x-trickplay-image-id").and_then(|v| v.parse().ok());
+        let crop = header("x-trickplay-crop").and_then(|v| {
+            let n: Vec<u32> = v.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+            (n.len() == 4).then(|| (n[0], n[1], n[2], n[3]))
+        });
+        Ok(Some(TrickplayFrame {
+            jpeg: read_body(response, MAX_IMAGE)?,
+            position_ms,
+            crop,
+            image_id,
+        }))
     }
 
     // --- progress and profiles ---------------------------------------------------

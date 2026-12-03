@@ -51,6 +51,7 @@ pub fn api_version() -> String {
         (name = "events", description = "Live events over WebSocket: jobs, scans, library, playback, new servers (SRV-011)"),
         (name = "libraries", description = "Library folders, scans and folder browsing for administrators (SRV-005)"),
         (name = "family", description = "Server family for administrators: status, key, leave (SRV-025)"),
+        (name = "anidb", description = "AniDB account of the server for administrators: files matched by ed2k hash (SRV-024)"),
     ),
     // Frames of the event stream: no operation returns them as a body.
     components(schemas(crate::events::ServerEvent)),

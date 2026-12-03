@@ -10,6 +10,159 @@
     "version": "1.9"
   },
   "paths": {
+    "/api/v1/anidb": {
+      "get": {
+        "tags": [
+          "anidb"
+        ],
+        "summary": "AniDB on this server.",
+        "description": "Whether an account is set (its user name, never the password) and the\nlast run. For administrators.",
+        "operationId": "anidbStatus",
+        "responses": {
+          "200": {
+            "description": "AniDB on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnidbStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "anidb"
+        ],
+        "summary": "Sets the AniDB account of the server.",
+        "description": "From now on files with an ed2k hash are matched by AniDB (one packet\nevery four seconds); a run starts at once. The password is kept in the\nserver's encrypted secrets and travels only over HTTPS. For\nadministrators.",
+        "operationId": "setAnidbAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnidbLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnidbStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An empty user name or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator, or plain HTTP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "anidb"
+        ],
+        "summary": "Removes the AniDB account of the server.",
+        "description": "Nothing more is sent to AniDB; matches made by hash stay. For\nadministrators.",
+        "operationId": "removeAnidbAccount",
+        "responses": {
+          "204": {
+            "description": "No account"
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/auth/challenge": {
       "post": {
         "tags": [
@@ -1539,6 +1692,151 @@
           },
           "404": {
             "description": "No such file, or it is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{id}/trickplay": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "Trickplay previews of a file.",
+        "description": "Their state, origin and interval. Opening it starts making them if\nthe background job has not reached the file yet.",
+        "operationId": "getTrickplay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The previews",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrickplayInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such video file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{id}/trickplay/{position_ms}": {
+      "get": {
+        "tags": [
+          "media"
+        ],
+        "summary": "The trickplay preview of a file at a position.",
+        "description": "A JPEG of the keyframe nearest before `position_ms`. A Jellyfin sheet\ncomes whole, with the tile in `X-Trickplay-Crop` (`x,y,width,height`);\n`X-Trickplay-Position` is the thumbnail's time.",
+        "operationId": "getTrickplayFrame",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "position_ms",
+            "in": "path",
+            "description": "Position in the file, ms",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The preview",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A device session without a profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No preview for this position yet",
             "content": {
               "application/json": {
                 "schema": {
@@ -4330,6 +4628,127 @@
           }
         }
       },
+      "AnidbLogin": {
+        "type": "object",
+        "description": "`PUT /api/v1/anidb`.",
+        "required": [
+          "username",
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "AniDB password."
+          },
+          "username": {
+            "type": "string",
+            "description": "AniDB user name."
+          }
+        }
+      },
+      "AnidbRun": {
+        "type": "object",
+        "description": "The last AniDB run (`GET /api/v1/anidb`).",
+        "required": [
+          "files",
+          "asked",
+          "confirmed",
+          "corrected",
+          "unknown",
+          "finished_at_ms"
+        ],
+        "properties": {
+          "asked": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files asked (one packet each).",
+            "minimum": 0
+          },
+          "confirmed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Matches the hash confirmed.",
+            "minimum": 0
+          },
+          "corrected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files the hash moved to another work.",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the run stopped early (a refused login, …)."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files that qualified (an ed2k hash, anime or unmatched).",
+            "minimum": 0
+          },
+          "finished_at_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the run ended (Unix ms)."
+          },
+          "paused_until": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "AniDB paused us until then (Unix seconds): a ban or a busy server.",
+            "minimum": 0
+          },
+          "unknown": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files AniDB does not know.",
+            "minimum": 0
+          }
+        }
+      },
+      "AnidbStatus": {
+        "type": "object",
+        "description": "`GET /api/v1/anidb`.",
+        "required": [
+          "enabled",
+          "unseen_notices"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "An account is set: the server asks AniDB by hash."
+          },
+          "last_run": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnidbRun",
+                "description": "The last run since the server started."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unseen_notices": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files AniDB moved to another work that nobody has seen yet.",
+            "minimum": 0
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The AniDB user name; the password is never shown."
+          }
+        }
+      },
       "ApiError": {
         "type": "object",
         "description": "Error body of the API endpoints (status codes 4xx and 5xx).",
@@ -6550,6 +6969,16 @@
           }
         }
       },
+      "PreviewState": {
+        "type": "string",
+        "description": "State of the previews of a file.",
+        "enum": [
+          "searching",
+          "generating",
+          "ready",
+          "unavailable"
+        ]
+      },
       "ProgressUpdate": {
         "type": "object",
         "description": "A position report or a \"watched\" mark.",
@@ -7154,6 +7583,59 @@
           }
         }
       },
+      "TrickplayInfo": {
+        "type": "object",
+        "description": "`GET /api/v1/files/{id}/trickplay`.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "done": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Thumbnails made (while generating).",
+            "minimum": 0
+          },
+          "interval_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Time between thumbnails (ms), once known.",
+            "minimum": 0
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where they come from: `sidecar_bif`, `jellyfin`, `cache`,\n`generated`."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why there are none."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PreviewState"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Thumbnails to make (while generating).",
+            "minimum": 0
+          }
+        }
+      },
       "UserInfo": {
         "type": "object",
         "description": "A user, without secrets.",
@@ -7329,6 +7811,10 @@
     {
       "name": "family",
       "description": "Server family for administrators: status, key, leave (SRV-025)"
+    },
+    {
+      "name": "anidb",
+      "description": "AniDB account of the server for administrators: files matched by ed2k hash (SRV-024)"
     }
   ]
 }
