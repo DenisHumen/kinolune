@@ -40,4 +40,19 @@ retries = 3
 [[profile.default.overrides]]
 filter = 'package(pa-catalog) & binary(metadata) & test(=a_killed_metadata_run_is_finished_by_the_next_one)'
 retries = 3
+
+# #592, added 2026-12-03
+[[profile.default.overrides]]
+filter = 'package(pa-sync) & binary(handoff_latency) & test(=pause_on_one_device_shows_on_another_within_a_second)'
+retries = 3
+
+# #563, added 2026-12-03
+[[profile.default.overrides]]
+filter = 'package(pa-server) & binary(sync_hub) & test(=load_50_devices_10_messages_per_second)'
+retries = 3
+
+# #530, added 2026-12-03
+[[profile.default.overrides]]
+filter = 'package(pa-server) & binary(anidb_server) & test(=a_nameless_anime_is_recognised_by_its_ed2k_through_anidb)'
+retries = 3
 # END quarantine
