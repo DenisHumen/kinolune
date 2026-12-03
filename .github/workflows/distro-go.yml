@@ -17,6 +17,7 @@ on:
       - "distro/installer/**"
       - "distro/updated/**"
       - "distro/admin/**"
+      - "design/tokens/generated/web/**"
       - ".github/workflows/distro-go.yml"
   push:
     branches: [main]
@@ -24,6 +25,7 @@ on:
       - "distro/installer/**"
       - "distro/updated/**"
       - "distro/admin/**"
+      - "design/tokens/generated/web/**"
 
 permissions:
   contents: read
