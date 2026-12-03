@@ -23,6 +23,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_release_host.dart';
@@ -80,7 +81,10 @@ void main() {
     cache.deleteSync(recursive: true);
   });
 
-  UpdateController controller(_Installer installer) => UpdateController(
+  UpdateController controller(
+    _Installer installer, {
+    bool betaEntitled = false,
+  }) => UpdateController(
     current: AppVersion.tryParse('0.1.0-alpha.11')!,
     target: const UpdateTarget(
       UpdateKind.windowsInstaller,
@@ -97,6 +101,7 @@ void main() {
     preferences: prefs,
     installer: installer,
     clock: () => demoNow.toUtc(),
+    betaChannelEntitled: () => betaEntitled,
   );
 
   group('desktop', () {
@@ -180,6 +185,33 @@ void main() {
       expect(c.mode, UpdateMode.notify);
       expect(await t.runAsync(() => prefs.read(UpdatePrefs.mode)), 'notify');
       expect(find.text(ru.updatesModeNotify), findsOneWidget);
+      // SUB-008: no channel switch before Kinolune+ (M13).
+      expect(find.byKey(const ValueKey('updates-channel')), findsNothing);
+    });
+
+    testWidgets('About: the channel switch after M13 with beta_channel', (
+      t,
+    ) async {
+      debugKinolunePlusLaunched = true;
+      addTearDown(() => debugKinolunePlusLaunched = null);
+      setSurface(t, const Size(1280, 900));
+      final c = controller(_Installer(), betaEntitled: true);
+      await t.runAsync(c.start);
+      final s = await demoServices(updates: c);
+      s.locale.value = const Locale('ru');
+      await t.pumpWidget(
+        testApp(s, formFactor: FormFactor.desktop, section: Section.settings),
+      );
+      await settle(t);
+      final about = find.text(ru.settingsAboutApp(kAppName));
+      await t.ensureVisible(about);
+      await t.tap(about);
+      await settle(t, 8);
+      final channel = find.byKey(const ValueKey('updates-channel'));
+      await t.ensureVisible(channel);
+      await settle(t, 4);
+      expect(find.text(ru.updatesChannel), findsOneWidget);
+      expect(find.text(ru.updatesChannelBeta), findsOneWidget);
     });
   }, skip: !AppFlavor.selfUpdate);
 }

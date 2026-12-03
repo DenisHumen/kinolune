@@ -18,6 +18,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../services/preferences.dart';
+import '../../widgets/kinolune_plus.dart';
 import 'app_version.dart';
 import 'installers.dart';
 import 'releases.dart';
@@ -38,6 +39,15 @@ typedef ArtifactVerifier = Future<void> Function({
 
 /// Where status changes go: pa-log (CORE-008) in the app.
 typedef UpdateLog = void Function(String level, String message);
+
+/// `Entitlements` answer for `beta_channel` (ADR-0136 §2). The core's
+/// `EntitlementService` reaches the UI with accounts (SUB-010); until then
+/// the app passes [noBetaChannelEntitlement], which is what `LocalFree`
+/// answers.
+typedef BetaChannelEntitlement = bool Function();
+
+/// `LocalFree`: no account, no backend feature.
+bool noBetaChannelEntitlement() => false;
 
 void _debugLog(String level, String message) =>
     debugPrint('updates $level: $message');
@@ -122,7 +132,9 @@ abstract final class UpdatePrefs {
   /// 'false' turns the scheduled checks off; absent = on.
   static const autoCheck = 'updates_auto_check';
 
-  /// `stable` or `beta`; absent = beta while the app is a pre-release.
+  /// `stable` or `beta`, the user's choice (SUB-008). Read only while the
+  /// choice is open ([UpdateController.canChooseChannel]); otherwise the
+  /// build's own stream decides: beta while the app is a pre-release.
   static const channel = 'updates_channel';
 
   /// Milliseconds since the epoch of the last check GitHub answered.
@@ -179,6 +191,7 @@ class UpdateController extends ChangeNotifier {
     this.idleApply = UpdateSchedule.idleApply,
     this.meteredNetwork,
     this.requireForeground = true,
+    this.betaChannelEntitled = noBetaChannelEntitlement,
   }) : http = http ?? UpdateHttp(),
        clock = clock ?? DateTime.now,
        log = log ?? _debugLog;
@@ -227,6 +240,10 @@ class UpdateController extends ChangeNotifier {
   /// window (the rule itself is tested on its own).
   final bool requireForeground;
 
+  /// Whether `Entitlements` allows the beta channel (SUB-008, ADR-0136):
+  /// asked only after Kinolune+ launches (M13).
+  final BetaChannelEntitlement betaChannelEntitled;
+
   UpdatePhase _phase = UpdatePhase.idle;
   UpdatePhase get phase => _phase;
 
@@ -259,9 +276,23 @@ class UpdateController extends ChangeNotifier {
   UpdateMode get mode => _mode;
 
   UpdateChannel? _channel;
+
+  /// The channel of this build: a pre-release (`-alpha.N`, `-beta.N`)
+  /// follows the beta stream it was installed from, a release the stable
+  /// one.
+  UpdateChannel get buildChannel =>
+      current.isPrerelease ? UpdateChannel.beta : UpdateChannel.stable;
+
+  /// The user may pick the channel: only after Kinolune+ launches (M13)
+  /// and only with the `beta_channel` entitlement (SUB-008, ADR-0136 §2).
+  /// Until then the switch is hidden and [buildChannel] applies.
+  bool get canChooseChannel =>
+      kinolunePlusLaunched && betaChannelEntitled();
+
+  /// The channel checks follow: the user's choice while it is open,
+  /// otherwise [buildChannel] (a saved choice waits, it is not erased).
   UpdateChannel get channel =>
-      _channel ??
-      (current.isPrerelease ? UpdateChannel.beta : UpdateChannel.stable);
+      (canChooseChannel ? _channel : null) ?? buildChannel;
 
   DateTime? _lastCheck;
 
@@ -381,7 +412,7 @@ class UpdateController extends ChangeNotifier {
     log(
       'info',
       'Running $current ($target), mode ${_mode.name}, '
-          'checks ${_autoCheck ? 'on' : 'off'}',
+          'checks ${_autoCheck ? 'on' : 'off'}, channel ${channel.name}',
     );
     await _readWhatsNew();
     notifyListeners();
@@ -880,7 +911,9 @@ class UpdateController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Picks the channel; ignored while [canChooseChannel] is false.
   Future<void> setChannel(UpdateChannel c) async {
+    if (!canChooseChannel) return;
     _channel = c;
     await preferences.write(UpdatePrefs.channel, c.name);
     // The offer depends on the channel: a pre-release is no update on

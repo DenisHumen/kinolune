@@ -21,6 +21,11 @@ bool? debugKinolunePlusLaunched;
 
 bool get _launched => debugKinolunePlusLaunched ?? kKinolunePlusLaunched;
 
+/// Whether Kinolune+ has launched in this build (or in this test): features
+/// with a hidden paid choice (the beta update channel, SUB-008) offer it
+/// only then, and only with their entitlement.
+bool get kinolunePlusLaunched => _launched;
+
 /// The "Kinolune+" label next to a feature that needs our backend. Shown
 /// only after the launch and only while the feature is not [entitled]
 /// (an entitled user does not need the reminder).

@@ -18,6 +18,7 @@ import 'package:kinolune/features/updates/update_controller.dart';
 import 'package:kinolune/features/updates/update_platform.dart';
 import 'package:kinolune/features/updates/update_rules.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/widgets/kinolune_plus.dart';
 
 import 'support/fake_release_host.dart';
 
@@ -332,6 +333,7 @@ void main() {
       String version = '0.1.0-alpha.6',
       UpdateInstaller? installer,
       bool killed = false,
+      bool betaEntitled = false,
     }) => UpdateController(
       current: v(version),
       target: const UpdateTarget(UpdateKind.androidApk, abis: ['x86_64']),
@@ -342,6 +344,7 @@ void main() {
       installer: installer,
       installKilled: killed,
       clock: () => now,
+      betaChannelEntitled: () => betaEntitled,
     );
 
     test('scheduled checks every 6 h and can be turned off', () async {
@@ -393,17 +396,90 @@ void main() {
       expect(h.value(HttpHeaders.authorizationHeader), isNull);
     });
 
-    test('channels: stable ignores pre-releases', () async {
-      final c = controller();
-      await c.start();
-      expect(c.channel, UpdateChannel.beta, reason: 'alpha app: beta');
-      await c.setChannel(UpdateChannel.stable);
-      expect(c.release, isNull);
-      await c.check();
-      expect(c.phase, UpdatePhase.upToDate);
-      expect(await prefs.read(UpdatePrefs.channel), 'stable');
-      // A stable app defaults to stable.
-      expect(controller(version: '0.1.0').channel, UpdateChannel.stable);
+    // SUB-008: the channel is a parameter; the switch stays hidden until
+    // Kinolune+ launches (M13) and then needs `beta_channel`.
+    group('channels (SUB-008)', () {
+      tearDown(() => debugKinolunePlusLaunched = null);
+
+      test('before M13 the build decides and the choice is closed', () async {
+        await prefs.write(UpdatePrefs.channel, 'stable');
+        final c = controller(betaEntitled: true);
+        await c.start();
+        expect(c.canChooseChannel, isFalse);
+        expect(c.channel, UpdateChannel.beta, reason: 'alpha build: beta');
+        await c.setChannel(UpdateChannel.stable);
+        expect(c.channel, UpdateChannel.beta);
+        await c.check();
+        expect(c.release?.version.text, '0.1.0-alpha.7');
+        expect(
+          await prefs.read(UpdatePrefs.channel),
+          'stable',
+          reason: 'a saved choice waits, it is not erased',
+        );
+        // A release build follows stable.
+        expect(controller(version: '0.1.0').channel, UpdateChannel.stable);
+      });
+
+      test('after M13 without beta_channel: still closed', () async {
+        debugKinolunePlusLaunched = true;
+        final c = controller(version: '0.0.9');
+        await c.start();
+        expect(c.canChooseChannel, isFalse);
+        await c.setChannel(UpdateChannel.beta);
+        expect(c.channel, UpdateChannel.stable);
+        await c.check();
+        expect(c.phase, UpdatePhase.upToDate, reason: 'no pre-releases');
+      });
+
+      test('with beta_channel: stable ignores pre-releases, beta finds '
+          'them', () async {
+        debugKinolunePlusLaunched = true;
+        final c = controller(version: '0.0.9', betaEntitled: true);
+        await c.start();
+        expect(c.canChooseChannel, isTrue);
+        expect(c.channel, UpdateChannel.stable, reason: 'release build');
+        await c.check();
+        expect(c.phase, UpdatePhase.upToDate);
+        await c.setChannel(UpdateChannel.beta);
+        expect(await prefs.read(UpdatePrefs.channel), 'beta');
+        await c.check();
+        expect(c.release?.version.text, '0.1.0-alpha.7');
+        await c.setChannel(UpdateChannel.stable);
+        expect(c.release, isNull, reason: 'a pre-release is no offer');
+      });
+
+      test('a beta build updates along app-v*-beta.N end to end', () async {
+        const betaApk = 'kinolune-0.2.0-beta.2-android-x86_64.apk';
+        final betaBytes = bytes('the beta apk');
+        host.releases.addAll([
+          FakeRelease(
+            '0.2.0-beta.2',
+            assets: {betaApk: betaBytes, sums: bytes('sums')},
+          ),
+          // Nothing newer on stable.
+          FakeRelease('0.1.0', assets: {sums: bytes('x')}),
+        ]);
+        final logs = <String>[];
+        final installer = FakeInstaller(InstallOutcome.installed);
+        final c = UpdateController(
+          current: v('0.2.0-beta.1'),
+          target: const UpdateTarget(UpdateKind.androidApk, abis: ['x86_64']),
+          source: GitHubReleaseSource(api: host.api),
+          verify: fakeVerifier({betaApk: betaBytes}),
+          cacheDir: Directory('${cache.path}/updates'),
+          preferences: prefs,
+          installer: installer,
+          clock: () => now,
+          log: (_, m) => logs.add(m),
+        );
+        await c.start();
+        expect(logs.first, contains('channel beta'));
+        await c.check();
+        expect(c.release?.tag, 'app-v0.2.0-beta.2');
+        await c.update();
+        expect(c.phase, UpdatePhase.installed);
+        expect(installer.installed.single, betaBytes);
+      });
     });
 
     test('downloads, verifies and installs', () async {
