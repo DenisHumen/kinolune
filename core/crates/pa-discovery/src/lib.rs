@@ -62,6 +62,7 @@ pub use mdns::{
 #[cfg(feature = "tls")]
 pub use pin::{
     FINGERPRINT_PREFIX, Fingerprint, FingerprintError, PinCheck, PinnedVerifier, check_pin,
+    setup_proof,
 };
 pub use platform::{
     PlatformBackend, PlatformBrowser, PlatformService, PlatformSink, bonjour_services,

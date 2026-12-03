@@ -28,6 +28,7 @@ pub mod library_query;
 pub mod live_uploads;
 pub mod lyrics;
 pub mod music;
+pub mod nextcloud;
 pub mod offline;
 pub mod personal_media;
 pub mod plex;

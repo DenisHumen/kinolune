@@ -6,6 +6,8 @@
 #   gitleaks — no secrets in the commits of the PR / in history (REPO-009)
 #   exec-bits — scripts that workflows run by path are executable (PKG-025)
 #   links    — links in README and top-level docs resolve (COMM-003)
+#   shared-files — .arb files and the catalog allowlist stay sorted, so
+#              parallel PRs do not conflict (docs/dev/shared-files.md)
 name: Hygiene
 
 on:
@@ -73,6 +75,18 @@ jobs:
         run: |
           python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q python3-yaml; }
           python3 -I tools/release/check_ci_exec.py --worktree --list
+
+  shared-files:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Shared append-only files are sorted
+        run: |
+          python3 -I tools/dev/test_sort_shared_files.py
+          python3 -I tools/dev/sort-shared-files --check
 
   links:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
