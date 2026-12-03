@@ -148,6 +148,10 @@ pub struct Config {
     pub family: FamilyConfig,
     /// FFmpeg transcoding (SRV-008).
     pub transcode: TranscodeConfig,
+    /// AniDB UDP with the owner's account (SRV-024).
+    pub anidb: AnidbConfig,
+    /// Trickplay previews made ahead on the server (SRV-024).
+    pub trickplay: TrickplayConfig,
     /// Where the key of the secrets file comes from (BUG-044).
     pub secrets: SecretsConfig,
 }
@@ -164,6 +168,57 @@ pub struct SecretsConfig {
     /// opens the secrets where there is no machine id, e.g. in Docker). A
     /// store with the key next to it moves to the key file on first start.
     pub key_file: Option<PathBuf>,
+}
+
+/// AniDB UDP (`[anidb]`, SRV-024). The account itself is set from an app
+/// or `PUT /api/v1/anidb` and kept in the encrypted secrets file, never
+/// here.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AnidbConfig {
+    /// AniDB's UDP API, `host:port`.
+    pub server: String,
+    /// Local UDP port; AniDB asks clients to keep the same one (NAT
+    /// mappings). `0`: any free port.
+    pub local_port: u16,
+    /// Files asked per run at most (four seconds each).
+    pub max_files: usize,
+}
+
+impl Default for AnidbConfig {
+    fn default() -> Self {
+        Self {
+            server: pa_catalog::pa_metadata::anidb::udp::DEFAULT_SERVER.to_owned(),
+            local_port: 0,
+            max_files: 200,
+        }
+    }
+}
+
+/// Trickplay previews (`[trickplay]`, SRV-024).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TrickplayConfig {
+    /// Make previews of video files after scans, as a background job.
+    /// Previews next to the media (BIF, Jellyfin) are served either way.
+    pub enabled: bool,
+    /// Folder with the FFmpeg shared libraries (libavformat, libavcodec,
+    /// libswscale, libavutil; LGPL). Unset: `$PA_FFMPEG_LIB_DIR`, then
+    /// `lib/` next to the transcode FFmpeg (our build, Docker image), then
+    /// the system loader.
+    pub ffmpeg_lib_dir: Option<PathBuf>,
+    /// Size limit of the preview cache, GiB.
+    pub cache_gb: u64,
+}
+
+impl Default for TrickplayConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            ffmpeg_lib_dir: None,
+            cache_gb: 20,
+        }
+    }
 }
 
 /// FFmpeg transcoding (`[transcode]`, SRV-008).
@@ -400,6 +455,8 @@ impl Default for Config {
             metadata: MetadataConfig::default(),
             family: FamilyConfig::default(),
             transcode: TranscodeConfig::default(),
+            anidb: AnidbConfig::default(),
+            trickplay: TrickplayConfig::default(),
             secrets: SecretsConfig::default(),
         }
     }

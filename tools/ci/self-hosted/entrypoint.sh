@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 #
-# Entry point of one ephemeral runner container (ADR-NNNN): prepare the warm
+# Entry point of one ephemeral runner container (ADR-0197): prepare the warm
 # cache volume, read a single-use just-in-time runner config from stdin (never
 # from the container environment or command line, which other users of the
 # host can see), run exactly one job, enforce the cache size limit, exit.
@@ -40,9 +40,27 @@ rustup-init -y --no-modify-path --profile minimal --default-toolchain none >/dev
 rm -rf "$GRADLE_USER_HOME/init.d" "$GRADLE_USER_HOME/init.gradle" \
   "$GRADLE_USER_HOME/init.gradle.kts" "$GRADLE_USER_HOME/gradle.properties"
 
+# A job cancelled while subosito/flutter-action unpacked the SDK leaves a
+# half-extracted tree, and the action skips the download when the directory
+# exists: drop every Flutter SDK in the tool cache that is not a whole clone.
+for d in "$RUNNER_TOOL_CACHE"/flutter/*/flutter; do
+  [ -d "$d" ] || continue
+  if [ ! -d "$d/.git" ] || [ ! -x "$d/bin/flutter" ]; then
+    echo "dropping incomplete Flutter SDK ${d%/flutter}"
+    rm -rf "${d%/flutter}"
+  fi
+done
+
 if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
   mkdir -p "$ANDROID_HOME"
   cp -a /opt/android-seed/. "$ANDROID_HOME/"
+fi
+# Like the GitHub-hosted image: platform-tools installed and SDK licences
+# accepted (sdkmanager does both), so Flutter finds the SDK and Gradle can
+# fetch the NDK and platforms the build asks for. Uses the proxy from env.
+if [ ! -d "$ANDROID_HOME/platform-tools" ]; then
+  "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" platform-tools >/dev/null 2>&1 ||
+    echo "warning: sdkmanager platform-tools failed" >&2
 fi
 
 # Gradle/JVM do not read *_proxy variables.

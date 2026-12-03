@@ -30,6 +30,7 @@
 | App Store Connect API key (`.p8`, key id, issuer id) | Secrets окружения `store` | TestFlight, App Store, нотаризация macOS | ключ с минимальной ролью |
 | Сертификаты подписи Apple (`.p12` и пароль) | Secrets окружения `store` / `release` | подпись iOS, tvOS, macOS | |
 | Подпись Windows (Azure Trusted Signing) | OIDC → federated credential в Azure | MSIX, установщики | без секретов в GitHub |
+| Ключ minisign релизов приложения (`MINISIGN_RELEASE_KEY`, PKG-018) | Secret окружения `release` (обязательный ревьюер — владелец, развёртывание только с тегов `app-v*`) | `release-app.yml`, задача `sign`, только на теге | BUG-047: без ключа релиз падает, а не выходит неподписанным; `tools/ci/check_signing_secrets.py` в `workflow-lint` роняет PR, если секрет подписи читает задача без `environment: release`. Ключи подписи Android, ключ репозитория пакетов (`PA_PKG_REPO_GPG_KEY`) и cosign пока вне окружения — линт показывает их как notice (решение владельца) |
 | Ключ cosign для образов NAS-ОС | Secret окружения `release` (или KMS) | DIST-002 | создаёт владелец; публичный ключ — в `policy.json` образа |
 | Ключ minisign для `config/` (удалённые конфиги) | офлайн у владельца (рекомендация CORE-014, см. [remote-config.md](remote-config.md)); вариант — Secret отдельного окружения публикации конфигов | владелец: `just core sign-config` | публичный ключ встроен в клиенты (`PRODUCTION_PUBLIC_KEY`, CORE-014) |
 | `GITHUB_TOKEN` | выдаётся GitHub на запуск | все workflow | по умолчанию только чтение; права повышаются в конкретном job |

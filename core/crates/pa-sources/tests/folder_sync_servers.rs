@@ -10,6 +10,10 @@
 //! variables read here.
 #![cfg(feature = "server-tests")]
 
+// BUG-040: the devices are one family; the folder takes only signed ops.
+#[path = "../../pa-sync/tests/support/family.rs"]
+mod family;
+
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -164,7 +168,7 @@ impl Device {
     }
 
     fn sync(&mut self, now: u64, compact: bool) -> folder::ReadReport {
-        let f = Folder::new(self.vfs.as_ref());
+        let f = Folder::with_trust(self.vfs.as_ref(), family::member(&self.id).unwrap());
         let written = f.write(&self.id, &self.unsent, now).unwrap();
         assert!(!written.read_only, "{}: read-only", self.id);
         self.unsent.clear();
@@ -330,7 +334,8 @@ fn read_only_shares_only_receive() {
                 1_763_000_000_000,
             )
             .unwrap();
-        let f = Folder::new(vfs.as_ref());
+        let keys = family::family(&["ro-device"]).remove("ro-device").unwrap();
+        let f = Folder::with_trust(vfs.as_ref(), &keys);
         let w = f.write("ro-device", &[op], 1_763_000_000_000).unwrap();
         assert!(w.read_only, "{vfs:?}");
         let mut cursors = Cursors::new();
