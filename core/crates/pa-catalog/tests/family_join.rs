@@ -161,11 +161,16 @@ fn second_device_joins_after_one_tap_and_gets_profiles_and_progress() {
     // What the phone announces as `fam` (the TV reads it from mDNS:
     // `families_nearby`).
     let offered = phone.service.offered_family_id();
-    let shown = tv.service.join_ask(&offered).unwrap();
+    tv.service.join_ask(&offered).unwrap();
+    // The phone answers, the TV reveals (BUG-043; mDNS carries both).
+    let txt = tv.service.join_ask_txt().unwrap();
+    assert!(!phone.service.note_join_request("Living room TV x-j", &txt));
+    let acks = phone.service.join_acks_txt();
+    assert!(tv.service.note_join_ack(&acks[0]));
     let txt = tv.service.join_ask_txt().unwrap();
     assert!(phone.service.note_join_request("Living room TV x-j", &txt));
     let request = phone.service.join_requests().remove(0);
-    assert_eq!(request.short_code, shown.short_code);
+    assert_eq!(Some(request.short_code.clone()), tv.service.join_ask_code());
     assert_eq!(request.name, "Living room TV");
 
     // Without the tap: nothing.
