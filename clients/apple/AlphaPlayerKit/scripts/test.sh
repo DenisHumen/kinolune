@@ -64,6 +64,12 @@ scheme=AlphaPlayerKit
 xcodebuild -list | grep -qx '[[:space:]]*AlphaPlayerKit-Package' && scheme=AlphaPlayerKit-Package
 args=(-scheme "$scheme" -destination "$destination" -derivedDataPath "$derived" -skipPackagePluginValidation)
 [ -n "${PA_SPM_CACHE:-}" ] && args+=(-clonedSourcePackagesDirPath "$PA_SPM_CACHE")
+# Extra xcodebuild arguments: the CI quarantine rerun of flaky tests passes
+# -only-testing and -retry-tests-on-failure here (tools/ci/quarantine.py).
+if [ -n "${PA_XCODEBUILD_EXTRA:-}" ]; then
+  read -r -a extra <<<"$PA_XCODEBUILD_EXTRA"
+  args+=("${extra[@]}")
+fi
 xcodebuild test "${args[@]}"
 
 "$here/check-license.sh" binary ${profile[@]+"${profile[@]}"} "$derived/Build/Products"

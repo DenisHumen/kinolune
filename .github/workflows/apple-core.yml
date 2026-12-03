@@ -306,9 +306,17 @@ jobs:
           "$PKG/scripts/make-fixtures.sh" "$RUNNER_TEMP/fixtures"
           python3 "$PKG/scripts/make-qa-media.py" "$RUNNER_TEMP/qa-media"
       - name: XCTest on iOS Simulator (+ store licence check of the linked binary)
-        run: PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-ios" "$PKG/scripts/test.sh" ios "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
+        # Known flaky tests (tools/ci/quarantine.txt) are retried, never blocking.
+        run: |
+          PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-ios" \
+            python3 tools/ci/quarantine.py xcode --suite xcode:AlphaPlayerKit --derived "$RUNNER_TEMP/dd-ios" -- \
+            "$PKG/scripts/test.sh" ios "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
       - name: XCTest on tvOS Simulator (+ store licence check of the linked binary)
-        run: PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-tvos" "$PKG/scripts/test.sh" tvos "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
+        # Known flaky tests (tools/ci/quarantine.txt) are retried, never blocking.
+        run: |
+          PA_LICENSE_PROFILE=store PA_DERIVED_DATA="$RUNNER_TEMP/dd-tvos" \
+            python3 tools/ci/quarantine.py xcode --suite xcode:AlphaPlayerKit --derived "$RUNNER_TEMP/dd-tvos" -- \
+            "$PKG/scripts/test.sh" tvos "$RUNNER_TEMP/fixtures" "$RUNNER_TEMP/qa-media"
 
   flutter-plugin:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}

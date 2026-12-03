@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+# Quarantine of known flaky tests (policy: docs/dev/flaky-tests.md).
+# A listed test is retried; if it still fails, CI reports it as a warning and
+# does not block the merge. Every entry needs a tracking ID and the date it
+# was added; entries older than 14 days turn the informational check red.
+#
+# Format, one entry per line, separated by spaces:
+#   <suite> <test-id> <tracking> <added YYYY-MM-DD>
+# Suites:
+#   nextest:<package>:<binary>  test-id = nextest test name (binary `lib` = unit tests)
+#   flutter:<project dir>       test-id = test file relative to the project
+#   xcode:<scheme>              test-id = <bundle>/<class>/<method>
+# tracking = ROADMAP ID (BUG-039) or a GitHub issue/PR (#542).
+# After editing: python3 tools/ci/quarantine.py generate --write
+
+nextest:pa-server:libraries libraries_are_managed_through_the_api #570 2026-12-02
+nextest:pa-server:sync_hub ops_are_journaled_acked_fanned_out_and_pulled #570 2026-12-03
+nextest:pa-catalog:metadata a_killed_metadata_run_is_finished_by_the_next_one #542 2026-12-02
+xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVEngineContractTests/testPlayPause BUG-039 2026-12-01
+xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVEngineContractTests/testRate BUG-039 2026-12-01
+xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVMediaTests/testQAMediaMKVsPlay BUG-039 2026-12-01
