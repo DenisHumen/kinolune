@@ -6,7 +6,7 @@
 // Palette v2 «Бордо и графит» (docs/design/palette-v2.md). No text: the app draws the
 // title and the hint under the picture in the current language.
 
-import { PALETTE as C, doc, nest } from './common.mjs';
+import { PALETTE as C, doc } from './common.mjs';
 import { mark } from './glass-crescent.mjs';
 
 const SRC = 'empty-states.mjs';
@@ -30,8 +30,25 @@ const defs = (p) => `<defs>
 
 const base = () => '<rect width="512" height="384" fill="url(#glow)"/>\n<ellipse cx="256" cy="330" rx="170" ry="17" fill="url(#floor)"/>';
 
-/** The brand mark (flat colour version) centred at (cx, cy), `s` px wide. */
-const brand = (scheme, cx, cy, s, extra = '') => nest(mark(scheme === 'dark' ? 'dark' : 'light'), cx - s / 2, cy - s / 2, s, s, extra);
+/** Round to 3 decimals for compact, stable output. */
+const r3 = (v) => Math.round(v * 1000) / 1000;
+
+/**
+ * The brand mark (flat colour version) centred at (cx, cy), `s` px wide. Placed as a
+ * transformed <g>, not a nested <svg>: flutter_svg (the app draws these, DSN-021) does not
+ * position nested <svg> elements.
+ */
+const brand = (scheme, cx, cy, s, extra = '') => {
+  const svg = mark(scheme === 'dark' ? 'dark' : 'light');
+  const body = svg
+    .replace(/^[\s\S]*?<svg[^>]*>/, '')
+    .replace(/<\/svg>\s*$/, '')
+    .replace(/<!--[\s\S]*?-->\n?/g, '')
+    .replace(/<title>[\s\S]*?<\/title>\n?/, '');
+  const vb = svg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);
+  const k = s / vb[2];
+  return `<g transform="translate(${r3(cx - s / 2 - vb[0] * k)} ${r3(cy - s / 2 - vb[1] * k)}) scale(${r3(k * 1e6) / 1e6})"${extra}>${body}</g>`;
+};
 
 const stroke = (p, w = 6, a = p.lineA) => `fill="none" stroke="${p.line}" stroke-opacity="${a}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
 const card = (p) => `fill="${p.surface}" stroke="${p.edge}" stroke-width="3"`;

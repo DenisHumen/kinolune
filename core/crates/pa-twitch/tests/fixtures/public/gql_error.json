@@ -1,0 +1,4 @@
+{
+  "status": 200,
+  "body": { "errors": [ { "message": "Cannot query field \"stream\" on type \"User\"." } ] }
+}
