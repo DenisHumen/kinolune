@@ -41,6 +41,14 @@ pub enum SecretError {
     /// made on another machine.
     #[error("the encrypted secrets file is damaged or belongs to another machine")]
     Corrupted,
+    /// The secrets file is encrypted with a separate key file (a Docker
+    /// secret, a file outside the data directory), and no key file was given.
+    #[error("the secrets file is encrypted with a separate key file, which was not given")]
+    KeyNeeded,
+    /// The separate key file cannot be used: missing, unreadable or too
+    /// short. The message names the file, never its content.
+    #[error("secrets key file: {0}")]
+    KeyFile(String),
     /// Reading or writing the fallback file failed.
     #[error("secrets file I/O error: {0}")]
     Io(#[from] io::Error),

@@ -10,6 +10,16 @@
 # The app asks for that one-time setup code when it claims the new server
 # (the first account becomes the owner).
 #
+# The key of the server's secrets (token signing key, family keys) lives in a
+# volume of its own, kinolune-keys, not in the data volume, so a copy of the
+# data volume (a NAS backup) opens nothing (BUG-044). The server makes the key
+# on the first start. Without it the server cannot open its keys and every
+# device must be paired again: back it up on its own, e.g.
+#   docker compose cp kinolune-server:/var/lib/kinolune-keys/secrets.key ./kinolune-secrets.key
+# A server set up before this file existed moves its secrets to the key on
+# the next start. Prefer a Docker secret (a file you keep yourself)? See
+# packaging/server/README.md.
+#
 # Then open the Kinolune app on the same network: it finds the server by mDNS.
 # Your media folder: KINOLUNE_MEDIA=/path/to/media docker compose up -d (or a
 # `.env` file next to this one); default /srv/media. Before the first server
@@ -27,9 +37,14 @@ services:
     environment:
       ALPHA_MEDIA_LOG: info
       # ALPHA_MEDIA_LISTEN: 0.0.0.0:8487
+      # Key of the secrets file, made on the first start (BUG-044).
+      ALPHA_MEDIA_SECRETS_KEY_FILE: /var/lib/kinolune-keys/secrets.key
+      ALPHA_MEDIA_SECRETS_KEY_CREATE: "on"
     volumes:
       # Server state: library database, settings, TLS certificate, secrets.
       - kinolune-data:/var/lib/kinolune-server
+      # The key of the secrets, apart from the data: back it up on its own.
+      - kinolune-keys:/var/lib/kinolune-keys
       # Your media, read-only. Add more lines for more folders.
       - ${KINOLUNE_MEDIA:-/srv/media}:/media:ro
     # Intel/AMD hardware video (VA-API): uncomment to pass the GPU and let the
@@ -52,3 +67,4 @@ services:
 
 volumes:
   kinolune-data:
+  kinolune-keys:
