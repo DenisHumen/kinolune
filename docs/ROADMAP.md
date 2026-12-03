@@ -2151,6 +2151,7 @@ project_alpha/
   - deps: DSN-024, DSN-025 · size: M · parallel: yes · веха: M9 · ref: запрос владельца 2026-12-02, docs/design/palette-v2.md
   - done when: widget-тесты на фейковых часах: масштаб сразу при наведении и фокусе пульта, окошко ровно после задержки из токена и с нужной стороны у края экрана, посерение соседей и возврат при уходе, без указателя на телефоне окошка нет, при Reduce Motion — без масштаба; golden'ы состояний.
   - Сделано: в `pa_design` — `PaCard` (слоты: арт, бейджи, «живой» слот, прогресс, заголовок, подпись; состояния `PaCardState` normal/focused/hovered/pressed/disabled, доступны слотам через `PaCard.stateOf`), `PaCardRow` (рисует поднятую карточку поверх соседей и координирует посерение через `PaCardGroup`; для сеток — `PaCardGroupScope`), `PaCardStyle`/`PaCardTheme` (вариант `.poster()`), `PaDim`. Наведение мышью или фокус пульта/клавиатуры сразу поднимают карточку (пружина `PaSpringScale`, `card.hover.scale` ×1,08, тень `card.focus.shadow`); через `motion.preview.delay` — окошко на стекле `PaGlass` с той стороны, где больше места, прижатое к краям отступом `card.preview.margin`; окошко не берёт фокус (пульт идёт дальше по ряду), указатель может перейти на окошко; соседи сереют за `motion.dim.transition` до `motion.dim.saturation/brightness` и возвращаются. Новые токены `card.hover/press/disabled/progress/preview/inset/badge-gap/text-gap/row.gap`. Touch не поднимает карточку и не открывает окошко; Reduce Motion — без масштаба, окошко и посерение сразу. Тесты `design/flutter/pa_design/test/card_test.dart` (фейковые часы, подменённый набор токенов) и golden'ы normal/hovered/focused/pressed/disabled/overlap/preview. Экраны и `PosterCard`/`LandscapeCard` не переведены (DSN-020).
+- [x] **DSN-027** [M9] Логотип v2 в стиле Apple: иконки приложений и контейнера
   - Что: запрос владельца 2026-12-02 — новый знак «как будто делали дизайнеры», в стиле Apple: иконка-сквиркл с непрерывной кривизной, 2–3 слоя (фон, стекло, глиф) для Liquid Glass / Icon Composer, светлый, тёмный и tinted варианты, монохромный символ, отдельная настройка для 16–32 px, аватар контейнера (Docker Hub, GHCR). Палитра v2 «Бордо и графит» (`docs/design/palette-v2.md`). Сначала два финалиста на выбор владельца (`design/brand/v2/`), экспорт любого из них во все платформы одной командой (`design/scripts/brand-build-v2.mjs`); настоящие иконки приложения переключаются отдельным PR после выбора. ASCII-лого для fastfetch — позже, не здесь. Номер DSN-020 занят главной v2, а DSN-024…026 — заделом редизайна в ядре (PR #512), поэтому DSN-027 (ветка и первые коммиты PR #513 ещё с номером DSN-024).
   - deps: — · size: M · parallel: yes · веха: M9 · ref: запрос владельца 2026-12-02, design/brand/README.md, docs/design/palette-v2.md
   - done when: владелец выбрал вариант в PR; `node scripts/brand-build-v2.mjs <вариант>` собирает Apple (слои, светлый/тёмный/tinted), Android (adaptive, themed), Windows ICO, Linux hicolor и symbolic, веб и аватар контейнера; `reuse lint` зелёный.
@@ -3156,7 +3157,7 @@ project_alpha/
 | CI | 13 | MUS | 20 |
 | CORE | 16 | TWI | 51 |
 | NET | 25 | DIST | 37 |
-| LIB | 28 | DSN | 26 |
+| LIB | 28 | DSN | 27 |
 | META | 36 | PKG | 26 |
 | PLAY | 23 | QA | 27 |
 | PLAY-AND | 10 | DOC | 11 |
@@ -3168,4 +3169,4 @@ project_alpha/
 | | | SOC | 7 |
 | | | ECO | 13 |
 | | | BUG | 47 |
-| | | **Всего** | **649** (639 задач + 10 решений владельца) |
+| | | **Всего** | **650** (640 задач + 10 решений владельца) |
