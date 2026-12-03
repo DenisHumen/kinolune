@@ -3216,6 +3216,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "pa-recognition",
+ "pa-runtime",
  "quick-xml",
  "rusqlite",
  "serde",

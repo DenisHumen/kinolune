@@ -296,10 +296,7 @@ mod tests {
         let both = Keys::none()
             .with_project_key(Some("build"))
             .with_user_key(Some("mine"));
-        assert_eq!(
-            key(&source.choose(&both)),
-            Some(("mine", KeySource::User))
-        );
+        assert_eq!(key(&source.choose(&both)), Some(("mine", KeySource::User)));
         let build = Keys::none().with_project_key(Some("build"));
         assert_eq!(
             key(&source.choose(&build)),
@@ -324,8 +321,8 @@ mod tests {
         let source = ApiKeySource::new(Arc::new(Only(vec![Feature::ProviderQuota])));
         assert!(!source.proxy_allowed());
         assert_eq!(source.choose(&Keys::none()), KeyChoice::NoKey);
-        let blank = ApiKeySource::new(Arc::new(Only(vec![Feature::ProviderQuota])))
-            .with_proxy("  ");
+        let blank =
+            ApiKeySource::new(Arc::new(Only(vec![Feature::ProviderQuota]))).with_proxy("  ");
         assert!(!blank.proxy_allowed());
         assert_eq!(subscribed().proxy_base(), Some("https://proxy.invalid"));
     }
@@ -355,13 +352,19 @@ mod tests {
             Keys::from_build(Provider::OpenSubtitles)
         );
         assert_eq!(Keys::subdl_from_build(), Keys::from_build(Provider::Subdl));
-        assert_eq!(Keys::fanart_from_build(), Keys::from_build(Provider::Fanart));
+        assert_eq!(
+            Keys::fanart_from_build(),
+            Keys::from_build(Provider::Fanart)
+        );
     }
 
     #[test]
     fn debug_never_shows_keys() {
         let source = subscribed();
-        let shown = format!("{source:?} {:?}", source.choose(&Keys::none().with_user_key(Some("s3cret"))));
+        let shown = format!(
+            "{source:?} {:?}",
+            source.choose(&Keys::none().with_user_key(Some("s3cret")))
+        );
         assert!(!shown.contains("s3cret"), "{shown}");
     }
 
@@ -380,7 +383,10 @@ mod tests {
             ),
             (TmdbError::NotFound("x".into()).key_failure(), None),
             (OpenSubtitlesError::NoKey.key_failure(), Some("no_key")),
-            (OpenSubtitlesError::KeyRejected(403).key_failure(), Some("key_rejected")),
+            (
+                OpenSubtitlesError::KeyRejected(403).key_failure(),
+                Some("key_rejected"),
+            ),
             (
                 OpenSubtitlesError::QuotaExhausted {
                     reset_time_utc: Some("2026-12-04T00:00:00Z".into()),
@@ -405,8 +411,14 @@ mod tests {
                 None,
             ),
             (SubdlError::NoKey.key_failure(), Some("no_key")),
-            (SubdlError::KeyRejected(401).key_failure(), Some("key_rejected")),
-            (SubdlError::QuotaExhausted.key_failure(), Some("quota_exhausted")),
+            (
+                SubdlError::KeyRejected(401).key_failure(),
+                Some("key_rejected"),
+            ),
+            (
+                SubdlError::QuotaExhausted.key_failure(),
+                Some("quota_exhausted"),
+            ),
             (
                 FetchError::RateLimited {
                     provider: "fanart",
