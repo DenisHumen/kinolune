@@ -76,6 +76,8 @@ jobs:
               # corpus data is checked by tests in these crates
               - 'tools/recognition-eval/**'
               - 'tools/crates/pa-eval/**'
+              # read by a pa-ffi test (include_str!)
+              - 'clients/apple/TVApp/project.yml'
 
   fmt:
     name: rustfmt

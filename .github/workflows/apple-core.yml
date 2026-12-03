@@ -35,6 +35,8 @@ concurrency:
 jobs:
   # Affected-only CI (docs/dev/ci-affected.md): the PR's inputs of this workflow.
   affected:
+    # Drafts skip the gate too: every job below needs a non-draft PR.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     uses: ./.github/workflows/affected.yml
     with:
       patterns: |

@@ -98,6 +98,55 @@ class CrateClosureTest(unittest.TestCase):
         self.assertTrue(affected.matches("core/crates/c-shared/src/lib.rs", pats))
         self.assertFalse(affected.matches("core/crates/a/src/lib.rs", pats))
 
+    def test_unknown_package_fails_open(self) -> None:
+        pats = affected.expand(["crate:gone", "!**/*.md"], self.root)
+        self.assertEqual(pats, ["**", "!**/*.md"])
+        self.assertTrue(affected.matches("anything/at/all.rs", pats))
+        self.assertEqual(affected.expand(["x/**", "!crate:gone"], self.root), ["x/**"])
+
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+
+
+def workflow_patterns(name: str) -> list[str]:
+    """The `patterns: |` block of the affected job in one workflow."""
+    lines = (REPO / ".github/workflows" / name).read_text().splitlines()
+    start = next(i for i, l in enumerate(lines) if l.strip() == "patterns: |") + 1
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    block = []
+    for line in lines[start:]:
+        if line.strip() and len(line) - len(line.lstrip()) < indent:
+            break
+        block.append(line)
+    return affected.expand(affected.parse_patterns("\n".join(block)), REPO)
+
+
+@unittest.skipUnless((REPO / "Cargo.toml").is_file(), "needs the repository checkout")
+class RepoWorkflowsTest(unittest.TestCase):
+    """Fixtures on the real workflows: an under-matching gate would turn the
+    heavy suites into silent no-ops, so pin a few known answers."""
+
+    def test_apple_core_follows_pa_ffi_closure(self) -> None:
+        pats = workflow_patterns("apple-core.yml")
+        self.assertFalse(affected.matches("core/crates/pa-library/src/lib.rs", pats))
+        self.assertTrue(affected.matches("core/crates/pa-vfs/src/lib.rs", pats))
+        self.assertTrue(affected.matches("core/crates/pa-ffi/src/lib.rs", pats))
+        self.assertTrue(affected.matches("Cargo.lock", pats))
+
+    def test_ffi_bindings_sees_out_of_crate_inputs(self) -> None:
+        pats = workflow_patterns("ffi-bindings.yml")
+        self.assertTrue(affected.matches("clients/apple/TVApp/project.yml", pats))
+        self.assertTrue(affected.matches("core/crates/pa-vfs/src/lib.rs", pats))
+
+    def test_docs_only_change_runs_nothing(self) -> None:
+        for wf in sorted((REPO / ".github/workflows").glob("*.yml")):
+            if "uses: ./.github/workflows/affected.yml" not in wf.read_text():
+                continue
+            with self.subTest(workflow=wf.name):
+                pats = workflow_patterns(wf.name)
+                self.assertFalse(affected.matches("docs/ROADMAP.md", pats))
+                self.assertTrue(affected.matches(".github/workflows/affected.yml", pats))
+
 
 if __name__ == "__main__":
     unittest.main()

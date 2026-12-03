@@ -12,7 +12,8 @@ the heavy workflows, docs/dev/ci-affected.md). Patterns follow the GitHub
   package and of every workspace crate it depends on (normal and build
   dependencies, transitively; dev-dependencies of the named package only).
   The closure is read from the Cargo.toml files at run time, so a new path
-  dependency is picked up without editing any workflow.
+  dependency is picked up without editing any workflow. An unknown package
+  fails open: it becomes `**` (with a warning), so the suite runs.
 
 Usage:
   affected.py match [--base REV --head REV | --files FILE]   (patterns in $PATTERNS)
@@ -115,10 +116,14 @@ def path_deps(
     return found
 
 
+class UnknownPackage(LookupError):
+    """A `crate:<name>` pattern names no workspace package."""
+
+
 def crate_closure(package: str, root: pathlib.Path = ROOT) -> list[str]:
     crates = workspace_crates(root)
     if package not in crates:
-        raise SystemExit(f"affected.py: unknown workspace package {package!r}")
+        raise UnknownPackage(package)
     ws_deps = _load(root / "Cargo.toml").get("workspace", {}).get("dependencies", {})
     start = crates[package]
     seen = {start}
@@ -138,7 +143,20 @@ def expand(patterns: list[str], root: pathlib.Path = ROOT) -> list[str]:
         neg = p.startswith("!")
         body = p[1:] if neg else p
         if body.startswith("crate:"):
-            out += [("!" if neg else "") + d + "/**" for d in crate_closure(body[6:], root)]
+            try:
+                dirs = crate_closure(body[6:], root)
+            except UnknownPackage:
+                # Fail open: a renamed or removed crate must not fail (or
+                # silently skip) the suite; run it until the pattern is fixed.
+                print(
+                    f"::warning::affected.py: unknown workspace package {body[6:]!r}, "
+                    "running the full suite (fix the crate: pattern)",
+                    file=sys.stderr,
+                )
+                if not neg:
+                    out.append("**")
+                continue
+            out += [("!" if neg else "") + d + "/**" for d in dirs]
         else:
             out.append(p)
     return out

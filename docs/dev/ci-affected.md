@@ -21,7 +21,14 @@
 
 PR-триггеры остаются прежними: тяжёлые workflow запускаются один раз, на `opened`, `reopened`
 и `ready_for_review`. По `synchronize` они не запускаются. Исключения — `pa-core.yml`, `fuzz.yml`
-и `linux-packages.yml`: у них список событий не менялся.
+и `linux-packages.yml`: они запускаются и на `synchronize`.
+
+В списке событий обязательно должен быть `ready_for_review`. Все задачи пропускаются на
+черновике, а PR очереди открывается черновиком и потом помечается готовым. Workflow без
+`ready_for_review` на PR очереди всегда пропущен и пакет не проверяет. Поэтому у `pa-core.yml`
+и `deps.yml` событие `ready_for_review` теперь указано явно.
+
+На черновике пропускается и сама задача `affected`: она не занимает раннер, пока PR не готов.
 
 **Лёгкие workflow** (секунды или несколько минут) фильтруются штатным `on.pull_request.paths`.
 На PR очереди они запускаются, только если их пути менял кто-то из участников пакета. Diff PR
@@ -52,6 +59,11 @@ PR-триггеры остаются прежними: тяжёлые workflow �
   запуска, поэтому новая path-зависимость попадает в фильтр без правки workflow.
 
 Если поменялись сами `affected.yml` или `affected.py`, запускаются все тяжёлые workflow.
+Тесты `affected.py` (`tools/ci/test_affected.py`, с проверками на настоящих workflow) идут в
+`workflow-lint.yml`.
+
+`crate:<пакет>` с неизвестным пакетом (крейт переименован или удалён) не роняет проверку, а
+раскрывается в `**` с предупреждением: набор запускается целиком, пока шаблон не поправят.
 
 Проверить шаблоны локально:
 
@@ -81,6 +93,7 @@ python3 -m unittest tools/ci/test_affected.py
 | Зависимости Rust | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/**` | все, что собирают Rust: `apple-core`, `android-core`, `ffi-bindings`, `pa-core`, `flavors`, `server`, `rust` | `deps`, `legal` |
 | Apple | `clients/apple/**`, `clients/flutter/packages/pa_player_apple/**`, `design/*/generated/apple/**` | `apple-core` | `legal` (`clients/apple/**`) |
 | Нативные библиотеки | `tools/mpv/**`, `tools/ffmpeg/**`, `tools/libsmb2/**`, `tools/media3-ffmpeg/**`, `tools/ci/prebuilt.sh` | `libmpv`, `ffmpeg`, `libsmb2`, `apple-core` (libmpv/FFmpeg), `server` (FFmpeg сервера) | `legal` (`tools/*/versions.sh`) |
+| Apple tvOS (вход тестов pa-ffi) | `clients/apple/TVApp/project.yml` (`include_str!` в `pa-ffi/src/discovery.rs`) | `ffi-bindings`, `apple-core`, `rust` | — |
 | Привязки | `tools/bindings/**`, `core/justfile` | `apple-core`, `android-core`, `ffi-bindings`, `pa-core` | — |
 | Дистрибутив | `distro/**` | `distro`, `distro-iso` | `distro-go` (`installer`, `updated`, `admin`) |
 | Пакеты Linux | `packaging/linux/**`, `packaging/app/linux/**` | `linux-packages`, `flutter` (`packaging/app/**`) | — |
@@ -110,5 +123,7 @@ python3 -m unittest tools/ci/test_affected.py
   и передайте `force: ${{ inputs.called == true }}`. Вызванный workflow должен собирать всё.
 - Новый **лёгкий** workflow: обычный `paths`.
 - Набор зависит от крейта Rust — пишите `crate:<пакет>`, а не перечень каталогов.
+- Тест читает файл вне своего крейта (`include_str!`, `include_bytes!`, `build.rs`) — добавьте
+  этот файл в шаблоны набора и строку в карту выше. `crate:` видит только каталоги крейтов.
 - Сомневаетесь, входит ли файл в набор, — добавьте его. Лишний запуск дешевле пропущенной поломки:
   пропущенное поймает только PR очереди.
