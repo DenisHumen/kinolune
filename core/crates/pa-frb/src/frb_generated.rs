@@ -65,7 +65,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 951076849;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 736046890;
 
 // Section: executor
 
@@ -24733,6 +24733,32 @@ fn wire__crate__api__twitch_archive__CoreTwitchDownloads_download_impl(
         },
     )
 }
+fn wire__crate__api__twitch_archive__CoreTwitchDownloads_export_twitch_downloader_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "CoreTwitchDownloads_export_twitch_downloader", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreTwitchDownloads>>>::sse_decode(&mut deserializer);
+let api_asset_id = <i64>::sse_decode(&mut deserializer);
+let api_dest = <String>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, crate::api::twitch_archive::CoreDownloadError>((move ||  {
+                        let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = crate::api::twitch_archive::CoreTwitchDownloads::export_twitch_downloader(&*api_that_guard, api_asset_id, api_dest)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+}
 fn wire__crate__api__twitch_archive__CoreTwitchDownloads_follow_live_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -29376,129 +29402,6 @@ fn wire__crate__api__dlna__dlna_search_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
-        },
-    )
-}
-fn wire__crate__api__entitlements__entitlements_all_features_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "entitlements_all_features",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::entitlements::entitlements_all_features())?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
-fn wire__crate__api__entitlements__entitlements_allowed_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "entitlements_allowed",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::entitlements::entitlements_allowed())?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
-fn wire__crate__api__entitlements__entitlements_grant_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "entitlements_grant",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_features = <Vec<String>>::sse_decode(&mut deserializer);
-            let api_expires_at_ms = <Option<i64>>::sse_decode(&mut deserializer);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::entitlements::entitlements_grant(
-                    api_features,
-                    api_expires_at_ms,
-                ))?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
-fn wire__crate__api__entitlements__entitlements_reset_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "entitlements_reset",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>({
-                    crate::api::entitlements::entitlements_reset();
-                })?;
-                std::result::Result::Ok(output_ok)
-            })())
         },
     )
 }
@@ -34775,6 +34678,24 @@ impl SseDecode for crate::api::episodes::CoreRuntimeTotal {
     }
 }
 
+impl SseDecode for crate::api::twitch_archive::CoreSavedChapter {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_startMs = <i64>::sse_decode(deserializer);
+        let mut var_endMs = <Option<i64>>::sse_decode(deserializer);
+        let mut var_gameId = <String>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
+        let mut var_boxArtUrl = <Option<String>>::sse_decode(deserializer);
+        return crate::api::twitch_archive::CoreSavedChapter {
+            start_ms: var_startMs,
+            end_ms: var_endMs,
+            game_id: var_gameId,
+            name: var_name,
+            box_art_url: var_boxArtUrl,
+        };
+    }
+}
+
 impl SseDecode for crate::api::twitch_archive::CoreSavedFile {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -34797,6 +34718,10 @@ impl SseDecode for crate::api::twitch_archive::CoreSavedFile {
         let mut var_hasAdsMarked = <bool>::sse_decode(deserializer);
         let mut var_games =
             <Vec<crate::api::twitch_archive::CoreSavedGame>>::sse_decode(deserializer);
+        let mut var_chapterList =
+            <Vec<crate::api::twitch_archive::CoreSavedChapter>>::sse_decode(deserializer);
+        let mut var_chatPath = <Option<String>>::sse_decode(deserializer);
+        let mut var_thumbnailPath = <Option<String>>::sse_decode(deserializer);
         return crate::api::twitch_archive::CoreSavedFile {
             asset_id: var_assetId,
             kind: var_kind,
@@ -34816,6 +34741,9 @@ impl SseDecode for crate::api::twitch_archive::CoreSavedFile {
             chapters: var_chapters,
             has_ads_marked: var_hasAdsMarked,
             games: var_games,
+            chapter_list: var_chapterList,
+            chat_path: var_chatPath,
+            thumbnail_path: var_thumbnailPath,
         };
     }
 }
@@ -36387,6 +36315,24 @@ impl SseDecode for crate::api::twitch_archive::CoreTwitchDownload {
             profile_id: var_profileId,
             created_at_ms: var_createdAtMs,
             end: var_end,
+        };
+    }
+}
+
+impl SseDecode for crate::api::twitch_archive::CoreTwitchExportReport {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_video = <String>::sse_decode(deserializer);
+        let mut var_chat = <String>::sse_decode(deserializer);
+        let mut var_thumbnail = <Option<String>>::sse_decode(deserializer);
+        let mut var_comments = <u32>::sse_decode(deserializer);
+        let mut var_chapters = <u32>::sse_decode(deserializer);
+        return crate::api::twitch_archive::CoreTwitchExportReport {
+            video: var_video,
+            chat: var_chat,
+            thumbnail: var_thumbnail,
+            comments: var_comments,
+            chapters: var_chapters,
         };
     }
 }
@@ -38158,6 +38104,20 @@ impl SseDecode for Vec<crate::api::review::CoreReviewItem> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::review::CoreReviewItem>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::twitch_archive::CoreSavedChapter> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::twitch_archive::CoreSavedChapter>::sse_decode(
                 deserializer,
             ));
         }
@@ -41988,397 +41948,403 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        467 => wire__crate__api__twitch_archive__CoreTwitchDownloads_forget_impl(
+        466 => wire__crate__api__twitch_archive__CoreTwitchDownloads_export_twitch_downloader_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        468 => wire__crate__api__twitch_archive__CoreTwitchDownloads_import_folder_impl(
+        468 => wire__crate__api__twitch_archive__CoreTwitchDownloads_forget_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        469 => wire__crate__api__twitch_archive__CoreTwitchDownloads_list_impl(
+        469 => wire__crate__api__twitch_archive__CoreTwitchDownloads_import_folder_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        470 => wire__crate__api__twitch_archive__CoreTwitchDownloads_open_impl(
+        470 => wire__crate__api__twitch_archive__CoreTwitchDownloads_list_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        471 => wire__crate__api__twitch_archive__CoreTwitchDownloads_record_now_impl(
+        471 => wire__crate__api__twitch_archive__CoreTwitchDownloads_open_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        472 => wire__crate__api__twitch_archive__CoreTwitchDownloads_record_rules_impl(
+        472 => wire__crate__api__twitch_archive__CoreTwitchDownloads_record_now_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        473 => wire__crate__api__twitch_archive__CoreTwitchDownloads_recorded_channels_impl(
+        473 => wire__crate__api__twitch_archive__CoreTwitchDownloads_record_rules_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        474 => wire__crate__api__twitch_archive__CoreTwitchDownloads_recordings_impl(
+        474 => wire__crate__api__twitch_archive__CoreTwitchDownloads_recorded_channels_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        475 => wire__crate__api__twitch_archive__CoreTwitchDownloads_saved_impl(
+        475 => wire__crate__api__twitch_archive__CoreTwitchDownloads_recordings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        476 => wire__crate__api__twitch_archive__CoreTwitchDownloads_set_record_rule_impl(
+        476 => wire__crate__api__twitch_archive__CoreTwitchDownloads_saved_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        477 => wire__crate__api__twitch_archive__CoreTwitchDownloads_set_settings_impl(
+        477 => wire__crate__api__twitch_archive__CoreTwitchDownloads_set_record_rule_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        478 => wire__crate__api__twitch_archive__CoreTwitchDownloads_settings_impl(
+        478 => wire__crate__api__twitch_archive__CoreTwitchDownloads_set_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        479 => wire__crate__api__twitch_archive__CoreTwitchDownloads_usage_impl(
+        479 => wire__crate__api__twitch_archive__CoreTwitchDownloads_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        481 => wire__crate__api__twitch_live__CoreTwitchLive_events_impl(
+        480 => wire__crate__api__twitch_archive__CoreTwitchDownloads_usage_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        489 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_live_impl(
+        482 => wire__crate__api__twitch_live__CoreTwitchLive_events_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        490 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_vod_impl(
+        490 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_live_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        493 => wire__crate__api__twitch__CoreTwitch_cached_videos_impl(
+        491 => wire__crate__api__twitch_play__CoreTwitchPlayback_resolve_vod_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        497 => wire__crate__api__twitch__CoreTwitch_category_streams_impl(
+        494 => wire__crate__api__twitch__CoreTwitch_cached_videos_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        498 => wire__crate__api__twitch__CoreTwitch_category_videos_impl(
+        498 => wire__crate__api__twitch__CoreTwitch_category_streams_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        499 => wire__crate__api__twitch__CoreTwitch_channel_followers_impl(
+        499 => wire__crate__api__twitch__CoreTwitch_category_videos_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        500 => wire__crate__api__twitch__CoreTwitch_channel_videos_impl(
+        500 => wire__crate__api__twitch__CoreTwitch_channel_followers_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        501 => wire__crate__api__twitch__CoreTwitch_channel_videos_sorted_impl(
+        501 => wire__crate__api__twitch__CoreTwitch_channel_videos_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        502 => {
+        502 => wire__crate__api__twitch__CoreTwitch_channel_videos_sorted_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        503 => {
             wire__crate__api__twitch__CoreTwitch_chapters_impl(port, ptr, rust_vec_len, data_len)
         }
-        503 => wire__crate__api__twitch__CoreTwitch_check_live_once_impl(
+        504 => wire__crate__api__twitch__CoreTwitch_check_live_once_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        504 => wire__crate__api__twitch__CoreTwitch_clips_impl(port, ptr, rust_vec_len, data_len),
-        505 => {
+        505 => wire__crate__api__twitch__CoreTwitch_clips_impl(port, ptr, rust_vec_len, data_len),
+        506 => {
             wire__crate__api__twitch__CoreTwitch_clips_since_impl(port, ptr, rust_vec_len, data_len)
         }
-        506 => wire__crate__api__twitch__CoreTwitch_continue_vods_impl(
+        507 => wire__crate__api__twitch__CoreTwitch_continue_vods_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        507 => {
+        508 => {
             wire__crate__api__twitch__CoreTwitch_favorites_impl(port, ptr, rust_vec_len, data_len)
         }
-        508 => {
+        509 => {
             wire__crate__api__twitch__CoreTwitch_followed_impl(port, ptr, rust_vec_len, data_len)
         }
-        511 => wire__crate__api__twitch__CoreTwitch_live_streams_impl(
+        512 => wire__crate__api__twitch__CoreTwitch_live_streams_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        512 => {
+        513 => {
             wire__crate__api__twitch__CoreTwitch_make_clip_impl(port, ptr, rust_vec_len, data_len)
         }
-        513 => wire__crate__api__twitch__CoreTwitch_open_impl(port, ptr, rust_vec_len, data_len),
-        514 => {
+        514 => wire__crate__api__twitch__CoreTwitch_open_impl(port, ptr, rust_vec_len, data_len),
+        515 => {
             wire__crate__api__twitch__CoreTwitch_poll_login_impl(port, ptr, rust_vec_len, data_len)
         }
-        515 => wire__crate__api__twitch__CoreTwitch_purge_expired_impl(
+        516 => wire__crate__api__twitch__CoreTwitch_purge_expired_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        516 => {
+        517 => {
             wire__crate__api__twitch__CoreTwitch_schedule_impl(port, ptr, rust_vec_len, data_len)
         }
-        517 => wire__crate__api__twitch__CoreTwitch_search_cached_impl(
+        518 => wire__crate__api__twitch__CoreTwitch_search_cached_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        518 => wire__crate__api__twitch__CoreTwitch_search_categories_impl(
+        519 => wire__crate__api__twitch__CoreTwitch_search_categories_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        519 => wire__crate__api__twitch__CoreTwitch_search_channels_impl(
+        520 => wire__crate__api__twitch__CoreTwitch_search_channels_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        520 => wire__crate__api__twitch__CoreTwitch_set_favorite_impl(
+        521 => wire__crate__api__twitch__CoreTwitch_set_favorite_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        521 => wire__crate__api__twitch__CoreTwitch_set_favorite_notify_impl(
+        522 => wire__crate__api__twitch__CoreTwitch_set_favorite_notify_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        522 => {
+        523 => {
             wire__crate__api__twitch__CoreTwitch_sign_out_impl(port, ptr, rust_vec_len, data_len)
         }
-        523 => wire__crate__api__twitch__CoreTwitch_start_chat_login_impl(
+        524 => wire__crate__api__twitch__CoreTwitch_start_chat_login_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        524 => wire__crate__api__twitch__CoreTwitch_start_clips_login_impl(
+        525 => wire__crate__api__twitch__CoreTwitch_start_clips_login_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        525 => {
+        526 => {
             wire__crate__api__twitch__CoreTwitch_start_login_impl(port, ptr, rust_vec_len, data_len)
         }
-        526 => wire__crate__api__twitch__CoreTwitch_top_categories_impl(
+        527 => wire__crate__api__twitch__CoreTwitch_top_categories_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        527 => wire__crate__api__twitch__CoreTwitch_users_impl(port, ptr, rust_vec_len, data_len),
-        528 => wire__crate__api__twitch__CoreTwitch_vod_chapters_impl(
+        528 => wire__crate__api__twitch__CoreTwitch_users_impl(port, ptr, rust_vec_len, data_len),
+        529 => wire__crate__api__twitch__CoreTwitch_vod_chapters_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        529 => wire__crate__api__anime_db__anime_db_info_impl(port, ptr, rust_vec_len, data_len),
-        530 => wire__crate__api__anime_db__anime_db_refresh_impl(port, ptr, rust_vec_len, data_len),
-        537 => wire__crate__api__twitch_chat__core_chat_filters_default_impl(
+        530 => wire__crate__api__anime_db__anime_db_info_impl(port, ptr, rust_vec_len, data_len),
+        531 => wire__crate__api__anime_db__anime_db_refresh_impl(port, ptr, rust_vec_len, data_len),
+        538 => wire__crate__api__twitch_chat__core_chat_filters_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        538 => wire__crate__api__twitch_chat__core_chat_room_modes_default_impl(
+        539 => wire__crate__api__twitch_chat__core_chat_room_modes_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        539 => wire__crate__api__discovery__core_discovery_config_default_impl(
+        540 => wire__crate__api__discovery__core_discovery_config_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        541 => wire__crate__api__jellyfin__core_jellyfin_import_default_impl(
+        542 => wire__crate__api__jellyfin__core_jellyfin_import_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        542 => wire__crate__api__library_query__core_library_filter_default_impl(
+        543 => wire__crate__api__library_query__core_library_filter_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        543 => wire__crate__api__music__core_music_metadata_update_default_impl(
+        544 => wire__crate__api__music__core_music_metadata_update_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        544 => wire__crate__api__subtitle_search__core_open_subtitles_account_default_impl(
+        545 => wire__crate__api__subtitle_search__core_open_subtitles_account_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        545 => wire__crate__api__personal_media__core_personal_filter_default_impl(
+        546 => wire__crate__api__personal_media__core_personal_filter_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        546 => wire__crate__api__scrobble__core_scrobble_status_default_impl(
+        547 => wire__crate__api__scrobble__core_scrobble_status_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        547 => wire__crate__api__sources__core_source_options_default_impl(
+        548 => wire__crate__api__sources__core_source_options_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        550 => wire__crate__api__lyrics__core_track_lyrics_default_impl(
+        551 => wire__crate__api__lyrics__core_track_lyrics_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        551 => wire__crate__api__trakt__core_trakt_sync_report_default_impl(
+        552 => wire__crate__api__trakt__core_trakt_sync_report_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        557 => wire__crate__api__diagnostics__diagnostics_export_report_impl(
+        558 => wire__crate__api__diagnostics__diagnostics_export_report_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        561 => wire__crate__api__diagnostics__diagnostics_recent_log_impl(
+        562 => wire__crate__api__diagnostics__diagnostics_recent_log_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        567 => wire__crate__api__dlna__dlna_search_impl(port, ptr, rust_vec_len, data_len),
-        575 => wire__crate__api__version__init_app_impl(port, ptr, rust_vec_len, data_len),
-        576 => {
+        568 => wire__crate__api__dlna__dlna_search_impl(port, ptr, rust_vec_len, data_len),
+        572 => wire__crate__api__version__init_app_impl(port, ptr, rust_vec_len, data_len),
+        573 => {
             wire__crate__api__library__is_legacy_v0_library_impl(port, ptr, rust_vec_len, data_len)
         }
-        578 => wire__crate__api__lan__lan_search_impl(port, ptr, rust_vec_len, data_len),
-        579 => wire__crate__api__subtitle_search__opensubtitles_account_status_impl(
+        575 => wire__crate__api__lan__lan_search_impl(port, ptr, rust_vec_len, data_len),
+        576 => wire__crate__api__subtitle_search__opensubtitles_account_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        581 => {
+        578 => {
             wire__crate__api__recognition__parse_filename_impl(port, ptr, rust_vec_len, data_len)
         }
-        582 => wire__crate__api__recognition__parse_filename_with_impl(
+        579 => wire__crate__api__recognition__parse_filename_with_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        583 => wire__crate__api__secrets__platform_secret_reply_default_impl(
+        580 => wire__crate__api__secrets__platform_secret_reply_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        584 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
-        585 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
-        586 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
-        587 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
-        588 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
-        589 => {
+        581 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
+        582 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
+        583 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
+        584 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
+        585 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
+        586 => {
             wire__crate__api__secrets__secrets_open_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        590 => {
+        587 => {
             wire__crate__api__secrets__secrets_open_platform_impl(port, ptr, rust_vec_len, data_len)
         }
-        591 => wire__crate__api__server_family__server_family_admin_impl(
+        588 => wire__crate__api__server_family__server_family_admin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        592 => wire__crate__api__server_family__server_family_catalog_impl(
+        589 => wire__crate__api__server_family__server_family_catalog_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        593 => wire__crate__api__server_family__server_family_file_impl(
+        590 => wire__crate__api__server_family__server_family_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        595 => wire__crate__api__server_family__server_family_search_impl(
+        592 => wire__crate__api__server_family__server_family_search_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        596 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
-        599 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
-        601 => wire__crate__api__app_update__update_verify_artifact_impl(
+        593 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
+        596 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
+        598 => wire__crate__api__app_update__update_verify_artifact_impl(
             port,
             ptr,
             rust_vec_len,
@@ -42648,139 +42614,129 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        466 => wire__crate__api__twitch_archive__CoreTwitchDownloads_follow_live_impl(
+        467 => wire__crate__api__twitch_archive__CoreTwitchDownloads_follow_live_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        480 => wire__crate__api__twitch_live__CoreTwitchLive_demo_impl(ptr, rust_vec_len, data_len),
-        482 => {
+        481 => wire__crate__api__twitch_live__CoreTwitchLive_demo_impl(ptr, rust_vec_len, data_len),
+        483 => {
             wire__crate__api__twitch_live__CoreTwitchLive_poll_now_impl(ptr, rust_vec_len, data_len)
         }
-        483 => wire__crate__api__twitch_live__CoreTwitchLive_set_channels_impl(
+        484 => wire__crate__api__twitch_live__CoreTwitchLive_set_channels_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        484 => wire__crate__api__twitch_live__CoreTwitchLive_set_power_impl(
+        485 => wire__crate__api__twitch_live__CoreTwitchLive_set_power_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        485 => wire__crate__api__twitch_live__CoreTwitchLive_stop_impl(ptr, rust_vec_len, data_len),
-        486 => wire__crate__api__twitch_play__CoreTwitchPlayback_embed_reason_impl(
+        486 => wire__crate__api__twitch_live__CoreTwitchLive_stop_impl(ptr, rust_vec_len, data_len),
+        487 => wire__crate__api__twitch_play__CoreTwitchPlayback_embed_reason_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        487 => wire__crate__api__twitch_play__CoreTwitchPlayback_native_allowed_impl(
+        488 => wire__crate__api__twitch_play__CoreTwitchPlayback_native_allowed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        488 => {
+        489 => {
             wire__crate__api__twitch_play__CoreTwitchPlayback_open_impl(ptr, rust_vec_len, data_len)
         }
-        491 => wire__crate__api__twitch__CoreTwitch_account_impl(ptr, rust_vec_len, data_len),
-        492 => wire__crate__api__twitch__CoreTwitch_cached_user_impl(ptr, rust_vec_len, data_len),
-        494 => {
+        492 => wire__crate__api__twitch__CoreTwitch_account_impl(ptr, rust_vec_len, data_len),
+        493 => wire__crate__api__twitch__CoreTwitch_cached_user_impl(ptr, rust_vec_len, data_len),
+        495 => {
             wire__crate__api__twitch__CoreTwitch_can_make_clips_impl(ptr, rust_vec_len, data_len)
         }
-        495 => wire__crate__api__twitch__CoreTwitch_can_send_chat_impl(ptr, rust_vec_len, data_len),
-        496 => wire__crate__api__twitch__CoreTwitch_can_sign_in_impl(ptr, rust_vec_len, data_len),
-        509 => wire__crate__api__twitch__CoreTwitch_live_monitor_impl(ptr, rust_vec_len, data_len),
-        510 => wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
+        496 => wire__crate__api__twitch__CoreTwitch_can_send_chat_impl(ptr, rust_vec_len, data_len),
+        497 => wire__crate__api__twitch__CoreTwitch_can_sign_in_impl(ptr, rust_vec_len, data_len),
+        510 => wire__crate__api__twitch__CoreTwitch_live_monitor_impl(ptr, rust_vec_len, data_len),
+        511 => wire__crate__api__twitch__CoreTwitch_live_notifications_allowed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        531 => wire__crate__api__twitch_archive__archive_default_templates_impl(
+        532 => wire__crate__api__twitch_archive__archive_default_templates_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        532 => {
+        533 => {
             wire__crate__api__twitch_archive__archive_name_preview_impl(ptr, rust_vec_len, data_len)
         }
-        533 => wire__crate__api__version__build_capabilities_impl(ptr, rust_vec_len, data_len),
-        534 => wire__crate__api__version__build_flavor_impl(ptr, rust_vec_len, data_len),
-        535 => wire__crate__api__twitch_chat_replay__chat_replay_online_allowed_impl(
+        534 => wire__crate__api__version__build_capabilities_impl(ptr, rust_vec_len, data_len),
+        535 => wire__crate__api__version__build_flavor_impl(ptr, rust_vec_len, data_len),
+        536 => wire__crate__api__twitch_chat_replay__chat_replay_online_allowed_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        536 => {
+        537 => {
             wire__crate__api__twitch_chat__check_chat_word_rule_impl(ptr, rust_vec_len, data_len)
         }
-        540 => wire__crate__api__events__core_events_listen_impl(ptr, rust_vec_len, data_len),
-        548 => wire__crate__api__events__core_stream_close_impl(ptr, rust_vec_len, data_len),
-        549 => wire__crate__api__events__core_stream_next_id_impl(ptr, rust_vec_len, data_len),
-        552 => wire__crate__api__version__core_version_impl(ptr, rust_vec_len, data_len),
-        553 => wire__crate__api__diagnostics__diagnostics_clear_impl(ptr, rust_vec_len, data_len),
-        554 => {
+        541 => wire__crate__api__events__core_events_listen_impl(ptr, rust_vec_len, data_len),
+        549 => wire__crate__api__events__core_stream_close_impl(ptr, rust_vec_len, data_len),
+        550 => wire__crate__api__events__core_stream_next_id_impl(ptr, rust_vec_len, data_len),
+        553 => wire__crate__api__version__core_version_impl(ptr, rust_vec_len, data_len),
+        554 => wire__crate__api__diagnostics__diagnostics_clear_impl(ptr, rust_vec_len, data_len),
+        555 => {
             wire__crate__api__diagnostics__diagnostics_crash_text_impl(ptr, rust_vec_len, data_len)
         }
-        555 => wire__crate__api__diagnostics__diagnostics_crashes_impl(ptr, rust_vec_len, data_len),
-        556 => wire__crate__api__diagnostics__diagnostics_engine_versions_impl(
+        556 => wire__crate__api__diagnostics__diagnostics_crashes_impl(ptr, rust_vec_len, data_len),
+        557 => wire__crate__api__diagnostics__diagnostics_engine_versions_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        558 => {
+        559 => {
             wire__crate__api__diagnostics__diagnostics_issue_url_impl(ptr, rust_vec_len, data_len)
         }
-        559 => wire__crate__api__diagnostics__diagnostics_log_impl(ptr, rust_vec_len, data_len),
-        560 => wire__crate__api__diagnostics__diagnostics_open_impl(ptr, rust_vec_len, data_len),
-        562 => wire__crate__api__diagnostics__diagnostics_record_crash_impl(
+        560 => wire__crate__api__diagnostics__diagnostics_log_impl(ptr, rust_vec_len, data_len),
+        561 => wire__crate__api__diagnostics__diagnostics_open_impl(ptr, rust_vec_len, data_len),
+        563 => wire__crate__api__diagnostics__diagnostics_record_crash_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        563 => wire__crate__api__diagnostics__diagnostics_redact_impl(ptr, rust_vec_len, data_len),
-        564 => {
+        564 => wire__crate__api__diagnostics__diagnostics_redact_impl(ptr, rust_vec_len, data_len),
+        565 => {
             wire__crate__api__diagnostics__diagnostics_set_enabled_impl(ptr, rust_vec_len, data_len)
         }
-        565 => wire__crate__api__diagnostics__diagnostics_status_impl(ptr, rust_vec_len, data_len),
-        566 => {
+        566 => wire__crate__api__diagnostics__diagnostics_status_impl(ptr, rust_vec_len, data_len),
+        567 => {
             wire__crate__api__discovery__discovery_source_kinds_impl(ptr, rust_vec_len, data_len)
         }
-        568 => wire__crate__api__entitlements__entitlements_all_features_impl(
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
         569 => {
-            wire__crate__api__entitlements__entitlements_allowed_impl(ptr, rust_vec_len, data_len)
-        }
-        570 => wire__crate__api__entitlements__entitlements_grant_impl(ptr, rust_vec_len, data_len),
-        571 => wire__crate__api__entitlements__entitlements_reset_impl(ptr, rust_vec_len, data_len),
-        572 => {
             wire__crate__api__recognition__filename_parser_version_impl(ptr, rust_vec_len, data_len)
         }
-        573 => wire__crate__api__twitch_chat_replay__find_chat_replay_file_impl(
+        570 => wire__crate__api__twitch_chat_replay__find_chat_replay_file_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        574 => wire__crate__api__live_uploads__guess_upload_impl(ptr, rust_vec_len, data_len),
-        577 => wire__crate__api__twitch_chat__known_chat_bots_impl(ptr, rust_vec_len, data_len),
-        580 => wire__crate__api__subtitle_search__opensubtitles_has_project_key_impl(
+        571 => wire__crate__api__live_uploads__guess_upload_impl(ptr, rust_vec_len, data_len),
+        574 => wire__crate__api__twitch_chat__known_chat_bots_impl(ptr, rust_vec_len, data_len),
+        577 => wire__crate__api__subtitle_search__opensubtitles_has_project_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        594 => {
+        591 => {
             wire__crate__api__server_family__server_family_new_key_impl(ptr, rust_vec_len, data_len)
         }
-        597 => {
+        594 => {
             wire__crate__api__sources__sources_set_ssh_rsa_allowed_impl(ptr, rust_vec_len, data_len)
         }
-        598 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
+        595 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        600 => {
+        597 => {
             wire__crate__api__twitch_play__twitch_master_variants_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -47379,6 +47335,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::episodes::CoreRuntimeTotal>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::twitch_archive::CoreSavedChapter {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.start_ms.into_into_dart().into_dart(),
+            self.end_ms.into_into_dart().into_dart(),
+            self.game_id.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.box_art_url.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::twitch_archive::CoreSavedChapter
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch_archive::CoreSavedChapter>
+    for crate::api::twitch_archive::CoreSavedChapter
+{
+    fn into_into_dart(self) -> crate::api::twitch_archive::CoreSavedChapter {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::twitch_archive::CoreSavedFile {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -47400,6 +47380,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::twitch_archive::CoreSavedFile
             self.chapters.into_into_dart().into_dart(),
             self.has_ads_marked.into_into_dart().into_dart(),
             self.games.into_into_dart().into_dart(),
+            self.chapter_list.into_into_dart().into_dart(),
+            self.chat_path.into_into_dart().into_dart(),
+            self.thumbnail_path.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -49471,6 +49454,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch_archive::CoreTwitchDow
     for crate::api::twitch_archive::CoreTwitchDownload
 {
     fn into_into_dart(self) -> crate::api::twitch_archive::CoreTwitchDownload {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::twitch_archive::CoreTwitchExportReport {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.video.into_into_dart().into_dart(),
+            self.chat.into_into_dart().into_dart(),
+            self.thumbnail.into_into_dart().into_dart(),
+            self.comments.into_into_dart().into_dart(),
+            self.chapters.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::twitch_archive::CoreTwitchExportReport
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch_archive::CoreTwitchExportReport>
+    for crate::api::twitch_archive::CoreTwitchExportReport
+{
+    fn into_into_dart(self) -> crate::api::twitch_archive::CoreTwitchExportReport {
         self
     }
 }
@@ -53783,6 +53790,17 @@ impl SseEncode for crate::api::episodes::CoreRuntimeTotal {
     }
 }
 
+impl SseEncode for crate::api::twitch_archive::CoreSavedChapter {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.start_ms, serializer);
+        <Option<i64>>::sse_encode(self.end_ms, serializer);
+        <String>::sse_encode(self.game_id, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.box_art_url, serializer);
+    }
+}
+
 impl SseEncode for crate::api::twitch_archive::CoreSavedFile {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -53804,6 +53822,12 @@ impl SseEncode for crate::api::twitch_archive::CoreSavedFile {
         <u32>::sse_encode(self.chapters, serializer);
         <bool>::sse_encode(self.has_ads_marked, serializer);
         <Vec<crate::api::twitch_archive::CoreSavedGame>>::sse_encode(self.games, serializer);
+        <Vec<crate::api::twitch_archive::CoreSavedChapter>>::sse_encode(
+            self.chapter_list,
+            serializer,
+        );
+        <Option<String>>::sse_encode(self.chat_path, serializer);
+        <Option<String>>::sse_encode(self.thumbnail_path, serializer);
     }
 }
 
@@ -54863,6 +54887,17 @@ impl SseEncode for crate::api::twitch_archive::CoreTwitchDownload {
         <Option<i64>>::sse_encode(self.profile_id, serializer);
         <i64>::sse_encode(self.created_at_ms, serializer);
         <Option<String>>::sse_encode(self.end, serializer);
+    }
+}
+
+impl SseEncode for crate::api::twitch_archive::CoreTwitchExportReport {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.video, serializer);
+        <String>::sse_encode(self.chat, serializer);
+        <Option<String>>::sse_encode(self.thumbnail, serializer);
+        <u32>::sse_encode(self.comments, serializer);
+        <u32>::sse_encode(self.chapters, serializer);
     }
 }
 
@@ -56155,6 +56190,16 @@ impl SseEncode for Vec<crate::api::review::CoreReviewItem> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::review::CoreReviewItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::twitch_archive::CoreSavedChapter> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::twitch_archive::CoreSavedChapter>::sse_encode(item, serializer);
         }
     }
 }

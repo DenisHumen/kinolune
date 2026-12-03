@@ -8304,6 +8304,24 @@
   "twitchArchiveDownloads": "Downloads",
   "twitchArchiveDownloadsFolder": "Downloads folder",
   "twitchArchiveEmptyLibrary": "Saved streams will be here: streamer → game → parts. Record a stream, download a VOD or import a folder.",
+  "twitchArchiveExport": "Copy for TwitchDownloader…",
+  "twitchArchiveExportDone": "Copied with chat and chapters: {folder}",
+  "@twitchArchiveExportDone": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchArchiveExportError": "Could not copy: {error}",
+  "@twitchArchiveExportError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "twitchArchiveExportPick": "Folder for the copy",
   "twitchArchiveFolderPick": "Choose a folder",
   "twitchArchiveFree": "{size} free on the disk",
   "@twitchArchiveFree": {

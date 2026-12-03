@@ -1574,6 +1574,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreRuntimeTotal dco_decode_core_runtime_total(dynamic raw);
 
   @protected
+  CoreSavedChapter dco_decode_core_saved_chapter(dynamic raw);
+
+  @protected
   CoreSavedFile dco_decode_core_saved_file(dynamic raw);
 
   @protected
@@ -1829,6 +1832,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchDownload dco_decode_core_twitch_download(dynamic raw);
+
+  @protected
+  CoreTwitchExportReport dco_decode_core_twitch_export_report(dynamic raw);
 
   @protected
   CoreTwitchFavorite dco_decode_core_twitch_favorite(dynamic raw);
@@ -2197,6 +2203,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreReviewItem> dco_decode_list_core_review_item(dynamic raw);
+
+  @protected
+  List<CoreSavedChapter> dco_decode_list_core_saved_chapter(dynamic raw);
 
   @protected
   List<CoreSavedFile> dco_decode_list_core_saved_file(dynamic raw);
@@ -4316,6 +4325,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreRuntimeTotal sse_decode_core_runtime_total(SseDeserializer deserializer);
 
   @protected
+  CoreSavedChapter sse_decode_core_saved_chapter(SseDeserializer deserializer);
+
+  @protected
   CoreSavedFile sse_decode_core_saved_file(SseDeserializer deserializer);
 
   @protected
@@ -4647,6 +4659,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchDownload sse_decode_core_twitch_download(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreTwitchExportReport sse_decode_core_twitch_export_report(
     SseDeserializer deserializer,
   );
 
@@ -5171,6 +5188,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreReviewItem> sse_decode_list_core_review_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreSavedChapter> sse_decode_list_core_saved_chapter(
     SseDeserializer deserializer,
   );
 
@@ -7941,6 +7963,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_saved_chapter(
+    CoreSavedChapter self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_saved_file(CoreSavedFile self, SseSerializer serializer);
 
   @protected
@@ -8396,6 +8424,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_twitch_download(
     CoreTwitchDownload self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_export_report(
+    CoreTwitchExportReport self,
     SseSerializer serializer,
   );
 
@@ -9062,6 +9096,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_review_item(
     List<CoreReviewItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_saved_chapter(
+    List<CoreSavedChapter> self,
     SseSerializer serializer,
   );
 

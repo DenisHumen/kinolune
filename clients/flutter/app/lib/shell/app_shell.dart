@@ -470,15 +470,26 @@ class AppShellState extends State<AppShell> {
     if (node == null || ctx == null || !ctx.mounted) {
       return KeyEventResult.ignored;
     }
-    // The page's route: the scope right under the section's navigator.
+    // The page's route: the scope right under the section's navigator
+    // (whose own node is not a scope: TV-002, it was never found).
     final nav = _navKeys[_section]!.currentState?.focusNode;
-    var scope = node.nearestScope;
-    while (scope != null && !identical(scope.enclosingScope, nav)) {
-      scope = scope.enclosingScope;
+    FocusNode? scope;
+    for (final n in [node, ...node.ancestors]) {
+      if (identical(n.parent, nav)) {
+        scope = n;
+        break;
+      }
     }
     final top = node.rect.top;
+    // TV-002: what is laid out and shown, not a scope or an element of
+    // nothing (a page's own scope, a hidden field).
     final above = scope?.traversalDescendants.any(
-      (n) => !identical(n, node) && n.context != null && n.rect.bottom <= top,
+      (n) =>
+          !identical(n, node) &&
+          n is! FocusScopeNode &&
+          (n.context?.mounted ?? false) &&
+          !n.rect.isEmpty &&
+          n.rect.bottom <= top,
     );
     if (above ?? true) return KeyEventResult.ignored;
     for (
