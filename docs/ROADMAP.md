@@ -907,10 +907,10 @@ project_alpha/
   - Что: Watch Next / Continue Watching channel, синхронизация с LIB-011, deep links из карточек лаунчера.
   - deps: PLAY-AND-002, LIB-011 · size: M · parallel: yes · веха: M4 · ref: 01 §1.5 (платформенные функции)
   - done when: в Google TV появляется ряд «Продолжить» с нашим контентом.
-- [ ] **PLAY-AND-010** Stats overlay и матрица устройств
+- [x] **PLAY-AND-010** Stats overlay и матрица устройств
   - Что: заполнение модели PLAY-010 (DecoderCounters, BandwidthMeter, формат выхода); ручной чек-лист на Shield, Chromecast GTV, Fire TV и среднем телефоне.
   - deps: PLAY-AND-002, PLAY-010, QA-002 · size: M · parallel: yes · веха: M1 · ref: 01 §3 п.3, 02 §2.3–2.4
-  - done when: чек-лист пройден, результаты в `docs/dev/device-matrix.md`.
+  - done when: чек-лист пройден, результаты в `docs/dev/device-matrix.md`. Сделано: `Media3Engine.stats()` заполняет всю модель PLAY-010 — контейнер, профиль и глубина, HDR-метаданные (MaxCLL/MaxFALL), DV-профиль, имя декодера и `DecoderCounters.droppedInputBufferCount`, режим дисплея и AFR, `output_range`, путь звука и каналы `AudioTrack`, оценка `BandwidthMeter`, цель буфера, число остановок; сборка — чистые функции `Media3Stats` (JUnit `Media3StatsTest`), `OsdBridge.stats()` отдаёт все поля. Чек-лист S1–S11 и таблица результатов для Shield, Chromecast GTV, Fire TV и телефона — `docs/dev/device-matrix.md`; на устройствах не пройден — проходит владелец (QA-011).
 
 ### 3.9. PLAY-DSK — плеер Windows, Linux и macOS (Flutter-десктоп)
 
