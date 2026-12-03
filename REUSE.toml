@@ -33,6 +33,8 @@ path = [
   "config/**/*.pub",
   "packaging/linux/kinolune-repo-public.asc",
   "**/*.arb",
+  # SUB-016: StoreKit configuration for local Xcode testing (JSON).
+  "**/*.storekit",
   "**/.gitkeep",
   "**/.gitignore",
   ".github/CODEOWNERS",

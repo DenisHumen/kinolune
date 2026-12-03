@@ -169,6 +169,7 @@ class _MusicScreenState extends State<MusicScreen> {
                 hasScrollBody: false,
                 child: EmptyState(
                   icon: Icons.library_music_outlined,
+                  art: EmptyArt.music,
                   title: l.musicEmptyTitle,
                   message: l.musicEmptyMessage,
                 ),

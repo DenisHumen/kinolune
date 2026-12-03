@@ -83,6 +83,10 @@ class _Setup implements ServerSetupLink {
   final calls = <String>[];
 
   @override
+  Future<ServerCompat> compat(String address, {String? fingerprint}) async =>
+      const ServerCompat(serverMajor: 1);
+
+  @override
   Future<ServerProbe> probe(String address, {String? fingerprint}) async =>
       ServerProbe(
         address: '${plainHttp ? 'http' : 'https'}://$address',

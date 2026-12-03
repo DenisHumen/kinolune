@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "body": {
+    "data": {
+      "users": [
+        { "id": "7003", "login": "fake_night_runner", "displayName": "Night Runner", "profileImageURL": null, "stream": null }
+      ]
+    }
+  }
+}

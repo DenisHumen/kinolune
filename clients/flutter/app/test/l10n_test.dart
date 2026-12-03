@@ -239,6 +239,7 @@ void main() {
         // SRV-021: setting up the own server from the app.
         'serverSetup',
         'serverManage',
+        'serverCompat',
         // PLAY-012: Google Cast and AirPlay.
         'cast',
         // LIB-027: uploading files into the library.
@@ -264,6 +265,10 @@ void main() {
         'airing',
         // UI-064: unpaired folder sync and the server's AniDB account.
         'ui064',
+        // SUB-016: the Kinolune+ paywall and its account row.
+        'plus',
+        // SUB-010: the web checkout of the subscription (full builds).
+        'plusCheckout',
       ];
       for (final k in _keys(en)) {
         expect(

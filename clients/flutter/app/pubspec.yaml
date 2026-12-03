@@ -29,6 +29,13 @@ dependencies:
   # PLAY-AND-003: Media3 player (beta, Android) with the core's DataSource.
   pa_player_android:
     path: ../packages/pa_player_android
+  # SUB-016: Kinolune+ purchases API; the store billing of this build is
+  # pa_store_billing — none by default, RevenueCat in store release builds
+  # (pubspec_overrides.yaml, docs/dev/store-purchases.md, ADR-NNNN).
+  pa_purchases:
+    path: ../packages/pa_purchases
+  pa_store_billing:
+    path: ../packages/pa_store_billing
   pa_design:
     path: ../../../design/flutter/pa_design
   # NET-019: Wi-Fi or mobile data for "Wi-Fi only" downloads (BSD-3-Clause).
@@ -106,4 +113,7 @@ flutter:
   assets:
     - assets/anime-db/
     - assets/brand/
+    # DSN-021: copies of design/brand/export/empty-states (npm run brand:apply).
+    - assets/empty-states/dark/
+    - assets/empty-states/light/
     - assets/placeholders/

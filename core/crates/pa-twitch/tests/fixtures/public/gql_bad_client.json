@@ -1,0 +1,4 @@
+{
+  "status": 400,
+  "body": { "error": "Bad Request", "status": 400, "message": "The \"Client-ID\" header is invalid." }
+}

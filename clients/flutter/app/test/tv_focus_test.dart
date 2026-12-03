@@ -240,8 +240,14 @@ void main() {
           home: TvFocusEngine(
             child: Column(
               children: [
-                Focus(focusNode: a, child: const SizedBox(height: 50)),
-                Focus(focusNode: b, child: const SizedBox(height: 50)),
+                Focus(
+                  focusNode: a,
+                  child: const SizedBox(width: 100, height: 50),
+                ),
+                Focus(
+                  focusNode: b,
+                  child: const SizedBox(width: 100, height: 50),
+                ),
               ],
             ),
           ),

@@ -503,7 +503,13 @@ fn parse_sidecar(path: &Path) -> Option<Meta> {
         if id.is_some() || streamer.is_object() {
             m.origin = Some(Origin::TwitchDownloader);
         }
+        let live = video.get("kind").and_then(Value::as_str) == Some("live_recording");
         match id {
+            // A recording without a VOD (our recorder, TWI-028 export).
+            Some(id) if live && digits(&id).is_some() => {
+                m.kind = Some(FoundKind::Recording);
+                m.stream_id = digits(&id);
+            }
             Some(id) if digits(&id).is_some() => {
                 m.kind = Some(FoundKind::Vod);
                 m.video_id = digits(&id);

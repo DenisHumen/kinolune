@@ -29,6 +29,10 @@ const kOpenSubtitlesUrl = 'https://www.opensubtitles.com';
 
 /// Privacy policy and third-party notices in the repository (About, Privacy).
 const kPrivacyPolicyUrl = '$kRepoUrl/blob/main/docs/legal/privacy-policy.md';
+
+/// Terms of the paid subscription, linked from the paywall (SUB-016, App
+/// Store Guideline 3.1.2). A draft until SUB-017 publishes them on the site.
+const kPlusTermsUrl = '$kRepoUrl/blob/main/docs/legal/kinolune-plus-terms.md';
 const kThirdPartyNoticesUrl =
     '$kRepoUrl/blob/main/packaging/app/THIRD-PARTY-NOTICES.md';
 
@@ -56,6 +60,13 @@ const kDonationLinks = <DonationLink>[
   DonationLink('Liberapay', ''),
   DonationLink('Ko-fi', ''),
 ];
+
+/// The subscription's checkout on the site (SUB-010, ADR-NNNN): Paddle
+/// Billing, full builds only. Read only by `billing/plus_checkout.dart`
+/// behind `StorePayments.externalPaymentLinks`, so store builds do not
+/// contain it (tools/flavor/full-only-patterns.txt has the path).
+const kPlusCheckoutSite = 'https://denishumen.github.io/kinolune';
+const kPlusCheckoutPath = 'plus/checkout/';
 
 /// Name of the paid subscription (ADR-0136, STRATEGY §12). Shown only by
 /// `widgets/kinolune_plus.dart`, and not before the launch (M13).

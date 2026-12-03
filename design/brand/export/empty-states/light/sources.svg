@@ -10,15 +10,14 @@
 <ellipse cx="256" cy="330" rx="170" ry="17" fill="url(#floor)"/>
 <path d="M150 132 a16 16 0 0 1 16 -16 h52 a16 16 0 0 1 12 6 l14 16 h102 a16 16 0 0 1 16 16 v128 a16 16 0 0 1 -16 16 h-180 a16 16 0 0 1 -16 -16 z" fill="#F4ECE8" stroke="#DDCBC4" stroke-width="3"/>
 <path d="M150 160 H362" stroke="#DDCBC4" stroke-width="3"/>
-<svg x="210" y="176" width="92" height="92" viewBox="0 0 1024 1024">
-<title>Kinolune mark</title>
+<g transform="translate(210 176) scale(0.08984375)">
 <defs>
   <linearGradient id="mm" x1="220" y1="190" x2="660" y2="860" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8F6A5C"/><stop offset="1" stop-color="#4A3430"/></linearGradient>
   <linearGradient id="mp" x1="0" y1="283.47" x2="0" y2="619.47" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#C27580"/><stop offset="1" stop-color="#8E4252"/></linearGradient>
 </defs>
 <path id="moon" fill="url(#mm)" d="M553.13 169.55A318 318 0 1 0 845.79 593.61A258 258 0 1 1 553.13 169.55Z"/>
 <path id="play" fill="url(#mp)" d="M780.03 416.83A40 40 0 0 1 780.03 486.11L648.03 562.32A40 40 0 0 1 588.03 527.68L588.03 375.26A40 40 0 0 1 648.03 340.62Z"/>
-</svg>
+</g>
 <circle cx="356" cy="118" r="30" fill="#B9606E"/>
 <path d="M356 104 V132 M342 118 H370" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
 </svg>
