@@ -20,12 +20,17 @@
 // A row is a horizontal Scrollable (MediaRow, the episode and cast rows,
 // chip bars), so screens need nothing of their own. Up and Down on pages
 // without rows (settings, forms, grids) keep Flutter's own geometric
-// traversal. The initial focus on Play (detail screens) and the long OK /
+// traversal. Left and Right at the end of a line off a row go on to the
+// nearest element that way on the page («Try the demo» left of «Get
+// started»), never to the menu. The arrows leave a text field
+// when the caret has nowhere to go; Flutter's move at the edge of a page
+// never lands on a page under it; gamepad B closes dialogs. The initial focus on Play (detail screens) and the long OK /
 // Select for the context menu are in the screens and [KFocusable].
 
 import 'dart:async';
 
 import 'package:flutter/rendering.dart' show SliverMultiBoxAdaptorParentData;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 /// Turns the TV focus engine on for everything below (the app on TV).
@@ -94,9 +99,29 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
           onNotification: _scrolled,
           child: NotificationListener<ScrollMetricsNotification>(
             onNotification: _contentChanged,
-            child: Actions(
-              actions: <Type, Action<Intent>>{DirectionalFocusIntent: _action},
-              child: widget.child,
+            child: Shortcuts(
+              shortcuts: const {
+                SingleActivator(LogicalKeyboardKey.arrowUp): _LeaveFieldIntent(
+                  TraversalDirection.up,
+                ),
+                SingleActivator(LogicalKeyboardKey.arrowDown):
+                    _LeaveFieldIntent(TraversalDirection.down),
+                SingleActivator(LogicalKeyboardKey.arrowLeft):
+                    _LeaveFieldIntent(TraversalDirection.left),
+                SingleActivator(LogicalKeyboardKey.arrowRight):
+                    _LeaveFieldIntent(TraversalDirection.right),
+                // Gamepad B closes a dialog or a sheet as Esc does (the
+                // shell maps it to its own Back first).
+                SingleActivator(LogicalKeyboardKey.gameButtonB):
+                    DismissIntent(),
+              },
+              child: Actions(
+                actions: <Type, Action<Intent>>{
+                  DirectionalFocusIntent: _action,
+                  _LeaveFieldIntent: _LeaveFieldAction(_action),
+                },
+                child: widget.child,
+              ),
             ),
           ),
         )
@@ -106,6 +131,48 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
 /// The last focused element of each row.
 final _lastInRow = Expando<FocusNode>('tv-row-focus');
 
+/// An arrow in a text field that has nowhere to move the caret: Up or
+/// Down in a field of one line, Left at the start of the text, Right at
+/// its end. The D-pad then leaves the field as any other element (a remote
+/// has no other way out of a form field, or to the button beside it).
+class _LeaveFieldIntent extends Intent {
+  const _LeaveFieldIntent(this.direction);
+  final TraversalDirection direction;
+}
+
+class _LeaveFieldAction extends Action<_LeaveFieldIntent> {
+  _LeaveFieldAction(this._move);
+
+  final _TvDirectionalFocusAction _move;
+
+  @override
+  bool isEnabled(_LeaveFieldIntent intent, [BuildContext? context]) {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null || !ctx.mounted) return false;
+    final field = ctx.widget is EditableText
+        ? ctx.widget as EditableText
+        : ctx.findAncestorWidgetOfExactType<EditableText>();
+    if (field == null) return false;
+    final value = field.controller.value;
+    final caret = value.selection;
+    return switch (intent.direction) {
+      // A field of several lines with one line of text has nowhere to move
+      // the caret either.
+      TraversalDirection.up || TraversalDirection.down =>
+        field.maxLines == 1 || !value.text.contains('\n'),
+      TraversalDirection.left =>
+        !caret.isValid || (caret.isCollapsed && caret.baseOffset == 0),
+      TraversalDirection.right =>
+        !caret.isValid ||
+            (caret.isCollapsed && caret.baseOffset >= value.text.length),
+    };
+  }
+
+  @override
+  void invoke(_LeaveFieldIntent intent) =>
+      _move.invoke(DirectionalFocusIntent(intent.direction));
+}
+
 /// The D-pad arrows: Up and Down by rows, Left and Right along the line.
 /// Text fields keep their own action (the caret), which is nearer to them.
 class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
@@ -113,6 +180,16 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
   void invoke(DirectionalFocusIntent intent) {
     final from = FocusManager.instance.primaryFocus;
     if (from == null) return;
+    // A page just opened has focus on its scope, not on an element: any
+    // arrow goes to its first element (Flutter's move would leave the page
+    // for the one under it).
+    if (from is FocusScopeNode) {
+      final first = TvFocus.firstIn(from);
+      if (first != null) {
+        FocusTraversalPolicy.defaultTraversalRequestFocusCallback(first);
+        return;
+      }
+    }
     final vertical =
         intent.direction == TraversalDirection.up ||
         intent.direction == TraversalDirection.down;
@@ -141,6 +218,17 @@ class _TvDirectionalFocusAction extends Action<DirectionalFocusIntent> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final now = FocusManager.instance.primaryFocus;
       if (now == null || identical(now, from)) return;
+      // Flutter's move at the edge of a page goes on in the parent scope,
+      // where the pages under the open one still are (a settings page
+      // over Settings): focus stays instead of going under the page.
+      final ctx = now.context;
+      if (ctx != null &&
+          ctx.mounted &&
+          !(ModalRoute.isCurrentOf(ctx) ?? true) &&
+          (from.context?.mounted ?? false)) {
+        from.requestFocus();
+        return;
+      }
       _moved = now;
       _keepInView(now, 2);
     });
@@ -295,7 +383,28 @@ abstract final class TvFocus {
       return (line.first, false);
     }
     final row = rowOf(fromCtx);
-    if (row != null && row.position.hasContentDimensions) {
+    // Off a row the line's end is no trap: the nearest element that way on
+    // the page, above or below («Try the demo» left of «Get started»), or
+    // nothing (Flutter's move would leave the page for the menu).
+    if (row == null) {
+      final aside = [
+        for (final n in scope.traversalDescendants)
+          if (!identical(n, from) &&
+              n is! FocusScopeNode &&
+              _shown(n) &&
+              identical(n.nearestScope, scope) &&
+              !n.rect.isEmpty &&
+              (right
+                  ? n.rect.left >= r.right - slack
+                  : n.rect.right <= r.left + slack))
+            n,
+      ];
+      if (aside.isEmpty) return (null, true);
+      double distance(FocusNode n) =>
+          (n.rect.center - r.center).distanceSquared;
+      return (aside.reduce((a, b) => distance(b) < distance(a) ? b : a), false);
+    }
+    if (row.position.hasContentDimensions) {
       final p = row.position;
       final forward = right == (p.axisDirection == AxisDirection.right);
       final more = forward
@@ -330,6 +439,32 @@ abstract final class TvFocus {
     });
     WidgetsBinding.instance.scheduleFrame();
     return true;
+  }
+
+  /// The first element of [scope] in reading order (top, then start of
+  /// the line), or null when it has none.
+  static FocusNode? firstIn(FocusScopeNode scope) {
+    final nodes = [
+      for (final n in scope.traversalDescendants)
+        if (n is! FocusScopeNode &&
+            _shown(n) &&
+            (n.context?.mounted ?? false) &&
+            !n.rect.isEmpty)
+          n,
+    ];
+    if (nodes.isEmpty) return null;
+    final ctx = scope.context;
+    final ltr =
+        ctx == null ||
+        (Directionality.maybeOf(ctx) ?? TextDirection.ltr) == TextDirection.ltr;
+    return nodes.reduce((a, b) {
+      if ((a.rect.top - b.rect.top).abs() > 1) {
+        return b.rect.top < a.rect.top ? b : a;
+      }
+      return (ltr ? b.rect.left < a.rect.left : b.rect.right > a.rect.right)
+          ? b
+          : a;
+    });
   }
 
   /// The first element of [row] in reading order among those built.

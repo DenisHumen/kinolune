@@ -46,14 +46,15 @@ RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/regist
 
 # FFmpeg for transcoding (SRV-008, ADR-NNNN): our LGPL-2.1+ `ffmpeg` and
 # `ffprobe` (tools/ffmpeg/server.sh), built on the runtime's Alpine against
-# its dav1d, openh264 (BSD), libva/libdrm (MIT) and zlib. Never Alpine's own
+# its dav1d, openh264 (BSD), zimg (WTFPL, `zscale` for HDR tone mapping,
+# SRV-009), libva/libdrm (MIT) and zlib. Never Alpine's own
 # ffmpeg package: it is GPL (x264, x265). Everything lands in
 # /usr/lib/kinolune-server (programs, lib/ with the FFmpeg and system
 # libraries, licences); the server runs it with LD_LIBRARY_PATH=lib.
 FROM ${RUNTIME_IMAGE} AS ffmpeg
 ARG FFMPEG_JOBS=4
 RUN apk add --no-cache bash build-base curl xz nasm pkgconf patch \
-      zlib-dev dav1d-dev openh264-dev libva-dev libdrm-dev
+      zlib-dev dav1d-dev openh264-dev zimg-dev libva-dev libdrm-dev
 WORKDIR /src
 COPY tools/ffmpeg tools/ffmpeg
 RUN --mount=type=cache,id=kinolune-ffmpeg-src,target=/src/tools/ffmpeg/.cache \

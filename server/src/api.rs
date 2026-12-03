@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 10;
+pub const API_MINOR: u32 = 11;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -53,6 +53,7 @@ pub fn api_version() -> String {
         (name = "family", description = "Server family for administrators: status, key, leave (SRV-025)"),
         (name = "anidb", description = "AniDB account of the server for administrators: files matched by ed2k hash (SRV-024)"),
         (name = "storage", description = "Storage targets, quotas, retention, trash and use for administrators (SRV-015)"),
+        (name = "transcode", description = "Hardware transcoding and tone mapping for administrators (SRV-009)"),
     ),
     // Frames of the event stream: no operation returns them as a body.
     components(schemas(crate::events::ServerEvent)),

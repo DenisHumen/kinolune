@@ -10,8 +10,11 @@ import '../integration/library.dart';
 import '../review/review_marks.dart';
 import '../theme/kinolune_theme.dart';
 import 'artwork.dart';
+import 'empty_art.dart';
 import 'focusable.dart';
 import 'watched_art.dart';
+
+export 'empty_art.dart' show EmptyArt;
 
 /// 2:3 poster with a caption underneath.
 class PosterCard extends StatelessWidget {
@@ -506,6 +509,8 @@ class EmptyState extends StatelessWidget {
     required this.title,
     this.message,
     this.action,
+    this.art,
+    this.artHeight = defaultArtHeight,
   });
 
   final IconData icon;
@@ -513,8 +518,33 @@ class EmptyState extends StatelessWidget {
   final String? message;
   final Widget? action;
 
+  /// Illustration drawn instead of [icon] (DSN-021) when the screen is
+  /// tall enough; [icon] stays for short screens such as a phone in
+  /// landscape.
+  final EmptyArt? art;
+
+  /// Height of [art]; smaller where the empty state has a fixed height.
+  final double artHeight;
+
+  /// Default height of the illustration.
+  static const defaultArtHeight = 150.0;
+
+  /// On screens lower than this [icon] is shown instead of [art]. A screen
+  /// height, not the space given: empty states sit in
+  /// `SliverFillRemaining`, which measures intrinsics (no LayoutBuilder).
+  static const minScreenHeightForArt = 480.0;
+
   @override
   Widget build(BuildContext context) {
+    final art = this.art;
+    final roomy = MediaQuery.sizeOf(context).height >= minScreenHeightForArt;
+    return _body(
+      context,
+      art != null && roomy ? EmptyArtImage(art, height: artHeight) : null,
+    );
+  }
+
+  Widget _body(BuildContext context, Widget? picture) {
     final theme = Theme.of(context);
     // Scrolls when large text (QA-009) makes it taller than its space.
     return Center(
@@ -523,7 +553,7 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 56, color: KColors.textTertiary),
+            picture ?? Icon(icon, size: 56, color: KColors.textTertiary),
             const SizedBox(height: 16),
             Text(
               title,

@@ -132,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final empty = HomeOwnVideosOrEmpty(
         empty: EmptyState(
           icon: Icons.video_library_outlined,
+          art: EmptyArt.library,
           title: l.homeEmptyTitle,
           message: l.homeEmptyMessage,
           // UI-042: back to what was found on the network; SRV-021: a
