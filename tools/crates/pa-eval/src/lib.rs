@@ -19,6 +19,7 @@ pub mod errors;
 pub mod external;
 pub mod metrics;
 pub mod parsing;
+pub mod positions;
 pub mod provider;
 pub mod recognizer;
 pub mod report;
