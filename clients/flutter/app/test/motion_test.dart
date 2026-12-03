@@ -17,15 +17,17 @@ Widget _host(
   FormFactor formFactor = FormFactor.tv,
   bool osReduce = false,
   bool appReduce = false,
-}) => MediaQuery(
-  data: MediaQueryData(disableAnimations: osReduce),
-  child: PaMotionSettings(
-    reduceMotion: appReduce,
-    child: FormFactorScope(
-      formFactor: formFactor,
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Center(child: child),
+}) => MaterialApp(
+  home: MediaQuery(
+    data: MediaQueryData(disableAnimations: osReduce),
+    child: PaMotionSettings(
+      reduceMotion: appReduce,
+      child: FormFactorScope(
+        formFactor: formFactor,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(child: child),
+        ),
       ),
     ),
   ),
@@ -43,13 +45,14 @@ double _scale(WidgetTester t) =>
 /// The centre of the light's gradient over the card.
 AlignmentGeometry _light(WidgetTester t) {
   final box = t.widget<DecoratedBox>(
-    find.descendant(
-      of: find.byType(IgnorePointer),
-      matching: find.byType(DecoratedBox),
+    find.byWidgetPredicate(
+      (w) =>
+          w is DecoratedBox &&
+          w.decoration is BoxDecoration &&
+          (w.decoration as BoxDecoration).gradient is RadialGradient,
     ),
   );
-  return ((box.decoration as BoxDecoration).gradient! as RadialGradient)
-      .center;
+  return ((box.decoration as BoxDecoration).gradient! as RadialGradient).center;
 }
 
 void main() {
@@ -88,7 +91,9 @@ void main() {
       await g.addPointer(location: t.getTopLeft(find.byType(KFocusable)));
       await t.pump();
       final before = _light(t);
-      await g.moveTo(t.getBottomRight(find.byType(KFocusable)) - const Offset(2, 2));
+      await g.moveTo(
+        t.getBottomRight(find.byType(KFocusable)) - const Offset(2, 2),
+      );
       await t.pump();
       expect(_light(t), before);
       expect(_scale(t), 1);
@@ -136,8 +141,8 @@ void main() {
 
     testWidgets('slides and fades over motion.page', (t) async {
       await push(t, reduce: false);
-      final page = find.byKey(const ValueKey('page-transition'));
-      expect(page, findsOneWidget);
+      // The pushed page (the first route has one too, settled).
+      final page = find.byKey(const ValueKey('page-transition')).last;
       expect(
         find.descendant(of: page, matching: find.byType(SlideTransition)),
         findsOneWidget,
@@ -149,8 +154,7 @@ void main() {
 
     testWidgets('Reduce Motion: only a fade', (t) async {
       await push(t, reduce: true);
-      final page = find.byKey(const ValueKey('reduced-motion-transition'));
-      expect(page, findsOneWidget);
+      final page = find.byKey(const ValueKey('reduced-motion-transition')).last;
       expect(
         find.descendant(of: page, matching: find.byType(SlideTransition)),
         findsNothing,
