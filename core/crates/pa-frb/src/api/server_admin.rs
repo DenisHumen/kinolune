@@ -162,13 +162,11 @@ pub fn server_compat(
     let latest = if own.accepts(server_major) {
         None
     } else {
-        let key = release_key
-            .filter(|k| !k.trim().is_empty())
-            .or_else(|| {
-                pa_remote_config::builtin()
-                    .release_public_key()
-                    .map(str::to_owned)
-            });
+        let key = release_key.filter(|k| !k.trim().is_empty()).or_else(|| {
+            pa_remote_config::builtin()
+                .release_public_key()
+                .map(str::to_owned)
+        });
         let channel = if beta { Channel::Beta } else { Channel::Stable };
         key.and_then(|key| {
             let fetcher = pa_remote_config::UreqFetcher::new(crate::api::remote_config::USER_AGENT);

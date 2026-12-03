@@ -161,7 +161,10 @@ fn client_window_follows_adr_0118() {
     let a = ServerAdvice::AheadOfApps {
         app_version: "1.0.0".into(),
     };
-    assert_eq!((a.code(), a.app_version()), ("ahead_of_apps", Some("1.0.0")));
+    assert_eq!(
+        (a.code(), a.app_version()),
+        ("ahead_of_apps", Some("1.0.0"))
+    );
 }
 
 /// Serves fixed files by URL.

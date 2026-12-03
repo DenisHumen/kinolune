@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.10"
+    "version": "1.12"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -5624,6 +5624,16 @@
           }
         }
       },
+      "CompatAdvice": {
+        "type": "string",
+        "description": "What the server says about the newest app of its channel.",
+        "enum": [
+          "compatible",
+          "update_server",
+          "ahead_of_apps",
+          "unknown"
+        ]
+      },
       "ContentKind": {
         "type": "string",
         "description": "What a library holds.",
@@ -6046,6 +6056,17 @@
           "api": {
             "$ref": "#/components/schemas/ApiVersion",
             "description": "Version of the HTTP API."
+          },
+          "compat": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServerCompat",
+                "description": "The server's view of the newest app of its channel, from the signed\n`releases.json` (PKG-001, API 1.12); absent before the first check\nor with `[updates] compat_check = false`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "db": {
             "$ref": "#/components/schemas/DbHealth",
@@ -7899,6 +7920,38 @@
           "member",
           "device"
         ]
+      },
+      "ServerCompat": {
+        "type": "object",
+        "description": "`compat` of `/health` (PKG-001, API 1.12).",
+        "required": [
+          "advice",
+          "channel",
+          "checked_ms"
+        ],
+        "properties": {
+          "advice": {
+            "$ref": "#/components/schemas/CompatAdvice",
+            "description": "The advice; clients treat unknown values as `unknown`."
+          },
+          "app_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest app release of the channel."
+          },
+          "channel": {
+            "type": "string",
+            "description": "`stable` or `beta`."
+          },
+          "checked_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the manifest was read, Unix ms.",
+            "minimum": 0
+          }
+        }
       },
       "ServerDiscovered": {
         "type": "object",

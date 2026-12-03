@@ -42,8 +42,8 @@ pub mod jobs;
 pub mod model;
 pub mod union;
 
-pub use client::{Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe,
-    probe_unchecked,
+pub use client::{
+    Client, Config, MAX_IMAGE, Probe, TokenSink, Trust, normalize_address, probe, probe_unchecked,
 };
 pub use family::{Family, FamilyCatalog};
 pub use fs::ServerFs;

@@ -26,8 +26,7 @@ use pa_remote_config::ConfigFetcher;
 use serde::{Deserialize, Serialize};
 
 use crate::manifest::{
-    Channel, MANIFEST_SIGNATURE_FILE, ManifestError, ReleaseManifest, manifest_url,
-    verify_manifest,
+    Channel, MANIFEST_SIGNATURE_FILE, ManifestError, ReleaseManifest, manifest_url, verify_manifest,
 };
 
 /// Server API the release speaks.

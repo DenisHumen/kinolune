@@ -131,7 +131,9 @@ impl CompatWatch {
                 api = API_MAJOR,
                 "the newest app no longer speaks this server's API: update the server"
             ),
-            other => tracing::info!(advice = other.code(), app = %latest.version, "compatibility checked"),
+            other => {
+                tracing::info!(advice = other.code(), app = %latest.version, "compatibility checked")
+            }
         }
         *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(compat.clone());
         Some(compat)
@@ -163,8 +165,9 @@ impl CompatWatch {
             loop {
                 tick.tick().await;
                 let (watch, fetcher, key) = (watch.clone(), Arc::clone(&fetcher), key.clone());
-                let _ = tokio::task::spawn_blocking(move || watch.check_with(fetcher.as_ref(), &key))
-                    .await;
+                let _ =
+                    tokio::task::spawn_blocking(move || watch.check_with(fetcher.as_ref(), &key))
+                        .await;
             }
         }))
     }
