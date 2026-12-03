@@ -53,6 +53,7 @@ class KinoluneApp extends StatefulWidget {
     this.libmpvMissing = false,
     this.menuBar,
     this.performance = PaPerformanceProfile.full,
+    this.shortcuts,
   });
 
   /// DSN-012: the device performance profile; reduced turns the liquid
@@ -61,6 +62,10 @@ class KinoluneApp extends StatefulWidget {
 
   /// The macOS menu bar (UI-022); null = on macOS only (tests force it).
   final bool? menuBar;
+
+  /// Its Ctrl shortcuts without the menu bar (UI-022); null = on Windows
+  /// and Linux, not on TV.
+  final bool? shortcuts;
 
   /// Shows a dismissible banner: libmpv could not be loaded (Linux).
   final bool libmpvMissing;
@@ -283,12 +288,14 @@ class _KinoluneAppState extends State<KinoluneApp> {
         FocusManager.instance.highlightStrategy =
             FocusHighlightStrategy.alwaysTraditional;
       }
-      // UI-022: the macOS menu bar (nothing elsewhere). DSN-012: glass
-      // settings of the device for every screen.
+      // UI-022: the macOS menu bar; its Ctrl shortcuts on Windows and
+      // Linux (not on TV: the remote has no Ctrl). DSN-012: glass settings
+      // of the device for every screen.
       return PaGlassSettings(
         performance: widget.performance,
         child: AppMenuBar(
           enabled: widget.menuBar,
+          shortcuts: tv ? false : widget.shortcuts,
           child: KeepFocusVisible(
             enabled: !tv,
             child: ListenableBuilder(

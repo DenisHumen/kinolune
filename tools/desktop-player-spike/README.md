@@ -49,6 +49,14 @@ GDK_BACKEND=x11 SPIKE_FILE=... SPIKE_MODE=native build/linux/x64/release/bundle/
 `SPIKE_AO`, `SPIKE_VO` (для `native`, по умолчанию `gpu-next`), `SPIKE_MPV_OPTS="k=v;k=v"`,
 `SPIKE_X11_GDK_CHILD=1` (показать ловушку с GDK-окном, см. ниже).
 
+## Замеры с релизной сборки приложения
+
+Для Windows, macOS и реального GNOME/KDE (`PLAY-DSK-009`) не нужен этот прототип: приложение само печатает
+ту же строку `SPIKE_RESULT {json}` для Texture-пути media_kit, если задать `KINOLUNE_EMBED_PROBE=<секунды>`
+(и `KINOLUNE_EMBED_PROBE_EXIT=1`, чтобы выйти после замера) и открыть файл из командной строки. Команды и список
+ключей — в [ADR-0009](../../docs/adr/0009-desktop-player-embedding.md), раздел «Замеры в самом приложении».
+Строки собирать в `out/results.jsonl` в виде `{"run": "<клип>-<сессия>-texture", "r": {...}}` и сводить `tools/summarize.py`.
+
 ## Результаты
 
 Сводка и выводы — в [ADR-0009](../../docs/adr/0009-desktop-player-embedding.md). Ниже — то, что важно знать при чтении кода.

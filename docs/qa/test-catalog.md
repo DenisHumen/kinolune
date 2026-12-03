@@ -2435,8 +2435,9 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | DESK-15 | «Открыть с помощью → Kinolune» на видео- или аудиофайле в файловом менеджере (Проводник, Nautilus, Dolphin) → видео играет в плеере, аудио — в музыкальном плеере; приложение уже запущено → файл открывается в нём | — | — | — | — | — | — | ⬜ | ⬜ |
 | DESK-16 | Ссылки kinolune:// зарегистрированы: Windows — установщиком (portable-zip — нет), Linux — app.kinolune.desktop (x-scheme-handler/kinolune), macOS — Info.plist; ссылка из браузера открывает Kinolune | — | — | — | — | — | ⬜ | ⬜ | ⬜ |
 | DESK-17 | Длинные списки и Tab: после круга по длинной подстранице («Стиль субтитров») и боковой панели Tab снова доходит до «Назад» вверху; ряд, прокрученный к последней карточке (серии сезона), Tab входит с первой карточки, Shift+Tab из ряда ниже — с последней | — | — | — | — | — | 🤖 | 🤖 | 🤖 |
+| DESK-18 | Windows и Linux: Ctrl+1…Ctrl+7 → разделы в порядке бокового меню (скрытый раздел — ничего), Ctrl+F → «Поиск», Ctrl+, → «Настройки», Ctrl+O → «Источники»; на ТВ и до выбора профиля — ничего | — | — | — | — | — | — | 🤖 | 🤖 |
 
-Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`.
+Автотесты: DESK-02, DESK-17 — `test/a11y_focus_test.dart`; DESK-04 — `test/search_test.dart`; DESK-08 — `test/in_app_notices_test.dart`; DESK-14 — `test/app_links_test.dart`; DESK-18 — `test/app_menu_test.dart`.
 
 ### Меню-бар macOS
 

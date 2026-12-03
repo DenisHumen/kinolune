@@ -3,7 +3,7 @@
 - **Статус:** Предложен
 - **Дата:** 2026-11-13
 - **Решают:** владелец проекта
-- **Связано:** `PLAY-DSK-001` (спайк), `PLAY-DSK-002`…`PLAY-DSK-005`, `PLAY-002`, `PLAY-003`, ADR-0003, `docs/research/02` §2.2, §2.3, §2.8; спайк — [`tools/desktop-player-spike/`](../../tools/desktop-player-spike/), замеры — [`results/2026-11-13-linux-intel-uhd630.md`](../../tools/desktop-player-spike/results/2026-11-13-linux-intel-uhd630.md)
+- **Связано:** `PLAY-DSK-001` (спайк), `PLAY-DSK-002`…`PLAY-DSK-005`, `PLAY-002`, `PLAY-003`, ADR-0003, `docs/research/02` §2.2, §2.3, §2.8; спайк — [`tools/desktop-player-spike/`](../../tools/desktop-player-spike/), замеры — [`results/2026-11-13-linux-intel-uhd630.md`](../../tools/desktop-player-spike/results/2026-11-13-linux-intel-uhd630.md); зонд в приложении — `clients/flutter/packages/pa_player/lib/src/engine/embed_probe.dart`
 
 ## Контекст и проблема
 
@@ -63,6 +63,32 @@
    (Flutter 3.50 использует свои EGL-контексты, `GdkGLContext` не подходит); mpv рендерит на своём потоке
    (на X11 GTK держит GLX-контекст на главном потоке, и `eglMakeCurrent` там падает с `EGL_BAD_ACCESS`);
    `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME=0`; для `--wid` под XWayland — явный `gpu-context=x11vk,x11egl`.
+
+## Замеры в самом приложении (зонд, 2026-12-03)
+
+Спайк мерил свой код встраивания и только на Linux. С тех пор Texture-путь уже работает в приложении на трёх ОС через
+media_kit (ADR-0012; сборки macOS — `PKG-019`, Windows — `PKG-020`): на Windows media_kit отдаёт кадр через ANGLE и
+DXGI shared handle, на macOS — через `CVPixelBuffer`, то есть ровно так, как описано ниже для Texture. Где у macOS нет
+аппаратного OpenGL, приложение включает программный вывод (`PKG-021`, `macos_gl.dart`). Работоспособность Texture на
+Windows и macOS этим подтверждена, замеров нет.
+
+Чтобы замеры для Windows, macOS и реального GNOME/KDE (`PLAY-DSK-009`) снимались с релизной сборки, а не с отдельного
+прототипа, в `pa_player` есть зонд `lib/src/engine/embed_probe.dart`. Он выключен, пока его не попросит окружение, и
+в воспроизведение не вмешивается — только читает свойства mpv, тайминги кадров Flutter и CPU процесса:
+
+```bash
+KINOLUNE_EMBED_PROBE=15 KINOLUNE_EMBED_PROBE_EXIT=1 kinolune /path/clip.mkv          # Linux (сессия по WAYLAND_DISPLAY/GDK_BACKEND)
+GDK_BACKEND=x11 KINOLUNE_EMBED_PROBE=15 KINOLUNE_EMBED_PROBE_EXIT=1 kinolune clip.mkv  # XWayland
+$env:KINOLUNE_EMBED_PROBE=15; $env:KINOLUNE_EMBED_PROBE_EXIT=1; .\Kinolune.exe clip.mkv   # Windows (PowerShell)
+KINOLUNE_EMBED_PROBE=15 KINOLUNE_EMBED_PROBE_EXIT=1 Kinolune.app/Contents/MacOS/Kinolune clip.mkv  # macOS
+```
+
+Через 15 с (первые 3 с — прогрев) приложение печатает одну строку `SPIKE_RESULT {json}` с теми же ключами, что и
+спайк (`estimated-vf-fps`, `drops_in_window`, `cpu_percent_one_core`, `hwdec-current`, `current-vo`, `max_rss_kb`…), плюс
+стоимость кадра Flutter (`flutter_fps`, `flutter_raster_ms_avg/max`, `flutter_janky_frames`) и `session`
+(`wayland`/`x11`/`windows`/`macos`). CPU читается из `/proc/self/stat` (Linux), `ps -o cputime=` (macOS) и
+`Get-Process` (Windows). Строки складываются в `tools/desktop-player-spike/results/*.jsonl`, таблица —
+`tools/desktop-player-spike/tools/summarize.py`. Нативный режим зонд не мерит: в приложении его ещё нет (`PLAY-DSK-003`).
 
 ## Решение
 
@@ -130,7 +156,7 @@ render-поток на плеер; явные `vo`-параметры тон-м�
   позиционирование, но без `gpu-next` и HDR-сигнализации mpv. Проверить при `PLAY-DSK-003`, следить за поддержкой
   встраивания на Wayland в upstream mpv.
 - Нагрузка native-Wayland (47–52 % CPU в headless) — перемерить на реальном композиторе.
-- Windows и macOS — замеры по той же методике (метрики `SPIKE_RESULT`) при `PLAY-DSK-002`.
+- Windows, macOS и реальный GNOME/KDE — замеры зондом приложения (`KINOLUNE_EMBED_PROBE`, метрики `SPIKE_RESULT`), задача `PLAY-DSK-009`.
 - Источник ввода в нативном полноэкранном окне: на X11 и Windows дочернее окно mpv с `input-vo-keyboard=no` не забирает клавиатуру,
   но мышь над ним уходит в mpv (`input-cursor=no` отключает только обработку); на Wayland у окна mpv свой фокус — клавиши придётся
   принимать в mpv и пересылать во Flutter.

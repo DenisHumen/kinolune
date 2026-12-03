@@ -367,7 +367,13 @@ fn demote_relayed(request: &mut Request) {
     else {
         return;
     };
-    if crate::net::is_local(peer.ip()) && !machine_itself(request.headers()) {
+    // HTTP/2 carries the name in `:authority` (the URI), not in `Host`;
+    // an absolute-form target does too: both must be loopback names.
+    let authority_ok = request
+        .uri()
+        .authority()
+        .is_none_or(|a| loopback_host(a.as_str()));
+    if crate::net::is_local(peer.ip()) && !(authority_ok && machine_itself(request.headers())) {
         request
             .extensions_mut()
             .insert(ConnectInfo(PeerAddr(RELAYED)));
@@ -1039,6 +1045,22 @@ mod tests {
                 "setup without the code with {h:?}"
             );
         }
+        // A rebound name in the URI authority (HTTP/2 `:authority`, an
+        // absolute-form target) without a `Host` header (BUG-042).
+        for uri in [
+            "http://evil.example:8487/api/v1/users",
+            "http://192.168.1.5:8487/api/v1/users",
+        ] {
+            assert_eq!(
+                send("GET", uri, None, None).await,
+                StatusCode::FORBIDDEN,
+                "{uri}"
+            );
+        }
+        assert_eq!(
+            send("GET", "http://127.0.0.1:8487/api/v1/users", None, None).await,
+            StatusCode::OK
+        );
         // The machine itself still administers before setup.
         assert_eq!(
             send(

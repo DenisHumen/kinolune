@@ -21,6 +21,9 @@ on:
       - "tools/ci/flutter_shard.py"
       - "tools/ci/rust_impacted.py"
       - "tools/ci/test_rust_impacted.py"
+      - "tools/release/release_manifest.py"
+      - "tools/release/test_release_manifest.py"
+      - "core/crates/pa-update/testdata/releases.json"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
   push:
@@ -36,6 +39,9 @@ on:
       - "tools/ci/flutter_shard.py"
       - "tools/ci/rust_impacted.py"
       - "tools/ci/test_rust_impacted.py"
+      - "tools/release/release_manifest.py"
+      - "tools/release/test_release_manifest.py"
+      - "core/crates/pa-update/testdata/releases.json"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
 
@@ -93,3 +99,5 @@ jobs:
         run: python3 -m unittest tools/ci/test_check_signing_secrets.py
       - name: Signing secrets (BUG-047)
         run: python3 tools/ci/check_signing_secrets.py .github/workflows
+      - name: Release manifest generator (SITE-004)
+        run: python3 -m unittest tools/release/test_release_manifest.py

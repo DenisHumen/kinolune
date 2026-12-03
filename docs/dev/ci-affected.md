@@ -2,7 +2,7 @@
 
 # CI только для затронутого (affected-only)
 
-> Обновлено 2026-12-03. Общая тест-стратегия — [testing.md §6](testing.md#6-ci-что-и-когда-запускается);
+> Обновлено 2026-12-03 (вечер). Общая тест-стратегия — [testing.md §6](testing.md#6-ci-что-и-когда-запускается);
 > локальный цикл агентов — [agent-test-loop.md](agent-test-loop.md).
 
 PR приземляется, когда зелёные быстрые проверки: DCO и заголовок, `check (…)` (format и analyze
@@ -22,7 +22,7 @@ Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roa
 |---|---|---|
 | Любой workflow | только если PR меняет его входы (`on.pull_request.paths`) | по своим фильтрам push, как раньше; без push-триггера — нет |
 | `check (…)` в `flutter.yml` | format, analyze и тесты пакета — только для проектов, которые изменение достаёт по графу импортов; глобальный вход — все проекты | все проекты |
-| Тесты приложения Flutter | только затронутые файлы (`tools/ci/flutter_impacted.py`), 1–3 шарда на флейвор | все файлы, 3 шарда × 2 флейвора |
+| Тесты приложения Flutter | только затронутые файлы (`tools/ci/flutter_impacted.py`), 1–3 шарда на флейвор | все файлы, 3 шарда × 2 флейвора; push только с ядром Rust — тесты с настоящим ядром (см. ниже) |
 | Linux и Android build smoke | только если менялись входы сборки | всегда |
 | `flavors.yml` | `rust` — при изменении ядра и инструментов флейворов; `android` — при изменении входов сборки приложения | оба |
 | `rust.yml`: rustfmt, clippy | весь воркспейс | весь воркспейс |
@@ -142,6 +142,26 @@ CMake, Gradle, `pa_core` (FRB и нативная часть), `packaging/app/**
 идёт за счёт остального: нет 16 гейтов, `check (…)` только по затронутым проектам, нет build
 smoke и Flavors для UI-правок, Rust по крейтам.
 
+### После слияния: изменение только ядра Rust
+
+На PR `flutter.yml` ядро Rust не запускает: в его `pull_request.paths` нет `core/crates/**`.
+Раньше не запускал и push, и тесты Flutter с настоящим ядром (`*_rust_test.dart`, тесты
+`pa_core` и `pa_library`) после правки только ядра не шли нигде. Теперь у push в `main` в
+`paths` есть `core/crates/**`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` и `.cargo/**`.
+
+Шаг «Push that changes only the Rust core?» смотрит squash-коммит (`HEAD^1..HEAD`). Если в нём
+нет ни одного входа Flutter из push-фильтра (`clients/flutter/**`, `design/flutter/**`,
+`design/fonts/**`, `fonts-fetch.mjs`, `packaging/app/**`, `flutter.yml`), запуск выборочный:
+
+- тесты приложения выбирает тот же `flutter_impacted.py`: изменение ядра достаёт хелпер
+  `test/support/native_library.dart`, то есть все тесты с настоящим ядром (сейчас 6 файлов,
+  1 шард на флейвор);
+- `check (…)` — только `pa_core` и `pa_library`: их тесты вызывают ядро;
+- build smoke не идёт: ядро для Android и Linux на push собирает `flavors.yml`.
+
+Если push меняет и Flutter, или шаг не смог определить изменения, идёт полный набор, как раньше.
+Кэш сборки ядра в хуке `pa_core` на `main` сохраняется и здесь.
+
 ## Тесты Rust: `rust_impacted.py`
 
 Задача `plan` в `rust.yml` на PR:
@@ -198,6 +218,13 @@ pa-player-io (prebuilt libmpv), pa-secrets (Secret Service), pa-server-notice (D
 | CI | `.github/workflows/<w>.yml`, `tools/ci/*` | сам `<w>`; `flutter_impacted.py`/`flutter_shard.py` → `flutter`; `rust_impacted.py`/`affected.py`/`quarantine.*` → `rust` | `workflow-lint` (`.github/**`, инструменты CI, `**/Cargo.toml`) |
 
 Всегда, без фильтров: `dco`, `hygiene` (на каждом PR), `progress` (метаданные PR).
+
+`progress.yml` (страница прогресса) получает события PR через `pull_request`, а не
+`pull_request_target`. GitHub по умолчанию запрещает `pull_request_target` в публичных
+репозиториях, и с 2026-12-03 каждый такой запуск заканчивался `startup_failure`. Задача
+по-прежнему берёт `main`, а не код PR, и читает PR только через `gh pr list`. PR из форков
+она пропускает: у них токен только на чтение. Их подхватит следующий push в `main` или
+запуск по расписанию раз в 3 часа.
 
 `deps.yml` на PR запускается только при изменении `Cargo.toml`, `Cargo.lock`, `.cargo/**` и
 `rust-toolchain.toml`. Push в `main` и ежедневное расписание проверяют всё.

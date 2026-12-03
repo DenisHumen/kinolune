@@ -15,13 +15,13 @@ use super::*;
 const ASSET: &str = "kinolune-0.1.0-alpha.7-x86_64.AppImage";
 
 /// A throwaway minisign key pair producing what `minisign -S` writes.
-struct TestSigner {
+pub(crate) struct TestSigner {
     sk: SigningKey,
     key_id: [u8; 8],
 }
 
 impl TestSigner {
-    fn generate() -> Self {
+    pub(crate) fn generate() -> Self {
         let mut seed = [0u8; 32];
         let mut key_id = [0u8; 8];
         getrandom::fill(&mut seed).unwrap();
@@ -32,14 +32,14 @@ impl TestSigner {
         }
     }
 
-    fn public_b64(&self) -> String {
+    pub(crate) fn public_b64(&self) -> String {
         let mut bin = b"Ed".to_vec();
         bin.extend_from_slice(&self.key_id);
         bin.extend_from_slice(&self.sk.verifying_key().to_bytes());
         STANDARD.encode(bin)
     }
 
-    fn sign_file(&self, body: &[u8], file: &str) -> String {
+    pub(crate) fn sign_file(&self, body: &[u8], file: &str) -> String {
         let hash = Blake2b512::digest(body);
         let signature = self.sk.sign(hash.as_slice()).to_bytes();
         let mut bin = b"ED".to_vec();
