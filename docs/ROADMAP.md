@@ -972,6 +972,7 @@ project_alpha/
   - Что: ByteSource → AVIO (MPVKit, свой движок) и pa-proxy для AVPlayer.
   - deps: PLAY-APL-001, NET-007, NET-008 · size: S · parallel: yes · веха: M5 · ref: 02 §4
   - done when: файл с SMB играет во всех трёх движках.
+  - Сделано частично 2026-12-03 (ADR-NNNN): `pa-proxy::is_local` и UniFFI `stream_is_local`; в `AlphaPlayerKit` — `ByteSourceResolver` и `CoreByteStream` (блоки по 512 КиБ из `CoreByteSource`), протокол mpv `pa-core://` через `stream_cb` в `MPVEngine` (URL прокси этой копии ядра читаются без HTTP, остальные — как раньше), колбэки FFmpeg AVIO `CoreAVIO` для своего движка, AVPlayer — через `pa-proxy` (ATS `NSAllowsLocalNetworking` в tvOS-приложении). Тесты (контрактные случаи `MPVEngine` через `pa-core://`, чтение, AVIO) прошли в Linux-прогоне. Осталось для галочки: сборка и тесты на Mac, подключить `CoreAVIO` в своём движке (PLAY-APL-005), одна копия ядра во Flutter-приложении, живая проверка файла с SMB во всех трёх движках на устройстве.
 - [ ] **PLAY-APL-004** Flutter-плагин `pa_player_apple` (iOS, iPadOS, macOS)
   - Что: UIViewController или NSViewController поверх Flutter; PiP (AVPictureInPictureController с AVSampleBufferDisplayLayer), AirPlay, Now Playing и MPRemoteCommandCenter, AVAudioSession для фона.
   - deps: PLAY-APL-001, UI-001 · size: M · parallel: yes · веха: M5 · ref: 02 §2.8, §5.3

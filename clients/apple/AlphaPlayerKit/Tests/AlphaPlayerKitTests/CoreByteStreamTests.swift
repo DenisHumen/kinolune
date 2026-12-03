@@ -74,10 +74,14 @@ final class CoreByteStreamTests: XCTestCase {
     func testReadsStopAtTheBlockEdge() throws {
         let source = MemoryByteSource(count: 10_000)
         let stream = CoreByteStream(source: source, blockSize: 4096)
-        stream.seek(to: 4000)
+        XCTAssertEqual(try read(stream, 4000), source.bytes.subdata(in: 0 ..< 4000))
         // A short read up to the end of the block, then the next block.
-        XCTAssertEqual(try read(stream, 500), source.bytes.subdata(in: 4000 ..< 8096))
-        XCTAssertEqual(try read(stream, 500), source.bytes.subdata(in: 8096 ..< 8596))
+        XCTAssertEqual(try read(stream, 500), source.bytes.subdata(in: 4000 ..< 4096))
+        XCTAssertEqual(try read(stream, 500), source.bytes.subdata(in: 4096 ..< 4596))
+        // A block starts where the read starts, after a seek too.
+        stream.seek(to: 6000)
+        XCTAssertEqual(try read(stream, 500), source.bytes.subdata(in: 6000 ..< 6500))
+        XCTAssertEqual(source.readCalls.map(\.offset), [0, 4096, 6000])
     }
 
     func testSeekWithinAndOutsideTheBlock() throws {

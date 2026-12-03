@@ -62,6 +62,11 @@ targets:
           - _webdav._tcp
           - _webdavs._tcp
           - _nfs._tcp
+        # PLAY-APL-003 (ADR-NNNN): AVPlayer reads files of sources from the
+        # loopback proxy of the core (http://127.0.0.1:<port>/...); allow
+        # plain HTTP to local addresses only, ATS stays on for the rest.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
         PRODUCT_NAME: TVApp

@@ -34,7 +34,16 @@ try engine.openMedia(request: OpenRequest(
 
 Субтитры (PLAY-007, [ADR-0180](../../../docs/adr/0042-subtitle-style-and-sidecars.md)): `addSidecarSubtitle` добавляет sidecar-файл ядра без выбора; `setSubtitleStyle(_:)` переводит `SubtitleStyle` в опции `sub-*` mpv (размер — доля высоты кадра, как в pa_player); «системный стиль» — `SystemCaptions.current().style()` из MediaAccessibility (iOS, tvOS, macOS; перечитывать по `kMACaptionAppearanceSettingsChangedNotification`); `setSubtitleDelay(milliseconds:)` — положительная задержка показывает субтитры позже.
 
-Не входит в этап 1: `ByteSource` → AVIO (PLAY-APL-003, сейчас — URI и loopback `pa-proxy`), HDR-вывод и AFR (PLAY-APL-006, -009).
+Не входит в этап 1: HDR-вывод и AFR (PLAY-APL-006, -009).
+
+## Файлы источников без HTTP (PLAY-APL-003)
+
+[ADR-NNNN](../../../docs/adr/NNNN-apple-bytesource-bridge.md). Приложение отдаёт движкам URL loopback-прокси ядра (`pa-proxy`, ADR-0038). Если этот прокси работает в той же копии ядра, что и `PACore` (`stream_is_local`), файл читается прямо из ядра (SMB, WebDAV, SFTP и др.), иначе — по HTTP, как раньше.
+
+- `MPVEngine` — протокол mpv `pa-core://` (`mpv_stream_cb_add_ro`): для локальных URL прокси mpv получает `pa-core://<URL>`, чтение идёт через `CoreByteStream` (блоки по 512 КиБ из `CoreByteSource`). `MPVEngineConfiguration.byteSources`: `.core` (по умолчанию), `.disabled` или свой `ByteSourceResolver` (тесты).
+- Свой движок (PLAY-APL-005) — `CoreAVIO.readPacket`/`CoreAVIO.seek` для `avio_alloc_context` поверх `CoreByteStream` (`AVSEEK_SIZE`, `AVERROR_EOF`, `AVERROR_EXIT` после `cancel()`).
+- `AVPlayerEngine` — URL прокси по HTTP. Приложению нужен `NSAppTransportSecurity` → `NSAllowsLocalNetworking = true` (в tvOS-приложении уже есть).
+- Во Flutter-приложении прокси запускает FRB (`pa_frb`), а плагин линкует свою копию `PACore`: прямой путь там пока не срабатывает, mpv читает через прокси.
 
 ## AVPlayer (PLAY-APL-002)
 
