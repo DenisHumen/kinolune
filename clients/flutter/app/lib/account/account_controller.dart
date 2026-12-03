@@ -13,7 +13,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:pa_core/pa_core.dart' as core;
@@ -99,11 +98,9 @@ typedef AccountUrlOpener = Future<bool> Function(Uri url);
 class AccountController extends ChangeNotifier {
   AccountController({
     required AccountBackend? backend,
-    required SecureStore store,
-    required EntitlementsPort entitlements,
+    required this._store,
+    required this._entitlements,
   }) : _backend = backend,
-       _store = store,
-       _entitlements = entitlements,
        _phase = backend == null
            ? AccountPhase.unavailable
            : AccountPhase.signedOut;
