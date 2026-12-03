@@ -42,6 +42,7 @@ type options struct {
 	versionFile   string
 	adminGroups   string
 	allowPublic   bool
+	allowNet      string
 	journalctl    string
 	logLevel      string
 }
@@ -58,6 +59,7 @@ func main() {
 	flag.StringVar(&o.versionFile, "version-file", "/usr/share/alpha/version", "OS version file")
 	flag.StringVar(&o.adminGroups, "admin-groups", strings.Join(auth.DefaultAdminGroups, ","), "groups whose members are administrators")
 	flag.BoolVar(&o.allowPublic, "allow-public", false, "also accept clients from public addresses (not only LAN)")
+	flag.StringVar(&o.allowNet, "allow-net", "", "extra client networks on top of the LAN, comma-separated CIDR (e.g. 100.64.0.0/10 for Tailscale; CGNAT is not LAN)")
 	flag.StringVar(&o.journalctl, "journalctl", "journalctl", "journalctl binary")
 	flag.StringVar(&o.logLevel, "log-level", "info", "debug, info, warn, error")
 	flag.Parse()
@@ -75,6 +77,10 @@ func main() {
 }
 
 func run(o options, log *slog.Logger) error {
+	extra, err := netpolicy.ParseNetworks(o.allowNet)
+	if err != nil {
+		return fmt.Errorf("-allow-net: %w", err)
+	}
 	hostname, _ := os.Hostname()
 	cert, err := tlscert.LoadOrCreate(o.stateDir, hostname, time.Now())
 	if err != nil {
@@ -117,11 +123,14 @@ func run(o options, log *slog.Logger) error {
 	}
 
 	rejected := func(a net.Addr) { log.Warn("refused non-LAN client", "addr", a.String()) }
+	policy := func(l net.Listener) *netpolicy.Listener {
+		return &netpolicy.Listener{Listener: l, AllowPublic: o.allowPublic, Extra: extra, Rejected: rejected}
+	}
 	ln, err := net.Listen("tcp", o.listen)
 	if err != nil {
 		return err
 	}
-	tlsLn := tls.NewListener(&netpolicy.Listener{Listener: ln, AllowPublic: o.allowPublic, Rejected: rejected}, &tls.Config{
+	tlsLn := tls.NewListener(policy(ln), &tls.Config{
 		Certificates: []tls.Certificate{cert.TLS},
 		MinVersion:   tls.VersionTLS12,
 		NextProtos:   []string{"h2", "http/1.1"},
@@ -137,7 +146,7 @@ func run(o options, log *slog.Logger) error {
 	}
 	errs := make(chan error, 2)
 	go func() { errs <- httpsSrv.Serve(tlsLn) }()
-	log.Info("alpha-admin listening", "https", o.listen, "http", o.httpListen, "lan_only", !o.allowPublic,
+	log.Info("alpha-admin listening", "https", o.listen, "http", o.httpListen, "lan_only", !o.allowPublic, "extra_networks", fmt.Sprint(extra),
 		"fingerprint", cert.Fingerprint, "pam_helper", o.authSocket)
 
 	var httpSrv *http.Server
@@ -155,7 +164,7 @@ func run(o options, log *slog.Logger) error {
 			ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
 		}
 		go func() {
-			errs <- httpSrv.Serve(&netpolicy.Listener{Listener: hl, AllowPublic: o.allowPublic, Rejected: rejected})
+			errs <- httpSrv.Serve(policy(hl))
 		}()
 	}
 

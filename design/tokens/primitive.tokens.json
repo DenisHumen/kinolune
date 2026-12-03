@@ -287,7 +287,10 @@
     "250": { "$value": { "value": 250, "unit": "ms" } },
     "300": { "$value": { "value": 300, "unit": "ms" } },
     "400": { "$value": { "value": 400, "unit": "ms" } },
+    "500": { "$value": { "value": 500, "unit": "ms" } },
     "700": { "$value": { "value": 700, "unit": "ms" } },
+    "750": { "$value": { "value": 750, "unit": "ms" } },
+    "3000": { "$value": { "value": 3000, "unit": "ms" } },
     "4000": { "$value": { "value": 4000, "unit": "ms" } },
     "8000": { "$value": { "value": 8000, "unit": "ms" } },
     "$type": "duration"
@@ -298,7 +301,9 @@
     "standard": { "$value": [0.2, 0.8, 0.2, 1], "$description": "Page push/pop (01 §4.7)." },
     "ease-out": { "$value": [0, 0, 0.2, 1] },
     "ease-in": { "$value": [0.4, 0, 1, 1] },
-    "ease-in-out": { "$value": [0.4, 0, 0.2, 1] }
+    "ease-in-out": { "$value": [0.4, 0, 0.2, 1] },
+    "emphasized": { "$value": [0.2, 0, 0, 1], "$description": "Quick start, long gentle landing (previews, sheets, hero)." },
+    "ease-out-cubic": { "$value": [0.215, 0.61, 0.355, 1], "$description": "Rolling numbers (TWI-044)." }
   },
   "number": {
     "$type": "number",
@@ -318,6 +323,8 @@
     "saturate-130": { "$value": 1.3 },
     "saturate-140": { "$value": 1.4 },
     "damping-080": { "$value": 0.8 },
+    "factor-060": { "$value": 0.6 },
+    "factor-080": { "$value": 0.8 },
     "angle-006": { "$value": 6, "$description": "Degrees." }
   }
 }

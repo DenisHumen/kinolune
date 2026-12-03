@@ -5,6 +5,7 @@
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
 import 'source_address.dart';
@@ -32,26 +33,43 @@ String sourceTypeLabel(AppLocalizations l, SourceType t) => switch (t) {
   SourceType.dropbox => 'Dropbox', // l10n-ignore
 };
 
-IconData sourceTypeIcon(SourceType t) => switch (t) {
-  SourceType.local => Icons.folder_outlined,
-  SourceType.smb || SourceType.nfs => Icons.lan_outlined,
-  SourceType.webdav => Icons.cloud_outlined,
-  // No service logos (ROADMAP §0.3 п.10).
-  SourceType.nextcloud => Icons.cloud_sync_outlined,
-  SourceType.sftp || SourceType.ftp => Icons.dns_outlined,
-  SourceType.plex ||
-  SourceType.jellyfin ||
-  SourceType.emby => Icons.video_library_outlined,
-  SourceType.subsonic => Icons.library_music_outlined,
-  SourceType.dlna => Icons.cast_connected_outlined,
-  SourceType.playlist => Icons.playlist_play,
-  SourceType.kinolune => Icons.home_outlined,
-  // No service logos (ROADMAP §0.3 п.10): one cloud icon.
-  SourceType.mega ||
-  SourceType.gdrive ||
-  SourceType.onedrive ||
-  SourceType.dropbox => Icons.cloud_queue,
+/// The source and service icon of a kind (DSN-007, design/icons/sources.json):
+/// neutral glyphs; third-party products are named in text only, their logos
+/// are not used (design/LICENSES.md).
+PaSourceIcon sourceTypeGlyph(SourceType t) => switch (t) {
+  SourceType.local => PaSourceIcon.local,
+  SourceType.smb => PaSourceIcon.smb,
+  SourceType.nfs => PaSourceIcon.nfs,
+  SourceType.webdav => PaSourceIcon.webdav,
+  SourceType.nextcloud => PaSourceIcon.nextcloud,
+  SourceType.sftp => PaSourceIcon.sftp,
+  SourceType.ftp => PaSourceIcon.ftp,
+  SourceType.plex => PaSourceIcon.plex,
+  SourceType.jellyfin => PaSourceIcon.jellyfin,
+  SourceType.emby => PaSourceIcon.emby,
+  SourceType.subsonic => PaSourceIcon.subsonic,
+  SourceType.dlna => PaSourceIcon.dlna,
+  SourceType.playlist => PaSourceIcon.playlist,
+  SourceType.kinolune => PaSourceIcon.kinolune,
+  SourceType.mega => PaSourceIcon.mega,
+  SourceType.gdrive => PaSourceIcon.googleDrive,
+  SourceType.onedrive => PaSourceIcon.onedrive,
+  SourceType.dropbox => PaSourceIcon.dropbox,
 };
+
+/// [sourceTypeGlyph] drawn like an `Icon`: size and colour default to the
+/// ambient [IconTheme].
+class SourceTypeIcon extends StatelessWidget {
+  const SourceTypeIcon(this.type, {super.key, this.size, this.color});
+
+  final SourceType type;
+  final double? size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) =>
+      PaIconView(sourceTypeGlyph(type).icon, size: size, color: color);
+}
 
 /// A sentence that says what happened and what to try.
 String sourceErrorText(AppLocalizations l, SourceErrorCode code) =>

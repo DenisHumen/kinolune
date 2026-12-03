@@ -1,0 +1,33 @@
+---
+// SPDX-License-Identifier: MPL-2.0
+// Sync protocol (DOC-004): docs/api/sync-protocol.md rendered as is. The
+// Markdown in the repository is the single source; links to other repository
+// files point to GitHub (src/lib/repo-links.mjs).
+import { getEntry, render } from 'astro:content';
+import { repoLinks } from '../../../lib/repo-links.mjs';
+import Base from '../../../layouts/Base.astro';
+import { links, locales, useStrings, href } from '../../../i18n/strings.mjs';
+
+export function getStaticPaths() {
+  return locales.map((lang) => ({ params: { lang } }));
+}
+
+const { lang } = Astro.params;
+const t = useStrings(lang);
+const entry = await getEntry('apidocs', 'sync-protocol');
+if (!entry) throw new Error('docs/api/sync-protocol.md is missing');
+const { headings } = await render(entry);
+const html = repoLinks(entry.rendered?.html ?? '', 'docs/api/sync-protocol.md');
+if (!html) throw new Error('docs/api/sync-protocol.md rendered empty');
+const title = headings.find((h) => h.depth === 1)?.text ?? t('api.sync.title');
+---
+<Base lang={lang} title={`${title} — Kinolune`} description={t('api.sync.page.description')} path="api/sync-protocol/">
+  <article class="api prose">
+    <p class="crumbs"><a href={href(`${lang}/api/`)}>← {t('api.back')}</a></p>
+    {lang !== 'ru' && <p class="badge">{t('api.sync.note')}</p>}
+    <div lang="ru" set:html={html} />
+    <p class="muted small">
+      <a href={`${links.repo}/blob/main/docs/api/sync-protocol.md`} rel="noopener">{t('api.sync.source')}</a>
+    </p>
+  </article>
+</Base>

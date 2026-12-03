@@ -18,6 +18,7 @@ on:
       - "design/tokens/generated/web/**"
       - "design/brand/export/**"
       - "docs/screenshots/0.1/**"
+      - "docs/api/**"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 

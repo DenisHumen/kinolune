@@ -41,4 +41,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 pa-model = { path = "../pa-model" }
+# BUG-040: the folder sync server test signs ops with a family's keys.
+pa-pairing = { path = "../pa-pairing" }
 tempfile.workspace = true
