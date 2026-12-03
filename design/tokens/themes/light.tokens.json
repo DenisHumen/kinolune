@@ -60,8 +60,6 @@
         "$description": "Light glass: white 50–70 % (01 §4.6)."
       },
       "highlight": { "$type": "color", "$value": "{color.white-alpha.64}" },
-      "sheen": { "$type": "color", "$value": "{color.white-alpha.64}" },
-      "shadow-color": { "$type": "color", "$value": "{color.black-alpha.8}" },
       "fallback": {
         "$type": "color",
         "$value": { "colorSpace": "srgb", "components": [1, 1, 1], "alpha": 0.85, "hex": "#ffffff" }
@@ -70,8 +68,6 @@
     "regular": {
       "tint": { "$type": "color", "$value": "{color.white-alpha.64}" },
       "highlight": { "$type": "color", "$value": "{color.white-alpha.85}" },
-      "sheen": { "$type": "color", "$value": "{color.white-alpha.85}" },
-      "shadow-color": { "$type": "color", "$value": "{color.black-alpha.12}" },
       "fallback": {
         "$type": "color",
         "$value": { "colorSpace": "srgb", "components": [1, 1, 1], "alpha": 0.88, "hex": "#ffffff" }
@@ -80,8 +76,6 @@
     "thick": {
       "tint": { "$type": "color", "$value": "{color.white-alpha.85}" },
       "highlight": { "$type": "color", "$value": "{color.white}" },
-      "sheen": { "$type": "color", "$value": "{color.white-alpha.85}" },
-      "shadow-color": { "$type": "color", "$value": "{color.black-alpha.16}" },
       "fallback": {
         "$type": "color",
         "$value": { "colorSpace": "srgb", "components": [1, 1, 1], "alpha": 0.92, "hex": "#ffffff" }
