@@ -29,6 +29,9 @@
 //!   [`Message::Vv`], [`Message::Want`] and [`Message::Digest`] run
 //!   anti-entropy. A peer of protocol 1 ignores them and keeps the journal
 //!   cursors.
+//! - `time` measures the clock offset between two nodes with four stamps,
+//!   as NTP does (SYNC-018, [`crate::skew`]). A peer that does not know it
+//!   ignores it, so it needs no new protocol version.
 
 use std::collections::HashMap;
 
@@ -353,6 +356,51 @@ pub struct DigestFrame {
     pub reply: bool,
 }
 
+/// `time`: clock offset measurement (SYNC-018, [`crate::skew`]). The asker
+/// sends `t1` (its clock when sending); the peer answers with the same
+/// `t1`, `t2` (its clock when the ask came) and `t3` (its clock when
+/// answering). The asker's clock when the answer comes is `t4`; see
+/// [`crate::skew::Sample::from_stamps`]. Never stored or forwarded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimeFrame {
+    pub t1: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub t2: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub t3: Option<u64>,
+}
+
+impl TimeFrame {
+    /// An ask sent at `t1`.
+    pub fn ask(t1: u64) -> Self {
+        Self {
+            t1,
+            t2: None,
+            t3: None,
+        }
+    }
+
+    /// The answer to this ask: it came at `t2`, goes out at `t3`. `None`
+    /// if this is an answer already.
+    pub fn answer(&self, t2: u64, t3: u64) -> Option<Self> {
+        self.is_ask().then_some(Self {
+            t1: self.t1,
+            t2: Some(t2),
+            t3: Some(t3),
+        })
+    }
+
+    /// Whether this is an ask (no `t2`/`t3`).
+    pub fn is_ask(&self) -> bool {
+        self.t2.is_none() && self.t3.is_none()
+    }
+
+    /// The offset sample of an answer that came at `t4`.
+    pub fn sample(&self, t4: u64) -> Option<crate::skew::Sample> {
+        crate::skew::Sample::from_stamps(self.t1, self.t2?, self.t3?, t4)
+    }
+}
+
 /// `error`: see [`code`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorFrame {
@@ -408,6 +456,9 @@ pub enum Message {
     /// Digest of the materialised state (protocol 2).
     #[serde(rename = "digest")]
     Digest(DigestFrame),
+    /// Clock offset measurement (SYNC-018). Point to point, never stored.
+    #[serde(rename = "time")]
+    Time(TimeFrame),
     /// A message of a newer version; receivers ignore it. Never encoded.
     #[serde(other)]
     Unknown,
@@ -478,6 +529,12 @@ impl Message {
             Self::Vv(v) => v.vv.validate(),
             Self::Want(r) => r.validate(),
             Self::Digest(d) => d.digest.validate(),
+            Self::Time(t) => {
+                if t.t2.is_some() != t.t3.is_some() {
+                    return Err(Error::Invalid("time stamps"));
+                }
+                Ok(())
+            }
             Self::Ack(_) | Self::Unknown => Ok(()),
             Self::Change(c) => c.head.validate(),
             Self::Pull(p) => {

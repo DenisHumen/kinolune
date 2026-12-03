@@ -1453,7 +1453,7 @@ impl Catalog {
             return Ok(false);
         };
         let now = crate::now_ms();
-        replica.receive(op, now)?;
+        replica.receive_saved(&conn, op, now)?;
         drop(sync);
         let stamp: Stamp = (op.hlc.clone(), op.op_id);
         let tx = conn.transaction()?;

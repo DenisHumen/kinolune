@@ -754,6 +754,10 @@ class CoreSyncDevice {
   /// Linked or visible on the LAN now.
   final bool online;
 
+  /// «Часы расходятся» (SYNC-018): its clock is more than 10 minutes off
+  /// the cluster time, or it sent a change from the future.
+  final bool clockDiverged;
+
   const CoreSyncDevice({
     required this.deviceId,
     required this.name,
@@ -762,6 +766,7 @@ class CoreSyncDevice {
     required this.addedMs,
     required this.thisDevice,
     required this.online,
+    required this.clockDiverged,
   });
 
   @override
@@ -772,7 +777,8 @@ class CoreSyncDevice {
       fingerprint.hashCode ^
       addedMs.hashCode ^
       thisDevice.hashCode ^
-      online.hashCode;
+      online.hashCode ^
+      clockDiverged.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -785,7 +791,8 @@ class CoreSyncDevice {
           fingerprint == other.fingerprint &&
           addedMs == other.addedMs &&
           thisDevice == other.thisDevice &&
-          online == other.online;
+          online == other.online &&
+          clockDiverged == other.clockDiverged;
 }
 
 /// Error of a sync call; Dart receives it as an exception.

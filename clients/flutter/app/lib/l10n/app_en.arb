@@ -1361,6 +1361,10 @@
   "devicesThisDeviceTag": "This device",
   "devicesOnline": "Online",
   "devicesOffline": "Offline",
+  "devicesClockDiverged": "Clock is off",
+  "@devicesClockDiverged": {
+    "description": "SYNC-018: next to a device whose clock is more than 10 minutes off the family's time."
+  },
   "devicesUnpair": "Unpair",
   "devicesUnpairTitle": "Unpair {name}?",
   "@devicesUnpairTitle": {
