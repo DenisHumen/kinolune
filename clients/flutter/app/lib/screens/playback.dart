@@ -25,6 +25,7 @@ import 'music/playlist_io.dart' show saveQueueAsPlaylist;
 import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
+import '../theme/kinolune_theme.dart';
 
 /// Opens the fullscreen player (pa_player) on the root navigator and saves
 /// progress to the library (PLAY-005, SYNC-014: every second, on pause,
@@ -709,7 +710,7 @@ void openNowPlaying(BuildContext context) {
               child: Material(
                 color: Color(0x33FFFFFF),
                 shape: CircleBorder(),
-                child: MusicHandoffButton(color: Colors.white),
+                child: MusicHandoffButton(color: KColors.onArt),
               ),
             ),
           ),

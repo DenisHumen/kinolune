@@ -29,7 +29,7 @@ class QrCodeView extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Colors.white, // color-ignore: QR quiet zone
           borderRadius: BorderRadius.circular(12),
         ),
         padding: EdgeInsets.all(size / 14),
@@ -48,7 +48,7 @@ class _QrPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final n = image.moduleCount;
     final cell = size.shortestSide / n;
-    final paint = Paint()..color = Colors.black;
+    final paint = Paint()..color = Colors.black; // color-ignore: QR modules
     for (var y = 0; y < n; y++) {
       for (var x = 0; x < n; x++) {
         if (image.isDark(y, x)) {

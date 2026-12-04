@@ -201,7 +201,7 @@ class LiveUploadCard extends StatelessWidget {
                                   end: Alignment.bottomCenter,
                                   colors: [
                                     Color(0x00000000),
-                                    Color(0xD9000000),
+                                    KColors.scrimStrong,
                                   ],
                                 ),
                               ),
@@ -217,7 +217,7 @@ class LiveUploadCard extends StatelessWidget {
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: theme.textTheme.labelSmall?.copyWith(
-                                      color: Colors.white,
+                                      color: KColors.onArt,
                                     ),
                                   ),
                                   if (detail != null)
