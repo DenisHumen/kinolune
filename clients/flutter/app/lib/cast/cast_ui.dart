@@ -128,7 +128,7 @@ class CastButton extends StatelessWidget {
   const CastButton({
     super.key,
     required this.onPick,
-    this.color = Colors.white,
+    this.color = KColors.onArt,
     this.controller,
   });
 

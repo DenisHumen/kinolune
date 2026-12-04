@@ -28,6 +28,7 @@ import 'channel/clip_player.dart' show playTwitchClip;
 import 'twitch_embed_desktop.dart' show twitchEmbedCovered;
 import 'twitch_play.dart' show showTwitchSignIn;
 import 'twitch_widgets.dart' show formatLength, showOpenOnTwitch;
+import '../../theme/kinolune_theme.dart';
 
 /// Alt+X: a clip on a computer, as on twitch.tv.
 bool isTwitchClipShortcut(KeyEvent event) =>
@@ -154,7 +155,7 @@ class TwitchClipButton extends StatelessWidget {
                 dimension: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: KColors.onArt,
                 ),
               ),
             ),
@@ -174,7 +175,7 @@ class TwitchClipButton extends StatelessWidget {
         if (compact) {
           return IconButton(
             key: const ValueKey('twitch-clip'),
-            color: Colors.white,
+            color: KColors.onArt,
             disabledColor: Colors.white38,
             tooltip: tooltip,
             onPressed: onPressed,
@@ -186,7 +187,7 @@ class TwitchClipButton extends StatelessWidget {
           child: TextButton.icon(
             key: const ValueKey('twitch-clip'),
             style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
+              foregroundColor: KColors.onArt,
               disabledForegroundColor: Colors.white38,
             ),
             onPressed: onPressed,

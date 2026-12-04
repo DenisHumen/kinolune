@@ -714,7 +714,7 @@ class _ListRow extends StatelessWidget {
         duration: KMotion.focus,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         color: focused
-            ? Colors.white.withValues(alpha: .09)
+            ? KColors.onArt.withValues(alpha: .09)
             : Colors.transparent,
         child: Row(
           children: [
@@ -722,7 +722,7 @@ class _ListRow extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .08),
+                color: KColors.onArt.withValues(alpha: .08),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Icon(icon, size: 20, color: KColors.textSecondary),

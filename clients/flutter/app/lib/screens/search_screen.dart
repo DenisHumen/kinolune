@@ -803,7 +803,7 @@ class _HistoryList extends StatelessWidget {
                             vertical: 10,
                           ),
                           color: focused
-                              ? Colors.white.withValues(alpha: .09)
+                              ? KColors.onArt.withValues(alpha: .09)
                               : Colors.transparent,
                           child: Row(
                             children: [
