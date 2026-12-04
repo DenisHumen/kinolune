@@ -9,7 +9,7 @@
 //!
 //! libsmb2 (LGPL) is loaded at run time through [`pa_smb2`]; without it
 //! [`SmbFs::new`] fails with [`ErrorKind::Unsupported`](pa_vfs::ErrorKind::Unsupported)
-//! and the rest of the app keeps working. Design: ADR-NNNN.
+//! and the rest of the app keeps working. Design: ADR-0033.
 //!
 //! ```no_run
 //! use pa_vfs::{ByteSource, Vfs, VfsPath};

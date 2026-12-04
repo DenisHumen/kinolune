@@ -259,7 +259,7 @@ pub struct CoreTwitchLive {
     running: Mutex<Option<Running>>,
     /// Rust-side listeners of every event (TWI-019: AutoRecord), called on
     /// the monitor thread before the event goes to Dart. They get every
-    /// event, whatever profile is active (ADR-NNNN).
+    /// event, whatever profile is active (ADR-0071).
     observers: Arc<Mutex<Vec<Observer>>>,
     /// Whether an "X is live" alert may go to Dart now (the notify
     /// consumer); `None` lets every alert through (demo).
@@ -270,7 +270,7 @@ pub struct CoreTwitchLive {
 pub(crate) type Observer = Box<dyn Fn(&live::MonitorEvent) + Send + Sync>;
 
 /// Asked for every alert: `false` drops it (a restricted profile is
-/// active, ADR-NNNN).
+/// active, ADR-0071).
 pub(crate) type AlertGate = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// One monitor event: every observer (the record consumer) sees it; the
@@ -506,7 +506,7 @@ mod tests {
         m.stop();
     }
 
-    /// ADR-NNNN: a kid profile drops the alert for Dart, never the event
+    /// ADR-0071: a kid profile drops the alert for Dart, never the event
     /// for the record consumer.
     #[test]
     fn gated_alerts_still_reach_the_record_consumer() {

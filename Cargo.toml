@@ -84,7 +84,7 @@ rusqlite = { version = "0.42", features = ["bundled"] }
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 # SFTP backend (pa-vfs-sftp, NET-006): ring instead of the default aws-lc;
 # `rsa` for RSA host and user keys (RUSTSEC-2023-0071 exception in deny.toml,
-# switchable in the app, ADR-NNNN).
+# switchable in the app, ADR-0083).
 russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }
 russh-sftp = "3.0"
 # Chromaprint audio fingerprints for AcoustID (pa-catalog, MUS-017): the

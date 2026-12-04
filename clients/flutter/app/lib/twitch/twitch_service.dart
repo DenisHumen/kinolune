@@ -934,7 +934,7 @@ class TwitchService extends ChangeNotifier {
     return c.stream;
   }
 
-  // ----- Follow on Twitch (TWI-033, ADR-NNNN) --------------------------------
+  // ----- Follow on Twitch (TWI-033, ADR-0177) --------------------------------
 
   /// Logins the signed-in user follows on Twitch, as Helix last said
   /// (`channels/followed`); null: not known yet.
@@ -943,7 +943,7 @@ class TwitchService extends ChangeNotifier {
 
   /// Whether the signed-in user follows [login] on Twitch: null without a
   /// sign-in or before the first `channels/followed` answer. Helix can only
-  /// read follows; following happens on Twitch itself (ADR-NNNN).
+  /// read follows; following happens on Twitch itself (ADR-0177).
   bool? followsOnTwitch(String login) {
     final a = account;
     if (a == null || _followedOf != a.userId) return null;

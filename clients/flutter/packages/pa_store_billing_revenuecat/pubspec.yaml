@@ -2,7 +2,7 @@
 #
 # Same package name as ../pa_store_billing on purpose: store release builds
 # swap this variant in with a pubspec_overrides.yaml (docs/dev/store-purchases.md,
-# ADR-NNNN), so full builds never link the store SDK.
+# ADR-0220), so full builds never link the store SDK.
 name: pa_store_billing
 description: "Kinolune+ store billing for store builds (SUB-016): App Store and Google Play through RevenueCat purchases_flutter (MIT)."
 version: 0.1.0

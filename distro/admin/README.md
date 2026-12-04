@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 # distro/admin — `alpha-admin`, бэкенд админки NAS-ОС (Go)
 
-Один REST/JSON API для веб-админки (DIST-014) и вкладки «Сервер» в клиентском приложении: вход пользователями ОС, состояние и действия над системой через её штатные D-Bus API (systemd, NetworkManager, firewalld, UDisks2, logind), прокси к агенту обновлений `alpha-updated`. Исследование — [05 §5.1](../../docs/research/05-nas-linux-distro.md), решения — [ADR-0176](../../docs/adr/NNNN-alpha-admin-backend.md), фаза 0 — [ADR-0010](../../docs/adr/0010-nas-os-phase0.md).
+Один REST/JSON API для веб-админки (DIST-014) и вкладки «Сервер» в клиентском приложении: вход пользователями ОС, состояние и действия над системой через её штатные D-Bus API (systemd, NetworkManager, firewalld, UDisks2, logind), прокси к агенту обновлений `alpha-updated`. Исследование — [05 §5.1](../../docs/research/05-nas-linux-distro.md), решения — [ADR-0165](../../docs/adr/0165-alpha-admin-backend.md), фаза 0 — [ADR-0010](../../docs/adr/0010-nas-os-phase0.md).
 
 API описан в [`internal/server/openapi.yaml`](internal/server/openapi.yaml); работающий сервис отдаёт его по `GET /api/v1/openapi.yaml`.
 

@@ -12,7 +12,7 @@
 //! 1. **No client id** ([`CoreTwitch::open`] with `None`): local data only —
 //!    cached streamers, VODs and chapters, favourites, progress, search of
 //!    the cache. The app keeps favourites added by channel name itself
-//!    (by login, ADR-NNNN) and resolves them once Helix is reachable.
+//!    (by login, ADR-0049) and resolves them once Helix is reachable.
 //! 2. **Client id, signed out**: [`CoreTwitch::start_login`] and
 //!    [`CoreTwitch::poll_login`] (QR and `user_code`).
 //! 3. **Signed in**: every Helix call below; answers are also written into
@@ -1668,7 +1668,7 @@ impl CoreTwitch {
     /// The live monitor of the running app (EventSub + polling, TWI-009);
     /// start it with `events`. Needs a sign-in.
     ///
-    /// It has two consumers (ADR-NNNN). The record rules (TWI-019,
+    /// It has two consumers (ADR-0071). The record rules (TWI-019,
     /// `CoreTwitchDownloads::follow_live`) belong to the household and see
     /// every event whatever profile is active. The "X is live" alerts
     /// streamed to Dart are dropped while a restricted (kid) profile is
@@ -1927,7 +1927,7 @@ mod tests {
             kid_id = kid.id;
         }
         assert!(!core.live_notifications_allowed().unwrap());
-        // ADR-NNNN: the monitor itself stays available (it feeds the
+        // ADR-0071: the monitor itself stays available (it feeds the
         // household's record rules), only its alerts are gated, at once
         // and without a restart.
         assert!(core.live_monitor().is_ok());

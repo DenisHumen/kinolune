@@ -72,7 +72,7 @@ use crate::Error;
 /// Default port: 8487, unassigned by IANA (8475–8499 is free) and not used
 /// by Jellyfin/Emby (8096, 8920), Plex (32400), Syncthing (8384), NAS admin
 /// UIs (5000/5001, 8080) or the *arr apps, so they can run side by side.
-/// ADR-NNNN.
+/// ADR-0029.
 pub const DEFAULT_PORT: u16 = 8487;
 
 /// Default address: every IPv4 interface, so devices at home find the server
@@ -419,7 +419,7 @@ impl Default for TranscodeConfig {
     }
 }
 
-/// Family of equal servers (`[family]`, SRV-022, ADR-NNNN): servers with the
+/// Family of equal servers (`[family]`, SRV-022, ADR-0193): servers with the
 /// same key sync user state and accounts with each other, no leader.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]

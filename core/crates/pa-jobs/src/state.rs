@@ -47,7 +47,7 @@ impl JobState {
     /// Every allowed transition `(from, to)`.
     ///
     /// The edges of the diagram in docs/dev/architecture.md plus a few the
-    /// diagram leaves implicit (ADR-NNNN):
+    /// diagram leaves implicit (ADR-0028):
     ///
     /// - `running → queued`: the process died while the job ran; on the next
     ///   start it is queued again and resumes from its checkpoint;

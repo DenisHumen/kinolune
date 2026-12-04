@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Twitch sign-in on all of the family's devices (TWI-045, ADR-NNNN).
+//! Twitch sign-in on all of the family's devices (TWI-045, ADR-0205).
 //!
 //! One token pair per profile, in the last-writer-wins register
 //! `twitch_auth/<profile>`:

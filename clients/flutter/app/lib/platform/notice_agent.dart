@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The background half of «Найден новый сервер» (SRV-023, ADR-NNNN): what
+// The background half of «Найден новый сервер» (SRV-023, ADR-0192): what
 // tells the user about a new server while the app is closed.
 // * Linux — the light agent: the app's own executable with
 //   `--notice-agent --data-dir <dir>`, started at login by an XDG

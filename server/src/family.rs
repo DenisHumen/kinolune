@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Family of equal servers (SRV-022, ADR-NNNN «Семья серверов»).
+//! Family of equal servers (SRV-022, ADR-0193 «Семья серверов»).
 //!
 //! Servers with the same family key (`[family] key`) are one family: each
 //! keeps its own files, user state (progress, watched, lists, profiles of

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Kinolune+ checkout on the site (SUB-010, ADR-NNNN): Paddle Billing as the
+// Kinolune+ checkout on the site (SUB-010, ADR-0218): Paddle Billing as the
 // merchant of record, SANDBOX only for now.
 //
 // Hidden: the checkout pages are built only with SITE_PLUS=1, the site's

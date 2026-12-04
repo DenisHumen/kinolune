@@ -3,7 +3,7 @@
 # META-023: regression threshold of the filename parser (pa-recognition) on
 # the test cases of guessit (LGPL-3.0) and anitomy (MPL-2.0). The upstream
 # files are fetched at pinned commits with SHA-256 checks and never stored in
-# the repository (ADR NNNN); the job fails when the guessit case accuracy
+# the repository (ADR-0182); the job fails when the guessit case accuracy
 # drops below 85 %. Fork-safe: `pull_request` only, read-only token, no
 # secrets, every action pinned to a full commit SHA.
 name: Parser external cases

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-010: a fake account backend (the calls of ADR-NNNN) on loopback HTTP,
+// SUB-010: a fake account backend (the calls of ADR-0222) on loopback HTTP,
 // so tests drive the real HttpAccountBackend without a network. The real
 // backend lives in a private repository; this fake only answers in its
 // shapes. Test mode only: fake tokens, fake accounts, no provider is

@@ -27,7 +27,7 @@
 //!
 //! Self-signed certificates: see [`TlsTrust`] and [`fetch_fingerprint`].
 //! The design choices (blocking reqwest, own redirect and Digest handling,
-//! TOFU pinning) are recorded in ADR-NNNN.
+//! TOFU pinning) are recorded in ADR-0031.
 
 mod auth;
 mod client;

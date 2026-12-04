@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Typing on the TV from a phone (UI-027, ADR-NNNN). On a TV, any text field
+// Typing on the TV from a phone (UI-027, ADR-0091). On a TV, any text field
 // that takes the focus (search, a source's address and password, a PIN,
 // a sign-in) asks the paired devices for input through pa-sync; nothing in
 // the screens changes, [TvRemoteInput] follows the focus. On a phone,

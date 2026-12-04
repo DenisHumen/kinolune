@@ -152,7 +152,9 @@ impl DeviceKey {
     }
 
     /// The seed as base64url, to keep in the secret store (`pa-secrets`
-    /// `SecretString`). Never log it.
+    /// `SecretString`). Never log it, never send it anywhere: whoever has
+    /// it is this device for the backend. Keep it only in the platform's
+    /// secret store and drop the returned string as soon as it is stored.
     pub fn to_secret(&self) -> String {
         B64.encode(self.0.to_bytes())
     }
@@ -184,7 +186,7 @@ impl DeviceKey {
         now_ms: i64,
         nonce: &str,
     ) -> Result<String, ProofError> {
-        if !valid_nonce(nonce) {
+        if !valid_nonce(nonce) || now_ms < 0 {
             return Err(ProofError::Malformed);
         }
         let input = request.signing_input(now_ms, nonce)?;
@@ -249,7 +251,13 @@ pub fn verify_proof(
     if version != PROOF_PREFIX || !valid_nonce(nonce) {
         return Err(ProofError::Malformed);
     }
-    if ts.is_empty() || ts.len() > 16 || !ts.bytes().all(|b| b.is_ascii_digit()) {
+    // One spelling per time: `007` and `7` would be two different headers
+    // carrying the same signature.
+    if ts.is_empty()
+        || ts.len() > 16
+        || !ts.bytes().all(|b| b.is_ascii_digit())
+        || (ts.len() > 1 && ts.starts_with('0'))
+    {
         return Err(ProofError::Malformed);
     }
     let ts_ms: i64 = ts.parse().map_err(|_| ProofError::Malformed)?;

@@ -159,6 +159,48 @@ fn expired_and_future_tokens_are_refused() {
     assert_eq!(v.verify(&s.sign(&c), NOW), Err(TokenError::Malformed));
 }
 
+/// QA-024: a correctly signed token that claims to live far longer than
+/// the backend ever issues is refused — by the app and by a service.
+#[test]
+fn tokens_that_live_too_long_are_refused() {
+    let (s, v) = app();
+    let mut c = app_claims();
+    c.exp_ms = c.iat_ms + pa_plus_token::MAX_APP_TOKEN_LIFE_MS;
+    assert!(v.verify(&s.sign(&c), NOW).is_ok());
+    c.exp_ms += 1;
+    assert_eq!(v.verify(&s.sign(&c), NOW), Err(TokenError::Malformed));
+    c.exp_ms = i64::MAX;
+    assert_eq!(v.verify(&s.sign(&c), NOW), Err(TokenError::Malformed));
+    let (s, v) = service("relay");
+    let mut c = service_claims("relay");
+    c.exp_ms = c.iat_ms + pa_plus_token::MAX_SERVICE_TOKEN_LIFE_MS;
+    assert!(v.verify(&s.sign(&c), NOW).is_ok());
+    c.exp_ms += 1;
+    assert_eq!(v.verify(&s.sign(&c), NOW), Err(TokenError::Malformed));
+}
+
+/// QA-024: the app shows Kinolune+ only from a token issued to this
+/// account and this device, and not with the clock set back to before the
+/// token existed.
+#[test]
+fn a_copied_token_or_a_clock_set_back_shows_nothing() {
+    let k = device();
+    let mut c = app_claims();
+    assert!(c.issued_to(&c.sub, None));
+    assert!(c.issued_to(&c.sub, Some(&k.thumbprint())));
+    assert!(!c.issued_to("another-account", None));
+    c.cnf = Some(k.thumbprint());
+    assert!(c.issued_to(&c.sub, Some(&k.thumbprint())));
+    assert!(!c.issued_to(&c.sub, None));
+    let other = DeviceKey::from_seed(&[43; 32]);
+    assert!(!c.issued_to(&c.sub, Some(&other.thumbprint())));
+    // Offline grace: fine at issue time and later, gone before `iat`.
+    assert!(c.plus_with_grace_at(c.iat_ms));
+    assert!(c.plus_with_grace_at(c.iat_ms - 60_000));
+    assert!(!c.plus_with_grace_at(c.iat_ms - 6 * 60_000));
+    assert!(!c.plus_with_grace_at(0));
+}
+
 #[test]
 fn app_token_is_refused_by_a_service() {
     // Same key on both sides would be a deployment error; even then the
@@ -330,6 +372,29 @@ fn old_and_future_proofs_are_refused() {
     assert_eq!(
         verify_proof(&future, &r, NOW, Some(&k.thumbprint())),
         Err(ProofError::Stale)
+    );
+}
+
+/// QA-024: one spelling per proof — a time with leading zeros would be a
+/// second header with the same signature.
+#[test]
+fn proof_time_has_one_spelling() {
+    let k = device();
+    let r = request("t", b"");
+    let h = k.prove_with_nonce(&r, NOW, NONCE).unwrap();
+    let parts: Vec<&str> = h.split('.').collect();
+    let padded = format!(
+        "{}.{}.0{}.{}.{}",
+        parts[0], parts[1], parts[2], parts[3], parts[4]
+    );
+    assert_eq!(
+        verify_proof(&padded, &r, NOW, None),
+        Err(ProofError::Malformed)
+    );
+    assert!(verify_proof(&h, &r, NOW, None).is_ok());
+    assert_eq!(
+        k.prove_with_nonce(&r, -1, NONCE),
+        Err(ProofError::Malformed)
     );
 }
 

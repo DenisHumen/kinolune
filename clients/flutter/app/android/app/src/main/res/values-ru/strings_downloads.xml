@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-<!-- NET-019 (ADR-NNNN): уведомление фоновых загрузок. -->
+<!-- NET-019 (ADR-0072): уведомление фоновых загрузок. -->
 <resources>
     <string name="downloads_channel">Загрузки</string>
     <string name="downloads_title">Загрузка</string>

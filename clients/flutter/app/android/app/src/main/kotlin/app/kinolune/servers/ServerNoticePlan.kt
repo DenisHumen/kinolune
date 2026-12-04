@@ -2,7 +2,7 @@
 package app.kinolune.servers
 
 /**
- * What the Android LAN check (SRV-023, ADR-NNNN) decides, without Android: which of the servers it found get a
+ * What the Android LAN check (SRV-023, ADR-0192) decides, without Android: which of the servers it found get a
  * notification, and the files it shares with the app — `preferences.json` (the switch, the UI language) and
  * `server-notices.json` (servers already shown, `{"v":1,"seen":{"<id>":<unix s>}}`, also written by the app and
  * the desktop agent). Ids are `[A-Za-z0-9_-]{1,64}`, so the small JSON here is read with patterns.

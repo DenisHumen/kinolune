@@ -9,7 +9,7 @@
 //! [`sync::PATH`]). The HTTP API is described by OpenAPI 3.1 generated from
 //! the handlers ([`api`], `docs/api/openapi.json`, SRV-002).
 //!
-//! Transport (SRV-004, ADR-NNNN): HTTPS by default with a self-signed
+//! Transport (SRV-004, ADR-0029): HTTPS by default with a self-signed
 //! certificate ([`tls`]) whose fingerprint clients pin; the server announces
 //! itself on mDNS as `_projectalpha._tcp` with that fingerprint in TXT `fp`
 //! ([`announce`]). Plain HTTP only with `[tls] enabled = false`.

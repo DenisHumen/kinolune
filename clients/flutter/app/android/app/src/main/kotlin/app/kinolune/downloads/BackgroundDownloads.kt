@@ -17,7 +17,7 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Background downloads on Android (ADR-NNNN): the bridge between the job queue in Dart and the platform.
+ * Background downloads on Android (ADR-0072): the bridge between the job queue in Dart and the platform.
  *
  * The offline copies (NET-019) run in the Rust job queue of the process; Dart reports what is in it (`update`,
  * a [DownloadSnapshot]) and this object keeps the process going: a foreground service of type `dataSync`

@@ -3,7 +3,7 @@
 // Package samba renders the Samba configuration of Kinolune OS (DIST-018)
 // from a few typed settings. Only the root helper (alpha-admin-priv) writes
 // the result; the web daemon never sends configuration text, so it cannot
-// smuggle directives like "root preexec" into smb.conf (see ADR-NNNN).
+// smuggle directives like "root preexec" into smb.conf (see ADR-0172).
 //
 // The static /etc/samba/smb.conf ends its [global] section with
 //

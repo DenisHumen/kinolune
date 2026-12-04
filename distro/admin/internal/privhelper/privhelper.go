@@ -2,7 +2,7 @@
 
 // Package privhelper is the root helper of the admin backend for what has no
 // D-Bus API with polkit: OS users of the NAS, the Samba password database
-// and configuration, and SSH on/off (DIST-018, ADR-NNNN).
+// and configuration, and SSH on/off (DIST-018, ADR-0172).
 //
 // The helper (cmd/alpha-admin-priv) is started by systemd for each
 // connection on /run/alpha-admin/priv.sock (alpha-admin-priv.socket,

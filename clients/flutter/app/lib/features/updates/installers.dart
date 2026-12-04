@@ -33,7 +33,7 @@ enum InstallOutcome {
   needsPermission,
 
   /// The APK is signed with another key than the installed app: Android
-  /// would refuse it. Reinstalling is the only way (ADR-NNNN, PKG-009).
+  /// would refuse it. Reinstalling is the only way (ADR-0088, PKG-009).
   signatureMismatch,
 
   /// The user cancelled the system dialog.

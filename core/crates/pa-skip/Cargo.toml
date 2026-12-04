@@ -11,7 +11,7 @@ publish.workspace = true
 
 # Audio and pictures are decoded by the LGPL FFmpeg that pa-probe loads at
 # run time; the fingerprint, matching and picture analysis are pure Rust
-# (no Chromaprint, ADR-NNNN).
+# (no Chromaprint, ADR-0058).
 [dependencies]
 pa-library = { path = "../pa-library" }
 pa-probe = { path = "../pa-probe" }

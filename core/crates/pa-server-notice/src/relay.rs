@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The push relay seam (Kinolune+, off; SRV-023, ADR-NNNN).
+//! The push relay seam (Kinolune+, off; SRV-023, ADR-0192).
 //!
 //! The relay is a Kinolune+ cloud service; it lives in the private backend
 //! repository, this crate has only the client side. Protocol: a device

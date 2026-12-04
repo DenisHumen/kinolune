@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-010 (ADR-NNNN): the cloud account of this device — sign in with Apple
+// SUB-010 (ADR-0222): the cloud account of this device — sign in with Apple
 // or Google through the browser, the subscription status, sign out, delete
 // the account, export its data. The session (token, last known account and
 // subscription) lives in the platform keystore, so a subscription keeps

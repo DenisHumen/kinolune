@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The server family from an app (SRV-025, ADR-NNNN «Семья серверов из
+//! The server family from an app (SRV-025, ADR-0194 «Семья серверов из
 //! приложения»).
 //!
 //! SRV-022 put the family key into the config file only. Here the owner

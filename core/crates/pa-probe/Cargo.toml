@@ -10,7 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 # FFmpeg is LGPL: it is never linked at build time. `libloading` opens the
-# shared libraries built by tools/ffmpeg at run time (ADR-NNNN), so the
+# shared libraries built by tools/ffmpeg at run time (ADR-0034), so the
 # workspace builds and tests without them and they stay replaceable files.
 [dependencies]
 libloading.workspace = true

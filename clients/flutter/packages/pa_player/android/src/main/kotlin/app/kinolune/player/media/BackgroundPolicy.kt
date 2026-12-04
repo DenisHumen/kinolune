@@ -2,7 +2,7 @@
 package app.kinolune.player.media
 
 /**
- * What happens to playback when the app's UI goes away (ADR-NNNN): the activity is destroyed or the task is swiped
+ * What happens to playback when the app's UI goes away (ADR-0068): the activity is destroyed or the task is swiped
  * away from Recents while the Flutter engine, which runs the libmpv players, may live on without it.
  *
  * Music keeps the engine (and so the player and its queue) alive, playing or paused, until the user stops it from

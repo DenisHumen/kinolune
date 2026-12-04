@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Windows native libraries for package:media_kit_video (PKG-020, ADR-NNNN):
+# Windows native libraries for package:media_kit_video (PKG-020, ADR-0093):
 # our LGPL-2.1 libmpv + FFmpeg (tools/mpv) and ANGLE, prepared in libs/ by
 # packaging/app/windows/mpv-libs.sh. Nothing is downloaded here.
 cmake_minimum_required(VERSION 3.14)

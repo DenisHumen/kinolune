@@ -65,7 +65,7 @@ class PipController(private val send: (Map<String, Any?>) -> Unit) {
 
     /**
      * [gone]: the activity is destroyed (the task swiped away, maybe straight from the PiP window). The engine may
-     * outlive it (ADR-NNNN), so Dart hears that the PiP window is closed: no mode change comes any more.
+     * outlive it (ADR-0068), so Dart hears that the PiP window is closed: no mode change comes any more.
      */
     fun detach(gone: Boolean = false) {
         if (gone && inPip) {

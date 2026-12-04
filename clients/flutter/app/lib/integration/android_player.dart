@@ -6,7 +6,7 @@ import 'package:pa_player_android/pa_player_android.dart';
 
 import 'library.dart';
 
-/// Which player plays videos on Android (PLAY-AND-003, ADR-NNNN).
+/// Which player plays videos on Android (PLAY-AND-003, ADR-0179).
 enum AndroidPlayer {
   /// media_kit (libmpv) with the app's OSD.
   standard,

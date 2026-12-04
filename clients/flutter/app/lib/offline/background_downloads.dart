@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Background downloads on Android (NET-019, ADR-NNNN). The offline copies
+// Background downloads on Android (NET-019, ADR-0072). The offline copies
 // run in the Rust job queue of the process; this binding tells the Android
 // host what is in the queue (channel `app.kinolune/downloads`, `update`),
 // so it keeps the process going in a foreground service of type dataSync

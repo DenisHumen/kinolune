@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 name: pa_purchases
-description: "Kinolune+ purchases (SUB-016): the store-neutral API of plans, purchases, restore and the backend entitlement token exchange, with fakes for tests. Pure Dart: no store SDK here (ADR-NNNN store purchases)."
+description: "Kinolune+ purchases (SUB-016): the store-neutral API of plans, purchases, restore and the backend entitlement token exchange, with fakes for tests. Pure Dart: no store SDK here (ADR-0220 store purchases)."
 version: 0.1.0
 publish_to: none
 

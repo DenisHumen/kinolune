@@ -97,7 +97,7 @@ class MediaKitEngine
   static final Set<MediaKitEngine> _live = {};
 
   /// Disposes every engine still alive: the host is about to destroy the
-  /// Flutter engine (ADR-NNNN), and libmpv must not call back into a dead
+  /// Flutter engine (ADR-0068), and libmpv must not call back into a dead
   /// isolate.
   static Future<void> disposeAll() async {
     final all = _live.toList();
@@ -1160,7 +1160,7 @@ class MediaKitEngine
   }
 }
 
-/// Channel `app.kinolune/engine`, method `shutdown` (ADR-NNNN): the Android
+/// Channel `app.kinolune/engine`, method `shutdown` (ADR-0068): the Android
 /// host destroys a Flutter engine that outlived its activity only after the
 /// libmpv players in it are gone; a player left running would call back
 /// into the dead isolate and crash the process.

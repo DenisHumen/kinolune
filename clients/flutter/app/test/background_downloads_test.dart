@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// NET-019 (ADR-NNNN): the binding of the download queue to the Android
+// NET-019 (ADR-0072): the binding of the download queue to the Android
 // host — counts reported over `app.kinolune/downloads`, pause / resume /
 // cancel from the notification, and the Battery Saver hold while no UI is
 // visible (kept in preferences across a restart).

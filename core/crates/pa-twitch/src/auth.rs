@@ -30,7 +30,7 @@
 //!   the user enables sending chat messages, [`SCOPE_CLIPS_EDIT`] only on the
 //!   first "Clip" press (TWI-040).
 //!
-//! - **Family devices (TWI-045, ADR-NNNN).** With a [`TokenSync`] hook the
+//! - **Family devices (TWI-045, ADR-0205).** With a [`TokenSync`] hook the
 //!   pair is shared with the user's own paired devices over `pa-sync`,
 //!   sealed with the family key (`pa_sync::twitch_auth`): a new pair (sign
 //!   in, refresh) is published, a pair of another device is taken with

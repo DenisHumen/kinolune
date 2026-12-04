@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Library uploads visible on every device (LIB-028, ADR-NNNN) for Dart:
+//! Library uploads visible on every device (LIB-028, ADR-0173) for Dart:
 //! the durable steps of an upload (the grey card), the guess before
 //! copying and the provider search behind «Не то». Live progress is on
 //! `CoreSync` (`upload_report`, `upload_watch`, `uploads`).

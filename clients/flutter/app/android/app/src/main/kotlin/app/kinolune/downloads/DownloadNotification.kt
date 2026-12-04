@@ -13,7 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import app.kinolune.R
 
-/** The progress notification of the background downloads, with Pause / Resume and Cancel (ADR-NNNN). */
+/** The progress notification of the background downloads, with Pause / Resume and Cancel (ADR-0072). */
 object DownloadNotification {
     const val ID = 0x4b4c_0019
     private const val CHANNEL_ID = "downloads"
