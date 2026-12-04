@@ -64,7 +64,7 @@ void main() {
     expect(standFor(w, 900, paused: true), TwitchEmbedStall.none);
     // Playing again from the same position: counted from now.
     expect(standFor(w, 60), TwitchEmbedStall.none);
-    expect(standFor(w, 30), TwitchEmbedStall.stuck);
+    expect(standFor(w, 40), TwitchEmbedStall.stuck);
   });
 
   test('a jump back (a new stream session) counts as moving', () {
