@@ -76,6 +76,10 @@ abstract class Preferences {
   /// absent = medium.
   static const hapticsIntensity = 'haptics_intensity';
 
+  /// 'true' / 'false': «Звуки интерфейса» (UI-065); absent = on for TV,
+  /// off elsewhere (`UiSounds.onByDefault`).
+  static const uiSounds = 'ui_sounds';
+
   /// Seconds the player's skip buttons, arrow keys and double tap jump
   /// (UI-013); absent = 10.
   static const skipSeconds = 'playback_skip_seconds';

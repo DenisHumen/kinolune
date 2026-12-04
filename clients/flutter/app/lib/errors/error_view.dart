@@ -6,6 +6,7 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../diagnostics/status_screen.dart' show openStatusScreen;
 import '../l10n/l10n.dart';
@@ -146,7 +147,13 @@ class FriendlyErrorView extends StatelessWidget {
     );
     // UI-062: a full error screen is felt once; small errors inside cards
     // (several sources at once) are not.
-    return compact ? view : HapticOnShow(event: HapticEvent.error, child: view);
+    // UI-065: the gentle error sound on TV, once, with the haptic.
+    return compact
+        ? view
+        : HapticOnShow(
+            event: HapticEvent.error,
+            child: UiSoundOnShow(sound: UiSound.error, child: view),
+          );
   }
 }
 

@@ -6,6 +6,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
@@ -175,9 +176,11 @@ class SettingsSwitchTile extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
 
-  /// UI-062: a firm click on, a lighter tick off.
+  /// UI-062: a firm click on, a lighter tick off; UI-065: the sound of a
+  /// switch on TV.
   void _toggle(bool on) {
     Haptics.play(on ? HapticEvent.toggleOn : HapticEvent.toggleOff);
+    UiSounds.play(on ? UiSound.toggleOn : UiSound.toggleOff);
     onChanged(on);
   }
 

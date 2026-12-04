@@ -132,6 +132,13 @@ precedence = "closest"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
 
+# UI-065: interface sounds synthesised by design/sounds/generate.py (ours).
+[[annotations]]
+path = ["design/sounds/generated/*.wav", "clients/flutter/packages/pa_ui_sounds/assets/sounds/*.wav"]
+precedence = "closest"
+SPDX-FileCopyrightText = "project_alpha contributors"
+SPDX-License-Identifier = "MPL-2.0"
+
 # Third-party screenshots kept TEMPORARILY as design references (owner
 # 2026-11-23): no licence is granted, rights belong to their owners, remove
 # when the citing task is done. island-remote-reference.jpg — UI-050/UI-051.

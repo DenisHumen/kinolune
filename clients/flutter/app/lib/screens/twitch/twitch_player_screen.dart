@@ -59,6 +59,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart' show RustLibrary;
 import 'package:pa_player/pa_player.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../../config.dart';
 import '../../flavor.dart';
@@ -434,6 +435,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       widget.onMinimize != null &&
       FormFactorScope.of(context) != FormFactor.tv;
 
+  // UI-065: no interface sounds while this video plays.
+  final _quietSounds = UiSounds.instance.holdQuiet();
+
   @override
   void initState() {
     super.initState();
@@ -633,6 +637,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
 
   @override
   void dispose() {
+    _quietSounds();
     _services.sleepTimer.cancel();
     _unfollowEngine();
     _replay?.close();
