@@ -66,14 +66,14 @@ class _TvFocusEngineState extends State<TvFocusEngine> {
     super.dispose();
   }
 
-  static const _selectKeys = {
+  static final _selectKeys = {
     LogicalKeyboardKey.select,
     LogicalKeyboardKey.enter,
     LogicalKeyboardKey.numpadEnter,
     LogicalKeyboardKey.gameButtonA,
   };
 
-  static const _backKeys = {
+  static final _backKeys = {
     LogicalKeyboardKey.goBack,
     LogicalKeyboardKey.escape,
     LogicalKeyboardKey.gameButtonB,
