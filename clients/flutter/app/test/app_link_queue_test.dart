@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// BUG-061: links of the cold start are not lost and not opened too early.
+// * The queue keeps a link until a shell takes it; one the shell could not
+//   take (it went away) waits for the next shell, in order.
+// * A link that comes during the first-run setup opens after it.
+// * A stream asked for before the embed has checked its runtime waits for
+//   that check and plays in the embed, not «Open on Twitch» with "playback
+//   comes in later versions".
+
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/app_links.dart';
+import 'package:kinolune/screens/onboarding_screen.dart';
+import 'package:kinolune/screens/search_screen.dart';
+import 'package:kinolune/screens/twitch/twitch_embed_screen.dart';
+import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/twitch/twitch_embed.dart';
+import 'package:kinolune/twitch/twitch_service.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/test_app.dart';
+
+final _en = lookupAppLocalizations(const Locale('en'));
+
+AppShellState _shell(WidgetTester t) =>
+    t.state<AppShellState>(find.byType(AppShell));
+
+void main() {
+  tearDown(() {
+    AppLinkQueue.instance.reset();
+    LaunchLinks.reset();
+  });
+
+  group('AppLinkQueue', () {
+    test('keeps links until a taker comes, then opens them in order', () async {
+      final q = AppLinkQueue();
+      q
+        ..add(const SearchLink('a'))
+        ..add(const ItemLink('b'));
+      await pumpEventQueue();
+      expect(q.pending, hasLength(2));
+
+      final taken = <AppLink>[];
+      q.attach((l) async {
+        taken.add(l);
+        return true;
+      });
+      await pumpEventQueue();
+      expect(taken.map((l) => l.runtimeType), [SearchLink, ItemLink]);
+      expect(q.pending, isEmpty);
+    });
+
+    test('a shell that went away leaves the link to the next one', () async {
+      final q = AppLinkQueue();
+      final gone = Completer<bool>();
+      Future<bool> first(AppLink _) => gone.future;
+      q
+        ..attach(first)
+        ..add(const TwitchLiveLink('somechannel'));
+      await pumpEventQueue();
+      expect(q.pending, hasLength(1));
+
+      // The new shell comes before the old one has answered.
+      final taken = <AppLink>[];
+      Future<bool> second(AppLink l) async {
+        taken.add(l);
+        return true;
+      }
+
+      q
+        ..attach(second)
+        ..detach(first);
+      gone.complete(false);
+      await pumpEventQueue();
+      expect(taken.single, isA<TwitchLiveLink>());
+      expect(q.pending, isEmpty);
+    });
+
+    test('a taker that says no keeps the link without spinning', () async {
+      final q = AppLinkQueue();
+      var asked = 0;
+      Future<bool> no(AppLink _) async {
+        asked++;
+        return false;
+      }
+
+      q
+        ..attach(no)
+        ..add(const SearchLink('x'));
+      await pumpEventQueue();
+      expect(asked, 1);
+      expect(q.pending, hasLength(1));
+      q.detach(no);
+      q.add(const SearchLink('y'));
+      await pumpEventQueue();
+      expect(asked, 1);
+      expect(q.pending, hasLength(2));
+    });
+  });
+
+  group('players settled', () {
+    test(
+      'the embed registration holds the route from its first line',
+      () async {
+        final services = await twitchServices();
+        final twitch = services.twitch;
+        expect(twitch.playersSettled, isTrue);
+        final runtime = Completer<bool>();
+        final registration = registerTwitchEmbed(
+          twitch,
+          engine: TwitchEmbedEngine.webKitGtk,
+          available: (_) => runtime.future,
+        );
+        // Synchronously, as main() starts it before runApp.
+        expect(twitch.playersSettled, isFalse);
+        var settled = false;
+        unawaited(twitch.whenPlayersSettled.then((_) => settled = true));
+        await pumpEventQueue();
+        expect(settled, isFalse);
+        expect(twitch.playRoute, TwitchPlayRoute.openOnTwitch);
+
+        runtime.complete(true);
+        await registration;
+        await pumpEventQueue();
+        expect(settled, isTrue);
+        expect(twitch.playersSettled, isTrue);
+        expect(twitch.playRoute, TwitchPlayRoute.embed);
+      },
+    );
+
+    test('a failed runtime check settles too', () async {
+      final services = await twitchServices();
+      await registerTwitchEmbed(
+        services.twitch,
+        engine: TwitchEmbedEngine.webKitGtk,
+        available: (_) async => throw StateError('no gtk'),
+      );
+      expect(services.twitch.playersSettled, isTrue);
+      expect(services.twitch.embedMissing, TwitchEmbedMissing.webKitGtk);
+    });
+  });
+
+  group('cold start', () {
+    testWidgets('a live link before the embed is registered plays in the '
+        'embed, not «Open on Twitch»', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final services = await twitchServices();
+      final twitch = services.twitch;
+      // As main() does: the embed checks its runtime after start.
+      final runtime = Completer<void>();
+      final opened = <TwitchPlayTarget>[];
+      unawaited(
+        twitch.settingUpPlayers(() async {
+          await runtime.future;
+          twitch.embedPlayer = (context, target) async => opened.add(target);
+        }),
+      );
+      // The link of the first start, there before the shell.
+      LaunchLinks.reset(initial: ['kinolune://twitch/live/somechannel']);
+      await t.pumpWidget(testApp(services));
+      await settle(t);
+      expect(find.text(_en.twitchPlayerLater), findsNothing);
+      expect(opened, isEmpty);
+
+      runtime.complete();
+      await settle(t);
+      expect(find.text(_en.twitchPlayerLater), findsNothing);
+      expect(opened.single.login, 'somechannel');
+      expect(AppLinkQueue.instance.pending, isEmpty);
+    });
+
+    testWidgets('without any player after the check: «Open on Twitch»', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 800));
+      final services = await twitchServices();
+      final runtime = Completer<void>();
+      unawaited(services.twitch.settingUpPlayers(() => runtime.future));
+      LaunchLinks.reset(initial: ['kinolune://twitch/live/somechannel']);
+      await t.pumpWidget(testApp(services));
+      await settle(t);
+      expect(find.text(_en.twitchPlayerLater), findsNothing);
+      runtime.complete();
+      await settle(t);
+      expect(find.text(_en.twitchPlayerLater), findsOneWidget);
+    });
+
+    testWidgets('links during the first-run setup open after it', (t) async {
+      setSurface(t, const Size(1280, 900));
+      final services = await demoServices(
+        empty: true,
+        preferences: MemoryPreferences(),
+      );
+      expect(services.onboardingPending, isTrue);
+      // A first-start argument and an Android intent during the setup.
+      LaunchLinks.reset(initial: ['kinolune://search?q=orbit']);
+      await t.pumpWidget(testApp(services));
+      await settle(t);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      AppLinkQueue.instance.add(const SearchLink('second'));
+      await settle(t);
+      expect(AppLinkQueue.instance.pending, hasLength(1));
+
+      await t.tap(find.byKey(const ValueKey('onboarding-next')));
+      await settle(t, 6);
+      await t.tap(find.byKey(const ValueKey('onboarding-skip')));
+      await settle(t);
+      expect(find.byType(OnboardingScreen), findsNothing);
+      expect(_shell(t).section, Section.search);
+      final queries = [
+        for (final s in t.widgetList<SearchScreen>(find.byType(SearchScreen)))
+          s.initialQuery,
+      ];
+      // Both were taken in order (the intent kept in the queue, then the
+      // first-start argument); each search opens over the section's root,
+      // so the last one stays on screen.
+      expect(queries, contains('orbit'));
+      expect(AppLinkQueue.instance.pending, isEmpty);
+    });
+  });
+}

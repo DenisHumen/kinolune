@@ -45,6 +45,7 @@ import '../sources/cloud_link.dart';
 import '../sources/discovery.dart';
 import '../sources/jellyfin_link.dart';
 import '../sources/kinolune_link.dart';
+import '../sources/remote_access.dart';
 import '../sources/server_family.dart';
 import '../sources/server_admin.dart';
 import '../sources/nextcloud_link.dart';
@@ -85,6 +86,7 @@ class AppServices extends ChangeNotifier {
     this.nextcloud,
     this.subsonic,
     this.kinolune,
+    this.remoteAccess,
     this.serverSetup,
     this.serverNotices,
     this.serverFamily,
@@ -508,6 +510,10 @@ class AppServices extends ChangeNotifier {
   /// The own Kinolune server (SRV-006): checking it and signing in; null
   /// without the Rust core.
   final KinoluneLink? kinolune;
+
+  /// Reaching the own servers outside the home (SRV-013): the switch and
+  /// relay of each; null without the Rust core.
+  final RemoteAccessLink? remoteAccess;
 
   /// Setting up the own server from the app (SRV-021): owner, folders,
   /// scans; null without the Rust core.

@@ -30,6 +30,7 @@ import 'music_tags.dart';
 import 'online_subtitles.dart';
 import 'open_library.dart';
 import 'play_parts.dart';
+import 'remote_access.dart';
 import 'playback_session.dart';
 import 'search_groups.dart';
 import 'skip_segments.dart';
@@ -73,6 +74,7 @@ class RustLibrary
         LibraryMusic,
         LibraryParts,
         LibraryDisc,
+        LibraryRemoteAccess,
         LibraryEpisodes,
         LibraryTrickplay,
         LibraryAnimeDb,
@@ -2429,6 +2431,30 @@ class RustLibrary
     final pr = await _core.twitchResume(itemId: key);
     return pr == null ? null : _progress(pr);
   }
+
+  @override
+  Future<RelayPlay?> relayPlay(LibraryItem item) async {
+    final base = _streamBase;
+    final file = base == null ? null : parseStreamUrl(base, item.playbackUri);
+    if (file == null) return null;
+    final (sourceId, relPath) = file;
+    final p = await _core.kinoluneRelayPlay(
+      sourceId: sourceId,
+      relPath: relPath,
+    );
+    if (!p.relayed) return null;
+    return RelayPlay(
+      relayed: true,
+      maxBitrateKbps: p.maxBitrateKbps,
+      uri: switch (p.path) {
+        final path? => streamUrl(base!, sourceId, path),
+        null => null,
+      },
+    );
+  }
+
+  @override
+  Future<void> networkChanged() => _core.kinoluneNetworkChanged();
 
   @override
   Future<DiscPlayback?> discPlayback(LibraryItem item) async {

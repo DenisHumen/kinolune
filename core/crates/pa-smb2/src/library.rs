@@ -26,6 +26,7 @@ impl fmt::Debug for Smb2Lib {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Smb2Lib")
             .field("origin", &self.origin)
+            .field("abi", &self.functions.abi)
             .finish_non_exhaustive()
     }
 }
@@ -47,15 +48,17 @@ pub fn default_names() -> &'static [&'static str] {
         ]
     } else if cfg!(target_os = "macos") {
         &[
-            "libsmb2.1.dylib",
-            "@rpath/libsmb2.1.dylib",
-            "@executable_path/../Frameworks/libsmb2.1.dylib",
+            "libsmb2.7.dylib",
+            "@rpath/libsmb2.7.dylib",
+            "@executable_path/../Frameworks/libsmb2.7.dylib",
             "libsmb2.dylib",
         ]
     } else if cfg!(windows) {
         &["libsmb2.dll", "smb2.dll"]
     } else {
-        &["libsmb2.so.1", "libsmb2.so"]
+        // 7.x (soname 7, what the apps bundle), then a distribution's 6.x
+        // (soname 1); `sys` handles both ABIs.
+        &["libsmb2.so.7", "libsmb2.so.1", "libsmb2.so"]
     }
 }
 
@@ -65,7 +68,7 @@ pub fn default_names() -> &'static [&'static str] {
 /// On Linux the app bundle (Flutter `bundle/`, the tar.gz, the AppImage)
 /// keeps its libraries in `lib/` beside the executable. `dlopen` from our
 /// own library does not search the executable's `RUNPATH`, so a bare
-/// `libsmb2.so.1` would only find a system copy; the bundled one must win.
+/// `libsmb2.so.7` would only find a system copy; the bundled one must win.
 /// Other platforms resolve the names of [`default_names`] inside the app
 /// already (APK `jniLibs`, `@rpath`, the exe directory on Windows).
 #[must_use]
@@ -79,7 +82,7 @@ pub fn bundled_paths() -> Vec<PathBuf> {
     else {
         return Vec::new();
     };
-    ["lib/libsmb2.so.1", "libsmb2.so.1"]
+    ["lib/libsmb2.so.7", "libsmb2.so.7"]
         .iter()
         .map(|name| dir.join(name))
         .filter(|path| path.is_file())
@@ -109,8 +112,8 @@ impl Smb2Lib {
         // with side effects beyond its own globals.
         let lib = unsafe { libloading::Library::new(path) }
             .map_err(|e| Error::library(format!("cannot load {origin}: {e}")))?;
-        // SAFETY: the file is expected to be libsmb2 6.x; a library that
-        // lacks one of the functions is rejected here.
+        // SAFETY: the file is expected to be libsmb2 6.x or 7.x; a library
+        // that lacks one of the functions is rejected here.
         let functions = unsafe { Functions::load(&lib) }
             .map_err(|e| Error::library(format!("{origin} is not a usable libsmb2: {e}")))?;
         Ok(Self {
@@ -164,5 +167,11 @@ impl Smb2Lib {
     #[must_use]
     pub fn origin(&self) -> &str {
         &self.origin
+    }
+
+    /// Which libsmb2 ABI the library has: the bundled 7.x or a system 6.x.
+    #[must_use]
+    pub fn abi(&self) -> crate::sys::Abi {
+        self.functions.abi
     }
 }

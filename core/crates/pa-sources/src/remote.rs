@@ -1,0 +1,821 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The own Kinolune server from outside the home (SRV-013, ADR-0225).
+//!
+//! Off by default. With the switch on, a Kinolune source is reached
+//! through `pa_remote::access::Access`: the home network first (its
+//! `/health` also tells the node id, relay mode and relay of the server,
+//! remembered in [`RemoteOptions::server`]), then the user's direct
+//! address, then a tunnel to the node id through the relay the user chose:
+//!
+//! - [`RelayChoice::None`]: no relay, only the home network and the direct
+//!   address (port forward, DDNS, reverse proxy);
+//! - [`RelayChoice::Builtin`]: the relay built into the server;
+//! - [`RelayChoice::Custom`]: the user's own relay;
+//! - [`RelayChoice::Plus`]: our relay (Kinolune+, SUB-011).
+//!
+//! The first three are free forever and never ask about a subscription.
+//! This crate never does (it is on the "free forever" list of ADR-0136):
+//! the tunnel and our relay's transport come from the app facade through
+//! [`set_remote_hooks`], and only that transport asks about the
+//! subscription.
+//!
+//! The route a source uses is chosen when its tree is made and kept with
+//! it; [`network_changed`] makes the next connection choose again (the
+//! app calls it when the device changes networks).
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
+
+use pa_remote::access::{
+    self, Access, Direct, Lan, Reach, Relay, Relayed, RemoteAccess, Route, Target, Transport,
+    Tunnel,
+};
+use pa_remote::model::ServerRemote;
+use pa_remote::{Client, Config, Trust};
+use pa_vfs::{ErrorKind, VfsError};
+use serde::{Deserialize, Serialize};
+
+use crate::{Error, Result, SourceKind, SourceManager, SourceUpdate};
+
+/// `relay_mode` of `/health.remote` for the server's built-in relay.
+const MODE_BUILTIN: &str = "builtin";
+/// `relay_mode` for the owner's own relay.
+const MODE_CUSTOM: &str = "custom";
+/// `relay_mode` for our relay.
+const MODE_PLUS: &str = "kinolune-plus";
+
+/// Which relay the app uses to reach the server from outside the home.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayChoice {
+    /// No relay: the home network and the direct address only.
+    #[default]
+    None,
+    /// The relay built into the server.
+    Builtin,
+    /// The user's own relay ([`RemoteOptions::relay_url`], or the one the
+    /// server uses).
+    Custom,
+    /// Our relay (Kinolune+): works only with the subscription.
+    Plus,
+}
+
+impl RelayChoice {
+    /// Stable name for settings: `none`, `builtin`, `custom`, `plus`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Builtin => "builtin",
+            Self::Custom => "custom",
+            Self::Plus => "plus",
+        }
+    }
+
+    /// The choice named `name` ([`as_str`](Self::as_str)).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for another name.
+    pub fn parse(name: &str) -> Result<Self> {
+        Ok(match name {
+            "" | "none" => Self::None,
+            "builtin" => Self::Builtin,
+            "custom" => Self::Custom,
+            "plus" => Self::Plus,
+            other => return Err(Error::Invalid(format!("relay {other:?}"))),
+        })
+    }
+}
+
+/// What the server said about remote access in its `/health` at home.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ServerRemoteInfo {
+    /// The server's node id (its public key).
+    pub node_id: String,
+    /// `none`, `builtin`, `custom` or `kinolune-plus`.
+    pub relay_mode: String,
+    /// The relay the server is reachable through, if it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay_url: Option<String>,
+    /// Why the server's configured relay is not used
+    /// (`kinolune_plus_inactive`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay_unavailable: Option<String>,
+}
+
+impl From<ServerRemote> for ServerRemoteInfo {
+    fn from(r: ServerRemote) -> Self {
+        Self {
+            node_id: r.node_id,
+            relay_mode: r.relay_mode,
+            relay_url: r.relay_url.filter(|u| !u.is_empty()),
+            relay_unavailable: r.relay_unavailable.filter(|u| !u.is_empty()),
+        }
+    }
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's signature
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// Remote access of one Kinolune source (`SourceOptions::remote`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemoteOptions {
+    /// The user's switch; off by default.
+    pub enabled: bool,
+    pub relay: RelayChoice,
+    /// The user's own relay ([`RelayChoice::Custom`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay_url: Option<String>,
+    /// An address of the server for outside the home (port forward, DDNS,
+    /// reverse proxy).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direct: Option<String>,
+    /// Remembered from `/health` at home.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<ServerRemoteInfo>,
+    /// The server answered at home without `remote`: its owner has not
+    /// turned remote access on.
+    #[serde(skip_serializing_if = "is_false")]
+    pub server_off: bool,
+}
+
+impl RemoteOptions {
+    /// The user's settings without what the server said (the part that
+    /// decides whether a connection must be made again).
+    pub(crate) fn settings_only(&self) -> Self {
+        Self {
+            server: None,
+            server_off: false,
+            ..self.clone()
+        }
+    }
+
+    /// Remembers the `remote` of a `/health` at home; true if it changed.
+    pub(crate) fn learn(&mut self, remote: Option<ServerRemote>) -> bool {
+        let server = remote.map(ServerRemoteInfo::from);
+        let off = server.is_none();
+        // A server that turned remote access off keeps its node id (it
+        // comes back with the same key); only the flag changes.
+        let changed = off != self.server_off || (server.is_some() && server != self.server);
+        if let Some(s) = server {
+            self.server = Some(s);
+        }
+        self.server_off = off;
+        changed
+    }
+}
+
+/// The user's settings of remote access, for
+/// [`SourceManager::set_kinolune_remote`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RemoteSettings {
+    pub enabled: bool,
+    pub relay: RelayChoice,
+    pub relay_url: Option<String>,
+    pub direct: Option<String>,
+}
+
+/// What stands in the way of reaching the server from outside the home.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RemoteProblem {
+    /// The switch is off.
+    Off,
+    /// The app has not seen the server at home since the switch went on:
+    /// it does not know the node id yet.
+    NotLearned,
+    /// The server's owner has not turned remote access on (`[remote]`).
+    ServerOff,
+    /// No relay and no direct address: nothing to try outside the home.
+    NoPath,
+    /// The chosen relay is not set up on the server (or no URL is given).
+    NoServerRelay,
+    /// Our relay needs an active Kinolune+.
+    PlusInactive,
+    /// This build of the app cannot open tunnels.
+    NoTunnel,
+    /// Every way was tried and failed.
+    Unreachable(String),
+}
+
+impl RemoteProblem {
+    /// Stable name for the app: `off`, `not_learned`, `server_off`,
+    /// `no_path`, `no_server_relay`, `plus_inactive`, `no_tunnel`,
+    /// `unreachable`.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::NotLearned => "not_learned",
+            Self::ServerOff => "server_off",
+            Self::NoPath => "no_path",
+            Self::NoServerRelay => "no_server_relay",
+            Self::PlusInactive => "plus_inactive",
+            Self::NoTunnel => "no_tunnel",
+            Self::Unreachable(_) => "unreachable",
+        }
+    }
+
+    /// Details for the log ([`Self::Unreachable`]).
+    #[must_use]
+    pub fn detail(&self) -> Option<&str> {
+        match self {
+            Self::Unreachable(why) => Some(why),
+            _ => None,
+        }
+    }
+}
+
+/// Makes our relay's transport for a relay URL (the app facade: the only
+/// place that asks the subscription).
+pub type OurRelayFactory = Arc<dyn Fn(String) -> Arc<dyn RemoteAccess> + Send + Sync>;
+
+/// What the app plugs in for remote access.
+#[derive(Clone, Default)]
+pub struct RemoteHooks {
+    /// Opens tunnels to node ids (`pa-iroh`).
+    pub tunnel: Option<Arc<dyn Tunnel>>,
+    /// Our relay (Kinolune+); `None` in builds without it.
+    pub our_relay: Option<OurRelayFactory>,
+}
+
+static HOOKS: RwLock<Option<RemoteHooks>> = RwLock::new(None);
+static EPOCH: AtomicU64 = AtomicU64::new(0);
+static ROUTES: Mutex<Vec<(i64, Known)>> = Mutex::new(Vec::new());
+
+/// Sets the tunnel and our relay for every source manager of the process.
+pub fn set_remote_hooks(hooks: RemoteHooks) {
+    *HOOKS.write().unwrap_or_else(PoisonError::into_inner) = Some(hooks);
+}
+
+pub(crate) fn hooks() -> RemoteHooks {
+    HOOKS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+        .unwrap_or_default()
+}
+
+/// The device changed networks: the next connection to a server with
+/// remote access chooses its route again (home network, direct, relay).
+pub fn network_changed() {
+    EPOCH.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(crate) fn epoch() -> u64 {
+    EPOCH.load(Ordering::Relaxed)
+}
+
+/// A route a source used last.
+#[derive(Clone)]
+enum Known {
+    /// The route of the source's tree: its relay state is live.
+    Live(Route),
+    /// What a check found.
+    Seen(RouteInfo),
+}
+
+/// How the app reaches a server now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RouteInfo {
+    pub transport: Transport,
+    /// The traffic goes through a relay now.
+    pub relayed: bool,
+    /// The bit rate cap for playback on this route, kbit/s.
+    pub max_bitrate_kbps: Option<u32>,
+}
+
+impl From<&Route> for RouteInfo {
+    fn from(r: &Route) -> Self {
+        Self {
+            transport: r.transport,
+            relayed: r.relayed(),
+            max_bitrate_kbps: r.max_bitrate_kbps(),
+        }
+    }
+}
+
+fn routes() -> std::sync::MutexGuard<'static, Vec<(i64, Known)>> {
+    ROUTES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn remember(id: i64, known: Option<Known>) {
+    let mut routes = routes();
+    routes.retain(|(s, _)| *s != id);
+    if let Some(k) = known {
+        routes.push((id, k));
+    }
+}
+
+/// True if some source reached its server with remote access in this run.
+#[must_use]
+pub fn any_route() -> bool {
+    !routes().is_empty()
+}
+
+/// The route Kinolune source `id` uses now, if it has remote access and
+/// was reached in this run of the app.
+#[must_use]
+pub fn current_route(id: i64) -> Option<RouteInfo> {
+    routes()
+        .iter()
+        .find(|(s, _)| *s == id)
+        .map(|(_, k)| match k {
+            Known::Live(r) => RouteInfo::from(r),
+            Known::Seen(i) => *i,
+        })
+}
+
+/// Remote access of a source now, for the settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteStatus {
+    pub options: RemoteOptions,
+    /// The last route, if the server was reached in this run.
+    pub route: Option<RouteInfo>,
+    /// What stands in the way outside the home, if anything.
+    pub problem: Option<RemoteProblem>,
+}
+
+/// `/health` that remembers the server's `remote` in `slot`.
+fn learning_reach(slot: Arc<Mutex<Option<Option<ServerRemote>>>>) -> Reach {
+    Arc::new(move |address, trust| {
+        let mut config = Config::new(address, trust).map_err(|e| e.to_string())?;
+        config.connect_timeout = access::REACH_TIMEOUT;
+        config.timeout = access::REACH_TIMEOUT;
+        let health = Client::new(&config)
+            .and_then(|c| c.health())
+            .map_err(|e| e.to_string())?;
+        *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(health.remote);
+        Ok(())
+    })
+}
+
+/// The relay URL of `choice` for this server, if there is one.
+fn relay_url(options: &RemoteOptions, choice: RelayChoice) -> Option<String> {
+    let server = options.server.as_ref();
+    let server_url = |mode: &str| {
+        server
+            .filter(|s| s.relay_mode == mode)
+            .and_then(|s| s.relay_url.clone())
+    };
+    match choice {
+        RelayChoice::None => None,
+        RelayChoice::Builtin => server_url(MODE_BUILTIN),
+        RelayChoice::Custom => options
+            .relay_url
+            .clone()
+            .or_else(|| server_url(MODE_CUSTOM)),
+        RelayChoice::Plus => server
+            .filter(|s| s.relay_mode == MODE_PLUS && s.relay_unavailable.is_none())
+            .and_then(|s| s.relay_url.clone()),
+    }
+}
+
+/// How the app tries to reach a server: the transports, what it knows of
+/// the server, and what stands in the way outside the home.
+pub(crate) struct Plan {
+    pub access: Access,
+    pub target: Target,
+    pub problem: Option<RemoteProblem>,
+}
+
+/// The plan for a server at home address `lan` with `trust`. `slot` gets
+/// the `remote` of a `/health` at home.
+pub(crate) fn plan(
+    lan: &str,
+    trust: Trust,
+    options: &RemoteOptions,
+    hooks: &RemoteHooks,
+    slot: Arc<Mutex<Option<Option<ServerRemote>>>>,
+) -> Plan {
+    let target = Target {
+        fingerprint: match trust {
+            Trust::Pinned(fp) => Some(fp),
+            Trust::System => None,
+        },
+        lan: Some(lan.to_owned()),
+        direct: options.direct.clone(),
+        node: options.server.as_ref().map(|s| s.node_id.clone()),
+    };
+    let mut transports: Vec<Arc<dyn RemoteAccess>> = vec![Arc::new(Lan(learning_reach(slot)))];
+    if !options.enabled {
+        return Plan {
+            access: Access::new(transports),
+            target,
+            problem: Some(RemoteProblem::Off),
+        };
+    }
+    transports.push(Arc::new(Direct(access::health_reach(
+        access::REACH_TIMEOUT,
+    ))));
+    let url = relay_url(options, options.relay);
+    let mut problem = match (&options.server, options.relay, &url) {
+        _ if options.server_off => Some(RemoteProblem::ServerOff),
+        (None, RelayChoice::None, _) if options.direct.is_none() => Some(RemoteProblem::NoPath),
+        (None, RelayChoice::None, _) => None,
+        (None, _, _) => Some(RemoteProblem::NotLearned),
+        (_, RelayChoice::None, _) if options.direct.is_none() => Some(RemoteProblem::NoPath),
+        (_, RelayChoice::None, _) => None,
+        (Some(s), RelayChoice::Plus, None) if s.relay_unavailable.is_some() => {
+            Some(RemoteProblem::PlusInactive)
+        }
+        (_, _, None) => Some(RemoteProblem::NoServerRelay),
+        (_, _, Some(_)) if hooks.tunnel.is_none() => Some(RemoteProblem::NoTunnel),
+        _ => None,
+    };
+    if let Some(url) = url {
+        match options.relay {
+            RelayChoice::Plus => match &hooks.our_relay {
+                Some(make) => {
+                    let ours = make(url);
+                    if !ours.usable(&target) && problem.is_none() {
+                        problem = Some(RemoteProblem::PlusInactive);
+                    }
+                    transports.push(ours);
+                }
+                None => problem = problem.or(Some(RemoteProblem::PlusInactive)),
+            },
+            _ => transports.push(Arc::new(Relayed {
+                tunnel: hooks.tunnel.clone(),
+                relay: Relay::Url(url),
+            })),
+        }
+    }
+    Plan {
+        access: Access::new(transports),
+        target,
+        problem,
+    }
+}
+
+fn unavailable(message: String) -> VfsError {
+    VfsError::new(ErrorKind::Unavailable, message)
+}
+
+impl SourceManager {
+    /// The route to Kinolune source `id` (home address `lan`) with remote
+    /// access `options` on; remembers what `/health` said at home.
+    pub(crate) fn kinolune_route(
+        &self,
+        id: i64,
+        lan: &str,
+        trust: Trust,
+        options: &RemoteOptions,
+    ) -> pa_vfs::Result<Route> {
+        let slot = Arc::default();
+        let plan = plan(lan, trust, options, &hooks(), Arc::clone(&slot));
+        let result = plan.access.connect(&plan.target);
+        self.learn(id, &slot);
+        match result {
+            Ok(route) => {
+                remember(id, Some(Known::Live(route.clone())));
+                Ok(route)
+            }
+            Err(e) => {
+                remember(id, None);
+                let why = match plan.problem {
+                    Some(p) => format!("{e} ({})", p.code()),
+                    None => e.to_string(),
+                };
+                Err(unavailable(format!("the server cannot be reached: {why}")))
+            }
+        }
+    }
+
+    /// Stores what a `/health` at home said, if it changed.
+    fn learn(&self, id: i64, slot: &Mutex<Option<Option<ServerRemote>>>) {
+        let Some(remote) = slot.lock().unwrap_or_else(PoisonError::into_inner).take() else {
+            return;
+        };
+        let Ok(source) = self.get(id) else { return };
+        let mut options = source.options;
+        let mut current = options.remote.clone().unwrap_or_default();
+        if !current.learn(remote) && options.remote.is_some() {
+            return;
+        }
+        options.remote = Some(current);
+        // A failed write only means it is learned again next time.
+        let _ = self.update(
+            id,
+            SourceUpdate {
+                options: Some(options),
+                ..SourceUpdate::default()
+            },
+        );
+    }
+
+    fn remote_of(&self, id: i64) -> Result<(crate::Source, RemoteOptions)> {
+        let source = self.get(id)?;
+        if source.kind != SourceKind::Kinolune {
+            return Err(Error::Invalid(format!(
+                "source {id} is not a Kinolune server"
+            )));
+        }
+        let options = source.options.remote.clone().unwrap_or_default();
+        Ok((source, options))
+    }
+
+    /// Remote access of Kinolune source `id`: the settings, what the
+    /// server said at home, the last route and what stands in the way.
+    /// No network.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if the source is not a Kinolune server.
+    pub fn kinolune_remote(&self, id: i64) -> Result<RemoteStatus> {
+        let (source, options) = self.remote_of(id)?;
+        let trust = crate::kinolune::trust(&source.uri, source.options.tls_pin.as_deref())?;
+        let problem = plan(&source.uri, trust, &options, &hooks(), Arc::default()).problem;
+        Ok(RemoteStatus {
+            route: options.enabled.then(|| current_route(id)).flatten(),
+            options,
+            problem,
+        })
+    }
+
+    /// Changes the user's settings of remote access of Kinolune source
+    /// `id`; what the server said is kept. The next connection chooses its
+    /// route again.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if the source is not a Kinolune server or an
+    /// address is not usable.
+    pub fn set_kinolune_remote(&self, id: i64, settings: RemoteSettings) -> Result<RemoteStatus> {
+        let (source, current) = self.remote_of(id)?;
+        let clean = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+        let relay_url = clean(settings.relay_url);
+        if let Some(url) = &relay_url
+            && !(url.starts_with("https://") || url.starts_with("http://"))
+        {
+            return Err(Error::Invalid(format!("relay {url:?}: not an http(s) URL")));
+        }
+        let direct = clean(settings.direct)
+            .map(|d| pa_remote::normalize_address(&d).map_err(|e| Error::Invalid(e.to_string())))
+            .transpose()?;
+        let mut options = source.options;
+        options.remote = Some(RemoteOptions {
+            enabled: settings.enabled,
+            relay: settings.relay,
+            relay_url,
+            direct,
+            ..current
+        });
+        self.update(
+            id,
+            SourceUpdate {
+                options: Some(options),
+                ..SourceUpdate::default()
+            },
+        )?;
+        remember(id, None);
+        network_changed();
+        self.kinolune_remote(id)
+    }
+
+    /// Checks remote access of Kinolune source `id` now: asks the server
+    /// at home (and remembers its node id and relay), then, with the
+    /// switch on, tries the ways in order. Blocks on the network (a few
+    /// seconds per way that does not answer).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] if the source is not a Kinolune server.
+    pub fn check_kinolune_remote(&self, id: i64) -> Result<RemoteStatus> {
+        let (source, options) = self.remote_of(id)?;
+        let trust = crate::kinolune::trust(&source.uri, source.options.tls_pin.as_deref())?;
+        let slot = Arc::default();
+        let found = {
+            let plan = plan(&source.uri, trust, &options, &hooks(), Arc::clone(&slot));
+            plan.access.connect(&plan.target)
+        };
+        self.learn(id, &slot);
+        let mut status = self.kinolune_remote(id)?;
+        if status.options.enabled {
+            match found {
+                Ok(route) => {
+                    let info = RouteInfo::from(&route);
+                    remember(id, Some(Known::Seen(info)));
+                    status.route = Some(info);
+                }
+                Err(e) => {
+                    remember(id, None);
+                    status.route = None;
+                    if status.problem.is_none() {
+                        status.problem = Some(RemoteProblem::Unreachable(e.to_string()));
+                    }
+                }
+            }
+        }
+        Ok(status)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn learned(mode: &str, url: Option<&str>) -> RemoteOptions {
+        RemoteOptions {
+            enabled: true,
+            server: Some(ServerRemoteInfo {
+                node_id: "node".into(),
+                relay_mode: mode.into(),
+                relay_url: url.map(Into::into),
+                relay_unavailable: None,
+            }),
+            ..RemoteOptions::default()
+        }
+    }
+
+    fn problem(options: &RemoteOptions, hooks: &RemoteHooks) -> Option<RemoteProblem> {
+        plan(
+            "https://nas:8487",
+            Trust::System,
+            options,
+            hooks,
+            Arc::default(),
+        )
+        .problem
+    }
+
+    struct NoTunnel;
+    impl Tunnel for NoTunnel {
+        fn open(&self, _: &str, _: &Relay) -> std::result::Result<access::Opened, String> {
+            Err("no".into())
+        }
+    }
+
+    fn with_tunnel() -> RemoteHooks {
+        RemoteHooks {
+            tunnel: Some(Arc::new(NoTunnel)),
+            our_relay: None,
+        }
+    }
+
+    #[test]
+    fn off_by_default_and_only_the_home_network_then() {
+        let o = RemoteOptions::default();
+        assert!(!o.enabled);
+        assert_eq!(o.relay, RelayChoice::None);
+        let p = plan(
+            "https://nas:8487",
+            Trust::System,
+            &o,
+            &with_tunnel(),
+            Arc::default(),
+        );
+        assert_eq!(p.problem, Some(RemoteProblem::Off));
+        assert_eq!(p.access.usable(&p.target), [Transport::Lan]);
+    }
+
+    #[test]
+    fn relay_choices_use_the_relay_the_server_has() {
+        let hooks = with_tunnel();
+        let mut o = learned("builtin", Some("http://home.example:3340"));
+        o.relay = RelayChoice::Builtin;
+        assert_eq!(problem(&o, &hooks), None);
+        assert_eq!(
+            relay_url(&o, RelayChoice::Builtin).as_deref(),
+            Some("http://home.example:3340")
+        );
+        // The server runs no built-in relay.
+        let mut o = learned("none", None);
+        o.relay = RelayChoice::Builtin;
+        assert_eq!(problem(&o, &hooks), Some(RemoteProblem::NoServerRelay));
+        // The user's own relay wins over the server's.
+        let mut o = learned("custom", Some("https://relay.server.example"));
+        o.relay = RelayChoice::Custom;
+        o.relay_url = Some("https://relay.mine.example".into());
+        assert_eq!(
+            relay_url(&o, RelayChoice::Custom).as_deref(),
+            Some("https://relay.mine.example")
+        );
+        // No relay: the direct address only.
+        let mut o = learned("builtin", Some("http://home.example:3340"));
+        o.relay = RelayChoice::None;
+        assert_eq!(problem(&o, &hooks), Some(RemoteProblem::NoPath));
+        o.direct = Some("https://home.example:8487".into());
+        assert_eq!(problem(&o, &hooks), None);
+        let p = plan(
+            "https://nas:8487",
+            Trust::System,
+            &o,
+            &hooks,
+            Arc::default(),
+        );
+        assert_eq!(
+            p.access.usable(&p.target),
+            [Transport::Lan, Transport::Direct]
+        );
+    }
+
+    #[test]
+    fn problems_say_what_is_missing() {
+        let hooks = with_tunnel();
+        let mut o = RemoteOptions {
+            enabled: true,
+            relay: RelayChoice::Builtin,
+            ..RemoteOptions::default()
+        };
+        assert_eq!(problem(&o, &hooks), Some(RemoteProblem::NotLearned));
+        o.server_off = true;
+        assert_eq!(problem(&o, &hooks), Some(RemoteProblem::ServerOff));
+        let mut o = learned("builtin", Some("http://home.example:3340"));
+        o.relay = RelayChoice::Builtin;
+        assert_eq!(
+            problem(&o, &RemoteHooks::default()),
+            Some(RemoteProblem::NoTunnel)
+        );
+    }
+
+    #[test]
+    fn our_relay_follows_the_subscription_of_the_facade() {
+        struct Ours(bool);
+        impl RemoteAccess for Ours {
+            fn transport(&self) -> Transport {
+                Transport::OurRelay
+            }
+            fn usable(&self, _: &Target) -> bool {
+                self.0
+            }
+            fn connect(&self, _: &Target) -> std::result::Result<Route, String> {
+                Err("test".into())
+            }
+        }
+        let mut o = learned(MODE_PLUS, Some("https://relay.plus.example"));
+        o.relay = RelayChoice::Plus;
+        let factory = |allowed: bool| -> OurRelayFactory {
+            Arc::new(move |_url| Arc::new(Ours(allowed)) as Arc<dyn RemoteAccess>)
+        };
+        let mut hooks = with_tunnel();
+        hooks.our_relay = Some(factory(false));
+        assert_eq!(problem(&o, &hooks), Some(RemoteProblem::PlusInactive));
+        hooks.our_relay = Some(factory(true));
+        assert_eq!(problem(&o, &hooks), None);
+        let p = plan(
+            "https://nas:8487",
+            Trust::System,
+            &o,
+            &hooks,
+            Arc::default(),
+        );
+        assert_eq!(
+            p.access.usable(&p.target),
+            [Transport::Lan, Transport::OurRelay]
+        );
+        // The server says its Kinolune+ is not active.
+        o.server.as_mut().unwrap().relay_unavailable = Some("kinolune_plus_inactive".into());
+        assert_eq!(problem(&o, &hooks), Some(RemoteProblem::PlusInactive));
+        // A build without our relay.
+        hooks.our_relay = None;
+        let o = learned(MODE_PLUS, Some("https://relay.plus.example"));
+        let o = RemoteOptions {
+            relay: RelayChoice::Plus,
+            ..o
+        };
+        assert_eq!(problem(&o, &hooks), Some(RemoteProblem::PlusInactive));
+    }
+
+    #[test]
+    fn learning_keeps_the_node_of_a_server_that_turned_it_off() {
+        let mut o = RemoteOptions::default();
+        let remote = ServerRemote {
+            node_id: "node".into(),
+            relay_mode: "builtin".into(),
+            relay_url: Some("http://home.example:3340".into()),
+            relay_unavailable: None,
+        };
+        assert!(o.learn(Some(remote.clone())));
+        assert!(!o.learn(Some(remote)));
+        assert!(o.learn(None));
+        assert!(o.server_off);
+        assert_eq!(o.server.as_ref().unwrap().node_id, "node");
+        assert_eq!(o.settings_only().server, None);
+    }
+
+    #[test]
+    fn options_round_trip_and_old_rows_read() {
+        let o = learned("builtin", Some("http://home.example:3340"));
+        let json = serde_json::to_string(&o).unwrap();
+        assert_eq!(serde_json::from_str::<RemoteOptions>(&json).unwrap(), o);
+        assert_eq!(
+            serde_json::from_str::<RemoteOptions>("{}").unwrap(),
+            RemoteOptions::default()
+        );
+        for c in [
+            RelayChoice::None,
+            RelayChoice::Builtin,
+            RelayChoice::Custom,
+            RelayChoice::Plus,
+        ] {
+            assert_eq!(RelayChoice::parse(c.as_str()).unwrap(), c);
+        }
+        assert!(RelayChoice::parse("n0").is_err());
+    }
+}

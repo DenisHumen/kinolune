@@ -47,6 +47,7 @@ export 'src/rust/api/plex.dart';
 export 'src/rust/api/plus_token.dart';
 export 'src/rust/api/profiles.dart';
 export 'src/rust/api/recognition.dart';
+export 'src/rust/api/remote_access.dart';
 export 'src/rust/api/remote_config.dart';
 export 'src/rust/api/review.dart';
 export 'src/rust/api/scrobble.dart';

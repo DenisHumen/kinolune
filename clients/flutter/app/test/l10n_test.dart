@@ -240,6 +240,8 @@ void main() {
         'serverSetup',
         'serverManage',
         'serverCompat',
+        // SRV-013: reaching the own server outside the home.
+        'serverRemote',
         // PLAY-012: Google Cast and AirPlay.
         'cast',
         // LIB-027: uploading files into the library.

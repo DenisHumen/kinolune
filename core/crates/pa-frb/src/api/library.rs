@@ -726,6 +726,8 @@ impl CoreLibrary {
         self.catalog.set_source_secrets(Arc::clone(&opened.store));
         let manager = pa_sources::SourceManager::open(self.catalog.path(), opened.store)
             .map_err(|e| LibraryError::new("database", e))?;
+        // SRV-013: the tunnel to the own server from outside the home.
+        super::remote_access::install();
         self.catalog
             .set_connector(Arc::new(c::SourcesConnector::new(Arc::new(manager))));
         self.opener.reset();
