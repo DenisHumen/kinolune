@@ -1354,10 +1354,11 @@ project_alpha/
   - Что: полный 10-foot UI с геймпадом на тех же TV-компонентах; переключение из меню и по ключу запуска.
   - deps: TV-002, PLAY-DSK-005 · size: M · parallel: yes · веха: M4 · ref: 01 §4.2 (перенос на десктоп)
   - done when: всё приложение проходится геймпадом Xbox на Windows и Linux.
-- [ ] **TV-006** tvOS: хранилище и навигационный каркас
+- [x] **TV-006** tvOS: хранилище и навигационный каркас
   - Что: БД в Application Support, картинки в Caches, восстановление после очистки (быстрый пересканинг или снапшот с сервера или другого устройства); верхний tab bar «Главная · Фильмы · Сериалы · Twitch · Музыка · Поиск · Настройки».
   - deps: TV-001, LIB-001 · size: M · parallel: no · веха: M5 · ref: 02 §4, 04 §1.4 п.5, 01 §2.6
   - done when: XCTest — после удаления Caches библиотека восстанавливается без потери прогресса.
+  - Сделано 2026-12-04: `StorageLayout` (Application Support/Kinolune/tv-library.sqlite3, Caches/Kinolune/images + маркер), `LibraryDatabase` (SQLite, прогресс в отдельной таблице, пересканинг его не пишет), `LibraryStorage.recoverIfNeeded` (шов `LibraryRefresher` для пересканинга/снапшота, сначала постеры «Продолжить просмотр», остальное — при показе), `AppRouter` со своим `NavigationStack` в каждой вкладке, Settings → Storage; XCTest `LibraryStorageTests` и XCUITest зелёные в Apple CI (ADR-NNNN). Вкладки пока на английском, локализация tvOS — отдельно.
 - [ ] **TV-007** tvOS: Главная, сетка и Detail
   - Что: экраны на системном focus engine (`.card`, параллакс постеров), паритет с UI-007–UI-010, hero с затемнением, табы сезонов.
   - deps: TV-006, LIB-009, LIB-011 · size: L · parallel: yes · веха: M5 · ref: 01 §2.2
