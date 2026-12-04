@@ -139,6 +139,7 @@ source-smb-folder  # status text: chosen SMB share/folder in the edit form
 subsearch-*  # subtitle search panel view keyed by the file uri
 tracks-section-languages  # section container on the Languages and sound screen
 tracks-section-sound  # section container on the Languages and sound screen
+tv-focus-ring  # BUG-063: focus ring decoration over a sheet row on TV, not interactive
 twitch-archive-calendar-dialog  # day picker dialog container, opened by twitch-archive-calendar (TWI-189)
 twitch-archive-library-empty  # empty-state text of the archive library (TWI-186)
 twitch-archive-no-matches  # «Ничего не нашлось» status text of the archive search (TWI-187)

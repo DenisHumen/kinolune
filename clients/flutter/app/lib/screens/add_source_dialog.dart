@@ -29,6 +29,7 @@ import '../sources/discovery.dart';
 import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
+import '../widgets/tv_form_focus.dart';
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
 import 'kinolune_source_form.dart';
@@ -205,7 +206,8 @@ class _FormDialog extends StatelessWidget {
   Widget build(BuildContext context) => Dialog(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
-      child: child,
+      // BUG-063: on TV the first field takes focus, focus is clearly seen.
+      child: TvFormFocus(child: child),
     ),
   );
 }
@@ -267,7 +269,10 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
           // UI-028: SMB step by step (server, sign in, pick the folder).
           : type == SourceType.smb &&
                 Services.read(context).sourceManager.canBrowseSmb
-          ? SmbSetupFlow(discovered: _found, onBack: back)
+          // It focuses the server found on the network itself (BUG-063).
+          ? TvFormFocusOptOut(
+              child: SmbSetupFlow(discovered: _found, onBack: back),
+            )
           : SourceForm(type: type, discovered: _found, onBack: back),
     );
   }
@@ -402,15 +407,17 @@ class _SourceKindListState extends State<SourceKindList> {
                       Builder(
                         builder: (context) {
                           final b = badge(d.type);
-                          return ListTile(
-                            enabled: b == null,
-                            leading: SourceTypeIcon(d.type),
-                            title: Text(d.name),
-                            subtitle: Text(
-                              '${sourceTypeLabel(l, d.type)} · ${d.host}',
+                          return TvFocusRing(
+                            child: ListTile(
+                              enabled: b == null,
+                              leading: SourceTypeIcon(d.type),
+                              title: Text(d.name),
+                              subtitle: Text(
+                                '${sourceTypeLabel(l, d.type)} · ${d.host}',
+                              ),
+                              trailing: b == null ? null : SourceBadge(b),
+                              onTap: b == null ? () => onPick(d.type, d) : null,
                             ),
-                            trailing: b == null ? null : SourceBadge(b),
-                            onTap: b == null ? () => onPick(d.type, d) : null,
                           );
                         },
                       ),
@@ -426,14 +433,17 @@ class _SourceKindListState extends State<SourceKindList> {
             Builder(
               builder: (context) {
                 final b = badge(t);
-                return ListTile(
-                  enabled: b == null,
-                  leading: SourceTypeIcon(t),
-                  title: Text(sourceTypeLabel(l, t)),
-                  trailing: b == null
-                      ? const Icon(Icons.chevron_right)
-                      : SourceBadge(b),
-                  onTap: b == null ? () => onPick(t) : null,
+                // BUG-063: the row in focus has the TV focus ring.
+                return TvFocusRing(
+                  child: ListTile(
+                    enabled: b == null,
+                    leading: SourceTypeIcon(t),
+                    title: Text(sourceTypeLabel(l, t)),
+                    trailing: b == null
+                        ? const Icon(Icons.chevron_right)
+                        : SourceBadge(b),
+                    onTap: b == null ? () => onPick(t) : null,
+                  ),
                 );
               },
             ),
