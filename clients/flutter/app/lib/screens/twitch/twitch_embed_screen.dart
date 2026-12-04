@@ -142,13 +142,27 @@ Future<void> openTwitchEmbed(
 /// exists (TWI-005, TWI-029). Without its runtime a desktop keeps "Open on
 /// Twitch" and [TwitchService.embedMissing] says what to install.
 /// [engine] and [available] are for tests.
+///
+/// BUG-061: the runtime check runs after start; until it ends
+/// [TwitchService.whenPlayersSettled] holds the streams a cold-start link
+/// asks for (the registration begins synchronously, before any await).
 Future<void> registerTwitchEmbed(
   TwitchService twitch, {
   TwitchEmbedEngine? engine,
   Future<bool> Function(TwitchEmbedEngine engine)? available,
-}) async {
+}) {
   final e = engine ?? twitchEmbedEngine;
-  if (e == null) return;
+  if (e == null) return Future<void>.value();
+  return twitch.settingUpPlayers(
+    () => _registerTwitchEmbed(twitch, e, available),
+  );
+}
+
+Future<void> _registerTwitchEmbed(
+  TwitchService twitch,
+  TwitchEmbedEngine e,
+  Future<bool> Function(TwitchEmbedEngine engine)? available,
+) async {
   var ok = false;
   try {
     ok = await (available ?? twitchEmbedRuntimeAvailable)(e);

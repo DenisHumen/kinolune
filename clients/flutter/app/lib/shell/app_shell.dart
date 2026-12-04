@@ -343,20 +343,27 @@ class AppShellState extends State<AppShell> {
     if (kIsWeb || !Platform.isAndroid) return;
     _tv = AndroidTvLauncher(
       services: services,
-      onLink: (link) => openAppLink(this, link),
+      onLink: (link) async => AppLinkQueue.instance.add(link),
     );
     _tv!.start().ignore();
   }
 
   /// UI-022: links and file arguments on the desktop — of the first start,
   /// of a second start (single instance) and URL opens on macOS.
+  ///
+  /// BUG-061: every link (Android's too) goes through [AppLinkQueue]; this
+  /// shell takes them while it is on screen, and one that comes while it
+  /// goes away waits for the next shell.
   void _startLinks() {
+    AppLinkQueue.instance.attach(_takeLink);
     _links?.dispose();
     _links = null;
     if (!launchLinksPlatform) return;
-    _links = LaunchLinks(onLink: (link) => openAppLink(this, link));
+    _links = LaunchLinks(onLink: (link) async => AppLinkQueue.instance.add(link));
     _links!.start().ignore();
   }
+
+  late final _takeLink = (AppLink link) => takeAppLink(this, link);
 
   /// UI-035, LIB-027: files shared to Kinolune go to the library (movies,
   /// shows, music, discs) or to «Личное» (photos, camera videos).
@@ -403,6 +410,7 @@ class AppShellState extends State<AppShell> {
     _tv?.dispose();
     _share?.dispose();
     _links?.dispose();
+    AppLinkQueue.instance.detach(_takeLink);
     twitchMini.dispose();
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
