@@ -60,6 +60,10 @@ class FakeAccountServer {
   /// refused like the real backend does (`invalid_id_token`).
   final idTokens = <String>[];
 
+  /// The confirmation code a browser sign-in start answers with (`user_code`,
+  /// any JSON value; null: the backend sends none).
+  Object? userCode = 'BCDF-GHJK';
+
   // --- SUB-033: devices, request proofs, claims, paid services ---------------
 
   /// `purchase_ref` of the account (null: the backend sends none).
@@ -182,6 +186,7 @@ class FakeAccountServer {
         json(200, {
           'request_id': 'req-1',
           'url': 'https://accounts.example.org/sign-in/req-1',
+          'user_code': ?userCode,
           'interval_s': 0,
           'expires_in_s': 60,
         });

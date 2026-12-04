@@ -184,14 +184,54 @@ class _AccountScreenState extends State<AccountScreen> {
     ],
   );
 
+  /// The confirmation code, large, with what to do with it (and what not).
+  Widget _code(AppLocalizations l, String code) {
+    final theme = Theme.of(context);
+    return Padding(
+      key: const ValueKey('account-sign-in-code'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        children: [
+          Text(
+            l.accountSignInCode,
+            style: theme.textTheme.titleSmall,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          // Read out letter by letter by screen readers.
+          Semantics(
+            label: code.split('').join(' '),
+            excludeSemantics: true,
+            child: Text(
+              code,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                letterSpacing: 4,
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l.accountSignInCodeHint,
+            style: theme.textTheme.bodySmall,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _waiting(AppLocalizations l) {
     final url = _c.pendingUrl;
+    final code = _c.pendingCode;
     return SettingsSection(
       key: const ValueKey('account-waiting'),
       icon: Icons.open_in_browser,
       title: l.accountWaitingBrowser,
       subtitle: l.accountWaitingHint,
       children: [
+        if (code != null) _code(l, code),
         if (url != null) ...[
           Center(child: QrCodeView(data: url.toString(), size: 180)),
           const SizedBox(height: 8),
