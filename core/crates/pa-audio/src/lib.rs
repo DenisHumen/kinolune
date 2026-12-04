@@ -22,9 +22,12 @@
 //!   to the ReplayGain reference.
 //! - **Outputs** implement [`AudioOutput`], which pulls frames through
 //!   the engine's render callback. [`CaptureOutput`] and [`NullOutput`]
-//!   need no device. The system output in shared mode (cpal) comes with
-//!   the app wiring: on Linux it needs ALSA headers that the CI images do
-//!   not carry yet (ADR-NNNN). Bit-perfect and exclusive modes are MUS-009.
+//!   need no device. With the feature `cpal`, [`CpalOutput`] plays on
+//!   the system's default device in shared mode at the device's own rate
+//!   (the engine resamples to it), and [`system_output`] falls back to a
+//!   [`NullOutput`] where there is no device (ADR-0224). On Linux the
+//!   feature needs the ALSA headers (`libasound2-dev`) to build.
+//!   Bit-perfect and exclusive modes are MUS-009.
 //!
 //! ```no_run
 //! use std::sync::Arc;
@@ -46,6 +49,8 @@
 //! ```
 
 mod convert;
+#[cfg(feature = "cpal")]
+mod cpal_output;
 mod decoder;
 mod engine;
 mod error;
@@ -57,6 +62,8 @@ mod settings;
 mod tags;
 
 pub use convert::map_channels;
+#[cfg(feature = "cpal")]
+pub use cpal_output::{CpalOutput, FALLBACK_FORMAT, system_output};
 pub use decoder::{
     DecoderFactory, FfmpegDecoders, MemoryDecoders, MemoryTrack, SourceFormat, Track, TrackDecoder,
 };

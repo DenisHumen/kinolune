@@ -29,7 +29,7 @@ RUN apt-get update -qq \
       build-essential clang cmake ninja-build pkg-config nasm musl-tools \
       git git-lfs curl ca-certificates jq unzip zip xz-utils file gnupg rsync \
       python3 python3-yaml openjdk-17-jdk-headless \
-      libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libsecret-1-dev \
+      libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libsecret-1-dev libasound2-dev \
       libpam0g-dev libva2 libva-drm2 libdrm2 libegl1 libpulse0 libasound2t64 \
       libfontconfig1 fonts-dejavu-core xvfb dbus dbus-daemon gnome-keyring \
       sway grim rpm createrepo-c \
