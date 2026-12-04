@@ -65,7 +65,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1398014410;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 109545924;
 
 // Section: executor
 
@@ -30041,6 +30041,44 @@ fn wire__crate__api__secrets__platform_secret_reply_default_impl(
         },
     )
 }
+fn wire__crate__api__plus_token__plus_token_verify_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "plus_token_verify",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_public_keys = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_now_ms = <i64>::sse_decode(&mut deserializer);
+            let api_allow_expired = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::plus_token::PlusTokenError>((move || {
+                let output_ok = crate::api::plus_token::plus_token_verify(
+                    api_token,
+                    api_public_keys,
+                    api_now_ms,
+                    api_allow_expired,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__secrets__secret_delete_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -40180,6 +40218,40 @@ impl SseDecode for crate::api::secrets::PlatformSecretReply {
     }
 }
 
+impl SseDecode for crate::api::plus_token::PlusTokenClaims {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_accountId = <String>::sse_decode(deserializer);
+        let mut var_plus = <bool>::sse_decode(deserializer);
+        let mut var_untilMs = <Option<i64>>::sse_decode(deserializer);
+        let mut var_graceUntilMs = <Option<i64>>::sse_decode(deserializer);
+        let mut var_issuedAtMs = <i64>::sse_decode(deserializer);
+        let mut var_expiresAtMs = <i64>::sse_decode(deserializer);
+        let mut var_plusNow = <bool>::sse_decode(deserializer);
+        return crate::api::plus_token::PlusTokenClaims {
+            account_id: var_accountId,
+            plus: var_plus,
+            until_ms: var_untilMs,
+            grace_until_ms: var_graceUntilMs,
+            issued_at_ms: var_issuedAtMs,
+            expires_at_ms: var_expiresAtMs,
+            plus_now: var_plusNow,
+        };
+    }
+}
+
+impl SseDecode for crate::api::plus_token::PlusTokenError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_code = <String>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::plus_token::PlusTokenError {
+            code: var_code,
+            message: var_message,
+        };
+    }
+}
+
 impl SseDecode for (String, String) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -42702,47 +42774,47 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        587 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
-        588 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
-        589 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
-        590 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
-        591 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
-        592 => {
+        588 => wire__crate__api__secrets__secret_delete_impl(port, ptr, rust_vec_len, data_len),
+        589 => wire__crate__api__secrets__secret_get_impl(port, ptr, rust_vec_len, data_len),
+        590 => wire__crate__api__secrets__secret_set_impl(port, ptr, rust_vec_len, data_len),
+        591 => wire__crate__api__secrets__secrets_close_impl(port, ptr, rust_vec_len, data_len),
+        592 => wire__crate__api__secrets__secrets_info_impl(port, ptr, rust_vec_len, data_len),
+        593 => {
             wire__crate__api__secrets__secrets_open_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        593 => {
+        594 => {
             wire__crate__api__secrets__secrets_open_platform_impl(port, ptr, rust_vec_len, data_len)
         }
-        594 => {
+        595 => {
             wire__crate__api__server_admin__server_compat_impl(port, ptr, rust_vec_len, data_len)
         }
-        595 => wire__crate__api__server_family__server_family_admin_impl(
+        596 => wire__crate__api__server_family__server_family_admin_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        596 => wire__crate__api__server_family__server_family_catalog_impl(
+        597 => wire__crate__api__server_family__server_family_catalog_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        597 => wire__crate__api__server_family__server_family_file_impl(
+        598 => wire__crate__api__server_family__server_family_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        599 => wire__crate__api__server_family__server_family_search_impl(
+        600 => wire__crate__api__server_family__server_family_search_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        600 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
-        603 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
-        605 => wire__crate__api__app_update__update_verify_artifact_impl(
+        601 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
+        604 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
+        606 => wire__crate__api__app_update__update_verify_artifact_impl(
             port,
             ptr,
             rust_vec_len,
@@ -43133,18 +43205,19 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        598 => {
+        587 => wire__crate__api__plus_token__plus_token_verify_impl(ptr, rust_vec_len, data_len),
+        599 => {
             wire__crate__api__server_family__server_family_new_key_impl(ptr, rust_vec_len, data_len)
         }
-        601 => {
+        602 => {
             wire__crate__api__sources__sources_set_ssh_rsa_allowed_impl(ptr, rust_vec_len, data_len)
         }
-        602 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
+        603 => wire__crate__api__subtitle_search__subdl_has_project_key_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        604 => {
+        605 => {
             wire__crate__api__twitch_play__twitch_master_variants_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -51067,6 +51140,53 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::secrets::PlatformSecretReply>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::plus_token::PlusTokenClaims {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.account_id.into_into_dart().into_dart(),
+            self.plus.into_into_dart().into_dart(),
+            self.until_ms.into_into_dart().into_dart(),
+            self.grace_until_ms.into_into_dart().into_dart(),
+            self.issued_at_ms.into_into_dart().into_dart(),
+            self.expires_at_ms.into_into_dart().into_dart(),
+            self.plus_now.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::plus_token::PlusTokenClaims
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::plus_token::PlusTokenClaims>
+    for crate::api::plus_token::PlusTokenClaims
+{
+    fn into_into_dart(self) -> crate::api::plus_token::PlusTokenClaims {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::plus_token::PlusTokenError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.code.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::plus_token::PlusTokenError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::plus_token::PlusTokenError>
+    for crate::api::plus_token::PlusTokenError
+{
+    fn into_into_dart(self) -> crate::api::plus_token::PlusTokenError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::remote_config::RemoteConfigError {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -58090,6 +58210,27 @@ impl SseEncode for crate::api::secrets::PlatformSecretReply {
         <bool>::sse_encode(self.existed, serializer);
         <Option<String>>::sse_encode(self.error_code, serializer);
         <Option<String>>::sse_encode(self.error_message, serializer);
+    }
+}
+
+impl SseEncode for crate::api::plus_token::PlusTokenClaims {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.account_id, serializer);
+        <bool>::sse_encode(self.plus, serializer);
+        <Option<i64>>::sse_encode(self.until_ms, serializer);
+        <Option<i64>>::sse_encode(self.grace_until_ms, serializer);
+        <i64>::sse_encode(self.issued_at_ms, serializer);
+        <i64>::sse_encode(self.expires_at_ms, serializer);
+        <bool>::sse_encode(self.plus_now, serializer);
+    }
+}
+
+impl SseEncode for crate::api::plus_token::PlusTokenError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.code, serializer);
+        <String>::sse_encode(self.message, serializer);
     }
 }
 
