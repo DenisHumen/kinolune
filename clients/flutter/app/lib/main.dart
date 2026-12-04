@@ -59,6 +59,7 @@ import 'sources/core_server_admin.dart';
 import 'sources/core_server_family.dart';
 import 'sources/server_family.dart';
 import 'sources/kinolune_link.dart';
+import 'sources/remote_access.dart';
 import 'sources/server_admin.dart';
 import 'sources/cloud_link.dart';
 import 'sources/nextcloud_link.dart';
@@ -111,6 +112,7 @@ Future<void> main(List<String> args) async {
   NextcloudLink? nextcloud;
   SubsonicLink? subsonic;
   KinoluneLink? kinolune;
+  RemoteAccessLink? remoteAccess;
   ServerSetupLink? serverSetup;
   ServerFamily? serverFamily;
   TraktLink? trakt;
@@ -220,6 +222,19 @@ Future<void> main(List<String> args) async {
           dataDir: dir.path,
         );
         kinolune = own;
+        // SRV-013: the own server outside the home; the way is chosen
+        // again when the device changes networks.
+        remoteAccess = CoreRemoteAccessLink(own.core);
+        if (library case final LibraryRemoteAccess remote) {
+          listenConnectivity(
+            (_) => unawaited(
+              remote.networkChanged().catchError(
+                (Object e) => debugPrint('Network change not handled: $e'),
+              ),
+            ),
+            what: 'remote access',
+          );
+        }
         // SRV-021: setting the own server up from the app.
         serverSetup = const CoreServerSetupLink();
         // SRV-025: one library of all the user's servers, read again
@@ -426,6 +441,7 @@ Future<void> main(List<String> args) async {
     nextcloud: nextcloud,
     subsonic: subsonic,
     kinolune: kinolune,
+    remoteAccess: remoteAccess,
     serverSetup: serverSetup,
     serverFamily: serverFamily,
     // SRV-023: «Найден новый сервер» with the app closed (desktop agent on

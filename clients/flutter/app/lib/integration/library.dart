@@ -162,6 +162,9 @@ export 'package:pa_library/pa_library.dart'
         DiscTitle,
         LibraryDisc,
         discUri,
+        // SRV-013 the own server outside the home
+        LibraryRemoteAccess,
+        RelayPlay,
         // UI-006 file browser
         FolderEntry,
         MediaType,
