@@ -210,6 +210,11 @@ class AccountController extends ChangeNotifier {
   /// The sign-in page while [phase] is [AccountPhase.waitingForBrowser]
   /// (shown as a link and a QR code for a TV).
   Uri? get pendingUrl => _pending?.url;
+
+  /// The confirmation code the user enters on the sign-in page while
+  /// [phase] is [AccountPhase.waitingForBrowser]; null when the backend
+  /// sent none.
+  String? get pendingCode => _pending?.userCode;
   bool get busy => _busy;
 
   /// Code of the last failure (see [AccountException.code]), until the

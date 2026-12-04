@@ -18,11 +18,18 @@ import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// In-memory backend: the browser sign-in completes on the first poll.
+/// In-memory backend: the browser sign-in completes on the first poll
+/// (unless [pending]).
 class _Backend implements AccountBackend {
   AccountSubscription sub = AccountSubscription.none;
   final calls = <String>[];
   bool deny = false;
+
+  /// The user has not finished in the browser yet: polls wait.
+  bool pending = false;
+
+  /// The confirmation code the start answers with.
+  String? userCode;
 
   static const _account = CloudAccount(
     id: 'acc-1',
@@ -36,13 +43,15 @@ class _Backend implements AccountBackend {
     return BrowserSignIn(
       requestId: 'r',
       url: Uri.parse('https://accounts.example.org/r'),
-      interval: Duration.zero,
+      interval: pending ? const Duration(seconds: 1) : Duration.zero,
+      userCode: userCode,
     );
   }
 
   @override
   Future<AccountSession?> pollBrowserSignIn(BrowserSignIn r) async {
     if (deny) throw const AccountException('denied');
+    if (pending) return null;
     return const AccountSession(token: 't', account: _account);
   }
 
@@ -164,6 +173,58 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('Everything free works'), findsWidgets);
+  });
+
+  testWidgets('while waiting, the screen shows the code for the sign-in page', (
+    t,
+  ) async {
+    backend
+      ..pending = true
+      ..userCode = 'BCDF-GHJK';
+    await t.pumpWidget(screen());
+    await t.tap(find.byKey(const ValueKey('account-sign-in-google')));
+    await t.pump();
+    await t.pump();
+    expect(find.byKey(const ValueKey('account-waiting')), findsOneWidget);
+    expect(controller.pendingCode, 'BCDF-GHJK');
+    final code = find.byKey(const ValueKey('account-sign-in-code'));
+    expect(code, findsOneWidget);
+    expect(
+      find.descendant(of: code, matching: find.text('BCDF-GHJK')),
+      findsOneWidget,
+    );
+    expect(find.text('Code for the sign-in page'), findsOneWidget);
+    expect(
+      find.textContaining('if someone sends you a sign-in link or code'),
+      findsOneWidget,
+    );
+    // Screen readers spell it out.
+    final semantics = t.ensureSemantics();
+    expect(find.bySemanticsLabel(RegExp('B C D F - G H J K')), findsWidgets);
+    semantics.dispose();
+    // The page link and its QR code are there too.
+    expect(opened.single.host, 'accounts.example.org');
+    expect(find.byKey(const ValueKey('account-open-browser')), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('account-cancel-sign-in')));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('account-sign-in-code')), findsNothing);
+    expect(controller.pendingCode, isNull);
+    expect(find.byKey(const ValueKey('account-signed-out')), findsOneWidget);
+  });
+
+  testWidgets('a backend without a code: no code block, sign-in still works', (
+    t,
+  ) async {
+    backend.pending = true;
+    await t.pumpWidget(screen());
+    await t.tap(find.byKey(const ValueKey('account-sign-in-apple')));
+    await t.pump();
+    await t.pump();
+    expect(find.byKey(const ValueKey('account-waiting')), findsOneWidget);
+    expect(find.byKey(const ValueKey('account-sign-in-code')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('account-cancel-sign-in')));
+    await t.pump(const Duration(seconds: 1));
   });
 
   testWidgets('without a backend the screen says so', (t) async {
