@@ -20,17 +20,6 @@
 
 <p align="center"><b>Русский</b> · <a href="README.en.md">English</a></p>
 
-<p align="center">
-  <img alt="Главный экран Kinolune на компьютере" src="docs/screenshots/0.1/desktop-home.png" width="640">
-</p>
-<p align="center">
-  <img alt="Kinolune на телефоне" src="docs/screenshots/0.1/phone-home.png" height="300">
-  &nbsp;
-  <img alt="Kinolune на телевизоре" src="docs/screenshots/0.1/tv-home.png" height="300">
-</p>
-
-<sub>На скриншотах — демо-медиатека с собственными обложками-заглушками, без чужого арта.</sub>
-
 ## Возможности
 
 - библиотека фильмов, сериалов и аниме с точным распознаванием по именам файлов и папок;
@@ -47,27 +36,60 @@
 
 🚧 **Ранние альфа-версии** для Linux, Windows, macOS и Android. Текущее состояние работ — [docs/STATUS.md](docs/STATUS.md), полный план — [docs/ROADMAP.md](docs/ROADMAP.md), живой прогресс по задачам — [ветка `progress`](https://github.com/DenisHumen/kinolune/blob/progress/README.md).
 
-## Скачать
+## Установка приложения
 
-Сборки — в [GitHub Releases](https://github.com/DenisHumen/kinolune/releases): Linux x86_64 и ARM64 (`.deb`, `.rpm`, AppImage), Windows (установщик), macOS (`.dmg`), Android (APK).
+Все сборки — на странице [выпусков приложения](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) (самый верхний — последний). Пока это альфа-версии.
 
-### Установка на Linux
-
-Ubuntu 24.04+, Debian 13+, Linux Mint 22+:
+**Linux (Ubuntu 24.04+, Debian 13+, Mint 22+)** — репозиторий, дальше обновляется вместе с системой:
 
 ```sh
 curl -fsSL https://denishumen.github.io/kinolune/apt/kinolune.sources | sudo tee /etc/apt/sources.list.d/kinolune.sources >/dev/null
 sudo apt update && sudo apt install kinolune
 ```
 
-Fedora:
+**Linux (Fedora)**:
 
 ```sh
 curl -fsSL https://denishumen.github.io/kinolune/rpm/kinolune.repo | sudo tee /etc/yum.repos.d/kinolune.repo >/dev/null
 sudo dnf install kinolune
 ```
 
-Дальше Kinolune обновляется вместе с системой (`sudo apt upgrade`, `sudo dnf upgrade`). Файлы `.deb` и `.rpm` из релиза при установке добавляют этот же репозиторий. Команды одинаковы для x86_64 и ARM64 (aarch64: Raspberry Pi 5, ARM-ноутбуки) — пакетный менеджер сам берёт сборку своей архитектуры.
+Команды одинаковы для x86_64 и ARM64. Другие дистрибутивы — AppImage или `.tar.gz` из выпуска. Чтобы во встроенном плеере Twitch (клипы) работало видео, нужны кодеки GStreamer: `sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-bad` (Fedora: `gstreamer1-plugin-libav gstreamer1-plugin-openh264`).
+
+**Windows** — установщик `kinolune-*-windows-x64-setup.exe`, **macOS** — `kinolune-*-macos-arm64.dmg` (Apple Silicon) или `macos-x86_64.dmg` (Intel), **Android и Android TV** — `kinolune-*-android-arm64-v8a.apk` (старые устройства — `armeabi-v7a`). Всё — из [последнего выпуска](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true). Приложение на Windows, macOS и Linux (AppImage, `.tar.gz`) обновляется само.
+
+## Свой сервер (по желанию)
+
+Сервер Kinolune держит медиатеку на одном компьютере или NAS и раздаёт её всем устройствам дома: общий прогресс, транскодирование, «оптимизировать для загрузки». Без него приложение тоже работает — с папками, SMB, NFS, WebDAV и облаками напрямую.
+
+**Docker (Linux amd64 и arm64)** — образ `ghcr.io/denishumen/kinolune-server:latest` всегда указывает на последний выпуск:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
+KINOLUNE_MEDIA=/путь/к/медиа docker compose up -d
+```
+
+Обновить: `docker compose pull && docker compose up -d`. Логи: `docker compose logs -f`. Ключ секретов сервер хранит в отдельном томе — как его сохранить, см. [packaging/server/README.md](packaging/server/README.md#docker).
+
+**Служба systemd одной командой (Linux)** — скрипт сам берёт последний выпуск сервера, проверяет контрольные суммы и ставит службу с автозапуском:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh
+```
+
+Повторный запуск — обновление; удалить с сохранением данных — тот же скрипт с `--uninstall` (`... | sudo sh -s -- --uninstall`). Все параметры — `--help`.
+
+Порт сервера — 8487/tcp, поиск в сети — mDNS (5353/udp); по умолчанию сервер доступен только из домашней сети. Подробнее — [docs/user/ru/13-server.md](docs/user/ru/13-server.md).
+
+## Как пользоваться
+
+1. Откройте Kinolune и добавьте источник: **Настройки → Источники → Добавить**. Сервер Kinolune, NAS по SMB и Plex/Jellyfin/Emby в домашней сети приложение находит само.
+2. Свой сервер настраивается прямо из приложения: найти → стать владельцем → выбрать папки → сканировать.
+3. Медиатека распознаётся сама; фильмы, сериалы и аниме появятся на Главной. Прогресс просмотра синхронизируется между вашими устройствами без облака.
+4. Twitch — раздел **Стримы**; войти в аккаунт можно в настройках Twitch.
+5. Доступ к своему серверу вне дома — **Настройки → Сервер → Удалённый доступ** (по умолчанию выключен).
+
+Подробное руководство — [docs/user/](docs/user/README.md).
 
 ## Участвовать
 
