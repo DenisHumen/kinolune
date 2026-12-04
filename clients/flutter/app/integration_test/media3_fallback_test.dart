@@ -99,7 +99,10 @@ void main() {
         );
       }
       Navigator.of(t.element(player), rootNavigator: true).pop();
-      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      // Not pumpAndSettle: the library behind keeps animating (BUG-062).
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 250));
+      }
       await t.runAsync(() => done);
       final progress = await services.library.progress(item.id);
       // ignore: avoid_print
