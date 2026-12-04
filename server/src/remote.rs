@@ -424,7 +424,10 @@ mod tests {
             relays(&config, None).unwrap(),
             pa_iroh::Relays::Url("https://relay.example.net".into())
         );
-        assert_eq!(options(&config, None, &NoPlusRelay).unwrap().mode, MODE_CUSTOM);
+        assert_eq!(
+            options(&config, None, &NoPlusRelay).unwrap().mode,
+            MODE_CUSTOM
+        );
         config.relay = "ftp://nope".into();
         assert!(relays(&config, None).is_err());
     }

@@ -8418,19 +8418,31 @@
         "type": "object",
         "description": "`remote` of `/health`: how to reach the server over iroh.",
         "required": [
-          "node_id"
+          "node_id",
+          "relay_mode"
         ],
         "properties": {
           "node_id": {
             "type": "string",
             "description": "The server's iroh node id (its public key)."
           },
+          "relay_mode": {
+            "type": "string",
+            "description": "`relay` of `[remote]`: `none` (direct paths only), `builtin`,\n`custom` (the owner's own relay) or `kinolune-plus` (our relay)."
+          },
+          "relay_unavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the configured relay is not used and the server runs direct\nonly: `kinolune_plus_inactive` for `kinolune-plus` without an active\nKinolune+."
+          },
           "relay_url": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The relay to use when it is not the default public one: the relay\nbuilt into the server or the owner's own; absent for the default."
+            "description": "The relay the server is reachable through; absent without one."
           }
         }
       },

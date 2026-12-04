@@ -214,7 +214,10 @@ async fn kinolune_plus_without_a_subscription_runs_direct_only() {
     let seen = probe.health.remote.expect("/health shows remote access");
     assert_eq!(seen.relay_mode, "kinolune-plus");
     assert_eq!(seen.relay_url, None);
-    assert_eq!(seen.relay_unavailable.as_deref(), Some("kinolune_plus_inactive"));
+    assert_eq!(
+        seen.relay_unavailable.as_deref(),
+        Some("kinolune_plus_inactive")
+    );
     let _ = stop.send(());
     task.await.unwrap().unwrap();
 }

@@ -4084,7 +4084,6 @@ dependencies = [
  "iroh",
  "iroh-relay",
  "pa-remote",
- "pa-runtime",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

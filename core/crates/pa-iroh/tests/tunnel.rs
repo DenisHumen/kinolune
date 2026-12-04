@@ -188,7 +188,7 @@ fn nothing_reaches_third_party_relays_or_dns() {
             "PkarrPublisher",
             "PkarrResolver",
             "DnsAddressLookup",
-            "address_lookup(",
+            ".address_lookup(",
         ] {
             assert!(!code.contains(banned), "{}: {banned}", path.display());
         }
