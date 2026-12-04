@@ -5962,6 +5962,119 @@
   "@serverManageStatusScanning": {
     "description": "Server status: a scan runs."
   },
+  "serverRemoteCheck": "Check",
+  "@serverRemoteCheck": {
+    "description": "Button: check remote access to the server now (SRV-013)."
+  },
+  "serverRemoteChecking": "Checking…",
+  "@serverRemoteChecking": {
+    "description": "Shown while remote access is checked."
+  },
+  "serverRemoteDirect": "Server address outside home (optional)",
+  "@serverRemoteDirect": {
+    "description": "Field: the server's address for outside the home."
+  },
+  "serverRemoteDirectHint": "Port forward, DDNS or a reverse proxy",
+  "@serverRemoteDirectHint": {
+    "description": "Hint of the outside address field."
+  },
+  "serverRemoteInvalid": "Check the address: it must start with https:// or http://",
+  "@serverRemoteInvalid": {
+    "description": "Error: a relay or server address cannot be used."
+  },
+  "serverRemoteProblemNoPath": "Without a relay the server needs an address outside home: a port forward or DDNS",
+  "@serverRemoteProblemNoPath": {
+    "description": "Remote access status: no relay and no outside address."
+  },
+  "serverRemoteProblemNoServerRelay": "The server has no such relay: turn on its built-in relay or enter your own",
+  "@serverRemoteProblemNoServerRelay": {
+    "description": "Remote access status: the chosen relay is not set up on the server."
+  },
+  "serverRemoteProblemNoTunnel": "This build of the app cannot connect through a relay",
+  "@serverRemoteProblemNoTunnel": {
+    "description": "Remote access status: no tunnel in this build."
+  },
+  "serverRemoteProblemNotLearned": "Open this screen at home, on the server's network: the app remembers how to find it outside",
+  "@serverRemoteProblemNotLearned": {
+    "description": "Remote access status: the app has not seen the server at home yet."
+  },
+  "serverRemoteProblemPlus": "The Kinolune+ relay works with the subscription",
+  "@serverRemoteProblemPlus": {
+    "description": "Remote access status: our relay needs Kinolune+."
+  },
+  "serverRemoteProblemServerOff": "Remote access is off on the server: turn it on in the server settings ([remote])",
+  "@serverRemoteProblemServerOff": {
+    "description": "Remote access status: the server's owner has not turned remote access on."
+  },
+  "serverRemoteProblemUnreachable": "The server cannot be reached: it did not answer at home or the chosen way",
+  "@serverRemoteProblemUnreachable": {
+    "description": "Remote access status: every way was tried and failed."
+  },
+  "serverRemoteRelay": "How to connect outside home",
+  "@serverRemoteRelay": {
+    "description": "Choice: which relay the app uses outside the home."
+  },
+  "serverRemoteRelayBuiltin": "The server's relay (built-in)",
+  "@serverRemoteRelayBuiltin": {
+    "description": "Relay choice: the relay built into the server."
+  },
+  "serverRemoteRelayCustom": "Your own relay",
+  "@serverRemoteRelayCustom": {
+    "description": "Relay choice: the user's own relay."
+  },
+  "serverRemoteRelayHint": "A relay passes already encrypted data on when a direct connection is impossible, for example behind a mobile carrier's CGNAT. The built-in and your own relay are free.",
+  "@serverRemoteRelayHint": {
+    "description": "Hint under the relay choices."
+  },
+  "serverRemoteRelayNone": "No relay — direct address only",
+  "@serverRemoteRelayNone": {
+    "description": "Relay choice: no relay."
+  },
+  "serverRemoteRelayPlus": "Kinolune+ relay",
+  "@serverRemoteRelayPlus": {
+    "description": "Relay choice: our relay (Kinolune+)."
+  },
+  "serverRemoteRelayUrl": "Your relay's address",
+  "@serverRemoteRelayUrl": {
+    "description": "Field: the user's own relay URL."
+  },
+  "serverRemoteStatusDirect": "Outside home: directly at the server's address",
+  "@serverRemoteStatusDirect": {
+    "description": "Remote access status: reached at the direct address."
+  },
+  "serverRemoteStatusLan": "At home: directly over the home network",
+  "@serverRemoteStatusLan": {
+    "description": "Remote access status: reached on the home network."
+  },
+  "serverRemoteStatusOff": "Off: the server is reachable at home only",
+  "@serverRemoteStatusOff": {
+    "description": "Remote access status: switch off."
+  },
+  "serverRemoteStatusOn": "On: outside home the app connects by itself",
+  "@serverRemoteStatusOn": {
+    "description": "Remote access status: on, not used yet in this run."
+  },
+  "serverRemoteStatusPunched": "Outside home: directly, without the relay",
+  "@serverRemoteStatusPunched": {
+    "description": "Remote access status: the tunnel found a direct path."
+  },
+  "serverRemoteStatusRelay": "Via relay: quality up to {mbps} Mbit/s",
+  "@serverRemoteStatusRelay": {
+    "description": "Remote access status: through a relay, with the bit rate cap.",
+    "placeholders": {
+      "mbps": {
+        "type": "int"
+      }
+    }
+  },
+  "serverRemoteSubtitle": "Watch this server outside home: over mobile data or someone else's Wi-Fi",
+  "@serverRemoteSubtitle": {
+    "description": "Subtitle of the remote access switch."
+  },
+  "serverRemoteTitle": "Remote access",
+  "@serverRemoteTitle": {
+    "description": "Settings switch and section: reach the own server outside the home (SRV-013)."
+  },
   "serverSetupAddServer": "Add this server",
   "@serverSetupAddServer": {
     "description": "Button for a Kinolune server that is set up but not added yet."

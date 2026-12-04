@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'remote_access.dart';
 
 // These functions are ignored because they are not marked as `pub`: `invalid`, `key_of`, `logged`, `smb_login`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `try_from`
@@ -43,11 +44,24 @@ abstract class CoreSources implements RustOpaqueInterface {
     String? name,
   });
 
+  /// Checks remote access of Kinolune source `id` now: asks the server
+  /// at home (remembering its node id and relay), then tries the ways.
+  Future<CoreKinoluneRemote> kinoluneCheckRemote({required PlatformInt64 id});
+
   /// Asks the own Kinolune server at `address` (`host`, `host:port` or a
   /// URL) who it is, sending nothing secret (SRV-006). The app shows
   /// [`CoreKinoluneServer::fingerprint`] for the user to trust (or
   /// compares it with the one the server announced on the network).
   Future<CoreKinoluneServer> kinoluneProbe({required String address});
+
+  /// Remote access of Kinolune source `id` now. No network.
+  Future<CoreKinoluneRemote> kinoluneRemote({required PlatformInt64 id});
+
+  /// Changes the settings of remote access of Kinolune source `id`.
+  Future<CoreKinoluneRemote> kinoluneSetRemote({
+    required PlatformInt64 id,
+    required CoreKinoluneRemoteSettings settings,
+  });
 
   /// Signs Kinolune source `id` in again (a new password, address or
   /// certificate, or after the server ended the session); `name`
