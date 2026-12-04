@@ -643,7 +643,7 @@ class LivePlaybackController {
 }
 
 extension on LiveReport {
-  /// [rate] is one of the catch-up rates (1.05× or 1.1×).
-  bool inCatchUpRange(double rate) =>
-      (rate - 1.05).abs() < 1e-3 || (rate - 1.1).abs() < 1e-3;
+  /// [rate] is a catch-up rate: above 1× and at most 1.1× (the app ramps
+  /// 1.025× → 1.05×, BUG-069; older policies used 1.1×).
+  bool inCatchUpRange(double rate) => rate > 1.0 + 1e-3 && rate < 1.1 + 1e-3;
 }
