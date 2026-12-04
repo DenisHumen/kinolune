@@ -113,7 +113,8 @@ export PA_TMDB_API_KEY="${PA_TMDB_API_KEY:-}"
 
 # --- our libsmb2 (LGPL) from the newest app release ---------------------
 native="$home/native"
-if [ ! -f "$native/libsmb2.so.1" ]; then
+# Saved as plain libsmb2.so: releases ship soname 1 (6.x) or 7 (7.x, NET-026).
+if [ ! -f "$native/libsmb2.so" ]; then
     mkdir -p "$native"
     url="$(curl -fsSL https://api.github.com/repos/DenisHumen/kinolune/releases?per_page=20 |
         grep -o '"browser_download_url": *"[^"]*linux-x86_64\.tar\.gz"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/')"
@@ -122,7 +123,7 @@ if [ ! -f "$native/libsmb2.so.1" ]; then
     tmp="$(mktemp -d)"
     curl -fsSL -o "$tmp/app.tar.gz" "$url"
     tar -xzf "$tmp/app.tar.gz" -C "$tmp" --wildcards '*/lib/libsmb2.so*'
-    cp -L "$(find "$tmp" -name 'libsmb2.so.1' | head -1)" "$native/libsmb2.so.1"
+    cp -L "$(find "$tmp" -name 'libsmb2.so.[0-9]*' | sort | head -1)" "$native/libsmb2.so"
     rm -rf "$tmp"
 fi
 
@@ -167,7 +168,7 @@ docker run --rm --name "pa-test-e2e-run-$$" --network "$net" \
     -e LANG=ru_RU.UTF-8 -e LC_ALL=ru_RU.UTF-8 \
     -e PA_E2E_SMB_HOST=kinolune-e2e -e PA_E2E_SMB_USER -e PA_E2E_SMB_PASS \
     -e PA_E2E_OUT="$out" -e PA_E2E_SOAK="$soak" -e PA_TMDB_API_KEY \
-    -e PA_SMB2_LIB="$native/libsmb2.so.1" \
+    -e PA_SMB2_LIB="$native/libsmb2.so" \
     -e XDG_DATA_HOME="$data/data" -e XDG_CONFIG_HOME="$data/config" -e XDG_CACHE_HOME="$data/cache" \
     -e CARGO_BUILD_JOBS=4 -e PA_E2E_PROFILE="$profile" -e PA_E2E_DATA="$data" \
     -e PA_E2E_LIBRARY="$home/library" -e PA_E2E_SOAK_MODE "${appenv[@]}" \

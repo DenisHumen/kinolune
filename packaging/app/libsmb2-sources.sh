@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Corresponding source for the LGPL libsmb2 shipped in the app (LIB-019): the
-# libsmb2.so of every Android ABI in the APKs and libsmb2.so.1 of the Linux
+# libsmb2.so of every Android ABI in the APKs and libsmb2.so.7 of the Linux
 # tar.gz/AppImage. The counterpart of lgpl-sources.sh (libmpv/FFmpeg).
 #
 #   libsmb2-sources.sh <out.tar.xz> <notice.md> <libsmb2-artifact>...
@@ -65,5 +65,5 @@ first="$1/BUILDINFO.txt"
     echo "Targets: $(printf '`%s`, ' "${targets[@]}" | sed 's/, $//')."
     echo "Corresponding sources (upstream tarball, build recipe and patches): \`$(basename "$out")\` in this release."
     echo "To relink, rebuild with \`tools/libsmb2/build.sh <target>\` and replace the library"
-    echo "(Android: \`lib/<abi>/libsmb2.so\` in the APK, then re-sign it; Linux: \`lib/libsmb2.so.1\` of the bundle)."
+    echo "(Android: \`lib/<abi>/libsmb2.so\` in the APK, then re-sign it; Linux: \`lib/libsmb2.so.7\` of the bundle)."
 } > "$notice"
