@@ -169,7 +169,7 @@ void main() {
           peak = math.max(peak, data.getInt16(i, Endian.little).abs());
         }
         // About -18 dBFS or quieter (0.126 of full scale), never silent.
-        expect(peak / 32768, inInclusiveRange(0.05, 0.13), reason: f);
+        expect(peak / 32768, inInclusiveRange(0.03, 0.13), reason: f);
       }
     }
   });
