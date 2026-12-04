@@ -517,7 +517,7 @@ Future<void> main(List<String> args) async {
     // TWI-022: the multiview's native tiles use the same source.
     registerTwitchMultiview(services.twitch, twitchNativeSource);
     // BUG-065: clips play natively too (the core source resolves them).
-    final clips = twitchNativeSource;
+    final Object clips = twitchNativeSource;
     if (clips is TwitchClipSource) services.twitch.clipSource = clips;
   }
   // BUG-030: the signed config is checked soon after start (not on the
