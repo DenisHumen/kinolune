@@ -79,6 +79,9 @@ abstract final class KColors {
   static Color get focusLabel => _c.focusLabel;
   static Color get focusGlow => _c.focusRing.withValues(alpha: .45);
 
+  /// TV focus ring (`focus.ring`, BUG-063): forms and sheets on TV.
+  static Color get focusRing => _c.focusRing;
+
   /// Hover fill of a tile (`bg.hover`).
   static Color get hover => _c.bgHover;
 
