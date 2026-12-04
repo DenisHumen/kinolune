@@ -11,7 +11,7 @@
 # (no Developer ID, not notarized: PKG-008/PKG-012), with
 #   - our LGPL libmpv + FFmpeg frameworks (already embedded by the
 #     media_kit_libs_macos_video pod, packaging/app/macos/mpv-frameworks.sh);
-#   - libsmb2 (tools/libsmb2, LIB-019) as Contents/Frameworks/libsmb2.1.dylib,
+#   - libsmb2 (tools/libsmb2, LIB-019) as Contents/Frameworks/libsmb2.7.dylib,
 #     universal when both artifacts are given (pa-smb2 opens it through
 #     @executable_path/../Frameworks);
 #   - LICENSE, THIRD-PARTY-NOTICES.md, the macOS README and the libmpv and
@@ -78,20 +78,20 @@ cp "$fw/Mpv.framework/Resources/licenses/"* "$lic/libmpv/"
 if [ "${#smb2_dirs[@]}" -gt 0 ]; then
     slices=()
     for d in "${smb2_dirs[@]}"; do
-        [ -f "$d/lib/libsmb2.1.dylib" ] || die "no lib/libsmb2.1.dylib in $d"
-        slices+=("$d/lib/libsmb2.1.dylib")
+        [ -f "$d/lib/libsmb2.7.dylib" ] || die "no lib/libsmb2.7.dylib in $d"
+        slices+=("$d/lib/libsmb2.7.dylib")
     done
     if [ "${#slices[@]}" -gt 1 ]; then
-        lipo -create "${slices[@]}" -output "$fw/libsmb2.1.dylib"
+        lipo -create "${slices[@]}" -output "$fw/libsmb2.7.dylib"
     else
-        cp "${slices[0]}" "$fw/libsmb2.1.dylib"
+        cp "${slices[0]}" "$fw/libsmb2.7.dylib"
     fi
-    chmod 0755 "$fw/libsmb2.1.dylib"
-    otool -D "$fw/libsmb2.1.dylib" | grep -q '@rpath/libsmb2.1.dylib' || die "libsmb2 install name is not @rpath/libsmb2.1.dylib"
+    chmod 0755 "$fw/libsmb2.7.dylib"
+    otool -D "$fw/libsmb2.7.dylib" | grep -q '@rpath/libsmb2.7.dylib' || die "libsmb2 install name is not @rpath/libsmb2.7.dylib"
     mkdir -p "$lic/libsmb2"
     cp "${smb2_dirs[0]}"/share/licenses/* "$lic/libsmb2/"
     [ -f "${smb2_dirs[0]}/BUILDINFO.txt" ] && cp "${smb2_dirs[0]}/BUILDINFO.txt" "$lic/libsmb2/BUILDINFO.txt"
-    log "libsmb2.1.dylib ($(lipo -archs "$fw/libsmb2.1.dylib"))"
+    log "libsmb2.7.dylib ($(lipo -archs "$fw/libsmb2.7.dylib"))"
 else
     log "no libsmb2 given: SMB sources will not work in this build"
 fi

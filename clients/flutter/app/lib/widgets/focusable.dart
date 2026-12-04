@@ -212,10 +212,10 @@ class _KFocusableState extends State<KFocusable>
                           center: Alignment(light.dx * 2 - 1, light.dy * 2 - 1),
                           radius: 1.1,
                           colors: [
-                            Colors.white.withValues(
+                            KColors.onArt.withValues(
                               alpha: _focused ? .22 : .12,
                             ),
-                            Colors.white.withValues(alpha: 0),
+                            KColors.onArt.withValues(alpha: 0),
                           ],
                         ),
                       ),
@@ -339,7 +339,7 @@ class _KFocusableState extends State<KFocusable>
                       borderRadius: radius,
                       border: Border.all(
                         color: _focused && !d.isPhone
-                            ? Colors.white.withValues(alpha: .85)
+                            ? KColors.onArt.withValues(alpha: .85)
                             : Colors.transparent,
                         width: d.isTv ? 2 : 1.5,
                       ),
@@ -668,10 +668,10 @@ class _KButtonState extends State<KButton> {
           fg = KColors.focusLabel;
         } else if (widget.primary) {
           bg = KColors.accent;
-          fg = Colors.white;
+          fg = KColors.onArt;
         } else {
-          bg = Colors.white.withValues(alpha: .12);
-          fg = Colors.white;
+          bg = KColors.onArt.withValues(alpha: .12);
+          fg = KColors.onArt;
         }
         final vPad = d.isTv ? 10.0 : 11.0;
         return AnimatedContainer(

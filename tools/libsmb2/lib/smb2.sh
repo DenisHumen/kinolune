@@ -6,13 +6,20 @@
 # code only dynamically (ROADMAP §0.3 p.10, ADR-0005). Kerberos is off: the
 # built-in NTLMSSP covers NAS and Windows shares without pulling libkrb5 or
 # GSS.framework into every client.
+#
+# Since 7.0.0 the Linux build also picks up libquic+gnutls (SMB over QUIC)
+# and rdma-core (SMB Direct) when they are installed, builds the smb2-ls/
+# smb2-cp utilities and the separate libdcerpc: all off, so the library
+# keeps depending on the C runtime only, whatever the build machine has.
 SMB2_COMMON_FLAGS="-DBUILD_SHARED_LIBS=ON -DENABLE_EXAMPLES=OFF \
--DENABLE_LIBKRB5=OFF -DENABLE_GSSAPI=OFF -DCMAKE_BUILD_TYPE=Release \
+-DENABLE_UTILS=OFF -DENABLE_LIBDCERPC=OFF \
+-DENABLE_LIBKRB5=OFF -DENABLE_GSSAPI=OFF -DENABLE_LIBQUIC=OFF -DENABLE_RDMA=OFF \
+-DENABLE_OPENSSL=OFF -DCMAKE_BUILD_TYPE=Release \
 -DCMAKE_POSITION_INDEPENDENT_CODE=ON"
 
 # Options that would produce a static library or link a dependency that the
 # licence review has not covered.
-SMB2_FORBIDDEN_RE='-DBUILD_SHARED_LIBS(:BOOL)?=(OFF|0|FALSE|NO)|-DENABLE_(LIBKRB5|GSSAPI)(:BOOL)?=(ON|1|TRUE|YES)'
+SMB2_FORBIDDEN_RE='-DBUILD_SHARED_LIBS(:BOOL)?=(OFF|0|FALSE|NO)|-DENABLE_(LIBKRB5|GSSAPI|LIBQUIC|RDMA|OPENSSL)(:BOOL)?=(ON|1|TRUE|YES)'
 
 # Functions the Rust wrapper (core/crates/pa-smb2) loads at runtime. The
 # licence gate checks they are exported, so a library that loads also works.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// TWI-048: latency indicator, «К эфиру» and «Догонять автоматически» in the
+// TWI-048: latency indicator, «К эфиру» and «Догонять прямой эфир» in the
 // native live player (ADR-0052). A fake live stream stands in for the
 // core's proxy: 2 s segments with program date-times, an encoder 1 s
 // behind the wall clock, ad breaks as date ranges, and a fake clock that
@@ -197,37 +197,20 @@ void main() {
   group('policy', () {
     const p = TwitchCatchUpPolicy.lowLatency;
 
-    test('gentle 1.05×, 1.1× far behind, hysteresis down to the target', () {
-      double rate(double latency, double current) => p.rate(
-        latency: _ms((latency * 1000).round()),
-        inAd: false,
-        current: current,
-      );
-      expect(rate(3.5, 1.0), 1.0, reason: 'within the start margin');
-      expect(rate(4.5, 1.0), 1.05);
-      expect(rate(7.0, 1.0), 1.1);
-      expect(rate(3.5, 1.05), 1.05, reason: 'running: on to the target');
-      expect(rate(3.0, 1.05), 1.0, reason: 'at the target');
-      expect(rate(30, 2.0), 2.0, reason: 'a speed the user chose stays');
-      expect(
-        p.rate(latency: null, inAd: false, current: 1.05),
-        1.0,
-        reason: 'no latency known',
-      );
-      expect(
-        p.rate(latency: _ms(9000), inAd: true, current: 1.05),
-        1.0,
-        reason: 'ads play at 1×',
-      );
+    test('the numbers of the modes', () {
+      expect(p.target, const Duration(seconds: 3));
+      expect(p.startMargin, _ms(1500));
       expect(p.shouldJump(_ms(23001)), isTrue);
       expect(p.shouldJump(_ms(22000)), isFalse);
-    });
-
-    test('stable mode aims at 8 s', () {
       final s = TwitchCatchUpPolicy.forMode(LiveLatencyMode.stable);
       expect(s.target, const Duration(seconds: 8));
-      expect(s.rate(latency: _ms(10000), inAd: false, current: 1.0), 1.0);
-      expect(s.rate(latency: _ms(11500), inAd: false, current: 1.0), 1.05);
+      expect(
+        TwitchCatchUpPolicy.forMode(
+          LiveLatencyMode.lowLatency,
+          target: const Duration(seconds: 5),
+        ).startMargin,
+        p.startMargin,
+      );
     });
 
     test('the stored switch', () {
@@ -281,9 +264,9 @@ void main() {
     test('auto catch-up speeds up, then 1× at the target', () async {
       final r = _Rig(behind: const Duration(seconds: 7));
       final rates = await r.play(const Duration(seconds: 120));
-      expect(rates.first, 1.1, reason: '4 s over the target: faster');
-      expect(rates, contains(1.05));
-      expect(rates.every((x) => x <= 1.1 && x >= 1.0), isTrue);
+      expect(rates.first, 1.0, reason: 'BUG-069: waits for the hold');
+      expect(rates, containsAllInOrder([1.025, 1.05, 1.025, 1.0]));
+      expect(rates.every((x) => x <= 1.05 && x >= 1.0), isTrue);
       expect(rates.last, 1.0);
       expect(r.status.latency! <= _target, isTrue);
       expect(r.status.latency! >= _target - _ms(500), isTrue);
@@ -298,7 +281,7 @@ void main() {
       expect((await r.play(const Duration(seconds: 10))).toSet(), {1.0});
       expect(r.view.showGoLive, isTrue, reason: '«К эфиру» is still there');
       r.latency.autoCatchUpOn = true;
-      await r.play(const Duration(seconds: 1));
+      await r.play(const Duration(seconds: 5));
       expect(r.rate, greaterThan(1.0));
       r.latency.autoCatchUpOn = false;
       await r.play(const Duration(seconds: 1));
@@ -308,7 +291,7 @@ void main() {
 
     test('during an ad it does nothing', () async {
       final r = _Rig(behind: const Duration(seconds: 6));
-      await r.play(const Duration(seconds: 1));
+      await r.play(const Duration(seconds: 8));
       expect(r.rate, greaterThan(1.0), reason: 'catching up before the ad');
       // An ad break starts under the playhead and lasts 30 s.
       r.stream.ads.add((

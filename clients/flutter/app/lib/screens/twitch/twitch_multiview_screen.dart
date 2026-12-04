@@ -827,7 +827,7 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
       onKeyEvent: _onScreenKey,
       child: Scaffold(
         key: const ValueKey('twitch-multiview'),
-        backgroundColor: Colors.black,
+        backgroundColor: KColors.sunken,
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -985,7 +985,9 @@ class _Toolbar extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(color: Colors.white),
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: KColors.onArt,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -1024,7 +1026,7 @@ class _Toolbar extends StatelessWidget {
             key: const ValueKey('twitch-multiview-close'),
             tooltip: l.twitchClose,
             onPressed: onClose,
-            icon: const Icon(Icons.close, color: Colors.white),
+            icon: const Icon(Icons.close, color: KColors.onArt),
           ),
         ],
       ),
@@ -1096,7 +1098,7 @@ class _Tile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelMedium?.copyWith(
-                            color: Colors.white,
+                            color: KColors.onArt,
                           ),
                         ),
                       ),

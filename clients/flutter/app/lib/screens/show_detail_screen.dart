@@ -1086,7 +1086,7 @@ class _EpisodeCard extends StatelessWidget {
               Center(
                 child: Icon(
                   Icons.play_circle_outline,
-                  color: Colors.white.withValues(alpha: focused ? .95 : .6),
+                  color: KColors.onArt.withValues(alpha: focused ? .95 : .6),
                   size: 30,
                 ),
               ),
@@ -1164,7 +1164,7 @@ class _EpisodeCard extends StatelessWidget {
                   duration: KMotion.focus,
                   padding: const EdgeInsets.all(6),
                   color: focused
-                      ? Colors.white.withValues(alpha: .08)
+                      ? KColors.onArt.withValues(alpha: .08)
                       : Colors.transparent,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1218,12 +1218,12 @@ class _EpisodeMoreButton extends StatelessWidget {
         // (Android asks for 48, iOS for 44).
         visualDensity: VisualDensity.standard,
         iconSize: 20,
-        color: Colors.white,
+        color: KColors.onArt,
         style: IconButton.styleFrom(
           minimumSize: const Size.square(32),
           padding: const EdgeInsets.all(6),
           tapTargetSize: MaterialTapTargetSize.padded,
-          backgroundColor: onArt ? Colors.black.withValues(alpha: .45) : null,
+          backgroundColor: onArt ? KColors.sunken.withValues(alpha: .45) : null,
         ),
         icon: const Icon(Icons.more_horiz),
         onPressed: () => onMenu(centreOf(context)),

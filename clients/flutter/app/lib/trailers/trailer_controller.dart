@@ -32,6 +32,7 @@ import '../services/app_services.dart';
 import '../sources/jellyfin_link.dart' show JellyfinTrailers;
 import 'trailer_platform.dart';
 import 'trailer_settings.dart';
+import '../theme/kinolune_theme.dart';
 
 /// How long the page shows its still backdrop before the trailer starts.
 const trailerAutoplayDelay = Duration(milliseconds: 1500);
@@ -380,11 +381,11 @@ class _TrailerFullScreenState extends State<TrailerFullScreen> {
     final s = _surface;
     return Scaffold(
       key: const ValueKey('trailer-full-screen'),
-      backgroundColor: Colors.black,
+      backgroundColor: KColors.sunken,
       // The bar sits above the player, never over it.
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+        backgroundColor: KColors.sunken,
+        foregroundColor: KColors.onArt,
         toolbarHeight: 44,
         title: Text(
           l.detailTrailerTitle(widget.item.title),

@@ -378,7 +378,7 @@ class _EntryRow extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: focused
-              ? Colors.white.withValues(alpha: .09)
+              ? KColors.onArt.withValues(alpha: .09)
               : KColors.bgElevated,
           borderRadius: BorderRadius.circular(12),
         ),

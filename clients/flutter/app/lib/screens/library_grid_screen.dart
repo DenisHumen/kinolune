@@ -579,7 +579,7 @@ class _Toolbar extends StatelessWidget {
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (r) => const LinearGradient(
-          colors: [Colors.white, Colors.white, Colors.transparent],
+          colors: [KColors.onArt, KColors.onArt, Colors.transparent],
           stops: [0, 0.94, 1],
         ).createShader(r),
         child: SingleChildScrollView(
@@ -648,18 +648,18 @@ class _IconPill extends StatelessWidget {
           padding: EdgeInsets.all(d.isTv ? 6 : 7),
           decoration: BoxDecoration(
             color: focused
-                ? Colors.white
+                ? KColors.onArt
                 : (selected
-                      ? Colors.white.withValues(alpha: .2)
-                      : Colors.white.withValues(alpha: .06)),
+                      ? KColors.onArt.withValues(alpha: .2)
+                      : KColors.onArt.withValues(alpha: .06)),
             shape: BoxShape.circle,
           ),
           child: Icon(
             icon,
             size: d.type.caption + 6,
             color: focused
-                ? Colors.black
-                : (selected ? Colors.white : KColors.textSecondary),
+                ? KColors.sunken
+                : (selected ? KColors.onArt : KColors.textSecondary),
           ),
         ),
       ),
@@ -823,7 +823,7 @@ class _NewLabel extends StatelessWidget {
     child: Text(
       context.l10n.libraryBadgeNew,
       style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+          ?.copyWith(color: KColors.onArt, fontWeight: FontWeight.w700),
     ),
   );
 }
@@ -902,7 +902,7 @@ class _ListRow extends StatelessWidget {
         light: false,
         semanticLabel: item.title,
         builder: (context, focused) => Container(
-          color: focused ? Colors.white.withValues(alpha: .08) : null,
+          color: focused ? KColors.onArt.withValues(alpha: .08) : null,
           padding: const EdgeInsets.all(4),
           child: Row(
             children: [
@@ -1037,10 +1037,10 @@ class FilterPill extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: 14, vertical: d.isTv ? 6 : 7),
         decoration: BoxDecoration(
           color: focused
-              ? Colors.white
+              ? KColors.onArt
               : (selected
-                    ? Colors.white.withValues(alpha: .2)
-                    : Colors.white.withValues(alpha: .06)),
+                    ? KColors.onArt.withValues(alpha: .2)
+                    : KColors.onArt.withValues(alpha: .06)),
           borderRadius: BorderRadius.circular(999),
         ),
         child: Row(
@@ -1050,7 +1050,7 @@ class FilterPill extends StatelessWidget {
               Icon(
                 icon,
                 size: d.type.caption + 4,
-                color: focused ? Colors.black : Colors.white,
+                color: focused ? KColors.sunken : KColors.onArt,
               ),
               const SizedBox(width: 6),
             ],
@@ -1060,8 +1060,8 @@ class FilterPill extends StatelessWidget {
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
                   fontSize: d.type.caption + 1,
                   color: focused
-                      ? Colors.black
-                      : (selected ? Colors.white : KColors.textSecondary),
+                      ? KColors.sunken
+                      : (selected ? KColors.onArt : KColors.textSecondary),
                 ),
               ),
             ),

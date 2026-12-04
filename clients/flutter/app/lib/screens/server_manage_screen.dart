@@ -22,6 +22,7 @@ import '../widgets/settings_tiles.dart';
 import 'server_anidb_section.dart';
 import 'server_compat_notice.dart';
 import 'server_family_screen.dart';
+import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
 
 /// The «Сервер» section of the settings: one row per own server.
@@ -469,6 +470,11 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
         // UI-064: the server's AniDB account (SRV-024).
         ServerAnidbSection(session: session, revision: _revision),
       ]);
+    }
+    // SRV-013: this device reaching the server outside the home; no owner
+    // sign-in needed.
+    if (Services.of(context).remoteAccess case final link?) {
+      children.add(ServerRemoteSection(link: link, sourceId: widget.source.id));
     }
     if (_error case final e?) {
       children.add(

@@ -6,7 +6,7 @@
 //! SRC-121); in Docker the same is `tests/servers/bench.sh`.
 //!
 //! ```text
-//! PA_SMB2_LIB=…/libsmb2.so.1 PA_SMB_PASS=… \
+//! PA_SMB2_LIB=…/libsmb2.so.7 PA_SMB_PASS=… \
 //!   cargo run --release -p pa-vfs-smb --example smb_speed -- \
 //!   <server> <share> </path/in/share/file.mkv> [user] [seconds] [fixed]
 //! ```

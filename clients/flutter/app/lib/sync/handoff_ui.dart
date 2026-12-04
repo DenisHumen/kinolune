@@ -187,7 +187,7 @@ class HandoffToast extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        color: Colors.white,
+                        color: KColors.onArt,
                       ),
                     ),
                     if (subtitle != null)

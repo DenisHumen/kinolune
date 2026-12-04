@@ -48,6 +48,7 @@ import '../../services/app_services.dart';
 import '../../services/external_links.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_embed.dart';
+import '../../twitch/twitch_embed_watchdog.dart';
 import '../../twitch/twitch_service.dart';
 import '../../widgets/error_boundary.dart';
 import 'twitch_clip.dart';
@@ -120,6 +121,7 @@ Future<void> openTwitchEmbed(
   TwitchEmbedSurfaceFactory? surface,
   TwitchEmbedEngine? engine,
   TwitchChatFactory? chat,
+  TwitchEmbedWatchdog? watchdog,
 }) => Navigator.of(context, rootNavigator: true).push(
   // A player screen like pa_player's: over the whole window (no sidebar),
   // so fullscreen leaves nothing but the video (TWI-029).
@@ -133,6 +135,7 @@ Future<void> openTwitchEmbed(
         surface: surface,
         engine: engine,
         chat: chat,
+        watchdog: watchdog,
       ),
     ),
   ),
@@ -142,13 +145,27 @@ Future<void> openTwitchEmbed(
 /// exists (TWI-005, TWI-029). Without its runtime a desktop keeps "Open on
 /// Twitch" and [TwitchService.embedMissing] says what to install.
 /// [engine] and [available] are for tests.
+///
+/// BUG-061: the runtime check runs after start; until it ends
+/// [TwitchService.whenPlayersSettled] holds the streams a cold-start link
+/// asks for (the registration begins synchronously, before any await).
 Future<void> registerTwitchEmbed(
   TwitchService twitch, {
   TwitchEmbedEngine? engine,
   Future<bool> Function(TwitchEmbedEngine engine)? available,
-}) async {
+}) {
   final e = engine ?? twitchEmbedEngine;
-  if (e == null) return;
+  if (e == null) return Future<void>.value();
+  return twitch.settingUpPlayers(
+    () => _registerTwitchEmbed(twitch, e, available),
+  );
+}
+
+Future<void> _registerTwitchEmbed(
+  TwitchService twitch,
+  TwitchEmbedEngine e,
+  Future<bool> Function(TwitchEmbedEngine engine)? available,
+) async {
   var ok = false;
   try {
     ok = await (available ?? twitchEmbedRuntimeAvailable)(e);
@@ -172,9 +189,15 @@ class TwitchEmbedScreen extends StatefulWidget {
     this.surface,
     this.engine,
     this.chat,
+    this.watchdog,
   });
 
   final TwitchPlayTarget target;
+
+  /// BUG-029: notices a live embed stuck on one frame (after an ad break
+  /// in WebKitGTK) and reloads it; null: one for a live stream in
+  /// WebKitGTK, none elsewhere.
+  final TwitchEmbedWatchdog? watchdog;
 
   /// The live chat beside the embed (TWI-041); null: [defaultTwitchChat].
   final TwitchChatFactory? chat;
@@ -213,6 +236,17 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
 
   /// Width of the chat; null: the default share of the window.
   double? _chatWidth;
+
+  /// BUG-029: the stall watchdog of a live embed; null: none.
+  late final TwitchEmbedWatchdog? _watchdog =
+      widget.watchdog ??
+      (widget.target.isLive && _engine == TwitchEmbedEngine.webKitGtk
+          ? TwitchEmbedWatchdog(clock: _services.clock)
+          : null);
+
+  /// The line above the embed after the watchdog acted (BUG-029).
+  _StallNotice _notice = _StallNotice.none;
+  Timer? _noticeTimer;
 
   /// The chat is on (it shows beside the embed on a wide window).
   bool get chatOn => _chat != null && _chatOn && !_fullscreen;
@@ -291,10 +325,12 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
   void toggleChat() => setState(() => _chatOn = !_chatOn);
 
   void _start() {
+    _watchdog?.restart();
     _session = TwitchEmbedSession(
       target: widget.target,
       saveProgress: _services.library.saveProgress,
       handoff: _services.handoff,
+      onLiveTick: _watchdog == null ? null : _onLiveTick,
       clock: _services.clock,
     );
     final factory = widget.surface ?? twitchEmbedSurfaceFor(_engine);
@@ -310,6 +346,47 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
       },
       onBack: _escape,
     );
+  }
+
+  /// BUG-029: a live report of the page. A stream stuck on one frame for
+  /// 90 s gets a new embed at the live edge (a few
+  /// times per half hour), then only the line with «Перезапустить плеер».
+  void _onLiveTick(Duration position, {required bool paused}) {
+    final watchdog = _watchdog;
+    if (watchdog == null || !mounted) return;
+    final stall = watchdog.tick(position, paused: paused);
+    if (stall == TwitchEmbedStall.none) {
+      if (_notice == _StallNotice.stuck) _showNotice(_StallNotice.none);
+      return;
+    }
+    if (_notice == _StallNotice.stuck) return;
+    if (watchdog.takeReload()) {
+      debugPrint('Twitch embed: the stream stands still, reloading');
+      // Reports of the old page until it is gone are not judged again.
+      watchdog.restart();
+      _showNotice(_StallNotice.recovered);
+      unawaited(_retry());
+    } else {
+      debugPrint('Twitch embed: the stream stands still again, not reloading');
+      _showNotice(_StallNotice.stuck);
+    }
+  }
+
+  void _showNotice(_StallNotice notice) {
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    setState(() => _notice = notice);
+    if (notice == _StallNotice.recovered) {
+      _noticeTimer = Timer(const Duration(seconds: 10), () {
+        if (mounted) setState(() => _notice = _StallNotice.none);
+      });
+    }
+  }
+
+  /// The line's «Перезапустить плеер».
+  void _reloadStuck() {
+    _showNotice(_StallNotice.none);
+    unawaited(_retry());
   }
 
   Future<void> _retry() async {
@@ -433,7 +510,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
                     child: Text(
                       SleepTimerStrings.of(context).sleepTimer,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: KColors.onArt,
                         fontSize: 20,
                         fontWeight: FontWeight.w600,
                       ),
@@ -528,6 +605,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
     _services.sleepTimer
       ..detach(this)
       ..cancel();
+    _noticeTimer?.cancel();
     final twitch = _services.twitch;
     unawaited(_session.close().then((_) => twitch.progressChanged()));
     _surface.dispose();
@@ -622,14 +700,14 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
       onKeyEvent: _onKey,
       child: Scaffold(
         key: const ValueKey('twitch-embed'),
-        backgroundColor: Colors.black,
+        backgroundColor: KColors.sunken,
         // Nothing may cover the embed (Twitch rules): the bar sits above it
         // and goes away in fullscreen.
         appBar: _fullscreen
             ? null
             : AppBar(
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
+                backgroundColor: KColors.sunken,
+                foregroundColor: KColors.onArt,
                 toolbarHeight: 44,
                 title: Row(
                   children: [
@@ -783,10 +861,58 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
                       )
                     : const SizedBox.shrink(),
               ),
+              // BUG-029: what the stall watchdog did, above the embed.
+              if (_notice != _StallNotice.none)
+                _StallLine(
+                  notice: _notice,
+                  onReload: _notice == _StallNotice.stuck ? _reloadStuck : null,
+                ),
               Expanded(child: LayoutBuilder(builder: _layout)),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The line of the stall watchdog (BUG-029).
+enum _StallNotice { none, recovered, stuck }
+
+class _StallLine extends StatelessWidget {
+  const _StallLine({required this.notice, this.onReload});
+
+  final _StallNotice notice;
+  final VoidCallback? onReload;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final stuck = notice == _StallNotice.stuck;
+    return Padding(
+      key: ValueKey(stuck ? 'twitch-embed-stalled' : 'twitch-embed-recovered'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        children: [
+          Icon(
+            stuck ? Icons.warning_amber_rounded : Icons.refresh,
+            color: KColors.onArt,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              stuck ? l.twitchEmbedStalled : l.twitchEmbedRecovered,
+              style: const TextStyle(color: KColors.onArt),
+            ),
+          ),
+          if (onReload != null)
+            TextButton(
+              key: const ValueKey('twitch-embed-stalled-reload'),
+              onPressed: onReload,
+              child: Text(l.twitchEmbedReload),
+            ),
+        ],
       ),
     );
   }
@@ -815,7 +941,7 @@ class _Failed extends StatelessWidget {
             Text(
               l.twitchEmbedFailed,
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(color: Colors.white),
+              style: theme.textTheme.bodyLarge?.copyWith(color: KColors.onArt),
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -899,7 +1025,10 @@ class WebViewTwitchSurface implements TwitchEmbedSurface {
       () => _controller.setJavaScriptMode(JavaScriptMode.unrestricted),
     );
     if (webViewBackgroundSupported(defaultTargetPlatform)) {
-      _setUp('background', () => _controller.setBackgroundColor(Colors.black));
+      _setUp(
+        'background',
+        () => _controller.setBackgroundColor(KColors.sunken),
+      );
     }
     _setUp(
       'channel',

@@ -26,7 +26,7 @@ trap cleanup EXIT
 cleanup
 
 if [ -z "${PA_SMB2_LIB:-}" ]; then
-    lib="$repo/tools/libsmb2/out/linux-x86_64/lib/libsmb2.so.1"
+    lib="$repo/tools/libsmb2/out/linux-x86_64/lib/libsmb2.so.7"
     [ -f "$lib" ] || "$repo/tools/libsmb2/docker-build.sh" linux-x86_64
     export PA_SMB2_LIB="$lib"
 fi

@@ -25,6 +25,7 @@ import 'music/playlist_io.dart' show saveQueueAsPlaylist;
 import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
+import '../theme/kinolune_theme.dart';
 
 /// Opens the fullscreen player (pa_player) on the root navigator and saves
 /// progress to the library (PLAY-005, SYNC-014: every second, on pause,
@@ -251,7 +252,11 @@ Future<PlayRequest> _request(
   final series = item.kind == ItemKind.episode ? item.showId : null;
   final base = await playbackUriOf(services.library, item);
   final server = await _serverStream(services, item, startMs, transcode);
-  final uri = server ?? base;
+  // SRV-013: through a relay the own server's copy at the relay cap plays.
+  final relay = server == null && base == item.playbackUri
+      ? await relayCopyOf(services.library, item)
+      : null;
+  final uri = server ?? relay ?? base;
   // PLAY-017: chapters, angles and stream languages of a disc title.
   final title = server == null ? disc?.main : null;
   final angles = title?.angleUris ?? const <String>[];
@@ -314,6 +319,26 @@ List<PlaybackChapter> discChapters(DiscTitle title) => [
   for (final ms in title.chaptersMs)
     PlaybackChapter(start: Duration(milliseconds: ms)),
 ];
+
+/// The URI of the own server's copy of [item] at the relay cap when the
+/// server is reached through a relay now and the copy is ready (SRV-013);
+/// null otherwise (the file plays as is, and the server makes the copy for
+/// the next time).
+Future<String?> relayCopyOf(Library library, LibraryItem item) async {
+  if (library is! LibraryRemoteAccess) return null;
+  try {
+    final play = await (library as LibraryRemoteAccess).relayPlay(item);
+    if (play == null) return null;
+    debugPrint(
+      'Via relay (cap ${play.maxBitrateKbps} kbit/s): '
+      '${play.uri == null ? 'original, copy being made' : 'copy'}',
+    );
+    return play.uri;
+  } catch (e) {
+    debugPrint('Relay copy of ${item.id} not asked: $e');
+    return null;
+  }
+}
 
 /// The HLS URL of [item] when its Jellyfin server streams it for this
 /// device (DirectStream or Transcode), or its Plex server transcodes it
@@ -685,7 +710,7 @@ void openNowPlaying(BuildContext context) {
               child: Material(
                 color: Color(0x33FFFFFF),
                 shape: CircleBorder(),
-                child: MusicHandoffButton(color: Colors.white),
+                child: MusicHandoffButton(color: KColors.onArt),
               ),
             ),
           ),

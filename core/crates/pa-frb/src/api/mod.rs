@@ -37,6 +37,7 @@ pub mod plex;
 pub mod plus_token;
 pub mod profiles;
 pub mod recognition;
+pub mod remote_access;
 pub mod remote_config;
 pub mod review;
 pub mod scrobble;
