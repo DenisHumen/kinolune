@@ -4238,6 +4238,7 @@ dependencies = [
  "pa-twitch-live",
  "pa-update",
  "pa-vfs",
+ "pa-vfs-http",
  "serde_json",
  "tempfile",
  "tokio",

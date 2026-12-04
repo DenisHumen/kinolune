@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use pa_remote_config::{ClientContext, RemoteConfig};
 use pa_twitch::playback::{
-    CLIP_ACCESS_TOKEN_OPERATION, ClipDecision, TwitchFeatures, TwitchPlayback,
-    clip_query_hash, valid_clip_slug,
+    CLIP_ACCESS_TOKEN_OPERATION, ClipDecision, TwitchFeatures, TwitchPlayback, clip_query_hash,
+    valid_clip_slug,
 };
 use pa_twitch::testing::FixtureTransport;
 
@@ -137,7 +137,10 @@ mod native {
         let body: serde_json::Value = serde_json::from_slice(r.body.as_ref().unwrap()).unwrap();
         assert_eq!(body["operationName"], CLIP_ACCESS_TOKEN_OPERATION);
         assert_eq!(body["variables"]["slug"], SLUG);
-        assert_eq!(body["extensions"]["persistedQuery"]["sha256Hash"], CLIP_HASH);
+        assert_eq!(
+            body["extensions"]["persistedQuery"]["sha256Hash"],
+            CLIP_HASH
+        );
         assert!(
             r.headers
                 .iter()

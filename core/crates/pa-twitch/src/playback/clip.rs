@@ -230,14 +230,11 @@ pub fn parse_response(status: u16, body: &[u8], slug: &str) -> Result<ClipPlayba
         return Err(PlaybackError::Unavailable);
     }
     qualities.sort_by(|a, b| {
-        b.height
-            .unwrap_or(0)
-            .cmp(&a.height.unwrap_or(0))
-            .then(
-                b.frame_rate
-                    .unwrap_or(0.0)
-                    .total_cmp(&a.frame_rate.unwrap_or(0.0)),
-            )
+        b.height.unwrap_or(0).cmp(&a.height.unwrap_or(0)).then(
+            b.frame_rate
+                .unwrap_or(0.0)
+                .total_cmp(&a.frame_rate.unwrap_or(0.0)),
+        )
     });
     Ok(ClipPlayback {
         slug: slug.to_owned(),

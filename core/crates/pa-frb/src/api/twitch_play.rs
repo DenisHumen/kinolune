@@ -272,11 +272,9 @@ impl CoreTwitchPlayback {
                         })
                         .collect(),
                 }),
-                ClipDecision::Embed(reason) => Err(CorePlaybackError::new(
-                    "embed",
-                    format!("{reason:?}"),
-                    true,
-                )),
+                ClipDecision::Embed(reason) => {
+                    Err(CorePlaybackError::new("embed", format!("{reason:?}"), true))
+                }
             }
         }
         #[cfg(not(pa_twitch_native))]
@@ -483,7 +481,9 @@ impl CoreClipProxy {
             let parsed = url::Url::parse(&clip_url)
                 .ok()
                 .filter(|u| u.scheme() == "https")
-                .ok_or_else(|| CorePlaybackError::new("invalid_target", "not an https URL", false))?;
+                .ok_or_else(|| {
+                    CorePlaybackError::new("invalid_target", "not an https URL", false)
+                })?;
             let opener = Arc::new(clip_proxy::ClipOpener::new(parsed));
             let proxy = pa_proxy::Proxy::start(opener, pa_proxy::ProxyOptions::default())
                 .map_err(|e| CorePlaybackError::new("io", e, false))?;

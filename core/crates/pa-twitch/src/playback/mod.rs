@@ -487,7 +487,9 @@ impl TwitchPlayback {
         }
         match (&self.features.player, &self.clip_hash) {
             (PlayerChoice::Embed(reason), _) => Ok(ClipDecision::Embed(reason.clone())),
-            (PlayerChoice::Native(_), None) => Ok(ClipDecision::Embed(EmbedReason::MissingQueryHash)),
+            (PlayerChoice::Native(_), None) => {
+                Ok(ClipDecision::Embed(EmbedReason::MissingQueryHash))
+            }
             #[cfg(pa_twitch_native)]
             (PlayerChoice::Native(settings), Some(hash)) => clip::fetch_clip(
                 &*self.native.transport,

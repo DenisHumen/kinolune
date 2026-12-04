@@ -88,6 +88,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplayPtr;
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_CoreClipProxyPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxyPtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_CoreCloudPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloudPtr;
 
@@ -203,6 +207,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreChatReplay
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay(
+    dynamic raw,
+  );
+
+  @protected
+  CoreClipProxy
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
     dynamic raw,
   );
 
@@ -371,6 +381,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreChatReplay
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay(
+    dynamic raw,
+  );
+
+  @protected
+  CoreClipProxy
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
     dynamic raw,
   );
 
@@ -555,6 +571,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreChatReplay
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay(
+    dynamic raw,
+  );
+
+  @protected
+  CoreClipProxy
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
     dynamic raw,
   );
 
@@ -1834,7 +1856,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchClip dco_decode_core_twitch_clip(dynamic raw);
 
   @protected
+  CoreTwitchClipFile dco_decode_core_twitch_clip_file(dynamic raw);
+
+  @protected
   CoreTwitchClipOutcome dco_decode_core_twitch_clip_outcome(dynamic raw);
+
+  @protected
+  CoreTwitchClipPlayback dco_decode_core_twitch_clip_playback(dynamic raw);
 
   @protected
   CoreTwitchClipResult dco_decode_core_twitch_clip_result(dynamic raw);
@@ -2327,6 +2355,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreTwitchClip> dco_decode_list_core_twitch_clip(dynamic raw);
 
   @protected
+  List<CoreTwitchClipFile> dco_decode_list_core_twitch_clip_file(dynamic raw);
+
+  @protected
   List<CoreTwitchDeviceSignIn> dco_decode_list_core_twitch_device_sign_in(
     dynamic raw,
   );
@@ -2753,6 +2784,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreClipProxy
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreCloud
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud(
     SseDeserializer deserializer,
@@ -2917,6 +2954,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreChatReplay
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreClipProxy
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
     SseDeserializer deserializer,
   );
 
@@ -3093,6 +3136,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   CoreChatReplay
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreClipProxy
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
     SseDeserializer deserializer,
   );
 
@@ -4688,7 +4737,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchClip sse_decode_core_twitch_clip(SseDeserializer deserializer);
 
   @protected
+  CoreTwitchClipFile sse_decode_core_twitch_clip_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreTwitchClipOutcome sse_decode_core_twitch_clip_outcome(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreTwitchClipPlayback sse_decode_core_twitch_clip_playback(
     SseDeserializer deserializer,
   );
 
@@ -5405,6 +5464,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreTwitchClipFile> sse_decode_list_core_twitch_clip_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreTwitchDeviceSignIn> sse_decode_list_core_twitch_device_sign_in(
     SseDeserializer deserializer,
   );
@@ -5967,6 +6031,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
+    CoreClipProxy self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreCloud(
     CoreCloud self,
     SseSerializer serializer,
@@ -6158,6 +6229,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay(
     CoreChatReplay self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
+    CoreClipProxy self,
     SseSerializer serializer,
   );
 
@@ -6376,6 +6454,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay(
     CoreChatReplay self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
+    CoreClipProxy self,
     SseSerializer serializer,
   );
 
@@ -8497,8 +8582,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_twitch_clip_file(
+    CoreTwitchClipFile self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_twitch_clip_outcome(
     CoreTwitchClipOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_clip_playback(
+    CoreTwitchClipPlayback self,
     SseSerializer serializer,
   );
 
@@ -9406,6 +9503,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_twitch_clip_file(
+    List<CoreTwitchClipFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_twitch_device_sign_in(
     List<CoreTwitchDeviceSignIn> self,
     SseSerializer serializer,
@@ -10152,6 +10255,40 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplay =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreChatReplayPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxyPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxyPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxyPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_pa_core_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxy =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreClipProxyPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
