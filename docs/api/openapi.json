@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.13"
+    "version": "1.14"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -6533,6 +6533,17 @@
             "$ref": "#/components/schemas/DbHealth",
             "description": "The library database."
           },
+          "remote": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RemoteHealth",
+                "description": "Access from outside the home over iroh (SRV-013, API 1.14); absent\nwhile `[remote]` is off. Apps remember it at home to reach the\nserver by node id from anywhere."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "service": {
             "type": "string",
             "description": "Service name, `alpha-media`."
@@ -8402,6 +8413,38 @@
           }
         },
         "additionalProperties": false
+      },
+      "RemoteHealth": {
+        "type": "object",
+        "description": "`remote` of `/health`: how to reach the server over iroh.",
+        "required": [
+          "node_id",
+          "relay_mode"
+        ],
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "description": "The server's iroh node id (its public key)."
+          },
+          "relay_mode": {
+            "type": "string",
+            "description": "`relay` of `[remote]`: `none` (direct paths only), `builtin`,\n`custom` (the owner's own relay) or `kinolune-plus` (our relay)."
+          },
+          "relay_unavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the configured relay is not used and the server runs direct\nonly: `kinolune_plus_inactive` for `kinolune-plus` without an active\nKinolune+."
+          },
+          "relay_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The relay the server is reachable through; absent without one."
+          }
+        }
       },
       "Retention": {
         "type": "object",

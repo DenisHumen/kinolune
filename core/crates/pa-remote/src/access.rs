@@ -8,8 +8,8 @@
 //! 2. [`Direct`] — an address the user gave for outside the home: a port
 //!    forward, DDNS or a reverse proxy with a real certificate.
 //! 3. [`Relayed`] — a tunnel to the server's node id (iroh, SRV-013)
-//!    through the public default relay, the relay built into the server or
-//!    the user's own relay.
+//!    through the relay built into the server or the user's own relay
+//!    (never a third party's public relays, ADR-NNNN).
 //! 4. [`OurRelay`] — the same tunnel through our relay (SUB-011). The only
 //!    transport that needs our backend, so the only one that asks
 //!    `Entitlements` ([`Feature::RemoteRelay`], Kinolune+).
@@ -24,8 +24,8 @@
 //! home and outside. A relayed route says so ([`Route::relayed`]) for the
 //! bitrate limit through a relay.
 //!
-//! The tunnel itself is not here: SRV-013 plugs an iroh endpoint in as a
-//! [`Tunnel`]. Until then the relayed transports have no tunnel and are not
+//! The tunnel itself is not here: `pa-iroh` (SRV-013) plugs an iroh
+//! endpoint in as a [`Tunnel`]. Without one the relayed transports are not
 //! usable.
 //!
 //! Calls block on the network (ADR-0013).
@@ -42,6 +42,15 @@ use crate::{Client, Config, Fingerprint, Trust, normalize_address};
 /// How long a transport waits for the server to answer.
 pub const REACH_TIMEOUT: Duration = Duration::from_secs(4);
 
+/// Bitrate cap while the traffic goes through a relay (SRV-013): a relay
+/// (a home uplink or a shared hosted one) is the narrow part of the path,
+/// so the player asks for the 4 Mbit/s optimized copy or transcode instead
+/// of the original.
+pub const RELAY_MAX_BITRATE_KBPS: u32 = 4000;
+
+/// Says whether a tunnel's traffic goes through a relay right now.
+pub type RelayProbe = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// A way to reach the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -50,7 +59,7 @@ pub enum Transport {
     Lan,
     /// An address the user set up for outside the home.
     Direct,
-    /// A tunnel through the default, the server's or the user's own relay.
+    /// A tunnel through the server's or the user's own relay.
     Relay,
     /// A tunnel through our relay (Kinolune+).
     OurRelay,
@@ -113,6 +122,8 @@ pub struct Route {
     pub trust: Trust,
     /// Keeps a tunnel open while the route is used.
     guard: Option<Arc<dyn Any + Send + Sync>>,
+    /// The tunnel's live path (direct after hole punching, or relayed).
+    via_relay: Option<RelayProbe>,
 }
 
 impl fmt::Debug for Route {
@@ -122,15 +133,26 @@ impl fmt::Debug for Route {
             .field("address", &self.address)
             .field("trust", &self.trust)
             .field("tunnel", &self.guard.is_some())
+            .field("probe", &self.via_relay.is_some())
             .finish()
     }
 }
 
 impl Route {
-    /// True when the traffic goes through a relay (limit the bitrate).
+    /// True when the traffic goes through a relay now (limit the bitrate).
+    /// A tunnel that found a direct path (hole punching) is not relayed any
+    /// more; without a probe a tunnel counts as relayed.
     #[must_use]
     pub fn relayed(&self) -> bool {
         matches!(self.transport, Transport::Relay | Transport::OurRelay)
+            && self.via_relay.as_ref().is_none_or(|probe| probe())
+    }
+
+    /// The bitrate cap for playback on this route now:
+    /// [`RELAY_MAX_BITRATE_KBPS`] through a relay, none otherwise.
+    #[must_use]
+    pub fn max_bitrate_kbps(&self) -> Option<u32> {
+        self.relayed().then_some(RELAY_MAX_BITRATE_KBPS)
     }
 
     /// Client settings for this route, with the default timeouts.
@@ -214,6 +236,7 @@ fn reach_route(
         address,
         trust,
         guard: None,
+        via_relay: None,
     })
 }
 
@@ -255,8 +278,10 @@ impl RemoteAccess for Direct {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Relay {
-    /// The tunnel's default public relays.
-    Default,
+    /// No relay: the tunnel may use direct paths only. There is no
+    /// "public default relay": out-of-home access through someone else's
+    /// infrastructure is not a free path (ADR-NNNN).
+    None,
     /// A relay by URL: the one built into the server, the user's own, or
     /// ours (only through [`OurRelay`]).
     Url(String),
@@ -267,6 +292,8 @@ pub enum Relay {
 pub struct Opened {
     pub address: String,
     pub guard: Arc<dyn Any + Send + Sync>,
+    /// Whether the traffic goes through the relay now; `None`: always.
+    pub via_relay: Option<RelayProbe>,
 }
 
 /// Opens tunnels to a node id through a relay (SRV-013: iroh, HTTP over a
@@ -294,11 +321,12 @@ fn tunnel_route(
         address: normalize_address(&opened.address).map_err(|e| e.to_string())?,
         trust: target.trust(),
         guard: Some(opened.guard),
+        via_relay: opened.via_relay,
     })
 }
 
-/// A tunnel through the default, the server's or the user's own relay.
-/// Free forever.
+/// A tunnel through the server's built-in or the user's own relay. Free
+/// forever.
 pub struct Relayed {
     pub tunnel: Option<Arc<dyn Tunnel>>,
     pub relay: Relay,

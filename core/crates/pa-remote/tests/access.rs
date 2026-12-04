@@ -66,6 +66,7 @@ impl Tunnel for FakeTunnel {
         Ok(Opened {
             address: "127.0.0.1:41000".into(),
             guard: Arc::new(Guard(Arc::clone(&self.alive))),
+            via_relay: None,
         })
     }
 }
@@ -115,7 +116,7 @@ fn access(
     Access::standard(
         reach(ok, log),
         Some(tunnel),
-        Relay::Default,
+        Relay::None,
         entitlements,
         Some(OUR.into()),
     )
@@ -154,7 +155,7 @@ fn behind_cgnat_the_free_relay_carries_it() {
     assert_eq!(route.transport, Transport::Relay);
     assert_eq!(route.address, "https://127.0.0.1:41000");
     assert!(route.relayed());
-    assert_eq!(*tunnel.relays.lock().unwrap(), [Relay::Default]);
+    assert_eq!(*tunnel.relays.lock().unwrap(), [Relay::None]);
     // The route keeps the tunnel open; it closes with the last copy.
     let copy = route.clone();
     drop(route);
@@ -196,7 +197,7 @@ fn without_kinolune_plus_our_relay_is_never_used() {
     };
     let tried: Vec<_> = tries.iter().map(|(t, _)| *t).collect();
     assert_eq!(tried, [Transport::Lan, Transport::Direct, Transport::Relay]);
-    assert_eq!(*tunnel.relays.lock().unwrap(), [Relay::Default]);
+    assert_eq!(*tunnel.relays.lock().unwrap(), [Relay::None]);
 }
 
 #[test]
@@ -232,7 +233,7 @@ fn with_kinolune_plus_our_relay_is_the_last_resort() {
         Arc::new(Direct(reach(&[], &log))),
         Arc::new(Relayed {
             tunnel: None,
-            relay: Relay::Default,
+            relay: Relay::None,
         }),
     ]);
     assert_eq!(
@@ -256,7 +257,7 @@ fn free_transports_never_ask_entitlements() {
         Arc::new(Direct(reach)),
         Arc::new(Relayed {
             tunnel: Some(tunnel as Arc<dyn Tunnel>),
-            relay: Relay::Default,
+            relay: Relay::None,
         }),
     ];
     for t in &free {
@@ -319,7 +320,7 @@ fn the_route_builds_the_usual_client() {
     let access = Access::standard(
         health_reach(Duration::from_secs(5)),
         None,
-        Relay::Default,
+        Relay::None,
         Arc::new(LocalFree),
         None,
     );
@@ -334,4 +335,42 @@ fn the_route_builds_the_usual_client() {
     assert_eq!(route.address, address);
     let client = Client::new(&route.config().unwrap()).unwrap();
     assert_eq!(client.health().unwrap().service, pa_remote::SERVICE);
+}
+
+/// A tunnel whose path the test switches between relay and direct.
+struct PathTunnel(Arc<std::sync::atomic::AtomicBool>);
+
+impl Tunnel for PathTunnel {
+    fn open(&self, _node: &str, _relay: &Relay) -> Result<Opened, String> {
+        let relayed = Arc::clone(&self.0);
+        Ok(Opened {
+            address: "127.0.0.1:41001".into(),
+            guard: Arc::new(()),
+            via_relay: Some(Arc::new(move || relayed.load(Ordering::SeqCst))),
+        })
+    }
+}
+
+#[test]
+fn the_bitrate_cap_follows_the_tunnels_path() {
+    let relayed = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let tunnel: Arc<dyn Tunnel> = Arc::new(PathTunnel(Arc::clone(&relayed)));
+    let access = Access::new(vec![Arc::new(Relayed {
+        tunnel: Some(tunnel),
+        relay: Relay::None,
+    })]);
+    let route = access.connect(&target()).unwrap();
+    assert!(route.relayed());
+    assert_eq!(
+        route.max_bitrate_kbps(),
+        Some(pa_remote::access::RELAY_MAX_BITRATE_KBPS)
+    );
+    // Hole punching found a direct path: no cap any more.
+    relayed.store(false, Ordering::SeqCst);
+    assert!(!route.relayed());
+    assert_eq!(route.max_bitrate_kbps(), None);
+    // LAN and direct routes are never capped.
+    let log = Arc::default();
+    let lan = Access::new(vec![Arc::new(Lan(reach(&[LAN], &log)))]);
+    assert_eq!(lan.connect(&target()).unwrap().max_bitrate_kbps(), None);
 }

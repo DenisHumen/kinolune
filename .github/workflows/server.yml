@@ -43,6 +43,7 @@ on:
       - "core/crates/pa-dlna/**"
       - "core/crates/pa-flavor/**"
       - "core/crates/pa-imagecache/**"
+      - "core/crates/pa-iroh/**"
       - "core/crates/pa-jellyfin/**"
       - "core/crates/pa-jobs/**"
       - "core/crates/pa-lan-probe/**"
