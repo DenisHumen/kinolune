@@ -41,7 +41,8 @@ mod runtime;
 mod settings;
 
 pub use entitlements::{
-    EntitlementService, Entitlements, EntitlementsChanged, Feature, LocalFree, allowed_features,
+    EntitlementService, Entitlements, EntitlementsChanged, Feature, Granted, LocalFree,
+    allowed_features,
 };
 pub use error::{RuntimeError, SettingsError};
 pub use error_code::{ErrorCode, MAX_CODE_LEN, common as error_codes, is_valid_code};

@@ -48,6 +48,7 @@ on:
       - "tools/mpv/**"
       - "tools/ffmpeg/**"
       - "tools/ci/prebuilt.sh"
+      - "tools/ci/flutter_drive_watchdog.py"
       - ".github/workflows/libmpv.yml"
       - "clients/flutter/packages/pa_player_apple/**"
       - "tools/qa/media/**"
@@ -469,33 +470,26 @@ jobs:
               xcrun simctl io "$SIM_UDID" screenshot "$RUNNER_TEMP/screenshots/ios-$i.png" >/dev/null 2>&1 || true
             done ) &
           shots=$!
-          # flutter drive sometimes hangs after the Xcode build, before the app
-          # connects (BUG-039; normally the step takes about 6 min): give each
-          # try 20 min, then reboot the simulator and try once more.
-          for try in 1 2; do
-            perl -e 'alarm shift; exec @ARGV' 1200 \
-              flutter drive -d "$SIM_UDID" --driver test_driver/integration_test.dart \
-              --target integration_test/player_test.dart && rc=0 || rc=$?
-            [ "$rc" -ne 0 ] || break
-            # Only a hang (SIGALRM, 142) is retried; a failing test fails.
-            [ "$rc" -eq 142 ] && [ "$try" -lt 2 ] || { echo "::error::flutter drive exited with $rc (try $try)"; exit 1; }
-            echo "::warning::flutter drive hung for 20 min (try $try), rebooting the simulator"
-            xcrun simctl shutdown "$SIM_UDID" || true
-            xcrun simctl boot "$SIM_UDID" 2>/dev/null || true
-            xcrun simctl bootstatus "$SIM_UDID" -b
-          done
+          # flutter drive sometimes hangs after the Xcode build: the app never
+          # connects (BUG-039; normally the step takes about 6 min). The
+          # watchdog gives the driver 3.5 min after the build to connect, then
+          # reboots the simulator and tries again (3 tries); a failing test
+          # fails at once.
+          python3 -B "$GITHUB_WORKSPACE/tools/ci/flutter_drive_watchdog.py" \
+            --tries 3 --connect-timeout 210 \
+            --on-retry 'xcrun simctl shutdown "$SIM_UDID" || true; xcrun simctl boot "$SIM_UDID" 2>/dev/null || true; xcrun simctl bootstatus "$SIM_UDID" -b' \
+            -- flutter drive -d "$SIM_UDID" --driver test_driver/integration_test.dart \
+            --target integration_test/player_test.dart
           kill "$shots" 2>/dev/null || true
       - name: Plays under the Flutter OSD on macOS (flutter drive)
         working-directory: ${{ env.EXAMPLE }}
         run: |
-          for try in 1 2; do
-            perl -e 'alarm shift; exec @ARGV' 1200 \
-              flutter drive -d macos --driver test_driver/integration_test.dart \
-              --target integration_test/player_test.dart && rc=0 || rc=$?
-            [ "$rc" -ne 0 ] || break
-            [ "$rc" -eq 142 ] && [ "$try" -lt 2 ] || { echo "::error::flutter drive exited with $rc (try $try)"; exit 1; }
-            echo "::warning::flutter drive hung for 20 min (try $try), trying again"
-          done
+          # Same watchdog as on iOS (BUG-039): a missing driver connection is
+          # retried, a failing test is not.
+          python3 -B "$GITHUB_WORKSPACE/tools/ci/flutter_drive_watchdog.py" \
+            --tries 3 --connect-timeout 210 \
+            -- flutter drive -d macos --driver test_driver/integration_test.dart \
+            --target integration_test/player_test.dart
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
