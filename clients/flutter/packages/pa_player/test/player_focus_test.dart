@@ -137,8 +137,10 @@ void main() {
       // A chat line or a viewer count rebuilds the screen.
       h.rebuild(() {});
       await t.pump(const Duration(milliseconds: 900));
+      // The OSD shows and auto-hides (4 s) between the words.
       h.state(t).osd.show();
-      await t.pump(const Duration(seconds: 2));
+      await t.pump(const Duration(seconds: 5));
+      expect(h.state(t).osd.visible, isFalse);
       expect(h.fieldFocus.hasFocus, isTrue, reason: 'round $i');
     }
     expect(h.builds, greaterThan(6));
