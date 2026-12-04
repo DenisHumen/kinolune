@@ -221,7 +221,7 @@ class FakeAccountServer {
         } else if (!devices.containsKey(key) && devices.length >= deviceLimit) {
           json(409, {'error': 'device_limit'});
         } else {
-          sessionKeys[bearer!] = key as String;
+          sessionKeys[bearer] = key as String;
           final id = devices.putIfAbsent(
             key,
             () => 'dev-${devices.length + 1}',

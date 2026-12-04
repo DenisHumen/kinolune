@@ -235,35 +235,38 @@ void main() {
     expect(c.error, isNull);
   });
 
-  test('a claim that waits for the store notification refreshes later', () async {
-    final c = AccountController(
-      backend: HttpAccountBackend(server.baseUrl),
-      store: store,
-      entitlements: entitlements,
-      deviceKeys: keys,
-      platform: 'ios',
-      claimFollowUp: const Duration(milliseconds: 50),
-    );
-    expect(await c.signIn(AccountProvider.apple, open), isTrue);
-    server.claimStatus = 'refused';
-    server.claimReason = 'signed transaction required';
-    final claim = await c.claimPurchase(
-      const StoreReceipt.appStore('2000000123456789'),
-    );
-    expect(claim?.applied, isFalse);
-    expect(claim?.awaitsStoreNotification, isTrue);
-    // RevenueCat's webhook binds the purchase meanwhile.
-    server.entitlement = {'plan': 'plus', 'until_ms': null};
-    expect(c.subscription.status, isNot(SubscriptionStatus.active));
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect(c.subscription.status, SubscriptionStatus.active);
-    // A signed transaction goes as is (same source, the backend tells).
-    server.claimStatus = 'applied';
-    server.claimReason = null;
-    await c.claimPurchase(const StoreReceipt.appStoreSigned('a.b.c'));
-    expect(server.claims.last, {'source': 'apple', 'id': 'a.b.c'});
-    c.dispose();
-  });
+  test(
+    'a claim that waits for the store notification refreshes later',
+    () async {
+      final c = AccountController(
+        backend: HttpAccountBackend(server.baseUrl),
+        store: store,
+        entitlements: entitlements,
+        deviceKeys: keys,
+        platform: 'ios',
+        claimFollowUp: const Duration(milliseconds: 50),
+      );
+      expect(await c.signIn(AccountProvider.apple, open), isTrue);
+      server.claimStatus = 'refused';
+      server.claimReason = 'signed transaction required';
+      final claim = await c.claimPurchase(
+        const StoreReceipt.appStore('2000000123456789'),
+      );
+      expect(claim?.applied, isFalse);
+      expect(claim?.awaitsStoreNotification, isTrue);
+      // RevenueCat's webhook binds the purchase meanwhile.
+      server.entitlement = {'plan': 'plus', 'until_ms': null};
+      expect(c.subscription.status, isNot(SubscriptionStatus.active));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(c.subscription.status, SubscriptionStatus.active);
+      // A signed transaction goes as is (same source, the backend tells).
+      server.claimStatus = 'applied';
+      server.claimReason = null;
+      await c.claimPurchase(const StoreReceipt.appStoreSigned('a.b.c'));
+      expect(server.claims.last, {'source': 'apple', 'id': 'a.b.c'});
+      c.dispose();
+    },
+  );
 
   test('a claim without an account does nothing', () async {
     final c = controller();
