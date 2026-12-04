@@ -4,7 +4,7 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerDownEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
@@ -1136,6 +1136,10 @@ class PlayerScreenState extends State<PlayerScreen>
   void _onOsd() {
     if (!mounted) return;
     final primary = FocusManager.instance.primaryFocus;
+    // BUG-066: the OSD showing or hiding moves focus only inside the player.
+    // Focus elsewhere on the screen (the Twitch chat input beside the video)
+    // stays where the user put it.
+    if (!_focusIsOurs(primary)) return;
     if (!osd.visible) {
       // Never keep focus on invisible buttons.
       if (primary != _rootFocus) _rootFocus.requestFocus();
@@ -1143,6 +1147,30 @@ class PlayerScreenState extends State<PlayerScreen>
         (primary == _rootFocus || primary == null)) {
       _scrubberFocus.requestFocus();
     }
+  }
+
+  /// [primary] is the player's or nobody's: the player itself, a node
+  /// inside it, nothing, or a scope above it with no focused child.
+  bool _focusIsOurs(FocusNode? primary) {
+    if (primary == null || _rootFocus.hasFocus) return true;
+    return primary is FocusScopeNode && _rootFocus.ancestors.contains(primary);
+  }
+
+  /// Keyboard focus is in a text field (inside the player, as a search
+  /// box in a panel): its keys are text, not player shortcuts (BUG-066).
+  static bool _typing() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  /// A click or a tap on the player takes keyboard focus back from a
+  /// field beside it (the Twitch chat input), so the player's keys work
+  /// again (BUG-066).
+  void _onPointerDown(PointerDownEvent _) {
+    sleepTimer.userInput();
+    if (!_rootFocus.hasFocus) _rootFocus.requestFocus();
   }
 
   @override
@@ -1516,6 +1544,10 @@ class PlayerScreenState extends State<PlayerScreen>
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
+    // BUG-066: a text field's keys are text; Esc still closes and goes back.
+    if (_typing() && e.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
     final k = e.logicalKey;
     final wasVisible = osd.visible;
     final repeat = e is KeyRepeatEvent;
@@ -1784,7 +1816,8 @@ class PlayerScreenState extends State<PlayerScreen>
             backgroundColor: const Color(0xFF000000),
             body: Listener(
               // PLAY-022: a click or a tap counts as someone watching.
-              onPointerDown: (_) => sleepTimer.userInput(),
+              // BUG-066: and takes focus back to the player.
+              onPointerDown: _onPointerDown,
               child: MouseRegion(
                 onHover: (_) => osd.show(),
                 cursor: SystemMouseCursors.basic,
