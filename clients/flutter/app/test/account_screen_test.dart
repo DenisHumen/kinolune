@@ -199,10 +199,10 @@ void main() {
       findsOneWidget,
     );
     // Screen readers spell it out.
-    expect(
-      find.bySemanticsLabel('B C D F - G H J K'),
-      findsOneWidget,
-    );
+    final semantics = t.ensureSemantics();
+    await t.pump();
+    expect(find.bySemanticsLabel('B C D F - G H J K'), findsOneWidget);
+    semantics.dispose();
     // The page link and its QR code are there too.
     expect(opened.single.host, 'accounts.example.org');
     expect(find.byKey(const ValueKey('account-open-browser')), findsOneWidget);
