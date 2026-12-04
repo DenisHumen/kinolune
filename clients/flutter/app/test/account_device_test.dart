@@ -65,10 +65,7 @@ void main() {
     final again = controller();
     await again.restore();
     expect(again.deviceId, 'dev-1');
-    expect(
-      server.requests.where((r) => r == 'POST v1/devices'),
-      hasLength(1),
-    );
+    expect(server.requests.where((r) => r == 'POST v1/devices'), hasLength(1));
     expect(server.boundEntitlements, [true, true]);
     // Every proof was used once.
     expect(server.proofs.toSet(), hasLength(server.proofs.length));
@@ -177,10 +174,7 @@ void main() {
 
   test('a claim without an account does nothing', () async {
     final c = controller();
-    expect(
-      await c.claimPurchase(const StoreReceipt.appStore('1')),
-      isNull,
-    );
+    expect(await c.claimPurchase(const StoreReceipt.appStore('1')), isNull);
     expect(server.claims, isEmpty);
   });
 
@@ -248,11 +242,7 @@ void main() {
         prove: prove,
       ),
       throwsA(
-        isA<AccountException>().having(
-          (e) => e.code,
-          'code',
-          'proof_rejected',
-        ),
+        isA<AccountException>().having((e) => e.code, 'code', 'proof_rejected'),
       ),
     );
   });

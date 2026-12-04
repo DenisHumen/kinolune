@@ -104,9 +104,9 @@ fn key_name(account_id: &str) -> DeviceResult<SecretKey> {
 fn load(store: &dyn SecretStore, account_id: &str) -> DeviceResult<Option<DeviceKey>> {
     match store.get(&key_name(account_id)?)? {
         None => Ok(None),
-        Some(secret) => DeviceKey::from_secret(secret.expose()).map(Some).map_err(|_| {
-            CloudDeviceError::new("corrupted", "the stored device key is unreadable")
-        }),
+        Some(secret) => DeviceKey::from_secret(secret.expose())
+            .map(Some)
+            .map_err(|_| CloudDeviceError::new("corrupted", "the stored device key is unreadable")),
     }
 }
 

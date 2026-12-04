@@ -196,8 +196,7 @@ class FakeAccountServer {
           json(401, {'error': 'proof_wrong_key'});
         } else if (takenKeys.contains(key) || revokedKeys.contains(key)) {
           json(409, {'error': 'device_key_taken'});
-        } else if (!devices.containsKey(key) &&
-            devices.length >= deviceLimit) {
+        } else if (!devices.containsKey(key) && devices.length >= deviceLimit) {
           json(409, {'error': 'device_limit'});
         } else {
           final id = devices.putIfAbsent(

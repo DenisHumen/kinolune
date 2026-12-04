@@ -42,7 +42,7 @@
 | `POST v1/auth/{apple\|google}` `{id_token, nonce?}` | `{account_id, session, session_expires_ms}`; 401 — токен не принят; 503 — вход этим провайдером не настроен |
 | `POST v1/auth/{provider}/browser` | `{request_id, url, interval_s, expires_in_s}` |
 | `POST v1/auth/browser/poll` `{request_id}` | 202 — ждём; 200 — как у входа по id-токену; 403 — отказ; 410 — истекло |
-| `GET v1/account` | `{account_id, identities: [{provider, email?}]}` |
+| `GET v1/account` | `{account_id, identities: [{provider, email?}], purchase_ref}` (п. 7) |
 | `GET v1/entitlement` | `{token, plan: free\|plus, until_ms?, exp_ms}` — `token` подписан Ed25519 (формат `pa-plus-token`) |
 | `POST v1/auth/logout` | 204 |
 | `DELETE v1/account` | `{deleted, store_subscription_may_continue}` — аккаунт и всё о нём удалены (App Store 5.1.1(v)); подписку в сторе отменяет сам пользователь, экран об этом говорит |
@@ -61,6 +61,16 @@ Rust: в `pa-runtime` новый источник `Granted` (функции и �
 ### 6. Скрыто до запуска
 
 Экран доступен только из `KinolunePlusAccountSlot`, который до запуска (`kKinolunePlusLaunched = false`) ничего не строит. Кнопки покупки на экране нет: покупка (SUB-016) подключается через `AccountScreen.subscribe` и `StorePayments.plusPurchase` (LEGAL-008).
+
+### 7. Ключ устройства, подпись запросов и привязка покупок (SUB-033)
+
+По [ADR-0217](0217-kinolune-plus-enforcement.md) решает только сервер; клиент лишь даёт ему, что проверять.
+
+- **Ключ устройства.** После входа приложение создаёт для аккаунта ключ Ed25519 (`pa-plus-token` `DeviceKey`) в хранилище секретов ядра (`pa-secrets`, ключ `cloud.device_key:<аккаунт>`: Android Keystore, Keychain, системная связка ключей). Закрытая половина не выходит из Rust: Dart (`lib/account/device_keys.dart`, pa-frb `cloud_device_*`) получает только публичный ключ и готовый заголовок подписи. При выходе ключ остаётся (повторный вход — то же устройство), при удалении аккаунта удаляется.
+- **Регистрация.** `POST v1/devices {public_key, platform}` с заголовком `Kinolune-Proof`, подписанным этим ключом → `{device_id, thumbprint}`; повтор того же ключа допустим. `409 device_key_taken` — ключ удалён из аккаунта или чужой: приложение один раз делает новый ключ. Другие отказы (`device_limit`, ограничение частоты, хранилище секретов недоступно) оставляют аккаунт и статус подписки рабочими — без ключа не работают только платные сервисы.
+- **Подпись.** Заголовок `Kinolune-Proof` (формат `kp1`, `pa-plus-token::proof`) подписывает метод, путь с запросом ровно как отправлен, тело и bearer-токен, со своим одноразовым значением. Им подписаны: `GET v1/entitlement` (токен прав привязан к устройству), `POST v1/service-token {aud}` → `{token, aud, read_only, exp_ms}` и каждый запрос к платному сервису с токеном сервиса. Отказ подписи (`proof_*`) не означает потерю сессии: приложение не выходит, а берёт токен прав без привязки. `403 device_revoked` / `device_unknown` — устройство удалили с другого: новый ключ и новая регистрация.
+- **Покупки.** `GET v1/account` отдаёт `purchase_ref` (не id аккаунта): он идёт в StoreKit `appAccountToken` и Play `obfuscatedAccountId` через `AccountBoundPurchases.bindAccount` перед открытием окна покупки. Сборки сторов используют RevenueCat, где эти поля задать нельзя: там привязка — `Purchases.logIn` с id аккаунта (`app_user_id`). Если привязать не удалось, покупка не продаётся. После покупки в App Store приложение вызывает `POST v1/purchases/claim {source: apple, id: <transaction id>}` → `{status, reason}`: бэкенд сам спрашивает стор и привязывает покупку, только если она этого аккаунта или ничья. Для Google Play через RevenueCat токен покупки не передаётся — её привязывает уведомление RevenueCat по `app_user_id`.
+- **Тесты** — без закрытого бэкенда: поддельный сервер на loopback проверяет форму подписи (поддельные ключи, `test/support/fake_device_keys.dart`), настоящая криптография — в Rust-тестах `pa-frb` `cloud_device` и `pa-plus-token`.
 
 ## Последствия
 

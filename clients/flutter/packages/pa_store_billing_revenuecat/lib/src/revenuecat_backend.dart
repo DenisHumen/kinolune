@@ -104,7 +104,10 @@ class RevenueCatBackend implements PurchaseBackend, AccountBoundPurchases {
       );
       return PurchaseCompleted(
         statusOf(result.customerInfo, _entitlementId),
-        receipt: receiptOf(store, result.storeTransaction.transactionIdentifier),
+        receipt: receiptOf(
+          store,
+          result.storeTransaction.transactionIdentifier,
+        ),
       );
     } on PlatformException catch (e) {
       return outcomeOfError(e);

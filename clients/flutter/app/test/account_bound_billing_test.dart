@@ -130,15 +130,18 @@ void main() {
     expect(link.claims, isEmpty);
   });
 
-  test('without an account the purchase works and nothing is claimed', () async {
-    final billing = _Billing();
-    final link = _Link(null);
-    final out = await AccountBoundBilling(billing, link).buy(_plan);
-    expect(out, isA<PurchaseCompleted>());
-    expect(billing.calls, ['buy plus_monthly']);
-    await Future<void>.delayed(Duration.zero);
-    expect(link.claims, isEmpty);
-  });
+  test(
+    'without an account the purchase works and nothing is claimed',
+    () async {
+      final billing = _Billing();
+      final link = _Link(null);
+      final out = await AccountBoundBilling(billing, link).buy(_plan);
+      expect(out, isA<PurchaseCompleted>());
+      expect(billing.calls, ['buy plus_monthly']);
+      await Future<void>.delayed(Duration.zero);
+      expect(link.claims, isEmpty);
+    },
+  );
 
   test('no receipt, cancelled or pending: nothing to claim', () async {
     for (final outcome in const <PurchaseOutcome>[
@@ -156,7 +159,10 @@ void main() {
 
   test('restore binds first so purchases come back to the account', () async {
     final billing = _Billing();
-    final status = await AccountBoundBilling(billing, _Link(_binding)).restore();
+    final status = await AccountBoundBilling(
+      billing,
+      _Link(_binding),
+    ).restore();
     expect(status.active, isTrue);
     expect(billing.calls, [
       'bind acc-1 6f1c2b9e-0d4a-4c1e-9b7a-1f2e3d4c5b6a',

@@ -255,13 +255,12 @@ class AccountException implements Exception {
 /// Signs one request with this device's key: returns the `Kinolune-Proof`
 /// header for [method], [path] (with the query, exactly as sent), the raw
 /// [body] and the bearer [token] the request carries (SUB-033).
-typedef RequestProver =
-    Future<String> Function({
-      required String method,
-      required String path,
-      required List<int> body,
-      String? token,
-    });
+typedef RequestProver = Future<String> Function({
+  required String method,
+  required String path,
+  required List<int> body,
+  String? token,
+});
 
 /// This device as the backend registered it.
 class RegisteredDevice {
@@ -432,7 +431,8 @@ class HttpAccountBackend implements AccountBackend {
     RequestProver? prove,
   }) async {
     final url = _url(path);
-    final payload = rawBody ?? (body == null ? null : utf8.encode(jsonEncode(body)));
+    final payload =
+        rawBody ?? (body == null ? null : utf8.encode(jsonEncode(body)));
     // Signed before the connection opens: a slow connect must not eat into
     // the proof's time window.
     final proof = prove == null
