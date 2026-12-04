@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Audio decoding to mono PCM for audio fingerprints (PLAY-011).
+//! Audio decoding to mono PCM for audio fingerprints (PLAY-011) and to
+//! interleaved multi-channel PCM for the music engine (MUS-008).
 //!
 //! [`AudioReader`] opens a file through any [`ByteSource`], picks the main
 //! audio stream and decodes a time range, handing the caller mono `f32`
@@ -11,6 +12,7 @@
 //! through AVOptions (`ch_layout`, `ar`), which follow the stream even if
 //! it changes in the middle (DVB recordings switching 2.0/5.1).
 
+use std::collections::BTreeMap;
 use std::ffi::{c_int, c_void};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
@@ -23,7 +25,7 @@ use crate::decode::{self, AVFrame, CodecContext, DecodeFunctions};
 use crate::error::{ProbeError, ProbeErrorKind};
 use crate::frames::{Cancellable, cancelled, source_error, ts_ms};
 use crate::library::Ffmpeg;
-use crate::probe::dict_set;
+use crate::probe::{cstr, dict_map, dict_set};
 use crate::sys::{
     self, AVChannelLayout, AVChannelLayoutU, AVDictionary, AVFormatContext, AVPacket, AVRational,
     Functions,
@@ -77,6 +79,8 @@ pub struct AudioReader<'a> {
     duration_ms: Option<u64>,
     opts: AudioOptions,
     mono: Vec<f32>,
+    /// The end-of-stream packet was sent: the decoder only drains now.
+    draining: bool,
     // Dropped after `Drop::drop` closed `fmt`, which reads through it.
     io: AvioContext,
 }
@@ -168,6 +172,7 @@ impl<'a> AudioReader<'a> {
             duration_ms: None,
             opts,
             mono: Vec::new(),
+            draining: false,
             io,
         };
         if this.fmt.is_null() || this.frame.is_null() || this.pkt.is_null() {
@@ -433,6 +438,102 @@ impl<'a> AudioReader<'a> {
         Ok(())
     }
 
+    /// Tags of the file, keys lower-cased: the container's, completed by
+    /// the audio stream's (Ogg and Opus keep Vorbis comments there).
+    #[must_use]
+    pub fn tags(&self) -> BTreeMap<String, String> {
+        // SAFETY: `fmt` is open and `stream` a valid index; both
+        // dictionaries live until close.
+        unsafe {
+            let ctx = &*self.fmt;
+            let mut tags = dict_map(self.f, ctx.metadata);
+            let st = &**ctx.streams.add(self.stream as usize);
+            for (k, v) in dict_map(self.f, st.metadata) {
+                tags.entry(k).or_insert(v);
+            }
+            tags
+        }
+    }
+
+    /// Short name of the container format (`flac`, `mp3`,
+    /// `mov,mp4,m4a,3gp,3g2,mj2`, `ogg`…).
+    #[must_use]
+    pub fn container(&self) -> String {
+        // SAFETY: `fmt` is open; `iformat` is static in FFmpeg.
+        unsafe {
+            (*self.fmt)
+                .iformat
+                .as_ref()
+                .and_then(|i| cstr(i.name))
+                .unwrap_or_default()
+        }
+    }
+
+    /// Channels of the decoder now (the stream's, as far as it is known).
+    #[must_use]
+    pub fn channels(&self) -> usize {
+        self.decoder_channels()
+    }
+
+    /// Decodes the next frame of the stream from where the reader stands
+    /// (the start after opening) and appends it to `out` as interleaved
+    /// `f32` in `[-1, 1]`, every channel in FFmpeg's layout order. Returns
+    /// the format of those samples, or `None` at the end of the stream.
+    ///
+    /// The samples are exactly what libavcodec hands out, so its gapless
+    /// trimming holds: the encoder delay and padding of the LAME/Xing
+    /// header, MP4 edit lists and the priming of `iTunSMPB`, the Opus
+    /// pre-skip and Ogg end trimming. A damaged packet is skipped.
+    ///
+    /// # Errors
+    ///
+    /// [`ProbeErrorKind::Source`] if reading fails,
+    /// [`ProbeErrorKind::Cancelled`].
+    pub fn read_pcm(&mut self, out: &mut Vec<f32>) -> Result<Option<PcmFormat>, ProbeError> {
+        for _ in 0..self.opts.max_packets {
+            // SAFETY: `dec` is open and `frame` is ours.
+            let ret = unsafe { (self.d.avcodec_receive_frame)(self.dec, self.frame) };
+            if ret >= 0 {
+                let rate = self.decoder_rate().unwrap_or(self.sample_rate);
+                self.sample_rate = rate;
+                let channels = self.decoder_channels();
+                let n = interleave(self.frame, channels, out);
+                // SAFETY: release the frame's buffers.
+                unsafe { (self.d.av_frame_unref)(self.frame) };
+                if n > 0 {
+                    return Ok(Some(PcmFormat {
+                        sample_rate: rate,
+                        channels,
+                    }));
+                }
+                continue;
+            }
+            if self.draining {
+                // AVERROR_EOF, or an error while draining: the end.
+                return Ok(None);
+            }
+            if self.opts.is_cancelled() {
+                return Err(cancelled());
+            }
+            match self.read_packet()? {
+                None => {
+                    self.draining = true;
+                    // SAFETY: drain at the end of the file.
+                    unsafe { (self.d.avcodec_send_packet)(self.dec, null()) };
+                }
+                Some(_) => {
+                    // SAFETY: `dec` is open; `pkt` holds a packet of its stream.
+                    // A damaged packet is skipped.
+                    unsafe {
+                        (self.d.avcodec_send_packet)(self.dec, self.pkt);
+                        (self.f.av_packet_unref)(self.pkt);
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// The decoder's current sample rate.
     fn decoder_rate(&self) -> Option<u32> {
         let mut v: i64 = 0;
@@ -553,6 +654,7 @@ impl<'a> AudioReader<'a> {
             (self.d.avcodec_flush_buffers)(self.dec);
             ret
         };
+        self.draining = false;
         if ret < 0 {
             return Err(self.error(ret, "cannot seek"));
         }
@@ -617,6 +719,73 @@ fn samples_ms(n: u64, rate: u32) -> u64 {
     } else {
         n * 1000 / u64::from(rate)
     }
+}
+
+/// Format of the samples [`AudioReader::read_pcm`] hands out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PcmFormat {
+    /// Samples per second.
+    pub sample_rate: u32,
+    /// Interleaved channels.
+    pub channels: usize,
+}
+
+/// Appends the decoded `frame` to `out`, interleaved; the number of
+/// frames (0 for a frame that cannot be read safely).
+fn interleave(frame: *const AVFrame, channels: usize, out: &mut Vec<f32>) -> usize {
+    // SAFETY: `frame` holds a decoded audio frame.
+    let fr = unsafe { &*frame };
+    let n = usize::try_from(fr.nb_samples).unwrap_or(0);
+    if n == 0 || channels == 0 || channels > 64 {
+        return 0;
+    }
+    let Some((bytes, planar)) = sample_layout(fr.format) else {
+        return 0;
+    };
+    let line = usize::try_from(fr.linesize[0]).unwrap_or(0);
+    let need = if planar {
+        n * bytes
+    } else {
+        n * bytes * channels
+    };
+    if line < need || fr.extended_data.is_null() {
+        return 0;
+    }
+    let start = out.len();
+    if planar {
+        let mut planes: Vec<&[u8]> = Vec::with_capacity(channels);
+        for c in 0..channels {
+            // SAFETY: an audio frame's `extended_data` has one plane per
+            // channel of the decoder's layout, each of at least `need`
+            // bytes (checked against `linesize[0]`, as in `downmix`).
+            let plane = unsafe {
+                let ptr = *fr.extended_data.add(c);
+                if ptr.is_null() {
+                    return 0;
+                }
+                std::slice::from_raw_parts(ptr, need)
+            };
+            planes.push(plane);
+        }
+        out.reserve(n * channels);
+        for i in 0..n {
+            for plane in &planes {
+                out.push(sample_at(fr.format, plane, i));
+            }
+        }
+    } else {
+        // SAFETY: one interleaved plane of `need` bytes (checked above).
+        let data = unsafe {
+            let ptr = *fr.extended_data;
+            if ptr.is_null() {
+                return 0;
+            }
+            std::slice::from_raw_parts(ptr, need)
+        };
+        out.extend((0..n * channels).map(|i| sample_at(fr.format, data, i)));
+    }
+    debug_assert_eq!(out.len() - start, n * channels);
+    n
 }
 
 /// Bytes per sample and whether the format is planar.

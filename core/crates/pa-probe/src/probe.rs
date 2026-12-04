@@ -628,7 +628,7 @@ fn known(name: Option<String>) -> Option<String> {
 /// # Safety
 ///
 /// `p` is null or a valid NUL-terminated string.
-unsafe fn cstr(p: *const c_char) -> Option<String> {
+pub(crate) unsafe fn cstr(p: *const c_char) -> Option<String> {
     if p.is_null() {
         return None;
     }
@@ -641,7 +641,10 @@ unsafe fn cstr(p: *const c_char) -> Option<String> {
 /// # Safety
 ///
 /// `dict` is null or a live `AVDictionary` of this FFmpeg.
-unsafe fn dict_map(f: &Functions, dict: *const AVDictionary) -> BTreeMap<String, String> {
+pub(crate) unsafe fn dict_map(
+    f: &Functions,
+    dict: *const AVDictionary,
+) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let mut entry = null();
     // SAFETY: av_dict_iterate accepts null and returns entries owned by `dict`.

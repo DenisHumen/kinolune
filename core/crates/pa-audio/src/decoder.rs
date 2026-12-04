@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Where samples come from: a [`TrackDecoder`] per track, opened by a
+//! [`DecoderFactory`]. [`FfmpegDecoders`] decodes with our LGPL FFmpeg
+//! through `pa-probe`; [`MemoryDecoders`] plays PCM held in memory (tests,
+//! generated sounds).
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use pa_probe::{AudioOptions, AudioReader, Ffmpeg};
+use pa_vfs::ByteSource;
+
+use crate::error::AudioError;
+use crate::tags::TrackTags;
+
+/// Rate and channel count of decoded samples.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceFormat {
+    /// Samples per second.
+    pub sample_rate: u32,
+    /// Interleaved channels.
+    pub channels: usize,
+}
+
+/// One entry of the play queue.
+#[derive(Clone)]
+pub struct Track {
+    /// Caller's id, echoed in events.
+    pub id: String,
+    /// The file.
+    pub source: Arc<dyn ByteSource>,
+    /// Album key overriding the tags' album for crossfade and ReplayGain
+    /// decisions (for example the library's album id); `None` uses the
+    /// album and album artist tags.
+    pub album: Option<String>,
+}
+
+impl std::fmt::Debug for Track {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Track")
+            .field("id", &self.id)
+            .field("album", &self.album)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Track {
+    /// A track with no album override.
+    #[must_use]
+    pub fn new(id: impl Into<String>, source: Arc<dyn ByteSource>) -> Self {
+        Self {
+            id: id.into(),
+            source,
+            album: None,
+        }
+    }
+}
+
+/// Decodes one track from its start, in order.
+pub trait TrackDecoder {
+    /// Tags of the track.
+    fn tags(&self) -> &TrackTags;
+
+    /// Appends the next block of interleaved `f32` samples to `out` and
+    /// returns their format, or `None` at the end of the track.
+    ///
+    /// # Errors
+    ///
+    /// [`AudioError::Decode`] if the track cannot be read any further.
+    fn read(&mut self, out: &mut Vec<f32>) -> Result<Option<SourceFormat>, AudioError>;
+}
+
+/// Opens tracks. Called on the engine's decoding thread.
+pub trait DecoderFactory: Send + Sync {
+    /// Opens `track` for decoding from its start.
+    ///
+    /// # Errors
+    ///
+    /// [`AudioError::Decode`] if it cannot be opened.
+    fn open(&self, track: &Track) -> Result<Box<dyn TrackDecoder>, AudioError>;
+}
+
+/// Decoding with our LGPL FFmpeg, loaded at run time by `pa-probe`.
+#[derive(Debug, Clone, Copy)]
+pub struct FfmpegDecoders {
+    ffmpeg: &'static Ffmpeg,
+}
+
+impl FfmpegDecoders {
+    /// With the process-wide FFmpeg (`PA_FFMPEG_LIB_DIR` or the platform
+    /// loader).
+    ///
+    /// # Errors
+    ///
+    /// [`AudioError::Decode`] if FFmpeg cannot be loaded.
+    pub fn shared() -> Result<Self, AudioError> {
+        Ok(Self {
+            ffmpeg: Ffmpeg::shared()?,
+        })
+    }
+
+    /// With an FFmpeg the caller keeps alive for the whole process.
+    #[must_use]
+    pub fn new(ffmpeg: &'static Ffmpeg) -> Self {
+        Self { ffmpeg }
+    }
+}
+
+impl DecoderFactory for FfmpegDecoders {
+    fn open(&self, track: &Track) -> Result<Box<dyn TrackDecoder>, AudioError> {
+        let reader = self
+            .ffmpeg
+            .audio_reader(Arc::clone(&track.source), AudioOptions::default())?;
+        let tags = TrackTags::from_map(&reader.tags());
+        Ok(Box::new(FfmpegDecoder { reader, tags }))
+    }
+}
+
+struct FfmpegDecoder {
+    reader: AudioReader<'static>,
+    tags: TrackTags,
+}
+
+impl TrackDecoder for FfmpegDecoder {
+    fn tags(&self) -> &TrackTags {
+        &self.tags
+    }
+
+    fn read(&mut self, out: &mut Vec<f32>) -> Result<Option<SourceFormat>, AudioError> {
+        Ok(self.reader.read_pcm(out)?.map(|f| SourceFormat {
+            sample_rate: f.sample_rate,
+            channels: f.channels,
+        }))
+    }
+}
+
+/// PCM held in memory, keyed by [`Track::id`].
+#[derive(Debug, Default, Clone)]
+pub struct MemoryDecoders {
+    tracks: HashMap<String, MemoryTrack>,
+    /// Frames per [`TrackDecoder::read`] block.
+    pub block_frames: usize,
+}
+
+/// One track of [`MemoryDecoders`].
+#[derive(Debug, Clone)]
+pub struct MemoryTrack {
+    /// Format of `samples`.
+    pub format: SourceFormat,
+    /// Interleaved samples.
+    pub samples: Arc<Vec<f32>>,
+    /// Tags.
+    pub tags: TrackTags,
+}
+
+impl MemoryDecoders {
+    /// No tracks; blocks of 1024 frames.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            tracks: HashMap::new(),
+            block_frames: 1024,
+        }
+    }
+
+    /// Adds (or replaces) the track `id`.
+    pub fn insert(&mut self, id: impl Into<String>, track: MemoryTrack) {
+        self.tracks.insert(id.into(), track);
+    }
+}
+
+impl DecoderFactory for MemoryDecoders {
+    fn open(&self, track: &Track) -> Result<Box<dyn TrackDecoder>, AudioError> {
+        let t = self
+            .tracks
+            .get(&track.id)
+            .ok_or_else(|| AudioError::Decode(format!("no track {}", track.id)))?;
+        Ok(Box::new(MemoryDecoder {
+            track: t.clone(),
+            at: 0,
+            block: self.block_frames.max(1),
+        }))
+    }
+}
+
+struct MemoryDecoder {
+    track: MemoryTrack,
+    at: usize,
+    block: usize,
+}
+
+impl TrackDecoder for MemoryDecoder {
+    fn tags(&self) -> &TrackTags {
+        &self.track.tags
+    }
+
+    fn read(&mut self, out: &mut Vec<f32>) -> Result<Option<SourceFormat>, AudioError> {
+        let ch = self.track.format.channels.max(1);
+        let total = self.track.samples.len() / ch * ch;
+        if self.at >= total {
+            return Ok(None);
+        }
+        let end = (self.at + self.block * ch).min(total);
+        out.extend_from_slice(&self.track.samples[self.at..end]);
+        self.at = end;
+        Ok(Some(self.track.format))
+    }
+}

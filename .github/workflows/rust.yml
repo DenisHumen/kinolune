@@ -194,18 +194,18 @@ jobs:
       # that is not built yet only skips those tests.
       - name: Prebuilt libmpv key
         id: prebuilt
-        if: ${{ (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ')) }}
+        if: ${{ (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ') || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-audio ')) }}
         run: echo "key=$(tools/ci/prebuilt.sh key libmpv linux-x86_64)" >> "$GITHUB_OUTPUT"
       - name: Prebuilt libmpv from actions/cache
         id: libcache
-        if: ${{ (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ')) }}
+        if: ${{ (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ') || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-audio ')) }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tools/mpv/out/linux-x86_64
           key: prebuilt-${{ steps.prebuilt.outputs.key }}
       - name: Prebuilt libmpv from the release, licence gate
         id: libs
-        if: ${{ (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ')) }}
+        if: ${{ (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ') || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-audio ')) }}
         env:
           KEY: ${{ steps.prebuilt.outputs.key }}
           CACHE_HIT: ${{ steps.libcache.outputs.cache-hit }}
@@ -226,12 +226,24 @@ jobs:
           echo "lib=$PWD/$dir/lib" >> "$GITHUB_OUTPUT"
           echo "pa-player-io: $KEY from $src" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: pa-player-io against the prebuilt FFmpeg and libmpv
-        if: steps.libs.outputs.lib != ''
+        if: ${{ steps.libs.outputs.lib != '' && (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-player-io ')) }}
         env:
           PA_PLAYER_IO_LIB_DIR: ${{ steps.libs.outputs.lib }}
           # The prebuilt libraries find each other here (no RUNPATH).
           LD_LIBRARY_PATH: ${{ steps.libs.outputs.lib }}
         run: cargo nextest run --locked -p pa-player-io
+      # MUS-008: joints of encoded tracks match the reference sample for
+      # sample through the same prebuilt LGPL FFmpeg. The distribution's
+      # ffmpeg command only encodes the test fixtures; nothing of it ships.
+      - name: pa-audio gapless joints against the prebuilt FFmpeg
+        if: ${{ steps.libs.outputs.lib != '' && (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-audio ')) }}
+        env:
+          PA_FFMPEG_LIB_DIR: ${{ steps.libs.outputs.lib }}
+          LD_LIBRARY_PATH: ${{ steps.libs.outputs.lib }}
+          PA_AUDIO_TEST_REQUIRE: "1"
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          cargo nextest run --locked -p pa-audio --test gapless_ffmpeg
       # pa-secrets against a real Secret Service: a throwaway gnome-keyring
       # in its own D-Bus session (no desktop on the runner).
       - name: pa-secrets with Secret Service
