@@ -20,17 +20,6 @@
 
 <p align="center"><a href="README.md">Русский</a> · <b>English</b></p>
 
-<p align="center">
-  <img alt="Kinolune home screen on a computer" src="docs/screenshots/0.1/desktop-home.png" width="640">
-</p>
-<p align="center">
-  <img alt="Kinolune on a phone" src="docs/screenshots/0.1/phone-home.png" height="300">
-  &nbsp;
-  <img alt="Kinolune on a TV" src="docs/screenshots/0.1/tv-home.png" height="300">
-</p>
-
-<sub>Screenshots show a demo library with our own placeholder artwork, no third-party art.</sub>
-
 ## Features
 
 - a library of movies, TV shows and anime with accurate recognition from file and folder names;
@@ -47,27 +36,60 @@ The project runs no servers and has no accounts: the app runs on your devices, r
 
 🚧 **Early alpha builds** for Linux, Windows, macOS and Android. Current progress: [docs/STATUS.md](docs/STATUS.md); the full plan: [docs/ROADMAP.md](docs/ROADMAP.md); live per-task progress: [the `progress` branch](https://github.com/DenisHumen/kinolune/blob/progress/README.md) (documents are in Russian).
 
-## Download
+## Install the app
 
-Builds are in [GitHub Releases](https://github.com/DenisHumen/kinolune/releases): Linux (`.deb`, `.rpm`, AppImage), Windows (installer), macOS (`.dmg`), Android (APK).
+All builds are on the [app releases page](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true) (the top one is the latest). These are alpha versions for now.
 
-### Install on Linux
-
-Ubuntu 24.04+, Debian 13+, Linux Mint 22+:
+**Linux (Ubuntu 24.04+, Debian 13+, Mint 22+)** — a repository, updated with the system afterwards:
 
 ```sh
 curl -fsSL https://denishumen.github.io/kinolune/apt/kinolune.sources | sudo tee /etc/apt/sources.list.d/kinolune.sources >/dev/null
 sudo apt update && sudo apt install kinolune
 ```
 
-Fedora:
+**Linux (Fedora)**:
 
 ```sh
 curl -fsSL https://denishumen.github.io/kinolune/rpm/kinolune.repo | sudo tee /etc/yum.repos.d/kinolune.repo >/dev/null
 sudo dnf install kinolune
 ```
 
-Kinolune then updates with the system (`sudo apt upgrade`, `sudo dnf upgrade`). The `.deb` and `.rpm` from a release add the same repository when installed.
+The commands are the same on x86_64 and ARM64. Other distributions: the AppImage or `.tar.gz` from the release. The embedded Twitch player (clips) needs GStreamer codecs: `sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-bad` (Fedora: `gstreamer1-plugin-libav gstreamer1-plugin-openh264`).
+
+**Windows** — the `kinolune-*-windows-x64-setup.exe` installer, **macOS** — `kinolune-*-macos-arm64.dmg` (Apple Silicon) or `macos-x86_64.dmg` (Intel), **Android and Android TV** — `kinolune-*-android-arm64-v8a.apk` (older devices: `armeabi-v7a`). All from the [latest release](https://github.com/DenisHumen/kinolune/releases?q=app-v&expanded=true). On Windows, macOS and Linux (AppImage, `.tar.gz`) the app updates itself.
+
+## Your own server (optional)
+
+The Kinolune server keeps the library on one computer or NAS and serves it to every device at home: shared progress, transcoding, «optimize for download». The app also works without it — with folders, SMB, NFS, WebDAV and clouds directly.
+
+**Docker (Linux amd64 and arm64)** — the `ghcr.io/denishumen/kinolune-server:latest` image always points to the latest release:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/docker/compose.yaml
+KINOLUNE_MEDIA=/path/to/media docker compose up -d
+```
+
+Update: `docker compose pull && docker compose up -d`. Logs: `docker compose logs -f`. The server keeps its secrets key in a separate volume — how to save it: [packaging/server/README.md](packaging/server/README.md#docker).
+
+**A systemd service in one command (Linux)** — the script takes the latest server release, checks the checksums and installs a service that starts at boot:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh
+```
+
+Run it again to update; to remove it and keep the data, add `--uninstall` (`... | sudo sh -s -- --uninstall`). All options: `--help`.
+
+The server port is 8487/tcp, discovery uses mDNS (5353/udp); by default the server is reachable from the home network only. More: [docs/user/en/13-server.md](docs/user/en/13-server.md).
+
+## How to use
+
+1. Open Kinolune and add a source: **Settings → Sources → Add**. A Kinolune server, an SMB NAS and Plex/Jellyfin/Emby on the home network are found automatically.
+2. Your own server is set up right from the app: find → become the owner → pick folders → scan.
+3. The library is recognized automatically; movies, shows and anime appear on Home. Watch progress syncs between your devices without a cloud.
+4. Twitch is in **Streams**; sign in from the Twitch settings.
+5. Reaching your server away from home: **Settings → Server → Remote access** (off by default).
+
+Full user guide: [docs/user/](docs/user/README.md).
 
 ## Contributing
 
