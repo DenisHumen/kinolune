@@ -1627,10 +1627,11 @@ project_alpha/
   - Что: Android — Media3 MediaLibraryService (фон, уведомление, Bluetooth); iOS — AVAudioSession `.playback`, MPNowPlayingInfoCenter, MPRemoteCommandCenter; десктоп — общие с видео SMTC, MPRIS и macOS Now Playing.
   - deps: MUS-002, PLAY-AND-008, PLAY-DSK-006 · size: M · parallel: yes · веха: M6 · ref: 02 §5.3
   - done when: управление с экрана блокировки и гарнитуры на всех платформах.
-- [ ] **MUS-008** Свой аудиодвижок `pa-audio`
+- [x] **MUS-008** Свой аудиодвижок `pa-audio`
   - Что: FFmpeg-декод → rubato → кольцевой буфер → cpal (shared); настоящий gapless с учётом delay и padding (iTunSMPB, LAME header), crossfade 0–12 с (внутри альбома выключается), ReplayGain с pre-amp и защитой от клиппинга, R128 для Opus.
   - deps: MUS-002, PLAY-001 · size: L · parallel: no · веха: M6 · ref: 02 §5.1–5.2 (вариант B)
   - done when: стык треков совпадает сэмпл в сэмпл с эталоном на тестовых файлах.
+  - Сделано 2026-12-04 (ADR-NNNN): крейт `core/crates/pa-audio`. Декод — LGPL FFmpeg через новый `pa_probe::AudioReader::read_pcm`: тримминг LAME/Xing, edit list, priming `iTunSMPB`, pre-skip Opus делает FFmpeg, хвост `iTunSMPB` режет движок. Дальше `rubato` (один конвертер на треки одной частоты — стык непрерывен и с ресемплингом), кроссфейд 0–12 с равной мощности (внутри альбома — нет), ReplayGain track/album/auto с pre-amp, уровнем для неразмеченных и защитой по пику, R128 Opus. `Engine`: поток декода, lock-free кольцевой буфер, выход — трейт `AudioOutput` (`CaptureOutput`, `NullOutput`). Тест `pa-audio/tests/gapless_ffmpeg.rs` (в CI — против собранного FFmpeg, `rust.yml`): WAV/FLAC совпадают с исходным сигналом бит в бит (и через ресемплер 44,1→48 кГц), MP3/AAC/Opus декодируются ровно в свою длину, стык равен покадровому декоду файлов подряд; ReplayGain и R128 из тегов файлов. Не сделано: системный вывод `cpal` (код готов, нужен `libasound2-dev` в образе self-hosted раннера и в `rust.yml`), связка с приложением, перемотка внутри трека; Vorbis в Ogg от FFmpeg режется неточно (вне теста).
 - [ ] **MUS-009** Bit-perfect вывод
   - Что: WASAPI exclusive (Windows), CoreAudio hog mode и смена nominal sample rate (macOS), ALSA `hw:` или PipeWire с `allowed-rates` (Linux), Android 14+ `MIXER_BEHAVIOR_BIT_PERFECT` для USB-DAC; индикатор в UI.
   - deps: MUS-008 · size: L · parallel: yes · веха: M6 · ref: 02 §5.2 (bit-perfect)
