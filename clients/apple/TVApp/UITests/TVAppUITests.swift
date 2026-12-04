@@ -45,4 +45,28 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.tabBars.buttons["Movies"].hasFocus)
     }
+
+    // TV-006: Settings → Storage shows the library database and the image
+    // cache; the storage opens at launch and ends up Ready.
+    func testSettingsShowsStorage() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        for _ in 0 ..< tabs.count - 1 { remote.press(.right) }
+        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
+
+        let clear = app.buttons["settings-clear-cache"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["settings-library-items"].exists)
+        XCTAssertTrue(app.buttons["settings-cache-size"].exists)
+        let status = app.buttons["settings-storage-status"]
+        XCTAssertTrue(status.exists)
+        let ready = NSPredicate(format: "label CONTAINS 'Ready'")
+        expectation(for: ready, evaluatedWith: status)
+        waitForExpectations(timeout: 15)
+    }
 }
