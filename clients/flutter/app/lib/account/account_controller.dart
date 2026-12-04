@@ -21,6 +21,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:pa_core/pa_core.dart' as core;
@@ -136,6 +137,7 @@ class AccountController extends ChangeNotifier {
     this._deviceKeys,
     this.platform,
     int Function()? nowMs,
+    this.claimFollowUp = const Duration(seconds: 20),
   }) : _backend = backend,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
@@ -173,6 +175,15 @@ class AccountController extends ChangeNotifier {
   /// `ios`, `macos`…).
   final String? platform;
   final int Function() _nowMs;
+
+  /// After a claim that waits for the store's notification, the status is
+  /// asked for again this much later (the webhook binds the purchase).
+  final Duration claimFollowUp;
+  Timer? _claimFollowUpTimer;
+
+  /// Identity tokens already sent (their hash codes, not the tokens): the
+  /// backend accepts each one once, a second try only fails there.
+  final _sentIdTokens = <int>{};
 
   /// This device as the backend registered it, and the thumbprint of the
   /// key it was registered with.
@@ -325,7 +336,23 @@ class AccountController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// A fresh random nonce for one native sign-in (base64url, 256 bits).
+  /// The sheet gets it (Apple: its SHA-256 in hex) and puts it in the
+  /// identity token; the same raw value goes to [signInWithIdToken]. With
+  /// Google it also makes Play services issue a new token instead of a
+  /// cached one.
+  static String newSignInNonce() {
+    final r = Random.secure();
+    return base64Url
+        .encode(List<int>.generate(32, (_) => r.nextInt(256)))
+        .replaceAll('=', '');
+  }
+
   /// Signs in with an identity token of the native Apple or Google sheet.
+  /// Every sign-in needs a token the sheet has just issued: the backend
+  /// takes each identity token once (QA-024), so one that was sent before
+  /// fails here (`id_token_reused`) without a request — ask the sheet
+  /// again, with a new [newSignInNonce].
   Future<bool> signInWithIdToken(
     AccountProvider provider,
     String idToken, {
@@ -333,6 +360,10 @@ class AccountController extends ChangeNotifier {
   }) async {
     final backend = _backend;
     if (backend == null) return false;
+    if (!_sentIdTokens.add(idToken.hashCode)) {
+      _failSignIn('id_token_reused');
+      return false;
+    }
     _error = null;
     _busy = true;
     notifyListeners();
@@ -348,6 +379,14 @@ class AccountController extends ChangeNotifier {
   }
 
   Future<void> _signedIn(AccountSession session) async {
+    if (session.token != _token) {
+      // A new session belongs to no device key yet: it registers this
+      // device's key again (same key, same device at the backend) before
+      // it can sign anything (QA-024: one session, one key).
+      _deviceId = null;
+      _deviceThumbprint = null;
+      _serviceTokens.clear();
+    }
     _token = session.token;
     _account = session.account;
     _pending = null;
@@ -555,7 +594,10 @@ class AccountController extends ChangeNotifier {
           return again == null
               ? backend.subscription(token)
               : backend.subscription(token, prove: again);
-        case 'proof_rejected':
+        // This session enrolled another key (the key was replaced after
+        // the registration): the status still comes, unbound; the next
+        // sign-in registers the current key.
+        case 'proof_rejected' || 'session_device_bound':
           return backend.subscription(token);
         default:
           rethrow;
@@ -587,7 +629,13 @@ class AccountController extends ChangeNotifier {
         source: receipt.source,
         id: receipt.id,
       );
-      if (claim.applied) await refresh();
+      if (claim.applied) {
+        await refresh();
+      } else if (claim.awaitsStoreNotification) {
+        // RevenueCat's webhook binds the purchase in a moment.
+        _claimFollowUpTimer?.cancel();
+        _claimFollowUpTimer = Timer(claimFollowUp, () => unawaited(refresh()));
+      }
       return claim;
     } on AccountException catch (e) {
       if (e.code == 'unauthorized') {
@@ -648,6 +696,12 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  @override
+  void dispose() {
+    _claimFollowUpTimer?.cancel();
+    super.dispose();
+  }
+
   void _applyGrant() {
     final s = _subscription;
     if (s.status.entitles) {
@@ -673,6 +727,7 @@ class AccountController extends ChangeNotifier {
 
   Future<void> _forget() async {
     _attempt++;
+    _claimFollowUpTimer?.cancel();
     _token = null;
     _account = null;
     _pending = null;

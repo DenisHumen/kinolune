@@ -282,6 +282,12 @@ class PurchaseClaim {
 
   /// The purchase now counts for this account.
   bool get applied => status == 'applied' || status == 'duplicate';
+
+  /// A bare App Store transaction number of a purchase that names no
+  /// account: not an error, the store's notification (RevenueCat) binds it
+  /// shortly; only StoreKit's signed transaction would bind it at once.
+  bool get awaitsStoreNotification =>
+      status == 'refused' && reason == 'signed transaction required';
 }
 
 /// A short token for one paid service, bound to this device's key.
@@ -487,6 +493,9 @@ class HttpAccountBackend implements AccountBackend {
     'plus_required',
     'read_only',
     'service_not_ready',
+    // QA-024: the session already enrolled another device key (409 on
+    // `POST v1/devices`, 403 on what that key alone may ask for).
+    'session_device_bound',
   };
 
   static Never _fail(int status, [Uint8List? body]) {

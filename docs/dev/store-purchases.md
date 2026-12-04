@@ -74,6 +74,10 @@ flutter build appbundle --dart-define=KINOLUNE_FLAVOR=store \
 - `clients/flutter/packages/pa_store_billing*/test/` — одинаковая сигнатура `createStoreBilling`, перевод моделей и ошибок RevenueCat.
 - `clients/flutter/app/test/plus_paywall_test.dart` — экран с поддельными бэкендами в обоих флейворах; строки каталога PLUS-01…PLUS-10 (`docs/qa/test-catalog.md`).
 
+## Привязка покупки к аккаунту
+
+После покупки приложение отправляет бэкенду `claim` с номером транзакции App Store. purchases_flutter не отдаёт подписанную транзакцию StoreKit (`jwsRepresentation`), поэтому покупку без `appAccountToken` бэкенд сразу не привязывает (`refused: signed transaction required`) — её привязывает вебхук RevenueCat, приложение спрашивает статус ещё раз через 20 секунд. Google Play привязывается только вебхуком RevenueCat. Подробно — ADR-0222 §8.
+
 ## Не сделано (нужен владелец или другие задачи)
 
 - Товары в App Store Connect и Play Console, проект RevenueCat, ключи в секретах CI — владелец.

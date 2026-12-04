@@ -44,6 +44,22 @@ class FakeAccountServer {
 
   static const token = 'fake-session-token'; // gitleaks:allow
 
+  /// Sessions issued so far: the first is [token], later ones differ (a
+  /// new sign-in is a new session at the real backend).
+  int _issued = 0;
+  String _issue() {
+    final t = _issued++ == 0 ? token : '$token-$_issued';
+    tokens.add(t);
+    return t;
+  }
+
+  /// The device key each session enrolled (QA-024: one session, one key).
+  final sessionKeys = <String, String>{};
+
+  /// ID tokens received by `POST v1/auth/{provider}`; a repeated one is
+  /// refused like the real backend does (`invalid_id_token`).
+  final idTokens = <String>[];
+
   // --- SUB-033: devices, request proofs, claims, paid services ---------------
 
   /// `purchase_ref` of the account (null: the backend sends none).
@@ -69,6 +85,7 @@ class FakeAccountServer {
   /// `POST v1/purchases/claim` bodies, and the status the fake answers.
   final claims = <Map<String, Object?>>[];
   String claimStatus = 'applied';
+  String? claimReason;
 
   /// Service tokens issued (token → audience).
   final serviceTokens = <String, String>{};
@@ -113,10 +130,10 @@ class FakeAccountServer {
     'purchase_ref': ?purchaseRef,
   };
 
-  Map<String, Object?> get _session => {
+  Map<String, Object?> _session(String session) => {
     'account_id': 'acc-1',
     'created': false,
-    'session': token,
+    'session': session,
     'session_expires_ms': 4102444800000,
   };
 
@@ -131,12 +148,10 @@ class FakeAccountServer {
       res.write(jsonEncode(value));
     }
 
-    final authed =
-        req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $token' &&
-        tokens.contains(token);
     final bearer = req.headers
         .value(HttpHeaders.authorizationHeader)
         ?.replaceFirst('Bearer ', '');
+    final authed = bearer != null && tokens.contains(bearer);
     final proof = req.headers.value('kinolune-proof');
     String? by;
     if (proof != null) {
@@ -180,12 +195,16 @@ class FakeAccountServer {
           pendingPolls--;
           json(202, {'status': 'pending'});
         } else {
-          tokens.add(token);
-          json(200, _session);
+          json(200, _session(_issue()));
         }
       case ('POST', 'v1/auth/apple' || 'v1/auth/google'):
-        tokens.add(token);
-        json(201, {..._session, 'created': true});
+        final idToken = (jsonDecode(body) as Map)['id_token'] as String?;
+        if (idToken == null || idTokens.contains(idToken)) {
+          json(401, {'error': 'invalid_id_token'});
+        } else {
+          idTokens.add(idToken);
+          json(201, {..._session(_issue()), 'created': true});
+        }
       case ('GET', 'v1/account') when authed:
         json(200, _account);
       case ('POST', 'v1/devices') when authed:
@@ -194,13 +213,17 @@ class FakeAccountServer {
           json(401, {'error': 'proof_required'});
         } else if (by != key) {
           json(401, {'error': 'proof_wrong_key'});
+        } else if (sessionKeys[bearer] case final bound?
+            when bound != key && !revokedKeys.contains(bound)) {
+          json(409, {'error': 'session_device_bound'});
         } else if (takenKeys.contains(key) || revokedKeys.contains(key)) {
           json(409, {'error': 'device_key_taken'});
         } else if (!devices.containsKey(key) && devices.length >= deviceLimit) {
           json(409, {'error': 'device_limit'});
         } else {
+          sessionKeys[bearer] = key as String;
           final id = devices.putIfAbsent(
-            key as String,
+            key,
             () => 'dev-${devices.length + 1}',
           );
           json(201, {'device_id': id, 'thumbprint': 'thumb-$key'});
@@ -220,7 +243,7 @@ class FakeAccountServer {
         }
       case ('POST', 'v1/purchases/claim') when authed:
         claims.add((jsonDecode(body) as Map).cast<String, Object?>());
-        json(200, {'status': claimStatus, 'reason': null});
+        json(200, {'status': claimStatus, 'reason': claimReason});
       case ('POST', 'v1/service-token') when authed:
         final error = deviceError();
         if (error != null) {
@@ -257,10 +280,10 @@ class FakeAccountServer {
       case ('GET', 'v1/account/export') when authed:
         json(200, {'account': _account, 'entitlement': entitlement});
       case ('POST', 'v1/auth/logout') when authed:
-        tokens.remove(token);
+        tokens.remove(bearer);
         res.statusCode = 204;
       case ('DELETE', 'v1/account') when authed:
-        tokens.remove(token);
+        tokens.remove(bearer);
         deleted = true;
         json(200, {
           'deleted': true,

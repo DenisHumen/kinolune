@@ -194,9 +194,20 @@ final class PurchaseFailed extends PurchaseOutcome {
 final class StoreReceipt {
   const StoreReceipt({required this.source, required this.id});
 
-  /// App Store: the transaction id (StoreKit 2).
+  /// App Store: the transaction id (StoreKit 2). The backend binds a
+  /// purchase by the bare number only when the purchase names the account
+  /// (`appAccountToken`); otherwise it answers `refused: signed transaction
+  /// required` and the store's notification (RevenueCat) binds it later.
   const StoreReceipt.appStore(String transactionId)
     : this(source: 'apple', id: transactionId);
+
+  /// App Store: StoreKit 2's signed transaction (`jwsRepresentation`).
+  /// Only the device that holds the purchase has it, so the backend binds
+  /// even a purchase that names no account (Family Sharing, a purchase
+  /// made outside the app). Same `source` as [StoreReceipt.appStore]: the
+  /// backend tells the two apart by shape.
+  const StoreReceipt.appStoreSigned(String jwsRepresentation)
+    : this(source: 'apple', id: jwsRepresentation);
 
   /// Google Play: the purchase token.
   const StoreReceipt.googlePlay(String purchaseToken)

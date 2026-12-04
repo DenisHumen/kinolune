@@ -24,6 +24,15 @@ abstract final class AppConfig {
     'KINOLUNE_ACCOUNT_URL',
   );
 
+  /// OAuth client id of the native Google sign-in (SUB-010): the web
+  /// client id the sheet asks the ID token for (`serverClientId`, it ends
+  /// up in `aud`). Every client id of ours (web, Android, iOS) must be in
+  /// the backend's `GOOGLE_AUDIENCES`, or the sign-in is refused (ADR-0222
+  /// §8). Empty = no native Google sheet; the browser sign-in still works.
+  static const googleClientId = String.fromEnvironment(
+    'KINOLUNE_GOOGLE_CLIENT_ID',
+  );
+
   /// Public Twitch client id for Helix and Device Code Flow sign-in
   /// (TWI-013). Release builds get the owner's registered app from the
   /// `KINOLUNE_TWITCH_CLIENT_ID` secret; empty (local and contributor

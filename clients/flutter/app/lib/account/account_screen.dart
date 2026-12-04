@@ -333,7 +333,9 @@ String featureName(AppLocalizations l, String feature) => switch (feature) {
 String accountErrorText(AppLocalizations l, String code) => switch (code) {
   'network' => l.accountErrorNetwork,
   'denied' => l.accountErrorDenied,
-  'expired' => l.accountErrorExpired,
+  // A native sheet handed an identity token that was already used: ask
+  // again, like an expired sign-in page.
+  'expired' || 'id_token_reused' => l.accountErrorExpired,
   'unauthorized' => l.accountErrorUnauthorized,
   _ => l.accountErrorServer,
 };
