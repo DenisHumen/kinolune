@@ -4,18 +4,25 @@
 # Runs the pa-vfs contract suite against vsftpd in Docker (NET-006): plain
 # FTP, explicit FTPS and implicit FTPS. Needs Docker with the compose
 # plugin, openssl and cargo. Extra arguments go to `cargo test`.
-# PA_COMPOSE_PROJECT (default pa-ftp-contract) names the containers.
+# PA_COMPOSE_PROJECT (default pa-ftp-contract) names the containers;
+# PA_FTP_PASV_{PLAIN,EXPLICIT,IMPLICIT} move the passive port ranges.
 #
 #   core/crates/pa-vfs-ftp/tests/servers/run.sh
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$here/../../../../.." && pwd)"
 work="$(mktemp -d)"
 # Throwaway credentials of the throwaway containers.
 export PA_FTP_USER=kinolune
 export PA_FTP_PASS=contract-test
 export PA_FTP_DATA="$work/data" PA_FTP_CERTS="$work/certs"
-compose=(docker compose -p "${PA_COMPOSE_PROJECT:-pa-ftp-contract}" -f "$here/docker-compose.yml")
+# Passive port ranges, mapped 1:1 (override when a range is taken locally).
+export PA_FTP_PASV_PLAIN="${PA_FTP_PASV_PLAIN:-18700-18739}"
+export PA_FTP_PASV_EXPLICIT="${PA_FTP_PASV_EXPLICIT:-18740-18779}"
+export PA_FTP_PASV_IMPLICIT="${PA_FTP_PASV_IMPLICIT:-18780-18819}"
+project="${PA_COMPOSE_PROJECT:-pa-ftp-contract}"
+compose=(docker compose -p "$project" -f "$here/docker-compose.yml")
 
 cleanup() {
     # Containers and the network only: there are no named volumes.
@@ -51,6 +58,10 @@ for svc in plain explicit implicit; do
     done
 done
 sleep 1
+
+# Degraded network (CI-012): tools/qa/net-integration/netem.sh shapes the
+# servers' egress when PA_NETEM is set, and does nothing otherwise.
+"$repo/tools/qa/net-integration/netem.sh" "$project"
 
 export PA_FTP_PLAIN=127.0.0.1:18621
 export PA_FTP_EXPLICIT=127.0.0.1:18631

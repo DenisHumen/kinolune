@@ -1,21 +1,29 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-001: top tab bar (tvOS style) with one screen per section.
-// Navigation is the system focus engine: swipe left/right in the tab bar,
-// down into the content, Menu/Back returns to the tab bar.
+// TV-001, TV-006: top tab bar (tvOS style) with one screen per section,
+// each in its own NavigationStack (AppRouter). Navigation is the system
+// focus engine: swipe left/right in the tab bar, down into the content,
+// Menu/Back pops the section's stack and then returns to the tab bar.
 import SwiftUI
 
 struct RootView: View {
-    @State private var selection: AppTab = .home
+    @StateObject private var router = AppRouter()
+    @StateObject private var library = LibraryModel()
 
     var body: some View {
-        TabView(selection: $selection) {
+        TabView(selection: $router.selection) {
             ForEach(AppTab.allCases) { tab in
-                screen(for: tab)
-                    .tabItem { Text(tab.title) }
-                    .tag(tab)
+                NavigationStack(path: router.path(for: tab)) {
+                    screen(for: tab)
+                        .navigationDestination(for: AppRoute.self) { RouteView(route: $0) }
+                }
+                .tabItem { Text(tab.title) }
+                .tag(tab)
             }
         }
         .background(Theme.Color.bgBase.ignoresSafeArea())
+        .environmentObject(router)
+        .environmentObject(library)
+        .task { await library.start() }
     }
 
     @ViewBuilder

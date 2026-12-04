@@ -10,6 +10,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$here/../../../../.." && pwd)"
 work="$(mktemp -d)"
 # Throwaway credentials of the throwaway container.
 export PA_SFTP_USER=kinolune
@@ -17,7 +18,8 @@ export PA_SFTP_PASS=contract-test
 export PA_SFTP_KEY_PASS=key-passphrase
 export PA_SFTP_DATA="$work/data" PA_SFTP_KEYS="$work/keys"
 export PA_SFTP_PORT="${PA_SFTP_PORT:-18622}" PA_SFTP_RSA_PORT="${PA_SFTP_RSA_PORT:-18624}"
-compose=(docker compose -p "${PA_COMPOSE_PROJECT:-pa-sftp-contract}" -f "$here/docker-compose.yml")
+project="${PA_COMPOSE_PROJECT:-pa-sftp-contract}"
+compose=(docker compose -p "$project" -f "$here/docker-compose.yml")
 
 cleanup() {
     # Containers and the network only: there are no named volumes.
@@ -46,6 +48,10 @@ if [ ! -f "$work/keys/host_rsa.fp" ]; then
     exit 1
 fi
 sleep 1
+
+# Degraded network (CI-012): tools/qa/net-integration/netem.sh shapes the
+# servers' egress when PA_NETEM is set, and does nothing otherwise.
+"$repo/tools/qa/net-integration/netem.sh" "$project"
 
 export PA_SFTP_ADDR="127.0.0.1:$PA_SFTP_PORT" PA_SFTP_RSA_ADDR="127.0.0.1:$PA_SFTP_RSA_PORT"
 export PA_SFTP_KEY_RSA="$work/keys/id_rsa"
