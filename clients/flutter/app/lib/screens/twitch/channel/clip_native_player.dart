@@ -217,14 +217,14 @@ class TwitchClipNativeScreenState extends State<TwitchClipNativeScreen> {
           if ((_stream?.qualities.length ?? 0) > 1)
             TextButton.icon(
               key: const ValueKey('twitch-clip-quality'),
-              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              style: TextButton.styleFrom(foregroundColor: KColors.onArt),
               onPressed: () => _chooseQuality(context),
               icon: const Icon(Icons.high_quality_rounded),
               label: Text(qualityLabel(l, q)),
             ),
           IconButton(
             key: const ValueKey('twitch-clip-native-open-on-twitch'),
-            color: Colors.white,
+            color: KColors.onArt,
             tooltip: l.twitchOpenOnTwitch,
             icon: const Icon(Icons.open_in_new),
             onPressed: () => showOpenOnTwitch(context, clip.url),
@@ -234,7 +234,7 @@ class TwitchClipNativeScreenState extends State<TwitchClipNativeScreen> {
     }
     return Scaffold(
       key: ValueKey('twitch-clip-native-${clip.slug}'),
-      backgroundColor: Colors.black,
+      backgroundColor: KColors.sunken,
       body: body,
     );
   }

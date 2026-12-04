@@ -455,7 +455,7 @@ class TwitchClipCodecNotice extends StatelessWidget {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.4),
+                    color: KColors.scrimStrong,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
