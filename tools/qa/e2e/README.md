@@ -51,6 +51,14 @@ tools/qa/e2e/run.sh --force         # вне окна — только для п
 tools/qa/e2e/run.sh --profile --soak 200   # память в profile-сборке, вердикт по наклону
 ```
 
+**Wayland (`--wayland`).** Приложение запускается под безголовым композитором sway (wlroots, `WLR_BACKENDS=headless`) с `GDK_BACKEND=wayland` вместо Xvfb — так, как у владельца (GNOME на Wayland); снимки экрана — `grim`. Образ `pa-test-e2e-runner-wl:1` (`runner-wl.Dockerfile`: раннер + sway и grim) собирается при первом запуске.
+
+**Сценарии домашнего NAS (`--smb-real`, `integration_test/live_smb.dart`).** После основных сценариев: неверный пароль во входе SMB (сообщение должно назвать пароль), NAS пропал — `run.sh` по запросу теста (`stand.request` в каталоге прогона) делает `docker stop pa-test-e2e-smb`: проверка источника — «Недоступен», воспроизведение — ошибка плеера; NAS вернулся (`docker start`): источник снова «В сети» без повторного добавления, фильм играет, пересканирование без ошибки. По окончании прогона стенд в любом случае запускается снова.
+
+```bash
+tools/qa/e2e/run.sh --wayland --profile --smb-real --env CARGO_TARGET_DIR=$HOME/pa-build/<ID>/target
+```
+
 **Правило владельца:** живые прогоны — только по будням с 10:00 до 18:00 по Киеву (Europe/Kyiv). Вне окна `run.sh` отказывается (код 75), пока не передан `--force`.
 
 **Шрифты Inter (BUG-017).** В git их нет (`design/fonts/README.md`), а без них приложение не собирается (`unable to locate asset entry in pubspec.yaml: "fonts/InterVariable.ttf"`). В свежем клоне `run.sh` сам скачивает их `node design/scripts/fonts-fetch.mjs` (закреплённый релиз, проверка SHA-256) — для этого на машине прогона нужен Node.js 18+. Нет Node.js или сети — `run.sh` сразу останавливается и пишет, что сделать (без сети: `node design/scripts/fonts-fetch.mjs --archive <архив Inter>`).
@@ -118,6 +126,6 @@ tools/qa/e2e/run.sh --profile --env PA_E2E_EXPLORE=1
 
 ## Ограничения
 
-- Linux под Xvfb, программный рендер (llvmpipe), звук — в нулевой приёмник PulseAudio; libmpv из Ubuntu (`libmpv-dev`) — не наша LGPL-сборка; libsmb2 — наш, из релиза. Без `--profile` сборка отладочная (`flutter test`) и память в soak — с запасом отладочного режима; для памяти — `--profile`. Glibc в образе раннера та же, что у пользователей Ubuntu 24.04; число арен malloc приложение ограничивает само (`mallopt(M_ARENA_MAX, 2)` в `linux/runner/main.cc`, BUG-001), от того, чья libmpv, это не зависит.
+- Linux под Xvfb (или sway с `--wayland`), программный рендер (llvmpipe), звук — в нулевой приёмник PulseAudio; libmpv из Ubuntu (`libmpv-dev`) — не наша LGPL-сборка; libsmb2 — наш, из релиза. Без `--profile` сборка отладочная (`flutter test`) и память в soak — с запасом отладочного режима; для памяти — `--profile`. Glibc в образе раннера та же, что у пользователей Ubuntu 24.04; число арен malloc приложение ограничивает само (`mallopt(M_ARENA_MAX, 2)` в `linux/runner/main.cc`, BUG-001), от того, чья libmpv, это не зависит.
 - Стенд и раннер — в одной Docker-сети: настоящий TCP/SMB3 и mDNS, но без потерь и задержек LAN (плохую сеть проверяет QA-007).
 - Для клиентов из LAN (например, Mac владельца) стенд доступен по адресу сервера сборки и порту `PA_E2E_SMB_PORT`; обнаружение по mDNS из LAN не работает (стенд в мосте Docker).
