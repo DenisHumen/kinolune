@@ -52,7 +52,18 @@ class _TvFormFocusState extends State<TvFormFocus> {
         ModalRoute.of(pctx) == ModalRoute.of(context)) {
       return;
     }
-    for (final n in _node.traversalDescendants) {
+    final nodes = _node.traversalDescendants.toList();
+    // A flow that places its own focus (the SMB steps focus the server
+    // found on the network) is left alone.
+    for (final n in nodes) {
+      final ctx = n.context;
+      if (ctx != null &&
+          ctx.mounted &&
+          ctx.findAncestorWidgetOfExactType<TvFormFocusOptOut>() != null) {
+        return;
+      }
+    }
+    for (final n in nodes) {
       if (n is FocusScopeNode || !n.canRequestFocus) continue;
       final ctx = n.context;
       if (ctx == null || !ctx.mounted) continue;
@@ -73,6 +84,17 @@ class _TvFormFocusState extends State<TvFormFocus> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusFirstField());
     return Theme(data: tvFormTheme(Theme.of(context)), child: child);
   }
+}
+
+/// Marks a form that places its own focus on TV: [TvFormFocus] does not
+/// move the focus to its first text field.
+class TvFormFocusOptOut extends StatelessWidget {
+  const TvFormFocusOptOut({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// [base] with the TV focus look of forms: buttons in focus as the

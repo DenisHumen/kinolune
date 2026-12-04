@@ -269,7 +269,10 @@ class _AddSourceDialogState extends State<AddSourceDialog> {
           // UI-028: SMB step by step (server, sign in, pick the folder).
           : type == SourceType.smb &&
                 Services.read(context).sourceManager.canBrowseSmb
-          ? SmbSetupFlow(discovered: _found, onBack: back)
+          // It focuses the server found on the network itself (BUG-063).
+          ? TvFormFocusOptOut(
+              child: SmbSetupFlow(discovered: _found, onBack: back),
+            )
           : SourceForm(type: type, discovered: _found, onBack: back),
     );
   }
