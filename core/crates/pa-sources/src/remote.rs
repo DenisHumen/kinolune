@@ -410,7 +410,9 @@ pub(crate) fn plan(
             problem: Some(RemoteProblem::Off),
         };
     }
-    transports.push(Arc::new(Direct(access::health_reach(access::REACH_TIMEOUT))));
+    transports.push(Arc::new(Direct(access::health_reach(
+        access::REACH_TIMEOUT,
+    ))));
     let url = relay_url(options, options.relay);
     let mut problem = match (&options.server, options.relay, &url) {
         _ if options.server_off => Some(RemoteProblem::ServerOff),
@@ -661,7 +663,13 @@ mod tests {
         let o = RemoteOptions::default();
         assert!(!o.enabled);
         assert_eq!(o.relay, RelayChoice::None);
-        let p = plan("https://nas:8487", Trust::System, &o, &with_tunnel(), Arc::default());
+        let p = plan(
+            "https://nas:8487",
+            Trust::System,
+            &o,
+            &with_tunnel(),
+            Arc::default(),
+        );
         assert_eq!(p.problem, Some(RemoteProblem::Off));
         assert_eq!(p.access.usable(&p.target), [Transport::Lan]);
     }
@@ -694,7 +702,13 @@ mod tests {
         assert_eq!(problem(&o, &hooks), Some(RemoteProblem::NoPath));
         o.direct = Some("https://home.example:8487".into());
         assert_eq!(problem(&o, &hooks), None);
-        let p = plan("https://nas:8487", Trust::System, &o, &hooks, Arc::default());
+        let p = plan(
+            "https://nas:8487",
+            Trust::System,
+            &o,
+            &hooks,
+            Arc::default(),
+        );
         assert_eq!(
             p.access.usable(&p.target),
             [Transport::Lan, Transport::Direct]
@@ -744,7 +758,13 @@ mod tests {
         assert_eq!(problem(&o, &hooks), Some(RemoteProblem::PlusInactive));
         hooks.our_relay = Some(factory(true));
         assert_eq!(problem(&o, &hooks), None);
-        let p = plan("https://nas:8487", Trust::System, &o, &hooks, Arc::default());
+        let p = plan(
+            "https://nas:8487",
+            Trust::System,
+            &o,
+            &hooks,
+            Arc::default(),
+        );
         assert_eq!(
             p.access.usable(&p.target),
             [Transport::Lan, Transport::OurRelay]

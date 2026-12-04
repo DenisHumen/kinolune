@@ -78,8 +78,7 @@ async fn a_source_reaches_its_server_through_the_relay_away_from_home() {
             .unwrap()
             .setup("Admin", PASSWORD, None)
             .unwrap();
-        let manager =
-            SourceManager::open(&db, Arc::new(pa_secrets::MemoryStore::new())).unwrap();
+        let manager = SourceManager::open(&db, Arc::new(pa_secrets::MemoryStore::new())).unwrap();
         let account = pa_sources::kinolune_sign_in(
             &home,
             Some(&pin.to_string()),

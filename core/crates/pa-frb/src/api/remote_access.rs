@@ -126,11 +126,7 @@ impl From<r::RemoteStatus> for CoreKinoluneRemote {
             relayed: s.route.is_some_and(|r| r.relayed),
             max_bitrate_kbps: s.route.and_then(|r| r.max_bitrate_kbps),
             problem: s.problem.as_ref().map(|p| p.code().into()),
-            problem_detail: s
-                .problem
-                .as_ref()
-                .and_then(|p| p.detail())
-                .map(Into::into),
+            problem_detail: s.problem.as_ref().and_then(|p| p.detail()).map(Into::into),
         }
     }
 }
@@ -194,10 +190,10 @@ impl CoreLibrary {
     /// the relay cap (SRV-013). Nothing for other sources. Never fails:
     /// the original plays when anything goes wrong.
     pub fn kinolune_relay_play(&self, source_id: i64, rel_path: String) -> CoreRelayPlay {
-        let kinolune = self
-            .catalog()
-            .sources()
-            .is_ok_and(|all| all.iter().any(|s| s.id == source_id && s.kind == "kinolune"));
+        let kinolune = self.catalog().sources().is_ok_and(|all| {
+            all.iter()
+                .any(|s| s.id == source_id && s.kind == "kinolune")
+        });
         if !kinolune {
             return CoreRelayPlay::default();
         }
@@ -213,14 +209,14 @@ impl CoreLibrary {
         };
         let path = VfsPath::parse(&format!("/{}", rel_path.trim_start_matches('/')))
             .ok()
-            .and_then(|p| {
-                match vfs.prepare(&p, Variant::Optimized { bitrate_kbps: kbps }, true) {
+            .and_then(
+                |p| match vfs.prepare(&p, Variant::Optimized { bitrate_kbps: kbps }, true) {
                     Ok(Prepared::Ready(copy)) => {
                         Some(copy.as_str().trim_start_matches('/').to_owned())
                     }
                     _ => None,
-                }
-            });
+                },
+            );
         CoreRelayPlay {
             relayed: true,
             max_bitrate_kbps: Some(kbps),
