@@ -230,7 +230,7 @@ struct SelectPressSound: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            installed.map { $0.view?.removeGestureRecognizer($0) }
+            if let old = installed { old.view?.removeGestureRecognizer(old) }
             installed = nil
             guard let window else { return }
             let tap = UITapGestureRecognizer(target: self, action: #selector(pressed))
