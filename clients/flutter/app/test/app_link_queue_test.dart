@@ -103,31 +103,34 @@ void main() {
   });
 
   group('players settled', () {
-    test('the embed registration holds the route from its first line', () async {
-      final services = await twitchServices();
-      final twitch = services.twitch;
-      expect(twitch.playersSettled, isTrue);
-      final runtime = Completer<bool>();
-      final registration = registerTwitchEmbed(
-        twitch,
-        engine: TwitchEmbedEngine.webKitGtk,
-        available: (_) => runtime.future,
-      );
-      // Synchronously, as main() starts it before runApp.
-      expect(twitch.playersSettled, isFalse);
-      var settled = false;
-      unawaited(twitch.whenPlayersSettled.then((_) => settled = true));
-      await pumpEventQueue();
-      expect(settled, isFalse);
-      expect(twitch.playRoute, TwitchPlayRoute.openOnTwitch);
+    test(
+      'the embed registration holds the route from its first line',
+      () async {
+        final services = await twitchServices();
+        final twitch = services.twitch;
+        expect(twitch.playersSettled, isTrue);
+        final runtime = Completer<bool>();
+        final registration = registerTwitchEmbed(
+          twitch,
+          engine: TwitchEmbedEngine.webKitGtk,
+          available: (_) => runtime.future,
+        );
+        // Synchronously, as main() starts it before runApp.
+        expect(twitch.playersSettled, isFalse);
+        var settled = false;
+        unawaited(twitch.whenPlayersSettled.then((_) => settled = true));
+        await pumpEventQueue();
+        expect(settled, isFalse);
+        expect(twitch.playRoute, TwitchPlayRoute.openOnTwitch);
 
-      runtime.complete(true);
-      await registration;
-      await pumpEventQueue();
-      expect(settled, isTrue);
-      expect(twitch.playersSettled, isTrue);
-      expect(twitch.playRoute, TwitchPlayRoute.embed);
-    });
+        runtime.complete(true);
+        await registration;
+        await pumpEventQueue();
+        expect(settled, isTrue);
+        expect(twitch.playersSettled, isTrue);
+        expect(twitch.playRoute, TwitchPlayRoute.embed);
+      },
+    );
 
     test('a failed runtime check settles too', () async {
       final services = await twitchServices();

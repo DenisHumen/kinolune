@@ -359,7 +359,9 @@ class AppShellState extends State<AppShell> {
     _links?.dispose();
     _links = null;
     if (!launchLinksPlatform) return;
-    _links = LaunchLinks(onLink: (link) async => AppLinkQueue.instance.add(link));
+    _links = LaunchLinks(
+      onLink: (link) async => AppLinkQueue.instance.add(link),
+    );
     _links!.start().ignore();
   }
 
