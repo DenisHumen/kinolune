@@ -77,7 +77,13 @@ KINOLUNE_MEDIA=/путь/к/медиа docker compose up -d
 curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh
 ```
 
-Повторный запуск — обновление; удалить с сохранением данных — тот же скрипт с `--uninstall` (`... | sudo sh -s -- --uninstall`). Все параметры — `--help`.
+Повторный запуск той же команды — обновление. Удалить службу, сохранив медиатеку и настройки:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh -s -- --uninstall
+```
+
+(`sh -s` читает скрипт из `curl`, а всё после `--` передаётся самому скрипту.) Все параметры: `... | sudo sh -s -- --help`.
 
 Порт сервера — 8487/tcp, поиск в сети — mDNS (5353/udp); по умолчанию сервер доступен только из домашней сети. Подробнее — [docs/user/ru/13-server.md](docs/user/ru/13-server.md).
 
