@@ -14,6 +14,7 @@ import 'package:pa_store_billing/pa_store_billing.dart' as billing;
 import '../flavor.dart';
 import 'plus_entitlements.dart';
 import 'plus_purchase_controller.dart';
+import 'plus_token.dart';
 
 /// The app's one [PlusEntitlements].
 final plusEntitlements = PlusEntitlements();
@@ -22,10 +23,24 @@ final plusEntitlements = PlusEntitlements();
 @visibleForTesting
 PurchaseBackend? Function()? debugPlusBillingFactory;
 
-/// Test override of our backend's token exchange (SUB-024 brings the real
-/// one).
+/// Test override of our backend's token exchange; null — the build's
+/// ([plusTokenExchange]: none without a backend URL and trusted keys).
 @visibleForTesting
 EntitlementTokenExchange? debugPlusTokenExchange;
+
+EntitlementTokenExchange? _exchange;
+bool _exchangeMade = false;
+
+/// Our backend's token exchange of this build, or null.
+EntitlementTokenExchange? plusExchange() {
+  final d = debugPlusTokenExchange;
+  if (d != null) return d;
+  if (!_exchangeMade) {
+    _exchangeMade = true;
+    _exchange = plusTokenExchange();
+  }
+  return _exchange;
+}
 
 /// Test override of the signed-in account (SUB-010 brings accounts).
 @visibleForTesting
@@ -55,7 +70,7 @@ PlusPurchaseController plusController(PurchaseBackend backend) =>
     PlusPurchaseController(
       backend: backend,
       entitlements: plusEntitlements,
-      exchange: debugPlusTokenExchange,
+      exchange: plusExchange(),
       account: debugPlusAccount,
     );
 
@@ -83,5 +98,7 @@ Future<void> debugResetPlusStore() async {
   _storeSync = null;
   _billing = null;
   _billingMade = false;
+  _exchange = null;
+  _exchangeMade = false;
   plusEntitlements.clear();
 }

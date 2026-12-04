@@ -43,6 +43,7 @@ export 'src/rust/api/offline.dart';
 export 'src/rust/api/personal_media.dart';
 export 'src/rust/api/nextcloud.dart';
 export 'src/rust/api/plex.dart';
+export 'src/rust/api/plus_token.dart';
 export 'src/rust/api/profiles.dart';
 export 'src/rust/api/recognition.dart';
 export 'src/rust/api/remote_config.dart';

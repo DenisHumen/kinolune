@@ -33,6 +33,7 @@ pub mod nextcloud;
 pub mod offline;
 pub mod personal_media;
 pub mod plex;
+pub mod plus_token;
 pub mod profiles;
 pub mod recognition;
 pub mod remote_config;

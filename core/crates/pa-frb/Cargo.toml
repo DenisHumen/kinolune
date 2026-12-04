@@ -21,6 +21,7 @@ store = ["pa-flavor/store"]
 full = ["pa-flavor/full"]
 
 [dependencies]
+base64.workspace = true
 flutter_rust_bridge.workspace = true
 pa-catalog = { path = "../pa-catalog" }
 pa-discovery = { path = "../pa-discovery" }
@@ -36,6 +37,8 @@ pa-lyrics = { path = "../pa-lyrics" }
 pa-model = { path = "../pa-model" }
 # NET-019: offline copies of library items.
 pa-offline = { path = "../pa-offline" }
+# SUB-016: offline check of Kinolune+ entitlement tokens (ADR-0219).
+pa-plus-token = { path = "../pa-plus-token" }
 pa-proxy = { path = "../pa-proxy" }
 pa-recognition = { path = "../pa-recognition" }
 # SRV-021: setting up the own server from the app.

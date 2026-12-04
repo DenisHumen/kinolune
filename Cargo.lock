@@ -3091,6 +3091,7 @@ version = "0.1.0"
 name = "pa-frb"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "flutter_rust_bridge",
  "pa-catalog",
  "pa-discovery",
@@ -3103,6 +3104,7 @@ dependencies = [
  "pa-lyrics",
  "pa-model",
  "pa-offline",
+ "pa-plus-token",
  "pa-probe",
  "pa-proxy",
  "pa-recognition",
