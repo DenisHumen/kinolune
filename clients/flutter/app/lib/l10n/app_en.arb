@@ -4127,6 +4127,15 @@
   "@networkStatusNone": {
     "description": "DIST-032: Wi-Fi and network panel from Home."
   },
+  "networkStatusOther": "Connected via {iface}",
+  "@networkStatusOther": {
+    "description": "BUG-070: the network icon when the system is online through a link NetworkManager does not manage; iface is the Linux interface name, e.g. wlan0 or br0.",
+    "placeholders": {
+      "iface": {
+        "type": "String"
+      }
+    }
+  },
   "networkStatusPortal": "Sign-in to the network needed",
   "@networkStatusPortal": {
     "description": "DIST-032: Wi-Fi and network panel from Home."

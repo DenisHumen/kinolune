@@ -969,6 +969,7 @@
   "networkStatusConnecting": "Підключення до «{ssid}»…",
   "networkStatusLimited": "Немає інтернету",
   "networkStatusNone": "Немає мережі",
+  "networkStatusOther": "Підключено через {iface}",
   "networkStatusPortal": "Потрібен вхід у мережу",
   "networkStatusWifi": "Wi-Fi: {ssid}",
   "networkStatusWired": "Дротова мережа",
