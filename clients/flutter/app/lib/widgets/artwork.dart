@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'artwork_image.dart';
+import '../theme/kinolune_theme.dart';
 
 enum ArtStyle { poster, backdrop, album }
 
@@ -66,7 +67,7 @@ class BrandPlaceholder extends StatelessWidget {
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: .9),
+                      color: KColors.onArt.withValues(alpha: .9),
                       fontSize: (c.maxWidth * .1).clamp(8.0, 28.0),
                       fontWeight: FontWeight.w600,
                       height: 1.15,
@@ -76,7 +77,7 @@ class BrandPlaceholder extends StatelessWidget {
                     Text(
                       subtitle!,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: .6),
+                        color: KColors.onArt.withValues(alpha: .6),
                         fontSize: (c.maxWidth * .07).clamp(6.0, 18.0),
                       ),
                     ),
@@ -193,7 +194,7 @@ class GeneratedArt extends StatelessWidget {
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white,
+                      color: KColors.onArt,
                       fontSize: (w * .115).clamp(8.0, 40.0),
                       fontWeight: FontWeight.w800,
                       height: 1.05,
@@ -209,7 +210,7 @@ class GeneratedArt extends StatelessWidget {
                       subtitle!,
                       maxLines: 1,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: .75),
+                        color: KColors.onArt.withValues(alpha: .75),
                         fontSize: (w * .065).clamp(6.0, 18.0),
                         fontWeight: FontWeight.w500,
                         letterSpacing: w * .01,

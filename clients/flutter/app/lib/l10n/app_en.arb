@@ -9598,11 +9598,11 @@
       }
     }
   },
-  "twitchLatencyAutoCatchUp": "Catch up automatically",
+  "twitchLatencyAutoCatchUp": "Catch up to live",
   "@twitchLatencyAutoCatchUp": {
     "description": "Switch in the live latency dialog: speed up slightly when behind the broadcast."
   },
-  "twitchLatencyAutoCatchUpHint": "Plays slightly faster (up to 1.1×) until back at the live edge. Never during ads.",
+  "twitchLatencyAutoCatchUpHint": "Gently speeds up (at most 1.05×) when the delay has grown and returns to 1× at the live edge. Never during ads.",
   "@twitchLatencyAutoCatchUpHint": {
     "description": "Hint under the auto catch-up switch."
   },

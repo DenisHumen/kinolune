@@ -8,15 +8,17 @@
 //   `LivePlaybackController`. It takes the proxy's latency (or measures it
 //   on the app clock: now − the program date-time under the playhead) and
 //   decides
-//   the playback rate: with «Догонять автоматически» on, a gentle 1.05×
-//   (1.1× when far behind) until the latency is back at the target, then
-//   1×. mpv keeps the pitch (`audio-pitch-correction`). Off, or during an
+//   the playback rate: with «Догонять прямой эфир» on, a gentle ramp to
+//   1.05× until the latency is back at the target, then 1×
+//   ([TwitchCatchUpGovernor]: smoothed latency, dead band, hold times, no
+//   speed hunting; BUG-069). mpv keeps the pitch
+//   (`audio-pitch-correction`). Off, or during an
 //   ad, or after a rewind: always 1×. Ads are never skipped, seeked over or
 //   sped up (ADR-0052); "go live" is refused while one plays.
 // - [TwitchLatencyView]: what the live bar shows for a `LiveStatus`: the
 //   delay, its level (on time, behind, far behind), whether «К эфиру» is
 //   offered.
-// - [TwitchLatencyController]: the «Догонять автоматически» switch and the
+// - [TwitchLatencyController]: the «Догонять прямой эфир» switch and the
 //   offer to catch up after a pause.
 //
 // The policy has the numbers of the core's `CatchUpPolicy` (ADR-0052):
@@ -26,7 +28,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:pa_player/pa_player.dart';
 
-/// «Догонять автоматически» is on until switched off.
+import 'twitch_catch_up_governor.dart';
+
+export 'twitch_catch_up_governor.dart';
+
+/// «Догонять прямой эфир» is on until switched off.
 const kTwitchAutoCatchUpDefault = true;
 
 /// "Go live" is offered this far beyond the target latency.
@@ -35,14 +41,14 @@ const kTwitchGoLiveMargin = Duration(seconds: 2);
 /// A pause at least this long offers to catch up when playback resumes.
 const kTwitchPauseOffer = Duration(seconds: 5);
 
-/// How the stored «Догонять автоматически» reads.
+/// How the stored «Догонять прямой эфир» reads.
 bool twitchAutoCatchUpFrom(String? stored) => switch (stored) {
   'off' || 'false' || '0' => false,
   'on' || 'true' || '1' => true,
   _ => kTwitchAutoCatchUpDefault,
 };
 
-/// How «Догонять автоматически» is stored.
+/// How «Догонять прямой эфир» is stored.
 String twitchAutoCatchUpValue(bool on) => on ? 'on' : 'off';
 
 /// The catch-up numbers of a latency mode (ADR-0052).
@@ -53,8 +59,6 @@ class TwitchCatchUpPolicy {
     required this.startMargin,
     required this.fastMargin,
     required this.jumpMargin,
-    this.slowRate = 1.05,
-    this.fastRate = 1.1,
   });
 
   factory TwitchCatchUpPolicy.forMode(
@@ -69,14 +73,12 @@ class TwitchCatchUpPolicy {
             startMargin: base.startMargin,
             fastMargin: base.fastMargin,
             jumpMargin: base.jumpMargin,
-            slowRate: base.slowRate,
-            fastRate: base.fastRate,
           );
   }
 
   static const lowLatency = TwitchCatchUpPolicy(
     target: Duration(seconds: 3),
-    startMargin: Duration(seconds: 1),
+    startMargin: Duration(milliseconds: 1500),
     fastMargin: Duration(seconds: 3),
     jumpMargin: Duration(seconds: 20),
   );
@@ -91,40 +93,16 @@ class TwitchCatchUpPolicy {
   /// The latency catch-up aims for.
   final Duration target;
 
-  /// Catch-up starts above `target + startMargin`…
+  /// Catch-up starts when the smoothed latency stays above
+  /// `target + startMargin` (the dead band above the target)…
   final Duration startMargin;
 
-  /// …and plays [fastRate] above `target + fastMargin`.
+  /// …after a shorter hold above
+  /// `target + fastMargin`.
   final Duration fastMargin;
 
   /// Beyond `target + jumpMargin` speeding up takes too long: "go live".
   final Duration jumpMargin;
-  final double slowRate;
-  final double fastRate;
-
-  /// [rate] is 1× or one of ours (not a speed the user chose).
-  bool isOurs(double rate) =>
-      [1.0, slowRate, fastRate].any((r) => (r - rate).abs() < 1e-3);
-
-  /// The rate for [latency] while playing at [current]. Hysteresis: starts
-  /// above `target + startMargin` and, once running, goes on until the
-  /// latency is back at the target. 1× with no latency or during an ad; a
-  /// rate that is not ours stays.
-  double rate({
-    required Duration? latency,
-    required bool inAd,
-    required double current,
-  }) {
-    if (!isOurs(current)) return current;
-    if (latency == null || inAd) return 1.0;
-    final behind = latency - target;
-    final running = current > 1.0 + 1e-3;
-    if (behind > fastMargin) return fastRate;
-    if (behind > startMargin || (running && behind > Duration.zero)) {
-      return slowRate;
-    }
-    return 1.0;
-  }
 
   /// So far behind that "go live" beats speeding up.
   bool shouldJump(Duration? latency) =>
@@ -132,10 +110,13 @@ class TwitchCatchUpPolicy {
 }
 
 /// Wraps the live proxy's telemetry ([wrap]): latency on the app clock,
-/// the rate by [TwitchCatchUpPolicy] and the «Догонять автоматически»
+/// the rate by [TwitchCatchUpPolicy] and the «Догонять прямой эфир»
 /// switch. `LivePlaybackController` applies the rate it reports.
 class TwitchCatchUpTelemetry implements LiveTelemetry {
   TwitchCatchUpTelemetry._(this.inner, this.autoCatchUp, this.clock);
+
+  /// The rate decision across polls (BUG-069).
+  final governor = TwitchCatchUpGovernor();
 
   /// [inner] with DVR seeking passed through when it has it.
   static LiveTelemetry wrap(
@@ -165,6 +146,7 @@ class TwitchCatchUpTelemetry implements LiveTelemetry {
       now: clock(),
       current: rate,
       autoCatchUp: autoCatchUp.value,
+      governor: governor,
     );
   }
 
@@ -201,26 +183,26 @@ Duration? twitchLatencyAt(LiveReport r, DateTime now) {
   return latency.isNegative ? Duration.zero : latency;
 }
 
-/// [r] with the latency on the app clock and the rate of the policy:
+/// [r] with the latency on the app clock and the rate [governor] decides:
 /// 1× when [autoCatchUp] is off, during an ad and after a rewind (the
-/// user went back on purpose).
+/// user went back on purpose); a speed the user chose stays.
 LiveReport adjustTwitchReport(
   LiveReport r, {
   required DateTime now,
   required double current,
   required bool autoCatchUp,
+  required TwitchCatchUpGovernor governor,
 }) {
   final policy = TwitchCatchUpPolicy.forMode(r.mode, target: r.target);
   final latency = twitchLatencyAt(r, now);
   final rewound = r.dvr?.active ?? false;
-  final double rate;
-  if (!policy.isOurs(current)) {
-    rate = current;
-  } else if (!autoCatchUp || rewound) {
-    rate = 1.0;
-  } else {
-    rate = policy.rate(latency: latency, inAd: r.ad != null, current: current);
-  }
+  final rate = governor.next(
+    now: now,
+    latency: latency,
+    policy: policy,
+    current: current,
+    active: autoCatchUp && !rewound && r.ad == null,
+  );
   return LiveReport(
     mode: r.mode,
     latency: latency,
@@ -333,7 +315,7 @@ class TwitchLatencyView {
       Object.hash(latency, target, level, showGoLive, catchingUp, rate, inAd);
 }
 
-/// The «Догонять автоматически» switch and the offer to catch up after a
+/// The «Догонять прямой эфир» switch and the offer to catch up after a
 /// pause, for one live player.
 class TwitchLatencyController {
   TwitchLatencyController({
@@ -355,7 +337,7 @@ class TwitchLatencyController {
   var _wasPlaying = false;
   var _disposed = false;
 
-  /// «Догонять автоматически».
+  /// «Догонять прямой эфир».
   ValueListenable<bool> get autoCatchUp => _auto;
 
   /// After a pause: how far behind the player is, while «Догнать эфир» is

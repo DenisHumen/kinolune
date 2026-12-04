@@ -240,7 +240,7 @@ List<SentParticle> sentParticles(math.Random random, {Color? accent}) {
         speed: between(140, 260),
         size: between(3, 5),
         lifeMs: between(450, 650),
-        color: i.isEven ? a : const Color(0xFFFFFFFF),
+        color: i.isEven ? a : KColors.onArt,
       ),
     for (var i = 0; i < kSentConfetti; i++)
       SentParticle(
@@ -698,7 +698,7 @@ class _SentCard extends StatelessWidget {
                   dropped ? 'twitch-sent-bang' : 'twitch-sent-check',
                 ),
                 size: mark * .7,
-                color: const Color(0xFFFFFFFF),
+                color: KColors.onArt,
               ),
             ),
             if (avatar != null) ...[

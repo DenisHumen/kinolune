@@ -674,7 +674,7 @@ class _Crumb extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         constraints: const BoxConstraints(maxWidth: 260),
         decoration: BoxDecoration(
-          color: focused ? Colors.white : null,
+          color: focused ? KColors.onArt : null,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -684,7 +684,7 @@ class _Crumb extends StatelessWidget {
               SourceTypeIcon(
                 type,
                 size: 16,
-                color: focused ? Colors.black : KColors.textSecondary,
+                color: focused ? KColors.sunken : KColors.textSecondary,
               ),
               const SizedBox(width: 6),
             ],
@@ -696,9 +696,9 @@ class _Crumb extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: focused
-                        ? Colors.black
+                        ? KColors.sunken
                         : current
-                        ? Colors.white
+                        ? KColors.onArt
                         : KColors.textSecondary,
                   ),
                 ),
@@ -967,8 +967,8 @@ class _EntryRow extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: focused
-                ? Colors.white.withValues(alpha: .14)
-                : Colors.white.withValues(alpha: .03),
+                ? KColors.onArt.withValues(alpha: .14)
+                : KColors.onArt.withValues(alpha: .03),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(

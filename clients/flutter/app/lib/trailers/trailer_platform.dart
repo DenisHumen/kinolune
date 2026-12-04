@@ -32,6 +32,7 @@ import '../offline/network_watch.dart' show offlineNetworkOf;
 import '../offline/offline_downloads.dart' show OfflineNetwork;
 import '../services/external_links.dart';
 import '../twitch/twitch_embed.dart' show twitchEmbedParent;
+import '../theme/kinolune_theme.dart';
 
 /// A playing trailer: the banner's muted preview or the full screen.
 abstract class TrailerSurface {
@@ -302,7 +303,7 @@ class WebTrailerSurface implements TrailerSurface {
     }
     final base = trailerEmbedBaseUrl().toString();
     unawaited(_controller.setJavaScriptMode(JavaScriptMode.unrestricted));
-    unawaited(_controller.setBackgroundColor(Colors.black));
+    unawaited(_controller.setBackgroundColor(KColors.sunken));
     unawaited(
       _controller.addJavaScriptChannel(
         trailerEmbedChannel,

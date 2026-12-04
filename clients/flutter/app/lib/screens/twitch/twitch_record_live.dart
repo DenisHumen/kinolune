@@ -212,7 +212,7 @@ class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
     }
     final l = context.l10n;
     final fg = widget.onDark
-        ? Colors.white
+        ? KColors.onArt
         : Theme.of(context).colorScheme.onSurface;
     final r = recording;
     if (r == null) {
@@ -331,7 +331,7 @@ class _TwitchRecordingBadgeState extends State<TwitchRecordingBadge>
             margin: const EdgeInsets.fromLTRB(16, 72, 16, 16),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: .6),
+              color: KColors.sunken.withValues(alpha: .6),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Row(
@@ -342,14 +342,14 @@ class _TwitchRecordingBadgeState extends State<TwitchRecordingBadge>
                       ? Icons.pause_circle_outline
                       : Icons.fiber_manual_record,
                   size: 12,
-                  color: paused ? Colors.white : KColors.live,
+                  color: paused ? KColors.onArt : KColors.live,
                 ),
                 const SizedBox(width: 4),
                 // The universal recording mark, like the dot.
                 Text(
                   'REC ${formatLength(recordingElapsed(r, DateTime.now()))}', // l10n-ignore
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: KColors.onArt,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     fontFeatures: [FontFeature.tabularFigures()],
