@@ -203,10 +203,8 @@ void main() {
 
   test('status lines say why it cannot work', () {
     final l = lookupAppLocalizations(const Locale('ru'));
-    String text(RemoteProblem p) => remoteAccessStatusText(
-      l,
-      RemoteAccessState(enabled: true, problem: p),
-    );
+    String text(RemoteProblem p) =>
+        remoteAccessStatusText(l, RemoteAccessState(enabled: true, problem: p));
     expect(text(RemoteProblem.notLearned), l.serverRemoteProblemNotLearned);
     expect(text(RemoteProblem.serverOff), l.serverRemoteProblemServerOff);
     expect(text(RemoteProblem.noPath), l.serverRemoteProblemNoPath);

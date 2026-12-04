@@ -4,11 +4,7 @@ import 'models.dart';
 
 /// How a file of the user's own Kinolune server plays now (SRV-013).
 class RelayPlay {
-  const RelayPlay({
-    required this.relayed,
-    this.maxBitrateKbps,
-    this.uri,
-  });
+  const RelayPlay({required this.relayed, this.maxBitrateKbps, this.uri});
 
   /// The server is reached through a relay now (outside the home).
   final bool relayed;
