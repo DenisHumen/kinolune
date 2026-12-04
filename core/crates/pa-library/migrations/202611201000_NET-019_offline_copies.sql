@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MPL-2.0
 --
 -- NET-019: offline copies of library files on the device (pa-offline,
--- ADR-0067). Expand-only.
+-- ADR-NNNN). Expand-only.
 --
 -- offline_copies  one downloaded library item (a movie, an episode, a
 --                 track): the storage item (pa-storage, CORE-012) that holds
