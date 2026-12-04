@@ -1,30 +1,26 @@
 From: project_alpha contributors
-Subject: [PATCH] mingw-w64: Winsock error codes for connect, send and non-blocking mode
+Subject: [PATCH] mingw-w64: Winsock error codes for send and non-blocking mode
 
-libsmb2 picks between errno and WSAGetLastError() with _MSC_VER (connect,
-bind) or WIN32 (set_nonblocking), and checks only errno after writev.
-mingw-w64 is not MSVC, and Winsock never sets the CRT errno, so on a
-mingw-w64 build:
+libsmb2 7.0.0 already keys connect() and bind() on _WIN32, but still
+checks only errno after writev and picks the Winsock branch of
+set_nonblocking with WIN32, which a strict-C mingw-w64 build does not
+define. Winsock never sets the CRT errno, so on a mingw-w64 build:
 
-- every non-blocking connect() "fails": connect returns SOCKET_ERROR with
-  WSAEWOULDBLOCK, errno is not EINPROGRESS, and smb2_connect_async
-  returns -EIO ("Connect failed with errno : No error(0)"). No SMB
-  connection can be made at all on Windows;
-- a send that would block is reported as a fatal socket error.
+- a send that would block is reported as a fatal socket error;
+- the socket may stay blocking.
 
-Key the Winsock branches on _WIN32, which every Windows compiler defines,
-and report the WSA error code.
+Key both on _WIN32, which every Windows compiler defines, and report the
+WSA error code.
 
 Needed for the windows-x86_64 target of tools/libsmb2 (UI-029).
 Upstream: not sent yet.
 ---
- lib/socket.c | 22 +++++++++++++++-------
- 1 file changed, 15 insertions(+), 7 deletions(-)
+ lib/socket.c | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
 
-diff -ru a/lib/socket.c b/lib/socket.c
---- a/lib/socket.c	2026-11-16 08:16:25.953220370 +0200
-+++ b/lib/socket.c	2026-11-16 08:16:35.717949868 +0200
-@@ -279,11 +279,17 @@
+--- a/lib/socket.c
++++ b/lib/socket.c
+@@ -362,16 +362,22 @@
                  count = writev(smb2->fd, tmpiov, niov);
  
                  if (count == -1) {
@@ -38,13 +34,19 @@ diff -ru a/lib/socket.c b/lib/socket.c
 +#endif
                                  return 0;
                          }
+-                        if (smb2_peer_closed(errno)) {
++                        if (smb2_peer_closed(err)) {
+                                 smb2_set_error(smb2, "Write to socket failed, "
+                                                "remote closed connection.");
+                                 return -1;
+                         }
                          smb2_set_error(smb2, "Error when writing to "
--                                       "socket :%d %s", errno,
-+                                       "socket :%d %s", err,
-                                        smb2_get_error(smb2));
+-                                       "socket :%d", errno);
++                                       "socket :%d", err);
                          return -1;
                  }
-@@ -1147,7 +1153,7 @@
+ 
+@@ -1615,7 +1621,7 @@
  static void
  set_nonblocking(t_socket fd)
  {
@@ -53,31 +55,3 @@ diff -ru a/lib/socket.c b/lib/socket.c
          unsigned long opt = 1;
          ioctlsocket(fd, FIONBIO, &opt);
  #elif (defined(__AMIGA__) || defined(__AROS__)) && !defined(__amigaos4__) && !defined(__amigaos3__)
-@@ -1262,13 +1268,15 @@
- #endif
- 
-         if (connect(fd, (struct sockaddr *)&ss, socksize) != 0
--#ifndef _MSC_VER
-+#if !defined(_WIN32)
-                   && errno != EINPROGRESS) {
-+                smb2_set_error(smb2, "Connect failed with errno : "
-+                        "%s(%d)", strerror(errno), errno);
- #else
-                   && WSAGetLastError() != WSAEWOULDBLOCK) {
-+                smb2_set_error(smb2, "Connect failed with WSA error %d",
-+                        WSAGetLastError());
- #endif
--                smb2_set_error(smb2, "Connect failed with errno : "
--                        "%s(%d)", strerror(errno), errno);
-                 close(fd);
-                 return -EIO;
-         }
-@@ -1482,7 +1490,7 @@
-         socksize = sizeof(serv_addr);
- 
-         if (bind(fd, (struct sockaddr *)&serv_addr, socksize) != 0
--#ifndef _MSC_VER
-+#if !defined(_WIN32)
-                   && errno != EINPROGRESS) {
- #else
-                   && WSAGetLastError() != WSAEWOULDBLOCK) {
