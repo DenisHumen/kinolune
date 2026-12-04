@@ -194,11 +194,12 @@ mod tests {
         assert_eq!(code(&t, vec!["short".into()]), "bad_key");
         assert_eq!(code(&t, vec![other.clone()]), "unknown_key");
         assert_eq!(code("kl1.a.b", vec![key(&s)]), "malformed");
-        let forged = format!("{}A", &t[..t.len() - 1]);
-        assert!(matches!(
-            code(&forged, vec![key(&s)]).as_str(),
-            "bad_signature" | "malformed"
-        ));
+        // Flip one signature character in the middle (always a real change).
+        let mut forged = t.clone().into_bytes();
+        let i = forged.len() - 10;
+        forged[i] = if forged[i] == b'A' { b'B' } else { b'A' };
+        let forged = String::from_utf8(forged).unwrap();
+        assert_eq!(code(&forged, vec![key(&s)]), "bad_signature");
         // Service tokens (another audience) are refused by the app.
         let mut svc = claims(Plan::Plus);
         svc.aud = "relay".into();
