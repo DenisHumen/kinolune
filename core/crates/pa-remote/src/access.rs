@@ -8,8 +8,8 @@
 //! 2. [`Direct`] — an address the user gave for outside the home: a port
 //!    forward, DDNS or a reverse proxy with a real certificate.
 //! 3. [`Relayed`] — a tunnel to the server's node id (iroh, SRV-013)
-//!    through the public default relay, the relay built into the server or
-//!    the user's own relay.
+//!    through the relay built into the server or the user's own relay
+//!    (never a third party's public relays, ADR-NNNN).
 //! 4. [`OurRelay`] — the same tunnel through our relay (SUB-011). The only
 //!    transport that needs our backend, so the only one that asks
 //!    `Entitlements` ([`Feature::RemoteRelay`], Kinolune+).
@@ -42,9 +42,10 @@ use crate::{Client, Config, Fingerprint, Trust, normalize_address};
 /// How long a transport waits for the server to answer.
 pub const REACH_TIMEOUT: Duration = Duration::from_secs(4);
 
-/// Bitrate cap while the traffic goes through a relay (SRV-013): public
-/// relays are shared and rate-limited, so the player asks for the 4 Mbit/s
-/// optimized copy or transcode instead of the original.
+/// Bitrate cap while the traffic goes through a relay (SRV-013): a relay
+/// (a home uplink or a shared hosted one) is the narrow part of the path,
+/// so the player asks for the 4 Mbit/s optimized copy or transcode instead
+/// of the original.
 pub const RELAY_MAX_BITRATE_KBPS: u32 = 4000;
 
 /// Says whether a tunnel's traffic goes through a relay right now.
@@ -58,7 +59,7 @@ pub enum Transport {
     Lan,
     /// An address the user set up for outside the home.
     Direct,
-    /// A tunnel through the default, the server's or the user's own relay.
+    /// A tunnel through the server's or the user's own relay.
     Relay,
     /// A tunnel through our relay (Kinolune+).
     OurRelay,
@@ -277,8 +278,10 @@ impl RemoteAccess for Direct {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Relay {
-    /// The tunnel's default public relays.
-    Default,
+    /// No relay: the tunnel may use direct paths only. There is no
+    /// "public default relay": out-of-home access through someone else's
+    /// infrastructure is not a free path (ADR-NNNN).
+    None,
     /// A relay by URL: the one built into the server, the user's own, or
     /// ours (only through [`OurRelay`]).
     Url(String),
@@ -322,8 +325,8 @@ fn tunnel_route(
     })
 }
 
-/// A tunnel through the default, the server's or the user's own relay.
-/// Free forever.
+/// A tunnel through the server's built-in or the user's own relay. Free
+/// forever.
 pub struct Relayed {
     pub tunnel: Option<Arc<dyn Tunnel>>,
     pub relay: Relay,

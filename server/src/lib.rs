@@ -407,7 +407,13 @@ impl Server {
         );
         optimizer.register(&jobs);
         // SRV-013: remote access over iroh, when the owner turned it on.
-        let remote = remote::Remote::start(&config.remote, hub.pairing().secrets()).await;
+        // Our relay (`relay = "kinolune-plus"`) is not in this build.
+        let remote = remote::Remote::start(
+            &config.remote,
+            hub.pairing().secrets(),
+            &remote::NoPlusRelay,
+        )
+        .await;
         let remote_info = remote
             .as_ref()
             .map(remote::Remote::info)

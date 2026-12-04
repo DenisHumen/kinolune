@@ -203,10 +203,17 @@ pub struct Health {
 pub struct RemoteHealth {
     /// The server's iroh node id (its public key).
     pub node_id: String,
-    /// The relay to use when it is not the default public one: the relay
-    /// built into the server or the owner's own; absent for the default.
+    /// `relay` of `[remote]`: `none` (direct paths only), `builtin`,
+    /// `custom` (the owner's own relay) or `kinolune-plus` (our relay).
+    pub relay_mode: String,
+    /// The relay the server is reachable through; absent without one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relay_url: Option<String>,
+    /// Why the configured relay is not used and the server runs direct
+    /// only: `kinolune_plus_inactive` for `kinolune-plus` without an active
+    /// Kinolune+.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay_unavailable: Option<String>,
 }
 
 /// A new pairing invitation.

@@ -15,9 +15,17 @@
 //! it. The `clients` policy of the TCP listener does not apply: turning
 //! remote access on is the owner's explicit choice.
 //!
-//! Relays: the public relays of n0 by default, the relay built into the
-//! server or the owner's own. All free. No UPnP: the server never opens
-//! router ports by itself.
+//! Relays (ADR-NNNN, owner's decision 2026-12-01, ADR-0136):
+//! - `none` (the default): no relay, direct paths only;
+//! - `builtin`: the relay built into the server (`[remote.relay_server]`);
+//! - a URL: the owner's own relay;
+//! - `kinolune-plus`: our relay, resolved through [`PlusRelay`]; without an
+//!   active Kinolune+ it behaves like `none` and `/health` says why.
+//!
+//! The first three are free forever. There is no "public relays of a third
+//! party" choice and no address lookup through third-party DNS: nothing
+//! here talks to infrastructure the owner did not configure. No UPnP: the
+//! server never opens router ports by itself.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -58,25 +66,84 @@ pub(crate) struct Remote {
     info: RemoteInfo,
 }
 
-fn options(config: &RemoteConfig, builtin: Option<&str>) -> Result<pa_iroh::Options, String> {
-    let relays = match config.relay.trim() {
-        "" | "default" => pa_iroh::Relays::Default,
-        "none" => pa_iroh::Relays::Disabled,
-        "builtin" => pa_iroh::Relays::Url(
-            builtin
-                .ok_or("relay = \"builtin\" needs [remote.relay_server]")?
-                .to_owned(),
+/// `relay` of `[remote]` and `/health.remote.relay_mode`.
+pub(crate) const MODE_NONE: &str = "none";
+pub(crate) const MODE_BUILTIN: &str = "builtin";
+pub(crate) const MODE_CUSTOM: &str = "custom";
+pub(crate) const MODE_PLUS: &str = "kinolune-plus";
+
+/// `/health.remote.relay_unavailable`: Kinolune+ is not active here, so
+/// `relay = "kinolune-plus"` runs as `none`.
+pub(crate) const UNAVAILABLE_PLUS: &str = "kinolune_plus_inactive";
+
+/// Our relay (Kinolune+, SUB-011) for `relay = "kinolune-plus"`.
+///
+/// The open-source server has no implementation: our relay and the check
+/// of the subscription live with the Kinolune+ backend (private repo).
+/// Whatever plugs in here is a paid seam of ADR-0136 §2 and is the only
+/// place that may ask about the subscription; the free modes never call
+/// it.
+pub(crate) trait PlusRelay: Send + Sync {
+    /// Our relay's URL while Kinolune+ is active on this server.
+    ///
+    /// # Errors
+    ///
+    /// A `relay_unavailable` code for `/health` otherwise.
+    fn relay_url(&self) -> Result<String, &'static str>;
+}
+
+/// No Kinolune+ in this build: `kinolune-plus` runs as `none`.
+pub(crate) struct NoPlusRelay;
+
+impl PlusRelay for NoPlusRelay {
+    fn relay_url(&self) -> Result<String, &'static str> {
+        Err(UNAVAILABLE_PLUS)
+    }
+}
+
+/// The endpoint settings for `config`, with what `/health` reports.
+struct Resolved {
+    options: pa_iroh::Options,
+    mode: &'static str,
+    unavailable: Option<&'static str>,
+}
+
+fn options(
+    config: &RemoteConfig,
+    builtin: Option<&str>,
+    plus: &dyn PlusRelay,
+) -> Result<Resolved, String> {
+    let mut unavailable = None;
+    let (mode, relays) = match config.relay.trim() {
+        "" | MODE_NONE => (MODE_NONE, pa_iroh::Relays::Disabled),
+        MODE_BUILTIN => (
+            MODE_BUILTIN,
+            pa_iroh::Relays::Url(
+                builtin
+                    .ok_or("relay = \"builtin\" needs [remote.relay_server]")?
+                    .to_owned(),
+            ),
         ),
+        MODE_PLUS => match plus.relay_url() {
+            Ok(url) => (MODE_PLUS, pa_iroh::Relays::Url(url)),
+            Err(why) => {
+                unavailable = Some(why);
+                (MODE_PLUS, pa_iroh::Relays::Disabled)
+            }
+        },
         url => {
             pa_iroh::parse_relay(url).map_err(|e| e.to_string())?;
-            pa_iroh::Relays::Url(url.to_owned())
+            (MODE_CUSTOM, pa_iroh::Relays::Url(url.to_owned()))
         }
     };
-    Ok(pa_iroh::Options {
-        relays,
-        address_lookup: config.address_lookup,
-        direct: config.direct,
-        bind: (config.port != 0).then(|| SocketAddr::from(([0, 0, 0, 0], config.port))),
+    Ok(Resolved {
+        options: pa_iroh::Options {
+            relays,
+            direct: config.direct,
+            bind: (config.port != 0).then(|| SocketAddr::from(([0, 0, 0, 0], config.port))),
+        },
+        mode,
+        unavailable,
     })
 }
 
@@ -117,11 +184,12 @@ impl Remote {
     pub(crate) async fn start(
         config: &RemoteConfig,
         secrets: Arc<dyn SecretStore>,
+        plus: &dyn PlusRelay,
     ) -> Option<Self> {
         if !config.enabled {
             return None;
         }
-        match Self::try_start(config, secrets).await {
+        match Self::try_start(config, secrets, plus).await {
             Ok(remote) => Some(remote),
             Err(e) => {
                 tracing::warn!(error = %e, "remote access is not available");
@@ -133,6 +201,7 @@ impl Remote {
     async fn try_start(
         config: &RemoteConfig,
         secrets: Arc<dyn SecretStore>,
+        plus: &dyn PlusRelay,
     ) -> Result<Self, String> {
         let key = tokio::task::spawn_blocking(move || node_key(secrets.as_ref()))
             .await
@@ -155,10 +224,21 @@ impl Remote {
             }
             None => None,
         };
-        let options = options(
+        let Resolved {
+            options,
+            mode,
+            unavailable,
+        } = options(
             config,
             relay.as_ref().map(pa_iroh::relay::BuiltinRelay::url),
+            plus,
         )?;
+        if let Some(why) = unavailable {
+            tracing::warn!(
+                why,
+                "relay = \"kinolune-plus\" needs an active Kinolune+: direct paths only"
+            );
+        }
         let relay_url = match &options.relays {
             pa_iroh::Relays::Url(url) => Some(url.clone()),
             _ => None,
@@ -169,14 +249,20 @@ impl Remote {
         let node_id = listener.node_id();
         tracing::info!(
             node = %node_id,
-            relay = relay_url.as_deref().unwrap_or(config.relay.as_str()),
+            relay_mode = mode,
+            relay = relay_url.as_deref().unwrap_or("none"),
             builtin_relay = relay.as_ref().map(pa_iroh::relay::BuiltinRelay::url),
             "remote access over iroh ready"
         );
         Ok(Self {
             listener,
             relay,
-            info: RemoteInfo(Some(Arc::new(RemoteHealth { node_id, relay_url }))),
+            info: RemoteInfo(Some(Arc::new(RemoteHealth {
+                node_id,
+                relay_mode: mode.to_owned(),
+                relay_url,
+                relay_unavailable: unavailable.map(str::to_owned),
+            }))),
         })
     }
 
@@ -302,32 +388,62 @@ mod tests {
         assert_eq!(first.node_id(), second.node_id());
     }
 
+    struct ActivePlus;
+
+    impl PlusRelay for ActivePlus {
+        fn relay_url(&self) -> Result<String, &'static str> {
+            Ok("https://relay.plus.example.net".into())
+        }
+    }
+
+    fn relays(config: &RemoteConfig, builtin: Option<&str>) -> Result<pa_iroh::Relays, String> {
+        options(config, builtin, &NoPlusRelay).map(|r| r.options.relays)
+    }
+
     #[test]
     fn relay_choices() {
+        // Off and direct only by default: no relay of anyone.
         let mut config = RemoteConfig::default();
-        assert_eq!(
-            options(&config, None).unwrap().relays,
-            pa_iroh::Relays::Default
-        );
-        config.relay = "none".into();
-        assert_eq!(
-            options(&config, None).unwrap().relays,
-            pa_iroh::Relays::Disabled
-        );
+        assert!(!config.enabled);
+        assert_eq!(config.relay, MODE_NONE);
+        let resolved = options(&config, None, &NoPlusRelay).unwrap();
+        assert_eq!(resolved.options.relays, pa_iroh::Relays::Disabled);
+        assert_eq!(resolved.mode, MODE_NONE);
+        assert_eq!(resolved.unavailable, None);
+        // The old public default is gone: "default" is a bad relay URL now.
+        config.relay = "default".into();
+        assert!(relays(&config, None).is_err());
         config.relay = "builtin".into();
-        assert!(options(&config, None).is_err());
+        assert!(relays(&config, None).is_err());
         assert_eq!(
-            options(&config, Some("http://media.example.net:3340"))
-                .unwrap()
-                .relays,
+            relays(&config, Some("http://media.example.net:3340")).unwrap(),
             pa_iroh::Relays::Url("http://media.example.net:3340".into())
         );
         config.relay = "https://relay.example.net".into();
         assert_eq!(
-            options(&config, None).unwrap().relays,
+            relays(&config, None).unwrap(),
             pa_iroh::Relays::Url("https://relay.example.net".into())
         );
+        assert_eq!(options(&config, None, &NoPlusRelay).unwrap().mode, MODE_CUSTOM);
         config.relay = "ftp://nope".into();
-        assert!(options(&config, None).is_err());
+        assert!(relays(&config, None).is_err());
+    }
+
+    #[test]
+    fn kinolune_plus_without_a_subscription_is_direct_only() {
+        let config = RemoteConfig {
+            relay: MODE_PLUS.into(),
+            ..RemoteConfig::default()
+        };
+        let resolved = options(&config, None, &NoPlusRelay).unwrap();
+        assert_eq!(resolved.options.relays, pa_iroh::Relays::Disabled);
+        assert_eq!(resolved.mode, MODE_PLUS);
+        assert_eq!(resolved.unavailable, Some(UNAVAILABLE_PLUS));
+        let resolved = options(&config, None, &ActivePlus).unwrap();
+        assert_eq!(
+            resolved.options.relays,
+            pa_iroh::Relays::Url("https://relay.plus.example.net".into())
+        );
+        assert_eq!(resolved.unavailable, None);
     }
 }

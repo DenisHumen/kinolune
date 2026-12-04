@@ -2,7 +2,7 @@
 [package]
 name = "pa-iroh"
 version = "0.1.0"
-description = "Remote access to the user's own Kinolune server over iroh (SRV-013): the server's endpoint (node id = public key) that hands out HTTPS byte streams over QUIC, the app's tunnel for pa-remote's RemoteAccess (default n0 relays, the server's built-in relay or the user's own) and the optional built-in relay"
+description = "Remote access to the user's own Kinolune server over iroh (SRV-013): the server's endpoint (node id = public key) that hands out HTTPS byte streams over QUIC, the app's tunnel for pa-remote's RemoteAccess (no relay by default, the server's built-in relay or the user's own; never third-party relays or DNS) and the optional built-in relay"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -25,7 +25,6 @@ tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-th
 tracing.workspace = true
 
 [dev-dependencies]
-pa-runtime = { path = "../pa-runtime" }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 
 [[test]]

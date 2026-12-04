@@ -9,9 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pa_iroh::{IrohTunnel, Options, Relays};
-use pa_remote::access::{Reach, Relay, Tunnel};
+use pa_remote::access::{Lan, Reach, Relay, Relayed, Tunnel};
 use pa_remote::{Access, Client, Error, Target, Transport, Trust};
-use pa_runtime::LocalFree;
 use pa_server::config::{MetadataConfig, RelayServerConfig, RemoteConfig};
 use pa_server::{Config, Server};
 use tokio::sync::oneshot;
@@ -36,7 +35,6 @@ async fn the_app_reaches_its_server_through_the_relay() {
         remote: RemoteConfig {
             enabled: true,
             relay: "builtin".into(),
-            address_lookup: false,
             direct: false,
             relay_server: Some(RelayServerConfig {
                 listen: "127.0.0.1:0".parse().unwrap(),
@@ -62,6 +60,8 @@ async fn the_app_reaches_its_server_through_the_relay() {
         .unwrap();
     let seen = probe.health.remote.expect("/health shows remote access");
     assert_eq!(seen.node_id, remote.node_id);
+    assert_eq!(seen.relay_mode, "builtin");
+    assert_eq!(seen.relay_unavailable, None);
     let relay_url = seen.relay_url.expect("the built-in relay");
     assert!(relay_url.starts_with("http://127.0.0.1:"), "{relay_url}");
 
@@ -74,20 +74,20 @@ async fn the_app_reaches_its_server_through_the_relay() {
     };
     let route = blocking(move || {
         let tunnel = IrohTunnel::new(Options {
-            relays: Relays::Default,
-            address_lookup: false,
+            relays: Relays::Disabled,
             direct: false,
             bind: None,
         })
         .unwrap();
         let tunnel: Arc<dyn Tunnel> = Arc::new(tunnel);
-        Access::standard(
-            not_at_home(),
-            Some(tunnel),
-            Relay::Url(relay_url),
-            Arc::new(LocalFree),
-            None,
-        )
+        // The free transports only (our relay is Kinolune+, not here).
+        Access::new(vec![
+            Arc::new(Lan(not_at_home())),
+            Arc::new(Relayed {
+                tunnel: Some(tunnel),
+                relay: Relay::Url(relay_url),
+            }),
+        ])
         .connect(&target)
         .unwrap()
     })
@@ -173,6 +173,48 @@ async fn remote_access_is_off_by_default() {
         .await
         .unwrap();
     assert!(probe.health.remote.is_none());
+    let _ = stop.send(());
+    task.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn kinolune_plus_without_a_subscription_runs_direct_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let config = Config {
+        listen: "127.0.0.1:0".parse().unwrap(),
+        metadata: MetadataConfig {
+            enabled: false,
+            ..Default::default()
+        },
+        remote: RemoteConfig {
+            enabled: true,
+            relay: "kinolune-plus".into(),
+            port: 0,
+            ..RemoteConfig::default()
+        },
+        ..Config::default()
+    };
+    let server = Server::bind(&config, tmp.path()).await.unwrap();
+    let remote = server.remote().expect("remote access is on, direct only");
+    assert_eq!(remote.relay_mode, "kinolune-plus");
+    assert_eq!(remote.relay_url, None);
+    assert_eq!(
+        remote.relay_unavailable.as_deref(),
+        Some("kinolune_plus_inactive")
+    );
+    let addr = server.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+    let home = format!("https://{addr}");
+    let probe = blocking(move || pa_remote::probe(&home, Duration::from_secs(5)))
+        .await
+        .unwrap();
+    let seen = probe.health.remote.expect("/health shows remote access");
+    assert_eq!(seen.relay_mode, "kinolune-plus");
+    assert_eq!(seen.relay_url, None);
+    assert_eq!(seen.relay_unavailable.as_deref(), Some("kinolune_plus_inactive"));
     let _ = stop.send(());
     task.await.unwrap().unwrap();
 }

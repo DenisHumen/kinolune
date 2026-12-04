@@ -58,10 +58,9 @@
 //!
 //! [remote]                  # SRV-013: access from outside the home over
 //! enabled = false           # iroh (off by default; node id in /health)
-//! relay = "default"         # "default" (public n0 relays), "builtin",
-//!                           # "none" or the URL of your own relay
-//! address_lookup = true     # publish the node's relay and addresses to
-//!                           # the n0 DNS so apps need only the node id
+//! relay = "none"            # "none" (direct paths only), "builtin", the
+//!                           # URL of your own relay, or "kinolune-plus"
+//!                           # (our relay, needs Kinolune+)
 //! port = 0                  # UDP port of direct paths; 0: any
 //!
 //! [remote.relay_server]     # optional relay built into the server
@@ -203,12 +202,12 @@ pub struct Config {
 #[serde(default, deny_unknown_fields)]
 pub struct RemoteConfig {
     pub enabled: bool,
-    /// `default` (the public relays of n0), `builtin` ([`Self::relay_server`]),
-    /// `none` (direct paths only) or the URL of the owner's own relay.
+    /// `none` (the default: direct paths only), `builtin`
+    /// ([`Self::relay_server`]), the URL of the owner's own relay, or
+    /// `kinolune-plus` (our relay; without an active Kinolune+ it runs as
+    /// `none`). No third party's public relays and no third-party address
+    /// lookup (ADR-NNNN).
     pub relay: String,
-    /// Publish the node's current relay and addresses to the n0 DNS
-    /// (pkarr), so apps find it by node id alone.
-    pub address_lookup: bool,
     /// Direct UDP paths (hole punching). Off: relay only.
     pub direct: bool,
     /// UDP port of direct paths; 0: any free port.
@@ -221,8 +220,7 @@ impl Default for RemoteConfig {
     fn default() -> Self {
         Self {
             enabled: false,
-            relay: "default".to_owned(),
-            address_lookup: true,
+            relay: "none".to_owned(),
             direct: true,
             port: 0,
             relay_server: None,

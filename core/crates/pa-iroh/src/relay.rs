@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The relay built into the server (optional, off by default).
 //!
-//! For owners who can open one port of their router but want the app to
-//! find the server by node id (or whose phone network blocks the public
-//! relays): the server runs an iroh relay on that port and uses it as its
-//! home relay; apps get its URL in `/health`. Plain HTTP: what passes
+//! The free way out of the home (ADR-NNNN) for owners who can open one
+//! TCP port of their router: the server runs an iroh relay on that port and
+//! uses it as its home relay; apps get its URL in `/health`, and the
+//! endpoints still switch to a direct path where the networks allow. Plain HTTP: what passes
 //! through is end-to-end encrypted QUIC, and the relay handshake proves
 //! each endpoint's key.
 

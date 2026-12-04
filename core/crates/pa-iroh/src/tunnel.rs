@@ -44,8 +44,10 @@ impl Drop for Rt {
 }
 
 impl IrohTunnel {
-    /// A tunnel with `options` (address lookup, direct paths). The relay of
-    /// each tunnel comes with [`Tunnel::open`].
+    /// A tunnel with `options` (direct paths, bind address). The relay of
+    /// each tunnel comes with [`Tunnel::open`]; [`Relay::None`] is refused
+    /// (without a relay and without third-party address lookup a node id
+    /// cannot be found).
     ///
     /// # Errors
     ///
@@ -71,7 +73,15 @@ impl IrohTunnel {
                 options.relays = Relays::Url(url.clone());
                 addr = addr.with_relay_url(parse_relay(url)?);
             }
-            _ => options.relays = Relays::Default,
+            // No relay and no address lookup (ADR-NNNN): a node id alone
+            // cannot be found, say so instead of waiting for a timeout.
+            _ => {
+                return Err(Error::Connect(
+                    "no relay is set up for this server (relay = \"none\"): \
+                     use its direct address, the server's built-in relay or your own"
+                        .into(),
+                ));
+            }
         }
         let endpoint = bind(None, Vec::new(), &options).await?;
         let connection = dial(&endpoint, &addr).await?;

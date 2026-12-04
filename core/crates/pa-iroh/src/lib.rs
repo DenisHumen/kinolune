@@ -14,10 +14,15 @@
 //! WebSocket and range requests of the player work unchanged; only the
 //! transport differs.
 //!
-//! Relays: the public relays of n0 by default, the relay built into the
-//! server ([`relay::BuiltinRelay`], feature `relay-server`) or the user's
-//! own relay by URL. All of them are free; our hosted relay is Kinolune+
-//! and not part of this crate.
+//! Relays (ADR-NNNN): none by default (direct paths only), the relay built
+//! into the server ([`relay::BuiltinRelay`], feature `relay-server`) or the
+//! user's own relay by URL. All of them are free; our hosted relay is
+//! Kinolune+ and not part of this crate.
+//!
+//! Nothing here talks to third-party infrastructure: no public relays of
+//! n0 and no address lookup (n0 DNS/pkarr) — endpoints are built from the
+//! `Minimal` preset with address lookup cleared and the relay set
+//! explicitly. Only a relay the user configures is ever contacted.
 //!
 //! No UPnP or NAT-PMP: the server never opens ports on the router by
 //! itself (the home network stays closed to the internet unless the owner
@@ -26,7 +31,6 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use iroh::address_lookup::{DnsAddressLookup, PkarrPublisher, PkarrResolver};
 use iroh::endpoint::{RecvStream, SendStream, presets};
 use iroh::{Endpoint, EndpointId, RelayMode, RelayUrl, SecretKey};
 use tokio::sync::mpsc;
@@ -63,25 +67,26 @@ pub enum Error {
     Io(#[from] std::io::Error),
 }
 
-/// Which relays an endpoint uses as its home and to reach others.
+/// Which relay an endpoint uses as its home and to reach others.
+///
+/// There is deliberately no "default public relays" choice (ADR-NNNN):
+/// out-of-home access through someone else's infrastructure is not a free
+/// path, and our own relay is Kinolune+ (outside this crate).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum Relays {
-    /// The public relays of n0 (the iroh project).
+    /// No relay: direct paths only (the default).
     #[default]
-    Default,
+    Disabled,
     /// One relay by URL: the server's built-in relay or the user's own.
     Url(String),
-    /// No relay: direct paths only.
-    Disabled,
 }
 
 impl Relays {
     fn mode(&self) -> Result<RelayMode, Error> {
         Ok(match self {
-            Self::Default => RelayMode::Default,
-            Self::Url(url) => RelayMode::custom([parse_relay(url)?]),
             Self::Disabled => RelayMode::Disabled,
+            Self::Url(url) => RelayMode::custom([parse_relay(url)?]),
         })
     }
 }
@@ -90,10 +95,6 @@ impl Relays {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     pub relays: Relays,
-    /// Publish (server) and look up (app) the current relay and addresses
-    /// of a node id through the n0 DNS service (pkarr), so the app needs
-    /// only the node id. Off: the app must know the relay URL.
-    pub address_lookup: bool,
     /// Direct UDP paths. Off: everything goes through the relay (tests use
     /// it to force the relay path).
     pub direct: bool,
@@ -104,8 +105,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            relays: Relays::Default,
-            address_lookup: true,
+            relays: Relays::Disabled,
             direct: true,
             bind: None,
         }
@@ -190,17 +190,15 @@ pub(crate) async fn bind(
     if !options.direct && options.relays == Relays::Disabled {
         return Err(Error::Bind("neither direct paths nor a relay".into()));
     }
+    // `Minimal` sets only the crypto provider; address lookup is cleared
+    // and the relay set explicitly anyway, so no default of iroh can bring
+    // n0's relays or DNS in (ADR-NNNN).
     let mut builder = Endpoint::builder(presets::Minimal)
+        .clear_address_lookup()
         .alpns(alpns)
         .relay_mode(options.relays.mode()?);
     if let Some(key) = key {
         builder = builder.secret_key(key);
-    }
-    if options.address_lookup {
-        builder = builder
-            .address_lookup(PkarrPublisher::n0_dns())
-            .address_lookup(PkarrResolver::n0_dns())
-            .address_lookup(DnsAddressLookup::n0_dns());
     }
     if !options.direct {
         builder = builder.clear_ip_transports();

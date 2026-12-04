@@ -41,10 +41,18 @@ pub struct Health {
 pub struct ServerRemote {
     /// The server's iroh node id (its public key).
     pub node_id: String,
-    /// The relay to use instead of the default public ones: the server's
-    /// built-in relay or the owner's own ([`crate::access::Relay::Url`]).
+    /// `none` (direct paths only), `builtin`, `custom` (the owner's own
+    /// relay) or `kinolune-plus` (our relay); empty from older servers.
+    #[serde(default)]
+    pub relay_mode: String,
+    /// The relay to reach the server through: the server's built-in relay,
+    /// the owner's own or ours ([`crate::access::Relay::Url`]); absent
+    /// without one ([`crate::access::Relay::None`]).
     #[serde(default)]
     pub relay_url: Option<String>,
+    /// Why the configured relay is not used (`kinolune_plus_inactive`).
+    #[serde(default)]
+    pub relay_unavailable: Option<String>,
 }
 
 /// `compat` of `/health`: the server's view of the current apps.

@@ -11,9 +11,8 @@ use std::time::{Duration, Instant};
 
 use pa_iroh::relay::BuiltinRelay;
 use pa_iroh::{IrohTunnel, Listener, NodeKey, Options, Relays};
-use pa_remote::access::{Reach, Relay, Tunnel};
+use pa_remote::access::{Lan, Reach, Relay, Relayed, Tunnel};
 use pa_remote::{Access, Target, Transport, Trust};
-use pa_runtime::LocalFree;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 
 /// A relay on loopback and a server that answers every line with
@@ -25,7 +24,6 @@ fn start_server(runtime: &tokio::runtime::Runtime, direct: bool) -> (String, Str
         let relay = BuiltinRelay::from_listener(socket, &url).await.unwrap();
         let options = Options {
             relays: Relays::Url(url.clone()),
-            address_lookup: false,
             direct,
             bind: direct.then(|| "127.0.0.1:0".parse().unwrap()),
         };
@@ -84,20 +82,20 @@ fn behind_cgnat_the_relay_carries_the_tunnel() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let (url, node) = start_server(&runtime, false);
     let tunnel = IrohTunnel::new(Options {
-        relays: Relays::Default,
-        address_lookup: false,
+        relays: Relays::Disabled,
         direct: false,
         bind: None,
     })
     .unwrap();
     let tunnel: Arc<dyn Tunnel> = Arc::new(tunnel);
-    let access = Access::standard(
-        never_reached(),
-        Some(tunnel),
-        Relay::Url(url),
-        Arc::new(LocalFree),
-        None,
-    );
+    // The free transports only: this crate never asks about Kinolune+.
+    let access = Access::new(vec![
+        Arc::new(Lan(never_reached())),
+        Arc::new(Relayed {
+            tunnel: Some(tunnel),
+            relay: Relay::Url(url),
+        }),
+    ]);
     // The LAN fails (not at home), the free relay carries it.
     let route = access.connect(&target(&node)).unwrap();
     assert_eq!(route.transport, Transport::Relay);
@@ -121,8 +119,7 @@ fn a_direct_path_is_taken_where_possible() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let (url, node) = start_server(&runtime, true);
     let tunnel = IrohTunnel::new(Options {
-        relays: Relays::Default,
-        address_lookup: false,
+        relays: Relays::Disabled,
         direct: true,
         bind: Some("127.0.0.1:0".parse().unwrap()),
     })
@@ -148,8 +145,52 @@ fn a_direct_path_is_taken_where_possible() {
 fn a_wrong_node_id_is_refused_quickly() {
     let tunnel = IrohTunnel::new(Options::default()).unwrap();
     let error = tunnel
-        .open("not-a-node-id", &Relay::Default)
+        .open("not-a-node-id", &Relay::None)
         .err()
         .expect("invalid node id");
     assert!(error.contains("node id"), "{error}");
+}
+
+#[test]
+fn without_a_relay_a_node_id_alone_is_refused_quickly() {
+    let tunnel = IrohTunnel::new(Options::default()).unwrap();
+    let node = NodeKey::generate().node_id();
+    let started = Instant::now();
+    let error = tunnel
+        .open(&node, &Relay::None)
+        .err()
+        .expect("no relay, no address lookup");
+    assert!(error.contains("no relay"), "{error}");
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+/// ADR-NNNN: no code path reaches n0's relays or DNS unless the user puts
+/// such a URL in as their own relay. iroh's `Minimal` preset has neither;
+/// this keeps anyone from adding them back.
+#[test]
+fn nothing_reaches_third_party_relays_or_dns() {
+    assert_eq!(Options::default().relays, Relays::Disabled);
+    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    for entry in std::fs::read_dir(src).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let code: String = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for banned in [
+            "presets::N0",
+            "RelayMode::Default",
+            "RelayMode::Staging",
+            "default_relay_mode",
+            "n0_dns",
+            "PkarrPublisher",
+            "PkarrResolver",
+            "DnsAddressLookup",
+            "address_lookup(",
+        ] {
+            assert!(!code.contains(banned), "{}: {banned}", path.display());
+        }
+    }
 }
