@@ -20,6 +20,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'network_backend.dart';
 import 'network_controller.dart';
+import 'uplink_probe.dart';
 
 /// The icon and its label for [s].
 ({IconData icon, String label}) networkStatus(
@@ -50,6 +51,23 @@ import 'network_controller.dart';
   if (s.wired.connected) {
     return (icon: Icons.settings_ethernet_rounded, label: l.networkStatusWired);
   }
+  // BUG-070: online through a link NetworkManager does not manage.
+  if (s.otherLink case final o?) {
+    return switch (o.kind) {
+      UplinkKind.ethernet => (
+        icon: Icons.settings_ethernet_rounded,
+        label: l.networkStatusWired,
+      ),
+      UplinkKind.wireless => (
+        icon: Icons.wifi_rounded,
+        label: l.networkStatusOther(o.name),
+      ),
+      UplinkKind.other => (
+        icon: Icons.lan_rounded,
+        label: l.networkStatusOther(o.name),
+      ),
+    };
+  }
   return (icon: Icons.wifi_off_rounded, label: l.networkStatusNone);
 }
 
@@ -78,7 +96,7 @@ class NetworkStatusButton extends StatelessWidget {
         final warn =
             net.snapshot.connectivity == NetConnectivity.portal ||
             net.snapshot.connectivity == NetConnectivity.limited ||
-            (net.snapshot.active == null && !net.snapshot.wired.connected);
+            !net.snapshot.online;
         return Tooltip(
           message: st.label,
           child: KFocusable(
