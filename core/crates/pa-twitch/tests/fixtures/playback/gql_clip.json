@@ -1,0 +1,25 @@
+{
+  "status": 200,
+  "headers": { "Content-Type": "application/json" },
+  "body": {
+    "data": {
+      "clip": {
+        "id": "1111111111",
+        "playbackAccessToken": {
+          "signature": "aaaa1111bbbb2222cccc3333dddd4444eeee5555",
+          "value": "{\"clip_uri\":\"\",\"clip_slug\":\"MadeUpClipSlug-abc_123\",\"expires\":1789000600}",
+          "__typename": "PlaybackAccessToken"
+        },
+        "videoQualities": [
+          { "frameRate": 30, "quality": "360", "sourceURL": "https://production.assets.clips.twitchcdn.net/made-up/360.mp4", "__typename": "ClipVideoQuality" },
+          { "frameRate": 60, "quality": "1080", "sourceURL": "https://production.assets.clips.twitchcdn.net/made-up/1080.mp4", "__typename": "ClipVideoQuality" },
+          { "frameRate": 60, "quality": "720", "sourceURL": "https://production.assets.clips.twitchcdn.net/made-up/720.mp4", "__typename": "ClipVideoQuality" },
+          { "frameRate": 30, "quality": "720", "sourceURL": "https://production.assets.clips.twitchcdn.net/made-up/720-30.mp4", "__typename": "ClipVideoQuality" },
+          { "frameRate": 30, "quality": "480", "sourceURL": "https://elsewhere.example/480.mp4", "__typename": "ClipVideoQuality" }
+        ],
+        "__typename": "Clip"
+      }
+    },
+    "extensions": { "operationName": "VideoAccessToken_Clip" }
+  }
+}

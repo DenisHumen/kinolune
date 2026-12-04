@@ -22,6 +22,7 @@ import '../integration/library.dart' show Progress;
 import '../screens/home_feed.dart' show ContinueEntry, ContinueKind;
 import '../services/preferences.dart';
 import 'twitch_backend.dart';
+import 'twitch_clip_native.dart' show TwitchClipSource;
 import 'twitch_models.dart';
 
 /// Order of the favourites (pinned ones always first).
@@ -308,6 +309,10 @@ class TwitchService extends ChangeNotifier {
   /// Players registered by TWI-014 (native) and TWI-005 (embed).
   TwitchPlayerHook? nativePlayer;
   TwitchPlayerHook? embedPlayer;
+
+  /// BUG-065: clips in the native player (full builds); used only while
+  /// [playRoute] is native, else the clip embed plays them.
+  TwitchClipSource? clipSource;
 
   /// Set when the embed is not registered because the system's web view
   /// runtime is missing (WebView2 on Windows, WebKitGTK on Linux).

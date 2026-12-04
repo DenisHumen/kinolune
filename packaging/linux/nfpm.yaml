@@ -12,6 +12,11 @@
 # GTK 3, libva, EGL + GLES 2 (the Flutter engine opens libGLESv2 at run
 # time), PulseAudio client (works on PipeWire), ALSA, libsecret,
 # Wayland. The rpm requires sonames, so it fits Fedora and openSUSE alike.
+# BUG-065: the Twitch embed (WebKitGTK) decodes H.264 through the system's
+# GStreamer; a fresh system often has no decoder there (Twitch «Error
+# #4000»), so the FFmpeg and plugins-bad GStreamer plugins are recommended
+# (weak: installed by default, the app runs without them; libmpv brings
+# its own FFmpeg for everything else).
 name: kinolune
 arch: ${PA_PKG_ARCH}
 platform: linux
@@ -100,6 +105,8 @@ overrides:
     recommends:
       - libegl-mesa0
       - pipewire-pulse | pulseaudio
+      - gstreamer1.0-libav
+      - gstreamer1.0-plugins-bad
     scripts:
       postinstall: ${PA_PKG_STAGE}/scripts/deb-postinst
       postremove: ${PA_PKG_STAGE}/scripts/deb-postrm
@@ -120,6 +127,12 @@ overrides:
       - libwayland-client.so.0()(64bit)
       - libwayland-egl.so.1()(64bit)
       - libz.so.1()(64bit)
+    # Fedora names; dnf skips a weak dependency it cannot find (openSUSE:
+    # gstreamer-plugins-libav is suggested by the app's message instead).
+    recommends:
+      - gstreamer1-plugin-libav
+      - gstreamer1-plugin-openh264
+      - gstreamer1-plugins-bad-free
     scripts:
       postinstall: ${PA_PKG_STAGE}/scripts/rpm-post
       postremove: ${PA_PKG_STAGE}/scripts/rpm-postun

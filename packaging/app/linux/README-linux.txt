@@ -9,6 +9,12 @@ PipeWire, libva and EGL. libmpv and FFmpeg (our LGPL build) are included in lib/
   Fedora:         sudo dnf install gtk3 libva mesa-libEGL pulseaudio-libs
   Arch:           sudo pacman -S gtk3 libva libglvnd libpulse
 
+Twitch in the built-in browser (WebKitGTK) needs an H.264 decoder for
+GStreamer; without one Twitch shows "Error #4000" on clips and streams:
+  Ubuntu/Debian:  sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-bad
+  Fedora:         sudo dnf install gstreamer1-plugin-libav gstreamer1-plugin-openh264
+  Arch:           sudo pacman -S gst-libav gst-plugins-bad
+
 Run the executable in this directory (for example ./kinolune).
 
 Kinolune runs as one copy per user: starting it again (or opening a file or a

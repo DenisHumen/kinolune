@@ -9399,6 +9399,10 @@
       }
     }
   },
+  "twitchClipCodecBody": "This system has no H.264 decoder for GStreamer, which the built-in browser uses to show Twitch videos. Install the packages with this command and restart Kinolune:",
+  "twitchClipCodecBodyNoCommand": "This system has no H.264 video decoder for the built-in browser. Install the GStreamer libav (FFmpeg) and plugins-bad plugins with your package manager and restart Kinolune.",
+  "twitchClipCodecCopy": "Copy command",
+  "twitchClipCodecTitle": "This clip cannot play in the built-in player",
   "twitchClipEditHint": "On Twitch you can trim the clip and give it a title.",
   "@twitchClipEditHint": {
     "description": "Hint under the clip card's «Open on Twitch» (TWI-040)."
@@ -9419,6 +9423,7 @@
   "@twitchClipOffline": {
     "description": "Clip failed: channel offline (TWI-040)."
   },
+  "twitchClipPlayFailed": "The clip did not load. Check your connection or open it on Twitch.",
   "twitchClipRateLimited": "Too many clips in a row. Try again in {seconds} s.",
   "@twitchClipRateLimited": {
     "description": "Clip refused: rate limit, with the wait (TWI-040).",
