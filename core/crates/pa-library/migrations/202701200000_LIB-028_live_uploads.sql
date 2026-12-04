@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MPL-2.0
 --
--- LIB-028 (ADR-0173): files dropped into the library on one device show up
+-- LIB-028 (ADR-NNNN): files dropped into the library on one device show up
 -- at once on every device as a grey card with a moving bar. The bar moves
 -- on ephemeral `up` frames that never reach a database; what is durable is
 -- the last step of every upload, synced as an `upload.event` op:

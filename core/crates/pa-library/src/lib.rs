@@ -52,6 +52,27 @@ pub use rusqlite;
 
 use rusqlite::{Connection, OpenFlags};
 
+/// Checksums of seven released migrations whose comments were edited on
+/// main for a few hours (2026-12-04, ADR numbers in place of `ADR-NNNN`,
+/// shipped in 0.1.0-alpha.25). The SQL is the same, so a database that
+/// applied the edited text is accepted and its checksum is set back to the
+/// canonical one; any other mismatch still refuses to open.
+const COMMENT_ONLY_EDITS: [(i64, &str); 7] = [
+    (202611201000, "78004d0d0b45594b"),
+    (202611231000, "576a637d51f4cc6c"),
+    (202611241000, "09a19665050815a8"),
+    (202611241001, "f4b6748b824e4942"),
+    (202611300000, "ea864433839c449d"),
+    (202612030000, "89233cf2e66450bd"),
+    (202701200000, "6d1a596ddb91ca04"),
+];
+
+fn comment_only_edit(version: i64, checksum: &str) -> bool {
+    COMMENT_ONLY_EDITS
+        .iter()
+        .any(|(v, c)| *v == version && *c == checksum)
+}
+
 /// Name of the migration history table (version, name, applied_on, checksum).
 pub const HISTORY_TABLE: &str = "pa_schema_history";
 
@@ -244,6 +265,13 @@ pub fn migrate(conn: &mut Connection) -> Result<MigrationReport, Error> {
     let db_latest = applied.iter().map(|(v, _)| *v).max();
     for (v, checksum) in &applied {
         match known.iter().find(|m| m.version == *v) {
+            Some(m) if m.checksum() != *checksum && comment_only_edit(*v, checksum) => {
+                // Same schema, only a comment differed: store the canonical one.
+                conn.execute(
+                    &format!("UPDATE {HISTORY_TABLE} SET checksum = ?1 WHERE version = ?2"),
+                    rusqlite::params![m.checksum(), v],
+                )?;
+            }
             Some(m) if m.checksum() != *checksum => {
                 return Err(Error::ChecksumMismatch { version: *v });
             }
