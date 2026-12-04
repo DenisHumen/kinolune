@@ -5,7 +5,7 @@
 //
 //   GET <base>/v1/entitlement
 //   Authorization: Bearer <account session>
-//   200 {"token": "kl1.…", "plan": "free"|"plus", "until_ms", "exp_ms"}
+//   200 {"token": "kl2.…", "plan": "free"|"plus", "until_ms", "exp_ms"}
 //   401 {"error": "unauthorized"} — the session is gone
 //
 // Only `token` is used: everything the app grants is read from the token

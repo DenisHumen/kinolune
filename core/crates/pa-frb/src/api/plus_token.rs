@@ -37,7 +37,8 @@ pub struct PlusTokenClaims {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlusTokenError {
     /// Stable code (CORE-009): `malformed`, `version`, `unknown_key`,
-    /// `bad_signature`, `expired`, `not_yet_valid`, `bad_key`, `no_keys`.
+    /// `bad_signature`, `expired`, `not_yet_valid`, `bad_key`, `audience`
+    /// (not an app token, e.g. a service token), `binding`, `no_keys`.
     pub code: String,
     /// Detail for logs (no token content).
     pub message: String,
@@ -54,15 +55,7 @@ impl PlusTokenError {
 
 impl From<TokenError> for PlusTokenError {
     fn from(e: TokenError) -> Self {
-        let code = match e {
-            TokenError::Malformed => "malformed",
-            TokenError::Version => "version",
-            TokenError::UnknownKey => "unknown_key",
-            TokenError::BadSignature => "bad_signature",
-            TokenError::Expired => "expired",
-            TokenError::NotYetValid => "not_yet_valid",
-            TokenError::BadKey => "bad_key",
-        };
+        let code = e.code();
         Self::new(code, e.to_string())
     }
 }
@@ -85,6 +78,8 @@ fn verifier(public_keys: &[String]) -> Result<Verifier, PlusTokenError> {
                 })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    // `Verifier::new` accepts only app tokens (`aud` = `kinolune-app`):
+    // service tokens bound to a device key are not for the app.
     Ok(Verifier::new(&keys)?)
 }
 
@@ -138,8 +133,15 @@ mod tests {
 
     fn claims(plan: Plan) -> Claims {
         Claims {
+            aud: pa_plus_token::AUD_APP.into(),
             sub: "acct-1".into(),
             plan,
+            ent: vec![],
+            cnf: None,
+            dev: None,
+            rev: 0,
+            drev: None,
+            jti: "t".into(),
             until_ms: Some(NOW + 30 * DAY),
             grace_until_ms: Some(NOW + 44 * DAY),
             iat_ms: NOW,
@@ -167,6 +169,8 @@ mod tests {
     fn expired_only_with_allow_expired() {
         let s = signer();
         let t = s.sign(&claims(Plan::Plus));
+        // Inside the 60 s expiry leeway the token still verifies.
+        assert!(plus_token_verify(t.clone(), vec![key(&s)], NOW + DAY, false).is_ok());
         let later = NOW + 40 * DAY;
         let e = plus_token_verify(t.clone(), vec![key(&s)], later, false).unwrap_err();
         assert_eq!(e.code, "expired");
@@ -195,6 +199,10 @@ mod tests {
             code(&forged, vec![key(&s)]).as_str(),
             "bad_signature" | "malformed"
         ));
+        // Service tokens (another audience) are refused by the app.
+        let mut svc = claims(Plan::Plus);
+        svc.aud = "relay".into();
+        assert_eq!(code(&s.sign(&svc), vec![key(&s)]), "audience");
         // Rotation: either key of the build verifies.
         assert!(plus_token_verify(t, vec![other, format!("{}==", key(&s))], NOW, false).is_ok());
     }

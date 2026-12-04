@@ -23,7 +23,7 @@ final class EntitlementToken {
     this.lifetime = false,
   });
 
-  /// The signed token (`kl1.…`, Ed25519) to show our services; the app
+  /// The signed token (`kl2.…`, Ed25519) to show our services; the app
   /// keeps it with the account session.
   final String token;
 
@@ -54,7 +54,8 @@ final class EntitlementToken {
 
 /// A token that failed the offline check. [code]: `malformed`, `version`,
 /// `unknown_key`, `bad_signature`, `expired`, `not_yet_valid`, `bad_key`,
-/// `no_keys` (the build has no trusted keys).
+/// `audience` (not an app token), `binding`, `no_keys` (the build has no
+/// trusted keys).
 final class TokenVerificationException implements Exception {
   const TokenVerificationException(this.code, [this.detail]);
 
