@@ -9,6 +9,7 @@ import 'api/app_update.dart';
 import 'api/audiobooks.dart';
 import 'api/availability.dart';
 import 'api/cloud.dart';
+import 'api/cloud_device.dart';
 import 'api/content_kind.dart';
 import 'api/details.dart';
 import 'api/diagnostics.dart';
@@ -1062,6 +1063,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_box_autoadd_u_8(dynamic raw);
+
+  @protected
+  CloudDeviceError dco_decode_cloud_device_error(dynamic raw);
+
+  @protected
+  CloudDeviceKeyInfo dco_decode_cloud_device_key_info(dynamic raw);
 
   @protected
   CoreAiringStatus dco_decode_core_airing_status(dynamic raw);
@@ -3734,6 +3741,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
+  CloudDeviceError sse_decode_cloud_device_error(SseDeserializer deserializer);
+
+  @protected
+  CloudDeviceKeyInfo sse_decode_cloud_device_key_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreAiringStatus sse_decode_core_airing_status(SseDeserializer deserializer);
@@ -7145,6 +7160,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_cloud_device_error(
+    CloudDeviceError self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_cloud_device_key_info(
+    CloudDeviceKeyInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_core_airing_status(
