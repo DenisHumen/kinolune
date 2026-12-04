@@ -18,8 +18,10 @@ work="$(mktemp -d)"
 export PA_SMB_USER=kinolune
 export PA_SMB_PASS=contract-test
 export PA_SMB_DATA="$work/data"
-# PA_SMB_COMPOSE_PROJECT: compose project (container name prefix).
-compose=(docker compose -p "${PA_SMB_COMPOSE_PROJECT:-pa-smb-contract}" -f "$here/docker-compose.yml")
+# PA_SMB_COMPOSE_PROJECT or PA_COMPOSE_PROJECT: compose project (container
+# name prefix).
+project="${PA_SMB_COMPOSE_PROJECT:-${PA_COMPOSE_PROJECT:-pa-smb-contract}}"
+compose=(docker compose -p "$project" -f "$here/docker-compose.yml")
 
 cleanup() {
     "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
@@ -57,6 +59,10 @@ wait_ready() { # service
     return 1
 }
 for svc in samba samba-signed samba-netem; do wait_ready "$svc"; done
+
+# Degraded network (CI-012): tools/qa/net-integration/netem.sh shapes the
+# servers' egress when PA_NETEM is set, and does nothing otherwise.
+"$repo/tools/qa/net-integration/netem.sh" "$project"
 
 export PA_SMB_SERVER=127.0.0.1:18445
 export PA_SMB_SIGNED_SERVER=127.0.0.1:18446

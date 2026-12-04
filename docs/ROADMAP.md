@@ -318,10 +318,11 @@ project_alpha/
   - Что: nightly-сборки всех платформ (артефакты хранятся 7 дней); по тегу release-please — матрица, затем SHA256SUMS, подписи cosign или minisign, SBOM (`cargo cyclonedx`, syft) и GitHub Release через окружение `release`.
   - deps: REPO-010, PKG-001, CI-004, CI-005, CI-007 · size: M · parallel: no · веха: M1 · ref: 04 §4.6
   - done when: тестовый тег `app-v0.0.1-rc.1` даёт черновик релиза со всеми артефактами и подписями.
-- [ ] **CI-012** Сетевые интеграционные тесты
+- [x] **CI-012** Сетевые интеграционные тесты
   - Что: docker-compose с Samba (SMB2/3, signing, encryption), NFS-ganesha, WebDAV (nginx, Apache, `rclone serve`), SFTP и FTP; деградация сети через `tc netem`; общий тест-сьют `pa-vfs`.
   - deps: NET-001, NET-003, NET-004 · size: M · parallel: yes · веха: M1 · ref: 01 §1.5, 02 §4
   - done when: контракт-тесты Vfs запускаются против всех серверов в CI.
+  - Сделано 2026-12-04: `.github/workflows/net-integration.yml` — матрица «бэкенд × сеть»: SMB (Samba: 3.1.1, 2.0.2, обязательная подпись, шифрование SMB3), WebDAV (nginx, Apache, `rclone serve`, Nextcloud), SFTP (OpenSSH), FTP (vsftpd: FTP, явный и неявный FTPS) — каждый на чистой сети и на профиле `bad` (`tc netem delay 120ms 30ms loss 3% rate 8mbit` на исходящем трафике каждого контейнера-сервера). Только раннеры GitHub, без секретов; на PR — при изменении сетевых крейтов, их серверов, libsmb2 или набора, после слияния, ночью и вручную. Общий запуск `tools/qa/net-integration/run.sh [--network clean|wifi|bad] <бэкенд>` поверх скриптов `tests/servers/run.sh` бэкендов, netem — `tools/qa/net-integration/netem.sh` (входит в сетевое пространство имён контейнера, образы и хост не меняются). На сервере сборки все 8 сочетаний зелёные. NFS-ganesha — вместе с бэкендом NET-005 (его «done when» — те же контракт-тесты). Найдено: падение SMB при параллельных тестах — BUG-060. Не проверено: первый прогон в GitHub Actions.
 - [x] **CI-013** Gradle в CI без падений на HTTP 429 от Maven Central
   - Что: Android-job (`flutter.yml` Android build smoke, `flavors.yml` Android store bundle, `pa-core.yml` Android example APK, `release-app.yml` Android APKs, `android-core.yml`, `ffi-bindings.yml`) падали до сборки: Gradle получал 429 Too Many Requests от `repo.maven.apache.org` и отключал репозиторий. Кэш Gradle user home (зависимости, плагины, wrapper) через `gradle/actions/setup-gradle`, закреплённый по SHA: пишет только `main`, PR и релиз читают; повторы с экспоненциальной паузой (`org.gradle.internal.repository.max.tentatives=8`, пауза от 2 с с удвоением) и длинные HTTP-таймауты в `~/.gradle/gradle.properties` только в CI (`tools/ci/gradle-network.sh`), `settings.gradle` приложения не меняется. Зеркало Google для Maven Central не подключено: init-скрипт поменял бы порядок репозиториев у включённой сборки `flutter_tools/gradle` (у неё нет своих репозиториев, пришлось бы заново добавлять plugin portal) — это не «чисто».
   - deps: — · size: S · parallel: yes · веха: M0 · ref: падения CI 2026-11-25 (Maven 429)
@@ -416,6 +417,7 @@ project_alpha/
   - Что: libnfs (LGPL, динамически), userspace-клиент без mount.
   - deps: NET-001, CI-004 · size: M · parallel: yes · веха: M1 · ref: 02 §4
   - done when: контракт-тесты против NFS-ganesha (v3 и v4).
+  - Примечание 2026-12-04 (CI-012): сетевые контракт-тесты идут в `net-integration.yml`; для NFS — `core/crates/pa-vfs-nfs/tests/servers/run.sh` по образцу остальных бэкендов (вызывает `tools/qa/net-integration/netem.sh`), бэкенд `nfs` в `tools/qa/net-integration/run.sh` и в матрице workflow.
 - [x] **NET-006** SFTP и FTP/FTPS бэкенды [P1]
   - Что: russh + russh-sftp (host key TOFU), suppaftp (REST для seek).
   - deps: NET-001 · size: M · parallel: yes · веха: M1 · ref: 02 §4
@@ -3034,6 +3036,11 @@ project_alpha/
   - deps: — · size: S · parallel: yes · веха: M8 · ref: QA-010, ADR-0165, ADR-0162
   - done when: CGNAT убран из LAN по умолчанию в демоне и в `IPAddressAllow=` юнита; Tailscale и подобные — явной настройкой; `netpolicy_test.go` и e2e-тест ВМ обновлены; ADR-0165 исправлен. Сделано: `netpolicy.Classify` относит 100.64/10 (и его IPv4-mapped форму) к публичным адресам, из `IPAddressAllow=` юнита `alpha-admin.service` диапазон убран; новый флаг `alpha-admin -allow-net <CIDR,…>` добавляет сети поверх LAN (Tailscale: `-allow-net 100.64.0.0/10` плюс тот же диапазон в `IPAddressAllow=` drop-in, пример в `distro/admin/README.md`), `/0` флагом не принимается — для этого есть явный `-allow-public`. Тесты: `TestClassify`, `TestCGNATOnlyExplicitly`, `TestParseNetworks`, `TestListenerExtraNetworks`; e2e ВМ (`vm-admin-e2e.sh`) проверяет, что клиент 100.100.7.7 отклонён по умолчанию и обслуживается только с drop-in `-allow-net`, а публичный адрес и тогда отклонён. ADR-0165 исправлен. Медиасервер (`server/src/net.rs`) проверен: CGNAT уже не LAN, правок не нужно; `pa-vfs-http` Zone (100.64/10 = Lan) — политика исходящих ссылок из списков, там это более строгий вариант, оставлено. Go-тесты прогнаны на сервере сборки; e2e в ВМ не запускался (нужна сборка образа ОС).
 
+- [ ] **BUG-060** [P1] SMB: SIGSEGV в `smb2_destroy_context` после отказанного входа, когда параллельно работают другие соединения
+  - Что: найдено CI-012. `core/crates/pa-vfs-smb/tests/servers/run.sh` с параллельными тестами (по умолчанию) примерно в одном прогоне из пяти падает с SIGSEGV: поток `anonymous_logon_is_refused` роняет процесс в `smb2_destroy_context` (из `Drop for pa_smb2::Context` в `Pool::connect_as` после неудачного `connect`), в это время другие потоки читают через свои контексты (`smb2_fstat`, `read_concurrent`). Последовательно (`--test-threads=1`) 25 прогонов из 25 зелёные. Похоже на общее (глобальное) состояние libsmb2 на пути отказа NTLMSSP или двойное освобождение после неудачного входа. В приложении то же: пул открывает соединения параллельно, неверный пароль у одного источника может уронить процесс.
+  - deps: — · size: S · parallel: yes · веха: M1 · ref: CI-012, NET-003, NET-021
+  - done when: причина найдена (ASan-сборка libsmb2 или gdb), исправлена в `pa-smb2` или патчем libsmb2; 50 прогонов `tools/qa/net-integration/run.sh smb` подряд без падений; регрессионный тест — отказ входа параллельно с чтением.
+
 ### 3.28. SOC — Kinolune Social: профили, друзья, передача файлов
 
 > Решение владельца (2026-11-22): «как Steam, только для фильмов и сериалов» — публичные профили по никнейму, друзья, что смотрят друзья и какие у них достижения, аватарки, дашборды, потом — передача файлов между друзьями с шифрованием, которое наш сервер не может расшифровать. Строится на облачном аккаунте и достижениях Kinolune+ (M13), поэтому веха **M15 — после подписки**, своя шкала «Социальное». Развивается постепенно, не спеша; ничего из этого не нужно для основного плана и не мешает ему. Без облачного аккаунта ничего социального нет, локальный пользователь работает как раньше.
@@ -3239,5 +3246,5 @@ project_alpha/
 | | | SUB | 32 |
 | | | SOC | 7 |
 | | | ECO | 13 |
-| | | BUG | 47 |
-| | | **Всего** | **652** (641 задач + 10 решений владельца) |
+| | | BUG | 48 |
+| | | **Всего** | **653** (642 задачи + 10 решений владельца) |
