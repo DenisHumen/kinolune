@@ -2,7 +2,7 @@
 [package]
 name = "pa-plus-token"
 version = "0.1.0"
-description = "Kinolune+ entitlement token: Ed25519-signed, short-lived, verified offline by clients (SUB-024)"
+description = "Kinolune+ passes signed with Ed25519 (format kl2): app and service passes, per-device signing and request proofs (SUB-024, SUB-033)"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,6 +12,11 @@ publish.workspace = true
 [dependencies]
 base64.workspace = true
 ed25519-dalek.workspace = true
+getrandom.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

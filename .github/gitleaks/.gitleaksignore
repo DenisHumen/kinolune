@@ -41,3 +41,7 @@ cc6918a997ced408f4007362a32b373a2f3e828f:core/crates/pa-twitch/src/auth.rs:gener
 # (fingerprints include the commit, so the PR-branch entries above do not match it)
 55eb4a0174ede552438b0328e8ab59f63f1f8b23:core/crates/pa-sync/src/twitch_auth.rs:generic-api-key:316
 55eb4a0174ede552438b0328e8ab59f63f1f8b23:core/crates/pa-twitch/src/auth.rs:generic-api-key:1114
+# SUB-033 (#641) PR-branch commit: false positives (crate description text, a made-up device id in a test); the squash on main does not carry them
+5248eb9859088bee65ea360b7d3fc87a0967872f:core/crates/pa-plus-token/Cargo.toml:generic-api-key:5
+5248eb9859088bee65ea360b7d3fc87a0967872f:docs/dev/crate-graph.md:generic-api-key:325
+5248eb9859088bee65ea360b7d3fc87a0967872f:core/crates/pa-secrets/src/key.rs:generic-api-key:121
