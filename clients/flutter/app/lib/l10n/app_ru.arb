@@ -969,6 +969,7 @@
   "networkStatusConnecting": "Подключение к «{ssid}»…",
   "networkStatusLimited": "Нет интернета",
   "networkStatusNone": "Нет сети",
+  "networkStatusOther": "Подключено через {iface}",
   "networkStatusPortal": "Нужен вход в сеть",
   "networkStatusWifi": "Wi-Fi: {ssid}",
   "networkStatusWired": "Проводная сеть",

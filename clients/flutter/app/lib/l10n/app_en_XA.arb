@@ -969,6 +969,7 @@
   "networkStatusConnecting": "[Çóññéçţíñĝ ţó “······{ssid}”…]",
   "networkStatusLimited": "[Ñó íñţéŕñéţ·····]",
   "networkStatusNone": "[Ñó ñéţŵóŕķ····]",
+  "networkStatusOther": "[Çóññéçţéð ṽíá······ {iface}]",
   "networkStatusPortal": "[Šíĝñ-íñ ţó ţĥé ñéţŵóŕķ ñééðéð············]",
   "networkStatusWifi": "[Ŵí-Ƒí:··· {ssid}]",
   "networkStatusWired": "[Ŵíŕéð ñéţŵóŕķ······]",
