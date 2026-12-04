@@ -684,7 +684,7 @@ class _Crumbs extends StatelessWidget {
       key: ValueKey('files-crumb-$path'),
       style: TextButton.styleFrom(
         backgroundColor: hot ? KColors.accent.withValues(alpha: 0.18) : null,
-        foregroundColor: current ? Colors.white : KColors.textSecondary,
+        foregroundColor: current ? KColors.onArt : KColors.textSecondary,
       ),
       onPressed: current ? null : () => onGo(path),
       child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),

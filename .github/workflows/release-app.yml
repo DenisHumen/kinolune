@@ -271,11 +271,11 @@ jobs:
           ldd "$dir/lib/libmedia_kit_video_plugin.so" | grep -F "libmpv.so.2 => $dir/lib/libmpv.so.2" \
             || { echo "::error::media_kit_video does not load the bundled libmpv"; exit 1; }
           [ -f "$dir/licenses/libmpv/BUILDINFO.txt" ] || { echo "::error::libmpv licences missing"; exit 1; }
-          # SMB sources (LIB-019): pa-smb2 opens lib/libsmb2.so.1 next to the
+          # SMB sources (LIB-019): pa-smb2 opens lib/libsmb2.so.7 next to the
           # executable; it must load and export what pa-smb2 calls.
-          [ -f "$dir/lib/libsmb2.so.1" ] || { echo "::error::libsmb2.so.1 missing from the bundle"; exit 1; }
-          python3 -I -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]).smb2_init_context' "$dir/lib/libsmb2.so.1" \
-            || { echo "::error::bundled libsmb2.so.1 does not load"; exit 1; }
+          [ -f "$dir/lib/libsmb2.so.7" ] || { echo "::error::libsmb2.so.7 missing from the bundle"; exit 1; }
+          python3 -I -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]).smb2_init_context' "$dir/lib/libsmb2.so.7" \
+            || { echo "::error::bundled libsmb2.so.7 does not load"; exit 1; }
           [ -f "$dir/licenses/libsmb2/BUILDINFO.txt" ] && [ -f "$dir/licenses/libsmb2/libsmb2-COPYING" ] \
             || { echo "::error::libsmb2 licences missing"; exit 1; }
           if nm -D --defined-only "$dir/lib/libpa_frb.so" | grep -q ' smb2_'; then
@@ -1334,7 +1334,7 @@ jobs:
       - name: SMB with the packaged libsmb2 against Samba (pa-vfs contract suite)
         env:
           # The library from the installed package, not a separate build.
-          PA_SMB2_LIB: /opt/kinolune/lib/libsmb2.so.1
+          PA_SMB2_LIB: /opt/kinolune/lib/libsmb2.so.7
           PA_SMB_COMPOSE_PROJECT: pa-smb-${{ matrix.arch }}
         # Throughput (netem, bench) is NET-021's business, not this job's.
         run: core/crates/pa-vfs-smb/tests/servers/run.sh -- --skip stream_bench --skip stream_wifi_netem_80_mbit

@@ -216,12 +216,101 @@ class FileLink extends AppLink {
   );
 }
 
+/// BUG-061: links wait here until a shell can open them. A link of the
+/// cold start or one that comes during the first-run setup, the profile
+/// picker or a profile switch (no shell, or a shell going away) is kept and
+/// opened by the next shell, in order; nothing is dropped.
+class AppLinkQueue {
+  AppLinkQueue();
+
+  /// The queue of the process: the platform sources ([LaunchLinks], the
+  /// Android intents) add to it, the shell on screen takes from it.
+  static final instance = AppLinkQueue();
+
+  final _pending = <AppLink>[];
+  Future<bool> Function(AppLink link)? _taker;
+  bool _draining = false;
+
+  /// Links not opened yet.
+  List<AppLink> get pending => List.unmodifiable(_pending);
+
+  void add(AppLink link) {
+    _pending.add(link);
+    unawaited(_drain());
+  }
+
+  /// [take] opens one link; false: it cannot now (its shell went away), and
+  /// the link waits for the next taker. One taker at a time — the shell on
+  /// screen.
+  void attach(Future<bool> Function(AppLink link) take) {
+    _taker = take;
+    unawaited(_drain());
+  }
+
+  void detach(Future<bool> Function(AppLink link) take) {
+    if (_taker == take) _taker = null;
+  }
+
+  /// Lets a test start over.
+  @visibleForTesting
+  void reset() {
+    _pending.clear();
+    _taker = null;
+    _draining = false;
+  }
+
+  Future<void> _drain() async {
+    if (_draining) return;
+    _draining = true;
+    try {
+      while (_pending.isNotEmpty) {
+        final take = _taker;
+        if (take == null) return;
+        final link = _pending.first;
+        var taken = true;
+        try {
+          taken = await take(link);
+        } catch (e) {
+          debugPrint('Link not opened: $e');
+        }
+        if (taken) {
+          _pending.remove(link);
+        } else if (_taker == take) {
+          // The same taker said no: wait for the next one.
+          return;
+        }
+      }
+    } finally {
+      _draining = false;
+    }
+  }
+}
+
+/// Takes [link] for [shell] (the [AppLinkQueue]'s taker): false when the
+/// shell went away before its frame, else true at once — the page or the
+/// player opens on its own, so the next link does not wait for it to close.
+Future<bool> takeAppLink(AppShellState shell, AppLink link) async {
+  // A link of the cold start comes before the shell's first frame is done.
+  await WidgetsBinding.instance.endOfFrame;
+  if (!shell.mounted) return false;
+  unawaited(
+    _openInShell(shell, link).catchError((Object e) {
+      debugPrint('Link failed: $e');
+    }),
+  );
+  return true;
+}
+
 /// Opens [link] in [shell]: a page or the player over Home, Search with the
 /// query, a channel over the current section.
 Future<void> openAppLink(AppShellState shell, AppLink link) async {
   // A link of the cold start comes before the shell's first frame is done.
   await WidgetsBinding.instance.endOfFrame;
   if (!shell.mounted) return;
+  await _openInShell(shell, link);
+}
+
+Future<void> _openInShell(AppShellState shell, AppLink link) async {
   final services = Services.read(shell.context);
   NavigatorState? homeNav() {
     if (!shell.mounted) return null;

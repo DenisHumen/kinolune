@@ -209,7 +209,10 @@ pack_sources() {
     local name="project_alpha-libmpv-sources-${MPV_VERSION}"
     local stage="$PA_MPV_WORK/$name" pkg file
     rm -rf "$stage"; mkdir -p "$stage/upstream"
-    for pkg in $PA_FFMPEG_PACKAGES $PA_MPV_PACKAGES; do
+    # Every input whose hash a BUILDINFO.txt records, prebuilt Apple binaries
+    # (MoltenVK) included: lgpl-sources.sh checks each of them against
+    # SHA256SUMS, and a relink must not depend on upstream still hosting them.
+    for pkg in $PA_FFMPEG_PACKAGES $PA_MPV_PACKAGES $PA_MPV_APPLE_BINARIES; do
         file="$(fetch "$pkg")"
         cp "$file" "$stage/upstream/"
     done
@@ -229,7 +232,7 @@ pack_sources() {
 
 case "${1:-}" in
     list) printf '%s\n' $PA_MPV_TARGETS ;;
-    fetch) for p in $PA_FFMPEG_PACKAGES $PA_MPV_PACKAGES; do fetch "$p" >/dev/null; done; log "all sources verified" ;;
+    fetch) for p in $PA_FFMPEG_PACKAGES $PA_MPV_PACKAGES $PA_MPV_APPLE_BINARIES; do fetch "$p" >/dev/null; done; log "all sources verified" ;;
     sources) pack_sources ;;
     ""|-h|--help) sed -n '4,21p' "$0" ;;
     *) build_target "$1" ;;

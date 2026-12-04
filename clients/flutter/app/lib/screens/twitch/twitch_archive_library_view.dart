@@ -587,7 +587,7 @@ class _ProgressBar extends StatelessWidget {
       child: LinearProgressIndicator(
         value: v,
         minHeight: 3,
-        backgroundColor: Colors.white.withValues(alpha: .12),
+        backgroundColor: KColors.onArt.withValues(alpha: .12),
         color: KColors.accent,
       ),
     );
@@ -871,7 +871,7 @@ class _PartCard extends StatelessWidget {
                       child: Text(
                         '${part.number}',
                         style: theme.textTheme.displayMedium?.copyWith(
-                          color: Colors.white.withValues(alpha: .9),
+                          color: KColors.onArt.withValues(alpha: .9),
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -882,7 +882,7 @@ class _PartCard extends StatelessWidget {
                         top: 8,
                         child: Icon(
                           Icons.check_circle_rounded,
-                          color: Colors.white,
+                          color: KColors.onArt,
                           size: 20,
                         ),
                       ),

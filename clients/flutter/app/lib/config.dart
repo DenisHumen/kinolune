@@ -48,6 +48,15 @@ abstract final class AppConfig {
   /// keeps the remote config's permission.
   static const twitchLab = String.fromEnvironment('KINOLUNE_TWITCH_LAB');
 
+  /// Whether the app may ask Android 13+ for notifications at start
+  /// (BUG-062). `--dart-define=KINOLUNE_NO_NOTIFICATION_PROMPT=true` turns
+  /// the prompt off; integration tests also set it to `false` before
+  /// `app.main`: the system dialog stays over the app and holds back the
+  /// result of activities opened on top of it (Media3 `PlayerActivity`).
+  static bool askNotifications = !bool.fromEnvironment(
+    'KINOLUNE_NO_NOTIFICATION_PROMPT',
+  );
+
   /// `tv`, `phone` or `desktop`; empty = auto-detect.
   static const _formFactor = String.fromEnvironment('KINOLUNE_FORM_FACTOR');
 

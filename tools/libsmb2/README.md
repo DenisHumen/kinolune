@@ -16,13 +16,13 @@
 
 | Файл | Назначение |
 |---|---|
-| `versions.sh` | Закреплённая версия, URL и SHA-256 исходников (ветка 6.x, сейчас 6.3.2) |
+| `versions.sh` | Закреплённая версия, URL и SHA-256 исходников (сейчас 7.0.0, NET-026) |
 | `build.sh` | Точка входа: `list`, `fetch`, `<target>`, `xcframework`, `sources` |
 | `lib/targets.sh` | Тулчейны CMake по таргетам (mingw-w64, NDK, Xcode SDK) |
 | `lib/smb2.sh` | **Единственное место** с опциями CMake, списком запрещённых опций и списком функций, которые загружает `pa-smb2` |
 | `check-license.sh`, `check_smb2.c` | Гейт: разделяемая библиотека, зависимости только системные, нужные функции экспортируются, тексты LGPL на месте; для нативного таргета — `ldd`/`otool -L` тестовой программы и её запуск |
 | `docker/Dockerfile`, `docker-build.sh` | Сборочный образ Ubuntu 24.04 (Linux, Windows через mingw-w64, Android с NDK) |
-| `patches/libsmb2/*.patch` | Наши патчи (сейчас два, оба для mingw-w64: сборка и коды ошибок Winsock) |
+| `patches/libsmb2/*.patch` | Наши патчи (сейчас два, оба для mingw-w64: `asprintf` и коды ошибок Winsock при отправке) |
 | `bundle.sh` | Упаковка в приложение (LIB-019): Linux-бандл, `jniLibs` APK, проверка Android-артефакта |
 
 ## Конфигурация
@@ -31,21 +31,25 @@
 
 ```
 -DBUILD_SHARED_LIBS=ON -DENABLE_EXAMPLES=OFF
--DENABLE_LIBKRB5=OFF -DENABLE_GSSAPI=OFF
--DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+-DENABLE_UTILS=OFF -DENABLE_LIBDCERPC=OFF
+-DENABLE_LIBKRB5=OFF -DENABLE_GSSAPI=OFF -DENABLE_LIBQUIC=OFF -DENABLE_RDMA=OFF
+-DENABLE_OPENSSL=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON
 ```
 
 - Только разделяемая библиотека: `-DBUILD_SHARED_LIBS=OFF` роняет сборку до запуска CMake.
 - Без Kerberos: аутентификация — встроенный в libsmb2 NTLMSSP, подпись и шифрование SMB3
   (AES-CCM/GCM, SHA, HMAC) — тоже встроенные; внешних зависимостей нет, OpenSSL не нужен.
-- `examples/` (BSD-2) не собирается.
+- `examples/`, утилиты `smb2-ls`/`smb2-cp` и отдельная `libdcerpc/` (всё BSD-2) не собираются.
+- С 7.0.0 Linux-сборка сама подхватывает libquic+gnutls (SMB поверх QUIC) и rdma-core (SMB Direct),
+  если они стоят на машине сборки; обе опции выключены, гейт падает, если какая-то из них
+  (или OpenSSL) включена.
 
 | Таргет | Артефакт | Зависимости |
 |---|---|---|
-| `linux-x86_64` | `lib/libsmb2.so.1` (soname `libsmb2.so.1`) | `libc.so.6` |
+| `linux-x86_64` | `lib/libsmb2.so.7` (soname `libsmb2.so.7`) | `libc.so.6` |
 | `windows-x86_64` | `bin/libsmb2.dll` + `lib/libsmb2.dll.a` | `KERNEL32`, `WS2_32`, `msvcrt` (libgcc статически) |
 | `android-*` (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | `lib/libsmb2.so` (soname без версии, страницы 16 КБ) | `libc`, `libm`, `libdl` |
-| `macos-arm64`, `macos-x86_64` | `lib/libsmb2.1.dylib`, install name `@rpath/libsmb2.1.dylib` | `libSystem` |
+| `macos-arm64`, `macos-x86_64` | `lib/libsmb2.7.dylib`, install name `@rpath/libsmb2.7.dylib` | `libSystem` |
 | `ios-*`, `tvos-*` (устройство и симулятор) | `smb2.framework` (install name `@rpath/smb2.framework/smb2`); `build.sh xcframework` → `smb2.xcframework` | `libSystem` |
 
 Linux-библиотека собирается на Ubuntu 24.04 (glibc 2.39), чтобы работать везде, где работает
@@ -79,12 +83,21 @@ tools/libsmb2/build.sh ios-arm64 && tools/libsmb2/build.sh xcframework   # то�
 
 `pa-smb2` открывает её через `libloading` в момент первого SMB-подключения (`Smb2Lib::shared`):
 сначала путь из `PA_SMB2_LIB`, на Linux затем копия рядом с исполняемым файлом
-(`lib/libsmb2.so.1` бандла, `bundled_paths`), потом имена платформы — `libsmb2.so.1` (Linux), `libsmb2.so`
-(Android, из `jniLibs`), `libsmb2.1.dylib` через `@rpath` (macOS), `@rpath/smb2.framework/smb2`
+(`lib/libsmb2.so.7` бандла, `bundled_paths`), потом имена платформы — `libsmb2.so.7`, затем системная
+6.x `libsmb2.so.1` (Linux), `libsmb2.so` (Android, из `jniLibs`), `libsmb2.7.dylib` через `@rpath` (macOS), `@rpath/smb2.framework/smb2`
 (iOS, tvOS), `libsmb2.dll` рядом с exe (Windows). Без библиотеки SMB-источники недоступны,
 остальное приложение работает.
 
-Упаковка (LIB-019): `bundle.sh linux <out> <flutter-bundle>` кладёт `lib/libsmb2.so.1` и лицензии в
+Версии 6.x и 7.x (NET-026). Сигнатуры функций, которые загружает `pa-smb2`, одинаковы; различаются
+`struct smb2_stat_64` (в 7.0 в конце добавлены атрибуты и тег reparse-точки, поэтому `stat`/`fstat`
+пишут в буфер размера 7.x, а записи каталога читаются по общему префиксу) и ответ перечисления шар
+(`struct smb2_share_enum_reply` в 7.x вместо структур srvsvc DCE/RPC в 6.x). Версию `pa-smb2`
+определяет по наличию `smb2_share_enum_sync` (есть только в 7.x; `smb2_get_libsmb2Version` в 6.3.2
+сообщает мажор 4). Процессный мьютекс вокруг `smb2_init_context`/`smb2_destroy_context` (BUG-060)
+остаётся и для 7.x: в 7.0.0 клиентские контексты больше не попадают в глобальный список
+(upstream 565460d), но на Linux может загрузиться системная 6.x.
+
+Упаковка (LIB-019): `bundle.sh linux <out> <flutter-bundle>` кладёт `lib/libsmb2.so.7` и лицензии в
 Linux-бандл (`packaging/app/linux/package.sh` с `PA_LIBSMB2_DIR`), `bundle.sh android <jniLibs> <out>...`
 — `libsmb2.so` в `jniLibs/<abi>/` APK после проверки `bundle.sh check-android` (SONAME без версии,
 только системные зависимости, страницы 16 КБ). Релиз приложения вызывает `libsmb2.yml` и кладёт

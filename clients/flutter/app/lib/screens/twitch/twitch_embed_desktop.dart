@@ -27,6 +27,7 @@ import 'package:webview_windows/webview_windows.dart';
 
 import '../../integration/player.dart' show setWindowFullscreen;
 import 'twitch_embed_screen.dart';
+import '../../theme/kinolune_theme.dart';
 
 /// The page's error message: the screen shows "did not load" and retry.
 final _errorMessage = jsonEncode({'event': 'error'}); // l10n-ignore
@@ -90,7 +91,7 @@ class WindowsTwitchSurface implements TwitchEmbedSurface {
       // Links that open a window (the Twitch logo) stay out: "Open on
       // Twitch" is in the bar.
       await _controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
-      await _controller.setBackgroundColor(Colors.black);
+      await _controller.setBackgroundColor(KColors.sunken);
       _subscriptions
         ..add(
           _controller.webMessage.listen((m) {
@@ -128,7 +129,7 @@ class WindowsTwitchSurface implements TwitchEmbedSurface {
     valueListenable: _controller,
     builder: (context, value, _) => value.isInitialized
         ? Webview(_controller)
-        : const ColoredBox(color: Colors.black, child: SizedBox.expand()),
+        : const ColoredBox(color: KColors.sunken, child: SizedBox.expand()),
   );
 
   @override
@@ -319,7 +320,7 @@ class _NativeViewportState extends State<_NativeViewport> {
       _rect = rect;
       widget.surface._place(rect, _shown);
     },
-    child: const ColoredBox(color: Colors.black, child: SizedBox.expand()),
+    child: const ColoredBox(color: KColors.sunken, child: SizedBox.expand()),
   );
 }
 

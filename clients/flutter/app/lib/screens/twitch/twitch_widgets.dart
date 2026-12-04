@@ -95,7 +95,7 @@ class TwitchAvatar extends StatelessWidget {
                     style: TextStyle(
                       fontSize: size * .38,
                       fontWeight: FontWeight.w700,
-                      color: Colors.white,
+                      color: KColors.onArt,
                     ),
                   ),
                 ),
@@ -154,7 +154,7 @@ class TwitchAccountAvatar extends StatelessWidget {
           style: TextStyle(
             fontSize: size * .42,
             fontWeight: FontWeight.w700,
-            color: Colors.white,
+            color: KColors.onArt,
           ),
         ),
       ),
@@ -178,7 +178,7 @@ class LiveBadge extends StatelessWidget {
     child: Text(
       context.l10n.twitchLiveBadge,
       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-        color: Colors.white,
+        color: KColors.onArt,
         fontWeight: FontWeight.w800,
         fontSize: small ? 9 : null,
         letterSpacing: .4,
@@ -197,12 +197,12 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: .7),
+      color: KColors.sunken.withValues(alpha: .7),
       borderRadius: BorderRadius.circular(4),
     ),
     child: DefaultTextStyle.merge(
       style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+          ?.copyWith(color: KColors.onArt, fontWeight: FontWeight.w600),
       child: child,
     ),
   );
@@ -710,7 +710,7 @@ class _ChapterSegment extends StatelessWidget {
               color: color.withValues(alpha: current ? .9 : .38),
               borderRadius: BorderRadius.circular(6),
               border: current
-                  ? Border.all(color: Colors.white, width: 1.5)
+                  ? Border.all(color: KColors.onArt, width: 1.5)
                   : null,
             ),
             child: LayoutBuilder(
@@ -729,14 +729,14 @@ class _ChapterSegment extends StatelessWidget {
                           height: height - 6,
                           child: art == null
                               ? ColoredBox(
-                                  color: Colors.black.withValues(alpha: .35),
+                                  color: KColors.sunken.withValues(alpha: .35),
                                   child: Center(
                                     child: Text(
                                       name.isEmpty
                                           ? '?'
                                           : name.characters.first.toUpperCase(),
                                       style: const TextStyle(
-                                        color: Colors.white,
+                                        color: KColors.onArt,
                                         fontWeight: FontWeight.w700,
                                         fontSize: 12,
                                       ),
@@ -758,7 +758,7 @@ class _ChapterSegment extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: current ? Colors.black : Colors.white,
+                              color: current ? KColors.sunken : KColors.onArt,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
@@ -828,12 +828,12 @@ class TwitchVodCard extends StatelessWidget {
             ),
       overlays: [
         if (video.subOnly) ...[
-          ColoredBox(color: Colors.black.withValues(alpha: .45)),
+          ColoredBox(color: KColors.sunken.withValues(alpha: .45)),
           Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.lock_outline, color: Colors.white, size: 26),
+                const Icon(Icons.lock_outline, color: KColors.onArt, size: 26),
                 const SizedBox(height: 4),
                 _Pill(child: Text(l.twitchSubOnly)),
               ],
@@ -849,13 +849,13 @@ class TwitchVodCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: days <= 2
                     ? KColors.live.withValues(alpha: .9)
-                    : Colors.black.withValues(alpha: .7),
+                    : KColors.sunken.withValues(alpha: .7),
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
                 l.twitchExpiresIn(days),
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Colors.white,
+                  color: KColors.onArt,
                   fontWeight: FontWeight.w600,
                 ),
               ),

@@ -39,6 +39,7 @@ import 'api/plex.dart';
 import 'api/plus_token.dart';
 import 'api/profiles.dart';
 import 'api/recognition.dart';
+import 'api/remote_access.dart';
 import 'api/remote_config.dart';
 import 'api/review.dart';
 import 'api/scrobble.dart';
@@ -891,6 +892,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreJobEvent dco_decode_box_autoadd_core_job_event(dynamic raw);
 
   @protected
+  CoreKinoluneRemoteSettings
+  dco_decode_box_autoadd_core_kinolune_remote_settings(dynamic raw);
+
+  @protected
   CoreLibraryEvent dco_decode_box_autoadd_core_library_event(dynamic raw);
 
   @protected
@@ -1353,6 +1358,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreJoinRequest dco_decode_core_join_request(dynamic raw);
 
   @protected
+  CoreKinoluneRemote dco_decode_core_kinolune_remote(dynamic raw);
+
+  @protected
+  CoreKinoluneRemoteSettings dco_decode_core_kinolune_remote_settings(
+    dynamic raw,
+  );
+
+  @protected
   CoreKinoluneServer dco_decode_core_kinolune_server(dynamic raw);
 
   @protected
@@ -1567,6 +1580,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreRecordRule dco_decode_core_record_rule(dynamic raw);
+
+  @protected
+  CoreRelayPlay dco_decode_core_relay_play(dynamic raw);
 
   @protected
   CoreRemoteInput dco_decode_core_remote_input(dynamic raw);
@@ -3508,6 +3524,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreKinoluneRemoteSettings
+  sse_decode_box_autoadd_core_kinolune_remote_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreLibraryEvent sse_decode_box_autoadd_core_library_event(
     SseDeserializer deserializer,
   );
@@ -4104,6 +4126,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreJoinRequest sse_decode_core_join_request(SseDeserializer deserializer);
 
   @protected
+  CoreKinoluneRemote sse_decode_core_kinolune_remote(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreKinoluneRemoteSettings sse_decode_core_kinolune_remote_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreKinoluneServer sse_decode_core_kinolune_server(
     SseDeserializer deserializer,
   );
@@ -4374,6 +4406,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreRecordRule sse_decode_core_record_rule(SseDeserializer deserializer);
+
+  @protected
+  CoreRelayPlay sse_decode_core_relay_play(SseDeserializer deserializer);
 
   @protected
   CoreRemoteInput sse_decode_core_remote_input(SseDeserializer deserializer);
@@ -6896,6 +6931,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_kinolune_remote_settings(
+    CoreKinoluneRemoteSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_library_event(
     CoreLibraryEvent self,
     SseSerializer serializer,
@@ -7694,6 +7735,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_kinolune_remote(
+    CoreKinoluneRemote self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_kinolune_remote_settings(
+    CoreKinoluneRemoteSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_kinolune_server(
     CoreKinoluneServer self,
     SseSerializer serializer,
@@ -8061,6 +8114,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CoreRecordRule self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_core_relay_play(CoreRelayPlay self, SseSerializer serializer);
 
   @protected
   void sse_encode_core_remote_input(

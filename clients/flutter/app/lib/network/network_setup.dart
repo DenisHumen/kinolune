@@ -11,6 +11,7 @@ import '../fakes/fake_network.dart';
 import 'network_backend.dart';
 import 'network_controller.dart';
 import 'nm_backend.dart';
+import 'uplink_probe.dart';
 
 /// The controller for Home's network icon; null where there is none. It
 /// stays hidden until NetworkManager answers with a Wi-Fi adapter.
@@ -20,7 +21,12 @@ NetworkController? openNetwork({required bool demo, bool? linux}) {
       ? FakeNetworkBackend.demo()
       : NmBackend.system();
   if (backend == null) return null;
-  final c = NetworkController(backend);
+  // BUG-070: next to another network manager, the routing table tells
+  // whether the computer is online (not in demo mode).
+  final c = NetworkController(
+    backend,
+    uplink: demo ? null : const UplinkProbe().find,
+  );
   unawaited(c.start());
   return c;
 }

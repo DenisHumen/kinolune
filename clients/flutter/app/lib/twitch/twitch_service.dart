@@ -318,6 +318,33 @@ class TwitchService extends ChangeNotifier {
   /// runtime is missing (WebView2 on Windows, WebKitGTK on Linux).
   TwitchEmbedMissing? embedMissing;
 
+  /// BUG-061: a player registration still running (the embed checks its
+  /// web view runtime after start). A link of the cold start that asks for
+  /// a stream waits for it ([whenPlayersSettled]) instead of taking "Open on
+  /// Twitch" for a player that is about to be there.
+  bool get playersSettled => _playerSetups == 0;
+  int _playerSetups = 0;
+  Completer<void>? _playersSettled;
+
+  /// Completes when no registration runs (at once if none does).
+  Future<void> get whenPlayersSettled =>
+      _playersSettled?.future ?? Future<void>.value();
+
+  /// Runs [setup], a player registration; [whenPlayersSettled] waits for it.
+  Future<T> settingUpPlayers<T>(Future<T> Function() setup) async {
+    _playerSetups++;
+    _playersSettled ??= Completer<void>();
+    try {
+      return await setup();
+    } finally {
+      if (--_playerSetups == 0) {
+        final done = _playersSettled;
+        _playersSettled = null;
+        done?.complete();
+      }
+    }
+  }
+
   TwitchPlayRoute get playRoute => routeFor();
 
   /// The route for one item; [subOnly] VODs open on Twitch.

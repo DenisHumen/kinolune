@@ -102,12 +102,12 @@ class TechBadge extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: Colors.white.withValues(alpha: .7)),
+        border: Border.all(color: KColors.onArt.withValues(alpha: .7)),
       ),
       child: Text(
         text,
         style: TextStyle(
-          color: Colors.white,
+          color: KColors.onArt,
           fontSize: d.type.caption2 + 1,
           fontWeight: FontWeight.w600,
           letterSpacing: .4,

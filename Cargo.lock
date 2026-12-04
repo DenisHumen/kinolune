@@ -4209,6 +4209,7 @@ dependencies = [
  "pa-ffi",
  "pa-flavor",
  "pa-imagecache",
+ "pa-iroh",
  "pa-jobs",
  "pa-library",
  "pa-log",

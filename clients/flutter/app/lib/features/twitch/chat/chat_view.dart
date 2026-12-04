@@ -579,7 +579,7 @@ class _TwitchChatViewState extends State<TwitchChatView> {
         color: Color(mark.$1),
         borderRadius: BorderRadius.circular(size * .2),
       ),
-      child: Icon(mark.$2, size: size * .75, color: const Color(0xFFFFFFFF)),
+      child: Icon(mark.$2, size: size * .75, color: KColors.onArt),
     );
   }
 }
