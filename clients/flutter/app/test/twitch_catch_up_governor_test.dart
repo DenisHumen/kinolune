@@ -20,8 +20,6 @@ const _policy = TwitchCatchUpPolicy.lowLatency; // target 3 s, band +1.5 s
 class _Sim {
   _Sim({
     required this.latency,
-    this.jitter = 1.0,
-    this.noise = 0.3,
     this.outlierEvery = 0,
     int seed = 7,
   }) : _random = Random(seed);
@@ -30,10 +28,10 @@ class _Sim {
   double latency;
 
   /// Half the sawtooth of 2 s segments, seconds.
-  final double jitter;
+  final double jitter = 1.0;
 
   /// ± uniform noise, seconds.
-  final double noise;
+  final double noise = 0.3;
 
   /// Every N-th sample is +3 s (0: none).
   final int outlierEvery;
@@ -60,10 +58,7 @@ class _Sim {
       latency += (1 - rate) * dt + drift * dt;
       _n++;
       final phase = (_t % 2.0) - 1.0; // the segment sawtooth
-      var m =
-          latency +
-          phase * jitter +
-          (_random.nextDouble() * 2 - 1) * noise;
+      var m = latency + phase * jitter + (_random.nextDouble() * 2 - 1) * noise;
       if (outlierEvery > 0 && _n % outlierEvery == 0) m += 3;
       measured.add(m);
       rate = governor.next(

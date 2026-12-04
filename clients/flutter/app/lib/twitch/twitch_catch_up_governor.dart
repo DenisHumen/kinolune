@@ -16,9 +16,10 @@
 //   and stops at the target: in between nothing changes;
 // - a smooth ramp: 1× → 1.025× → 1.05× and back, one step at most every
 //   [TwitchCatchUpGovernor.stepEvery]; never above 1.05×, never below 1×;
-// - after a catch-up ends it does not start again for
-//   [TwitchCatchUpGovernor.restartCooldown] unless far behind, so speeding
-//   up never follows slowing down within a short window.
+// - after the last step down it does not speed up again for
+//   [TwitchCatchUpGovernor.restartCooldown], even far behind, so speeding
+//   up never follows slowing down within a short window (far behind,
+//   «К эфиру» is offered anyway).
 //
 // Off, during an ad, after a rewind, with no latency or at a speed the
 // user chose: 1× (or the user's speed) and the state starts over.
@@ -58,7 +59,7 @@ class TwitchCatchUpGovernor {
   /// At most one rate step this often.
   final Duration stepEvery;
 
-  /// After a catch-up ends, no new one this long (unless far behind).
+  /// After a step down, no step up this long.
   final Duration restartCooldown;
 
   final _samples = Queue<(DateTime, Duration)>();
@@ -66,7 +67,7 @@ class TwitchCatchUpGovernor {
   var _catching = false;
   DateTime? _aboveSince;
   DateTime? _lastStep;
-  DateTime? _stoppedAt;
+  DateTime? _steppedDownAt;
 
   /// Catching up (ramping up, at the top or about to ramp down).
   bool get catching => _catching;
@@ -75,8 +76,7 @@ class TwitchCatchUpGovernor {
   Duration? get smoothed => _samples.length < 3 ? null : _median();
 
   /// [rate] is 1× or one of the ramp's (not a speed the user chose).
-  static bool isOurs(double rate) =>
-      steps.any((r) => (r - rate).abs() < 1e-3);
+  static bool isOurs(double rate) => steps.any((r) => (r - rate).abs() < 1e-3);
 
   /// Forgets the samples and stops catching up (1×).
   void reset() {
@@ -124,11 +124,8 @@ class TwitchCatchUpGovernor {
       if (median > policy.target + policy.startMargin) {
         final since = _aboveSince ??= now;
         final held = now.difference(since) >= (far ? farHold : startHold);
-        final stopped = _stoppedAt;
-        final rested =
-            far ||
-            stopped == null ||
-            now.difference(stopped) >= restartCooldown;
+        final down = _steppedDownAt;
+        final rested = down == null || now.difference(down) >= restartCooldown;
         if (held && rested) _catching = true;
       } else {
         _aboveSince = null;
@@ -136,15 +133,16 @@ class TwitchCatchUpGovernor {
     } else if (median <= policy.target) {
       _catching = false;
       _aboveSince = null;
-      _stoppedAt = now;
     }
 
     final want = _catching ? steps.length - 1 : 0;
     if (want != _level) {
       final last = _lastStep;
       if (last == null || now.difference(last) >= stepEvery) {
-        _level += want > _level ? 1 : -1;
+        final up = want > _level;
+        _level += up ? 1 : -1;
         _lastStep = now;
+        if (!up) _steppedDownAt = now;
       }
     }
     return steps[_level];

@@ -97,7 +97,7 @@ class TwitchCatchUpPolicy {
   /// `target + startMargin` (the dead band above the target)…
   final Duration startMargin;
 
-  /// …sooner (and right after a previous catch-up) above
+  /// …after a shorter hold above
   /// `target + fastMargin`.
   final Duration fastMargin;
 
