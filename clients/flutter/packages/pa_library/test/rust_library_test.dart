@@ -195,6 +195,32 @@ void main() {
     await lib.close();
   });
 
+  test('a Twitch VOD without a file plays online from its position '
+      '(TWI-015)', () async {
+    final lib = await RustLibrary.open(':memory:');
+    const key = 'twitch:vod:9101';
+    expect(await lib.twitchResume(key), isNull);
+    await lib.saveProgress(
+      Progress(
+        itemId: key,
+        positionMs: 3600000,
+        durationMs: 4 * 3600000,
+        updatedAt: DateTime(2026, 12, 3),
+      ),
+    );
+    expect((await lib.twitchResume(key))?.positionMs, 3600000);
+    final sources = await lib.twitchSources(
+      key,
+      reach: const {'1': TwitchSourceReach.lan},
+    );
+    expect(sources.map((s) => (s.route, s.playKey)), [
+      (TwitchSourceRoute.online, key),
+    ]);
+    expect(sources.single.uri, isNull);
+    expect(lib.twitchSources('movie:1'), throwsA(anything));
+    await lib.close();
+  });
+
   test('the watcher brings a new file into the library in under 5 s', () async {
     final lib = await RustLibrary.open(p.join(tmp.path, 'db', 'core.db'));
     addTearDown(lib.close);

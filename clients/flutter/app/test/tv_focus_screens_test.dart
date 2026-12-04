@@ -6,7 +6,8 @@
 // (remote, keyboard, gamepad cross) from where the screen puts focus, no
 // arrow loses focus or moves it off the screen or under the screen, a
 // text field is left with Up and Down, and Back (Esc, gamepad B) leaves
-// the screen.
+// the screen. The same for the dialogs the settings pages open (Trakt
+// sign-in, language picker, PIN, speed test, a source's own form).
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,7 @@ import 'package:kinolune/fakes/fake_device_sync.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_source_manager.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/profiles/pin_pad.dart' show showNewPinDialog;
 import 'package:kinolune/profiles/profiles_screen.dart';
 import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/add_source_dialog.dart';
@@ -23,13 +25,16 @@ import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/screens/subtitle_settings_screen.dart';
-import 'package:kinolune/screens/track_settings_screen.dart';
+import 'package:kinolune/screens/track_settings_screen.dart'
+    show TrackSettingsScreen, pickLanguages;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/sources/kinolune_link.dart';
 import 'package:kinolune/sources/source_manager.dart';
+import 'package:kinolune/trakt/trakt_settings.dart' show showTraktSignIn;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -37,6 +42,8 @@ import 'support/fake_cloud.dart';
 import 'support/fake_jellyfin.dart';
 import 'support/fake_nextcloud.dart';
 import 'support/fake_plex.dart';
+import 'support/fake_subsonic.dart';
+import 'support/fake_trakt.dart';
 import 'support/test_app.dart';
 
 const _size = Size(960, 540);
@@ -220,6 +227,16 @@ Future<bool> _backLeaves(
 
 ModalRoute<Object?> _topRoute() => _route(FocusManager.instance.primaryFocus!)!;
 
+/// The own server's client: only the first step (the address) is walked.
+class _KinoluneLink implements KinoluneLink {
+  @override
+  Future<KinoluneServerInfo> probe(String address) async =>
+      KinoluneServerInfo(address: 'https://$address:8487', version: '0.2.0');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Future<AppServices> _services() async {
   final s = await demoServices(
     advancedSettings: true,
@@ -227,6 +244,10 @@ Future<AppServices> _services() async {
     plex: FakePlexLink(),
     nextcloud: FakeNextcloudLink(),
     cloud: FakeCloudLink(),
+    subsonic: FakeSubsonicLink(),
+    kinolune: _KinoluneLink(),
+    // The sign-in dialog stays open: the code is never confirmed.
+    trakt: FakeTrakt()..pollsUntilApproved = 1 << 30,
     discovery: demoDiscovery,
   );
   await s.setLocale(const Locale('en'));
@@ -235,6 +256,7 @@ Future<AppServices> _services() async {
 
 Future<void> _done(WidgetTester t, AppServices services) async {
   services.music.pause();
+  services.traktSync?.dispose();
   await t.pumpWidget(const SizedBox());
   await settle(t, 2);
 }
@@ -346,6 +368,16 @@ void main() {
       SourceType.plex,
       SourceType.nextcloud,
       SourceType.mega,
+      SourceType.local,
+      SourceType.emby,
+      SourceType.subsonic,
+      SourceType.dlna,
+      SourceType.nfs,
+      SourceType.playlist,
+      SourceType.kinolune,
+      SourceType.gdrive,
+      SourceType.onedrive,
+      SourceType.dropbox,
     ];
     for (final kind in kinds) {
       for (final gamepad in [false, true]) {
@@ -372,6 +404,86 @@ void main() {
             isTrue,
             reason: 'Back stays on the form',
           );
+          await _done(t, services);
+        });
+      }
+    }
+  });
+
+  group('dialogs of the settings pages on TV', () {
+    const source = ManagedSource(
+      id: 'tv-1',
+      type: SourceType.webdav,
+      name: 'NAS',
+      address: 'https://nas.local/dav',
+      username: 'kira',
+      hasPassword: true,
+    );
+    // The page the dialog is opened from (null: Settings itself) and the
+    // dialog.
+    final dialogs = <(String, Widget Function()?, void Function(BuildContext))>[
+      ('Trakt sign-in', null, (c) => showTraktSignIn(c)),
+      (
+        'languages',
+        () => const TrackSettingsScreen(),
+        (c) => pickLanguages(c, const ['en']),
+      ),
+      (
+        'new PIN',
+        () => const ProfilesScreen(),
+        (c) => showNewPinDialog(c, title: 'PIN'),
+      ),
+      (
+        'speed test',
+        () => const SourcesScreen(),
+        (c) => showDialog<void>(
+          context: c,
+          builder: (_) => const SpeedTestDialog(source: source),
+        ),
+      ),
+      (
+        'source form',
+        () => const SourcesScreen(),
+        (c) => showEditSourceDialog(c, source),
+      ),
+    ];
+    for (final (name, page, open) in dialogs) {
+      for (final gamepad in [false, true]) {
+        testWidgets('$name: ${gamepad ? 'gamepad' : 'remote'}', (t) async {
+          setSurface(t, _size, dpr: 2);
+          final services = await _services();
+          await t.pumpWidget(
+            testApp(
+              services,
+              formFactor: FormFactor.tv,
+              section: Section.settings,
+            ),
+          );
+          await settle(t, 10);
+          var ctx = t.element(find.byType(SettingsScreen)) as BuildContext;
+          if (page != null) {
+            final key = GlobalKey();
+            Navigator.of(ctx).push(
+              MaterialPageRoute<void>(
+                builder: (_) => KeyedSubtree(key: key, child: page()),
+              ),
+            );
+            await settle(t, 10);
+            ctx = key.currentContext!;
+          }
+          final under = ModalRoute.of(ctx)!;
+          open(ctx);
+          await settle(t, 10);
+          final dialog = _topRoute();
+          expect(dialog, isNot(same(under)), reason: '$name did not open');
+          await _expectNoTraps(t, name);
+          expect(
+            await _backLeaves(t, dialog, gamepad: gamepad),
+            isTrue,
+            reason: 'Back stays on $name',
+          );
+          // Back closed only the dialog.
+          expect(under.isActive, isTrue, reason: 'Back closed the page too');
           await _done(t, services);
         });
       }
