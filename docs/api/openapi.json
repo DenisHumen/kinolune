@@ -7,7 +7,7 @@
       "name": "MPL-2.0",
       "identifier": "MPL-2.0"
     },
-    "version": "1.13"
+    "version": "1.14"
   },
   "paths": {
     "/api/v1/anidb": {
@@ -6533,6 +6533,17 @@
             "$ref": "#/components/schemas/DbHealth",
             "description": "The library database."
           },
+          "remote": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RemoteHealth",
+                "description": "Access from outside the home over iroh (SRV-013, API 1.14); absent\nwhile `[remote]` is off. Apps remember it at home to reach the\nserver by node id from anywhere."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "service": {
             "type": "string",
             "description": "Service name, `alpha-media`."
@@ -8402,6 +8413,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "RemoteHealth": {
+        "type": "object",
+        "description": "`remote` of `/health`: how to reach the server over iroh.",
+        "required": [
+          "node_id"
+        ],
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "description": "The server's iroh node id (its public key)."
+          },
+          "relay_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The relay to use when it is not the default public one: the relay\nbuilt into the server or the owner's own; absent for the default."
+          }
+        }
       },
       "Retention": {
         "type": "object",

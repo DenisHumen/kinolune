@@ -55,6 +55,11 @@ hkdf = "0.13"
 # already in the lock through mdns-sd.
 if-addrs = "0.15"
 httpdate = "1.0.3"
+# Remote access over QUIC with hole punching and relays (pa-iroh, SRV-013,
+# MIT OR Apache-2.0); ring, not aws-lc, like the rest of the workspace.
+iroh = { version = "1.6", default-features = false, features = ["tls-ring"] }
+# The relay built into the server (pa-iroh `relay-server`, SRV-013).
+iroh-relay = { version = "1.6", default-features = false, features = ["tls-ring"] }
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 keyring-core ={ version = "1.0.1", default-features = false }
 # Signal handlers of native crash capture (pa-log, CORE-008).

@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The app's side: a [`Tunnel`] of `pa-remote` over iroh.
+//!
+//! [`IrohTunnel::open`] connects to the server's node id and listens on a
+//! loopback port; every TCP connection to that port becomes one QUIC stream
+//! to the server. The usual `pa_remote::Client` then talks HTTPS to the
+//! loopback address and checks the server's pinned certificate as at home.
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::{Arc, Mutex};
+
+use iroh::endpoint::Connection;
+use iroh::{Endpoint, EndpointAddr};
+use pa_remote::access::{Opened, Relay, Tunnel};
+use tokio::net::TcpListener;
+use tokio::runtime::Runtime;
+use tokio::task::JoinHandle;
+
+use crate::{ALPN, CONNECT_TIMEOUT, Error, Options, Relays, bind, parse_node, parse_relay};
+
+/// Opens tunnels to servers by node id. Blocking (ADR-0013): it runs its
+/// own small runtime.
+pub struct IrohTunnel {
+    options: Options,
+    runtime: Arc<Rt>,
+}
+
+/// The runtime, shut down without waiting when the last user goes (a
+/// route may be dropped on any thread).
+struct Rt(Option<Runtime>);
+
+impl Rt {
+    fn get(&self) -> &Runtime {
+        self.0.as_ref().expect("runtime lives until drop")
+    }
+}
+
+impl Drop for Rt {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
+impl IrohTunnel {
+    /// A tunnel with `options` (address lookup, direct paths). The relay of
+    /// each tunnel comes with [`Tunnel::open`].
+    ///
+    /// # Errors
+    ///
+    /// If the runtime cannot start.
+    pub fn new(options: Options) -> std::io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("pa-iroh")
+            .enable_all()
+            .build()?;
+        Ok(Self {
+            options,
+            runtime: Arc::new(Rt(Some(runtime))),
+        })
+    }
+
+    async fn connect(&self, node: &str, relay: &Relay) -> Result<Shared, Error> {
+        let id = parse_node(node)?;
+        let mut options = self.options.clone();
+        let mut addr = EndpointAddr::new(id);
+        match relay {
+            Relay::Url(url) => {
+                options.relays = Relays::Url(url.clone());
+                addr = addr.with_relay_url(parse_relay(url)?);
+            }
+            _ => options.relays = Relays::Default,
+        }
+        let endpoint = bind(None, Vec::new(), &options).await?;
+        let connection = dial(&endpoint, &addr).await?;
+        Ok(Shared {
+            endpoint,
+            addr,
+            connection: Mutex::new(connection),
+        })
+    }
+}
+
+async fn dial(endpoint: &Endpoint, addr: &EndpointAddr) -> Result<Connection, Error> {
+    match tokio::time::timeout(CONNECT_TIMEOUT, endpoint.connect(addr.clone(), ALPN)).await {
+        Ok(Ok(connection)) => Ok(connection),
+        Ok(Err(e)) => Err(Error::Connect(e.to_string())),
+        Err(_) => Err(Error::Connect("timed out".into())),
+    }
+}
+
+/// The connection to one server, made again when it breaks.
+struct Shared {
+    endpoint: Endpoint,
+    addr: EndpointAddr,
+    connection: Mutex<Connection>,
+}
+
+impl Shared {
+    fn current(&self) -> Connection {
+        self.connection.lock().expect("not poisoned").clone()
+    }
+
+    async fn live(&self) -> Result<Connection, Error> {
+        let connection = self.current();
+        if connection.close_reason().is_none() {
+            return Ok(connection);
+        }
+        tracing::debug!("remote: connection lost, connecting again");
+        let fresh = dial(&self.endpoint, &self.addr).await?;
+        *self.connection.lock().expect("not poisoned") = fresh.clone();
+        Ok(fresh)
+    }
+
+    /// True while the selected path goes through a relay.
+    fn via_relay(&self) -> bool {
+        let connection = self.current();
+        let paths = connection.paths();
+        let selected = paths.into_iter().find(|p| p.is_selected());
+        selected.is_none_or(|p| p.is_relay())
+    }
+}
+
+/// Lives as long as the route: stops forwarding and closes the connection.
+struct Guard {
+    shared: Arc<Shared>,
+    task: JoinHandle<()>,
+    _runtime: Arc<Rt>,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        self.task.abort();
+        self.shared.current().close(0u32.into(), b"done");
+    }
+}
+
+impl Tunnel for IrohTunnel {
+    fn open(&self, node: &str, relay: &Relay) -> Result<Opened, String> {
+        let runtime = self.runtime.get();
+        let (shared, listener) = runtime
+            .block_on(async {
+                let shared = self.connect(node, relay).await?;
+                let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+                Ok::<_, Error>((Arc::new(shared), listener))
+            })
+            .map_err(|e| e.to_string())?;
+        let local: SocketAddr = listener.local_addr().map_err(|e| e.to_string())?;
+        let task = runtime.spawn(forward(listener, Arc::clone(&shared)));
+        let probe = Arc::clone(&shared);
+        Ok(Opened {
+            address: local.to_string(),
+            guard: Arc::new(Guard {
+                shared,
+                task,
+                _runtime: Arc::clone(&self.runtime),
+            }),
+            via_relay: Some(Arc::new(move || probe.via_relay())),
+        })
+    }
+}
+
+async fn forward(listener: TcpListener, shared: Arc<Shared>) {
+    loop {
+        let Ok((mut tcp, _)) = listener.accept().await else {
+            continue;
+        };
+        let shared = Arc::clone(&shared);
+        tokio::spawn(async move {
+            let opened = match shared.live().await {
+                Ok(connection) => connection.open_bi().await.map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            let (send, recv) = match opened {
+                Ok(stream) => stream,
+                Err(e) => {
+                    tracing::debug!(error = %e, "remote: cannot open a stream");
+                    return;
+                }
+            };
+            let mut quic = tokio::io::join(recv, send);
+            let _ = tokio::io::copy_bidirectional(&mut tcp, &mut quic).await;
+        });
+    }
+}

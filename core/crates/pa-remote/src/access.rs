@@ -24,8 +24,8 @@
 //! home and outside. A relayed route says so ([`Route::relayed`]) for the
 //! bitrate limit through a relay.
 //!
-//! The tunnel itself is not here: SRV-013 plugs an iroh endpoint in as a
-//! [`Tunnel`]. Until then the relayed transports have no tunnel and are not
+//! The tunnel itself is not here: `pa-iroh` (SRV-013) plugs an iroh
+//! endpoint in as a [`Tunnel`]. Without one the relayed transports are not
 //! usable.
 //!
 //! Calls block on the network (ADR-0013).
@@ -41,6 +41,14 @@ use crate::{Client, Config, Fingerprint, Trust, normalize_address};
 
 /// How long a transport waits for the server to answer.
 pub const REACH_TIMEOUT: Duration = Duration::from_secs(4);
+
+/// Bitrate cap while the traffic goes through a relay (SRV-013): public
+/// relays are shared and rate-limited, so the player asks for the 4 Mbit/s
+/// optimized copy or transcode instead of the original.
+pub const RELAY_MAX_BITRATE_KBPS: u32 = 4000;
+
+/// Says whether a tunnel's traffic goes through a relay right now.
+pub type RelayProbe = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// A way to reach the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -113,6 +121,8 @@ pub struct Route {
     pub trust: Trust,
     /// Keeps a tunnel open while the route is used.
     guard: Option<Arc<dyn Any + Send + Sync>>,
+    /// The tunnel's live path (direct after hole punching, or relayed).
+    via_relay: Option<RelayProbe>,
 }
 
 impl fmt::Debug for Route {
@@ -122,15 +132,26 @@ impl fmt::Debug for Route {
             .field("address", &self.address)
             .field("trust", &self.trust)
             .field("tunnel", &self.guard.is_some())
+            .field("probe", &self.via_relay.is_some())
             .finish()
     }
 }
 
 impl Route {
-    /// True when the traffic goes through a relay (limit the bitrate).
+    /// True when the traffic goes through a relay now (limit the bitrate).
+    /// A tunnel that found a direct path (hole punching) is not relayed any
+    /// more; without a probe a tunnel counts as relayed.
     #[must_use]
     pub fn relayed(&self) -> bool {
         matches!(self.transport, Transport::Relay | Transport::OurRelay)
+            && self.via_relay.as_ref().is_none_or(|probe| probe())
+    }
+
+    /// The bitrate cap for playback on this route now:
+    /// [`RELAY_MAX_BITRATE_KBPS`] through a relay, none otherwise.
+    #[must_use]
+    pub fn max_bitrate_kbps(&self) -> Option<u32> {
+        self.relayed().then_some(RELAY_MAX_BITRATE_KBPS)
     }
 
     /// Client settings for this route, with the default timeouts.
@@ -214,6 +235,7 @@ fn reach_route(
         address,
         trust,
         guard: None,
+        via_relay: None,
     })
 }
 
@@ -267,6 +289,8 @@ pub enum Relay {
 pub struct Opened {
     pub address: String,
     pub guard: Arc<dyn Any + Send + Sync>,
+    /// Whether the traffic goes through the relay now; `None`: always.
+    pub via_relay: Option<RelayProbe>,
 }
 
 /// Opens tunnels to a node id through a relay (SRV-013: iroh, HTTP over a
@@ -294,6 +318,7 @@ fn tunnel_route(
         address: normalize_address(&opened.address).map_err(|e| e.to_string())?,
         trust: target.trust(),
         guard: Some(opened.guard),
+        via_relay: opened.via_relay,
     })
 }
 

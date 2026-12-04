@@ -56,6 +56,18 @@
 //! channel = "stable"        # or "beta"
 //! check_hours = 12          # how often
 //!
+//! [remote]                  # SRV-013: access from outside the home over
+//! enabled = false           # iroh (off by default; node id in /health)
+//! relay = "default"         # "default" (public n0 relays), "builtin",
+//!                           # "none" or the URL of your own relay
+//! address_lookup = true     # publish the node's relay and addresses to
+//!                           # the n0 DNS so apps need only the node id
+//! port = 0                  # UDP port of direct paths; 0: any
+//!
+//! [remote.relay_server]     # optional relay built into the server
+//! listen = "0.0.0.0:3340"   # open this TCP port on the router yourself
+//! url = "http://media.example.net:3340"  # how apps reach it from outside
+//!
 //! [[libraries]]             # read-only through the API; more libraries
 //! name = "Фильмы"           # can be added in the app (stored in the
 //! path = "/media/movies"    # library database)
@@ -126,6 +138,8 @@ pub const ENV_SECRETS_KEY_CREATE: &str = "ALPHA_MEDIA_SECRETS_KEY_CREATE";
 pub const ENV_TWITCH_CLIENT_ID: &str = "ALPHA_MEDIA_TWITCH_CLIENT_ID";
 /// See [`ENV_LISTEN`]: [`TwitchConfig::enabled`] (`on` or `off`).
 pub const ENV_TWITCH: &str = "ALPHA_MEDIA_TWITCH";
+/// See [`ENV_LISTEN`]: [`RemoteConfig::enabled`] (`on` or `off`).
+pub const ENV_REMOTE: &str = "ALPHA_MEDIA_REMOTE";
 /// Set by systemd for a unit with `LoadCredential=`: the key is taken from
 /// [`CREDENTIAL_SECRETS_KEY`] in it when no key file is configured.
 pub const ENV_CREDENTIALS_DIRECTORY: &str = "CREDENTIALS_DIRECTORY";
@@ -178,6 +192,54 @@ pub struct Config {
     pub twitch: TwitchConfig,
     /// Compatibility with the current apps by `releases.json` (PKG-001).
     pub updates: UpdatesConfig,
+    /// Access from outside the home over iroh (SRV-013).
+    pub remote: RemoteConfig,
+}
+
+/// Access from outside the home over iroh (`[remote]`, SRV-013,
+/// ADR-NNNN). Off by default: the server stays reachable from the home
+/// network only until the owner turns it on.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RemoteConfig {
+    pub enabled: bool,
+    /// `default` (the public relays of n0), `builtin` ([`Self::relay_server`]),
+    /// `none` (direct paths only) or the URL of the owner's own relay.
+    pub relay: String,
+    /// Publish the node's current relay and addresses to the n0 DNS
+    /// (pkarr), so apps find it by node id alone.
+    pub address_lookup: bool,
+    /// Direct UDP paths (hole punching). Off: relay only.
+    pub direct: bool,
+    /// UDP port of direct paths; 0: any free port.
+    pub port: u16,
+    /// The relay built into the server.
+    pub relay_server: Option<RelayServerConfig>,
+}
+
+impl Default for RemoteConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            relay: "default".to_owned(),
+            address_lookup: true,
+            direct: true,
+            port: 0,
+            relay_server: None,
+        }
+    }
+}
+
+/// `[remote.relay_server]`: the relay built into the server.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelayServerConfig {
+    /// TCP address it listens on (plain HTTP: the relayed traffic is
+    /// end-to-end encrypted QUIC).
+    pub listen: SocketAddr,
+    /// How apps reach it from outside the home; default
+    /// `http://<listen address>` (only useful at home and in tests).
+    pub url: Option<String>,
 }
 
 /// Twitch on the server (`[twitch]`, SRV-016, full builds with the
@@ -620,6 +682,7 @@ impl Default for Config {
             storage: StorageConfig::default(),
             twitch: TwitchConfig::default(),
             updates: UpdatesConfig::default(),
+            remote: RemoteConfig::default(),
         }
     }
 }
@@ -757,6 +820,9 @@ impl Config {
         }
         if let Some(value) = var(ENV_TWITCH) {
             self.twitch.enabled = parse_switch(ENV_TWITCH, &value)?;
+        }
+        if let Some(value) = var(ENV_REMOTE) {
+            self.remote.enabled = parse_switch(ENV_REMOTE, &value)?;
         }
         if let Some(key) = var(ENV_FAMILY_KEY).filter(|k| !k.trim().is_empty()) {
             self.family.key = Some(key);

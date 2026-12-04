@@ -29,6 +29,22 @@ pub struct Health {
     /// check.
     #[serde(default)]
     pub compat: Option<ServerCompat>,
+    /// How to reach the server from outside the home over iroh (SRV-013,
+    /// API 1.14); absent while the owner has not turned it on.
+    #[serde(default)]
+    pub remote: Option<ServerRemote>,
+}
+
+/// `remote` of `/health`: what the app remembers at home to reach the
+/// server from anywhere ([`crate::access::Target::node`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ServerRemote {
+    /// The server's iroh node id (its public key).
+    pub node_id: String,
+    /// The relay to use instead of the default public ones: the server's
+    /// built-in relay or the owner's own ([`crate::access::Relay::Url`]).
+    #[serde(default)]
+    pub relay_url: Option<String>,
 }
 
 /// `compat` of `/health`: the server's view of the current apps.

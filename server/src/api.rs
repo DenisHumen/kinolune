@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 13;
+pub const API_MINOR: u32 = 14;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -191,6 +191,22 @@ pub struct Health {
     /// or with `[updates] compat_check = false`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compat: Option<crate::compat::ServerCompat>,
+    /// Access from outside the home over iroh (SRV-013, API 1.14); absent
+    /// while `[remote]` is off. Apps remember it at home to reach the
+    /// server by node id from anywhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteHealth>,
+}
+
+/// `remote` of `/health`: how to reach the server over iroh.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct RemoteHealth {
+    /// The server's iroh node id (its public key).
+    pub node_id: String,
+    /// The relay to use when it is not the default public one: the relay
+    /// built into the server or the owner's own; absent for the default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay_url: Option<String>,
 }
 
 /// A new pairing invitation.
