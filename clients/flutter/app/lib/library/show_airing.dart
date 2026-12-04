@@ -205,7 +205,7 @@ class AiringPosterLabel extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: ended
-                      ? Colors.black.withValues(alpha: .62)
+                      ? KColors.sunken.withValues(alpha: .62)
                       : KColors.accent,
                   borderRadius: BorderRadius.circular(4),
                 ),
@@ -215,7 +215,7 @@ class AiringPosterLabel extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Colors.white,
+                    color: KColors.onArt,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -278,11 +278,11 @@ class UpcomingEpisodeCard extends StatelessWidget {
                   duration: KMotion.focus,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(radius),
-                    color: Colors.white.withValues(alpha: focused ? .12 : .05),
+                    color: KColors.onArt.withValues(alpha: focused ? .12 : .05),
                     border: Border.all(
                       color: focused
-                          ? Colors.white.withValues(alpha: .9)
-                          : Colors.white.withValues(alpha: .18),
+                          ? KColors.onArt.withValues(alpha: .9)
+                          : KColors.onArt.withValues(alpha: .18),
                       width: focused ? 2 : 1,
                     ),
                   ),

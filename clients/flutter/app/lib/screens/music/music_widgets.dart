@@ -71,7 +71,7 @@ class TrackTile extends StatelessWidget {
             duration: KMotion.focus,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             color: focused
-                ? Colors.white.withValues(alpha: .09)
+                ? KColors.onArt.withValues(alpha: .09)
                 : Colors.transparent,
             child: Row(
               children: [

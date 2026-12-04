@@ -889,7 +889,7 @@ class _DownloadsEntry extends StatelessWidget {
           duration: KMotion.focus,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           color: hovered
-              ? Colors.white.withValues(alpha: .05)
+              ? KColors.onArt.withValues(alpha: .05)
               : Colors.transparent,
           child: Row(
             children: [
@@ -1074,9 +1074,9 @@ class _SidebarItem extends StatelessWidget {
           duration: KMotion.focus,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           color: selected
-              ? Colors.white.withValues(alpha: .1)
+              ? KColors.onArt.withValues(alpha: .1)
               : hovered
-              ? Colors.white.withValues(alpha: .05)
+              ? KColors.onArt.withValues(alpha: .05)
               : Colors.transparent,
           child: Row(
             children: [
@@ -1102,7 +1102,7 @@ class _SidebarItem extends StatelessWidget {
                         fontWeight: selected
                             ? FontWeight.w700
                             : FontWeight.w500,
-                        color: selected ? Colors.white : KColors.textSecondary,
+                        color: selected ? KColors.onArt : KColors.textSecondary,
                       ),
                     ),
                   ),
@@ -1238,9 +1238,9 @@ class _RailItem extends StatelessWidget {
                 height: 32,
                 decoration: BoxDecoration(
                   color: selected
-                      ? Colors.white.withValues(alpha: .14)
+                      ? KColors.onArt.withValues(alpha: .14)
                       : hovered
-                      ? Colors.white.withValues(alpha: .06)
+                      ? KColors.onArt.withValues(alpha: .06)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -1260,7 +1260,7 @@ class _RailItem extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? Colors.white : KColors.textSecondary,
+                    color: selected ? KColors.onArt : KColors.textSecondary,
                   ),
                 ),
               ),
@@ -1510,7 +1510,7 @@ class _TvTab extends StatelessWidget {
       builder: (context, focused) {
         final fg = focused
             ? KColors.focusLabel
-            : (selected ? Colors.white : KColors.textSecondary);
+            : (selected ? KColors.onArt : KColors.textSecondary);
         return AnimatedContainer(
           duration: KMotion.focus,
           padding: EdgeInsets.symmetric(
@@ -1521,7 +1521,7 @@ class _TvTab extends StatelessWidget {
             color: focused
                 ? KColors.focusFill
                 : (selected
-                      ? Colors.white.withValues(alpha: .14)
+                      ? KColors.onArt.withValues(alpha: .14)
                       : Colors.transparent),
             borderRadius: BorderRadius.circular(999),
           ),

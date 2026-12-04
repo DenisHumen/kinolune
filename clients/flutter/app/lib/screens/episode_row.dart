@@ -579,7 +579,7 @@ class _PageButton extends StatelessWidget {
               side: BorderSide(color: KColors.stroke),
               shape: const CircleBorder(),
               elevation: 2,
-              shadowColor: Colors.black,
+              shadowColor: KColors.sunken,
             ),
             icon: Icon(icon),
           ),
@@ -689,10 +689,10 @@ class ShowChip extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: focused
-                ? Colors.white
+                ? KColors.onArt
                 : (selected
-                      ? Colors.white.withValues(alpha: .22)
-                      : Colors.white.withValues(alpha: .07)),
+                      ? KColors.onArt.withValues(alpha: .22)
+                      : KColors.onArt.withValues(alpha: .07)),
             borderRadius: BorderRadius.circular(999),
           ),
           child: ExcludeSemantics(
@@ -706,8 +706,8 @@ class ShowChip extends StatelessWidget {
                             : theme.textTheme.labelLarge)
                         ?.copyWith(
                           color: focused
-                              ? Colors.black
-                              : (on ? Colors.white : KColors.textSecondary),
+                              ? KColors.sunken
+                              : (on ? KColors.onArt : KColors.textSecondary),
                         ),
               ),
             ),

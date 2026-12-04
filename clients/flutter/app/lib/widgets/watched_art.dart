@@ -287,12 +287,12 @@ class WatchedStill extends StatelessWidget {
                   art,
                 if (hidden != null)
                   ColoredBox(
-                    color: Colors.black.withValues(alpha: .25),
+                    color: KColors.sunken.withValues(alpha: .25),
                     child: Center(
                       child: Text(
                         hidden,
                         style: TextStyle(
-                          color: Colors.white,
+                          color: KColors.onArt,
                           fontSize: (h * .2).clamp(12.0, 32.0),
                           fontWeight: FontWeight.w700,
                           shadows: const [
@@ -321,7 +321,7 @@ class WatchedStill extends StatelessWidget {
                           children: [
                             BlurredArt(url: url, seed: seed),
                             ColoredBox(
-                              color: Colors.black.withValues(alpha: .3),
+                              color: KColors.sunken.withValues(alpha: .3),
                             ),
                           ],
                         ),
@@ -331,7 +331,7 @@ class WatchedStill extends StatelessWidget {
                 ],
                 if (state == WatchArt.watched && hidden == null)
                   // Muted: the watched still steps back.
-                  ColoredBox(color: Colors.black.withValues(alpha: .38)),
+                  ColoredBox(color: KColors.sunken.withValues(alpha: .38)),
                 if (state == WatchArt.watched && hidden == null)
                   Positioned(
                     top: 6,
@@ -400,14 +400,14 @@ class WatchMark extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: watched ? KColors.accent : Colors.black.withValues(alpha: .6),
+        color: watched ? KColors.accent : KColors.sunken.withValues(alpha: .6),
         shape: BoxShape.circle,
       ),
       child: Icon(
         // Material's «contrast» is a half-filled circle: «◐».
         watched ? Icons.check_rounded : Icons.contrast_rounded,
         size: size * .68,
-        color: Colors.white,
+        color: KColors.onArt,
       ),
     );
   }
@@ -433,7 +433,7 @@ class EpisodesLeftMark extends StatelessWidget {
     child: Text(
       count > 99 ? '99+' : '$count', // l10n-ignore
       style: TextStyle(
-        color: Colors.white,
+        color: KColors.onArt,
         fontSize: size * .55,
         fontWeight: FontWeight.w700,
         height: 1,
@@ -462,7 +462,7 @@ class ReviewMark extends StatelessWidget {
       child: Text(
         '?', // l10n-ignore
         style: TextStyle(
-          color: Colors.black,
+          color: KColors.sunken,
           fontSize: size * .62,
           fontWeight: FontWeight.w800,
           height: 1,
@@ -566,7 +566,7 @@ class _AccentDot extends StatelessWidget {
     decoration: BoxDecoration(
       color: KColors.accent,
       shape: BoxShape.circle,
-      border: Border.all(color: Colors.black.withValues(alpha: .5), width: 1),
+      border: Border.all(color: KColors.sunken.withValues(alpha: .5), width: 1),
     ),
   );
 }
@@ -582,7 +582,7 @@ class _LeftChip extends StatelessWidget {
     key: const ValueKey('watched-left'),
     padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
     decoration: BoxDecoration(
-      color: Colors.black.withValues(alpha: .62),
+      color: KColors.sunken.withValues(alpha: .62),
       borderRadius: BorderRadius.circular(4),
     ),
     child: Row(
@@ -591,13 +591,13 @@ class _LeftChip extends StatelessWidget {
         Icon(
           Icons.contrast_rounded,
           size: small ? 10 : 12,
-          color: Colors.white,
+          color: KColors.onArt,
         ),
         const SizedBox(width: 3),
         Text(
           text,
           style: TextStyle(
-            color: Colors.white,
+            color: KColors.onArt,
             fontSize: small ? 9 : 11,
             fontWeight: FontWeight.w600,
             height: 1.2,
@@ -624,7 +624,7 @@ class _NextChip extends StatelessWidget {
     child: Text(
       text,
       style: TextStyle(
-        color: Colors.white,
+        color: KColors.onArt,
         fontSize: small ? 9 : 11,
         fontWeight: FontWeight.w700,
         height: 1.2,

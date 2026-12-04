@@ -187,16 +187,16 @@ class ProfileAvatar extends StatelessWidget {
           ? Icon(
               kProfileAvatarIcons[icon],
               size: size * .55,
-              color: Colors.white,
+              color: KColors.onArt,
             )
           : initial.isEmpty
-          ? Icon(Icons.person, size: size * .5, color: Colors.white)
+          ? Icon(Icons.person, size: size * .5, color: KColors.onArt)
           : Text(
               initial,
               style: TextStyle(
                 fontSize: size * .42,
                 fontWeight: FontWeight.w600,
-                color: Colors.white,
+                color: KColors.onArt,
               ),
             ),
     );
