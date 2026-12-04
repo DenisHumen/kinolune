@@ -310,6 +310,14 @@
   "@accountSignInApple": {
     "description": "Button: sign in with an Apple ID."
   },
+  "accountSignInCode": "Code for the sign-in page",
+  "@accountSignInCode": {
+    "description": "Above the short confirmation code the user types on the browser sign-in page."
+  },
+  "accountSignInCodeHint": "Enter this code on the sign-in page. Only enter the code from this screen: if someone sends you a sign-in link or code, do not use it.",
+  "@accountSignInCodeHint": {
+    "description": "Under the confirmation code: where to enter it, and a warning against codes or links from other people (link phishing)."
+  },
   "accountSignInGoogle": "Sign in with Google",
   "@accountSignInGoogle": {
     "description": "Button: sign in with a Google account."
@@ -371,7 +379,7 @@
   "@accountWaitingBrowser": {
     "description": "While the sign-in page is open in the browser."
   },
-  "accountWaitingHint": "The sign-in page is open in the browser. On a TV, scan the code with your phone.",
+  "accountWaitingHint": "The sign-in page is open in the browser. On a TV, scan the QR code with your phone.",
   "@accountWaitingHint": {
     "description": "Hint under the QR code of the sign-in page."
   },

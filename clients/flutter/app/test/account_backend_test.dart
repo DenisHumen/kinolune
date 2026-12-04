@@ -110,6 +110,28 @@ void main() {
     expect(server.requests.last, 'POST v1/auth/logout');
   });
 
+  test('the start brings the confirmation code for the sign-in page', () async {
+    final backend = HttpAccountBackend(server.baseUrl);
+    final r = await backend.startBrowserSignIn(AccountProvider.google);
+    expect(r.userCode, 'BCDF-GHJK');
+    expect(r.url.toString(), isNot(contains('BCDF')));
+    // Anything but a short plain code never reaches the screen; without
+    // one the sign-in still starts.
+    for (final odd in <Object?>[
+      null,
+      '',
+      42,
+      '<b>BCDF</b>',
+      'bcdf-ghjk',
+      'BCDF-GHJK-LMNP-QRST',
+      'BCDF GHJK',
+    ]) {
+      server.userCode = odd;
+      final r = await backend.startBrowserSignIn(AccountProvider.apple);
+      expect(r.userCode, isNull, reason: '$odd');
+    }
+  });
+
   test('a cancelled browser sign-in reports denied', () async {
     server.deny = true;
     final c = controller();

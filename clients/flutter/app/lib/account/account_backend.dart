@@ -17,6 +17,10 @@
 // has finished there (like a device-code flow). No provider SDK and no
 // callback scheme is needed, so it works on desktops ("through the
 // browser", ROADMAP SUB-010), on F-Droid builds and on TVs (QR code later).
+// The app shows a short confirmation code from the start; the sign-in page
+// asks for it before it goes on to Apple or Google, so a sign-in link sent
+// by somebody else is useless without this screen (link phishing, login
+// CSRF; ADR-0222 §3).
 // The native Apple and Google sheets plug in through [signInWithIdToken].
 
 import 'dart:async';
@@ -215,6 +219,7 @@ class BrowserSignIn {
     this.provider = AccountProvider.google,
     this.interval = const Duration(seconds: 2),
     this.expiresIn = const Duration(minutes: 10),
+    this.userCode,
   });
 
   final String requestId;
@@ -222,6 +227,10 @@ class BrowserSignIn {
 
   /// The page to open (our backend, which redirects to Apple or Google).
   final Uri url;
+
+  /// The confirmation code the user enters on that page (`XXXX-XXXX`);
+  /// null when the backend did not send one.
+  final String? userCode;
   final Duration interval;
   final Duration expiresIn;
 }
@@ -582,6 +591,9 @@ class HttpAccountBackend implements AccountBackend {
     );
   }
 
+  /// What a confirmation code from the backend may look like.
+  static final userCodePattern = RegExp(r'^[A-Z0-9]{2,8}(-[A-Z0-9]{2,8})?$');
+
   @override
   Future<BrowserSignIn> startBrowserSignIn(AccountProvider provider) async {
     final j = await _call('POST', 'v1/auth/${provider.wire}/browser', body: {});
@@ -589,10 +601,14 @@ class HttpAccountBackend implements AccountBackend {
     if (j['request_id'] is! String || url == null || !isAllowedBase(url)) {
       throw const AccountException('server', 'bad sign-in page');
     }
+    final code = j['user_code'];
     return BrowserSignIn(
       requestId: j['request_id']! as String,
       provider: provider,
       url: url,
+      // Only short plain codes are shown: nothing else of the answer
+      // reaches the screen.
+      userCode: code is String && userCodePattern.hasMatch(code) ? code : null,
       interval: Duration(seconds: (j['interval_s'] as num?)?.toInt() ?? 2),
       expiresIn: Duration(seconds: (j['expires_in_s'] as num?)?.toInt() ?? 600),
     );
