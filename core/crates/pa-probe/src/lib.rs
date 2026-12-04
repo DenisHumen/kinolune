@@ -47,7 +47,11 @@
 //!
 //! [`AudioReader`] (PLAY-011) decodes a time range of the main audio
 //! stream to mono samples for audio fingerprints (`pa-skip`); it shares
-//! the lazily loaded decoder functions.
+//! the lazily loaded decoder functions. [`AudioReader::read_pcm`]
+//! (MUS-008) decodes the whole stream in order to interleaved `f32` with
+//! every channel, for the `pa-audio` music engine; FFmpeg's own encoder
+//! delay and padding trimming (LAME/Xing header, MP4 edit lists and the
+//! priming of `iTunSMPB`, Opus pre-skip and end trimming) stays in effect.
 //!
 //! [`Ffmpeg::remux`] (TWI-017) copies downloaded HLS segments into one MKV
 //! or MP4 with tags, chapters (from an `ffmetadata` file) and attachments,
@@ -66,7 +70,7 @@ pub mod store;
 mod sys;
 mod window;
 
-pub use audio::{AudioOptions, AudioReader};
+pub use audio::{AudioOptions, AudioReader, PcmFormat};
 pub use error::{ProbeError, ProbeErrorKind};
 pub use frames::{FrameGrabber, Grab, GrabOptions, VideoFrame};
 pub use library::{Ffmpeg, LIB_DIR_ENV, file_name};
