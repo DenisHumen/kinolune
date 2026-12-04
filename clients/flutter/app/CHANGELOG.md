@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-alpha.26](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.25...app-v0.1.0-alpha.26) (2026-12-04)
+
+
+### Исправления · Bug Fixes
+
+* **lib:** the library opens again after the update from alpha.24 — seven released migrations restored and frozen; Twitch sign-in is back ([#679](https://github.com/DenisHumen/kinolune/issues/679))
+
 ## [0.1.0-alpha.25](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.24...app-v0.1.0-alpha.25) (2026-12-04)
 
 
