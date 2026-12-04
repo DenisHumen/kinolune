@@ -34,6 +34,10 @@ import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_library_view.dart' show playArchiveFile;
 import 'twitch_widgets.dart';
 
+/// How long a stream opened right after start waits for the player
+/// registrations (BUG-061); then the route is decided with what is there.
+const twitchPlayersWait = Duration(seconds: 5);
+
 Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
   var target = asked;
   final services = Services.read(context);
@@ -59,6 +63,16 @@ Future<void> playTwitch(BuildContext context, TwitchPlayTarget asked) async {
         startAt: Duration(milliseconds: plan.startMs),
       );
     }
+  }
+  // BUG-061: a link of the cold start (a `kinolune://twitch/…` argument, a
+  // "live now" notification) comes before the embed has checked its
+  // runtime: the route is decided once that check is over.
+  if (!twitch.playersSettled) {
+    await twitch.whenPlayersSettled.timeout(
+      twitchPlayersWait,
+      onTimeout: () => debugPrint('Twitch players not ready in time'),
+    );
+    if (!context.mounted) return;
   }
   final l = context.l10n;
   switch (twitch.playRoute) {

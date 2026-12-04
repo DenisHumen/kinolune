@@ -7,9 +7,9 @@
 # it never rebuilds anything.
 #
 #   bundle.sh linux <libsmb2-out> <flutter-linux-bundle>
-#       Copy libsmb2.so.1 into <bundle>/lib and its licence texts and
+#       Copy libsmb2.so.7 into <bundle>/lib and its licence texts and
 #       BUILDINFO into <bundle>/licenses/libsmb2. pa-smb2 looks for
-#       lib/libsmb2.so.1 next to the executable first (bundled_paths).
+#       lib/libsmb2.so.7 next to the executable first (bundled_paths).
 #
 #   bundle.sh android <jniLibs-dir> <libsmb2-out>...
 #       Copy lib/libsmb2.so of each android-<abi> artifact into
@@ -54,11 +54,11 @@ bundle_linux() {
     [ "$(target_of "$out")" = "$want" ] || die "$out is not a $want libsmb2 artifact (the bundle is $want)"
     # The real file, installed under its SONAME (what pa-smb2 opens).
     local f
-    f="$(readlink -f "$out/lib/libsmb2.so.1")" || true
-    [ -f "$f" ] || die "no lib/libsmb2.so.1 in $out"
-    install -m 0644 "$f" "$bundle/lib/libsmb2.so.1"
+    f="$(readlink -f "$out/lib/libsmb2.so.7")" || true
+    [ -f "$f" ] || die "no lib/libsmb2.so.7 in $out"
+    install -m 0644 "$f" "$bundle/lib/libsmb2.so.7"
     licences "$out" "$bundle/licenses/libsmb2"
-    log "lib/libsmb2.so.1, licenses/libsmb2"
+    log "lib/libsmb2.so.7, licenses/libsmb2"
 }
 
 bundle_android() {

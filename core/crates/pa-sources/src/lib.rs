@@ -72,6 +72,7 @@ mod nextcloud;
 mod playlists;
 mod plex;
 mod relocate;
+pub mod remote;
 pub mod setup;
 mod smb_browse;
 mod subsonic;

@@ -18,7 +18,7 @@
 # artifact> (tools/mpv, PLAY-002) our LGPL libmpv + FFmpeg go into lib/ via
 # tools/mpv/bundle.sh (needs patchelf), with their licences.
 # With PA_LIBSMB2_DIR=<libsmb2-linux-x86_64 (-arm64) artifact> (tools/libsmb2, LIB-019)
-# our LGPL libsmb2 goes into lib/libsmb2.so.1 the same way
+# our LGPL libsmb2 goes into lib/libsmb2.so.7 the same way
 # (tools/libsmb2/bundle.sh), with its licences.
 #
 # Needs: tar, gzip, curl, sha256sum. appimagetool and the AppImage runtime are
@@ -75,7 +75,7 @@ fi
 if [ -n "${PA_LIBMPV_DIR:-}" ]; then
     "$repo_root/tools/mpv/bundle.sh" linux "$PA_LIBMPV_DIR" "$bundle"
 fi
-# LGPL libsmb2 for SMB sources (LIB-019); pa-smb2 opens lib/libsmb2.so.1.
+# LGPL libsmb2 for SMB sources (LIB-019); pa-smb2 opens lib/libsmb2.so.7.
 if [ -n "${PA_LIBSMB2_DIR:-}" ]; then
     "$repo_root/tools/libsmb2/bundle.sh" linux "$PA_LIBSMB2_DIR" "$bundle"
 fi
