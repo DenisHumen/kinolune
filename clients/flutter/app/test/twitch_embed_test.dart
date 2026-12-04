@@ -81,17 +81,13 @@ class FakeEmbedSurface implements TwitchEmbedSurface {
     return s;
   }
 
-  void post(
-    String event, {
-    num? position,
-    num? duration,
-    bool? paused,
-  }) => onMessage(
-    '{"event":"$event"'
-    '${position == null ? '' : ',"position":$position'}'
-    '${duration == null ? '' : ',"duration":$duration'}'
-    '${paused == null ? '' : ',"paused":$paused'}}',
-  );
+  void post(String event, {num? position, num? duration, bool? paused}) =>
+      onMessage(
+        '{"event":"$event"'
+        '${position == null ? '' : ',"position":$position'}'
+        '${duration == null ? '' : ',"duration":$duration'}'
+        '${paused == null ? '' : ',"paused":$paused'}}',
+      );
 
   @override
   Widget build(BuildContext context) =>
@@ -426,7 +422,10 @@ void main() {
       // Three minutes on one frame (an ad break that holds the clock): no.
       await standStill(100, 180);
       expect(FakeEmbedSurface.created, hasLength(1));
-      expect(find.byKey(const ValueKey('twitch-embed-recovered')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('twitch-embed-recovered')),
+        findsNothing,
+      );
       // Past 200 s: a new embed (live edge) and the line above it.
       await standStill(100, 30, goOn: true);
       expect(FakeEmbedSurface.created, hasLength(2));
@@ -439,17 +438,20 @@ void main() {
       // The line goes away by itself.
       await t.pump(const Duration(seconds: 11));
       await settle(t, 2);
-      expect(find.byKey(const ValueKey('twitch-embed-recovered')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('twitch-embed-recovered')),
+        findsNothing,
+      );
 
       // Stuck again within the half hour: no reload loop, the line offers
       // the reload; it makes a new embed.
       await standStill(400, 210);
       expect(FakeEmbedSurface.created, hasLength(2));
-      expect(find.byKey(const ValueKey('twitch-embed-stalled')), findsOneWidget);
-      await _tap(
-        t,
-        find.byKey(const ValueKey('twitch-embed-stalled-reload')),
+      expect(
+        find.byKey(const ValueKey('twitch-embed-stalled')),
+        findsOneWidget,
       );
+      await _tap(t, find.byKey(const ValueKey('twitch-embed-stalled-reload')));
       expect(FakeEmbedSurface.created, hasLength(3));
       expect(find.byKey(const ValueKey('twitch-embed-stalled')), findsNothing);
       await t.pumpWidget(const SizedBox());

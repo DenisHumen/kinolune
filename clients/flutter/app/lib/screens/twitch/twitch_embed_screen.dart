@@ -348,6 +348,8 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
     if (_notice == _StallNotice.stuck) return;
     if (watchdog.takeReload()) {
       debugPrint('Twitch embed: the stream stands still, reloading');
+      // Reports of the old page until it is gone are not judged again.
+      watchdog.restart();
       _showNotice(_StallNotice.recovered);
       unawaited(_retry());
     } else {
