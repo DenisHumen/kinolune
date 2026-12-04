@@ -12,12 +12,17 @@
 // Windows and Linux have no menu bar: their windows keep the plain native
 // title bar (runner), as research 01 §4.10 asks. They get the menu's
 // shortcuts with Ctrl instead of ⌘ ([buildDesktopShortcuts]): Ctrl+1…7 for
-// the sections, Ctrl+F search, Ctrl+, settings, Ctrl+O sources.
+// the sections, Ctrl+F search, Ctrl+, settings, Ctrl+O sources; plus what
+// those systems have of their own: F11 fullscreen (both) and Ctrl+Q quit
+// (Linux; on Windows that is Alt+F4 of the system). On every desktop the
+// mouse's Back button is Back ([AppMenuBar]).
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitType;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,6 +46,18 @@ bool get appMenuPlatform => !kIsWeb && Platform.isMacOS;
 /// Whether this build takes the Ctrl shortcuts of the menu (Windows, Linux).
 bool get desktopShortcutsPlatform =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux);
+
+/// The desktop systems whose conventions differ (UI-022).
+enum DesktopOs { macos, windows, linux }
+
+/// The desktop this build runs on; null on phones, TV boxes and the web.
+DesktopOs? get currentDesktopOs {
+  if (kIsWeb) return null;
+  if (Platform.isMacOS) return DesktopOs.macos;
+  if (Platform.isWindows) return DesktopOs.windows;
+  if (Platform.isLinux) return DesktopOs.linux;
+  return null;
+}
 
 /// The shell the menu bar acts on and the sections it may open.
 class AppMenuModel extends ChangeNotifier {
@@ -93,6 +110,12 @@ abstract class AppMenuActions {
   void search();
   void back();
   void closeWindow();
+
+  /// The window fills the screen or leaves it (F11 on Windows and Linux).
+  void toggleFullscreen();
+
+  /// Quits the app (Ctrl+Q on Linux).
+  void quit();
   void playback(MediaSessionCommand command);
   void togglePlay();
   void openHelp();
@@ -137,11 +160,38 @@ class ShellMenuActions implements AppMenuActions {
   @override
   void search() => _shell?.openSearch();
 
+  /// Back as the system's Back does: the top route first (the player, a
+  /// dialog, a page over the shell), then the shell's own Back (its
+  /// section's pages, then Home). At Home with nothing open it does
+  /// nothing: Back never quits a desktop app.
   @override
-  void back() => _shell?.back();
+  void back() {
+    final shell = _shell;
+    if (shell == null) return;
+    unawaited(Navigator.of(shell.context, rootNavigator: true).maybePop());
+  }
 
   @override
   void closeWindow() => unawaited(_invokeWindow('close'));
+
+  /// Whether F11 made the window fullscreen. The video player's own F key
+  /// goes around it, so after that F11 may need a second press.
+  static bool _fullscreen = false;
+
+  @override
+  void toggleFullscreen() {
+    _fullscreen = !_fullscreen;
+    unawaited(setWindowFullscreen(_fullscreen));
+  }
+
+  @override
+  void quit() => unawaited(quitApp());
+
+  /// Cancelable: the app may still save its state as on closing the window.
+  /// Tests replace it (the test binding never exits).
+  @visibleForTesting
+  static Future<void> Function() quitApp = () =>
+      ServicesBinding.instance.exitApplication(AppExitType.cancelable);
 
   @override
   void playback(MediaSessionCommand command) => _session.send(command);
@@ -387,20 +437,27 @@ SingleActivator _ctrl(LogicalKeyboardKey key) =>
 /// there). Only the shown [sections] get their number. Playback, Back and
 /// Close stay with the player's keys, Esc and the window: Ctrl+P is print,
 /// Alt+← moves the caret in a text field, Ctrl+W/Alt+F4 belong to the
-/// window manager.
+/// window manager. Of [os]'s own: F11 fullscreen on both (macOS has ⌃⌘F in
+/// View), Ctrl+Q quit on Linux (GNOME and KDE apps; Windows has Alt+F4).
 Map<ShortcutActivator, VoidCallback> buildDesktopShortcuts({
   required AppMenuActions actions,
   required List<Section> sections,
+  DesktopOs os = DesktopOs.windows,
 }) => {
   for (final MapEntry(key: s, value: k) in kSectionShortcuts.entries)
     if (sections.contains(s)) _ctrl(k): () => actions.openSection(s),
   _ctrl(LogicalKeyboardKey.keyF): actions.search,
   _ctrl(LogicalKeyboardKey.comma): actions.openSettings,
   _ctrl(LogicalKeyboardKey.keyO): actions.openSources,
+  if (os != DesktopOs.macos)
+    const SingleActivator(LogicalKeyboardKey.f11): actions.toggleFullscreen,
+  if (os == DesktopOs.linux) _ctrl(LogicalKeyboardKey.keyQ): actions.quit,
 };
 
 /// The menu bar over the app (macOS only; elsewhere [child] as is, with
-/// the Ctrl shortcuts on Windows and Linux).
+/// the Ctrl shortcuts on Windows and Linux). With either, the mouse's Back
+/// button is Back (not on TV, phones and tablets: Android turns it into
+/// the system Back itself).
 class AppMenuBar extends StatelessWidget {
   const AppMenuBar({
     super.key,
@@ -409,6 +466,7 @@ class AppMenuBar extends StatelessWidget {
     this.actions,
     this.model,
     this.shortcuts,
+    this.os,
   });
 
   final Widget child;
@@ -421,6 +479,10 @@ class AppMenuBar extends StatelessWidget {
   final AppMenuActions? actions;
   final AppMenuModel? model;
 
+  /// Whose keys the Ctrl shortcuts follow; defaults to [currentDesktopOs]
+  /// (Windows when that is none, as in tests).
+  final DesktopOs? os;
+
   @override
   Widget build(BuildContext context) {
     final menuBar = enabled ?? appMenuPlatform;
@@ -428,20 +490,34 @@ class AppMenuBar extends StatelessWidget {
     if (!menuBar && !keys) return child;
     final m = model ?? AppMenuModel.instance;
     final a = actions ?? ShellMenuActions(m);
-    if (keys) {
-      // Before there is a shell (onboarding, profile picker) the keys do
-      // nothing, as the menu items are disabled then.
-      return ListenableBuilder(
-        listenable: m,
-        builder: (context, child) => CallbackShortcuts(
-          bindings: m.shell == null
-              ? const {}
-              : buildDesktopShortcuts(actions: a, sections: m.sections),
-          child: child!,
-        ),
-        child: child,
-      );
-    }
+    return _MouseBack(
+      model: m,
+      actions: a,
+      child: keys ? _keys(m, a) : _menuBar(m, a),
+    );
+  }
+
+  Widget _keys(AppMenuModel m, AppMenuActions a) {
+    final desktop = os ?? currentDesktopOs ?? DesktopOs.windows;
+    // Before there is a shell (onboarding, profile picker) the keys do
+    // nothing, as the menu items are disabled then.
+    return ListenableBuilder(
+      listenable: m,
+      builder: (context, child) => CallbackShortcuts(
+        bindings: m.shell == null
+            ? const {}
+            : buildDesktopShortcuts(
+                actions: a,
+                sections: m.sections,
+                os: desktop,
+              ),
+        child: child!,
+      ),
+      child: child,
+    );
+  }
+
+  Widget _menuBar(AppMenuModel m, AppMenuActions a) {
     return ListenableBuilder(
       listenable: m,
       builder: (context, child) => PlatformMenuBar(
@@ -456,4 +532,30 @@ class AppMenuBar extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// The mouse's Back button (X1 on Windows, button 8 on Linux, button 4 on
+/// macOS) is Back, as in a browser or a file manager; before there is a
+/// shell it does nothing, as the keys.
+class _MouseBack extends StatelessWidget {
+  const _MouseBack({
+    required this.model,
+    required this.actions,
+    required this.child,
+  });
+
+  final AppMenuModel model;
+  final AppMenuActions actions;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (e) {
+      if (e.kind != PointerDeviceKind.mouse) return;
+      if (e.buttons & kBackMouseButton == 0) return;
+      if (model.shell == null) return;
+      actions.back();
+    },
+    child: child,
+  );
 }
