@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Kinolune website (SITE-001, ADR-NNNN). Static build for GitHub Pages.
+// Kinolune website (SITE-001, ADR-0175). Static build for GitHub Pages.
 //
 // The site lives at the root of the project's Pages artifact, next to the
 // APT/DNF repositories (/apt, /rpm, /kinolune.asc) that linux-repo.yml adds

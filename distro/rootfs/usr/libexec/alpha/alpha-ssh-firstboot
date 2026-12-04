@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: MPL-2.0
 # Kinolune OS (DIST-018): SSH is off by default. Runs once, at the first boot
-# of a system or of the first image with this rule (ADR-NNNN):
+# of a system or of the first image with this rule (ADR-0172):
 #
 # - fresh install with keys: the installer left /var/lib/alpha/ssh-keys-at-install
 #   (keys in the answers), or the system was installed by `bootc install

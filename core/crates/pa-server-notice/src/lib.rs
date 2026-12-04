@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! "New Kinolune server found — tap to set up" (SRV-023, ADR-NNNN).
+//! "New Kinolune server found — tap to set up" (SRV-023, ADR-0192).
 //!
 //! A fresh server without an owner announces TXT `setup=1` on mDNS
 //! (SRV-021). This crate turns that into a notification on devices where

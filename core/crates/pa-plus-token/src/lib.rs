@@ -50,6 +50,16 @@ pub const CLOCK_SKEW_MS: i64 = 5 * 60 * 1000;
 /// backend and a service).
 pub const EXPIRY_LEEWAY_MS: i64 = 60 * 1000;
 
+/// Longest life (`exp_ms - iat_ms`) of an entitlement token a verifier
+/// accepts. The backend issues them for about a day; a token that claims
+/// to live for years is refused whoever signed it, so one bad signature
+/// (a bug, a leaked key before its `kid` is revoked) cannot be kept
+/// forever.
+pub const MAX_APP_TOKEN_LIFE_MS: i64 = 8 * 24 * 3600 * 1000;
+
+/// Longest life of a service token a verifier accepts (issued for minutes).
+pub const MAX_SERVICE_TOKEN_LIFE_MS: i64 = 2 * 3600 * 1000;
+
 /// Audience of the entitlement token the app shows its interface from.
 pub const AUD_APP: &str = "kinolune-app";
 
@@ -112,8 +122,29 @@ impl Claims {
     }
 
     /// Kinolune+ is still shown at `now_ms` counting the offline grace.
+    ///
+    /// A clock set back to before the token was issued shows nothing: the
+    /// grace period cannot be stretched by turning the clock back past
+    /// `iat_ms` (it is still only the interface; services decide
+    /// themselves).
     pub fn plus_with_grace_at(&self, now_ms: i64) -> bool {
-        self.plan == Plan::Plus && self.grace_until_ms.is_none_or(|g| now_ms < g)
+        self.plan == Plan::Plus
+            && now_ms.saturating_add(CLOCK_SKEW_MS) >= self.iat_ms
+            && self.grace_until_ms.is_none_or(|g| now_ms < g)
+    }
+
+    /// The token was issued to this account and, if it is bound to a
+    /// device, to this device key. The app shows Kinolune+ only from its
+    /// own token: one copied from another account or another device of the
+    /// same account is not it. `device_thumbprint` is
+    /// [`DeviceKey::thumbprint`] of the key on this device, if it has one.
+    pub fn issued_to(&self, account_id: &str, device_thumbprint: Option<&str>) -> bool {
+        self.sub == account_id
+            && match (self.cnf.as_deref(), device_thumbprint) {
+                (None, _) => true,
+                (Some(cnf), Some(own)) => cnf == own,
+                (Some(_), None) => false,
+            }
     }
 
     /// The token names this feature in `ent`.
@@ -287,13 +318,23 @@ impl Verifier {
     }
 
     /// Full check at `now_ms`: signature, version, audience, binding, not
-    /// expired (with [`EXPIRY_LEEWAY_MS`]), not issued in the future.
+    /// expired (with [`EXPIRY_LEEWAY_MS`]), not issued in the future, and
+    /// a life no longer than [`MAX_APP_TOKEN_LIFE_MS`] /
+    /// [`MAX_SERVICE_TOKEN_LIFE_MS`].
     pub fn verify(&self, token: &str, now_ms: i64) -> Result<Claims, TokenError> {
         let claims = self.verify_signature(token)?;
         if claims.iat_ms > now_ms.saturating_add(CLOCK_SKEW_MS) {
             return Err(TokenError::NotYetValid);
         }
         if claims.exp_ms <= claims.iat_ms {
+            return Err(TokenError::Malformed);
+        }
+        let max_life = if self.require_binding {
+            MAX_SERVICE_TOKEN_LIFE_MS
+        } else {
+            MAX_APP_TOKEN_LIFE_MS
+        };
+        if claims.exp_ms.saturating_sub(claims.iat_ms) > max_life {
             return Err(TokenError::Malformed);
         }
         if now_ms >= claims.exp_ms.saturating_add(EXPIRY_LEEWAY_MS) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// LIB-028 (ADR-NNNN): «Закинуть файл — и он сразу виден на всех
+// LIB-028 (ADR-0173): «Закинуть файл — и он сразу виден на всех
 // устройствах». A file dropped into the library (LIB-027) is recognized
 // before it is copied and shows up at once in the library of every device
 // of the family as a grey card with a live bar: «Копируется с <устройства>

@@ -32,7 +32,7 @@
 //!   reading something twice is harmless.
 //! - Op lines are [`outbox::encode`] payloads, the same versioned JSON as
 //!   on the LAN. Secrets never go there ([`for_folder`]).
-//! - BUG-040 (ADR-NNNN): anyone who can write to the share can put a
+//! - BUG-040 (ADR-0198): anyone who can write to the share can put a
 //!   journal there, so every op line is signed by the device key of its
 //!   writer: the payload ends with `"sig":"<Ed25519, hex>"` over the family
 //!   id, the device id and the payload before it ([`FolderTrust`]). A

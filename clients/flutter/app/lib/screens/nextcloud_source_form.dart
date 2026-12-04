@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Adding a Nextcloud (NET-025, ADR-NNNN). The user types only the server
+// Adding a Nextcloud (NET-025, ADR-0202). The user types only the server
 // address; the core finds the server and its login page opens in the
 // browser. The user signs in there (two-factor, SSO, whatever the server
 // has) and allows access; this form waits and then shows who signed in

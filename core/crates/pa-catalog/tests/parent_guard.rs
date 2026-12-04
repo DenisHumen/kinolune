@@ -99,7 +99,7 @@ fn assert_all_denied(h: &Home, token: Option<&str>) {
         cat.set_user_certification(ItemRef::Movie(1), Some(0), token),
         "parent rating",
     );
-    // Management outside the catalog (TWI-019 record rules, ADR-NNNN).
+    // Management outside the catalog (TWI-019 record rules, ADR-0071).
     denied(cat.authorize_parent(token), "record rules");
     // Leaving the kid profile for one without a PIN.
     denied(cat.switch_profile(h.sam.id, None, token), "leave");

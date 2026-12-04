@@ -6,7 +6,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// PKG-018 (ADR-NNNN): the build flavor (ADR-0041) is `--dart-define=KINOLUNE_FLAVOR`, which Flutter hands to Gradle base64-encoded
+// PKG-018 (ADR-0088): the build flavor (ADR-0041) is `--dart-define=KINOLUNE_FLAVOR`, which Flutter hands to Gradle base64-encoded
 // in the `dart-defines` property. Full builds get the in-app updater (src/full: REQUEST_INSTALL_PACKAGES and PackageInstaller); store
 // builds get a no-op stub (src/store) instead, so neither the permission nor the installer code is in them. Default: store, as in Dart.
 val dartDefines: List<String> = (project.findProperty("dart-defines") as String?).orEmpty()
@@ -88,11 +88,11 @@ flutter {
 dependencies {
     // TWI-009: java.time for flutter_local_notifications on old Android.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-    // NET-019 (ADR-NNNN): background downloads — the notification and the WorkManager kick (Apache-2.0; the
+    // NET-019 (ADR-0072): background downloads — the notification and the WorkManager kick (Apache-2.0; the
     // workmanager plugin of TWI-009 already brings the same WorkManager).
     implementation("androidx.core:core:1.19.0")
     implementation("androidx.work:work-runtime:2.11.2")
-    // PLAY-AND-009 (ADR-NNNN): the system Watch Next row of Android TV and Google TV (Apache-2.0).
+    // PLAY-AND-009 (ADR-0078): the system Watch Next row of Android TV and Google TV (Apache-2.0).
     implementation("androidx.tvprovider:tvprovider:1.1.0")
     // PLAY-012 (ADR-0153): Google Cast sender with the Default Media Receiver (proprietary Google APIs terms; not in F-Droid
     // builds) and the media router that lists the devices (Apache-2.0).

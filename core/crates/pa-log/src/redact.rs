@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Redaction of user paths and secrets (CORE-008, ADR-NNNN).
+//! Redaction of user paths and secrets (CORE-008, ADR-0082).
 //!
 //! Every line goes through [`Redactor::redact`] before it reaches a log
 //! file, a crash report or the diagnostic report. The rules are

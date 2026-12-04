@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-016 (ADR-NNNN): Kinolune+ through RevenueCat — StoreKit 2 on Apple
+// SUB-016 (ADR-0220): Kinolune+ through RevenueCat — StoreKit 2 on Apple
 // platforms, Google Play Billing on Android. The SDK is configured lazily
 // on the first call, so a build that never opens the paywall never talks
 // to the store.

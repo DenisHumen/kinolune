@@ -4,6 +4,7 @@
 // never talk to a store or the network.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'backend.dart';
 import 'models.dart';
@@ -178,6 +179,92 @@ class FakeTokenExchange implements EntitlementTokenExchange {
       plan: 'plus',
       expiresAt: now.add(const Duration(days: 1)),
       graceUntil: now.add(const Duration(days: 8)),
+      accountId: proof.appUserId,
+    );
+  }
+}
+
+/// A stand-in for the core's token check in tests: [issue] makes tokens
+/// `fake1.<base64url(claims JSON)>` with the claims of `pa-plus-token`, and
+/// [verify] reads them with the same rules (expiry, issued in the future,
+/// [revoked] keys). No cryptography: never use it outside tests.
+class FakeTokenVerifier implements EntitlementTokenVerifier {
+  /// Tokens issued with a key id in here fail as `unknown_key`.
+  final revoked = <String>{};
+
+  /// Every verify call: (token, allowExpired).
+  final calls = <(String, bool)>[];
+
+  static const _skew = Duration(minutes: 5);
+
+  /// A token as our backend would sign it.
+  static String issue({
+    required String accountId,
+    bool plus = true,
+    DateTime? until,
+    DateTime? graceUntil,
+    required DateTime issuedAt,
+    required DateTime expiresAt,
+    String kid = 'test',
+  }) {
+    final claims = {
+      'sub': accountId,
+      'plan': plus ? 'plus' : 'free',
+      'until_ms': until?.millisecondsSinceEpoch,
+      'grace_until_ms': graceUntil?.millisecondsSinceEpoch,
+      'iat_ms': issuedAt.millisecondsSinceEpoch,
+      'exp_ms': expiresAt.millisecondsSinceEpoch,
+    };
+    final body = base64Url.encode(utf8.encode(jsonEncode(claims)));
+    return 'fake1.$kid.${body.replaceAll('=', '')}';
+  }
+
+  @override
+  EntitlementToken verify(
+    String token, {
+    required DateTime now,
+    bool allowExpired = false,
+  }) {
+    calls.add((token, allowExpired));
+    final parts = token.split('.');
+    if (parts.length != 3) throw const TokenVerificationException('malformed');
+    if (parts[0] != 'fake1') throw const TokenVerificationException('version');
+    if (revoked.contains(parts[1])) {
+      throw const TokenVerificationException('unknown_key');
+    }
+    final Map<String, Object?> c;
+    try {
+      c =
+          jsonDecode(
+                utf8.decode(base64Url.decode(base64Url.normalize(parts[2]))),
+              )
+              as Map<String, Object?>;
+    } on Object {
+      throw const TokenVerificationException('malformed');
+    }
+    DateTime? at(String k) => switch (c[k]) {
+      final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+      _ => null,
+    };
+    final iat = at('iat_ms')!;
+    final exp = at('exp_ms')!;
+    if (!allowExpired) {
+      if (iat.isAfter(now.add(_skew))) {
+        throw const TokenVerificationException('not_yet_valid');
+      }
+      if (!now.isBefore(exp)) throw const TokenVerificationException('expired');
+    }
+    final plus = c['plan'] == 'plus';
+    final until = at('until_ms');
+    final grace = at('grace_until_ms');
+    return EntitlementToken(
+      token: token,
+      plan: plus ? 'plus' : 'free',
+      expiresAt: exp,
+      until: until,
+      graceUntil: grace,
+      accountId: c['sub'] as String?,
+      lifetime: plus && until == null && grace == null,
     );
   }
 }

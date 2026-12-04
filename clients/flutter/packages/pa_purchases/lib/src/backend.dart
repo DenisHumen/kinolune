@@ -2,7 +2,7 @@
 //
 // SUB-016: the seam between the paywall and a store SDK. The app talks only
 // to [PurchaseBackend]; the RevenueCat implementation lives in the
-// `pa_store_billing` variant that store builds link (ADR-NNNN), tests use
+// `pa_store_billing` variant that store builds link (ADR-0220), tests use
 // `FakePurchaseBackend`.
 
 import 'models.dart';

@@ -22,7 +22,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * In-app updates of the full flavor (PKG-018, ADR-NNNN), channel `app.kinolune/updates` on the app's engine. Compiled into
+ * In-app updates of the full flavor (PKG-018, ADR-0088), channel `app.kinolune/updates` on the app's engine. Compiled into
  * full builds only (src/full, build.gradle.kts), together with REQUEST_INSTALL_PACKAGES.
  *
  * * `deviceInfo()` — `{abis: Build.SUPPORTED_ABIS, canInstall, metered}`: the ABI picks the release APK, `canInstall` is

@@ -9,7 +9,7 @@
 //! API of their common ancestor, and the differences (headers, user-scoped
 //! paths, no Quick Connect, chapter markers in place of media segments,
 //! BIF in place of trickplay sheets) are switched inside the client
-//! (ADR-NNNN).
+//! (ADR-0077).
 //!
 //! What it covers:
 //!
@@ -35,7 +35,7 @@
 //! needs an async runtime or a template set of its own, and every server
 //! release changes it; the DTOs here read only the fields we need, ignore
 //! the rest and treat `null` as a default, which keeps old and new servers
-//! working (ADR-NNNN).
+//! working (ADR-0075).
 //!
 //! Secrets: the access token is a [`Token`] whose `Debug` hides it; error
 //! texts never contain URLs (a URL may carry `api_key`).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Several equal servers in one library (SRV-022, ADR-NNNN «Семья
+//! Several equal servers in one library (SRV-022, ADR-0193 «Семья
 //! серверов»): the catalogs of the servers are united on the client
 //! ([`crate::family::Family`] reads them and calls [`unite`]).
 //!

@@ -171,7 +171,7 @@ fn sums_parse_like_sha256sum_output() {
 
 #[test]
 fn without_a_release_key_the_signature_is_not_checked() {
-    // The hook stays a no-op until the owner publishes a key (ADR-NNNN).
+    // The hook stays a no-op until the owner publishes a key (ADR-0088).
     let r = release(b"payload");
     for sig in [None, Some(""), Some("garbage")] {
         let v = verify_artifact(&r.asset, ASSET, &r.sums, sig, None).unwrap();

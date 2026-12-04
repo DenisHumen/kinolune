@@ -15,7 +15,7 @@ name = "alpha-media"
 path = "src/main.rs"
 
 # TLS is rustls with the ring provider only (openssl is banned by deny.toml);
-# rcgen makes the self-signed certificate (SRV-004, ADR-NNNN).
+# rcgen makes the self-signed certificate (SRV-004, ADR-0029).
 [features]
 # Entry points for the cargo-fuzz targets in core/fuzz (SRV-017): parsers of
 # what a client or a media file sends, without a running server.

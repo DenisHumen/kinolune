@@ -9,7 +9,6 @@ import 'api/app_update.dart';
 import 'api/audiobooks.dart';
 import 'api/availability.dart';
 import 'api/cloud.dart';
-import 'api/cloud_device.dart';
 import 'api/content_kind.dart';
 import 'api/details.dart';
 import 'api/diagnostics.dart';
@@ -36,6 +35,7 @@ import 'api/nextcloud.dart';
 import 'api/offline.dart';
 import 'api/personal_media.dart';
 import 'api/plex.dart';
+import 'api/plus_token.dart';
 import 'api/profiles.dart';
 import 'api/recognition.dart';
 import 'api/remote_config.dart';
@@ -1062,12 +1062,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_box_autoadd_u_8(dynamic raw);
-
-  @protected
-  CloudDeviceError dco_decode_cloud_device_error(dynamic raw);
-
-  @protected
-  CloudDeviceKeyInfo dco_decode_cloud_device_key_info(dynamic raw);
 
   @protected
   CoreAiringStatus dco_decode_core_airing_status(dynamic raw);
@@ -2656,6 +2650,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformSecretReply dco_decode_platform_secret_reply(dynamic raw);
 
   @protected
+  PlusTokenClaims dco_decode_plus_token_claims(dynamic raw);
+
+  @protected
+  PlusTokenError dco_decode_plus_token_error(dynamic raw);
+
+  @protected
   (String, String) dco_decode_record_string_string(dynamic raw);
 
   @protected
@@ -3734,14 +3734,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
-
-  @protected
-  CloudDeviceError sse_decode_cloud_device_error(SseDeserializer deserializer);
-
-  @protected
-  CloudDeviceKeyInfo sse_decode_cloud_device_key_info(
-    SseDeserializer deserializer,
-  );
 
   @protected
   CoreAiringStatus sse_decode_core_airing_status(SseDeserializer deserializer);
@@ -5842,6 +5834,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PlusTokenClaims sse_decode_plus_token_claims(SseDeserializer deserializer);
+
+  @protected
+  PlusTokenError sse_decode_plus_token_error(SseDeserializer deserializer);
+
+  @protected
   (String, String) sse_decode_record_string_string(
     SseDeserializer deserializer,
   );
@@ -7147,18 +7145,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_cloud_device_error(
-    CloudDeviceError self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_cloud_device_key_info(
-    CloudDeviceKeyInfo self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_core_airing_status(
@@ -9932,6 +9918,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_platform_secret_reply(
     PlatformSecretReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plus_token_claims(
+    PlusTokenClaims self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plus_token_error(
+    PlusTokenError self,
     SseSerializer serializer,
   );
 

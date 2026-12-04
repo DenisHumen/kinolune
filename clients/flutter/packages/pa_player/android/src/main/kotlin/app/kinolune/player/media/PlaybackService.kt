@@ -41,7 +41,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     /**
-     * The app was swiped away from Recents (ADR-NNNN). The app keeps its Flutter engine (and the libmpv players in
+     * The app was swiped away from Recents (ADR-0068). The app keeps its Flutter engine (and the libmpv players in
      * it) alive without the activity while music owns the session, so music goes on and the notification keeps
      * controlling it; a video or a live stream is stopped and the service with it.
      */
@@ -52,7 +52,7 @@ class PlaybackService : MediaSessionService() {
     /**
      * Media3 (1.11) only marks a dismissed notification and keeps the player as it is. The user swiped our
      * (paused) notification away: that is "stop" for us, so music leaves the session and an app without UI lets its
-     * engine go (ADR-NNNN). The notification can be swiped only once it is no longer in the foreground (paused for
+     * engine go (ADR-0068). The notification can be swiped only once it is no longer in the foreground (paused for
      * longer than [DEFAULT_FOREGROUND_SERVICE_TIMEOUT_MS]).
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

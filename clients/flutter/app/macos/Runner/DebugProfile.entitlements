@@ -3,7 +3,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!--
   Direct-download build (GitHub Releases), ad-hoc signed: no App Sandbox
-  (ADR-NNNN). The library keeps folder paths between launches, and the app
+  (ADR-0089). The library keeps folder paths between launches, and the app
   has no security-scoped bookmarks yet, so a sandboxed build would lose access
   to every folder after a restart. The sandbox keys below are what a future
   sandboxed (App Store) build needs; they have no effect while the sandbox is

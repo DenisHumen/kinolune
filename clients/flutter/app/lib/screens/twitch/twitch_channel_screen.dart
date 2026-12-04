@@ -269,7 +269,7 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
                       : l.twitchAddFavorite,
                   onPressed: () => twitch.toggleFavorite(c),
                 ),
-                // TWI-033: follow on Twitch (signed in only, ADR-NNNN).
+                // TWI-033: follow on Twitch (signed in only, ADR-0177).
                 if (twitch.account != null) TwitchFollowButton(channel: c),
                 // TWI-009: the favourite's "X is live" bell.
                 if (fav)

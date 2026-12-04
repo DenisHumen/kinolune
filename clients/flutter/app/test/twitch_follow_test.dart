@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Follow and unfollow from the app (TWI-033, ADR-NNNN) over the fake
+// Follow and unfollow from the app (TWI-033, ADR-0177) over the fake
 // Helix: Helix can only read follows, so a press adds the channel to the
 // Kinolune favourites and opens its page on Twitch (the link opener is
 // faked); coming back to the app reads `channels/followed` again and the

@@ -17,7 +17,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import java.io.File
 
 /**
- * A Media3 [Player] that plays nothing itself (PLAY-AND-008, ADR-NNNN): it mirrors the state of our libmpv
+ * A Media3 [Player] that plays nothing itself (PLAY-AND-008, ADR-0065): it mirrors the state of our libmpv
  * engine, which the Dart player reports ([update]), and turns what the session asks for (notification, lock
  * screen, Bluetooth and wired headset buttons, Android Auto / Wear later) into commands for Dart ([onCommand]:
  * `play`, `pause`, `seek` with `positionMs`, `next`, `previous`, `stop`).

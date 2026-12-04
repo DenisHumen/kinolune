@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # SPDX-License-Identifier: MPL-2.0
 #
-# Kinolune media server image (SRV-018, ADR-NNNN): a static musl build of
+# Kinolune media server image (SRV-018, ADR-0184): a static musl build of
 # `alpha-media` on Alpine, with our LGPL FFmpeg for transcoding (SRV-008). Build from the repository root:
 #
 #   docker build -f packaging/server/Dockerfile -t kinolune-server .
@@ -46,7 +46,7 @@ RUN --mount=type=cache,id=kinolune-cargo-registry,target=/usr/local/cargo/regist
       > /out/passwd \
  && printf '%s\n' 'root:x:0:root' 'kinolune:x:10001:' > /out/group
 
-# FFmpeg for transcoding (SRV-008, ADR-NNNN): our LGPL-2.1+ `ffmpeg` and
+# FFmpeg for transcoding (SRV-008, ADR-0191): our LGPL-2.1+ `ffmpeg` and
 # `ffprobe` (tools/ffmpeg/server.sh), built on the runtime's Alpine against
 # its dav1d, openh264 (BSD), zimg (WTFPL, `zscale` for HDR tone mapping,
 # SRV-009), libva/libdrm (MIT) and zlib. Never Alpine's own

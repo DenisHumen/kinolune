@@ -10,7 +10,7 @@ repository.workspace = true
 publish.workspace = true
 
 # libsmb2 is LGPL: it is never linked at build time. `libloading` opens the
-# shared library from tools/libsmb2 at run time (ADR-NNNN), so the workspace
+# shared library from tools/libsmb2 at run time (ADR-0033), so the workspace
 # builds and tests without it, and the library stays a replaceable file.
 [dependencies]
 libloading.workspace = true

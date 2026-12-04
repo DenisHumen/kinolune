@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Nextcloud on top of [`pa_vfs_webdav`] (NET-025, ADR-NNNN).
+//! Nextcloud on top of [`pa_vfs_webdav`] (NET-025, ADR-0202).
 //!
 //! A Nextcloud source is a WebDAV source whose server is known to be
 //! Nextcloud (or ownCloud, where the API is the same). This crate adds

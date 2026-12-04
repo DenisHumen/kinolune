@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Where in-app notices come from (UI-026, ADR-NNNN). Only events the app
+// Where in-app notices come from (UI-026, ADR-0090). Only events the app
 // already has, no requests of its own: the library's "recently added"
 // queries (they re-run when the library changes, so a scan by hand or by
 // the watcher shows up), the takeovers of pa-sync (another device of the

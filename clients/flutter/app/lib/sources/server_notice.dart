@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // «Найден новый сервер Kinolune — нажмите, чтобы настроить» (SRV-023,
-// ADR-NNNN). Every path — the desktop agent, the Android LAN check, a push
+// ADR-0192). Every path — the desktop agent, the Android LAN check, a push
 // (Kinolune+, later), the event of an already set-up server, the banner of
 // the open app — ends in one link, `kinolune://setup?server=<id>`. It
 // carries only the server's TXT `id`: the app looks the server up on its

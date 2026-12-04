@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Certificate pinning for our media server (SRV-004, ADR-NNNN).
+//! Certificate pinning for our media server (SRV-004, ADR-0029).
 //!
 //! The server presents a self-signed certificate and announces its
 //! fingerprint in the TXT entry `fp` of `_projectalpha._tcp`

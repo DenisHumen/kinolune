@@ -76,7 +76,7 @@ pub struct RemoteConfig {
     pub updates: UpdatesConfig,
 }
 
-/// In-app updates of the full flavor (PKG-018, ADR-NNNN).
+/// In-app updates of the full flavor (PKG-018, ADR-0088).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UpdatesConfig {

@@ -8,7 +8,7 @@
 #
 # Emby Server is proprietary (Emby's terms of use: a personal,
 # non-commercial licence): this runs only on a developer's own machine and
-# is not part of CI (ADR-NNNN). Media are made with the ffmpeg inside the
+# is not part of CI (ADR-0077). Media are made with the ffmpeg inside the
 # Emby image (no ffmpeg on the host needed). The server runs as the
 # calling user and keeps its config and media in <work dir> (bind mounts,
 # no named volumes). Needs Docker, curl and python3. run.sh calls this,

@@ -32,7 +32,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * «Найден новый сервер Kinolune» on Android with the app closed (SRV-023, ADR-NNNN): a periodic WorkManager check
+ * «Найден новый сервер Kinolune» on Android with the app closed (SRV-023, ADR-0192): a periodic WorkManager check
  * (Android's minimum is 15 minutes; Doze may delay it) on Wi-Fi with the battery not low. It browses
  * `_projectalpha._tcp` with the system's NSD for [BROWSE_MS], and posts a notification for each server with TXT
  * `setup=1` that was not shown yet; a tap opens `kinolune://setup?server=<id>` in the app, which checks the LAN

@@ -37,7 +37,7 @@
 //! the control and every data connection are encrypted (`PROT P`). A
 //! self-signed NAS certificate is accepted only when pinned
 //! ([`TlsTrust::Pinned`], the `sha256:` format of WebDAV and our server).
-//! Design notes: ADR-NNNN.
+//! Design notes: ADR-0083.
 
 mod config;
 mod conn;

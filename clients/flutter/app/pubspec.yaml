@@ -31,7 +31,7 @@ dependencies:
     path: ../packages/pa_player_android
   # SUB-016: Kinolune+ purchases API; the store billing of this build is
   # pa_store_billing — none by default, RevenueCat in store release builds
-  # (pubspec_overrides.yaml, docs/dev/store-purchases.md, ADR-NNNN).
+  # (pubspec_overrides.yaml, docs/dev/store-purchases.md, ADR-0220).
   pa_purchases:
     path: ../packages/pa_purchases
   pa_store_billing:

@@ -61,7 +61,7 @@ const kDonationLinks = <DonationLink>[
   DonationLink('Ko-fi', ''),
 ];
 
-/// The subscription's checkout on the site (SUB-010, ADR-NNNN): Paddle
+/// The subscription's checkout on the site (SUB-010, ADR-0218): Paddle
 /// Billing, full builds only. Read only by `billing/plus_checkout.dart`
 /// behind `StorePayments.externalPaymentLinks`, so store builds do not
 /// contain it (tools/flavor/full-only-patterns.txt has the path).

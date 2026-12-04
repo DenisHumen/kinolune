@@ -22,7 +22,7 @@ import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
 /**
- * The WorkManager side of the background downloads (ADR-NNNN).
+ * The WorkManager side of the background downloads (ADR-0072).
  *
  * A periodic kick (every 15 min, on the network the downloads need and with the battery not low) is scheduled while
  * a download would go on by itself: after the process was killed it starts the app's Flutter engine again, whose

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The music queue survives an app restart (MUS-003, ADR-NNNN): the
+// The music queue survives an app restart (MUS-003, ADR-0063): the
 // player's snapshot (tracks, order, position, shuffle, repeat, source,
 // history) is kept per profile in Preferences as JSON and put back,
 // paused, on the next start. Tracks are found again by their library id,

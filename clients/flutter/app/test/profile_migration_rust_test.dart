@@ -40,7 +40,16 @@ void main() {
 
   tearDown(() async {
     await lib.close();
-    tmp.deleteSync(recursive: true);
+    // The core may still finish a background write (anime database update)
+    // right after close: retry the cleanup a few times instead of failing.
+    for (var i = 0; i < 5; i++) {
+      try {
+        if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+        break;
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    }
   });
 
   Future<AppServices> services(Preferences prefs) async {

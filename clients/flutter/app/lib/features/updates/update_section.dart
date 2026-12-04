@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // Updates in Settings → About and the banner across the app (PKG-018,
-// ADR-NNNN). The full flavor checks GitHub Releases and installs; store
+// ADR-0088). The full flavor checks GitHub Releases and installs; store
 // builds only point to their store.
 
 import 'dart:async';
