@@ -250,16 +250,19 @@ def toggle(on: bool) -> list[float]:
 
 
 def page() -> list[float]:
-    """Tab or page change: an airy band of noise with a faint high tone."""
-    s = silence(0.16)
-    noise_burst(s, start=0, amp=1.0, rise=0.045, fall=0.09, seed=20261204)
-    s = highpass(s, 900)
-    s = lowpass(s, 3200)
+    """Tab or page change: a soft, low, rounded swish (owner 2026-12-04: the
+    first airy-noise version was too sharp) — warm tones, no hiss."""
+    s = silence(0.18)
+    noise_burst(s, start=0, amp=0.35, rise=0.06, fall=0.10, seed=20261204)
+    s = highpass(s, 180)
+    s = lowpass(s, 900)
     peak = max(abs(x) for x in s) or 1.0
-    s = [x / peak for x in s]
-    tone(s, start=0.03, freq=1318.5, amp=0.18, attack=0.010, tau=0.040)
+    s = [x / peak * 0.5 for x in s]
+    tone(s, start=0.015, freq=587.3, amp=0.55, attack=0.030, tau=0.055)
+    tone(s, start=0.040, freq=880.0, amp=0.25, attack=0.030, tau=0.045)
+    s = lowpass(s, 1800)
     s = reverb(s, 0.10)
-    return finish(s, -22)
+    return finish(s, -26)
 
 
 def error() -> list[float]:
