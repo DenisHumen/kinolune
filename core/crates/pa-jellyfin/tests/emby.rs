@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! NET-015: the client against a real Emby Server in Docker with a
 //! generated library (`tests/emby/run.sh`, local only: Emby Server is
-//! proprietary, ADR-NNNN). Needs `PA_EMBY_URL`, `PA_EMBY_USER` and
+//! proprietary, ADR-0077). Needs `PA_EMBY_URL`, `PA_EMBY_USER` and
 //! `PA_EMBY_PASS` from `tests/emby/setup.sh`.
 #![cfg(feature = "server-tests")]
 

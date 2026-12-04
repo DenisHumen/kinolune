@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Several equal servers as one library (SRV-022, ADR-NNNN «Семья
+//! Several equal servers as one library (SRV-022, ADR-0193 «Семья
 //! серверов», step 1: the union on the client).
 //!
 //! [`Family`] holds a signed-in [`Client`] per server of the user and

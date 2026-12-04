@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Hardware video encoding and HDR → SDR tone mapping (SRV-009, ADR-NNNN
+//! Hardware video encoding and HDR → SDR tone mapping (SRV-009, ADR-0214
 //! «Аппаратный транскод и тон-маппинг на сервере»).
 //!
 //! - **Detection**: `ffmpeg -encoders`, `-filters` and `-hwaccels` say

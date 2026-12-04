@@ -7,7 +7,7 @@ import 'media_session.dart';
 /// restored at start-up stays out of the notification until it plays.
 ///
 /// [MediaSessionCommand.stop] (the notification dismissed, a stop button)
-/// pauses and leaves the session but keeps the queue (ADR-NNNN): the app,
+/// pauses and leaves the session but keeps the queue (ADR-0068): the app,
 /// even one swiped away from Recents, then lets its engine go, and the next
 /// play brings the notification back.
 class MusicSessionBinding {

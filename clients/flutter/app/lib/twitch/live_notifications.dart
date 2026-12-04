@@ -18,7 +18,7 @@
 // - iOS (later): only while the app is open, or BGAppRefresh when iOS
 //   decides.
 //
-// The watcher has two consumers (ADR-NNNN). The notify consumer (the
+// The watcher has two consumers (ADR-0071). The notify consumer (the
 // favourites' bells) is profile-gated: nothing for a restricted (kid)
 // profile. The record consumer (TWI-019: channels with a record rule of any
 // profile) belongs to the household and keeps the watcher running whatever
@@ -521,7 +521,7 @@ class LiveNotificationController extends ChangeNotifier {
 
   /// The notify consumer's profile gate: false while the active profile may
   /// not get "X is live" notifications (a kid profile, UI-015). The record
-  /// consumer never asks it (ADR-NNNN).
+  /// consumer never asks it (ADR-0071).
   final bool Function() notifyAllowed;
 
   /// Strings of grouped notifications in the UI language (TWI-050).
@@ -619,7 +619,7 @@ class LiveNotificationController extends ChangeNotifier {
 
   /// Another profile is active: the notify consumer re-reads its gate and
   /// the favourites; the watcher keeps running for the record rules
-  /// (ADR-NNNN), it is stopped only when nothing is left to watch.
+  /// (ADR-0071), it is stopped only when nothing is left to watch.
   Future<void> profileChanged() => _sync();
 
   List<LiveWatch> _recording = const [];

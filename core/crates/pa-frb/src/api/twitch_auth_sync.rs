@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Twitch sign-in on all of the user's paired devices for Dart (TWI-045,
-//! ADR-NNNN): [`CoreTwitchAuthSync`] connects the sign-in of
+//! ADR-0205): [`CoreTwitchAuthSync`] connects the sign-in of
 //! [`CoreTwitch`] with the family sync of [`CoreLibrary`]'s catalog.
 //!
 //! - A new pair on this device (sign-in, refresh) goes out as

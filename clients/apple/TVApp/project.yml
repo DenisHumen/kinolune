@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # TV-001: tvOS app (SwiftUI). XcodeGen spec: the source of truth for
-# TVApp.xcodeproj, which is generated and not committed (ADR-NNNN).
+# TVApp.xcodeproj, which is generated and not committed (ADR-0023).
 #   cd clients/apple/TVApp && xcodegen generate
 # PACore (tools/bindings/PACore) needs PACoreFFI.xcframework first:
 #   tools/bindings/build-xcframework.sh tvos tvos-sim
@@ -62,7 +62,7 @@ targets:
           - _webdav._tcp
           - _webdavs._tcp
           - _nfs._tcp
-        # PLAY-APL-003 (ADR-NNNN): AVPlayer reads files of sources from the
+        # PLAY-APL-003 (ADR-0221): AVPlayer reads files of sources from the
         # loopback proxy of the core (http://127.0.0.1:<port>/...); allow
         # plain HTTP to local addresses only, ATS stays on for the rest.
         NSAppTransportSecurity:

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-<!-- SRV-023 (ADR-NNNN): a new Kinolune server on the network. -->
+<!-- SRV-023 (ADR-0192): a new Kinolune server on the network. -->
 <resources>
     <string name="server_notice_channel">New servers</string>
     <string name="server_notice_title">New Kinolune server found</string>

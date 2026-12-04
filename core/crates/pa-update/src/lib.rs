@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Verification of in-app update downloads (PKG-018, ADR-NNNN).
+//! Verification of in-app update downloads (PKG-018, ADR-0088).
 //!
 //! A GitHub release of the app carries `SHA256SUMS` (`sha256sum` output for
 //! every asset, `release-app.yml`) and, once the owner signs releases,

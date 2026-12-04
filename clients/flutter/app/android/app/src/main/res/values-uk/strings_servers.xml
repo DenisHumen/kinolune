@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-<!-- SRV-023 (ADR-NNNN): новий сервер Kinolune у мережі. -->
+<!-- SRV-023 (ADR-0192): новий сервер Kinolune у мережі. -->
 <resources>
     <string name="server_notice_channel">Нові сервери</string>
     <string name="server_notice_title">Знайдено новий сервер Kinolune</string>

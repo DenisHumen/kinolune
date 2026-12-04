@@ -134,7 +134,7 @@ class CoreTwitchDownloadsSource implements TwitchDownloads {
   /// Opens the queue; null when this build or the signed remote config
   /// does not allow downloads, or nobody is signed in to Twitch. [library]
   /// is the same database's library: its parent guard covers the record
-  /// rules (ADR-NNNN).
+  /// rules (ADR-0071).
   static Future<CoreTwitchDownloadsSource?> open({
     required core.CoreTwitch twitch,
     required core.CoreLibrary library,

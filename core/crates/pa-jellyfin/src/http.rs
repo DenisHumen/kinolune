@@ -69,7 +69,7 @@ impl fmt::Debug for Token {
 /// Which server of the MediaBrowser family the client talks to. Jellyfin
 /// forked from Emby 3.5 and the APIs still share most endpoints, DTOs and
 /// the `MediaBrowser` authorization scheme; the client handles the
-/// differences (ADR-NNNN): header names, user-scoped paths
+/// differences (ADR-0077): header names, user-scoped paths
 /// (`/Users/{id}/Views` and so on on Emby), removal from Continue Watching,
 /// Quick Connect (Jellyfin only), media segments (Emby: chapter markers)
 /// and previews (Jellyfin: trickplay sheets, Emby: BIF).

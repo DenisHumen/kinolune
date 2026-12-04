@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-016 (ADR-NNNN): the store variant of `pa_store_billing` — App Store
+// SUB-016 (ADR-0220): the store variant of `pa_store_billing` — App Store
 // and Google Play through RevenueCat. Linked only into store release builds
 // (pubspec_overrides.yaml, docs/dev/store-purchases.md); the default
 // variant in ../pa_store_billing has no billing at all.

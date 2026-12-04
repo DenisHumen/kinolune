@@ -603,7 +603,7 @@ class _HomeRows extends StatelessWidget {
             ),
           ),
         // Downloads and recordings: full builds only (ADR-0011 §5).
-        // ADR-NNNN: not at all for a kid profile (the recordings exist,
+        // ADR-0071: not at all for a kid profile (the recordings exist,
         // they are only hidden).
         if (AppFlavor.twitchArchive &&
             (Services.of(context).twitchArchive == null ||

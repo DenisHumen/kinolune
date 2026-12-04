@@ -18,7 +18,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Diagnostics (CORE-008, ADR-NNNN), channel `app.kinolune/diagnostics` on the app's engine:
+ * Diagnostics (CORE-008, ADR-0082), channel `app.kinolune/diagnostics` on the app's engine:
  *
  * * `exitReasons(sinceMs)` — crashes, native crashes and ANRs of earlier runs that the system remembers
  *   (`ApplicationExitInfo`, Android 11+). Native crashes of libmpv or the core end here: ART owns the fatal

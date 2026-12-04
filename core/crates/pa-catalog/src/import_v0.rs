@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Import of a `pa_library` v0 database (release 0.1 Dart package), by the
 //! mapping of `docs/dev/db.md` §«Переход с pa_library v0» (LIB-015,
-//! ADR-NNNN).
+//! ADR-0080).
 //!
 //! The v0 file is opened read-only and never changed; renaming it to
 //! `*.v0.bak` after success is the caller's job. A second run adds nothing:

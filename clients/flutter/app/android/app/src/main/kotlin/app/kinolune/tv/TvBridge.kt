@@ -13,7 +13,7 @@ import java.net.URLEncoder
 import java.util.concurrent.Executors
 
 /**
- * Android TV integration (PLAY-AND-009, ADR-NNNN), channel `app.kinolune/tv` on the app's engine:
+ * Android TV integration (PLAY-AND-009, ADR-0078), channel `app.kinolune/tv` on the app's engine:
  *
  * * `publishWatchNext(entries)` — Dart's Continue and Up Next rows go to the system Watch Next row ([WatchNext]);
  * * `takeLink()` — the `kinolune://` link the app was opened with (a Watch Next card, voice search), once;

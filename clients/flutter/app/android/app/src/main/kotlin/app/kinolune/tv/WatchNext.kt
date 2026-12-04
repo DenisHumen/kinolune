@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * The system Watch Next row of Android TV and Google TV (PLAY-AND-009, ADR-NNNN), written through the TV provider
+ * The system Watch Next row of Android TV and Google TV (PLAY-AND-009, ADR-0078), written through the TV provider
  * with `androidx.tvprovider`. Only this app's own programs are read and written (API 26+ needs no permission for
  * that). Runs off the main thread: provider calls block.
  */

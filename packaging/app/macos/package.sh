@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 #
-# Package a Flutter macOS release build (PKG-019, ADR-NNNN).
+# Package a Flutter macOS release build (PKG-019, ADR-0089).
 #
 #   package.sh <Kinolune.app> <version> <out-dir> [<libsmb2-macos-arm64> [<libsmb2-macos-x86_64>]]
 #

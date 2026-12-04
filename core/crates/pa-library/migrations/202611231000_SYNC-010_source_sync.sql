@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MPL-2.0
 --
--- SYNC-010: sync of the source list between paired devices (ADR-NNNN).
+-- SYNC-010: sync of the source list between paired devices (ADR-0074).
 -- Expand-only.
 --
 -- sources.sync_id     stable id of the source in sync ops (`source.upsert`,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// PLAY-AND-007 (ADR-NNNN): the REAL app on an Android emulator with
+// PLAY-AND-007 (ADR-0200): the REAL app on an Android emulator with
 // «Плеер: Media3 (бета)» plays the QA-002 fallback samples — AVI (MPEG-4
 // ASP + MP3) and WMV (WMV2 + WMA2) — through the libmpv fallback: the
 // core's Auto (asked through pa_player_android, refined by the device's

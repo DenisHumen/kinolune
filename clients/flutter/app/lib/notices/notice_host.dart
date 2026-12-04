@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// The card of an in-app notice (UI-026, ADR-NNNN) over the whole app: in
+// The card of an in-app notice (UI-026, ADR-0090) over the whole app: in
 // the top right corner on TV and desktop, across the top on phones. It never
 // takes focus by itself. Up from the top edge of a screen (or F6) moves the
 // remote's focus onto its buttons, Down or Back returns it where it was;

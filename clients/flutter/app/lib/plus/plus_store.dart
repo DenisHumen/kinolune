@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-016 (ADR-NNNN): the Kinolune+ billing and entitlements of this app.
+// SUB-016 (ADR-0220): the Kinolune+ billing and entitlements of this app.
 // Store builds get the store's billing from `pa_store_billing` (RevenueCat
 // in store release builds, nothing in the default variant); full builds
 // never ask for it (ADR-0208: no store purchases outside store builds).

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// ADR-NNNN (TWI-019 follow-up): record rules belong to the household, not
+// ADR-0071 (TWI-019 follow-up): record rules belong to the household, not
 // to the viewer on screen. A kid profile keeps the live watcher running
 // for the rules (the core's AutoRecord queues the recording on
 // `stream.online`, see pa-frb `a_kid_profile_keeps_auto_record_queuing`),

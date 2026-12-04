@@ -2,7 +2,7 @@
 package app.kinolune.downloads
 
 /**
- * The downloads of the job queue as Dart reports them (ADR-NNNN): counts by what keeps them from running and the
+ * The downloads of the job queue as Dart reports them (ADR-0072): counts by what keeps them from running and the
  * download shown in the notification.
  */
 data class DownloadSnapshot(

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Kinolune+ purchases (SUB-016, ADR-NNNN): store-neutral API, the backend
+// Kinolune+ purchases (SUB-016, ADR-0220): store-neutral API, the backend
 // entitlement token exchange and fakes for tests.
 
 export 'src/backend.dart';

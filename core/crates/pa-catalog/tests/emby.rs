@@ -6,7 +6,7 @@
 //! proxy byte for byte; playback reports, favorites and "Continue
 //! Watching" reach the server. Run with
 //! `core/crates/pa-jellyfin/tests/emby/run.sh` (local only: Emby Server
-//! is proprietary, ADR-NNNN).
+//! is proprietary, ADR-0077).
 #![cfg(feature = "server-tests")]
 
 use std::io::{Read, Write};

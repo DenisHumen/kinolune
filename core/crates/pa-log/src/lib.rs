@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Local diagnostics of the core (CORE-008, ADR-NNNN): opt-in logs with
+//! Local diagnostics of the core (CORE-008, ADR-0082): opt-in logs with
 //! rotation, crash capture and the diagnostic report.
 //!
 //! - **Opt-in.** Nothing is written until the user turns diagnostics on

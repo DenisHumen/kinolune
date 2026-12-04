@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-016 (ADR-NNNN): the default `pa_store_billing` — no store billing.
+// SUB-016 (ADR-0220): the default `pa_store_billing` — no store billing.
 // Full builds (GitHub Releases, F-Droid, Flathub), tests and development
 // builds use it, so no store SDK (Play Billing, StoreKit glue) reaches
 // them. Store release builds override this package with

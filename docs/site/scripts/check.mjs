@@ -81,7 +81,7 @@ if (!existsSync(dist)) {
     ]),
   ];
   for (const f of required) if (!existsSync(join(dist, f))) errors.push(`build: ${f} is missing`);
-  // Kinolune+ checkout (SUB-010, ADR-NNNN): hidden until the launch.
+  // Kinolune+ checkout (SUB-010, ADR-0218): hidden until the launch.
   const plus = process.env.SITE_PLUS === '1';
   for (const l of locales) {
     const page = `${l}/plus/checkout/index.html`;

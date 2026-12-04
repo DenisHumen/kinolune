@@ -3,7 +3,7 @@
 #
 # META-023: fetch the test cases of other open-source filename parsers at
 # pinned commits into a git-ignored cache. The files are never committed:
-# guessit's suites are LGPL-3.0, anitomy's data is MPL-2.0 (ADR NNNN).
+# guessit's suites are LGPL-3.0, anitomy's data is MPL-2.0 (ADR-0182).
 #
 #   tools/recognition-eval/external/fetch.sh [CACHE_DIR]
 #

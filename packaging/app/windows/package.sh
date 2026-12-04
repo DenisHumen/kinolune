@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 #
-# Package a Flutter Windows release build as a portable zip (PKG-020, ADR-NNNN).
+# Package a Flutter Windows release build as a portable zip (PKG-020, ADR-0093).
 #
 #   package.sh <build/windows/x64/runner/Release> <version> <out-dir> [<libsmb2-windows-x86_64>]
 #

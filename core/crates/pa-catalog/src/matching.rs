@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The same media across devices (SYNC-004, ADR-NNNN): every key of an
+//! The same media across devices (SYNC-004, ADR-0079): every key of an
 //! item, the item of a key another device sent, and the progress of an
 //! item over all its keys.
 //!

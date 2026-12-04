@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Nextcloud (NET-025, ADR-NNNN) for the app: the user types only the
+// Nextcloud (NET-025, ADR-0202) for the app: the user types only the
 // server address; the server's own login page opens in the browser (with
 // two-factor, SSO, anything it has), the user grants access there, and the
 // app gets an app password — the user's password never passes through the

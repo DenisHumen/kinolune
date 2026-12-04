@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Website (SITE-001, ADR-NNNN): build the Astro site in docs/site and check it
+# Website (SITE-001, ADR-0175): build the Astro site in docs/site and check it
 # (locales, colour tokens only, links, no paths of the Linux repositories, no
 # third-party resources). Publishing is in linux-repo.yml, which puts the
 # site and the APT/DNF repositories into the one GitHub Pages artifact.

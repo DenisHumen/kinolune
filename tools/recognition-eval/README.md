@@ -46,7 +46,7 @@ cargo test
 
 `examples/examples.jsonl` — иллюстрации формата, написанные вручную, `status: draft`. **Внешние ID и номера эпизодов в них не сверены с провайдерами** и не являются эталоном: часть ID оставлена пустой намеренно (валидатор выдаёт предупреждения). Перед переносом в корпус каждый пример проверяется по §9 гайда.
 
-Тест-кейсы guessit (LGPL), Sonarr (GPL), Jellyfin (GPL) сюда не копируются; guessit и anitomy скачиваются только на время замера ([`external/`](external/README.md), ADR-NNNN).
+Тест-кейсы guessit (LGPL), Sonarr (GPL), Jellyfin (GPL) сюда не копируются; guessit и anitomy скачиваются только на время замера ([`external/`](external/README.md), ADR-0182).
 
 ## Где живёт корпус
 

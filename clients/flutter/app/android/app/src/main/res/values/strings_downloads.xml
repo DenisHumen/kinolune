@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-<!-- NET-019 (ADR-NNNN): the background downloads notification. -->
+<!-- NET-019 (ADR-0072): the background downloads notification. -->
 <resources>
     <string name="downloads_channel">Downloads</string>
     <string name="downloads_title">Downloading</string>
