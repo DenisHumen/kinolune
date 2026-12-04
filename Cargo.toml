@@ -80,7 +80,7 @@ regex = "1.13"
 reqwest = { version = "0.13", default-features = false }
 # Lock-free SPSC ring between the decoder thread and the audio callback
 # (pa-audio, MUS-008).
-ringbuf = "0.4"
+ringbuf = "0.5"
 # Sample-rate conversion of the music engine (pa-audio, MUS-008), MIT.
 rubato = "0.16"
 rusqlite = { version = "0.42", features = ["bundled"] }
