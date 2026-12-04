@@ -9,7 +9,13 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# The system output device through cpal (CpalOutput, system_output). On
+# Linux it builds alsa-sys: needs libasound2-dev and pkg-config.
+cpal = ["dep:cpal"]
+
 [dependencies]
+cpal = { workspace = true, optional = true }
 pa-probe = { path = "../pa-probe" }
 pa-vfs = { path = "../pa-vfs" }
 ringbuf.workspace = true
