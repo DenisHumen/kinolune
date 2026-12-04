@@ -13,7 +13,7 @@ import 'package:purchases_flutter/purchases_flutter.dart' as rc;
 
 import 'mapping.dart';
 
-class RevenueCatBackend implements PurchaseBackend {
+class RevenueCatBackend implements PurchaseBackend, AccountBoundPurchases {
   RevenueCatBackend({
     required this.store,
     required String apiKey,
@@ -102,7 +102,10 @@ class RevenueCatBackend implements PurchaseBackend {
       final result = await rc.Purchases.purchase(
         rc.PurchaseParams.package(package),
       );
-      return PurchaseCompleted(statusOf(result.customerInfo, _entitlementId));
+      return PurchaseCompleted(
+        statusOf(result.customerInfo, _entitlementId),
+        receipt: receiptOf(store, result.storeTransaction.transactionIdentifier),
+      );
     } on PlatformException catch (e) {
       return outcomeOfError(e);
     }
@@ -130,6 +133,18 @@ class RevenueCatBackend implements PurchaseBackend {
 
   void _onInfo(rc.CustomerInfo info) =>
       _changes?.add(statusOf(info, _entitlementId));
+
+  /// RevenueCat ties purchases to its purchaser id: `logIn` with the
+  /// account id makes it the RevenueCat `app_user_id` our backend looks the
+  /// purchase up by (SUB-033). The purchases_flutter API has no way to set
+  /// StoreKit `appAccountToken` or Play `obfuscatedAccountId` itself, so
+  /// [PurchaseBinding.purchaseRef] is not used here; a purchase made before
+  /// the sign-in reaches the account through `claim` or a RevenueCat
+  /// transfer.
+  @override
+  Future<void> bindAccount(PurchaseBinding binding) => _call(() async {
+    await rc.Purchases.logIn(binding.accountId);
+  });
 
   @override
   Future<StoreProof> proof({required String accountId}) => _call(() async {

@@ -136,4 +136,13 @@ void main() {
     expect(trialOf(product(paid)), isNull);
     expect(trialOf(product(null)), isNull);
   });
+
+  test('only App Store transactions become claim receipts (SUB-033)', () {
+    expect(
+      receiptOf(BillingStore.appStore, '2000000123456789'),
+      const StoreReceipt.appStore('2000000123456789'),
+    );
+    expect(receiptOf(BillingStore.appStore, ''), isNull);
+    expect(receiptOf(BillingStore.playStore, 'GPA.1234-5678'), isNull);
+  });
 }

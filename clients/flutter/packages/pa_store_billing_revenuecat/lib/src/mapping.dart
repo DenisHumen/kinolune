@@ -89,3 +89,13 @@ PurchaseOutcome outcomeOfError(PlatformException e) {
     _ => PurchaseFailed(PurchaseException(errorKindOf(code), e.message)),
   };
 }
+
+/// The store id of a RevenueCat purchase for our backend's `claim`
+/// (SUB-033). On the App Store RevenueCat reports the StoreKit transaction
+/// id. On Google Play its transaction id is not documented as the purchase
+/// token the backend needs, so none is sent: RevenueCat's own notification
+/// binds that purchase by the `app_user_id` set by `RevenueCatBackend.bindAccount`.
+StoreReceipt? receiptOf(BillingStore store, String transactionId) =>
+    store == BillingStore.appStore && transactionId.isNotEmpty
+    ? StoreReceipt.appStore(transactionId)
+    : null;

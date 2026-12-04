@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// SUB-033: the device key of the cloud account against a fake backend on
+// loopback — registration with a proof by the new key, the entitlement
+// bound to the device, a removed device, a refused proof that does not sign
+// the user out, the purchase reference and claims, service tokens and a
+// signed paid request.
+//   flutter test test/account_device_test.dart
+
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/account/account_backend.dart';
+import 'package:kinolune/account/account_controller.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:pa_purchases/pa_purchases.dart';
+
+import 'support/fake_account_backend.dart';
+import 'support/fake_device_keys.dart';
+
+void main() {
+  late FakeAccountServer server;
+  late MemorySecureStore store;
+  late MemoryEntitlements entitlements;
+  late FakeDeviceKeys keys;
+
+  Future<bool> open(Uri url) async => true;
+
+  AccountController controller({FakeDeviceKeys? deviceKeys}) =>
+      AccountController(
+        backend: HttpAccountBackend(server.baseUrl),
+        store: store,
+        entitlements: entitlements,
+        deviceKeys: deviceKeys ?? keys,
+        platform: 'android',
+      );
+
+  Future<AccountController> signedIn() async {
+    final c = controller();
+    expect(await c.signIn(AccountProvider.google, open), isTrue);
+    return c;
+  }
+
+  setUp(() async {
+    server = await FakeAccountServer.start();
+    server.pendingPolls = 0;
+    store = MemorySecureStore();
+    entitlements = MemoryEntitlements();
+    keys = FakeDeviceKeys();
+  });
+
+  tearDown(() => server.close());
+
+  test('sign-in registers the device key with a proof by that key', () async {
+    final c = await signedIn();
+    expect(keys.keys, {'acc-1': 'pub-1'});
+    expect(server.devices, {'pub-1': 'dev-1'});
+    expect(c.deviceId, 'dev-1');
+    expect(c.deviceError, isNull);
+    // The entitlement token is fetched with the device proof (bound).
+    expect(server.boundEntitlements, [true]);
+    // The device survives a restart without a new registration.
+    final saved = jsonDecode((await store.read(AccountController.sessionKey))!);
+    expect(saved['device_id'], 'dev-1');
+    final again = controller();
+    await again.restore();
+    expect(again.deviceId, 'dev-1');
+    expect(
+      server.requests.where((r) => r == 'POST v1/devices'),
+      hasLength(1),
+    );
+    expect(server.boundEntitlements, [true, true]);
+    // Every proof was used once.
+    expect(server.proofs.toSet(), hasLength(server.proofs.length));
+  });
+
+  test('a taken key is replaced once and registered again', () async {
+    keys.keys['acc-1'] = 'pub-old';
+    server.takenKeys.add('pub-old');
+    final c = await signedIn();
+    expect(keys.calls, containsAllInOrder(['ensure', 'rotate']));
+    expect(c.deviceId, isNotNull);
+    expect(server.devices.keys, [keys.keys['acc-1']]);
+  });
+
+  test('the device limit leaves the account working without a key', () async {
+    server.deviceLimit = 0;
+    server.entitlement = {
+      'plan': 'plus',
+      'until_ms': DateTime.now()
+          .add(const Duration(days: 30))
+          .millisecondsSinceEpoch,
+    };
+    final c = await signedIn();
+    expect(c.phase, AccountPhase.signedIn);
+    expect(c.deviceId, isNull);
+    expect(c.deviceError, 'device_limit');
+    expect(c.subscription.status, SubscriptionStatus.active);
+    expect(server.boundEntitlements, [false]);
+    expect(
+      () => c.serviceToken('relay'),
+      throwsA(
+        isA<AccountException>().having((e) => e.code, 'code', 'not_configured'),
+      ),
+    );
+  });
+
+  test('a secret store failure leaves the account working', () async {
+    keys.failWith = 'locked';
+    final c = await signedIn();
+    expect(c.phase, AccountPhase.signedIn);
+    expect(c.deviceError, 'locked');
+    expect(server.devices, isEmpty);
+  });
+
+  test('a device removed elsewhere gets a new key on refresh', () async {
+    final c = await signedIn();
+    server.revokedKeys.add('pub-1');
+    await c.refresh();
+    expect(c.phase, AccountPhase.signedIn);
+    expect(keys.keys['acc-1'], 'pub-2');
+    expect(server.devices.keys, containsAll(['pub-1', 'pub-2']));
+    expect(c.deviceId, server.devices['pub-2']);
+    expect(server.boundEntitlements.last, isTrue);
+  });
+
+  test('a refused proof never signs the user out', () async {
+    final c = await signedIn();
+    server.rejectProofs = true;
+    await c.refresh();
+    expect(c.phase, AccountPhase.signedIn);
+    expect(c.error, isNull);
+    // Fell back to an unbound entitlement token.
+    expect(server.boundEntitlements.last, isFalse);
+    expect(await store.read(AccountController.sessionKey), isNotNull);
+  });
+
+  test('purchase binding uses the purchase reference, not the id', () async {
+    final c = controller();
+    expect(c.purchaseBinding, isNull);
+    await c.signIn(AccountProvider.google, open);
+    expect(
+      c.purchaseBinding,
+      const PurchaseBinding(
+        accountId: 'acc-1',
+        purchaseRef: '6f1c2b9e-0d4a-4c1e-9b7a-1f2e3d4c5b6a',
+      ),
+    );
+    await c.signOut();
+    expect(c.purchaseBinding, isNull);
+
+    // A backend that names no reference: nothing to bind with.
+    server.purchaseRef = null;
+    final d = controller();
+    await d.signIn(AccountProvider.google, open);
+    expect(d.purchaseBinding, isNull);
+  });
+
+  test('a claim goes to the backend and refreshes the status', () async {
+    final c = await signedIn();
+    server.entitlement = {'plan': 'plus', 'until_ms': null};
+    final claim = await c.claimPurchase(
+      const StoreReceipt.appStore('2000000123456789'),
+    );
+    expect(claim?.applied, isTrue);
+    expect(server.claims, [
+      {'source': 'apple', 'id': '2000000123456789'},
+    ]);
+    expect(c.subscription.status, SubscriptionStatus.active);
+
+    server.claimStatus = 'refused';
+    final refused = await c.claimPurchase(
+      const StoreReceipt.googlePlay('purchase-token'),
+    );
+    expect(refused?.applied, isFalse);
+  });
+
+  test('a claim without an account does nothing', () async {
+    final c = controller();
+    expect(
+      await c.claimPurchase(const StoreReceipt.appStore('1')),
+      isNull,
+    );
+    expect(server.claims, isEmpty);
+  });
+
+  test('service tokens and paid requests carry the device proof', () async {
+    server.entitlement = {'plan': 'plus', 'until_ms': null};
+    final c = await signedIn();
+    final t = await c.serviceToken('relay');
+    expect(t.audience, 'relay');
+    // Reused while valid.
+    expect(await c.serviceToken('relay'), same(t));
+    expect(server.serviceTokens, hasLength(1));
+
+    final res = await c.paidRequest(
+      'relay',
+      method: 'POST',
+      path: 'v1/relay/session',
+      body: utf8.encode('{}'),
+    );
+    // The fake gate let it through; the service itself is not built yet.
+    expect(res.status, 501);
+    expect(jsonDecode(utf8.decode(res.body))['error'], 'service_not_ready');
+
+    // Without Kinolune+ there is no service token.
+    server.entitlement = {'plan': 'free'};
+    expect(
+      () => c.serviceToken('sync'),
+      throwsA(
+        isA<AccountException>().having((e) => e.code, 'code', 'plus_required'),
+      ),
+    );
+  });
+
+  test('deleting the account forgets the device key', () async {
+    final c = await signedIn();
+    expect(await c.deleteAccount(), isTrue);
+    expect(keys.keys, isEmpty);
+    expect(keys.calls, contains('forget'));
+  });
+
+  test('signing out keeps the key for the next sign-in', () async {
+    final c = await signedIn();
+    await c.signOut();
+    expect(keys.keys, {'acc-1': 'pub-1'});
+    expect(c.deviceId, isNull);
+    await c.signIn(AccountProvider.google, open);
+    // The same key, registered again (the backend treats it as the same
+    // device).
+    expect(server.devices, {'pub-1': 'dev-1'});
+    expect(c.deviceId, 'dev-1');
+  });
+
+  test('backend error codes map to named exceptions', () async {
+    final backend = HttpAccountBackend(server.baseUrl);
+    server.tokens.add(FakeAccountServer.token);
+    Future<String> prove({
+      required String method,
+      required String path,
+      required List<int> body,
+      String? token,
+    }) async => 'not-a-proof';
+    expect(
+      () => backend.registerDevice(
+        FakeAccountServer.token,
+        publicKey: 'pub-x',
+        prove: prove,
+      ),
+      throwsA(
+        isA<AccountException>().having(
+          (e) => e.code,
+          'code',
+          'proof_rejected',
+        ),
+      ),
+    );
+  });
+}

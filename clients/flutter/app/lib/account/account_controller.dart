@@ -10,16 +10,26 @@
 // (SUB-002): this controller only hands it what the backend granted and
 // shows the answer. Signing out or deleting the account goes back to
 // `LocalFree`; local profiles and their data are never touched.
+//
+// SUB-033 (ADR-0217): once signed in, the device gets its own key (kept in
+// the core's secret store, `device_keys.dart`) and registers it with the
+// backend; the entitlement token, service tokens and paid requests are
+// then signed by it (`Kinolune-Proof`). Store purchases are tied to the
+// account through its purchase reference and claimed right after the
+// purchase. Without the device key everything free and the subscription
+// status still work; only the paid services need it.
 
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:pa_core/pa_core.dart' as core;
+import 'package:pa_purchases/pa_purchases.dart';
 
 import '../config.dart';
 import '../services/secure_store.dart';
 import 'account_backend.dart';
+import 'device_keys.dart';
 
 /// The core's `Entitlements` as the account controller sees it.
 abstract class EntitlementsPort {
@@ -123,7 +133,12 @@ class AccountController extends ChangeNotifier {
     required AccountBackend? backend,
     required this._store,
     required this._entitlements,
+    DeviceKeys? deviceKeys,
+    this.platform,
+    int Function()? nowMs,
   }) : _backend = backend,
+       _deviceKeys = deviceKeys,
+       _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
            ? AccountPhase.unavailable
            : AccountPhase.signedOut;
@@ -140,6 +155,8 @@ class AccountController extends ChangeNotifier {
       backend: backend,
       store: store,
       entitlements: const CoreEntitlements(),
+      deviceKeys: backend == null ? null : const CoreDeviceKeys(),
+      platform: kIsWeb ? null : defaultTargetPlatform.name.toLowerCase(),
     );
   }
 
@@ -149,6 +166,21 @@ class AccountController extends ChangeNotifier {
   final AccountBackend? _backend;
   final SecureStore _store;
   final EntitlementsPort _entitlements;
+
+  /// The device keys (null: no device binding, e.g. tests of other parts).
+  final DeviceKeys? _deviceKeys;
+
+  /// The platform name sent with the device registration (`android`,
+  /// `ios`, `macos`…).
+  final String? platform;
+  final int Function() _nowMs;
+
+  /// This device as the backend registered it, and the thumbprint of the
+  /// key it was registered with.
+  String? _deviceId;
+  String? _deviceThumbprint;
+  String? _deviceError;
+  final _serviceTokens = <String, ServiceToken>{};
 
   AccountPhase _phase;
   CloudAccount? _account;
@@ -185,8 +217,35 @@ class AccountController extends ChangeNotifier {
   /// Features `Entitlements` allows now.
   List<String> get allowedFeatures => _entitlements.allowed();
 
+  /// The backend's id of this device once its key is registered (SUB-033).
+  String? get deviceId => _deviceId;
+
+  /// Why this device has no registered key (`device_limit`, a secret store
+  /// code…); null when it has one or no account is signed in.
+  String? get deviceError => _deviceError;
+
+  /// Who the next store purchase is for: the signed-in account and its
+  /// purchase reference; null without an account (the purchase still
+  /// works, it is bound later through "Restore purchases" and `claim`).
+  PurchaseBinding? get purchaseBinding {
+    final a = _account;
+    final ref = a?.purchaseRef;
+    if (_phase != AccountPhase.signedIn || a == null || ref == null) {
+      return null;
+    }
+    return PurchaseBinding(accountId: a.id, purchaseRef: ref);
+  }
+
+  Future<void>? _restoring;
+
+  /// Completes once a [restore] started earlier has finished (at once
+  /// when none was started).
+  Future<void> restored() => _restoring ?? Future<void>.value();
+
   /// Restores the saved session and refreshes it.
-  Future<void> restore() async {
+  Future<void> restore() => _restoring = _restore();
+
+  Future<void> _restore() async {
     if (_backend == null) return;
     final raw = await _store.read(sessionKey);
     if (raw == null) return;
@@ -194,6 +253,8 @@ class AccountController extends ChangeNotifier {
       final j = jsonDecode(raw) as Map<String, Object?>;
       _token = j['token']! as String;
       _account = CloudAccount.fromJson(j['account']! as Map<String, Object?>);
+      _deviceId = j['device_id'] as String?;
+      _deviceThumbprint = j['device_thumbprint'] as String?;
       if (j['subscription'] case final Map<String, Object?> s) {
         _subscription = AccountSubscription.fromJson(s);
       }
@@ -307,7 +368,8 @@ class AccountController extends ChangeNotifier {
     notifyListeners();
     try {
       _account = await backend.account(token);
-      _subscription = await backend.subscription(token);
+      await _ensureDevice(backend, token);
+      _subscription = await _boundSubscription(backend, token);
       _offline = false;
       _error = null;
       _applyGrant();
@@ -353,6 +415,7 @@ class AccountController extends ChangeNotifier {
     notifyListeners();
     try {
       final storeContinues = await backend.deleteAccount(token);
+      await _forgetDeviceKey();
       await _forget();
       _storeSubscriptionMayContinue = storeContinues;
       return true;
@@ -390,6 +453,202 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  /// Signs requests with this device's key, once the key is registered.
+  RequestProver? get _prover {
+    final keys = _deviceKeys;
+    final id = _account?.id;
+    if (keys == null || id == null || _deviceId == null) return null;
+    return _proverFor(keys, id);
+  }
+
+  static RequestProver _proverFor(DeviceKeys keys, String accountId) =>
+      ({
+        required String method,
+        required String path,
+        required List<int> body,
+        String? token,
+      }) => keys.prove(
+        accountId,
+        method: method,
+        path: path,
+        body: body,
+        token: token,
+      );
+
+  /// Makes sure this device's key exists and the backend knows it. Never
+  /// fails the refresh: without a registered key the account and the
+  /// status still work, only paid services do not ([deviceError]).
+  Future<void> _ensureDevice(AccountBackend backend, String token) async {
+    final keys = _deviceKeys;
+    final id = _account?.id;
+    if (keys == null || id == null) return;
+    try {
+      var key = await keys.ensure(id);
+      if (!key.created &&
+          _deviceId != null &&
+          _deviceThumbprint == key.thumbprint) {
+        _deviceError = null;
+        return;
+      }
+      for (var attempt = 0; ; attempt++) {
+        try {
+          final device = await backend.registerDevice(
+            token,
+            publicKey: key.publicKey,
+            platform: platform,
+            prove: _proverFor(keys, id),
+          );
+          _deviceId = device.id;
+          _deviceThumbprint = key.thumbprint;
+          _deviceError = null;
+          return;
+        } on AccountException catch (e) {
+          // This key was removed from the account (or belonged to another
+          // one): the backend never takes it again. One new key.
+          if (e.code == 'device_key_taken' && attempt == 0) {
+            key = await keys.rotate(id);
+            continue;
+          }
+          rethrow;
+        }
+      }
+    } on DeviceKeyException catch (e) {
+      _unregistered(e.code);
+    } on AccountException catch (e) {
+      // The session itself is gone: the refresh handles it.
+      if (e.code == 'unauthorized') rethrow;
+      _unregistered(e.code);
+    }
+  }
+
+  void _unregistered(String code) {
+    _deviceId = null;
+    _deviceThumbprint = null;
+    _deviceError = code;
+  }
+
+  /// The entitlement token, bound to this device when it is registered.
+  /// A device removed elsewhere is registered again with a new key; a
+  /// refused proof falls back to an unbound token.
+  Future<AccountSubscription> _boundSubscription(
+    AccountBackend backend,
+    String token,
+  ) async {
+    final prove = _prover;
+    if (prove == null) return backend.subscription(token);
+    try {
+      return await backend.subscription(token, prove: prove);
+    } on AccountException catch (e) {
+      switch (e.code) {
+        case 'device_revoked' || 'device_unknown':
+          _unregistered(e.code);
+          if (e.code == 'device_revoked') {
+            final id = _account?.id;
+            try {
+              if (id != null) await _deviceKeys?.rotate(id);
+            } on DeviceKeyException catch (k) {
+              _unregistered(k.code);
+              return backend.subscription(token);
+            }
+          }
+          await _ensureDevice(backend, token);
+          final again = _prover;
+          return again == null
+              ? backend.subscription(token)
+              : backend.subscription(token, prove: again);
+        case 'proof_rejected':
+          return backend.subscription(token);
+        default:
+          rethrow;
+      }
+    }
+  }
+
+  Future<void> _forgetDeviceKey() async {
+    final id = _account?.id;
+    if (id == null) return;
+    try {
+      await _deviceKeys?.forget(id);
+    } on DeviceKeyException catch (_) {
+      // The backend no longer knows the account; a stale key is harmless.
+    }
+  }
+
+  /// Asks the backend to check a store purchase and bind it to this
+  /// account (after a purchase), then refreshes the status. Null without
+  /// an account or when the backend cannot be reached: the store's own
+  /// notification to the backend catches up later.
+  Future<PurchaseClaim?> claimPurchase(StoreReceipt receipt) async {
+    final backend = _backend;
+    final token = _token;
+    if (backend == null || token == null) return null;
+    try {
+      final claim = await backend.claimPurchase(
+        token,
+        source: receipt.source,
+        id: receipt.id,
+      );
+      if (claim.applied) await refresh();
+      return claim;
+    } on AccountException catch (e) {
+      if (e.code == 'unauthorized') {
+        await _forget();
+        notifyListeners();
+      }
+      return null;
+    }
+  }
+
+  /// A service token for [audience] (`relay`, `sync`, `push`, `proxy`,
+  /// `ai`), reused until shortly before it expires. Throws
+  /// [AccountException]: `not_configured` without an account or a
+  /// registered device key, `plus_required` without Kinolune+.
+  Future<ServiceToken> serviceToken(String audience) async {
+    final backend = _backend;
+    final token = _token;
+    final prove = _prover;
+    if (backend == null || token == null || prove == null) {
+      throw const AccountException('not_configured', 'no registered device');
+    }
+    final kept = _serviceTokens[audience];
+    if (kept != null && kept.expiresAtMs - 30000 > _nowMs()) return kept;
+    final fresh = await backend.serviceToken(
+      token,
+      audience: audience,
+      prove: prove,
+    );
+    return _serviceTokens[audience] = fresh;
+  }
+
+  /// One request to the paid service [audience]: its service token and a
+  /// `Kinolune-Proof` of this device. A token the service refuses is
+  /// dropped, so the next call fetches a new one.
+  Future<PaidResponse> paidRequest(
+    String audience, {
+    required String method,
+    required String path,
+    List<int> body = const [],
+  }) async {
+    final backend = _backend;
+    final prove = _prover;
+    if (backend == null || prove == null) {
+      throw const AccountException('not_configured', 'no registered device');
+    }
+    final service = await serviceToken(audience);
+    try {
+      return await backend.paidRequest(
+        service.token,
+        method: method,
+        path: path,
+        body: body,
+        prove: prove,
+      );
+    } on AccountException {
+      _serviceTokens.remove(audience);
+      rethrow;
+    }
+  }
+
   void _applyGrant() {
     final s = _subscription;
     if (s.status.entitles) {
@@ -408,6 +667,8 @@ class AccountController extends ChangeNotifier {
       'token': _token,
       'account': _account?.toJson(),
       'subscription': _subscription.toJson(),
+      'device_id': ?_deviceId,
+      'device_thumbprint': ?_deviceThumbprint,
     }),
   );
 
@@ -418,6 +679,12 @@ class AccountController extends ChangeNotifier {
     _pending = null;
     _subscription = AccountSubscription.none;
     _offline = false;
+    // The key stays for the next sign-in of this account (the same device,
+    // no new device slot); only its registration is forgotten.
+    _deviceId = null;
+    _deviceThumbprint = null;
+    _deviceError = null;
+    _serviceTokens.clear();
     _phase = _backend == null
         ? AccountPhase.unavailable
         : AccountPhase.signedOut;
@@ -427,6 +694,10 @@ class AccountController extends ChangeNotifier {
 }
 
 AccountController? _shared;
+
+/// The account controller if the app has made one (the paywall ties store
+/// purchases to it); null before the account slot was first shown.
+AccountController? get currentAccountController => _shared;
 
 /// The app's one account controller, created (and its saved session
 /// restored) on first use.

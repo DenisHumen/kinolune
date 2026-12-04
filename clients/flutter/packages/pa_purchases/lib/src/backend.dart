@@ -95,3 +95,41 @@ final class StoreBillingConfig {
 /// (full builds, desktops without a store, a build without keys).
 typedef StoreBillingFactory =
     PurchaseBackend? Function(StoreBillingConfig config);
+
+/// Who a store purchase is for (SUB-033, ADR-0217): our backend binds a
+/// purchase to an account only through the store's own fields, never on
+/// the client's word.
+final class PurchaseBinding {
+  const PurchaseBinding({required this.accountId, required this.purchaseRef});
+
+  /// The Kinolune account id (RevenueCat `app_user_id` via `logIn`).
+  final String accountId;
+
+  /// The account's opaque purchase reference (`purchase_ref` of
+  /// `GET /v1/account`, a UUID): StoreKit `appAccountToken`, Google Play
+  /// `obfuscatedAccountId`. Not the account id, so the stores never see
+  /// it.
+  final String purchaseRef;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PurchaseBinding &&
+      other.accountId == accountId &&
+      other.purchaseRef == purchaseRef;
+
+  @override
+  int get hashCode => Object.hash(accountId, purchaseRef);
+
+  @override
+  String toString() => 'PurchaseBinding(…)';
+}
+
+/// A [PurchaseBackend] that can tie the next purchases to a Kinolune
+/// account before the store sheet opens. Optional: billing without it
+/// still sells, and the backend binds such purchases only through `claim`.
+abstract interface class AccountBoundPurchases {
+  /// Ties the purchases from now on to [binding]: StoreKit
+  /// `appAccountToken`, Play `obfuscatedAccountId`, or the purchaser id of
+  /// the billing service (RevenueCat `logIn`). Throws [PurchaseException].
+  Future<void> bindAccount(PurchaseBinding binding);
+}
