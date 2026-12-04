@@ -216,7 +216,7 @@ abstract class Preferences {
   static const twitchQuality = 'twitch_quality';
   static const twitchLatencyMode = 'twitch_latency_mode';
 
-  /// «Догонять автоматически» in the native live player (TWI-048): `on`
+  /// «Догонять прямой эфир» in the native live player (TWI-048): `on`
   /// (default) or `off`.
   static const twitchAutoCatchUp = 'twitch_auto_catch_up';
 
