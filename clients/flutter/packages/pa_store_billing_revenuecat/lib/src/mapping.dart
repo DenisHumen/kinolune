@@ -95,6 +95,15 @@ PurchaseOutcome outcomeOfError(PlatformException e) {
 /// id. On Google Play its transaction id is not documented as the purchase
 /// token the backend needs, so none is sent: RevenueCat's own notification
 /// binds that purchase by the `app_user_id` set by `RevenueCatBackend.bindAccount`.
+///
+/// The signed StoreKit transaction (`jwsRepresentation`,
+/// `StoreReceipt.appStoreSigned`) would bind even a purchase that names no
+/// account at once, but purchases_flutter 12.1 does not expose it
+/// (`StoreTransaction` has only the id, product and date). So the bare id
+/// is sent: it binds when the SDK set our account id (a UUID, its
+/// `app_user_id` after `logIn`) as `appAccountToken`; otherwise the backend
+/// answers `refused: signed transaction required` and RevenueCat's webhook
+/// binds the purchase a moment later (the app refreshes the status then).
 StoreReceipt? receiptOf(BillingStore store, String transactionId) =>
     store == BillingStore.appStore && transactionId.isNotEmpty
     ? StoreReceipt.appStore(transactionId)

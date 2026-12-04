@@ -172,6 +172,99 @@ void main() {
     expect(refused?.applied, isFalse);
   });
 
+  test('every sign-in registers the device key for its new session', () async {
+    final c = await signedIn();
+    expect(server.sessionKeys, {FakeAccountServer.token: 'pub-1'});
+    // Signing in again on the same device (here with a native sheet's
+    // identity token) is a new session: it enrolls the same key again and
+    // gets the same device back.
+    final nonce = AccountController.newSignInNonce();
+    expect(nonce, hasLength(43));
+    expect(AccountController.newSignInNonce(), isNot(nonce));
+    expect(
+      await c.signInWithIdToken(
+        AccountProvider.google,
+        'id-token-1', // gitleaks:allow
+        nonce: nonce,
+      ),
+      isTrue,
+    );
+    expect(server.requests.where((r) => r == 'POST v1/devices'), hasLength(2));
+    expect(server.sessionKeys.values, ['pub-1', 'pub-1']);
+    expect(server.devices, {'pub-1': 'dev-1'});
+    expect(c.deviceId, 'dev-1');
+    expect(server.boundEntitlements.last, isTrue);
+    // After signing out the next sign-in registers again too.
+    await c.signOut();
+    expect(await c.signIn(AccountProvider.google, open), isTrue);
+    expect(server.requests.where((r) => r == 'POST v1/devices'), hasLength(3));
+  });
+
+  test('an identity token is sent once: a reused one fails locally', () async {
+    final c = controller();
+    const idToken = 'id-token-once'; // gitleaks:allow
+    expect(await c.signInWithIdToken(AccountProvider.apple, idToken), isTrue);
+    await c.signOut();
+    final sent = server.requests.length;
+    expect(await c.signInWithIdToken(AccountProvider.apple, idToken), isFalse);
+    expect(c.error, 'id_token_reused');
+    expect(c.phase, AccountPhase.signedOut);
+    expect(server.requests, hasLength(sent));
+    // The backend refuses a repeated token as well (another app instance).
+    final other = controller();
+    expect(
+      await other.signInWithIdToken(AccountProvider.apple, idToken),
+      isFalse,
+    );
+    expect(other.error, 'unauthorized');
+    // A fresh token from the sheet works.
+    expect(
+      await c.signInWithIdToken(AccountProvider.apple, 'id-token-new'),
+      isTrue,
+    );
+  });
+
+  test('a session bound to another key still gets the status', () async {
+    final c = await signedIn();
+    // The key was replaced locally after the registration: this session
+    // belongs to the old one and refuses the new registration.
+    keys.keys['acc-1'] = 'pub-9';
+    await c.refresh();
+    expect(c.phase, AccountPhase.signedIn);
+    expect(c.deviceError, 'session_device_bound');
+    expect(c.error, isNull);
+  });
+
+  test('a claim that waits for the store notification refreshes later', () async {
+    final c = AccountController(
+      backend: HttpAccountBackend(server.baseUrl),
+      store: store,
+      entitlements: entitlements,
+      deviceKeys: keys,
+      platform: 'ios',
+      claimFollowUp: const Duration(milliseconds: 50),
+    );
+    expect(await c.signIn(AccountProvider.apple, open), isTrue);
+    server.claimStatus = 'refused';
+    server.claimReason = 'signed transaction required';
+    final claim = await c.claimPurchase(
+      const StoreReceipt.appStore('2000000123456789'),
+    );
+    expect(claim?.applied, isFalse);
+    expect(claim?.awaitsStoreNotification, isTrue);
+    // RevenueCat's webhook binds the purchase meanwhile.
+    server.entitlement = {'plan': 'plus', 'until_ms': null};
+    expect(c.subscription.status, isNot(SubscriptionStatus.active));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(c.subscription.status, SubscriptionStatus.active);
+    // A signed transaction goes as is (same source, the backend tells).
+    server.claimStatus = 'applied';
+    server.claimReason = null;
+    await c.claimPurchase(const StoreReceipt.appStoreSigned('a.b.c'));
+    expect(server.claims.last, {'source': 'apple', 'id': 'a.b.c'});
+    c.dispose();
+  });
+
   test('a claim without an account does nothing', () async {
     final c = controller();
     expect(await c.claimPurchase(const StoreReceipt.appStore('1')), isNull);
