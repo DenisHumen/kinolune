@@ -269,6 +269,8 @@ void main() {
         'plus',
         // SUB-010: the web checkout of the subscription (full builds).
         'plusCheckout',
+        // SUB-010: the Kinolune+ cloud account.
+        'account',
       ];
       for (final k in _keys(en)) {
         expect(

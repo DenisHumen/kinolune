@@ -13,6 +13,10 @@
 //! [`EntitlementsChanged`] on its [`EventBus`] (CORE-009), so the UI hides
 //! or shows the "Kinolune+" places without asking again.
 //!
+//! An account with a subscription (SUB-010) replaces the source with
+//! [`Granted`]: the features the account backend reported, until their
+//! expiry. Signing out or deleting the account goes back to [`LocalFree`].
+//!
 //! Who may ask is fixed by the table of ADR-0136 §2 and checked by the
 //! `entitlements_callers` test: features from the "free forever" list
 //! (playback, the local library, LAN sync, the own server at home…) never
@@ -88,6 +92,69 @@ pub struct LocalFree;
 impl Entitlements for LocalFree {
     fn allows(&self, _feature: Feature) -> bool {
         false
+    }
+}
+
+/// What the account backend granted (SUB-010): these features until
+/// `expires_at_ms` (Unix ms; `None` = until the next refresh). After the
+/// expiry nothing is allowed, even if the app has not refreshed yet, so a
+/// subscription that ended while the device was offline switches its
+/// features off on time. Free features never ask, so they keep working.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Granted {
+    features: Vec<Feature>,
+    expires_at_ms: Option<i64>,
+}
+
+impl Granted {
+    /// A grant of `features` (duplicates ignored) until `expires_at_ms`.
+    pub fn new(features: impl IntoIterator<Item = Feature>, expires_at_ms: Option<i64>) -> Self {
+        let wanted: Vec<Feature> = features.into_iter().collect();
+        Self {
+            features: Feature::ALL
+                .into_iter()
+                .filter(|f| wanted.contains(f))
+                .collect(),
+            expires_at_ms,
+        }
+    }
+
+    /// A grant from stable feature names (`push`, `cloud_sync`…), as the
+    /// backend sends them. Unknown names (a newer backend) are ignored.
+    pub fn from_names<S: AsRef<str>>(
+        names: impl IntoIterator<Item = S>,
+        expires_at_ms: Option<i64>,
+    ) -> Self {
+        Self::new(
+            names
+                .into_iter()
+                .filter_map(|n| Feature::from_name(n.as_ref())),
+            expires_at_ms,
+        )
+    }
+
+    /// The granted features, in the order of [`Feature::ALL`].
+    pub fn features(&self) -> &[Feature] {
+        &self.features
+    }
+
+    /// When the grant ends (Unix ms), if it does.
+    pub fn expires_at_ms(&self) -> Option<i64> {
+        self.expires_at_ms
+    }
+
+    /// Whether `feature` is allowed at `now_ms` (Unix ms).
+    pub fn allows_at(&self, feature: Feature, now_ms: i64) -> bool {
+        self.expires_at_ms.is_none_or(|end| now_ms < end) && self.features.contains(&feature)
+    }
+}
+
+impl Entitlements for Granted {
+    fn allows(&self, feature: Feature) -> bool {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        self.allows_at(feature, now_ms)
     }
 }
 
@@ -264,6 +331,38 @@ mod tests {
         assert!(service.unsubscribe(id));
         service.replace(Arc::new(Only(vec![Feature::Ai])));
         assert_eq!(*seen.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn grant_allows_until_expiry() {
+        let grant = Granted::new(
+            [Feature::Push, Feature::CloudSync, Feature::Push],
+            Some(1_000),
+        );
+        assert_eq!(grant.features(), [Feature::CloudSync, Feature::Push]);
+        assert!(grant.allows_at(Feature::Push, 999));
+        assert!(!grant.allows_at(Feature::Push, 1_000));
+        assert!(!grant.allows_at(Feature::Ai, 0));
+        let open = Granted::new([Feature::Ai], None);
+        assert!(open.allows_at(Feature::Ai, i64::MAX));
+    }
+
+    #[test]
+    fn grant_from_names_ignores_unknown() {
+        let grant = Granted::from_names(["ai", "teleport", "beta_channel"], None);
+        assert_eq!(grant.features(), [Feature::Ai, Feature::BetaChannel]);
+        assert!(grant.allows(Feature::Ai));
+    }
+
+    #[test]
+    fn expired_grant_allows_nothing_through_the_service() {
+        let service = EntitlementService::local_free();
+        service.replace(Arc::new(Granted::new([Feature::Push], Some(1))));
+        assert!(!service.allows(Feature::Push));
+        // The cached set is computed through `allows`, so it is empty too.
+        assert!(service.allowed().is_empty());
+        service.replace(Arc::new(Granted::new([Feature::Push], None)));
+        assert_eq!(service.allowed(), [Feature::Push]);
     }
 
     #[test]
