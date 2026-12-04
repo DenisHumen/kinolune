@@ -16,7 +16,7 @@ import Foundation
 /// items, it never writes progress.
 protocol LibraryRefresher: Sendable {
     /// Returns the current items; they are upserted into the database.
-    func refreshedItems(current: [LibraryItem]) async throws -> [LibraryItem]
+    func refreshedItems(current: [MediaItem]) async throws -> [MediaItem]
 }
 
 /// Result of one recovery run.
@@ -108,7 +108,7 @@ final class LibraryStorage: @unchecked Sendable {
     }
 
     /// Poster bytes of `item`: from the cache, otherwise fetched and cached.
-    func image(for item: LibraryItem, from source: ImageSource) async throws -> Data? {
+    func image(for item: MediaItem, from source: ImageSource) async throws -> Data? {
         guard let remote = item.posterURL else { return nil }
         if let cached = images.data(for: remote) { return cached }
         let data = try await source.fetchImage(remote)
@@ -130,11 +130,11 @@ final class LibraryStorage: @unchecked Sendable {
     /// Poster URLs in the order to fetch after a purge: items with progress
     /// (the Continue Watching row) by last update, then the rest by date
     /// added (Recently Added). No duplicates.
-    static func prefetchOrder(items: [LibraryItem], progress: [PlaybackProgress]) -> [String] {
+    static func prefetchOrder(items: [MediaItem], progress: [PlaybackProgress]) -> [String] {
         let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
         var out: [String] = []
-        func add(_ item: LibraryItem?) {
+        func add(_ item: MediaItem?) {
             guard let remote = item?.posterURL, seen.insert(remote).inserted else { return }
             out.append(remote)
         }

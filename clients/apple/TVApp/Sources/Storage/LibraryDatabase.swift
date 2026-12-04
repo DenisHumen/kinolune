@@ -10,7 +10,7 @@ import Foundation
 import SQLite3
 
 /// A movie, show or episode in the library.
-struct LibraryItem: Equatable, Hashable, Sendable {
+struct MediaItem: Equatable, Hashable, Sendable {
     enum Kind: String, Sendable {
         case movie
         case show
@@ -87,7 +87,7 @@ final class LibraryDatabase: @unchecked Sendable {
     // MARK: Items
 
     /// Inserts or refreshes items (a scan result). Progress is untouched.
-    func upsert(_ items: [LibraryItem]) throws {
+    func upsert(_ items: [MediaItem]) throws {
         try locked {
             try exec("BEGIN IMMEDIATE")
             do {
@@ -115,15 +115,15 @@ final class LibraryDatabase: @unchecked Sendable {
     }
 
     /// Items, most recently added first.
-    func items() throws -> [LibraryItem] {
+    func items() throws -> [MediaItem] {
         try locked {
             try query(
                 "SELECT id, kind, title, year, poster_url, source_id, added_at FROM items ORDER BY added_at DESC, id",
                 []
             ) { row in
-                LibraryItem(
+                MediaItem(
                     id: row.text(0) ?? "",
-                    kind: LibraryItem.Kind(rawValue: row.text(1) ?? "") ?? .movie,
+                    kind: MediaItem.Kind(rawValue: row.text(1) ?? "") ?? .movie,
                     title: row.text(2) ?? "",
                     year: row.int(3).map(Int.init),
                     posterURL: row.text(4),

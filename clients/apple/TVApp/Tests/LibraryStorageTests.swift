@@ -35,13 +35,13 @@ private final class FakeImageSource: ImageSource, @unchecked Sendable {
 
 /// A rescan that renames one item and finds a new one.
 private struct FakeRescan: LibraryRefresher {
-    let result: [LibraryItem]
-    func refreshedItems(current _: [LibraryItem]) async throws -> [LibraryItem] { result }
+    let result: [MediaItem]
+    func refreshedItems(current _: [MediaItem]) async throws -> [MediaItem] { result }
 }
 
 private struct FailingRescan: LibraryRefresher {
     struct Offline: Error {}
-    func refreshedItems(current _: [LibraryItem]) async throws -> [LibraryItem] { throw Offline() }
+    func refreshedItems(current _: [MediaItem]) async throws -> [MediaItem] { throw Offline() }
 }
 
 final class LibraryStorageTests: XCTestCase {
@@ -60,14 +60,14 @@ final class LibraryStorageTests: XCTestCase {
 
     private static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private static let items: [LibraryItem] = [
-        LibraryItem(id: "m1", kind: .movie, title: "Сталкер", year: 1979,
+    private static let items: [MediaItem] = [
+        MediaItem(id: "m1", kind: .movie, title: "Сталкер", year: 1979,
                     posterURL: "https://img.example/m1.jpg", sourceID: "smb-1", addedAt: t0),
-        LibraryItem(id: "m2", kind: .movie, title: "Solaris", year: 1972,
+        MediaItem(id: "m2", kind: .movie, title: "Solaris", year: 1972,
                     posterURL: "https://img.example/m2.jpg", sourceID: "smb-1", addedAt: t0.addingTimeInterval(60)),
-        LibraryItem(id: "s1", kind: .show, title: "Show", year: nil,
+        MediaItem(id: "s1", kind: .show, title: "Show", year: nil,
                     posterURL: "https://img.example/s1.jpg", sourceID: "srv-1", addedAt: t0.addingTimeInterval(120)),
-        LibraryItem(id: "e1", kind: .episode, title: "Pilot", year: nil,
+        MediaItem(id: "e1", kind: .episode, title: "Pilot", year: nil,
                     posterURL: nil, sourceID: "srv-1", addedAt: t0.addingTimeInterval(180)),
     ]
 
@@ -146,7 +146,7 @@ final class LibraryStorageTests: XCTestCase {
         var renamed = Self.items
         renamed[0].title = "Stalker"
         renamed[0].addedAt = Self.t0.addingTimeInterval(9999) // a rescan must not reorder by this
-        let new = LibraryItem(id: "m3", kind: .movie, title: "Mirror", year: 1975,
+        let new = MediaItem(id: "m3", kind: .movie, title: "Mirror", year: 1975,
                               posterURL: "https://img.example/m3.jpg", sourceID: "smb-1",
                               addedAt: Self.t0.addingTimeInterval(240))
 
@@ -207,7 +207,7 @@ final class LibraryStorageTests: XCTestCase {
         let storage = try LibraryStorage(layout: layout)
         defer { storage.close() }
         let many = (0 ..< LibraryStorage.prefetchLimit + 5).map { n in
-            LibraryItem(id: "i\(n)", kind: .movie, title: "T\(n)", year: nil,
+            MediaItem(id: "i\(n)", kind: .movie, title: "T\(n)", year: nil,
                         posterURL: "https://img.example/\(n).jpg", sourceID: "s",
                         addedAt: Self.t0.addingTimeInterval(Double(n)))
         }
