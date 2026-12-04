@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# CI-012: network integration tests. The shared pa-vfs contract suite
+# (pa_vfs::contract) runs against real servers in throwaway Docker
+# containers: Samba (SMB 3.1.1 and 2.0.2, mandatory signing, SMB3
+# encryption), WebDAV (nginx, Apache, rclone serve, Nextcloud), OpenSSH
+# (SFTP) and vsftpd (FTP, explicit and implicit FTPS). Each backend runs on
+# a clean network and on a degraded one: tc netem on the egress of every
+# server container, inside the containers' own network namespaces
+# (tools/qa/net-integration/, docs/dev/testing.md).
+#
+# Only on GitHub-hosted runners, never on the self-hosted one: the jobs
+# start privileged containers. Safe for PRs from forks: `pull_request` only,
+# read-only token, no secrets, every third-party action pinned to a full
+# commit SHA. The servers' credentials are throwaway values of the scripts.
+#
+# Not on every PR (docs/dev/ci-affected.md): only when a network backend,
+# its servers or this workflow change, after merge with the same filter,
+# nightly (also catches Cargo.lock and toolchain bumps) and by hand. NFS (NET-005) joins once its backend exists.
+
+name: Network integration
+
+on:
+  pull_request:
+    # Like rust.yml: once when the PR is opened or marked ready.
+    types: [opened, reopened, ready_for_review]
+    paths:
+      # BEGIN crate:pa-vfs-smb (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-smb2/**"
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-smb/**"
+      # END crate:pa-vfs-smb
+      # BEGIN crate:pa-vfs-webdav (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-discovery/**"
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-webdav/**"
+      # END crate:pa-vfs-webdav
+      # BEGIN crate:pa-vfs-sftp (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-sftp/**"
+      # END crate:pa-vfs-sftp
+      # BEGIN crate:pa-vfs-ftp (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-discovery/**"
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-ftp/**"
+      # END crate:pa-vfs-ftp
+      - "tools/libsmb2/**"
+      - "!tools/libsmb2/README.md"
+      - "tools/qa/net-integration/**"
+      - ".github/workflows/net-integration.yml"
+  push:
+    branches: [main]
+    paths:
+      # BEGIN crate:pa-vfs-smb (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-smb2/**"
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-smb/**"
+      # END crate:pa-vfs-smb
+      # BEGIN crate:pa-vfs-webdav (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-discovery/**"
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-webdav/**"
+      # END crate:pa-vfs-webdav
+      # BEGIN crate:pa-vfs-sftp (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-sftp/**"
+      # END crate:pa-vfs-sftp
+      # BEGIN crate:pa-vfs-ftp (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-discovery/**"
+      - "core/crates/pa-vfs/**"
+      - "core/crates/pa-vfs-ftp/**"
+      # END crate:pa-vfs-ftp
+      - "tools/libsmb2/**"
+      - "!tools/libsmb2/README.md"
+      - "tools/qa/net-integration/**"
+      - ".github/workflows/net-integration.yml"
+  schedule:
+    - cron: "53 2 * * *" # nightly: server images and runner kernels drift
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new run of the same PR replaces the old one; push, nightly and manual
+  # runs get a group of their own and are never cancelled.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  contract:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    name: ${{ matrix.backend }} (${{ matrix.network }} network)
+    # GitHub-hosted only (privileged test containers; ADR-0197 keeps the
+    # self-hosted runner for trusted, container-free jobs).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [smb, webdav, sftp, ftp]
+        # tools/qa/net-integration/run.sh: clean = no shaping, bad =
+        # delay 120ms 30ms loss 3% rate 8mbit on the servers' egress.
+        network: [clean, bad]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install && rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: net-integration-${{ matrix.backend }}
+          # Only main writes the cache; PRs (forks included) only restore it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Load sch_netem
+        if: matrix.network != 'clean'
+        # netem is a module on the runner's kernel; the qdiscs themselves go
+        # into the server containers' namespaces only.
+        run: sudo modprobe sch_netem
+      - name: Contract suite against the servers
+        env:
+          BACKEND: ${{ matrix.backend }}
+          NETWORK: ${{ matrix.network }}
+        # SMB builds libsmb2 in Docker first (tools/libsmb2/docker-build.sh).
+        run: tools/qa/net-integration/run.sh --network "$NETWORK" "$BACKEND"
