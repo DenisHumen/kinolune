@@ -248,7 +248,7 @@ class AppLinkQueue {
   }
 
   void detach(Future<bool> Function(AppLink link) take) {
-    if (identical(_taker, take)) _taker = null;
+    if (_taker == take) _taker = null;
   }
 
   /// Lets a test start over.
@@ -275,7 +275,7 @@ class AppLinkQueue {
         }
         if (taken) {
           _pending.remove(link);
-        } else if (identical(_taker, take)) {
+        } else if (_taker == take) {
           // The same taker said no: wait for the next one.
           return;
         }

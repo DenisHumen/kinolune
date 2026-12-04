@@ -212,8 +212,10 @@ void main() {
         for (final s in t.widgetList<SearchScreen>(find.byType(SearchScreen)))
           s.initialQuery,
       ];
-      // Each search link opens over the section's root: the last one stays.
-      expect(queries, contains('second'));
+      // Both were taken in order (the intent kept in the queue, then the
+      // first-start argument); each search opens over the section's root,
+      // so the last one stays on screen.
+      expect(queries, contains('orbit'));
       expect(AppLinkQueue.instance.pending, isEmpty);
     });
   });

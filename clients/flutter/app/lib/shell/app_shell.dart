@@ -363,7 +363,7 @@ class AppShellState extends State<AppShell> {
     _links!.start().ignore();
   }
 
-  late final _takeLink = (AppLink link) => takeAppLink(this, link);
+  Future<bool> _takeLink(AppLink link) => takeAppLink(this, link);
 
   /// UI-035, LIB-027: files shared to Kinolune go to the library (movies,
   /// shows, music, discs) or to «Личное» (photos, camera videos).
