@@ -133,6 +133,58 @@ fn wrong_password_is_authentication_failed() {
     assert!(!e.to_string().contains("wrong-password"), "{e}");
 }
 
+/// BUG-060: a refused logon dropped its libsmb2 context while other
+/// threads opened and read through their own connections, and the process
+/// crashed in `smb2_destroy_context` (libsmb2's global context list has no
+/// lock). Every reader opens a fresh `SmbFs` per round, so contexts are
+/// created and destroyed on all threads at once.
+#[test]
+fn refused_logons_during_parallel_reads() {
+    const ROUNDS: usize = 25;
+    let sample = VfsPath::parse(&format!("{BASE}/sample.bin")).unwrap();
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                let mut buf = vec![0u8; 64 * 1024];
+                for _ in 0..ROUNDS {
+                    let fs = SmbFs::new(config("PA_SMB_SERVER", "media").with_read_ahead(0))
+                        .expect("SmbFs::new");
+                    let src = fs.open(&sample).expect("open sample.bin");
+                    let n = src.read_at(0, &mut buf).expect("read");
+                    assert!(n > 0, "empty read");
+                }
+            });
+        }
+        for anonymous in [true, false] {
+            for _ in 0..2 {
+                s.spawn(move || {
+                    for _ in 0..ROUNDS {
+                        let mut c = SmbConfig::new(var("PA_SMB_SERVER"), "media")
+                            .with_timeout(Duration::from_secs(20));
+                        if !anonymous {
+                            c = c.with_credentials(Credentials::new(
+                                var("PA_SMB_USER"),
+                                "wrong-password",
+                            ));
+                        }
+                        let e = SmbFs::new(c)
+                            .expect("SmbFs::new")
+                            .stat(&VfsPath::root())
+                            .expect_err("logon must be refused");
+                        assert!(
+                            matches!(
+                                e.kind(),
+                                ErrorKind::AuthenticationFailed | ErrorKind::PermissionDenied
+                            ),
+                            "{e}"
+                        );
+                    }
+                });
+            }
+        }
+    });
+}
+
 #[test]
 fn missing_share_is_not_found() {
     let fs = SmbFs::new(config("PA_SMB_SERVER", "no-such-share")).unwrap();

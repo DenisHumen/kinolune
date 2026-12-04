@@ -81,3 +81,30 @@ fn many_contexts_on_threads() {
         assert!(t.join().expect("thread"));
     }
 }
+
+/// BUG-060: libsmb2 keeps every context in one global list, and
+/// `smb2_init_context` / `smb2_destroy_context` change it without a lock
+/// (the removal even moves the list head while it walks). Contexts created
+/// and dropped on many threads at once crashed with SIGSEGV in
+/// `smb2_destroy_context`; `Context` now serialises both calls.
+#[test]
+fn contexts_created_and_dropped_concurrently() {
+    let Some(lib) = lib() else { return };
+    let threads: Vec<_> = (0..16)
+        .map(|_| {
+            std::thread::spawn(move || {
+                // A few long-lived contexts keep the list non-trivial while
+                // the short-lived ones come and go.
+                let _keep: Vec<_> = (0..4)
+                    .map(|_| Context::new(lib).expect("context"))
+                    .collect();
+                for _ in 0..2_000 {
+                    drop(Context::new(lib).expect("context"));
+                }
+            })
+        })
+        .collect();
+    for t in threads {
+        t.join().expect("thread");
+    }
+}
