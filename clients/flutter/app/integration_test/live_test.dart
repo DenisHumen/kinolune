@@ -17,6 +17,8 @@
 //   PA_E2E_OUT        where screenshots go
 //   PA_E2E_SOAK       soak cycles (0: none)
 //   PA_TMDB_API_KEY   optional; the recognition check is skipped without it
+//   PA_E2E_SMB_REAL   1: wrong password, NAS stopped and started again
+//                     (live_smb.dart; run.sh --smb-real)
 // The app's data dirs (XDG_*) must point at an empty directory.
 //
 // Lines starting with `E2E ` are the machine-readable log the runner
@@ -47,6 +49,7 @@ import 'package:pa_player/pa_player.dart'
     show PlayRequest, PlayerScreen, PlayerScreenState;
 
 part 'live_explore.dart';
+part 'live_smb.dart';
 
 final _env = Platform.environment;
 final _out = _env['PA_E2E_OUT'] ?? 'build/e2e';
@@ -615,6 +618,9 @@ void main() {
           '${sizes.isEmpty ? 'not found' : '${sizes.first} bytes (removed)'}';
     });
 
+    // ------------------------------------------------- SMB: password, restart
+    if (_smbReal) await _runSmbReal(t);
+
     // -------------------------------------------------------- exploration
     if (_explore) await _runExplore(t);
 
@@ -1014,13 +1020,17 @@ class _Driver {
     }
   }
 
-  /// The X screen (with the video) through ffmpeg x11grab; the Flutter
-  /// layer tree when that is not available.
+  /// The screen (with the video): grim under Wayland (run.sh --wayland),
+  /// ffmpeg x11grab under X; the Flutter layer tree when neither works.
   Future<void> shot(String name) async {
     await tester.pump();
     _shot++;
     final file =
         '$_out/screenshots/${_shot.toString().padLeft(2, '0')}-$name.png';
+    if (Platform.environment['WAYLAND_DISPLAY'] != null) {
+      final r = await Process.run('grim', [file]);
+      if (r.exitCode == 0) return;
+    }
     final display = Platform.environment['DISPLAY'];
     if (display != null) {
       final r = await Process.run('ffmpeg', [
