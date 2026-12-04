@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 
-# ADR-NNNN: Свой аудиодвижок `pa-audio` — декод FFmpeg из `pa-probe`, rubato, кольцевой буфер, выход-плагин
+# ADR-0224: Свой аудиодвижок `pa-audio` — декод FFmpeg из `pa-probe`, rubato, кольцевой буфер, выход-плагин
 
 - **Статус:** Предложен
 - **Дата:** 2026-12-04
