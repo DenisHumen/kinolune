@@ -241,7 +241,7 @@ pub(crate) fn opened_store() -> Option<OpenedStore> {
     STORE.read().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-fn store() -> SecretsResult<Arc<dyn pa_secrets::SecretStore>> {
+pub(crate) fn store() -> SecretsResult<Arc<dyn pa_secrets::SecretStore>> {
     opened_store().map(|o| o.store).ok_or_else(|| SecretsError {
         code: "unavailable".into(),
         message: "the secret store is not open: call secrets_open_platform or secrets_open_default"
