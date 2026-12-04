@@ -158,10 +158,10 @@ fn only_contract_migrations_drop_or_rename() {
 /// A released migration never changes: a device that applied it stores its
 /// checksum and refuses to open the library on a mismatch (alpha.25: a
 /// comment edit in seven applied migrations broke every upgraded library).
-/// `migrations/CHECKSUMS` freezes them; a new migration adds its line.
+/// `migrations.lock` freezes them; a new migration adds its line.
 #[test]
 fn released_migrations_are_frozen() {
-    let lock = include_str!("../migrations/CHECKSUMS");
+    let lock = include_str!("../migrations.lock");
     let frozen: BTreeMap<i64, &str> = lock
         .lines()
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
@@ -185,7 +185,7 @@ fn released_migrations_are_frozen() {
     for m in MIGRATIONS {
         assert!(
             frozen.contains_key(&m.version),
-            "add `{} {} {}.sql` to core/crates/pa-library/migrations/CHECKSUMS",
+            "add `{} {} {}.sql` to core/crates/pa-libra../migrations.lock",
             m.version,
             m.checksum(),
             m.name
