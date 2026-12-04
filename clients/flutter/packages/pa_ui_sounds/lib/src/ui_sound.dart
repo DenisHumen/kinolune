@@ -5,7 +5,11 @@
 enum UiSound {
   /// The D-pad moved focus: a very soft tick, three slightly different
   /// pitches in turn.
-  focus(['focus.wav', 'focus_2.wav', 'focus_3.wav'], 0, Duration(milliseconds: 70)),
+  focus(
+    ['focus.wav', 'focus_2.wav', 'focus_3.wav'],
+    0,
+    Duration(milliseconds: 70),
+  ),
 
   /// Back: a page, a dialog or a row went back. The remote's Back reaches
   /// the app twice (the key, then the system's back): the second is dropped.

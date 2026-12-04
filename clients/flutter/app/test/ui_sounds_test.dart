@@ -29,14 +29,15 @@ FakeUiSoundsBackend _fakeSounds({
 }) {
   final fake = FakeUiSoundsBackend(available: supported);
   var now = DateTime(2026, 12, 4);
-  final sounds = UiSounds(
-    backend: fake,
-    // A second between sounds: the throttle never drops one here.
-    clock: () => now = now.add(const Duration(seconds: 1)),
-  )
-    ..onByDefault = onByDefault
-    ..supported = true
-    ..enabled.value = enabled;
+  final sounds =
+      UiSounds(
+          backend: fake,
+          // A second between sounds: the throttle never drops one here.
+          clock: () => now = now.add(const Duration(seconds: 1)),
+        )
+        ..onByDefault = onByDefault
+        ..supported = true
+        ..enabled.value = enabled;
   final previous = UiSounds.debugReplace(sounds);
   addTearDown(() => UiSounds.debugReplace(previous));
   return fake;
@@ -92,7 +93,7 @@ void main() {
       expect(fake.sounds, [UiSound.select, UiSound.select]);
 
       fake.clear();
-      await pressKey(t, LogicalKeyboardKey.goBack);
+      await t.sendKeyEvent(LogicalKeyboardKey.goBack, platform: 'android');
       await t.pump();
       await pressKey(t, LogicalKeyboardKey.escape);
       await t.pump();
