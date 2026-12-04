@@ -24,10 +24,15 @@
 //!   passed through untouched. No ad blocking, no DRM or sub-only bypass.
 //! - Live low latency, catch-up and ad labelling: [`live`] (TWI-006, full
 //!   builds only).
+//! - Clips: [`TwitchPlayback::resolve_clip`] (BUG-065) gives the MP4
+//!   qualities of a clip through GQL `VideoAccessToken_Clip`, whose hash
+//!   also comes only from the remote config.
 //! - The GQL, usher and HLS code is compiled only into full builds: the
 //!   `twitch-native` capability of `pa-flavor` (CORE-013), enabled by
 //!   `--features pa-flavor/full` or an artifact crate's `full` feature.
 
+#[cfg(pa_twitch_native)]
+mod clip;
 #[cfg(pa_twitch_native)]
 mod gql;
 #[cfg(pa_twitch_native)]
@@ -44,6 +49,8 @@ use pa_remote_config::{ClientContext, PlayerMode, RemoteConfig, flags};
 use crate::transport::Transport;
 
 #[cfg(pa_twitch_native)]
+pub use clip::{ClipPlayback, ClipQuality, parse_response as parse_clip_response, signed_clip_url};
+#[cfg(pa_twitch_native)]
 pub use gql::PlaybackAccessToken;
 #[cfg(pa_twitch_native)]
 pub use hls::{MasterPlaylist, QualityPreference, Variant};
@@ -53,6 +60,29 @@ pub use usher::usher_master_url;
 /// Name of the GQL operation whose persisted-query hash the remote config
 /// must carry in `twitch.persisted_queries` for native playback.
 pub const PLAYBACK_ACCESS_TOKEN_OPERATION: &str = "PlaybackAccessToken";
+
+/// Name of the GQL operation for clips (BUG-065): its persisted-query hash
+/// in `twitch.persisted_queries` lets full builds play clips natively.
+pub const CLIP_ACCESS_TOKEN_OPERATION: &str = "VideoAccessToken_Clip";
+
+/// A clip slug as Twitch makes them: 1–100 of `[A-Za-z0-9_-]`.
+pub fn valid_clip_slug(slug: &str) -> bool {
+    (1..=100).contains(&slug.len())
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The persisted-query hash of [`CLIP_ACCESS_TOKEN_OPERATION`] in
+/// `config`, if it has a non-empty one.
+pub fn clip_query_hash(config: &RemoteConfig, ctx: &ClientContext) -> Option<String> {
+    config
+        .twitch_flags(ctx)
+        .persisted_queries
+        .get(CLIP_ACCESS_TOKEN_OPERATION)
+        .filter(|h| !h.is_empty())
+        .cloned()
+}
 
 /// Build flavor of this binary (ADR-0007, ADR-0011 §5): [`Flavor::CURRENT`]
 /// is the workspace flavor of `pa-flavor` (CORE-013).
@@ -288,6 +318,16 @@ impl PlaybackDecision {
     }
 }
 
+/// The answer of [`TwitchPlayback::resolve_clip`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum ClipDecision {
+    /// Use the clip embed (TWI-036).
+    Embed(EmbedReason),
+    /// Play these MP4 files in the native player.
+    #[cfg(pa_twitch_native)]
+    Native(ClipPlayback),
+}
+
 /// Native playback failures. The codes match the monitoring names of
 /// 06 §2.7 (`gql_hash_invalid`, `integrity_required`, `usher_403`).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -370,6 +410,8 @@ impl PlaybackError {
 /// Twitch playback entry point.
 pub struct TwitchPlayback {
     features: TwitchFeatures,
+    /// Hash of [`CLIP_ACCESS_TOKEN_OPERATION`] (BUG-065).
+    clip_hash: Option<String>,
     #[cfg(pa_twitch_native)]
     native: native::NativeResolver,
 }
@@ -382,9 +424,17 @@ impl TwitchPlayback {
         let _ = transport;
         Self {
             features,
+            clip_hash: None,
             #[cfg(pa_twitch_native)]
             native: native::NativeResolver::new(transport),
         }
+    }
+
+    /// Native clips with this persisted-query hash ([`clip_query_hash`]);
+    /// without one clips use the embed.
+    pub fn with_clip_query_hash(mut self, hash: Option<String>) -> Self {
+        self.clip_hash = hash.filter(|h| !h.is_empty());
+        self
     }
 
     /// The resolved features.
@@ -425,6 +475,31 @@ impl TwitchPlayback {
                 let _ = codecs;
                 Ok(embed(EmbedReason::StoreBuild))
             }
+        }
+    }
+
+    /// How to play the clip `slug` (BUG-065). The embed when the config
+    /// keeps native playback off or has no clip query hash; no request is
+    /// made then.
+    pub async fn resolve_clip(&self, slug: &str) -> Result<ClipDecision, PlaybackError> {
+        if !valid_clip_slug(slug) {
+            return Err(PlaybackError::InvalidTarget("bad clip slug"));
+        }
+        match (&self.features.player, &self.clip_hash) {
+            (PlayerChoice::Embed(reason), _) => Ok(ClipDecision::Embed(reason.clone())),
+            (PlayerChoice::Native(_), None) => Ok(ClipDecision::Embed(EmbedReason::MissingQueryHash)),
+            #[cfg(pa_twitch_native)]
+            (PlayerChoice::Native(settings), Some(hash)) => clip::fetch_clip(
+                &*self.native.transport,
+                &self.native.gql_url,
+                &settings.client_id,
+                hash,
+                slug,
+            )
+            .await
+            .map(ClipDecision::Native),
+            #[cfg(not(pa_twitch_native))]
+            (PlayerChoice::Native(_), Some(_)) => Ok(ClipDecision::Embed(EmbedReason::StoreBuild)),
         }
     }
 
