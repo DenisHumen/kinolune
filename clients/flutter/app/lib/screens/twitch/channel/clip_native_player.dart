@@ -277,9 +277,8 @@ class _ClipFailed extends StatelessWidget {
                   Text(
                     message,
                     textAlign: TextAlign.center,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyLarge?.copyWith(color: KColors.onArt),
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(color: KColors.onArt),
                   ),
                   const SizedBox(height: 16),
                   Wrap(

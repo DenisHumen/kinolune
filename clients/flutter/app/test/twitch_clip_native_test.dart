@@ -175,7 +175,10 @@ void main() {
 
   group('codecs', () {
     test('an H.264 decoder plugin is recognised by file name', () {
-      expect(gstreamerHasH264(['libgstcoreelements.so', 'libgstlibav.so']), isTrue);
+      expect(
+        gstreamerHasH264(['libgstcoreelements.so', 'libgstlibav.so']),
+        isTrue,
+      );
       expect(gstreamerHasH264(['libgstopenh264.so']), isTrue);
       expect(gstreamerHasH264(['libgstnvcodec.so']), isTrue);
       // plugins-base/good only: what a fresh Ubuntu has.
@@ -214,7 +217,9 @@ void main() {
         'sudo dnf install gstreamer1-plugin-libav gstreamer1-plugin-openh264',
       );
       expect(
-        gstreamerInstallCommand('ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"'),
+        gstreamerInstallCommand(
+          'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"',
+        ),
         startsWith('sudo zypper install'),
       );
       expect(gstreamerInstallCommand('ID=arch\n'), startsWith('sudo pacman'));
@@ -383,9 +388,7 @@ void main() {
       expect(engines.last.uris.last, source.opened.single.url);
 
       // Another quality: a new proxy, the old one closed, remembered.
-      await state.setQuality(
-        twitchClipStream(_files()).qualities.first,
-      );
+      await state.setQuality(twitchClipStream(_files()).qualities.first);
       await settle(t, 6);
       expect(source.opened.last.upstream, '$_cdn/1080.mp4');
       expect(source.opened.first.closed, isTrue);

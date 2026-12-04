@@ -141,8 +141,7 @@ Future<void> playTwitchClip(BuildContext context, TwitchClip clip) async {
           child: TwitchClipNativeScreen(
             clip: clip,
             source: clips,
-            onEmbed: () =>
-                unawaited(_playEmbed(context, clip, replace: true)),
+            onEmbed: () => unawaited(_playEmbed(context, clip, replace: true)),
           ),
         ),
       ),

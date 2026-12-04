@@ -107,9 +107,7 @@ String? gstreamerInstallCommand(String osRelease) {
   for (final line in const LineSplitter().convert(osRelease)) {
     final m = RegExp(r'^(ID|ID_LIKE)=(.*)$').firstMatch(line.trim());
     if (m == null) continue;
-    ids.addAll(
-      m.group(2)!.replaceAll('"', '').replaceAll("'", '').split(' '),
-    );
+    ids.addAll(m.group(2)!.replaceAll('"', '').replaceAll("'", '').split(' '));
   }
   if (ids.contains('debian') || ids.contains('ubuntu')) {
     return 'sudo apt install gstreamer1.0-libav gstreamer1.0-plugins-bad';
