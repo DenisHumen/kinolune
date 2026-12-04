@@ -3,6 +3,7 @@
 // each in its own NavigationStack (AppRouter). Navigation is the system
 // focus engine: swipe left/right in the tab bar, down into the content,
 // Menu/Back pops the section's stack and then returns to the tab bar.
+// UI-065: interface sounds (UISounds) on focus moves, Select, tabs, Back.
 import SwiftUI
 
 struct RootView: View {
@@ -21,6 +22,9 @@ struct RootView: View {
             }
         }
         .background(Theme.Color.bgBase.ignoresSafeArea())
+        // UI-065: soft interface sounds (focus, Select, tabs, Back).
+        .background(SelectPressSound().allowsHitTesting(false))
+        .onAppear { UISounds.shared.observeFocus() }
         .environmentObject(router)
         .environmentObject(library)
         .task { await library.start() }
