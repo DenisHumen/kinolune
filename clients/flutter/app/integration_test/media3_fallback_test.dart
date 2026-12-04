@@ -15,9 +15,13 @@
 //     --dart-define=PA_E2E_SMB_USER=<user> --dart-define=PA_E2E_SMB_PASS=<pass>
 //
 // Lines starting with `E2E ` are for the runner.
+//
+// A clean install needs no taps: the test turns off the app's «Allow
+// notifications?» prompt (AppConfig.askNotifications, BUG-062).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:kinolune/config.dart';
 import 'package:kinolune/integration/android_player.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/main.dart' as app;
@@ -43,6 +47,9 @@ void main() {
     expect(_smb, isNotEmpty, reason: 'pass --dart-define=PA_E2E_SMB=…');
     final errorBuilder = ErrorWidget.builder;
     addTearDown(() => ErrorWidget.builder = errorBuilder);
+    // BUG-062: no «Allow notifications?» dialog over the app; it holds
+    // back PlayerActivity's result and the test waits forever.
+    AppConfig.askNotifications = false;
     await app.main(const []);
     final root = find.byType(Navigator);
     for (var i = 0; i < 120 && root.evaluate().isEmpty; i++) {

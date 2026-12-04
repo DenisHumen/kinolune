@@ -1001,7 +1001,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     }
     return Scaffold(
       key: const ValueKey('twitch-player'),
-      backgroundColor: Colors.black,
+      backgroundColor: KColors.sunken,
       body: body,
     );
   }
@@ -1177,7 +1177,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
               ),
               child: TextButton.icon(
                 key: const ValueKey('twitch-skip-chatting'),
-                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                style: TextButton.styleFrom(foregroundColor: KColors.onArt),
                 onPressed: skipChatting,
                 icon: const Icon(Icons.sports_esports_rounded),
                 label: Text(l.twitchSkipChatting),
@@ -1188,7 +1188,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       if (q != null && compact)
         IconButton(
           key: const ValueKey('twitch-quality'),
-          color: Colors.white,
+          color: KColors.onArt,
           tooltip: '${l.twitchPlayerQuality}: ${qualityLabel(l, q)}',
           onPressed: () => _chooseQuality(context),
           icon: Icon(
@@ -1198,7 +1198,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       else if (q != null)
         TextButton.icon(
           key: const ValueKey('twitch-quality'),
-          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          style: TextButton.styleFrom(foregroundColor: KColors.onArt),
           onPressed: () => _chooseQuality(context),
           icon: Icon(
             q.audioOnly ? Icons.headphones_rounded : Icons.high_quality_rounded,
@@ -1208,7 +1208,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       if (playingLive)
         IconButton(
           key: const ValueKey('twitch-latency-mode'),
-          color: Colors.white,
+          color: KColors.onArt,
           tooltip: l.twitchPlayerLatencyMode,
           icon: Icon(
             _mode == LiveLatencyMode.lowLatency
@@ -1223,7 +1223,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
           _services.twitchDownloads != null)
         IconButton(
           key: const ValueKey('twitch-download'),
-          color: Colors.white,
+          color: KColors.onArt,
           tooltip: l.twitchDownload,
           icon: const Icon(Icons.download_rounded),
           onPressed: () => unawaited(_download(context)),
@@ -1252,7 +1252,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         if (wide && (_chatOn ?? true))
           IconButton(
             key: const ValueKey('twitch-theater'),
-            color: Colors.white,
+            color: KColors.onArt,
             tooltip: l.twitchPlayerTheater,
             isSelected: _theater,
             icon: const Icon(Icons.crop_7_5_rounded),
@@ -1260,7 +1260,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
           ),
         IconButton(
           key: const ValueKey('twitch-chat-toggle'),
-          color: Colors.white,
+          color: KColors.onArt,
           tooltip: (_chatOn ?? true)
               ? l.twitchPlayerHideChat
               : l.twitchPlayerShowChat,
@@ -1649,7 +1649,7 @@ class _LiveBadge extends StatelessWidget {
       child: Text(
         context.l10n.twitchPlayerLive,
         style: const TextStyle(
-          color: Colors.white,
+          color: KColors.onArt,
           fontSize: 13,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.5,
@@ -1879,7 +1879,7 @@ class TwitchLiveBar extends StatelessWidget {
                     key: const ValueKey('twitch-behind'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                    style: const TextStyle(color: KColors.onArt, fontSize: 15),
                   ),
                 )
               else if (latency != null)
@@ -1889,7 +1889,7 @@ class TwitchLiveBar extends StatelessWidget {
               if (onFromStart != null)
                 IconButton(
                   key: const ValueKey('twitch-from-start'),
-                  color: Colors.white,
+                  color: KColors.onArt,
                   tooltip: l.twitchPlayerFromStartTooltip,
                   onPressed: fromStartBusy || !s.seekAllowed
                       ? null
@@ -1956,9 +1956,9 @@ class _DvrSeekBarState extends State<_DvrSeekBar> {
       ),
       child: SliderTheme(
         data: SliderTheme.of(context).copyWith(
-          activeTrackColor: Colors.white,
+          activeTrackColor: KColors.onArt,
           inactiveTrackColor: Colors.white24,
-          thumbColor: Colors.white,
+          thumbColor: KColors.onArt,
           overlayColor: Colors.white24,
           trackHeight: 3,
         ),
@@ -2022,7 +2022,7 @@ class TwitchFromStartBar extends StatelessWidget {
                   key: const ValueKey('twitch-from-start-position'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
+                  style: const TextStyle(color: KColors.onArt, fontSize: 15),
                 ),
               ),
               FilledButton.icon(
@@ -2116,7 +2116,7 @@ class _AdBadgeLayer extends StatelessWidget {
                       ? l.twitchPlayerAdBadge
                       : l.twitchPlayerAd(_clock(left)),
                   style: const TextStyle(
-                    color: Colors.black,
+                    color: KColors.sunken,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
@@ -2189,7 +2189,7 @@ class _Failed extends StatelessWidget {
           Align(
             alignment: Alignment.topLeft,
             child: IconButton(
-              color: Colors.white,
+              color: KColors.onArt,
               tooltip: MaterialLocalizations.of(context).backButtonTooltip,
               icon: const Icon(Icons.arrow_back_rounded),
               onPressed: () => Navigator.of(context).maybePop(),
@@ -2209,7 +2209,7 @@ class _Failed extends StatelessWidget {
                           )
                         : l.twitchPlayerFailed,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 17),
+                    style: const TextStyle(color: KColors.onArt, fontSize: 17),
                   ),
                   const SizedBox(height: 16),
                   Wrap(

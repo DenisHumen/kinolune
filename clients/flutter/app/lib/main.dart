@@ -459,7 +459,10 @@ Future<void> main(List<String> args) async {
             seen: ServerNoticeSeen.inDir(dir.path),
             preferences: preferences,
             background: noticeBackgroundFor(dir.path),
-            askPermission: Platform.isAndroid && formFactor != FormFactor.tv
+            askPermission:
+                Platform.isAndroid &&
+                    formFactor != FormFactor.tv &&
+                    AppConfig.askNotifications
                 ? requestNotificationPermission
                 : null,
           ),

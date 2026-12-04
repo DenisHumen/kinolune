@@ -510,7 +510,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
                     child: Text(
                       SleepTimerStrings.of(context).sleepTimer,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: KColors.onArt,
                         fontSize: 20,
                         fontWeight: FontWeight.w600,
                       ),
@@ -700,14 +700,14 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
       onKeyEvent: _onKey,
       child: Scaffold(
         key: const ValueKey('twitch-embed'),
-        backgroundColor: Colors.black,
+        backgroundColor: KColors.sunken,
         // Nothing may cover the embed (Twitch rules): the bar sits above it
         // and goes away in fullscreen.
         appBar: _fullscreen
             ? null
             : AppBar(
-                backgroundColor: Colors.black,
-                foregroundColor: Colors.white,
+                backgroundColor: KColors.sunken,
+                foregroundColor: KColors.onArt,
                 toolbarHeight: 44,
                 title: Row(
                   children: [
@@ -941,7 +941,7 @@ class _Failed extends StatelessWidget {
             Text(
               l.twitchEmbedFailed,
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(color: Colors.white),
+              style: theme.textTheme.bodyLarge?.copyWith(color: KColors.onArt),
             ),
             const SizedBox(height: 16),
             Wrap(
@@ -1025,7 +1025,10 @@ class WebViewTwitchSurface implements TwitchEmbedSurface {
       () => _controller.setJavaScriptMode(JavaScriptMode.unrestricted),
     );
     if (webViewBackgroundSupported(defaultTargetPlatform)) {
-      _setUp('background', () => _controller.setBackgroundColor(Colors.black));
+      _setUp(
+        'background',
+        () => _controller.setBackgroundColor(KColors.sunken),
+      );
     }
     _setUp(
       'channel',

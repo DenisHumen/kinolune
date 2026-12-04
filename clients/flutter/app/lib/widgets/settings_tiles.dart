@@ -124,7 +124,7 @@ class SettingsTile extends StatelessWidget {
           duration: KMotion.focus,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           color: focused
-              ? Colors.white.withValues(alpha: .09)
+              ? KColors.onArt.withValues(alpha: .09)
               : Colors.transparent,
           child: Row(
             children: [

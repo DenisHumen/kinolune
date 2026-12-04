@@ -429,10 +429,10 @@ class _Choice extends StatelessWidget {
           fg = KColors.focusLabel;
         } else if (selected) {
           bg = KColors.accent;
-          fg = Colors.white;
+          fg = KColors.onArt;
         } else {
-          bg = Colors.white.withValues(alpha: .12);
-          fg = Colors.white;
+          bg = KColors.onArt.withValues(alpha: .12);
+          fg = KColors.onArt;
         }
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -578,13 +578,13 @@ class _StepButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: focused
             ? KColors.focusFill
-            : Colors.white.withValues(alpha: .12),
+            : KColors.onArt.withValues(alpha: .12),
         shape: BoxShape.circle,
       ),
       child: Icon(
         icon,
         size: 20,
-        color: focused ? KColors.focusLabel : Colors.white,
+        color: focused ? KColors.focusLabel : KColors.onArt,
       ),
     ),
   );
