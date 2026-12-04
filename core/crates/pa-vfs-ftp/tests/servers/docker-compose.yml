@@ -3,8 +3,8 @@
 # vsftpd for the pa-vfs contract suite (NET-006): plain FTP, explicit FTPS
 # (AUTH TLS) and implicit FTPS. Started by run.sh, which seeds $PA_FTP_DATA
 # and the self-signed certificate in $PA_FTP_CERTS first. Ports, including
-# the passive ranges (mapped 1:1), are bound to 127.0.0.1 only; bind mounts
-# only, no named volumes.
+# the passive ranges (mapped 1:1, set by run.sh), are bound to 127.0.0.1
+# only; bind mounts only, no named volumes.
 
 x-vsftpd: &vsftpd
   image: alpine:3.22
@@ -25,10 +25,10 @@ services:
       PA_FTP_USER: ${PA_FTP_USER}
       PA_FTP_PASS: ${PA_FTP_PASS}
       PA_FTP_MODE: plain
-      PA_FTP_PASV: 18700-18739
+      PA_FTP_PASV: ${PA_FTP_PASV_PLAIN}
     ports:
       - 127.0.0.1:18621:2121
-      - 127.0.0.1:18700-18739:18700-18739
+      - 127.0.0.1:${PA_FTP_PASV_PLAIN}:${PA_FTP_PASV_PLAIN}
 
   explicit:
     <<: *vsftpd
@@ -36,10 +36,10 @@ services:
       PA_FTP_USER: ${PA_FTP_USER}
       PA_FTP_PASS: ${PA_FTP_PASS}
       PA_FTP_MODE: explicit
-      PA_FTP_PASV: 18740-18779
+      PA_FTP_PASV: ${PA_FTP_PASV_EXPLICIT}
     ports:
       - 127.0.0.1:18631:2121
-      - 127.0.0.1:18740-18779:18740-18779
+      - 127.0.0.1:${PA_FTP_PASV_EXPLICIT}:${PA_FTP_PASV_EXPLICIT}
 
   implicit:
     <<: *vsftpd
@@ -47,7 +47,7 @@ services:
       PA_FTP_USER: ${PA_FTP_USER}
       PA_FTP_PASS: ${PA_FTP_PASS}
       PA_FTP_MODE: implicit
-      PA_FTP_PASV: 18780-18819
+      PA_FTP_PASV: ${PA_FTP_PASV_IMPLICIT}
     ports:
       - 127.0.0.1:18641:2121
-      - 127.0.0.1:18780-18819:18780-18819
+      - 127.0.0.1:${PA_FTP_PASV_IMPLICIT}:${PA_FTP_PASV_IMPLICIT}
