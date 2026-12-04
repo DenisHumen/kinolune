@@ -35,6 +35,7 @@ import 'api/nextcloud.dart';
 import 'api/offline.dart';
 import 'api/personal_media.dart';
 import 'api/plex.dart';
+import 'api/plus_token.dart';
 import 'api/profiles.dart';
 import 'api/recognition.dart';
 import 'api/remote_config.dart';
@@ -2628,6 +2629,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformSecretReply dco_decode_platform_secret_reply(dynamic raw);
+
+  @protected
+  PlusTokenClaims dco_decode_plus_token_claims(dynamic raw);
+
+  @protected
+  PlusTokenError dco_decode_plus_token_error(dynamic raw);
 
   @protected
   (String, String) dco_decode_record_string_string(dynamic raw);
@@ -5784,6 +5791,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformSecretReply sse_decode_platform_secret_reply(
     SseDeserializer deserializer,
   );
+
+  @protected
+  PlusTokenClaims sse_decode_plus_token_claims(SseDeserializer deserializer);
+
+  @protected
+  PlusTokenError sse_decode_plus_token_error(SseDeserializer deserializer);
 
   @protected
   (String, String) sse_decode_record_string_string(
@@ -9828,6 +9841,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_platform_secret_reply(
     PlatformSecretReply self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plus_token_claims(
+    PlusTokenClaims self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plus_token_error(
+    PlusTokenError self,
     SseSerializer serializer,
   );
 

@@ -90,7 +90,8 @@ class PlusTokenClaims {
 /// Why a token was refused; Dart receives it as an exception.
 class PlusTokenError implements FrbException {
   /// Stable code (CORE-009): `malformed`, `version`, `unknown_key`,
-  /// `bad_signature`, `expired`, `not_yet_valid`, `bad_key`, `no_keys`.
+  /// `bad_signature`, `expired`, `not_yet_valid`, `bad_key`, `audience`
+  /// (not an app token, e.g. a service token), `binding`, `no_keys`.
   final String code;
 
   /// Detail for logs (no token content).
