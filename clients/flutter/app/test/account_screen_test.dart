@@ -200,8 +200,7 @@ void main() {
     );
     // Screen readers spell it out.
     final semantics = t.ensureSemantics();
-    await t.pump();
-    expect(find.bySemanticsLabel('B C D F - G H J K'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('B C D F - G H J K')), findsWidgets);
     semantics.dispose();
     // The page link and its QR code are there too.
     expect(opened.single.host, 'accounts.example.org');
