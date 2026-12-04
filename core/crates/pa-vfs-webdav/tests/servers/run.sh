@@ -10,12 +10,15 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$here/../../../../.." && pwd)"
 work="$(mktemp -d)"
 # Throwaway credentials of the throwaway containers.
 export PA_WEBDAV_USER=kinolune
 export PA_WEBDAV_PASS=contract-test
 export PA_WEBDAV_DATA="$work/data" PA_WEBDAV_AUTH="$work/auth"
-compose=(docker compose -p pa-webdav-contract -f "$here/docker-compose.yml")
+# PA_COMPOSE_PROJECT: compose project (container name prefix).
+project="${PA_COMPOSE_PROJECT:-pa-webdav-contract}"
+compose=(docker compose -p "$project" -f "$here/docker-compose.yml")
 
 cleanup() {
     "${compose[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
@@ -56,6 +59,10 @@ done
 "${compose[@]}" cp "$work/data/media" "nextcloud:/var/www/html/data/$PA_WEBDAV_USER/files/"
 "${compose[@]}" exec -T nextcloud chown -R www-data:www-data "/var/www/html/data/$PA_WEBDAV_USER/files"
 "${compose[@]}" exec -T -u www-data nextcloud php occ files:scan "$PA_WEBDAV_USER" >/dev/null
+
+# Degraded network (CI-012): tools/qa/net-integration/netem.sh shapes the
+# servers' egress when PA_NETEM is set, and does nothing otherwise.
+"$repo/tools/qa/net-integration/netem.sh" "$project"
 
 export PA_WEBDAV_NGINX=http://127.0.0.1:18081/dav/
 export PA_WEBDAV_APACHE=http://127.0.0.1:18082/dav/
