@@ -16,6 +16,14 @@ abstract final class AppConfig {
     defaultValue: true,
   );
 
+  /// Base URL of our account backend (SUB-010, SUB-024), e.g.
+  /// `https://accounts.example.org/`. Empty (every build until the
+  /// Kinolune+ launch, M13) = no cloud accounts; HTTPS only, plain HTTP
+  /// only on loopback for a local test backend.
+  static const accountBackendUrl = String.fromEnvironment(
+    'KINOLUNE_ACCOUNT_URL',
+  );
+
   /// Public Twitch client id for Helix and Device Code Flow sign-in
   /// (TWI-013). Release builds get the owner's registered app from the
   /// `KINOLUNE_TWITCH_CLIENT_ID` secret; empty (local and contributor

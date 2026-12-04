@@ -323,7 +323,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
             );
           case TwitchChatLayout.below:
             return ColoredBox(
-              color: Colors.black, // color-ignore: the video letterbox is always black
+              color: Colors.black, // color-ignore: video letterbox
               child: Column(
                 children: [
                   SafeArea(

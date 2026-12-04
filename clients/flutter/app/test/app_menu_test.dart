@@ -3,8 +3,13 @@
 // UI-022: the macOS menu bar — its menus and standard shortcuts, the
 // items wired to the shell and the playback session, and the menus as they
 // reach the platform (`flutter/menu` is mocked: the test host is not macOS).
+// Windows and Linux: the Ctrl keys, F11 and Ctrl+Q (Linux); every desktop:
+// the mouse's Back button.
+
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/app.dart';
@@ -38,6 +43,10 @@ class _Recorder implements AppMenuActions {
   void back() => calls.add('back');
   @override
   void closeWindow() => calls.add('close');
+  @override
+  void toggleFullscreen() => calls.add('fullscreen');
+  @override
+  void quit() => calls.add('quit');
   @override
   void playback(MediaSessionCommand command) =>
       calls.add('playback:${command.name}');
@@ -395,7 +404,8 @@ void main() {
   group('Ctrl shortcuts (Windows, Linux)', () {
     String label(ShortcutActivator a) {
       final s = a as SingleActivator;
-      expect(s.control, isTrue);
+      // F11 is F11 alone, as everywhere on Windows and Linux.
+      expect(s.control, s.trigger != LogicalKeyboardKey.f11);
       expect(s.meta || s.alt || s.shift, isFalse);
       return s.trigger.keyLabel;
     }
@@ -407,7 +417,16 @@ void main() {
         actions: actions,
         sections: _allSections,
       );
-      expect(keys.keys.map(label).toSet(), {'1', '2', '3', '5', 'F', ',', 'O'});
+      expect(keys.keys.map(label).toSet(), {
+        '1',
+        '2',
+        '3',
+        '5',
+        'F',
+        ',',
+        'O',
+        'F11',
+      });
       for (final entry in keys.entries) {
         entry.value();
       }
@@ -419,6 +438,7 @@ void main() {
         'search',
         'settings',
         'sources',
+        'fullscreen',
       ]);
 
       final all = buildDesktopShortcuts(
@@ -484,6 +504,177 @@ void main() {
         t.state<AppShellState>(find.byType(AppShell)).section,
         Section.home,
       );
+    });
+
+    test('each system its own keys: F11 on Windows and Linux, Ctrl+Q on '
+        'Linux only', () {
+      Set<String> labels(DesktopOs os) => buildDesktopShortcuts(
+        actions: _Recorder(),
+        sections: _allSections,
+        os: os,
+      ).keys.map(label).toSet();
+      expect(labels(DesktopOs.windows), contains('F11'));
+      expect(labels(DesktopOs.windows), isNot(contains('Q')));
+      expect(labels(DesktopOs.linux), containsAll(['F11', 'Q']));
+      // macOS: ⌃⌘F and ⌘Q are the menu bar's (system items).
+      expect(labels(DesktopOs.macos), isNot(contains('F11')));
+      expect(labels(DesktopOs.macos), isNot(contains('Q')));
+
+      final actions = _Recorder();
+      buildDesktopShortcuts(
+            actions: actions,
+            sections: _allSections,
+            os: DesktopOs.linux,
+          ).entries
+          .singleWhere(
+            (e) =>
+                (e.key as SingleActivator).trigger == LogicalKeyboardKey.keyQ,
+          )
+          .value();
+      expect(actions.calls, ['quit']);
+    });
+  });
+
+  group('per desktop (UI-022)', () {
+    DesktopOs osOf(TargetPlatform p) => switch (p) {
+      TargetPlatform.macOS => DesktopOs.macos,
+      TargetPlatform.linux => DesktopOs.linux,
+      _ => DesktopOs.windows,
+    };
+
+    /// The app as on [os]: the menu bar on macOS, Ctrl keys elsewhere.
+    Future<List<MethodCall>> pumpDesktop(WidgetTester t, DesktopOs os) async {
+      final calls = <MethodCall>[];
+      final m = t.binding.defaultBinaryMessenger;
+      m.setMockMethodCallHandler(SystemChannels.menu, (_) async => null);
+      const mkv = MethodChannel('com.alexmercerind/media_kit_video');
+      m.setMockMethodCallHandler(mkv, (c) async {
+        calls.add(c);
+        return null;
+      });
+      final quit = ShellMenuActions.quitApp;
+      ShellMenuActions.quitApp = () async =>
+          calls.add(const MethodCall('System.exitApplication'));
+      addTearDown(() {
+        ShellMenuActions.quitApp = quit;
+        m.setMockMethodCallHandler(SystemChannels.menu, null);
+        m.setMockMethodCallHandler(mkv, null);
+      });
+      setSurface(t, const Size(1280, 800));
+      await t.pumpWidget(
+        KinoluneApp(
+          services: await demoServices(),
+          formFactor: FormFactor.desktop,
+          menuBar: os == DesktopOs.macos,
+          shortcuts: os != DesktopOs.macos,
+          desktopOs: os,
+        ),
+      );
+      await settle(t);
+      return calls;
+    }
+
+    Future<void> mouseBack(WidgetTester t) async {
+      // Mid-window: the shell or the page over it.
+      const at = Offset(640, 400);
+      final g = await t.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: kBackMouseButton,
+      );
+      await g.addPointer(location: at);
+      await g.down(at);
+      await g.up();
+      await g.removePointer();
+      await settle(t);
+    }
+
+    Iterable<String> methods(List<MethodCall> calls) => calls
+        .map((c) => c.method)
+        .where((m) => m.startsWith('System.exit') || m.startsWith('Utils.'));
+
+    testWidgets('the mouse Back button goes back: the page over the shell, '
+        'the section\'s page, then Home; at Home it does nothing', (t) async {
+      final os = osOf(defaultTargetPlatform);
+      final calls = await pumpDesktop(t, os);
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+
+      // A page over the whole shell (as the player): Back closes it first.
+      unawaited(
+        Navigator.of(shell.context, rootNavigator: true).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('over the shell')),
+          ),
+        ),
+      );
+      await settle(t);
+      ShellMenuActions(AppMenuModel.instance).openAbout();
+      await settle(t);
+      await mouseBack(t);
+      expect(find.text('over the shell'), findsNothing);
+      expect(find.byType(AboutScreen), findsOneWidget);
+
+      await mouseBack(t);
+      expect(find.byType(AboutScreen), findsNothing);
+      expect(shell.section, Section.settings);
+
+      await mouseBack(t);
+      expect(shell.section, Section.home);
+
+      // Home with nothing open: Back never quits a desktop app.
+      await mouseBack(t);
+      expect(shell.section, Section.home);
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(methods(calls), isEmpty);
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('F11 fills the screen on Windows and Linux; Ctrl+Q quits on '
+        'Linux only', (t) async {
+      final os = osOf(defaultTargetPlatform);
+      final calls = await pumpDesktop(t, os);
+
+      await t.sendKeyEvent(LogicalKeyboardKey.f11);
+      await settle(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.f11);
+      await settle(t);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyQ);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await settle(t);
+
+      expect(methods(calls), switch (os) {
+        DesktopOs.linux => [
+          'Utils.EnterNativeFullscreen',
+          'Utils.ExitNativeFullscreen',
+          'System.exitApplication',
+        ],
+        DesktopOs.windows => [
+          'Utils.EnterNativeFullscreen',
+          'Utils.ExitNativeFullscreen',
+        ],
+        // macOS: the menu bar's ⌃⌘F and ⌘Q (system items), not these.
+        DesktopOs.macos => isEmpty,
+      });
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('not on TV: no mouse Back of ours (the remote has Back)', (
+      t,
+    ) async {
+      setSurface(t, const Size(1280, 720));
+      await t.pumpWidget(
+        KinoluneApp(
+          services: await demoServices(),
+          formFactor: FormFactor.tv,
+          menuBar: false,
+          shortcuts: true,
+          desktopOs: DesktopOs.linux,
+        ),
+      );
+      await settle(t);
+      final shell = t.state<AppShellState>(find.byType(AppShell));
+      shell.select(Section.movies);
+      await settle(t);
+      await mouseBack(t);
+      expect(shell.section, Section.movies);
     });
   });
 }
