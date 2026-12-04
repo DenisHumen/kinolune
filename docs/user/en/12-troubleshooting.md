@@ -32,6 +32,10 @@ Logs are written while "Keep logs and crash reports" is on. "Delete logs and cra
 
 **Linux: a warning that passwords are kept in an encrypted file.** The system has no Secret Service (GNOME Keyring or KWallet). Kinolune works and keeps passwords in an encrypted file. To use the system storage, install and run GNOME Keyring or KWallet.
 
+**Linux with an NVIDIA card: the window is black, the interface only in a corner.** This happened on the NVIDIA proprietary driver before the BUG-068 fix: update Kinolune. Newer versions apply the workaround by themselves; if the corner stays, start Kinolune from a terminal with software OpenGL: `__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 kinolune` (slower, without the graphics card) and report the problem (above). `KINOLUNE_GL_LAYER_FIX=0` turns the workaround off, for checks only.
+
+**Linux: the app closes when a Twitch clip or stream opens ("Could not create GBM EGL display").** The WebKitGTK web view could not start its accelerated output. On NVIDIA, without `/dev/dri/renderD*` and with software OpenGL forced, Kinolune turns it off by itself (`WEBKIT_DISABLE_DMABUF_RENDERER=1`). On another graphics card start `WEBKIT_DISABLE_DMABUF_RENDERER=1 kinolune` and report the problem. If you set the variable yourself, Kinolune keeps your value: `WEBKIT_DISABLE_DMABUF_RENDERER=0` keeps the accelerated output on.
+
 **Simplified mode: only "Folder on this device" is available.** The Kinolune core did not start. Reinstall the app from the releases page; if that does not help, report the problem (above).
 
 **Android: "App not installed" when updating.** The old version was signed with a different key. Uninstall it and install the new one.
