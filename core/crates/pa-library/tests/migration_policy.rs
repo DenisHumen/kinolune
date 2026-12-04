@@ -185,10 +185,44 @@ fn released_migrations_are_frozen() {
     for m in MIGRATIONS {
         assert!(
             frozen.contains_key(&m.version),
-            "add `{} {} {}.sql` to core/crates/pa-libra../migrations.lock",
+            "add `{} {} {}.sql` to core/crates/pa-library/migrations.lock",
             m.version,
             m.checksum(),
             m.name
         );
     }
+}
+
+/// alpha.25 shipped seven migrations with edited comments: a database that
+/// applied that text still opens and gets the canonical checksum back; any
+/// other edit is still refused.
+#[test]
+fn comment_only_edit_of_alpha_25_is_accepted_and_healed() {
+    let dir = std::env::temp_dir().join(format!("pa-lib-heal-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("core.db");
+    drop(pa_library::open(&path).unwrap());
+    let set = |c: &str| {
+        let conn = Connection::open(&path).unwrap();
+        conn.execute(
+            &format!("UPDATE {HISTORY_TABLE} SET checksum = ?1 WHERE version = 202611201000"),
+            params![c],
+        )
+        .unwrap();
+    };
+    set("78004d0d0b45594b");
+    drop(pa_library::open(&path).expect("the comment-only edit opens"));
+    let conn = Connection::open(&path).unwrap();
+    let stored: String = conn
+        .query_row(
+            &format!("SELECT checksum FROM {HISTORY_TABLE} WHERE version = 202611201000"),
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(stored, "92d3f688ab80e79a");
+    drop(conn);
+    set("0000000000000000");
+    assert!(pa_library::open(&path).is_err(), "any other edit is refused");
+    std::fs::remove_dir_all(&dir).ok();
 }
