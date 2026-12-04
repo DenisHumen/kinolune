@@ -25,8 +25,7 @@ void main() {
     expect(cmake, contains('"linux_gpu.cc"'));
   });
 
-  test('the compositor offset (-1, -1) becomes (0, 0) on the no-blit path',
-      () {
+  test('the compositor offset (-1, -1) becomes (0, 0) on the no-blit path', () {
     expect(gpu, contains('"epoxy_glUniform2f"'));
     expect(gpu, contains('x == -1.0f && y == -1.0f'));
     // Only Flutter's compositor shader is touched.
@@ -43,6 +42,9 @@ void main() {
       gpu,
       contains('g_setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", FALSE)'),
     );
-    expect(gpu, contains('g_getenv("WEBKIT_DISABLE_DMABUF_RENDERER") != nullptr'));
+    expect(
+      gpu,
+      contains('g_getenv("WEBKIT_DISABLE_DMABUF_RENDERER") != nullptr'),
+    );
   });
 }
