@@ -15,6 +15,7 @@
 
 nextest:pa-server:libraries libraries_are_managed_through_the_api #566 2026-12-02
 nextest:pa-server:sync_hub ops_are_journaled_acked_fanned_out_and_pulled #566 2026-12-03
+nextest:pa-server:sync_hub a_protocol_1_device_works_with_the_new_hub #625 2026-12-04
 nextest:pa-catalog:metadata a_killed_metadata_run_is_finished_by_the_next_one #542 2026-12-02
 xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVEngineContractTests/testPlayPause BUG-039 2026-12-01
 xcode:AlphaPlayerKit AlphaPlayerKitTests/MPVEngineContractTests/testRate BUG-039 2026-12-01

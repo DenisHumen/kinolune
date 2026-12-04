@@ -12,11 +12,15 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../account/account_controller.dart';
+import '../account/account_screen.dart';
 import '../billing/plus_checkout.dart';
 import '../branding.dart';
-import '../plus/plus_store_button.dart';
 import '../l10n/l10n.dart';
+import '../plus/plus_store_button.dart';
+import '../services/app_services.dart';
 import '../services/external_links.dart';
+import 'settings_tiles.dart';
 
 /// Whether the subscription has launched (M13). Until then nothing paid is
 /// shown, whatever the entitlements say.
@@ -74,9 +78,12 @@ class KinolunePlusName extends StatelessWidget {
 }
 
 /// Where the account and the subscription live in Settings and About.
-/// Builds nothing before the launch (M13). After it: the name and, in store
-/// builds with the store's billing, the button to the paywall (SUB-016,
-/// [PlusStoreButton]); full builds never offer store purchases (ADR-0208).
+/// Builds nothing before the launch (M13). After it: a row that opens the
+/// cloud account screen (SUB-010) and, below it, the purchase buttons — in
+/// store builds with the store's billing the button to the paywall
+/// (SUB-016, [PlusStoreButton]); in full builds with a signed-in account the
+/// button to the site's checkout (ADR-0218). Full builds never offer store
+/// purchases (ADR-0208).
 class KinolunePlusAccountSlot extends StatelessWidget {
   const KinolunePlusAccountSlot({super.key, this.checkoutLink});
 
@@ -87,26 +94,42 @@ class KinolunePlusAccountSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!_launched) return const SizedBox.shrink();
-    // SUB-010 fills this in (sign-in, plan, manage). Until then a launched
-    // build shows the name and, in full builds with a signed-in account,
-    // the button to the site's checkout (ADR-NNNN).
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
     return Padding(
       key: const ValueKey('kinolune-plus-account'),
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const KinolunePlusBadge(),
-            const PlusStoreButton(), // store builds: IAP (SUB-016)
-            if (plusWebCheckoutAllowed && issuer != null)
-              _GetPlusButton(issuer: issuer), // full builds: site checkout
-          ],
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsTile(
+            icon: Icons.account_circle_outlined,
+            title: context.l10n.accountTitle,
+            trailing: const KinolunePlusBadge(),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => AccountScreen(
+                  controller: sharedAccountController(
+                    Services.read(context).secureStore,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const PlusStoreButton(), // store builds: IAP (SUB-016)
+                if (plusWebCheckoutAllowed && issuer != null)
+                  _GetPlusButton(issuer: issuer), // full builds: site checkout
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

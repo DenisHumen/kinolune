@@ -55,6 +55,7 @@ class KinoluneApp extends StatefulWidget {
     this.menuBar,
     this.performance = PaPerformanceProfile.full,
     this.shortcuts,
+    this.desktopOs,
   });
 
   /// DSN-012: the device performance profile; reduced turns the liquid
@@ -67,6 +68,10 @@ class KinoluneApp extends StatefulWidget {
   /// Its Ctrl shortcuts without the menu bar (UI-022); null = on Windows
   /// and Linux, not on TV.
   final bool? shortcuts;
+
+  /// Whose desktop keys apply (F11, Ctrl+Q on Linux; UI-022); null = this
+  /// system's (tests pick one).
+  final DesktopOs? desktopOs;
 
   /// Shows a dismissible banner: libmpv could not be loaded (Linux).
   final bool libmpvMissing;
@@ -298,6 +303,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
         child: AppMenuBar(
           enabled: widget.menuBar,
           shortcuts: tv ? false : widget.shortcuts,
+          os: widget.desktopOs,
           child: KeepFocusVisible(
             enabled: !tv,
             // TV-002: the D-pad moves by rows and remembers each row's place.

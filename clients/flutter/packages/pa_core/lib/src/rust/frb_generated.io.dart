@@ -15,6 +15,7 @@ import 'api/diagnostics.dart';
 import 'api/disc.dart';
 import 'api/discovery.dart';
 import 'api/dlna.dart';
+import 'api/entitlements.dart';
 import 'api/episodes.dart';
 import 'api/events.dart';
 import 'api/files.dart';

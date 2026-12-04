@@ -26,6 +26,8 @@ on:
       - "core/crates/pa-update/testdata/releases.json"
       - "tools/ci/twitch_canary_issue.py"
       - "tools/ci/test_twitch_canary_issue.py"
+      - "tools/ci/flutter_drive_watchdog.py"
+      - "tools/ci/test_flutter_drive_watchdog.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
   push:
@@ -46,6 +48,8 @@ on:
       - "core/crates/pa-update/testdata/releases.json"
       - "tools/ci/twitch_canary_issue.py"
       - "tools/ci/test_twitch_canary_issue.py"
+      - "tools/ci/flutter_drive_watchdog.py"
+      - "tools/ci/test_flutter_drive_watchdog.py"
       # The crate: blocks in the workflows' paths follow the Cargo manifests.
       - "**/Cargo.toml"
 
@@ -87,6 +91,8 @@ jobs:
           persist-credentials: false
       - name: Affected-only CI tools (docs/dev/ci-affected.md)
         run: python3 -m unittest tools/ci/test_affected.py tools/ci/test_flutter_impacted.py tools/ci/test_rust_impacted.py
+      - name: flutter drive watchdog of apple-core (BUG-039)
+        run: python3 -B -m unittest tools/ci/test_flutter_drive_watchdog.py
       - name: crate paths blocks match Cargo.toml (affected.py sync-paths)
         run: python3 tools/ci/affected.py sync-paths --check
 

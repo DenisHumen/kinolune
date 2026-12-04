@@ -19,6 +19,7 @@ export 'src/rust/api/disc.dart';
 export 'src/rust/api/diagnostics.dart';
 export 'src/rust/api/discovery.dart';
 export 'src/rust/api/dlna.dart';
+export 'src/rust/api/entitlements.dart';
 export 'src/rust/api/episodes.dart';
 // coreEvents() and the other long streams wrap the raw calls (BUG-007,
 // BUG-008).
