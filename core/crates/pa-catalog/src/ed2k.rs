@@ -21,7 +21,7 @@
 //! A file that changes while it is read is not stored (the scan resets its
 //! hashes); a file that cannot be read is retried a day later.
 //!
-//! LIB-023 (ADR-NNNN): ed2k never runs in the scan or the metadata run and
+//! LIB-023 (ADR-0095): ed2k never runs in the scan or the metadata run and
 //! never holds them up. On a network source it reads at most
 //! [`Ed2kOptions::network_bytes_per_sec`] (8 MiB/s by default), and a run
 //! that stops keeps the MD4 of every whole chunk read

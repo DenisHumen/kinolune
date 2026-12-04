@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// SUB-010 (ADR-NNNN): the full build opens the site's Paddle checkout with a
+// SUB-010 (ADR-0218): the full build opens the site's Paddle checkout with a
 // one-time account-link token; the store build has neither the link nor the
 // button (ADR-0208). Runs in both flavors:
 //   flutter test test/plus_checkout_test.dart

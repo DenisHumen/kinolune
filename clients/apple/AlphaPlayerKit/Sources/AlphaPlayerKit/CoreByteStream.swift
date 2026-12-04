@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // PLAY-APL-003: files of sources (SMB, WebDAV, SFTP, ...) read by the Apple
 // engines straight from the core, without the loopback HTTP proxy
-// (ADR-NNNN, same idea as ADR-0127 for Media3 on Android).
+// (ADR-0221, same idea as ADR-0127 for Media3 on Android).
 
 import Foundation
 import PACore

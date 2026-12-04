@@ -84,6 +84,6 @@ packaging/app/macos/package.sh clients/flutter/app/build/macos/Build/Products/Re
 
 - Нотаризация, Developer ID, hardened runtime, DMG, Sparkle/Homebrew — PKG-008 (нужен PKG-012).
 - App Sandbox: выключен, пока у приложения нет security-scoped bookmarks для папок медиатеки
-  (ADR-NNNN). Сборке для Mac App Store он понадобится.
+  (ADR-0089). Сборке для Mac App Store он понадобится.
 - Аппаратное декодирование с GL-интеропом VideoToolbox: libmpv собран без Cocoa (`gl-cocoa`), видео
   декодируется через `videotoolbox-copy` или программно.

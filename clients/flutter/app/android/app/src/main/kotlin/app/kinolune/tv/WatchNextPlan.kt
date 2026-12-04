@@ -2,7 +2,7 @@
 package app.kinolune.tv
 
 /**
- * A card of the system Watch Next row (PLAY-AND-009, ADR-NNNN) as Dart sends it: an entry of the app's Continue
+ * A card of the system Watch Next row (PLAY-AND-009, ADR-0078) as Dart sends it: an entry of the app's Continue
  * row ([Next.CONTINUE]) or of its Up Next row ([Next.NEXT]).
  */
 data class WatchNextEntry(

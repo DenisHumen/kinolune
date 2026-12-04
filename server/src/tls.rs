@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! HTTPS with rustls (SRV-004, ADR-NNNN).
+//! HTTPS with rustls (SRV-004, ADR-0029).
 //!
 //! The server identity is a certificate and key in PEM files: either set in
 //! `[tls]` or a self-signed ECDSA P-256 pair created on first start in

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Crash capture: the panic hook and, on Linux and macOS, fatal signals of
-//! native code (ADR-NNNN).
+//! native code (ADR-0082).
 //!
 //! A signal handler may only call async-signal-safe functions, so it does
 //! not build a report: it writes a tiny marker (`crashes/native-pending`,

@@ -6,7 +6,7 @@
 # (pa-jellyfin with ServerKind::Emby), and the Emby source scanned into the
 # library and streamed through the proxy (pa-catalog). Local only, not in
 # CI: Emby Server is proprietary software under Emby's terms of use
-# (ADR-NNNN). Removes its container and files on exit; never prunes
+# (ADR-0077). Removes its container and files on exit; never prunes
 # anything. PA_EMBY_RMI=1 also removes the image afterwards. Extra
 # arguments go to every `cargo test`.
 #

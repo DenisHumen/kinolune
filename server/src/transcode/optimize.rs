@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Optimized copies for download (SRV-012, ADR-NNNN «Оптимизация для
+//! Optimized copies for download (SRV-012, ADR-0195 «Оптимизация для
 //! загрузки»).
 //!
 //! "Optimize for download": the server transcodes a file once into a

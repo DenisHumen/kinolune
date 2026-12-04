@@ -22,7 +22,7 @@ just apple player-test-linux      # без Mac: те же тесты с libmpv �
 just apple audio-test             # macOS: XCTest + проверка LGPL
 just apple audio-test-linux       # без Mac: libmpv дистрибутива в Docker (не замена Apple CI)
 
-# tvOS-приложение (TV-001): проект генерирует XcodeGen из project.yml (ADR-NNNN)
+# tvOS-приложение (TV-001): проект генерирует XcodeGen из project.yml (ADR-0023)
 just apple tv-core       # tools/bindings/build-xcframework.sh tvos tvos-sim
 just apple tv-test       # xcodegen generate + xcodebuild test (unit + UI)
 ```

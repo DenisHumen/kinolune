@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-010 (ADR-NNNN): the cloud account screen — sign in with Apple or
+// SUB-010 (ADR-0222): the cloud account screen — sign in with Apple or
 // Google (through the browser, with a QR code of the page for a TV), "signed
 // in as", the subscription status from `Entitlements`, export of the data,
 // sign out and account deletion (App Store 5.1.1(v)). Reached only from

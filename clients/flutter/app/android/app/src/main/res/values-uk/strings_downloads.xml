@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
-<!-- NET-019 (ADR-NNNN), UI-052: сповіщення фонових завантажень. -->
+<!-- NET-019 (ADR-0072), UI-052: сповіщення фонових завантажень. -->
 <resources>
     <string name="downloads_channel">Завантаження</string>
     <string name="downloads_title">Завантаження</string>

@@ -384,12 +384,12 @@ abstract interface class TwitchArchive {
 
   /// Changing a rule needs the parent token while a supervised (kid)
   /// profile is active; throws [ProfileAccessDenied] without it
-  /// (ADR-0055, ADR-NNNN).
+  /// (ADR-0055, ADR-0071).
   Future<void> setRule(int profileId, TwitchRecordRule rule);
   Future<void> deleteRule(int profileId, String userId);
 
   /// Channels with an enabled rule of any profile (the household's,
-  /// ADR-NNNN), silent: the live watcher keeps them whatever profile is
+  /// ADR-0071), silent: the live watcher keeps them whatever profile is
   /// active.
   Future<List<LiveWatch>> recordedChannels();
 

@@ -17,7 +17,7 @@
 //!   (a TWI-009 timeline start or category change) of the running live
 //!   monitor goes through `AutoRecord`, which queues a recording when a rule
 //!   covers the channel;
-//! - rules belong to the household, not to the viewer on screen (ADR-NNNN):
+//! - rules belong to the household, not to the viewer on screen (ADR-0071):
 //!   `follow_live` sees every monitor event whatever profile is active, and
 //!   changing a rule needs the parent token (ADR-0055) while a supervised
 //!   profile is active;
@@ -274,7 +274,7 @@ fn store_build<T>() -> Result<T, CoreDownloadError> {
     ))
 }
 
-/// The parent guard of record rule changes (ADR-0055, ADR-NNNN): the
+/// The parent guard of record rule changes (ADR-0055, ADR-0071): the
 /// catalog's, so the same token and the same supervised profiles.
 #[cfg_attr(not(all(pa_twitch_archive, pa_twitch_native)), allow(dead_code))]
 fn rule_guard(
@@ -444,7 +444,7 @@ impl CoreTwitchDownloads {
     }
 
     /// The channels with an enabled rule of any profile (the household's,
-    /// ADR-NNNN), with `notify` off: the app's live monitor watches them
+    /// ADR-0071), with `notify` off: the app's live monitor watches them
     /// whatever profile is active, so AutoRecord hears their
     /// `stream.online`. Login and name from the library when known.
     pub fn recorded_channels(&self) -> Result<Vec<CoreLiveChannel>, CoreDownloadError> {
@@ -535,7 +535,7 @@ impl CoreTwitchDownloads {
     /// Starts recordings by the rules from the events of `live` (the
     /// running "X is live" monitor, TWI-009): a broadcast start or a
     /// category change of a channel with an enabled rule of any profile
-    /// queues its recording, whatever profile is active (ADR-NNNN).
+    /// queues its recording, whatever profile is active (ADR-0071).
     #[frb(sync)]
     pub fn follow_live(&self, live: &CoreTwitchLive) {
         full_only!(
@@ -1392,7 +1392,7 @@ mod imp {
 
     /// AutoRecord for one timeline change: the household's rules (every
     /// profile's), never the active profile's alone, so a kid profile on
-    /// screen does not stop a recording (ADR-NNNN). `None` when no
+    /// screen does not stop a recording (ADR-0071). `None` when no
     /// enabled rule covers the channel.
     pub(super) fn follow_change(
         auto: &AutoRecord,
@@ -1438,7 +1438,7 @@ mod tests {
         (cat, kid.id)
     }
 
-    /// ADR-NNNN: a kid profile cannot change the household's record rules
+    /// ADR-0071: a kid profile cannot change the household's record rules
     /// without the parent token.
     #[test]
     fn rule_changes_need_the_parent_token_in_a_kid_profile() {
@@ -1456,7 +1456,7 @@ mod tests {
         rule_guard(&cat, None).unwrap();
     }
 
-    /// ADR-NNNN: with a kid profile on screen, a `stream.online` of a
+    /// ADR-0071: with a kid profile on screen, a `stream.online` of a
     /// channel with the parent's rule still queues its recording.
     #[cfg(all(pa_twitch_archive, pa_twitch_native))]
     #[test]

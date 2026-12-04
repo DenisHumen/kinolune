@@ -11,7 +11,7 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * Card art of the Watch Next row (PLAY-AND-009, ADR-NNNN) for the launcher, which runs in another process and
+ * Card art of the Watch Next row (PLAY-AND-009, ADR-0078) for the launcher, which runs in another process and
  * cannot read the app's files.
  *
  * Read-only and limited to the flat directory `cache/tv_art`, where the app writes only artwork it rendered or

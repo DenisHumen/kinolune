@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 #
-# Server builds (SRV-018, ADR-NNNN): the `alpha-media` binary for Linux
+# Server builds (SRV-018, ADR-0184): the `alpha-media` binary for Linux
 # x86_64 and aarch64 in glibc and static musl flavours, and the Docker image
 # ghcr.io/denishumen/kinolune-server for linux/amd64 and linux/arm64.
 # Each architecture builds natively on its own runner (ubuntu-24.04 and the

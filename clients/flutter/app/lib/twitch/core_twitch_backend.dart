@@ -396,7 +396,7 @@ class CoreTwitchBackend implements TwitchBackend {
   }) {
     if (account == null) return null;
     try {
-      // ADR-NNNN: one monitor for every profile. It feeds the household's
+      // ADR-0071: one monitor for every profile. It feeds the household's
       // record rules ([onMonitor]); the core drops its "X is live" alerts
       // while a kid profile is active.
       final monitor = _core.liveMonitor();

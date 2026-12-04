@@ -72,15 +72,15 @@ object MediaBridge {
 
     /**
      * Called on the main thread after the session is released, with whether it was music: the app's engine holder
-     * destroys a Flutter engine that no activity and no music needs any more (ADR-NNNN).
+     * destroys a Flutter engine that no activity and no music needs any more (ADR-0068).
      */
     var onSessionEnded: ((wasMusic: Boolean) -> Unit)? = null
 
-    /** Music owns the session (playing or paused): the engine that plays it must outlive the UI (ADR-NNNN). */
+    /** Music owns the session (playing or paused): the engine that plays it must outlive the UI (ADR-0068). */
     fun keepsEngineWithoutUi(): Boolean =
         BackgroundPolicy.keepsEngineWithoutUi(owner != null, bridgePlayer?.snapshot ?: SessionSnapshot.EMPTY)
 
-    /** The user swiped the media notification away: the player that owns the session stops (ADR-NNNN). */
+    /** The user swiped the media notification away: the player that owns the session stops (ADR-0068). */
     fun onNotificationDismissed() {
         if (owner == null) return
         Log.i(TAG, "notification dismissed: stop")

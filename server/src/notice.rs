@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! "New Kinolune server found" from the server's side (SRV-023, ADR-NNNN).
+//! "New Kinolune server found" from the server's side (SRV-023, ADR-0192).
 //!
 //! - A set-up server watches the LAN for other, not yet set up Kinolune
 //!   servers (TXT `setup=1`) and publishes `server.discovered` to its

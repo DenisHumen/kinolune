@@ -8,7 +8,7 @@
 // ADR-0008) until the app's OSD runs above it; the standard player
 // (media_kit) stays the default and plays what Media3 cannot open.
 //
-// PLAY-AND-007 (ADR-NNNN): with Media3 chosen, the core's Auto (capability
+// PLAY-AND-007 (ADR-0200): with Media3 chosen, the core's Auto (capability
 // matrix, refined by the device's decoders) decides before Media3 starts:
 // AVI, WMV and other files Media3 does not take go straight to the libmpv
 // fallback — the standard player. A file Media3 still fails to open closes

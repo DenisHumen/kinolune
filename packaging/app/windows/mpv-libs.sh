@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Prepare the native libraries of the local package media_kit_libs_windows_video
-# (PKG-020, ADR-NNNN) before `flutter build windows`.
+# (PKG-020, ADR-0093) before `flutter build windows`.
 #
 #   mpv-libs.sh <dest: .../media_kit_libs_windows_video/windows/libs> <libmpv-windows-x86_64>
 #

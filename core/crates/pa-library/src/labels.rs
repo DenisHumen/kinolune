@@ -7,7 +7,7 @@
 //!   an item, several per item; a tag exists while an item has it.
 //! - **Ratings** ([`set_rating`]): 1–5 stars of an item.
 //!
-//! Everything is per profile (ADR-NNNN). Categories and tags also belong to
+//! Everything is per profile (ADR-0086). Categories and tags also belong to
 //! a [`Scope::space`]: [`MAIN_SPACE`] is the main library, the protected
 //! library of UI-025 has its own spaces, so its names never reach the main
 //! library. Ratings are per profile only: an item belongs to one library.

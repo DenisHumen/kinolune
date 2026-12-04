@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The device family of Kinolune (SYNC-005, ADR-NNNN in
+//! The device family of Kinolune (SYNC-005, ADR-0026 in
 //! `docs/adr/0026-device-family-pairing.md`): pairing devices without a
 //! cloud account.
 //!

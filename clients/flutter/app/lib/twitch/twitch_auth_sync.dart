@@ -2,7 +2,7 @@
 //
 // TWI-045: the Twitch sign-in on all of the user's paired devices. A
 // sign-in (or a token refresh) on one device reaches the others over the
-// family sync, sealed with the family key (ADR-NNNN); Settings → Devices
+// family sync, sealed with the family key (ADR-0205); Settings → Devices
 // shows where it is active and signs out on a chosen device or on all.
 //
 // Free and local: only the user's own devices, never our servers. Dart

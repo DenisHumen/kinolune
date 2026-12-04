@@ -5,7 +5,7 @@
 //! libsmb2 is LGPL-2.1+, so it is never linked into our binaries: it is
 //! built as a shared library by `tools/libsmb2` (an embedded
 //! `smb2.framework` on iOS and tvOS) and loaded at run time with
-//! `libloading` ([`Smb2Lib`]), see ADR-NNNN. The workspace builds and
+//! `libloading` ([`Smb2Lib`]), see ADR-0033. The workspace builds and
 //! tests without it; tests that need it read `$PA_SMB2_LIB` and are skipped
 //! when it is unset.
 //!

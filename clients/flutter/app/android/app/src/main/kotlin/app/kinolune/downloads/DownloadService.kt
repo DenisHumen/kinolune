@@ -11,7 +11,7 @@ import androidx.core.app.ServiceCompat
 
 /**
  * The foreground service of type `dataSync` that keeps the process (and the Rust job queue in it) going while
- * offline copies download with no UI (ADR-NNNN). It does no work itself: the queue runs in the process, Dart
+ * offline copies download with no UI (ADR-0072). It does no work itself: the queue runs in the process, Dart
  * reports it through [BackgroundDownloads], and this service only holds the foreground and the progress
  * notification. Notification actions start it too (`ACTION_*`), which Android allows from the background.
  */

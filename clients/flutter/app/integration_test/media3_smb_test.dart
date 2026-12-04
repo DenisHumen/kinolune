@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// PLAY-AND-003 (ADR-NNNN): the REAL app on an Android device or emulator
+// PLAY-AND-003 (ADR-0179): the REAL app on an Android device or emulator
 // with «Плеер: Media3 (бета)» plays a film from a Samba share. The film
 // opens in pa_player_android's PlayerActivity, Media3 reads it through
 // CoreDataSource, and after the player closes the library has the position

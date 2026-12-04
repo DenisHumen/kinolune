@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// App releases on GitHub (PKG-018, ADR-NNNN): the public releases API of the
+// App releases on GitHub (PKG-018, ADR-0088): the public releases API of the
 // repository, read straight from the device. The request carries no
 // identifiers: no account, no token, no device or install id, no app
 // version — only the generic User-Agent GitHub requires.

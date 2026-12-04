@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import '../engine/player_engine.dart' show MediaTrack;
 import 'languages.dart';
 
-/// Who draws a subtitle track (PLAY-006, ADR-NNNN).
+/// Who draws a subtitle track (PLAY-006, ADR-0056).
 enum SubtitleRenderer {
   /// The player's [SubtitleOverlay] in the user's style (PLAY-007): plain
   /// text lines. Also "nothing to draw" (subtitles off).
@@ -120,7 +120,7 @@ Map<String, String> mpvSubtitleProperties(
 /// Fonts libass can use on Android: links to system fonts in one directory
 /// (`sub-fonts-dir`), made by the pa_player plugin. libass there has no
 /// system font provider, so these, the fonts attached to the file and the
-/// default family are all it has (ADR-NNNN).
+/// default family are all it has (ADR-0056).
 @immutable
 class SubtitleFontDir {
   const SubtitleFontDir(this.path, this.files);

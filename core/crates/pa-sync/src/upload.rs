@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Live progress of library uploads on every device (LIB-028, ADR-NNNN),
+//! Live progress of library uploads on every device (LIB-028, ADR-0173),
 //! sans-IO.
 //!
 //! A file dropped into the library on one device shows up at once on the
@@ -279,7 +279,7 @@ impl UploadFrame {
 }
 
 /// The seal context of a sender's frames on the cloud relay (the seam of
-/// ADR-NNNN §7; the relay itself is not built).
+/// ADR-0173 §7; the relay itself is not built).
 pub fn seal_context(device: &str) -> String {
     format!("up:{device}")
 }

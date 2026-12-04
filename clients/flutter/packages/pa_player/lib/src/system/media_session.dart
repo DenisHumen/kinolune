@@ -116,7 +116,7 @@ class MediaSessionInfo {
 typedef MediaSessionHandler =
     void Function(MediaSessionCommand command, Duration? position);
 
-/// The app's single system media session (PLAY-AND-008, ADR-NNNN).
+/// The app's single system media session (PLAY-AND-008, ADR-0065).
 ///
 /// On Android it drives a Media3 `MediaSessionService` whose player is a
 /// `SimpleBasePlayer` bridge over our libmpv engine: the media notification

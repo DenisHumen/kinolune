@@ -5,7 +5,7 @@ import android.content.Context
 import org.json.JSONObject
 
 /**
- * Where the last playback stopped, kept on disk (PLAY-AND-003, ADR-NNNN). While [PlayerActivity] is in front, the
+ * Where the last playback stopped, kept on disk (PLAY-AND-003, ADR-0179). While [PlayerActivity] is in front, the
  * system may destroy the app's activity and its Flutter engine (low memory) or the whole process; then the `open` call
  * never gets its answer. The player writes its state here when it pauses and when it closes; a normal answer to
  * `open` clears it, and otherwise the app takes it on its next start (`takeLastPlayback`) and saves the position.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Offline copies of library items on the device (NET-019, ADR-NNNN).
+//! Offline copies of library items on the device (NET-019, ADR-0067).
 //!
 //! "Download for offline" copies the files of a movie, an episode or a
 //! track from a network source (SMB, WebDAV through `pa-sources`) into the

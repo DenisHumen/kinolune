@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <!-- TWI-009: "X is live" notifications (asked at runtime on Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- NET-019 (ADR-NNNN): offline downloads go on in the background in a foreground service of type dataSync. -->
+    <!-- NET-019 (ADR-0072): offline downloads go on in the background in a foreground service of type dataSync. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- Android TV: works without touch and shows up in the Leanback launcher. -->
@@ -60,7 +60,7 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
-            <!-- PLAY-AND-009 (ADR-NNNN): Watch Next cards open kinolune://play/<id> (resume) and kinolune://item/<id>
+            <!-- PLAY-AND-009 (ADR-0078): Watch Next cards open kinolune://play/<id> (resume) and kinolune://item/<id>
                  (the title's page); TvBridge hands them to Dart, so Flutter's own deep linking is off (its router
                  would push them as named routes). -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
@@ -101,7 +101,7 @@
                 <data android:mimeType="application/x-cd-image"/>
             </intent-filter>
         </activity>
-        <!-- NET-019 (ADR-NNNN): background downloads. The service only holds the foreground and the progress
+        <!-- NET-019 (ADR-0072): background downloads. The service only holds the foreground and the progress
              notification; WorkManager's own foreground service (a worker standing in for it) is dataSync too. -->
         <service
             android:name=".downloads.DownloadService"
@@ -111,7 +111,7 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge"/>
-        <!-- PLAY-AND-009 (ADR-NNNN): card art of the Watch Next row for the launcher; read-only, only cache/tv_art. -->
+        <!-- PLAY-AND-009 (ADR-0078): card art of the Watch Next row for the launcher; read-only, only cache/tv_art. -->
         <provider
             android:name=".tv.TvArtProvider"
             android:authorities="${applicationId}.tvart"

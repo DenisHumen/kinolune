@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// In-app notice banners (UI-026, ADR-NNNN): a compact card over any screen,
+// In-app notice banners (UI-026, ADR-0090): a compact card over any screen,
 // like the incoming-call banner of Apple TV, for events the app already
 // has — a new movie or episode after a scan, a title playing on another
 // device, a finished download, a favourite channel going live, an update.

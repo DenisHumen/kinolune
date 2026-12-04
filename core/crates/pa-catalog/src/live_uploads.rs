@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Library uploads visible on every device (LIB-028, ADR-NNNN).
+//! Library uploads visible on every device (LIB-028, ADR-0173).
 //!
 //! The durable part of the grey card: the last step of every upload
 //! (started, recognized, done, cancelled) in `live_uploads`, synced as an

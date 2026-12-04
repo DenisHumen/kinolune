@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// «Фолловить / Вы фолловите на Twitch» (TWI-033, ADR-NNNN). Helix can only
+// «Фолловить / Вы фолловите на Twitch» (TWI-033, ADR-0177). Helix can only
 // read follows (`channels/followed`); following and unfollowing happen on
 // Twitch itself. A press puts the channel into the Kinolune favourites
 // (live status, TWI-009 notifications) and opens `twitch.tv/<login>` in the
@@ -121,7 +121,7 @@ class _TwitchFollowButtonState extends State<TwitchFollowButton> {
 }
 
 /// Follows (or, with [unfollow], unfollows) [channel] the only way Twitch
-/// allows apps (ADR-NNNN): the favourite changes here, the follow itself
+/// allows apps (ADR-0177): the favourite changes here, the follow itself
 /// on `twitch.tv/<login>`. Then the status is asked again from Helix.
 Future<void> followOnTwitch(
   BuildContext context,

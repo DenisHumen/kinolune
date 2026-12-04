@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Our LGPL libmpv (tools/mpv) as macOS frameworks for media_kit (PKG-019,
-# ADR-NNNN). Never rebuilds anything; the inputs are tools/mpv outputs or the
+# ADR-0089). Never rebuilds anything; the inputs are tools/mpv outputs or the
 # CI artifacts libmpv-macos-arm64 / libmpv-macos-x86_64. Lives here and not in
 # tools/mpv/bundle.sh because every file there is part of the libmpv recipe
 # hash: touching it would rebuild libmpv for every platform.

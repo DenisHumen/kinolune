@@ -66,7 +66,7 @@ abstract class CoreTwitchDownloads implements RustOpaqueInterface {
   /// Starts recordings by the rules from the events of `live` (the
   /// running "X is live" monitor, TWI-009): a broadcast start or a
   /// category change of a channel with an enabled rule of any profile
-  /// queues its recording, whatever profile is active (ADR-NNNN).
+  /// queues its recording, whatever profile is active (ADR-0071).
   void followLive({required CoreTwitchLive live});
 
   /// Removes a saved file from the library (the file stays on disk).
@@ -115,7 +115,7 @@ abstract class CoreTwitchDownloads implements RustOpaqueInterface {
   Future<List<CoreRecordRule>> recordRules({required PlatformInt64 profileId});
 
   /// The channels with an enabled rule of any profile (the household's,
-  /// ADR-NNNN), with `notify` off: the app's live monitor watches them
+  /// ADR-0071), with `notify` off: the app's live monitor watches them
   /// whatever profile is active, so AutoRecord hears their
   /// `stream.online`. Login and name from the library when known.
   Future<List<CoreLiveChannel>> recordedChannels();

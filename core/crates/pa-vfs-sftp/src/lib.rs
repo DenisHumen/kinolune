@@ -34,7 +34,7 @@
 //!
 //! **Reads** are positional `SSH_FXP_READ` requests, pipelined (up to 32 in
 //! flight) and sized by the server's `limits@openssh.com`; small reads are
-//! served from a read-ahead block. Design notes: ADR-NNNN.
+//! served from a read-ahead block. Design notes: ADR-0083.
 
 mod config;
 mod error;

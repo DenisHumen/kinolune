@@ -117,7 +117,7 @@ abstract class CoreTwitch implements RustOpaqueInterface {
   /// The live monitor of the running app (EventSub + polling, TWI-009);
   /// start it with `events`. Needs a sign-in.
   ///
-  /// It has two consumers (ADR-NNNN). The record rules (TWI-019,
+  /// It has two consumers (ADR-0071). The record rules (TWI-019,
   /// `CoreTwitchDownloads::follow_live`) belong to the household and see
   /// every event whatever profile is active. The "X is live" alerts
   /// streamed to Dart are dropped while a restricted (kid) profile is

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Diagnostics for Dart (`pa-log`, CORE-008, ADR-NNNN): the opt-in, app
+//! Diagnostics for Dart (`pa-log`, CORE-008, ADR-0082): the opt-in, app
 //! log lines and crashes, the diagnostic report zip and the prefilled
 //! GitHub issue link. Nothing is written before the user opts in, and
 //! nothing is ever sent: the user attaches the zip to an issue themselves.

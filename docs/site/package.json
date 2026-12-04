@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "license": "MPL-2.0",
   "type": "module",
-  "description": "Kinolune website on GitHub Pages (SITE-001, ADR-NNNN).",
+  "description": "Kinolune website on GitHub Pages (SITE-001, ADR-0175).",
   "engines": {
     "node": ">=22.23.4"
   },

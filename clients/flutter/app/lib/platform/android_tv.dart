@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Android TV integration (PLAY-AND-009, ADR-NNNN), channel `app.kinolune/tv`
+// Android TV integration (PLAY-AND-009, ADR-0078), channel `app.kinolune/tv`
 // (TvBridge on the Android side):
 // * the Continue row of Home (library items and Twitch VODs) and Up Next go
 //   to the system Watch Next row of the launcher (Android TV "Play Next",
