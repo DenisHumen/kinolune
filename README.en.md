@@ -77,7 +77,13 @@ Update: `docker compose pull && docker compose up -d`. Logs: `docker compose log
 curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh
 ```
 
-Run it again to update; to remove it and keep the data, add `--uninstall` (`... | sudo sh -s -- --uninstall`). All options: `--help`.
+Run the same command again to update. To remove the service and keep the library and settings:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DenisHumen/kinolune/main/packaging/server/install-server.sh | sudo sh -s -- --uninstall
+```
+
+(`sh -s` reads the script from `curl`; everything after `--` goes to the script itself.) All options: `... | sudo sh -s -- --help`.
 
 The server port is 8487/tcp, discovery uses mDNS (5353/udp); by default the server is reachable from the home network only. More: [docs/user/en/13-server.md](docs/user/en/13-server.md).
 
