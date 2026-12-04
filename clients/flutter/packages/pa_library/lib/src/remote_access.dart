@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MPL-2.0
+
+import 'models.dart';
+
+/// How a file of the user's own Kinolune server plays now (SRV-013).
+class RelayPlay {
+  const RelayPlay({
+    required this.relayed,
+    this.maxBitrateKbps,
+    this.uri,
+  });
+
+  /// The server is reached through a relay now (outside the home).
+  final bool relayed;
+
+  /// The bit rate cap of that way, kbit/s.
+  final int? maxBitrateKbps;
+
+  /// What to play instead of the file: the server's copy at the cap, when
+  /// it is ready (otherwise the original plays and the server makes the
+  /// copy for the next time).
+  final String? uri;
+}
+
+/// A library that reaches the user's own server from outside the home
+/// (SRV-013): through the home network, a direct address or a relay.
+abstract interface class LibraryRemoteAccess {
+  /// For [item] on the own server reached through a relay: the cap and
+  /// the server's copy at it; null for other items or a direct way.
+  Future<RelayPlay?> relayPlay(LibraryItem item);
+
+  /// The device changed networks: the next read chooses its way again.
+  Future<void> networkChanged();
+}
