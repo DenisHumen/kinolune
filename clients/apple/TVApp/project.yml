@@ -43,6 +43,38 @@ targets:
       # Design tokens (DSN-003): PaTokens, PaColorScheme, PaDensity, generated in design/.
       - path: ../../../design/tokens/generated/apple/Tokens.swift
         group: Design
+      # Interface sounds (UI-065), synthesised by design/sounds/generate.py
+      # (one entry per file: a folder source under `group:` got wrong paths).
+      - path: ../../../design/sounds/generated/focus.wav
+        group: Sounds
+        buildPhase: resources
+      - path: ../../../design/sounds/generated/focus_2.wav
+        group: Sounds
+        buildPhase: resources
+      - path: ../../../design/sounds/generated/focus_3.wav
+        group: Sounds
+        buildPhase: resources
+      - path: ../../../design/sounds/generated/select.wav
+        group: Sounds
+        buildPhase: resources
+      - path: ../../../design/sounds/generated/back.wav
+        group: Sounds
+        buildPhase: resources
+      - path: ../../../design/sounds/generated/page.wav
+        group: Sounds
+        buildPhase: resources
+      - path: ../../../design/sounds/generated/toggle_on.wav
+        group: Sounds
+        buildPhase: resources
+      - path: ../../../design/sounds/generated/toggle_off.wav
+        group: Sounds
+        buildPhase: resources
+      - path: ../../../design/sounds/generated/error.wav
+        group: Sounds
+        buildPhase: resources
+      - path: ../../../design/sounds/generated/long_press.wav
+        group: Sounds
+        buildPhase: resources
     dependencies:
       - package: PACore
     # NET-020 (ADR-0019): Bonjour through NWBrowser needs the Local Network

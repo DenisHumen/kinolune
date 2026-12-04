@@ -15,6 +15,7 @@ import 'package:pa_player/pa_player.dart'
         ReplayGainMode,
         SleepTimerController,
         kSkipStepsSeconds;
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../build_info.dart';
 import '../errors/friendly_errors.dart' show errorDetailOf;
@@ -120,8 +121,10 @@ class AppServices extends ChangeNotifier {
     this.network,
     this.liveUploadLink,
     Haptics? haptics,
+    UiSounds? uiSounds,
     Notifier? notifier,
   }) : haptics = haptics ?? Haptics.instance,
+       uiSounds = uiSounds ?? UiSounds.instance,
        _notifierOverride = notifier,
        personal =
            personal ??
@@ -749,6 +752,9 @@ class AppServices extends ChangeNotifier {
   /// отдачи» are [Haptics.enabled] and [Haptics.intensity].
   final Haptics haptics;
 
+  /// Interface sounds (UI-065): «Звуки интерфейса» is [UiSounds.enabled].
+  final UiSounds uiSounds;
+
   /// Skip interval of the player (UI-013), seconds; one of
   /// [kSkipStepsSeconds]. 10 by default.
   final ValueNotifier<int> skipSeconds = ValueNotifier(10);
@@ -1002,6 +1008,10 @@ class AppServices extends ChangeNotifier {
     haptics.intensity.value = HapticIntensity.fromName(
       await preferences.read(Preferences.hapticsIntensity),
     );
+    final sounds = await preferences.read(Preferences.uiSounds);
+    uiSounds.enabled.value = sounds == null
+        ? uiSounds.onByDefault
+        : sounds == 'true';
     final skip = int.tryParse(
       await preferences.read(Preferences.skipSeconds) ?? '',
     );
@@ -1593,6 +1603,18 @@ class AppServices extends ChangeNotifier {
     haptics.enabled.value = value;
     if (value) haptics.fire(HapticEvent.toggleOn);
     await preferences.write(Preferences.hapticsEnabled, value ? null : 'false');
+  }
+
+  /// «Звуки интерфейса» (UI-065). Turning them on plays the «on» sound, so
+  /// the user hears what they turned on; a choice equal to the default of
+  /// the device is not stored.
+  Future<void> setUiSoundsEnabled(bool value) async {
+    uiSounds.enabled.value = value;
+    if (value) uiSounds.preview(UiSound.toggleOn);
+    await preferences.write(
+      Preferences.uiSounds,
+      value == uiSounds.onByDefault ? null : '$value',
+    );
   }
 
   /// «Сила отдачи» (UI-062); the new strength is felt at once.
