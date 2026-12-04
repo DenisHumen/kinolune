@@ -79,9 +79,11 @@ import 'twitch/remote_config_refresh.dart';
 import 'twitch/twitch_archive.dart';
 import 'twitch/twitch_auth_sync.dart';
 import 'twitch/twitch_backend.dart';
+import 'twitch/twitch_clip_native.dart';
 import 'twitch/twitch_downloads.dart';
 import 'twitch/twitch_native.dart';
 import 'twitch/twitch_service.dart';
+import 'twitch/webkit_codecs.dart';
 import 'widgets/artwork_image.dart';
 import 'widgets/error_boundary.dart';
 import 'widgets/kinolune_plus.dart';
@@ -514,6 +516,9 @@ Future<void> main(List<String> args) async {
     );
     // TWI-022: the multiview's native tiles use the same source.
     registerTwitchMultiview(services.twitch, twitchNativeSource);
+    // BUG-065: clips play natively too (the core source resolves them).
+    final clips = twitchNativeSource;
+    if (clips is TwitchClipSource) services.twitch.clipSource = clips;
   }
   // BUG-030: the signed config is checked soon after start (not on the
   // first-frame path) and then periodically; a newer one changes the
@@ -528,6 +533,9 @@ Future<void> main(List<String> args) async {
     // demo's channels are made up: it keeps "Open on Twitch"). Windows and
     // Linux check their runtime first; startup does not wait for it.
     unawaited(registerTwitchEmbed(services.twitch));
+    // BUG-065: whether WebKitGTK can decode H.264 (a directory listing,
+    // looked up once) is known before the first clip.
+    warmUpWebKitCodecs();
   }
   // Music tags and network-share items of an imported v0 library come with
   // a scan.
@@ -681,6 +689,7 @@ void _refreshRemoteConfig(
       if (source != null) {
         registerTwitchNativePlayer(twitch, source, replay: replay);
         registerTwitchMultiview(twitch, source);
+        twitch.clipSource = source;
       }
       twitch.applyNativeConfig(allowed: source != null, killed: killed);
       debugPrint('Remote config: native Twitch ${source != null}');
