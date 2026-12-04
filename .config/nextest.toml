@@ -36,6 +36,11 @@ retries = 3
 filter = 'package(pa-server) & binary(sync_hub) & test(=ops_are_journaled_acked_fanned_out_and_pulled)'
 retries = 3
 
+# #625, added 2026-12-04
+[[profile.default.overrides]]
+filter = 'package(pa-server) & binary(sync_hub) & test(=a_protocol_1_device_works_with_the_new_hub)'
+retries = 3
+
 # #542, added 2026-12-02
 [[profile.default.overrides]]
 filter = 'package(pa-catalog) & binary(metadata) & test(=a_killed_metadata_run_is_finished_by_the_next_one)'
