@@ -3070,6 +3070,11 @@ project_alpha/
   - Что: найдено живой проверкой 2026-12-04 (Android, эмулятор). Запросы «Media3», «player» в поиске настроек — «Нет настроек»; плитки «Плеер: Стандартный / Media3 (бета)» (PLAY-AND-003) и «Звук» (PLAY-AND-004) в разделе «Воспроизведение» есть, но их названий нет в `terms` раздела в `settings_screen.dart` (`_PlaybackSection`).
   - deps: — · size: S · parallel: yes · веха: M1 · ref: живая проверка 2026-12-04, PLAY-AND-003, PLAY-AND-004
   - done when: поиск по «Плеер»/«Media3»/«Звук»/«passthrough» (ru/en/uk) находит раздел «Воспроизведение» на Android; widget-тест поиска.
+- [ ] **BUG-065** [P1] Linux: клипы Twitch не воспроизводятся — «This video is either unavailable or not supported in this browser (Error #4000)»
+  - Что: найдено владельцем 2026-12-04 (release dry-run `main`, full, Ubuntu 26.04 GNOME Wayland, NVIDIA RTX 4070, вход в Twitch). Страница клипа (TWI-036) показывает ошибку встроенного плеера клипов Twitch. Причина подтверждена: WebKitGTK декодирует видео через системный GStreamer, а на свежей Ubuntu нет `gstreamer1.0-libav` / `gstreamer1.0-plugins-bad` — декодера H.264 нет вовсе. Исправление: (1) full — клипы играют в нашем плеере (libmpv): GQL `VideoAccessToken_Clip` (хэш только из подписанного конфига) даёт MP4 по качествам и подписанный токен, файл читается через локальный прокси ядра (в нашем FFmpeg нет TLS), выбор качества и перемотка; встроенный плеер клипов — запасной путь; (2) там, где нужен embed (store, конфиг без хэша), на WebKitGTK отсутствие декодера видно заранее (поиск плагинов GStreamer при старте, один раз) и по `canPlayType` страницы клипа — вместо ошибки Twitch понятное сообщение, команда установки для дистрибутива и «Открыть на Twitch»; (3) пакеты `.deb`/`.rpm` рекомендуют плагины GStreamer с H.264.
+  - deps: — · size: M · parallel: yes · веха: M1 · ref: живая проверка владельца 2026-12-04, TWI-036, TWI-004, ADR-0148
+  - done when: в full-сборке с подписанным конфигом (хэш `VideoAccessToken_Clip`) клип играет в нашем плеере на Ubuntu без `gstreamer1.0-libav`, качество меняется, перемотка работает; без хэша/в store на такой системе вместо «Error #4000» — сообщение с командой установки и «Открыть на Twitch»; `.deb` рекомендует `gstreamer1.0-libav` и `gstreamer1.0-plugins-bad`, `.rpm` — `gstreamer1-plugin-libav`/`openh264`; unit-тесты выбора URL и качества клипа (ядро и приложение), widget-тест сообщения.
+  - Сделано частично 2026-12-04: ядро `pa_twitch::playback` — `TwitchPlayback::resolve_clip` (`ClipDecision`), `clip_query_hash`, разбор ответа GQL (`videoQualities`, запасной `assets[]`), подпись URL `?sig=&token=`, только HTTPS-хосты CDN Twitch, сортировка по высоте и частоте кадров; FRB `CoreTwitchPlayback.resolveClip`, `CoreClipProxy` (pa-proxy + pa-vfs-http, только Интернет-адреса); приложение: `TwitchClipSource` у `CoreTwitchNativeSource`, `TwitchService.clipSource`, экран `TwitchClipNativeScreen` (выбор качества — общее запоминаемое качество Twitch, «Открыть на Twitch», при отказе GQL — подмена на embed), `webkit_codecs.dart` (поиск плагинов H.264 в каталогах GStreamer, Flatpak пропускается; команды apt/dnf/zypper/pacman), сообщение `TwitchClipCodecNotice` на странице клипа (заранее и по событию `codecs` страницы); `nfpm.yaml` Recommends, README-linux; хэш в черновике конфига `serial` 4 (проверен запросом к GQL). Тесты: `pa-twitch` `tests/clip_playback.rs` (оба флейвора), `pa-frb` `twitch_play`, `test/twitch_clip_native_test.dart`. Осталось для галочки: подпись `serial` 4 владельцем и живая проверка на Ubuntu без кодеков (full и store).
 
 ### 3.28. SOC — Kinolune Social: профили, друзья, передача файлов
 
@@ -3276,5 +3281,5 @@ project_alpha/
 | | | SUB | 32 |
 | | | SOC | 7 |
 | | | ECO | 13 |
-| | | BUG | 52 |
-| | | **Всего** | **657** (646 задач + 10 решений владельца) |
+| | | BUG | 53 |
+| | | **Всего** | **658** (647 задач + 10 решений владельца) |

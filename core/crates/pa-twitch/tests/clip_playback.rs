@@ -57,6 +57,15 @@ fn clip_hash_comes_only_from_the_config() {
     assert_eq!(clip_query_hash(&pa_remote_config::builtin(), &ctx()), None);
 }
 
+#[test]
+fn draft_config_carries_the_clip_hash() {
+    // The next serial (signed by the owner) turns native clips on.
+    let draft = include_str!("../../../../tools/remote-config/remote-config.next.json");
+    let c = RemoteConfig::parse(draft.as_bytes()).unwrap();
+    let hash = c.twitch.persisted_queries.get(CLIP_ACCESS_TOKEN_OPERATION);
+    assert!(hash.is_some_and(|h| h.len() == 64), "{hash:?}");
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn without_clip_hash_or_gql_the_embed_is_used_without_requests() {
     let transport = Arc::new(FixtureTransport::new());

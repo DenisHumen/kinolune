@@ -103,6 +103,8 @@ minisign -Vm config/remote-config.json -p config/minisign.pub
 
 Следующая версия (`serial` 3, [ADR-0148](../adr/0148-twitch-native-config-rollout.md)) подготовлена неподписанной в `tools/remote-config/remote-config.next.json`: `twitch.gql_playback` и `twitch.chapters_gql` включены, `player: "native"`, публичный client id сайта twitch.tv и хэши `PlaybackAccessToken`, `VideoPlayer_ChapterSelectButtonVideo` и `VideoMetadata`; TWI-016 добавил хэш `VideoCommentsByOffsetOrCursor` (из TwitchDownloader), флаг `twitch.chat_replay` в ней пока выключен — включает владелец после живой проверки (`real_twitch_chat_replay`). Источники значений — открытые клиенты (streamlink, yt-dlp, TwitchDownloader, twitch-dl); каждый хэш есть минимум в двух из них. `config/remote-config.json` пока не тронут: он подписан, и клиенты скачивают его с `main`.
 
+BUG-065 добавил в черновик `serial` 4 хэш `VideoAccessToken_Clip` (тот же, что в streamlink и yt-dlp; 2026-12-04 GQL принял его: на выдуманный клип ответ `clip: null`, а не `PersistedQueryNotFound`). С ним full-сборка играет клипы в своём плеере (MP4 через локальный прокси ядра), без него — во встроенном плеере клипов Twitch, как раньше.
+
 **Проверка до подписи (debug, без ключа).** Debug-сборка ядра берёт неподписанный документ вместо встроенной копии, если задана переменная окружения. Кэш и сеть при этом не используются. В release-сборке этого кода нет.
 
 ```bash
