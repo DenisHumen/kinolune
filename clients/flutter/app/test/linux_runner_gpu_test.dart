@@ -3,7 +3,7 @@
 // BUG-068: the Linux runner's GPU workarounds live in C++
 // (linux/runner/linux_gpu.cc), which no Dart test runs. These guards fail
 // when a workaround or its wiring is removed by accident. Checked live on
-// NVIDIA: see the BUG-068 entry in docs/ROADMAP.md.
+// NVIDIA: see the BUG-068 entry in the roadmap.
 
 import 'dart:io';
 
