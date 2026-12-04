@@ -18,11 +18,8 @@ const _policy = TwitchCatchUpPolicy.lowLatency; // target 3 s, band +1.5 s
 
 /// One run of the governor over a simulated stream.
 class _Sim {
-  _Sim({
-    required this.latency,
-    this.outlierEvery = 0,
-    int seed = 7,
-  }) : _random = Random(seed);
+  _Sim({required this.latency, this.outlierEvery = 0, int seed = 7})
+    : _random = Random(seed);
 
   /// The true latency in seconds (the rate pulls it down).
   double latency;
