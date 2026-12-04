@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../cast/cast_controller.dart';
 import '../cast/cast_ui.dart';
@@ -172,6 +173,9 @@ class AppShellState extends State<AppShell> {
       _services?.profileControl.relockSettings();
     }
     if (s == _section) _reselect(s);
+    // UI-065: another section is a page change (the TV menu selects on
+    // focus, so this one replaces the focus tick).
+    if (s != _section) UiSounds.play(UiSound.page);
     if (s == Section.movies || s == Section.shows) _lastLibrary = s;
     setState(() => _section = s);
   }
@@ -528,6 +532,8 @@ class AppShellState extends State<AppShell> {
   void back() => _handleBack();
 
   void _handleBack() {
+    // UI-065: every step back of the shell (a row, a page, the menu).
+    UiSounds.play(UiSound.back);
     final d = KDensity.of(context);
     // TV-002: in a row away from its start, Back first goes to the start
     // (not in the top menu, whose sections are a row too).

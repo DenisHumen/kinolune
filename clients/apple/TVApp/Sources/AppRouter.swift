@@ -16,11 +16,25 @@ enum AppRoute: Hashable {
 
 @MainActor
 final class AppRouter: ObservableObject {
-    @Published var selection: AppTab
-    @Published private var paths: [AppTab: [AppRoute]] = [:]
+    /// UI-065: another tab is a page change.
+    @Published var selection: AppTab {
+        didSet { if selection != oldValue { sound(.page) } }
+    }
 
-    init(selection: AppTab = .home) {
+    /// UI-065: a screen pushed is a select, one popped (Menu/Back) a back.
+    @Published private var paths: [AppTab: [AppRoute]] = [:] {
+        didSet {
+            let before = oldValue.values.map(\.count).reduce(0, +)
+            let after = paths.values.map(\.count).reduce(0, +)
+            if after < before { sound(.back) } else if after > before { sound(.select) }
+        }
+    }
+
+    private let sound: (UISound) -> Void
+
+    init(selection: AppTab = .home, sound: ((UISound) -> Void)? = nil) {
         self.selection = selection
+        self.sound = sound ?? { UISounds.shared.fire($0) }
     }
 
     /// Stack of `tab`, root first.

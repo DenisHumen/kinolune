@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_core/pa_core.dart' as core;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_platform_secrets/pa_platform_secrets.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
@@ -102,6 +103,12 @@ Future<void> main(List<String> args) async {
   final performance = await detectPerformanceProfile();
   // UI-062: haptic feedback only on phones; TVs and desktops play nothing.
   Haptics.instance.supported = formFactor == FormFactor.phone;
+  // UI-065: soft interface sounds, on by default on TV only (Android plays
+  // them; elsewhere the backend is silent); never over a video.
+  UiSounds.instance
+    ..onByDefault = formFactor == FormFactor.tv
+    ..quiet = (() => PlayerScreen.anyOpen.value)
+    ..supported = true;
   final dir = await getApplicationSupportDirectory();
   // CORE-008: opt-in logs and crash reports (nothing is written without it).
   if (!AppConfig.demo) await startDiagnostics(dir.path);

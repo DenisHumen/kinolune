@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-001: Settings skeleton, a classic tvOS list (01 §2.2) with the "About" facts.
 // TV-006: "Storage" section: library size, image cache, Clear Image Cache.
+// UI-065: "Sounds" section: the «Interface Sounds» switch.
 import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var library: LibraryModel
+    @ObservedObject private var sounds = UISounds.shared
 
     var body: some View {
         HStack(alignment: .top, spacing: 80) {
@@ -18,6 +20,15 @@ struct SettingsView: View {
                     row("Core version", BuildInfo.core, id: "settings-core-version")
                     row("Build flavour", BuildInfo.flavor.rawValue, id: "settings-flavor")
                     row("App version", appVersion, id: "settings-app-version")
+                }
+                // UI-065: soft interface sounds, on by default on TV.
+                Section {
+                    Toggle("Interface Sounds", isOn: soundsBinding)
+                        .accessibilityIdentifier("settings-ui-sounds")
+                } header: {
+                    Text("Sounds")
+                } footer: {
+                    Text("Soft sounds when you move around and press the remote. Never during a video.")
                 }
                 Section("Storage") {
                     row("Library", "\(library.itemCount) items", id: "settings-library-items")
@@ -39,7 +50,19 @@ struct SettingsView: View {
         .background(Theme.Color.bgBase.ignoresSafeArea())
     }
 
-    private var appVersion: String {
+    /// Turning the sounds on plays the «on» sound so it is heard; off is
+    /// silent (the sounds are off already).
+    private var soundsBinding: Binding<Bool> {
+        Binding(
+            get: { sounds.enabled },
+            set: { on in
+                sounds.enabled = on
+                if on { sounds.preview(.toggleOn) }
+            }
+        )
+    }
+
+        private var appVersion: String {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"

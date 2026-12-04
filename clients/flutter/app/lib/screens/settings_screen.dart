@@ -64,6 +64,7 @@ import 'server_manage_screen.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
+import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
 
 /// One section of the page: what it is called and contains for the search,
@@ -182,6 +183,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             l.settingsHapticsTitle,
             l.settingsHapticsSubtitle,
             l.settingsHapticsIntensity,
+          ],
+        ),
+      // UI-065: interface sounds where the device plays them (Android).
+      if (services.uiSounds.supported)
+        _Entry(
+          const UiSoundsSettingsSection(),
+          terms: [
+            l.settingsUiSoundsTitle,
+            l.settingsUiSoundsSubtitle,
+            l.settingsUiSoundsSwitchSubtitle,
           ],
         ),
       _Entry(

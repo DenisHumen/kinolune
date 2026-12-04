@@ -7141,6 +7141,13 @@
   },
   "settingsTwitchSubtitle": "Sign-in, followed channels and chat arrive in a later version.",
   "settingsTwitchTitle": "Twitch streams",
+  "settingsUiSoundsSubtitle": "Soft, quiet sounds when you move around and press OK with the remote.",
+  "settingsUiSoundsSwitch": "Interface sounds",
+  "settingsUiSoundsSwitchSubtitle": "Never during a video. Off in the system sound settings means off here too.",
+  "settingsUiSoundsTitle": "Interface sounds",
+  "@settingsUiSoundsTitle": {
+    "description": "UI-065: Settings section about soft interface sounds on TV."
+  },
   "settingsUpdatesAboutTitle": "Updates and about",
   "shellScanningLibrary": "Scanning library…",
   "showAllEpisodes": "Episodes",

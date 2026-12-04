@@ -18,6 +18,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../../features/twitch/chat/replay_feed.dart';
 import '../../features/twitch/chat/replay_panel.dart';
@@ -132,6 +133,9 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
 
   AppServices get _services => Services.read(context);
 
+  // UI-065: no interface sounds while this video plays.
+  final _quietSounds = UiSounds.instance.holdQuiet();
+
   @override
   void initState() {
     super.initState();
@@ -225,6 +229,7 @@ class TwitchSavedPlayerScreenState extends State<TwitchSavedPlayerScreen> {
 
   @override
   void dispose() {
+    _quietSounds();
     _generation++;
     try {
       _engine?.state.removeListener(_onEngineState);

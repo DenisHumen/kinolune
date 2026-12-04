@@ -25,6 +25,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 import 'package:pa_haptics/pa_haptics.dart';
+import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
@@ -97,6 +98,8 @@ Future<T?> showLongPressMenu<T>(
   // UI-062: a distinct tap when the menu opens (KFocusable plays it for the
   // long press already; the throttle drops the repeat).
   Haptics.play(HapticEvent.longPress);
+  // UI-065: a soft swell when the menu opens (a long OK on TV).
+  UiSounds.play(UiSound.longPress);
   return Navigator.of(context, rootNavigator: true).push<T>(
     _LongPressMenuRoute<T>(
       preview: preview,
