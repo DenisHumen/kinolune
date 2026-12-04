@@ -57,7 +57,7 @@ flowchart TB
     Meta["TMDB · AniList · Shikimori · AniDB<br/>MusicBrainz · LRCLIB · OpenSubtitles"]
     Twitch["Twitch Helix · EventSub WebSocket"]
     Trakt["Trakt (опционально)"]
-    Relay["iroh relay n0<br/>или свой relay пользователя"]
+    Relay["iroh relay: встроенный в сервер<br/>или свой relay пользователя"]
   end
 
   subgraph Static["Статика проекта (только раздача файлов)"]

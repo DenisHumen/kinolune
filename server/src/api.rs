@@ -23,7 +23,7 @@ use utoipa::{OpenApi, ToSchema};
 pub const API_MAJOR: u32 = 1;
 
 /// Minor version: grows with additive changes within [`API_MAJOR`].
-pub const API_MINOR: u32 = 13;
+pub const API_MINOR: u32 = 14;
 
 /// `info.version` of the spec: `"<major>.<minor>"`.
 pub fn api_version() -> String {
@@ -191,6 +191,29 @@ pub struct Health {
     /// or with `[updates] compat_check = false`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compat: Option<crate::compat::ServerCompat>,
+    /// Access from outside the home over iroh (SRV-013, API 1.14); absent
+    /// while `[remote]` is off. Apps remember it at home to reach the
+    /// server by node id from anywhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteHealth>,
+}
+
+/// `remote` of `/health`: how to reach the server over iroh.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct RemoteHealth {
+    /// The server's iroh node id (its public key).
+    pub node_id: String,
+    /// `relay` of `[remote]`: `none` (direct paths only), `builtin`,
+    /// `custom` (the owner's own relay) or `kinolune-plus` (our relay).
+    pub relay_mode: String,
+    /// The relay the server is reachable through; absent without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay_url: Option<String>,
+    /// Why the configured relay is not used and the server runs direct
+    /// only: `kinolune_plus_inactive` for `kinolune-plus` without an active
+    /// Kinolune+.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay_unavailable: Option<String>,
 }
 
 /// A new pairing invitation.
