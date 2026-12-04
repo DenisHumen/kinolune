@@ -133,11 +133,10 @@ class AccountController extends ChangeNotifier {
     required AccountBackend? backend,
     required this._store,
     required this._entitlements,
-    DeviceKeys? deviceKeys,
+    this._deviceKeys,
     this.platform,
     int Function()? nowMs,
   }) : _backend = backend,
-       _deviceKeys = deviceKeys,
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _phase = backend == null
            ? AccountPhase.unavailable

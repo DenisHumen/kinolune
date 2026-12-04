@@ -432,7 +432,7 @@ class HttpAccountBackend implements AccountBackend {
     RequestProver? prove,
   }) async {
     final url = _url(path);
-    final bytes = rawBody ?? (body == null ? null : utf8.encode(jsonEncode(body)));
+    final payload = rawBody ?? (body == null ? null : utf8.encode(jsonEncode(body)));
     // Signed before the connection opens: a slow connect must not eat into
     // the proof's time window.
     final proof = prove == null
@@ -440,7 +440,7 @@ class HttpAccountBackend implements AccountBackend {
         : await prove(
             method: method,
             path: signedPath(url),
-            body: bytes ?? const [],
+            body: payload ?? const [],
             token: token,
           );
     try {
@@ -451,9 +451,9 @@ class HttpAccountBackend implements AccountBackend {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
       if (proof != null) req.headers.set(proofHeader, proof);
-      if (bytes != null) {
+      if (payload != null) {
         req.headers.contentType = ContentType.json;
-        req.add(bytes);
+        req.add(payload);
       }
       final res = await req.close().timeout(_timeout);
       final bytes = await res
