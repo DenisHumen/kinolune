@@ -38,7 +38,7 @@
 | mediakit-helper | 42054e5d479f | MIT | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
 | glslang | 16.6.0 | BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
 | moltenvk | 1.4.2 | Apache-2.0 | `tools/mpv/versions.sh` | приложения: Android, Linux, Windows, macOS (libmpv); build-time пакеты не поставляются |
-| libsmb2 | 6.3.2 | LGPL-2.1-or-later | `tools/libsmb2/versions.sh` | приложения: все платформы (SMB-источники, загружается в рантайме) |
+| libsmb2 | 7.0.0 | LGPL-2.1-or-later | `tools/libsmb2/versions.sh` | приложения: все платформы (SMB-источники, загружается в рантайме) |
 | media3 | 1.11.1 | Apache-2.0 | `tools/media3-ffmpeg/versions.sh` | Android (Media3 и его FFmpeg-расширение для звука) |
 | flutter-engine | — | BSD-3-Clause | `Flutter SDK` | приложения на Flutter (Android, Linux, Windows, macOS) |
 | angle | — | BSD-3-Clause | `ANGLE (libEGL.dll, libGLESv2.dll)` | Windows |

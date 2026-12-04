@@ -94,6 +94,9 @@ inner='
     export DISPLAY=:99
     export XDG_RUNTIME_DIR="$PA_SOAK_DATA/run" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
     pulseaudio --daemonize=yes --exit-idle-time=-1 >/dev/null 2>&1 || echo "soak: no PulseAudio" >&2
+    # BUG-002: keep the null sink clocked in 20 ms blocks (see run.sh).
+    pacat --raw --format=s16le --rate=48000 --channels=2 --latency-msec=20 \
+        --stream-name=e2e-clock </dev/zero >/dev/null 2>&1 &
     set +e
     # shellcheck disable=SC2086 # the wrapper is a command line
     nice timeout 10h $PA_SOAK_WRAP "$bundle/kinolune"

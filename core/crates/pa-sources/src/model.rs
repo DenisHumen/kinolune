@@ -314,6 +314,11 @@ pub struct SourceOptions {
     /// it read the source as plain WebDAV.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nextcloud: Option<NextcloudOptions>,
+    /// The own Kinolune server from outside the home (SRV-013): the
+    /// user's switch and relay choice, and what the server said about it
+    /// at home. `None`: off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<crate::remote::RemoteOptions>,
 }
 
 /// Settings of a Nextcloud source (NET-025); no secrets (the app password

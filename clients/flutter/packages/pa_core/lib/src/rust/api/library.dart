@@ -22,6 +22,7 @@ import 'music.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'personal_media.dart';
 import 'profiles.dart';
+import 'remote_access.dart';
 import 'review.dart';
 import 'subtitle_search.dart';
 import 'subtitles.dart';
@@ -421,6 +422,19 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// Tags of an item, by name.
   Future<List<String>> itemTags({required String itemId});
+
+  /// The device changed networks (Wi-Fi, mobile data, none): servers
+  /// with remote access choose their route again on the next read.
+  Future<void> kinoluneNetworkChanged();
+
+  /// For file `rel_path` of source `source_id`: whether the own server
+  /// is reached through a relay now and, if so, the path of its copy at
+  /// the relay cap (SRV-013). Nothing for other sources. Never fails:
+  /// the original plays when anything goes wrong.
+  Future<CoreRelayPlay> kinoluneRelayPlay({
+    required PlatformInt64 sourceId,
+    required String relPath,
+  });
 
   /// What «Записать NFO» and «Добавить ID в имя папки» would do for an
   /// item's work (an episode: its show). Probes the sources for writes.

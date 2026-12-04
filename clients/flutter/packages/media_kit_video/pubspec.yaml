@@ -2,7 +2,9 @@
 # through dependency_overrides (BUG-001). Unchanged except
 # linux/texture_gl.cc: Flutter's texture of a closed video is freed on the
 # raster thread, so the last frame of every closed player no longer stays in
-# memory. Drop the copy once upstream frees it (media-kit/media-kit).
+# memory; linux/video_output.cc (BUG-002): the frame mpv is waiting on is
+# drawn as soon as the video size arrives, not on mpv's next request. Drop
+# the copy once upstream has both (media-kit/media-kit).
 name: media_kit_video
 description: "Kinolune: media_kit_video 2.0.1 with the Linux texture freed on close (BUG-001)."
 homepage: https://github.com/media-kit/media-kit

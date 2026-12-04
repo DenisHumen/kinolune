@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Raw C ABI of libsmb2 6.x (`include/smb2/libsmb2.h`): the types and the
+//! Raw C ABI of libsmb2 (`include/smb2/libsmb2.h`): the types and the
 //! function table this crate loads. Only what [`Context`](crate::Context)
 //! uses; the list is mirrored in `tools/libsmb2/lib/smb2.sh`
 //! (`SMB2_REQUIRED_SYMBOLS`), and the licence gate checks every artifact
 //! exports it.
+//!
+//! The apps bundle 7.x (NET-026); Linux may still load a system 6.x. The
+//! functions have the same signatures in both, two things differ:
+//! - `struct smb2_stat_64` gained two trailing fields in 7.0, so `stat` and
+//!   `fstat` write into the larger [`smb2_stat_64_v7`] (6.x fills only its
+//!   prefix) and directory entries are read through the common prefix
+//!   [`smb2_stat_64`];
+//! - the share-enumeration reply is `struct smb2_share_enum_reply` in 7.x
+//!   and the srvsvc DCE/RPC structures in 6.x ([`Abi`]).
 
 #![allow(non_camel_case_types)]
 
@@ -71,7 +80,8 @@ pub const O_CREAT: c_int = 0x0100;
 #[cfg(windows)]
 pub const O_TRUNC: c_int = 0x0200;
 
-/// `struct smb2_stat_64`. Times are Unix seconds plus nanoseconds.
+/// `struct smb2_stat_64` of 6.x, the common prefix of 6.x and 7.x (see
+/// [`smb2_stat_64_v7`]). Times are Unix seconds plus nanoseconds.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct smb2_stat_64 {
@@ -89,15 +99,55 @@ pub struct smb2_stat_64 {
     pub smb2_btime_nsec: u64,
 }
 
+/// `struct smb2_stat_64` of 7.x: the 6.x layout plus the Windows attributes
+/// and the reparse tag. Out-buffer of `smb2_stat`/`smb2_fstat`, big enough
+/// for either version; a 6.x library leaves the tail zero.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct smb2_stat_64_v7 {
+    pub st: smb2_stat_64,
+    pub smb2_attributes: u32,
+    pub smb2_reparse_tag: u32,
+}
+
 /// `struct smb2dirent`; valid until the next `smb2_readdir`/`smb2_closedir`.
+/// Only the 6.x prefix of `st` is declared: the entry is read in place, and
+/// on 6.x the full 7.x `st` would reach past it.
 #[repr(C)]
 pub struct smb2dirent {
     pub name: *const c_char,
     pub st: smb2_stat_64,
 }
 
-/// `struct dcerpc_utf16` (`libsmb2-dcerpc.h`): a decoded string keeps its
-/// UTF-8 copy in `utf8`.
+/// Which share-enumeration reply the library hands to the callback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Abi {
+    /// libsmb2 6.x: [`srvsvc_NetrShareEnum_rep`].
+    V6,
+    /// libsmb2 7.x: [`smb2_share_enum_reply`].
+    V7,
+}
+
+/// `struct smb2_share_info_1` (7.x `libsmb2-share-enum.h`): UTF-8 strings.
+#[repr(C)]
+pub struct smb2_share_info_1 {
+    pub netname: *const c_char,
+    pub share_type: u32,
+    pub remark: *const c_char,
+}
+
+/// `struct smb2_share_enum_reply` (7.x), freed with `smb2_free_data`.
+/// `share_info` is a union of pointers to level 0, 1 or 2 arrays.
+#[repr(C)]
+pub struct smb2_share_enum_reply {
+    pub level: u32,
+    pub entries_read: u32,
+    pub total_entries: u32,
+    pub share_info: *mut c_void,
+}
+
+/// `struct dcerpc_utf16` (6.x `libsmb2-dcerpc.h`): a decoded string keeps
+/// its UTF-8 copy in `utf8`.
 #[repr(C)]
 pub struct dcerpc_utf16 {
     pub max_count: u32,
@@ -143,7 +193,7 @@ pub struct srvsvc_SHARE_ENUM_STRUCT {
     pub share_info: srvsvc_SHARE_ENUM_UNION,
 }
 
-/// `struct srvsvc_NetrShareEnum_rep`, freed with `smb2_free_data`.
+/// `struct srvsvc_NetrShareEnum_rep` (6.x), freed with `smb2_free_data`.
 #[repr(C)]
 pub struct srvsvc_NetrShareEnum_rep {
     pub status: u32,
@@ -168,6 +218,8 @@ type Ctx = *mut smb2_context;
 #[allow(missing_docs)]
 #[derive(Clone, Copy)]
 pub struct Functions {
+    /// Not a function: the reply layout the loaded version uses.
+    pub abi: Abi,
     pub init_context: unsafe extern "C" fn() -> Ctx,
     pub destroy_context: unsafe extern "C" fn(Ctx),
     pub set_timeout: unsafe extern "C" fn(Ctx, c_int),
@@ -196,20 +248,27 @@ pub struct Functions {
     pub open: unsafe extern "C" fn(Ctx, *const c_char, c_int) -> *mut smb2fh,
     pub close: unsafe extern "C" fn(Ctx, *mut smb2fh) -> c_int,
     pub pread: unsafe extern "C" fn(Ctx, *mut smb2fh, *mut u8, u32, u64) -> c_int,
-    pub fstat: unsafe extern "C" fn(Ctx, *mut smb2fh, *mut smb2_stat_64) -> c_int,
+    pub fstat: unsafe extern "C" fn(Ctx, *mut smb2fh, *mut smb2_stat_64_v7) -> c_int,
     pub pwrite: unsafe extern "C" fn(Ctx, *mut smb2fh, *const u8, u32, u64) -> c_int,
     pub get_max_write_size: unsafe extern "C" fn(Ctx) -> u32,
     pub mkdir: unsafe extern "C" fn(Ctx, *const c_char) -> c_int,
     pub rmdir: unsafe extern "C" fn(Ctx, *const c_char) -> c_int,
     pub unlink: unsafe extern "C" fn(Ctx, *const c_char) -> c_int,
     pub rename: unsafe extern "C" fn(Ctx, *const c_char, *const c_char) -> c_int,
-    pub stat: unsafe extern "C" fn(Ctx, *const c_char, *mut smb2_stat_64) -> c_int,
+    pub stat: unsafe extern "C" fn(Ctx, *const c_char, *mut smb2_stat_64_v7) -> c_int,
     pub get_fd: unsafe extern "C" fn(Ctx) -> t_socket,
     pub which_events: unsafe extern "C" fn(Ctx) -> c_int,
     pub service: unsafe extern "C" fn(Ctx, c_int) -> c_int,
+    /// The level is `enum SHARE_INFO_enum` (6.x) or `enum
+    /// smb2_share_info_level` (7.x), the same values.
     pub share_enum_async: unsafe extern "C" fn(Ctx, c_int, smb2_command_cb, *mut c_void) -> c_int,
     pub free_data: unsafe extern "C" fn(Ctx, *mut c_void),
 }
+
+/// A function only 7.x exports, next to its new share-enumeration API: its
+/// presence selects [`Abi::V7`]. (`smb2_get_libsmb2Version` cannot tell:
+/// 6.3.2 reports major version 4.)
+pub const V7_MARKER: &str = "smb2_share_enum_sync";
 
 /// Names of [`Functions`] fields in the library, in declaration order.
 pub const SYMBOLS: &[&str] = &[
@@ -258,7 +317,8 @@ impl Functions {
     ///
     /// # Safety
     ///
-    /// `lib` must be libsmb2 6.x (the signatures above are not checked).
+    /// `lib` must be libsmb2 6.x or 7.x (the signatures above are not
+    /// checked).
     pub(crate) unsafe fn load(lib: &libloading::Library) -> Result<Self, String> {
         macro_rules! sym {
             // SAFETY: the caller guarantees `lib` is libsmb2, whose function
@@ -267,7 +327,11 @@ impl Functions {
                 unsafe { get(lib, concat!($name, "\0")) }?
             };
         }
+        // SAFETY: only the presence of the symbol is checked; it is never
+        // called through this type.
+        let v7 = unsafe { lib.get::<*const c_void>(V7_MARKER.as_bytes()) }.is_ok();
         Ok(Self {
+            abi: if v7 { Abi::V7 } else { Abi::V6 },
             init_context: sym!("smb2_init_context"),
             destroy_context: sym!("smb2_destroy_context"),
             set_timeout: sym!("smb2_set_timeout"),
@@ -320,5 +384,26 @@ unsafe fn get<T: Copy>(lib: &libloading::Library, name: &str) -> Result<T, Strin
     match unsafe { lib.get::<T>(name.as_bytes()) } {
         Ok(symbol) => Ok(*symbol),
         Err(e) => Err(format!("{}: {e}", name.trim_end_matches('\0'))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::{offset_of, size_of};
+
+    /// Sizes and offsets of the 64-bit C layouts in the 6.3.2 and 7.0.0
+    /// headers: a mismatch would make libsmb2 write past our buffers.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn layouts_match_the_headers() {
+        assert_eq!(size_of::<smb2_stat_64>(), 88);
+        assert_eq!(size_of::<smb2_stat_64_v7>(), 96);
+        assert_eq!(offset_of!(smb2_stat_64_v7, smb2_attributes), 88);
+        assert_eq!(offset_of!(smb2dirent, st), 8);
+        assert_eq!(size_of::<smb2_share_info_1>(), 24);
+        assert_eq!(offset_of!(smb2_share_info_1, remark), 16);
+        assert_eq!(size_of::<smb2_share_enum_reply>(), 24);
+        assert_eq!(offset_of!(smb2_share_enum_reply, share_info), 16);
     }
 }

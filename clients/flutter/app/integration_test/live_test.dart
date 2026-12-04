@@ -19,6 +19,10 @@
 //   PA_TMDB_API_KEY   optional; the recognition check is skipped without it
 //   PA_E2E_SMB_REAL   1: wrong password, NAS stopped and started again
 //                     (live_smb.dart; run.sh --smb-real)
+//   PA_E2E_MPV_LOG    1: libmpv's trace log of the first film view with
+//                     timestamps in $PA_E2E_OUT/mpv-film.log (BUG-002)
+//   PA_E2E_MPV_OPTS   with PA_E2E_MPV_LOG: extra mpv options for that view,
+//                     `k=v,k=v` (e.g. `ao=null`), for bisecting a stall
 // The app's data dirs (XDG_*) must point at an empty directory.
 //
 // Lines starting with `E2E ` are the machine-readable log the runner
@@ -31,6 +35,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -46,7 +51,7 @@ import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
-    show PlayRequest, PlayerScreen, PlayerScreenState;
+    show MediaKitEngine, PlayRequest, PlayerScreen, PlayerScreenState;
 
 part 'live_explore.dart';
 part 'live_smb.dart';
@@ -349,8 +354,19 @@ void main() {
     });
 
     await t.step('play 10 s', critical: true, () async {
+      final options = MediaKitEngine.defaultMpvOptions;
+      if (_env['PA_E2E_MPV_LOG'] == '1') {
+        MediaKitEngine.defaultMpvOptions = {
+          ...options,
+          'log-file': '$_out/mpv-film.log',
+          'msg-level': 'all=v,cplayer=trace,vo=trace,ao=trace',
+          ..._mpvOptionsFromEnv(),
+        };
+      }
       await t.tap(find.byKey(detailPlayKey));
       final player = await t.player();
+      // Later players must not truncate this log.
+      MediaKitEngine.defaultMpvOptions = options;
       final r = await t.watchPlayback(player, const Duration(seconds: 10));
       await t.shot('playing');
       expect(r.advanced.inMilliseconds, greaterThan(7000), reason: '$r');
@@ -777,6 +793,13 @@ String _fmt(Duration d) {
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+/// PA_E2E_MPV_OPTS as mpv options (`k=v,k=v`).
+Map<String, String> _mpvOptionsFromEnv() => {
+  for (final kv in (_env['PA_E2E_MPV_OPTS'] ?? '').split(','))
+    if (kv.contains('='))
+      kv.substring(0, kv.indexOf('=')): kv.substring(kv.indexOf('=') + 1),
+};
+
 String _oneLine(Object e) => '$e'.split('\n').first;
 
 /// What the player did while it was watched.
@@ -971,11 +994,46 @@ class _Driver {
     var lastMove = DateTime.now();
     var stalls = 0, buffering = 0;
     var inStall = false;
+    // Slow Flutter frames while watched: a frozen clock with a slow raster
+    // is the UI, not the source.
+    void slowFrames(List<ui.FrameTiming> timings) {
+      for (final f in timings) {
+        if (f.totalSpan > const Duration(milliseconds: 250)) {
+          _log(
+            'NOTE slow frame at +${sw.elapsedMilliseconds}ms: build '
+            '${f.buildDuration.inMilliseconds}ms, raster '
+            '${f.rasterDuration.inMilliseconds}ms, total '
+            '${f.totalSpan.inMilliseconds}ms',
+          );
+        }
+      }
+    }
+
+    SchedulerBinding.instance.addTimingsCallback(slowFrames);
+    // The isolate's (and, with merged threads, the platform thread's)
+    // event loop: a late tick means it was blocked.
+    var tick = sw.elapsedMilliseconds;
+    final lag = Timer.periodic(const Duration(milliseconds: 20), (_) {
+      final now = sw.elapsedMilliseconds;
+      if (now - tick > 200) {
+        _log('NOTE event loop blocked ${now - tick}ms until +${now}ms');
+      }
+      tick = now;
+    });
     while (sw.elapsed < span) {
       await idle(250);
       final s = p.engine.state.value;
       if (s.buffering) buffering++;
       if (s.position != last) {
+        if (inStall) {
+          // When and how long: tells a slow source from a player hiccup.
+          final frozen = DateTime.now().difference(lastMove);
+          _log(
+            'NOTE stall at +${sw.elapsedMilliseconds}ms: clock held at '
+            '${last.inMilliseconds}ms for ${frozen.inMilliseconds}ms '
+            '(buffering ${s.buffering})',
+          );
+        }
         last = s.position;
         lastMove = DateTime.now();
         inStall = false;
@@ -985,6 +1043,8 @@ class _Driver {
         inStall = true;
       }
     }
+    SchedulerBinding.instance.removeTimingsCallback(slowFrames);
+    lag.cancel();
     return _Watch(
       start,
       p.engine.state.value.position,
