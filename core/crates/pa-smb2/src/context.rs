@@ -238,6 +238,23 @@ impl fmt::Debug for Context {
 
 static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+/// Serialises `smb2_init_context` and `smb2_destroy_context` (BUG-060).
+///
+/// libsmb2 links every context into one process-wide list without a lock,
+/// and its removal walks the list by moving the global head and restoring
+/// it afterwards. Two threads creating or destroying contexts at the same
+/// time corrupt the list, and a later `smb2_destroy_context` crashes
+/// (seen as SIGSEGV when a refused logon dropped its context while other
+/// connections opened in parallel). Nothing else in the client part of
+/// libsmb2 reads that list, so guarding these two calls is enough.
+static LIFECYCLE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lifecycle_lock() -> std::sync::MutexGuard<'static, ()> {
+    LIFECYCLE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn cstring(op: Op, s: &str) -> Result<CString, Error> {
     CString::new(s).map_err(|_| Error::new(op, 0, 0, "string contains a NUL byte".into()))
 }
@@ -245,8 +262,12 @@ fn cstring(op: Op, s: &str) -> Result<CString, Error> {
 impl Context {
     /// Creates a disconnected context with NTLMSSP authentication.
     pub fn new(lib: &'static Smb2Lib) -> Result<Self, Error> {
-        // SAFETY: no preconditions.
-        let ptr = unsafe { (lib.functions.init_context)() };
+        let ptr = {
+            let _lifecycle = lifecycle_lock();
+            // SAFETY: no preconditions; the lock keeps the global context
+            // list consistent.
+            unsafe { (lib.functions.init_context)() }
+        };
         let ptr = NonNull::new(ptr)
             .ok_or_else(|| Error::new(Op::Init, 0, 0, "smb2_init_context failed".into()))?;
         let ctx = Self {
@@ -760,10 +781,13 @@ impl Drop for Context {
             unsafe { (f.close)(raw, fh.as_ptr()) };
         }
         // SAFETY: valid context, destroyed once; destroy also disconnects.
+        // The disconnect is network I/O on this context only, so it runs
+        // outside the lifecycle lock.
         unsafe {
             if self.connected {
                 (f.disconnect_share)(raw);
             }
+            let _lifecycle = lifecycle_lock();
             (f.destroy_context)(raw);
         }
         for reply in self.abandoned.drain(..) {

@@ -48,6 +48,8 @@ futures-util.workspace = true
 pa-catalog = { path = "../core/crates/pa-catalog" }
 pa-discovery = { path = "../core/crates/pa-discovery", features = ["mdns", "tls"] }
 pa-imagecache = { path = "../core/crates/pa-imagecache" }
+# Remote access over iroh with the optional built-in relay (SRV-013).
+pa-iroh = { path = "../core/crates/pa-iroh", features = ["relay-server"] }
 # Server jobs (SRV-011): the persistent queue of the core (CORE-011).
 pa-jobs = { path = "../core/crates/pa-jobs" }
 pa-library = { path = "../core/crates/pa-library" }
@@ -98,6 +100,8 @@ pa-metadata = { path = "../core/crates/pa-metadata", features = ["anidb-emulator
 futures-util = { workspace = true, features = ["sink"] }
 # The app's client of this server (SRV-006): end-to-end tests.
 pa-remote = { path = "../core/crates/pa-remote" }
+# The app's iroh tunnel (SRV-013: remote access end to end).
+pa-iroh = { path = "../core/crates/pa-iroh", features = ["relay-server", "tunnel"] }
 # The app's offline copies (SRV-012: an optimized copy downloaded end to end).
 pa-offline = { path = "../core/crates/pa-offline" }
 pa-scanner = { path = "../core/crates/pa-scanner" }

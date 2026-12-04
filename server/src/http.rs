@@ -67,6 +67,13 @@ impl Connected<IncomingStream<'_, TlsListener>> for PeerAddr {
     }
 }
 
+/// A tunnelled peer (SRV-013) comes from the internet: [`RELAYED`].
+impl Connected<IncomingStream<'_, crate::remote::Tunnelled>> for PeerAddr {
+    fn connect_info(_stream: IncomingStream<'_, crate::remote::Tunnelled>) -> Self {
+        Self(RELAYED)
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct AppState {
     library: Library,
@@ -85,6 +92,13 @@ pub(crate) struct AppState {
     storage: crate::storage::Storage,
     twitch: crate::twitch::TwitchControl,
     compat: crate::compat::CompatWatch,
+    remote: crate::remote::RemoteInfo,
+}
+
+impl FromRef<AppState> for crate::remote::RemoteInfo {
+    fn from_ref(state: &AppState) -> Self {
+        state.remote.clone()
+    }
 }
 
 impl FromRef<AppState> for crate::compat::CompatWatch {
@@ -298,6 +312,7 @@ pub(crate) fn router(server: &crate::Server) -> Router {
             previews: server.previews().clone(),
             storage: server.storage().clone(),
             compat: server.compat().clone(),
+            remote: server.remote_info().clone(),
         })
         .layer(middleware::from_fn_with_state(auth, authenticate))
         .layer(middleware::from_fn(security_headers))
@@ -724,8 +739,9 @@ async fn health(
     State(library): State<Library>,
     State(auth): State<Auth>,
     State(compat): State<crate::compat::CompatWatch>,
+    State(remote): State<crate::remote::RemoteInfo>,
 ) -> Response {
-    health_response(&library, &auth, &compat).await
+    health_response(&library, &auth, &compat, &remote).await
 }
 
 /// Same as `/health`.
@@ -745,14 +761,16 @@ async fn healthz(
     State(library): State<Library>,
     State(auth): State<Auth>,
     State(compat): State<crate::compat::CompatWatch>,
+    State(remote): State<crate::remote::RemoteInfo>,
 ) -> Response {
-    health_response(&library, &auth, &compat).await
+    health_response(&library, &auth, &compat, &remote).await
 }
 
 async fn health_response(
     library: &Library,
     auth: &Auth,
     compat: &crate::compat::CompatWatch,
+    remote: &crate::remote::RemoteInfo,
 ) -> Response {
     let (status, db) = match library.schema_version().await {
         Ok(schema) => (
@@ -781,6 +799,7 @@ async fn health_response(
         db,
         setup_required: !auth.has_admin(),
         compat: compat.current(),
+        remote: remote.current(),
     };
     (status, Json(health)).into_response()
 }

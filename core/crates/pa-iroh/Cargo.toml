@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MPL-2.0
+[package]
+name = "pa-iroh"
+version = "0.1.0"
+description = "Remote access to the user's own Kinolune server over iroh (SRV-013): the server's endpoint (node id = public key) that hands out HTTPS byte streams over QUIC, the app's tunnel for pa-remote's RemoteAccess (no relay by default, the server's built-in relay or the user's own; never third-party relays or DNS) and the optional built-in relay"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# The app's side: `IrohTunnel` implements `pa_remote::access::Tunnel`.
+tunnel = ["dep:pa-remote"]
+# The relay built into the server (only the server enables it).
+relay-server = ["dep:iroh-relay", "iroh-relay/server"]
+
+[dependencies]
+# MIT OR Apache-2.0; ring only (no aws-lc), no UPnP port mapping (ADR-NNNN).
+iroh.workspace = true
+iroh-relay = { workspace = true, optional = true }
+pa-remote = { path = "../pa-remote", optional = true }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+
+[[test]]
+name = "tunnel"
+required-features = ["tunnel", "relay-server"]
