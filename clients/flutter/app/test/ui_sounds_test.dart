@@ -93,11 +93,16 @@ void main() {
       expect(fake.sounds, [UiSound.select, UiSound.select]);
 
       fake.clear();
-      await t.sendKeyEvent(LogicalKeyboardKey.goBack, platform: 'android');
+      await t.sendKeyEvent(
+        LogicalKeyboardKey.goBack,
+        physicalKey: PhysicalKeyboardKey.browserBack,
+      );
       await t.pump();
       await pressKey(t, LogicalKeyboardKey.escape);
       await t.pump();
-      expect(fake.sounds, [UiSound.back, UiSound.back]);
+      await pressKey(t, LogicalKeyboardKey.gameButtonB);
+      await t.pump();
+      expect(fake.sounds, [UiSound.back, UiSound.back, UiSound.back]);
     });
 
     testWidgets('Enter in a text field is not a select', (t) async {
