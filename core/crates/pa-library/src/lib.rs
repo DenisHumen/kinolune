@@ -68,7 +68,9 @@ const COMMENT_ONLY_EDITS: [(i64, &str); 7] = [
 ];
 
 fn comment_only_edit(version: i64, checksum: &str) -> bool {
-    COMMENT_ONLY_EDITS.iter().any(|(v, c)| *v == version && *c == checksum)
+    COMMENT_ONLY_EDITS
+        .iter()
+        .any(|(v, c)| *v == version && *c == checksum)
 }
 
 /// Name of the migration history table (version, name, applied_on, checksum).

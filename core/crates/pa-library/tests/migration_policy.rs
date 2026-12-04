@@ -223,6 +223,9 @@ fn comment_only_edit_of_alpha_25_is_accepted_and_healed() {
     assert_eq!(stored, "92d3f688ab80e79a");
     drop(conn);
     set("0000000000000000");
-    assert!(pa_library::open(&path).is_err(), "any other edit is refused");
+    assert!(
+        pa_library::open(&path).is_err(),
+        "any other edit is refused"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
