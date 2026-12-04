@@ -39,7 +39,7 @@ fn server_error(e: &pa_remote::Error, secret: Option<&SecretString>) -> Error {
     }
 }
 
-fn trust(address: &str, pin: Option<&str>) -> Result<Trust> {
+pub(crate) fn trust(address: &str, pin: Option<&str>) -> Result<Trust> {
     match pin.map(str::trim).filter(|p| !p.is_empty()) {
         Some(p) => Ok(Trust::Pinned(
             p.parse::<Fingerprint>()
@@ -205,11 +205,18 @@ impl SourceManager {
                 "not signed in to the Kinolune server; sign in again",
             )
         })?;
+        // SRV-013: with remote access on, the route is chosen again after
+        // the device changed networks; what the server said at home does
+        // not count as a change of settings.
+        let remote = s.options.remote.as_ref().filter(|r| r.enabled);
+        let mut settings = s.options.clone();
+        settings.remote = settings.remote.as_ref().map(|r| r.settings_only());
         let key = format!(
-            "{}\n{}\n{}",
+            "{}\n{}\n{}\n{}",
             s.uri,
             s.username.as_deref().unwrap_or(""),
-            serde_json::to_string(&s.options).unwrap_or_default(),
+            serde_json::to_string(&settings).unwrap_or_default(),
+            remote.map_or(0, |_| crate::remote::epoch()),
         );
         {
             let trees = self.kinolune.lock().unwrap_or_else(PoisonError::into_inner);
@@ -223,7 +230,17 @@ impl SourceManager {
         let invalid = |m: String| VfsError::new(ErrorKind::InvalidPath, m);
         let trust =
             trust(&s.uri, s.options.tls_pin.as_deref()).map_err(|e| invalid(e.to_string()))?;
-        let mut config = Config::new(&s.uri, trust).map_err(|e| invalid(e.to_string()))?;
+        // SRV-013: home network, direct address or a tunnel through the
+        // chosen relay; without remote access the home address as before.
+        let route = match remote {
+            Some(r) => Some(self.kinolune_route(s.id, &s.uri, trust, r)?),
+            None => None,
+        };
+        let mut config = match &route {
+            Some(r) => r.config(),
+            None => Config::new(&s.uri, trust),
+        }
+        .map_err(|e| invalid(e.to_string()))?;
         if let Some(t) = s.options.timeout_secs {
             config.timeout = Duration::from_secs(t.into());
         }
@@ -244,9 +261,12 @@ impl SourceManager {
                 }
             })
         };
-        let client = Client::new(&config)
+        let mut client = Client::new(&config)
             .map_err(|e| pa_remote::vfs_error(&e))?
             .with_refresh_token(secret.expose(), Some(sink));
+        if let Some(r) = &route {
+            client = client.with_route(r);
+        }
         let mut fs = ServerFs::new(Arc::new(client));
         if let Some(b) = s.options.read_ahead_bytes {
             fs = fs.with_read_ahead(usize::try_from(b).unwrap_or(usize::MAX));
