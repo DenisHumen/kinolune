@@ -121,6 +121,37 @@ static void video_output_init(VideoOutput* self) {
   g_mutex_init(&self->mutex);
 }
 
+#ifdef MPV_RENDER_API_TYPE_SW
+// S/W: draws mpv's current frame into |pixel_buffer| and tells Flutter, on
+// the platform thread. Without a size yet (the video's size comes from Dart
+// after mpv's first frame) there is nothing to draw into.
+static gboolean video_output_sw_render(gpointer data) {
+  VideoOutput* self = (VideoOutput*)data;
+  if (self->destroyed) {
+    return FALSE;
+  }
+  g_mutex_lock(&self->mutex);
+  gint64 width = video_output_get_width(self);
+  gint64 height = video_output_get_height(self);
+  if (width > 0 && height > 0) {
+    gint32 size[]{(gint32)width, (gint32)height};
+    gint32 pitch = 4 * (gint32)width;
+    mpv_render_param params[]{
+        {MPV_RENDER_PARAM_SW_SIZE, size},
+        {MPV_RENDER_PARAM_SW_FORMAT, (void*)"rgb0"},
+        {MPV_RENDER_PARAM_SW_STRIDE, &pitch},
+        {MPV_RENDER_PARAM_SW_POINTER, self->pixel_buffer},
+        {MPV_RENDER_PARAM_INVALID, (void*)0},
+    };
+    mpv_render_context_render(self->render_context, params);
+    fl_texture_registrar_mark_texture_frame_available(
+        self->texture_registrar, FL_TEXTURE(self->texture_sw));
+  }
+  g_mutex_unlock(&self->mutex);
+  return FALSE;
+}
+#endif
+
 VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
                               FlView* view,
                               gint64 handle,
@@ -273,36 +304,7 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
                                     params) == 0) {
         mpv_render_context_set_update_callback(
             self->render_context,
-            [](void* data) {
-              gdk_threads_add_idle(
-                  [](gpointer data) -> gboolean {
-                    VideoOutput* self = (VideoOutput*)data;
-                    if (self->destroyed) {
-                      return FALSE;
-                    }
-                    g_mutex_lock(&self->mutex);
-                    gint64 width = video_output_get_width(self);
-                    gint64 height = video_output_get_height(self);
-                    if (width > 0 && height > 0) {
-                      gint32 size[]{(gint32)width, (gint32)height};
-                      gint32 pitch = 4 * (gint32)width;
-                      mpv_render_param params[]{
-                          {MPV_RENDER_PARAM_SW_SIZE, size},
-                          {MPV_RENDER_PARAM_SW_FORMAT, (void*)"rgb0"},
-                          {MPV_RENDER_PARAM_SW_STRIDE, &pitch},
-                          {MPV_RENDER_PARAM_SW_POINTER, self->pixel_buffer},
-                          {MPV_RENDER_PARAM_INVALID, (void*)0},
-                      };
-                      mpv_render_context_render(self->render_context, params);
-                      fl_texture_registrar_mark_texture_frame_available(
-                          self->texture_registrar,
-                          FL_TEXTURE(self->texture_sw));
-                    }
-                    g_mutex_unlock(&self->mutex);
-                    return FALSE;
-                  },
-                  data);
-            },
+            [](void* data) { gdk_threads_add_idle(video_output_sw_render, data); },
             self);
       }
     }
@@ -348,6 +350,24 @@ void video_output_set_size(VideoOutput* self, gint64 width, gint64 height) {
   if (self->texture_sw) {
     self->width = CLAMP(width, 0, SW_RENDERING_MAX_WIDTH);
     self->height = CLAMP(height, 0, SW_RENDERING_MAX_HEIGHT);
+  }
+  // Kinolune (BUG-002): mpv asks for a render once per new frame and then
+  // waits until that frame is drawn. The size comes from Dart after mpv's
+  // first frame, so that first request found no size and drew nothing, and
+  // mpv held the clock at the first frame until something else asked for a
+  // redraw (1-2 s on the first view). Draw the waiting frame now.
+  if (width > 0 && height > 0 && !self->destroyed &&
+      self->render_context != NULL) {
+    if (self->texture_gl) {
+      fl_texture_registrar_mark_texture_frame_available(
+          self->texture_registrar, FL_TEXTURE(self->texture_gl));
+    }
+#ifdef MPV_RENDER_API_TYPE_SW
+    if (self->texture_sw) {
+      // On the platform thread, like the renders mpv asks for.
+      video_output_sw_render(self);
+    }
+#endif
   }
 }
 

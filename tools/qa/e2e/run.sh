@@ -191,6 +191,14 @@ docker run --rm --name "pa-test-e2e-run-$$" --network "$net" \
         fi
         # No sound card: PulseAudio with its always-present null sink.
         pulseaudio --daemonize=yes --exit-idle-time=-1 >/dev/null 2>&1 || echo "e2e: no PulseAudio" >&2
+        # BUG-002: the PulseAudio null sink runs in blocks of up to 2 s while
+        # no stream asks for less, so a new player stream (mpv asks for a
+        # 100 ms buffer) waited up to 2 s before its audio started, and with
+        # video synced to audio the clock of the film stood still. A sound card
+        # never does that. A silent low-latency stream keeps the null sink
+        # clocked in 20 ms blocks, like the sound server of a desktop.
+        pacat --raw --format=s16le --rate=48000 --channels=2 --latency-msec=20 \
+            --stream-name=e2e-clock </dev/zero >/dev/null 2>&1 &
         flutter pub get >/dev/null
         if [ "$PA_E2E_PROFILE" != true ]; then
             exec nice flutter test integration_test/live_test.dart -d linux --reporter expanded "$@"
