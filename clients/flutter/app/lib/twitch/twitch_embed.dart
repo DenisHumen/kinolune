@@ -113,7 +113,8 @@ String twitchEmbedHtml(
 // Twitch: the embed must not be covered and must be at least 400×300; the
 // page gives the player the whole WebView. Events go to Dart as JSON:
 // {"event": "ready|play|pause|seek|ended|online|offline|time|error",
-//  "position": s, "duration": s} (position and duration for VODs only).
+//  "position": s, "duration": s} (position and duration for VODs only);
+// live: {"event": "tick", "position": s, "paused": bool} every 5 s (BUG-029).
 const _page = r'''<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -178,7 +179,14 @@ const _page = r'''<!DOCTYPE html>
   setInterval(function () {
     var paused = true;
     try { paused = player.isPaused(); } catch (e) {}
-    if (vod && !paused) report('time');
+    if (vod) {
+      if (!paused) report('time');
+      return;
+    }
+    // BUG-029: live reports its position for the stall watchdog.
+    var at = null;
+    try { at = player.getCurrentTime(); } catch (e) {}
+    post({event: 'tick', position: at, paused: paused});
   }, 5000);
   // PLAY-022: the sleep timer fades the embed's own volume (0..1) before
   // it pauses, and puts it back after.
@@ -213,17 +221,28 @@ enum TwitchEmbedEventKind {
   online,
   offline,
   time,
+
+  /// Live: the player's position every 5 s (BUG-029 watchdog).
+  tick,
   error,
 }
 
 class TwitchEmbedEvent {
-  const TwitchEmbedEvent(this.kind, {this.position, this.duration});
+  const TwitchEmbedEvent(
+    this.kind, {
+    this.position,
+    this.duration,
+    this.paused = false,
+  });
 
   final TwitchEmbedEventKind kind;
 
   /// VODs only.
   final Duration? position;
   final Duration? duration;
+
+  /// [TwitchEmbedEventKind.tick]: the player says it is paused.
+  final bool paused;
 
   /// Parses a message of the page; null for anything else.
   static TwitchEmbedEvent? parse(String raw) {
@@ -246,6 +265,7 @@ class TwitchEmbedEvent {
       kind,
       position: secs(json['position']),
       duration: secs(json['duration']),
+      paused: json['paused'] == true,
     );
   }
 }
@@ -261,6 +281,7 @@ class TwitchEmbedSession {
     required this.target,
     required this.saveProgress,
     this.handoff,
+    this.onLiveTick,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -268,6 +289,11 @@ class TwitchEmbedSession {
   final Future<void> Function(Progress progress) saveProgress;
   final HandoffController? handoff;
   final DateTime Function() clock;
+
+  /// Live: the position the page reports every 5 s and whether the
+  /// player stands still on purpose (paused, offline, ended, failed) —
+  /// for the stall watchdog (BUG-029).
+  final void Function(Duration position, {required bool paused})? onLiveTick;
 
   final ValueNotifier<TwitchEmbedState> state = ValueNotifier(
     TwitchEmbedState.loading,
@@ -317,6 +343,16 @@ class TwitchEmbedSession {
           _position = _duration;
           await _save(watched: true);
         }
+      case TwitchEmbedEventKind.tick:
+        final at = e.position;
+        if (!target.isLive || at == null) return;
+        final still = switch (state.value) {
+          TwitchEmbedState.offline ||
+          TwitchEmbedState.ended ||
+          TwitchEmbedState.failed => true,
+          _ => e.paused,
+        };
+        onLiveTick?.call(at, paused: still);
       case TwitchEmbedEventKind.offline:
         state.value = TwitchEmbedState.offline;
       case TwitchEmbedEventKind.error:

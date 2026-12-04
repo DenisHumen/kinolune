@@ -48,6 +48,7 @@ import '../../services/app_services.dart';
 import '../../services/external_links.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../twitch/twitch_embed.dart';
+import '../../twitch/twitch_embed_watchdog.dart';
 import '../../twitch/twitch_service.dart';
 import '../../widgets/error_boundary.dart';
 import 'twitch_clip.dart';
@@ -120,6 +121,7 @@ Future<void> openTwitchEmbed(
   TwitchEmbedSurfaceFactory? surface,
   TwitchEmbedEngine? engine,
   TwitchChatFactory? chat,
+  TwitchEmbedWatchdog? watchdog,
 }) => Navigator.of(context, rootNavigator: true).push(
   // A player screen like pa_player's: over the whole window (no sidebar),
   // so fullscreen leaves nothing but the video (TWI-029).
@@ -133,6 +135,7 @@ Future<void> openTwitchEmbed(
         surface: surface,
         engine: engine,
         chat: chat,
+        watchdog: watchdog,
       ),
     ),
   ),
@@ -172,9 +175,15 @@ class TwitchEmbedScreen extends StatefulWidget {
     this.surface,
     this.engine,
     this.chat,
+    this.watchdog,
   });
 
   final TwitchPlayTarget target;
+
+  /// BUG-029: notices a live embed stuck on one frame (after an ad break
+  /// in WebKitGTK) and reloads it; null: one for a live stream in
+  /// WebKitGTK, none elsewhere.
+  final TwitchEmbedWatchdog? watchdog;
 
   /// The live chat beside the embed (TWI-041); null: [defaultTwitchChat].
   final TwitchChatFactory? chat;
@@ -213,6 +222,17 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
 
   /// Width of the chat; null: the default share of the window.
   double? _chatWidth;
+
+  /// BUG-029: the stall watchdog of a live embed; null: none.
+  late final TwitchEmbedWatchdog? _watchdog =
+      widget.watchdog ??
+      (widget.target.isLive && _engine == TwitchEmbedEngine.webKitGtk
+          ? TwitchEmbedWatchdog(clock: _services.clock)
+          : null);
+
+  /// The line above the embed after the watchdog acted (BUG-029).
+  _StallNotice _notice = _StallNotice.none;
+  Timer? _noticeTimer;
 
   /// The chat is on (it shows beside the embed on a wide window).
   bool get chatOn => _chat != null && _chatOn && !_fullscreen;
@@ -291,10 +311,12 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
   void toggleChat() => setState(() => _chatOn = !_chatOn);
 
   void _start() {
+    _watchdog?.restart();
     _session = TwitchEmbedSession(
       target: widget.target,
       saveProgress: _services.library.saveProgress,
       handoff: _services.handoff,
+      onLiveTick: _watchdog == null ? null : _onLiveTick,
       clock: _services.clock,
     );
     final factory = widget.surface ?? twitchEmbedSurfaceFor(_engine);
@@ -310,6 +332,45 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
       },
       onBack: _escape,
     );
+  }
+
+  /// BUG-029: a live report of the page. A stream stuck on one frame for
+  /// longer than an ad break gets a new embed at the live edge (a few
+  /// times per half hour), then only the line with «Перезапустить плеер».
+  void _onLiveTick(Duration position, {required bool paused}) {
+    final watchdog = _watchdog;
+    if (watchdog == null || !mounted) return;
+    final stall = watchdog.tick(position, paused: paused);
+    if (stall == TwitchEmbedStall.none) {
+      if (_notice == _StallNotice.stuck) _showNotice(_StallNotice.none);
+      return;
+    }
+    if (_notice == _StallNotice.stuck) return;
+    if (watchdog.takeReload()) {
+      debugPrint('Twitch embed: the stream stands still, reloading');
+      _showNotice(_StallNotice.recovered);
+      unawaited(_retry());
+    } else {
+      debugPrint('Twitch embed: the stream stands still again, not reloading');
+      _showNotice(_StallNotice.stuck);
+    }
+  }
+
+  void _showNotice(_StallNotice notice) {
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    setState(() => _notice = notice);
+    if (notice == _StallNotice.recovered) {
+      _noticeTimer = Timer(const Duration(seconds: 10), () {
+        if (mounted) setState(() => _notice = _StallNotice.none);
+      });
+    }
+  }
+
+  /// The line's «Перезапустить плеер».
+  void _reloadStuck() {
+    _showNotice(_StallNotice.none);
+    unawaited(_retry());
   }
 
   Future<void> _retry() async {
@@ -528,6 +589,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
     _services.sleepTimer
       ..detach(this)
       ..cancel();
+    _noticeTimer?.cancel();
     final twitch = _services.twitch;
     unawaited(_session.close().then((_) => twitch.progressChanged()));
     _surface.dispose();
@@ -783,10 +845,58 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
                       )
                     : const SizedBox.shrink(),
               ),
+              // BUG-029: what the stall watchdog did, above the embed.
+              if (_notice != _StallNotice.none)
+                _StallLine(
+                  notice: _notice,
+                  onReload: _notice == _StallNotice.stuck ? _reloadStuck : null,
+                ),
               Expanded(child: LayoutBuilder(builder: _layout)),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The line of the stall watchdog (BUG-029).
+enum _StallNotice { none, recovered, stuck }
+
+class _StallLine extends StatelessWidget {
+  const _StallLine({required this.notice, this.onReload});
+
+  final _StallNotice notice;
+  final VoidCallback? onReload;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final stuck = notice == _StallNotice.stuck;
+    return Padding(
+      key: ValueKey(stuck ? 'twitch-embed-stalled' : 'twitch-embed-recovered'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        children: [
+          Icon(
+            stuck ? Icons.warning_amber_rounded : Icons.refresh,
+            color: KColors.onArt,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              stuck ? l.twitchEmbedStalled : l.twitchEmbedRecovered,
+              style: const TextStyle(color: KColors.onArt),
+            ),
+          ),
+          if (onReload != null)
+            TextButton(
+              key: const ValueKey('twitch-embed-stalled-reload'),
+              onPressed: onReload,
+              child: Text(l.twitchEmbedReload),
+            ),
+        ],
       ),
     );
   }
