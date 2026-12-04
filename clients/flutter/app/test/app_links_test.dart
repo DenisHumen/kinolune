@@ -36,7 +36,10 @@ Future<Object?> _open(WidgetTester t, List<String> args) async {
 }
 
 void main() {
-  tearDown(LaunchLinks.reset);
+  tearDown(() {
+    LaunchLinks.reset();
+    AppLinkQueue.instance.reset();
+  });
 
   group('AppLink.parse', () {
     test('item, play, channel, search and VOD links round-trip', () {
