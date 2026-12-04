@@ -335,7 +335,7 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
   }
 
   /// BUG-029: a live report of the page. A stream stuck on one frame for
-  /// longer than an ad break gets a new embed at the live edge (a few
+  /// 90 s gets a new embed at the live edge (a few
   /// times per half hour), then only the line with «Перезапустить плеер».
   void _onLiveTick(Duration position, {required bool paused}) {
     final watchdog = _watchdog;

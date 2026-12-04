@@ -10,10 +10,11 @@
 // player says it is playing. The screen then opens a new embed at the
 // live edge, which is what the viewer would do by hand.
 //
-// Twitch rules: ads are never skipped or hidden. The watchdog waits longer
-// than the longest ad break Twitch runs (3 min), so a break that plays —
-// even one that holds the stream's clock — always plays to its end; a
-// new embed plays the ads Twitch gives it.
+// Twitch rules: ads are never skipped or hidden. An ad break that plays
+// moves the position like the stream does (the ads are stitched into it:
+// two 3-minute breaks in WebKitGTK on 2026-12-04, the position went on
+// all the time), so the watchdog does not see one; a new embed plays the
+// ads Twitch gives it.
 
 import 'package:flutter/foundation.dart';
 
@@ -35,9 +36,8 @@ class TwitchEmbedWatchdog {
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
-  /// Longer than a Twitch ad break (at most 180 s) with room for a slow
-  /// start of the stream after it.
-  static const defaultStuckAfter = Duration(seconds: 200);
+  /// Far longer than any buffering the stream gets over by itself.
+  static const defaultStuckAfter = Duration(seconds: 90);
 
   /// The position moved: anything beyond the jitter of one report.
   static const _moved = Duration(milliseconds: 500);

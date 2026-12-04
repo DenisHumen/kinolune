@@ -419,14 +419,14 @@ void main() {
         await settle(t, 4);
       }
 
-      // Three minutes on one frame (an ad break that holds the clock): no.
-      await standStill(100, 180);
+      // 85 s on one frame (buffering that gets over by itself): no.
+      await standStill(100, 85);
       expect(FakeEmbedSurface.created, hasLength(1));
       expect(
         find.byKey(const ValueKey('twitch-embed-recovered')),
         findsNothing,
       );
-      // Past 200 s: a new embed (live edge) and the line above it.
+      // Past 90 s: a new embed (live edge) and the line above it.
       await standStill(100, 30, goOn: true);
       expect(FakeEmbedSurface.created, hasLength(2));
       expect(FakeEmbedSurface.created.first.disposed, isTrue);
@@ -445,7 +445,7 @@ void main() {
 
       // Stuck again within the half hour: no reload loop, the line offers
       // the reload; it makes a new embed.
-      await standStill(400, 210);
+      await standStill(400, 120);
       expect(FakeEmbedSurface.created, hasLength(2));
       expect(
         find.byKey(const ValueKey('twitch-embed-stalled')),

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // BUG-029: the stall watchdog of a live Twitch embed — a position that
-// stops moving while the player plays is "stuck" only after longer than an
-// ad break, never before the position has moved once, never while paused;
+// stops moving while the player plays is "stuck" only after 90 s, never
+// before the position has moved once, never while paused;
 // automatic reloads are limited per half hour and survive a new page.
 
 import 'package:flutter_test/flutter_test.dart';
@@ -38,14 +38,14 @@ void main() {
     }
   });
 
-  test('stuck once the position stood longer than an ad break', () {
+  test('stuck once the position stood for 90 s', () {
     final w = make();
     expect(w.tick(s(95), paused: false), TwitchEmbedStall.none);
     now = now.add(s(5));
     expect(w.tick(s(100), paused: false), TwitchEmbedStall.none);
-    // A whole ad break (3 min) with the clock held: still none.
-    expect(standFor(w, 180), TwitchEmbedStall.none);
-    expect(standFor(w, 20), TwitchEmbedStall.stuck);
+    // Buffering that gets over by itself: none.
+    expect(standFor(w, 85), TwitchEmbedStall.none);
+    expect(standFor(w, 5), TwitchEmbedStall.stuck);
     // It moves again: none.
     now = now.add(s(5));
     expect(w.tick(s(110), paused: false), TwitchEmbedStall.none);
@@ -63,8 +63,8 @@ void main() {
     w.tick(s(100), paused: false);
     expect(standFor(w, 900, paused: true), TwitchEmbedStall.none);
     // Playing again from the same position: counted from now.
-    expect(standFor(w, 150), TwitchEmbedStall.none);
-    expect(standFor(w, 60), TwitchEmbedStall.stuck);
+    expect(standFor(w, 60), TwitchEmbedStall.none);
+    expect(standFor(w, 30), TwitchEmbedStall.stuck);
   });
 
   test('a jump back (a new stream session) counts as moving', () {
@@ -75,7 +75,7 @@ void main() {
     standFor(w, 150);
     now = now.add(s(5));
     expect(w.tick(s(3), paused: false), TwitchEmbedStall.none);
-    expect(standFor(w, 150, position: 3), TwitchEmbedStall.none);
+    expect(standFor(w, 60, position: 3), TwitchEmbedStall.none);
   });
 
   test('reloads: three per half hour, the history survives a new page', () {
