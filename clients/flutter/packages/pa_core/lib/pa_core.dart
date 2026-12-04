@@ -13,6 +13,7 @@ export 'src/rust/api/app_update.dart';
 export 'src/rust/api/audiobooks.dart';
 export 'src/rust/api/availability.dart';
 export 'src/rust/api/cloud.dart';
+export 'src/rust/api/cloud_device.dart';
 export 'src/rust/api/content_kind.dart';
 export 'src/rust/api/details.dart';
 export 'src/rust/api/disc.dart';

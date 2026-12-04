@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// SUB-010: a fake account backend (the calls of ADR-0222) on loopback HTTP,
+// SUB-010, SUB-033: a fake account backend (the calls of ADR-0222) on
+// loopback HTTP,
 // so tests drive the real HttpAccountBackend without a network. The real
 // backend lives in a private repository; this fake only answers in its
 // shapes. Test mode only: fake tokens, fake accounts, no provider is
@@ -43,6 +44,64 @@ class FakeAccountServer {
 
   static const token = 'fake-session-token'; // gitleaks:allow
 
+  // --- SUB-033: devices, request proofs, claims, paid services ---------------
+
+  /// `purchase_ref` of the account (null: the backend sends none).
+  String? purchaseRef = '6f1c2b9e-0d4a-4c1e-9b7a-1f2e3d4c5b6a';
+
+  /// Registered device keys (public key → device id).
+  final devices = <String, String>{};
+
+  /// Keys removed from the account or used by another one: refused
+  /// with `device_key_taken`.
+  final takenKeys = <String>{};
+
+  /// Devices removed from another device: their proofs get
+  /// `device_revoked`.
+  final revokedKeys = <String>{};
+
+  /// How many devices the account may have.
+  int deviceLimit = 5;
+
+  /// Every proof is refused as stale (a wrong clock).
+  bool rejectProofs = false;
+
+  /// `POST v1/purchases/claim` bodies, and the status the fake answers.
+  final claims = <Map<String, Object?>>[];
+  String claimStatus = 'applied';
+
+  /// Service tokens issued (token → audience).
+  final serviceTokens = <String, String>{};
+
+  /// Proof headers seen, to check that none repeats.
+  final proofs = <String>[];
+
+  /// Whether `GET v1/entitlement` came with a valid device proof.
+  final boundEntitlements = <bool>[];
+
+  /// The public key that signed [proof] for [method] [path] with
+  /// [bearer], or null when the proof does not match the request (the
+  /// shape of `FakeDeviceKeys` proofs).
+  static String? signer(
+    String? proof,
+    String method,
+    String path,
+    String body,
+    String? bearer,
+  ) {
+    final parts = proof?.split('|');
+    if (parts == null || parts.length != 7 || parts[0] != 'fake-kp1') {
+      return null;
+    }
+    if (parts[2] != method ||
+        parts[3] != path ||
+        parts[4] != '${body.length}' ||
+        parts[5] != (bearer ?? '-')) {
+      return null;
+    }
+    return parts[1];
+  }
+
   Future<void> close() => _server.close(force: true);
 
   Map<String, Object?> get _account => {
@@ -51,6 +110,7 @@ class FakeAccountServer {
     'identities': [
       {'provider': 'google', 'email': 'viewer@example.org'},
     ],
+    'purchase_ref': ?purchaseRef,
   };
 
   Map<String, Object?> get _session => {
@@ -74,6 +134,34 @@ class FakeAccountServer {
     final authed =
         req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $token' &&
         tokens.contains(token);
+    final bearer = req.headers
+        .value(HttpHeaders.authorizationHeader)
+        ?.replaceFirst('Bearer ', '');
+    final proof = req.headers.value('kinolune-proof');
+    String? by;
+    if (proof != null) {
+      if (rejectProofs || proofs.contains(proof)) {
+        json(401, {'error': rejectProofs ? 'proof_stale' : 'proof_replay'});
+        await res.close();
+        return;
+      }
+      proofs.add(proof);
+      by = signer(proof, req.method, req.uri.path, body, bearer);
+      if (by == null) {
+        json(401, {'error': 'proof_bad_signature'});
+        await res.close();
+        return;
+      }
+    }
+
+    /// The registered, not removed device that signed this request.
+    String? deviceError() {
+      if (by == null) return 'proof_required';
+      if (revokedKeys.contains(by)) return 'device_revoked';
+      if (!devices.containsKey(by)) return 'device_unknown';
+      return null;
+    }
+
     switch ((req.method, path)) {
       case ('POST', 'v1/auth/apple/browser' || 'v1/auth/google/browser'):
         json(200, {
@@ -100,7 +188,66 @@ class FakeAccountServer {
         json(201, {..._session, 'created': true});
       case ('GET', 'v1/account') when authed:
         json(200, _account);
+      case ('POST', 'v1/devices') when authed:
+        final key = (jsonDecode(body) as Map)['public_key'];
+        if (by == null) {
+          json(401, {'error': 'proof_required'});
+        } else if (by != key) {
+          json(401, {'error': 'proof_wrong_key'});
+        } else if (takenKeys.contains(key) || revokedKeys.contains(key)) {
+          json(409, {'error': 'device_key_taken'});
+        } else if (!devices.containsKey(key) && devices.length >= deviceLimit) {
+          json(409, {'error': 'device_limit'});
+        } else {
+          final id = devices.putIfAbsent(
+            key as String,
+            () => 'dev-${devices.length + 1}',
+          );
+          json(201, {'device_id': id, 'thumbprint': 'thumb-$key'});
+        }
+      case ('GET', 'v1/entitlement') when authed && proof != null:
+        final error = deviceError();
+        if (error != null) {
+          json(error.startsWith('proof') ? 401 : 403, {'error': error});
+        } else {
+          boundEntitlements.add(true);
+          json(200, {
+            'token': 'kl2.fake-bound-entitlement', // gitleaks:allow
+            'until_ms': null,
+            'exp_ms': 4102444800000,
+            ...entitlement,
+          });
+        }
+      case ('POST', 'v1/purchases/claim') when authed:
+        claims.add((jsonDecode(body) as Map).cast<String, Object?>());
+        json(200, {'status': claimStatus, 'reason': null});
+      case ('POST', 'v1/service-token') when authed:
+        final error = deviceError();
+        if (error != null) {
+          json(error.startsWith('proof') ? 401 : 403, {'error': error});
+        } else if (entitlement['plan'] != 'plus') {
+          json(403, {'error': 'plus_required'});
+        } else {
+          final aud = (jsonDecode(body) as Map)['aud'] as String;
+          final t = 'svc-${serviceTokens.length + 1}';
+          serviceTokens[t] = aud;
+          json(200, {
+            'token': t,
+            'aud': aud,
+            'read_only': false,
+            'exp_ms': 4102444800000,
+          });
+        }
+      case ('POST', 'v1/relay/session'):
+        if (serviceTokens[bearer] != 'relay') {
+          json(401, {'error': 'unauthorized'});
+        } else if (deviceError() case final error?) {
+          json(error.startsWith('proof') ? 401 : 403, {'error': error});
+        } else {
+          json(501, {'error': 'service_not_ready', 'service': 'relay'});
+        }
       case ('GET', 'v1/entitlement') when authed:
+        boundEntitlements.add(false);
         json(200, {
           'token': 'kl1.fake-entitlement', // gitleaks:allow
           'until_ms': null,

@@ -161,8 +161,13 @@ sealed class PurchaseOutcome {
 
 /// Bought: the subscription (or its trial) is active.
 final class PurchaseCompleted extends PurchaseOutcome {
-  const PurchaseCompleted(this.status);
+  const PurchaseCompleted(this.status, {this.receipt});
   final PlusStatus status;
+
+  /// The store's id of this purchase, when the billing knows it: the app
+  /// asks our backend to check it at once (`claim`, SUB-033) instead of
+  /// waiting for the store's notification.
+  final StoreReceipt? receipt;
 }
 
 /// The user closed the store's sheet: nothing happened, nothing to say.
@@ -180,4 +185,35 @@ final class PurchasePending extends PurchaseOutcome {
 final class PurchaseFailed extends PurchaseOutcome {
   const PurchaseFailed(this.error);
   final PurchaseException error;
+}
+
+/// The store's own id of a purchase, for our backend's `claim` (SUB-033):
+/// the backend asks the store about it server to server and binds it to
+/// the account only if the store names this account or nobody. Never a
+/// receipt the client could forge.
+final class StoreReceipt {
+  const StoreReceipt({required this.source, required this.id});
+
+  /// App Store: the transaction id (StoreKit 2).
+  const StoreReceipt.appStore(String transactionId)
+    : this(source: 'apple', id: transactionId);
+
+  /// Google Play: the purchase token.
+  const StoreReceipt.googlePlay(String purchaseToken)
+    : this(source: 'google', id: purchaseToken);
+
+  /// `apple` or `google` (the backend's names).
+  final String source;
+  final String id;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StoreReceipt && other.source == source && other.id == id;
+
+  @override
+  int get hashCode => Object.hash(source, id);
+
+  // Never print the id: it identifies a purchase.
+  @override
+  String toString() => 'StoreReceipt($source)';
 }

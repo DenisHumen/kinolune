@@ -11,6 +11,7 @@ import 'package:pa_purchases/pa_purchases.dart';
 
 import '../l10n/l10n.dart';
 import '../store_payments.dart';
+import 'account_bound_billing.dart';
 import 'plus_paywall.dart';
 import 'plus_store.dart';
 
@@ -25,11 +26,14 @@ PurchaseBackend? plusStoreBillingForPaywall() {
 }
 
 /// Opens the paywall over [billing] (the account screen's "subscribe" hook
-/// of SUB-010 can call it too).
+/// of SUB-010 can call it too). With a cloud account the purchases are tied
+/// to it and claimed with our backend (SUB-033).
 Future<void> openPlusPaywall(BuildContext context, PurchaseBackend billing) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PlusPaywall(controller: plusController(billing)),
+        builder: (route) => PlusPaywall(
+          controller: plusController(accountBoundBilling(route, billing)),
+        ),
       ),
     );
 

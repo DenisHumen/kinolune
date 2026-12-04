@@ -7,6 +7,7 @@ pub mod app_update;
 pub mod audiobooks;
 pub mod availability;
 pub mod cloud;
+pub mod cloud_device;
 pub mod content_kind;
 pub mod details;
 pub mod diagnostics;

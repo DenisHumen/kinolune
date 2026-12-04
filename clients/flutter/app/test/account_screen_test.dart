@@ -57,7 +57,41 @@ class _Backend implements AccountBackend {
   Future<CloudAccount> account(String token) async => _account;
 
   @override
-  Future<AccountSubscription> subscription(String token) async => sub;
+  Future<AccountSubscription> subscription(
+    String token, {
+    RequestProver? prove,
+  }) async => sub;
+
+  @override
+  Future<RegisteredDevice> registerDevice(
+    String token, {
+    required String publicKey,
+    String? platform,
+    required RequestProver prove,
+  }) async => const RegisteredDevice(id: 'dev-1', thumbprint: 't');
+
+  @override
+  Future<PurchaseClaim> claimPurchase(
+    String token, {
+    required String source,
+    required String id,
+  }) async => const PurchaseClaim(status: 'applied');
+
+  @override
+  Future<ServiceToken> serviceToken(
+    String token, {
+    required String audience,
+    required RequestProver prove,
+  }) async => throw const AccountException('plus_required');
+
+  @override
+  Future<PaidResponse> paidRequest(
+    String serviceToken, {
+    required String method,
+    required String path,
+    List<int> body = const [],
+    required RequestProver prove,
+  }) async => throw const AccountException('not_configured');
 
   @override
   Future<void> signOut(String token) async => calls.add('signOut');

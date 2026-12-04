@@ -43,6 +43,7 @@ class CloudAccount {
     required this.provider,
     this.email,
     this.name,
+    this.purchaseRef,
   });
 
   /// Opaque account id of the backend.
@@ -52,6 +53,11 @@ class CloudAccount {
   /// For service mail only (may be Apple's private relay address).
   final String? email;
   final String? name;
+
+  /// The account's purchase reference (SUB-033): StoreKit
+  /// `appAccountToken` and Play `obfuscatedAccountId` of its purchases.
+  /// Opaque, not the account id; null until `GET v1/account` named it.
+  final String? purchaseRef;
 
   /// What the account screen shows after "Signed in as".
   String get label => email ?? name ?? id;
@@ -64,10 +70,11 @@ class CloudAccount {
         AccountProvider.google,
     email: j['email'] as String?,
     name: j['name'] as String?,
+    purchaseRef: j['purchase_ref'] as String?,
   );
 
   /// The backend's `GET v1/account`: `{account_id, identities: [{provider,
-  /// email?}]}`. The first identity names the provider; [fallback] is the
+  /// email?}], purchase_ref}`. The first identity names the provider; [fallback] is the
   /// provider the user just signed in with.
   factory CloudAccount.fromWire(
     Map<String, Object?> j, {
@@ -86,6 +93,10 @@ class CloudAccount {
       provider:
           AccountProvider.fromWire(first['provider'] as String?) ?? fallback,
       email: first['email'] as String?,
+      purchaseRef: switch (j['purchase_ref']) {
+        final String r when r.isNotEmpty => r,
+        _ => null,
+      },
     );
   }
 
@@ -94,6 +105,7 @@ class CloudAccount {
     'provider': provider.wire,
     'email': ?email,
     'name': ?name,
+    'purchase_ref': ?purchaseRef,
   };
 }
 
@@ -224,7 +236,11 @@ class AccountSession {
 
 /// Why an account call failed. [code]: `not_configured`, `network`,
 /// `unauthorized` (the session is gone), `denied` (the user cancelled in
-/// the browser), `expired` (the sign-in page timed out), `server`.
+/// the browser, or the backend refused), `expired` (the sign-in page timed
+/// out), `server`; for device keys and paid requests (SUB-033) also
+/// `proof_rejected` (the request proof did not pass; the session is fine),
+/// `device_revoked`, `device_unknown`, `device_key_taken`, `device_limit`,
+/// `rate_limited`, `plus_required`, `read_only`, `service_not_ready`.
 class AccountException implements Exception {
   const AccountException(this.code, [this.message]);
 
@@ -234,6 +250,65 @@ class AccountException implements Exception {
   @override
   String toString() =>
       'AccountException($code${message == null ? '' : ': $message'})';
+}
+
+/// Signs one request with this device's key: returns the `Kinolune-Proof`
+/// header for [method], [path] (with the query, exactly as sent), the raw
+/// [body] and the bearer [token] the request carries (SUB-033).
+typedef RequestProver = Future<String> Function({
+  required String method,
+  required String path,
+  required List<int> body,
+  String? token,
+});
+
+/// This device as the backend registered it.
+class RegisteredDevice {
+  const RegisteredDevice({required this.id, required this.thumbprint});
+
+  final String id;
+
+  /// Thumbprint of the device key the backend knows.
+  final String thumbprint;
+}
+
+/// The backend's answer to a purchase `claim`: `applied`, `duplicate`,
+/// `ignored` or `refused` (with a reason code).
+class PurchaseClaim {
+  const PurchaseClaim({required this.status, this.reason});
+
+  final String status;
+  final String? reason;
+
+  /// The purchase now counts for this account.
+  bool get applied => status == 'applied' || status == 'duplicate';
+}
+
+/// A short token for one paid service, bound to this device's key.
+class ServiceToken {
+  const ServiceToken({
+    required this.token,
+    required this.audience,
+    required this.expiresAtMs,
+    this.readOnly = false,
+  });
+
+  final String token;
+
+  /// The service: `relay`, `sync`, `push`, `proxy`, `ai`.
+  final String audience;
+  final int expiresAtMs;
+
+  /// Only the 30 read-only days of the cloud after Kinolune+ ended.
+  final bool readOnly;
+}
+
+/// The answer of a paid service.
+class PaidResponse {
+  const PaidResponse(this.status, this.body);
+
+  final int status;
+  final Uint8List body;
 }
 
 /// Our account backend (SUB-024, private repository). The calls the app
@@ -254,7 +329,50 @@ abstract class AccountBackend {
   });
 
   Future<CloudAccount> account(String token);
-  Future<AccountSubscription> subscription(String token);
+
+  /// The entitlement token. With [prove] (a registered device) the backend
+  /// binds the token to this device.
+  Future<AccountSubscription> subscription(
+    String token, {
+    RequestProver? prove,
+  });
+
+  /// Registers this device's key: [prove] must sign with that very key
+  /// (`POST v1/devices`, SUB-033). Registering the same key again is fine.
+  Future<RegisteredDevice> registerDevice(
+    String token, {
+    required String publicKey,
+    String? platform,
+    required RequestProver prove,
+  });
+
+  /// Asks the backend to check a store purchase with the store and bind it
+  /// to this account (`POST v1/purchases/claim`): after a purchase, so the
+  /// account does not wait for the store's notification.
+  Future<PurchaseClaim> claimPurchase(
+    String token, {
+    required String source,
+    required String id,
+  });
+
+  /// A service token for [audience], bound to this device
+  /// (`POST v1/service-token`).
+  Future<ServiceToken> serviceToken(
+    String token, {
+    required String audience,
+    required RequestProver prove,
+  });
+
+  /// One request to a paid service with [serviceToken] and a proof by this
+  /// device. Answers other than 2xx come back as they are, except that a
+  /// refused proof or token throws.
+  Future<PaidResponse> paidRequest(
+    String serviceToken, {
+    required String method,
+    required String path,
+    List<int> body,
+    required RequestProver prove,
+  });
 
   /// Ends the session on the backend.
   Future<void> signOut(String token);
@@ -300,22 +418,42 @@ class HttpAccountBackend implements AccountBackend {
     return base.resolve(path);
   }
 
+  /// The path with the query as `HttpClient` sends it: what a proof signs.
+  static String signedPath(Uri url) =>
+      url.hasQuery ? '${url.path}?${url.query}' : url.path;
+
   Future<(int, Uint8List)> _send(
     String method,
     String path, {
     String? token,
     Map<String, Object?>? body,
+    List<int>? rawBody,
+    RequestProver? prove,
   }) async {
+    final url = _url(path);
+    final payload =
+        rawBody ?? (body == null ? null : utf8.encode(jsonEncode(body)));
+    // Signed before the connection opens: a slow connect must not eat into
+    // the proof's time window.
+    final proof = prove == null
+        ? null
+        : await prove(
+            method: method,
+            path: signedPath(url),
+            body: payload ?? const [],
+            token: token,
+          );
     try {
-      final req = await _client.openUrl(method, _url(path)).timeout(_timeout);
+      final req = await _client.openUrl(method, url).timeout(_timeout);
       req.followRedirects = false;
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
       if (token != null) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
-      if (body != null) {
+      if (proof != null) req.headers.set(proofHeader, proof);
+      if (payload != null) {
         req.headers.contentType = ContentType.json;
-        req.add(utf8.encode(jsonEncode(body)));
+        req.add(payload);
       }
       final res = await req.close().timeout(_timeout);
       final bytes = await res
@@ -337,23 +475,79 @@ class HttpAccountBackend implements AccountBackend {
     throw const AccountException('server', 'not a JSON object');
   }
 
-  static Never _fail(int status) => switch (status) {
-    401 => throw const AccountException('unauthorized'),
-    403 => throw const AccountException('denied'),
-    410 => throw const AccountException('expired'),
-    // `provider_disabled`: this sign-in is not configured on the backend.
-    503 => throw const AccountException('not_configured'),
-    _ => throw AccountException('server', 'HTTP $status'),
+  /// Header of the request proof (`pa-plus-token` `PROOF_HEADER`).
+  static const proofHeader = 'kinolune-proof';
+
+  /// Error codes of the backend that the app handles by name.
+  static const _namedErrors = {
+    'device_revoked',
+    'device_unknown',
+    'device_key_taken',
+    'device_limit',
+    'plus_required',
+    'read_only',
+    'service_not_ready',
   };
+
+  static Never _fail(int status, [Uint8List? body]) {
+    final code = switch (body) {
+      final b? when b.isNotEmpty => switch (_tryJson(b)?['error']) {
+        final String c => c,
+        _ => null,
+      },
+      _ => null,
+    };
+    if (code != null) {
+      // A refused request proof is not a lost session: never sign out
+      // for it (clock skew, a replayed nonce).
+      if (code.startsWith('proof_')) {
+        throw AccountException('proof_rejected', code);
+      }
+      if (_namedErrors.contains(code)) throw AccountException(code);
+      if (code == 'device_rotation_limit' || code == 'rate_limited') {
+        throw AccountException('rate_limited', code);
+      }
+    }
+    switch (status) {
+      case 401:
+        throw const AccountException('unauthorized');
+      case 403:
+        throw const AccountException('denied');
+      case 410:
+        throw const AccountException('expired');
+      case 429:
+        throw const AccountException('rate_limited');
+      // `provider_disabled`: this sign-in is not configured on the backend.
+      case 503:
+        throw const AccountException('not_configured');
+      default:
+        throw AccountException('server', 'HTTP $status');
+    }
+  }
+
+  static Map<String, Object?>? _tryJson(Uint8List body) {
+    try {
+      final v = jsonDecode(utf8.decode(body));
+      if (v is Map<String, Object?>) return v;
+    } catch (_) {}
+    return null;
+  }
 
   Future<Map<String, Object?>> _call(
     String method,
     String path, {
     String? token,
     Map<String, Object?>? body,
+    RequestProver? prove,
   }) async {
-    final (status, bytes) = await _send(method, path, token: token, body: body);
-    if (status < 200 || status > 299) _fail(status);
+    final (status, bytes) = await _send(
+      method,
+      path,
+      token: token,
+      body: body,
+      prove: prove,
+    );
+    if (status < 200 || status > 299) _fail(status, bytes);
     return _json(bytes);
   }
 
@@ -426,10 +620,101 @@ class HttpAccountBackend implements AccountBackend {
       CloudAccount.fromWire(await _call('GET', 'v1/account', token: token));
 
   @override
-  Future<AccountSubscription> subscription(String token) async =>
-      AccountSubscription.fromWire(
-        await _call('GET', 'v1/entitlement', token: token),
-      );
+  Future<AccountSubscription> subscription(
+    String token, {
+    RequestProver? prove,
+  }) async => AccountSubscription.fromWire(
+    await _call('GET', 'v1/entitlement', token: token, prove: prove),
+  );
+
+  @override
+  Future<RegisteredDevice> registerDevice(
+    String token, {
+    required String publicKey,
+    String? platform,
+    required RequestProver prove,
+  }) async {
+    final j = await _call(
+      'POST',
+      'v1/devices',
+      token: token,
+      body: {'public_key': publicKey, 'platform': ?platform},
+      prove: prove,
+    );
+    final id = j['device_id'];
+    if (id is! String || id.isEmpty) {
+      throw const AccountException('server', 'no device id');
+    }
+    return RegisteredDevice(
+      id: id,
+      thumbprint: j['thumbprint'] as String? ?? '',
+    );
+  }
+
+  @override
+  Future<PurchaseClaim> claimPurchase(
+    String token, {
+    required String source,
+    required String id,
+  }) async {
+    final j = await _call(
+      'POST',
+      'v1/purchases/claim',
+      token: token,
+      body: {'source': source, 'id': id},
+    );
+    final status = j['status'];
+    if (status is! String) {
+      throw const AccountException('server', 'no claim status');
+    }
+    return PurchaseClaim(status: status, reason: j['reason'] as String?);
+  }
+
+  @override
+  Future<ServiceToken> serviceToken(
+    String token, {
+    required String audience,
+    required RequestProver prove,
+  }) async {
+    final j = await _call(
+      'POST',
+      'v1/service-token',
+      token: token,
+      body: {'aud': audience},
+      prove: prove,
+    );
+    final t = j['token'];
+    final exp = j['exp_ms'];
+    if (t is! String || t.isEmpty || exp is! num) {
+      throw const AccountException('server', 'no service token');
+    }
+    return ServiceToken(
+      token: t,
+      audience: j['aud'] as String? ?? audience,
+      expiresAtMs: exp.toInt(),
+      readOnly: j['read_only'] == true,
+    );
+  }
+
+  @override
+  Future<PaidResponse> paidRequest(
+    String serviceToken, {
+    required String method,
+    required String path,
+    List<int> body = const [],
+    required RequestProver prove,
+  }) async {
+    final (status, bytes) = await _send(
+      method,
+      path,
+      token: serviceToken,
+      rawBody: body.isEmpty ? null : body,
+      prove: prove,
+    );
+    // Refusals of the gate throw; the service's own answers come back.
+    if (status == 401 || status == 403 || status == 429) _fail(status, bytes);
+    return PaidResponse(status, bytes);
+  }
 
   @override
   Future<void> signOut(String token) =>
