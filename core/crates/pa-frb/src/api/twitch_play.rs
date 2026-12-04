@@ -94,7 +94,7 @@ pub struct CoreTwitchVariants {
 
 /// One quality of a clip (BUG-065).
 #[derive(Debug, Clone, PartialEq)]
-pub struct CoreTwitchClipQuality {
+pub struct CoreTwitchClipFile {
     /// Twitch's label (`1080`, `720`, …).
     pub quality: String,
     pub height: Option<u32>,
@@ -105,8 +105,8 @@ pub struct CoreTwitchClipQuality {
 
 /// A resolved clip: its qualities, best first.
 #[derive(Debug, Clone, PartialEq)]
-pub struct CoreTwitchClip {
-    pub qualities: Vec<CoreTwitchClipQuality>,
+pub struct CoreTwitchClipPlayback {
+    pub qualities: Vec<CoreTwitchClipFile>,
 }
 
 /// Live latency mode (`pa_twitch::playback::live::LiveMode`).
@@ -254,17 +254,17 @@ impl CoreTwitchPlayback {
     /// The MP4 qualities of the clip `slug`, best first (BUG-065). The
     /// code `embed` when the config has no clip query hash or keeps GQL
     /// off: the clip embed plays it then.
-    pub fn resolve_clip(&self, slug: String) -> Result<CoreTwitchClip, CorePlaybackError> {
+    pub fn resolve_clip(&self, slug: String) -> Result<CoreTwitchClipPlayback, CorePlaybackError> {
         #[cfg(pa_twitch_native)]
         {
             use pa_twitch::playback::ClipDecision;
 
             match self.rt.block_on(self.inner.resolve_clip(&slug))? {
-                ClipDecision::Native(c) => Ok(CoreTwitchClip {
+                ClipDecision::Native(c) => Ok(CoreTwitchClipPlayback {
                     qualities: c
                         .qualities
                         .into_iter()
-                        .map(|q| CoreTwitchClipQuality {
+                        .map(|q| CoreTwitchClipFile {
                             quality: q.quality,
                             height: q.height,
                             frame_rate: q.frame_rate,
