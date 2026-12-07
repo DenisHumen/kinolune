@@ -1757,6 +1757,7 @@ fn fetch_anime(
     // The local database names the AniList entry: read it by id instead of
     // searching (META-030).
     let local = local.and_then(|l| l.anilist.map(|id| (id, l.score)));
+    let film = work.kind == "movie";
     let (media, confidence) = match (work.anilist_id, local) {
         (Some(id), _) => match anilist.media(id) {
             Ok(m) => (m, None),
@@ -1781,6 +1782,10 @@ fn fetch_anime(
             let mut best = None;
             for query in work.titles.iter().take(MAX_QUERIES) {
                 for m in anilist.search(query).map_err(fetch_failure)? {
+                    // A film is not the TV series of its franchise (BUG-087).
+                    if film && is_tv_format(&m) {
+                        continue;
+                    }
                     if !found.iter().any(|f| f.id == m.id) {
                         found.push(m);
                     }
@@ -1817,6 +1822,11 @@ fn fetch_anime(
         _ => None,
     };
     Ok(Some((AnimeData { media, russian }, confidence)))
+}
+
+/// An AniList entry of a TV series (not a film, OVA or special).
+fn is_tv_format(m: &Media) -> bool {
+    matches!(m.format.as_deref(), Some("TV" | "TV_SHORT"))
 }
 
 /// A Japanese animated series or film on TMDB (genre 16 `Animation`).
@@ -2059,7 +2069,16 @@ fn has_anime_stage(providers: &MetadataProviders, work: &WorkInfo, part: &Titles
             && match &part.fetched.tmdb {
                 Some(t) => is_anime(&t.details),
                 None => part.local.is_some(),
-            });
+            })
+        // A Japanese animated film TMDB found gets its anime ids and the
+        // Shikimori title too; it stays a film, `kind = movie` with no anime
+        // type (the schema keeps that for `anime` works), BUG-087.
+        || (work.kind == "movie"
+            && part
+                .fetched
+                .tmdb
+                .as_ref()
+                .is_some_and(|t| t.kind == MediaKind::Movie && is_anime(&t.details)));
     anime_like && providers.anilist.is_some()
 }
 
@@ -2073,10 +2092,10 @@ fn fetch_anime_part(
     let Some(anilist) = providers.anilist.as_deref() else {
         return Ok(());
     };
-    // A show TMDB named: AniList knows it by TMDB's English or original
-    // title, not by the Russian folder name (META-032).
+    // A show or a film TMDB named: AniList knows it by TMDB's English or
+    // original title, not by the Russian folder name (META-032, BUG-087).
     let anime_work = match &part.fetched.tmdb {
-        Some(t) if work.kind == "show" => {
+        Some(t) if work.kind == "show" || work.kind == "movie" => {
             let mut w = work.clone();
             let mut titles: Vec<String> = t
                 .titles
@@ -2101,6 +2120,11 @@ fn fetch_anime_part(
         part.local.as_ref(),
         &mut fetched.explanation,
     )? {
+        // A film is not a TV series of the same name (BUG-087).
+        if work.kind == "movie" && is_tv_format(&data.media) {
+            fetched.explanation["anilist"]["rejected"] = json!("a series, the work is a film");
+            return Ok(());
+        }
         fetched.anime = Some(data);
         if fetched.tmdb.is_none() {
             fetched.confidence = confidence;
@@ -2852,6 +2876,8 @@ fn apply(
             _ => None,
         };
         tx.execute(
+            // An anime film stays a film (BUG-087): the schema keeps the
+            // anime type for `anime` works; its anime ids mark it.
             "UPDATE works SET anime_type = ?2 WHERE id = ?1 AND kind = 'anime'",
             params![target, anime_type],
         )?;
