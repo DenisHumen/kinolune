@@ -538,6 +538,12 @@ jobs:
         # aarch64-apple-darwin and x86_64-apple-darwin come from the crate's
         # rust-toolchain.toml; the hook builds both slices of the universal app.
         run: rustup toolchain install
+      - name: Bundled anime database (META-030, ODbL; BUG-077)
+        run: |
+          rustup toolchain install
+          tools/anime-mappings/build.sh "$RUNNER_TEMP/anime-db"
+          install -m 644 "$RUNNER_TEMP/anime-db/anime-offline-ids.jsonl.zst" \
+            "$RUNNER_TEMP/anime-db/LICENSE.anime-offline-database" "$APP_DIR/assets/anime-db/"
       - name: flutter build macos (universal)
         working-directory: ${{ env.APP_DIR }}
         env:
@@ -597,6 +603,9 @@ jobs:
             grep -q 'xattr -dr com.apple.quarantine' "$mnt/Установка — Install.txt"
             test "$(lipo -archs "$mnt/Kinolune.app/Contents/MacOS/Kinolune")" = "$arch"
             tools/flavor/check-artifacts.sh full "$mnt/Kinolune.app"
+            # The bundled anime database and its licence (BUG-077).
+            db="$mnt/Kinolune.app/Contents/Frameworks/App.framework/Resources/flutter_assets/assets/anime-db"
+            test -s "$db/anime-offline-ids.jsonl.zst" && test -s "$db/LICENSE.anime-offline-database"
             hdiutil detach "$mnt"
           done
           ls -l dist
@@ -709,6 +718,12 @@ jobs:
         working-directory: core/crates/pa-frb
         # x86_64-pc-windows-msvc comes from the crate's rust-toolchain.toml.
         run: rustup toolchain install
+      - name: Bundled anime database (META-030, ODbL; BUG-077)
+        run: |
+          rustup toolchain install
+          tools/anime-mappings/build.sh "$RUNNER_TEMP/anime-db"
+          install -m 644 "$RUNNER_TEMP/anime-db/anime-offline-ids.jsonl.zst" \
+            "$RUNNER_TEMP/anime-db/LICENSE.anime-offline-database" "$APP_DIR/assets/anime-db/"
       - name: flutter build windows
         working-directory: ${{ env.APP_DIR }}
         env:
@@ -750,6 +765,9 @@ jobs:
           flutter build windows --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
             --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID"
           ls -l build/windows/x64/runner/Release
+          # The bundled anime database and its licence (BUG-077).
+          db=build/windows/x64/runner/Release/data/flutter_assets/assets/anime-db
+          test -s "$db/anime-offline-ids.jsonl.zst" && test -s "$db/LICENSE.anime-offline-database"
       - name: Package zip (with libsmb2, VC++ runtime and licences)
         run: |
           # App-local Visual C++ runtime (msvcp140, vcruntime140*) from the
