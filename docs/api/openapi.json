@@ -1937,8 +1937,8 @@
         "tags": [
           "libraries"
         ],
-        "summary": "The folders libraries may be created in.",
-        "description": "For administrators: the first step of picking a library folder.",
+        "summary": "Where picking a library folder starts.",
+        "description": "For administrators: the first step of picking a library folder. Without\n`[folders] roots` in the config these are shortcuts (`/media`, `/mnt`,\nthe home folder, …, and `/`) and any readable folder may be picked;\nwith it, the configured roots only.",
         "operationId": "folderRoots",
         "responses": {
           "200": {

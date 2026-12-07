@@ -341,6 +341,70 @@ async fn folders_are_browsed_inside_the_roots_only() {
     server.stop().await;
 }
 
+/// BUG-080: without `[folders] roots` the administrator picks any folder the
+/// server can read, from `/`: a folder outside the shortcuts (`/media`,
+/// `/mnt`, the home folder) becomes a library and is scanned. Members still
+/// cannot browse.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_configured_roots_any_folder_can_be_picked() {
+    let tmp = tempfile::tempdir().unwrap();
+    // Like `/home/user/media`: not under any default shortcut.
+    let media_dir = tmp.path().join("home/user/media");
+    media(&media_dir, "Movies/Arrival (2016)/Arrival.2016.mkv", 1);
+    let real = std::fs::canonicalize(&media_dir).unwrap();
+    let (server, _s) = start(&config(Vec::new(), Vec::new()), &tmp.path().join("data")).await;
+    let admin = admin(&server).await;
+
+    let r = server.get("/api/v1/folders/roots", &admin).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let roots = r.json()["roots"].clone();
+    assert!(
+        roots
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["path"] == "/" && r["name"] == "/"),
+        "the file system root is offered: {roots}"
+    );
+
+    let list = |p: &Path| format!("/api/v1/folders?path={}", encode(p.to_str().unwrap()));
+    let r = server.get(&list(Path::new("/")), &admin).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let r = server
+        .get(&list(&media_dir.join("Movies/..")), &admin)
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    assert_eq!(r.json()["path"], real.to_str().unwrap(), "`..` is resolved");
+    assert_eq!(r.json()["folders"][0]["name"], "Movies");
+
+    let r = server
+        .call(
+            "POST",
+            "/api/v1/libraries",
+            Some(&admin),
+            Some(json!({"name": "Фильмы", "path": media_dir})),
+        )
+        .await;
+    assert_eq!(r.status, 201, "{}", r.text());
+    let id = r.json()["id"].as_i64().unwrap();
+    wait_for(&server, &admin, "the picked folder is scanned", |v| {
+        v["libraries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["id"] == id && l["movies"] == 1)
+    })
+    .await;
+
+    let kira = member(&server, &admin).await;
+    for path in ["/api/v1/folders/roots".to_owned(), list(Path::new("/"))] {
+        let r = server.get(&path, &kira).await;
+        assert_eq!(r.status, 403, "{path}: {}", r.text());
+    }
+    server.stop().await;
+}
+
 /// Libraries are created, scanned, renamed, moved and removed through the
 /// API; config libraries are read-only there; the watcher picks up new
 /// files.
