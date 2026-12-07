@@ -21,6 +21,9 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     GENERATE_INFOPLIST_FILE: YES
     DEAD_CODE_STRIPPING: YES
+    # PACoreFFI.xcframework has only an arm64 tvOS simulator slice; Intel Macs
+    # are not supported for the tvOS simulator (BUG-074).
+    "EXCLUDED_ARCHS[sdk=appletvsimulator*]": x86_64
 
 packages:
   PACore:
