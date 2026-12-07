@@ -21,10 +21,10 @@ import '../sync/handoff_ui.dart';
 import '../theme/kinolune_theme.dart';
 import '../trakt/trakt_shelf.dart';
 import '../twitch/twitch_service.dart' show TwitchPlayTarget;
-import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/hero_art.dart';
 import 'file_browser_screen.dart';
 import 'home_feed.dart';
 import 'home_live_shelf.dart';
@@ -622,11 +622,12 @@ class _Hero extends StatelessWidget {
             // so moving focus quickly along a row does not start a fade per
             // card; Reduce Motion swaps at once.
             child: PaAnimatedSwap(
-              child: Artwork(
+              // BUG-083: a square or tall picture is not stretched.
+              child: HeroArt(
                 key: ValueKey(item.id),
-                url: item.backdropUrl,
+                backdropUrl: item.backdropUrl,
+                posterUrl: item.posterUrl,
                 seed: item.id,
-                style: ArtStyle.backdrop,
               ),
             ),
           ),
