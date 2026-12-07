@@ -1940,6 +1940,74 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             Err(Failure::Transient(e)) => part.error = Some(e),
         }
     }
+    // Russian titles TMDB does not know: Shikimori's MAL id and the
+    // Anime-Lists mapping name the TMDB work (BUG-086, ADR-0227).
+    if part.fetched.tmdb.is_none()
+        && part.error.is_none()
+        && part.fatal.is_none()
+        && undecided
+        && !work.frames
+        && part.local.is_none()
+        && let (Some(client), Some(shiki), Some(mappings)) = (
+            providers.tmdb(),
+            providers.shikimori.as_deref(),
+            providers.anime_mappings.as_deref(),
+        )
+        && let Some(title) = work
+            .titles
+            .first()
+            .filter(|t| crate::shikimori_fallback::is_cyrillic(t))
+        && let Ok(results) = shiki.search(title)
+        && let Some(found) = crate::shikimori_fallback::tmdb_by_russian(
+            title,
+            tmdb_kind(&work.query()),
+            &results,
+            mappings,
+        )
+    {
+        let (id, mal) = (found.tmdb, found.mal);
+        let confidence = if found.exact { AUTO } else { ACCEPT };
+        let mut by_id = work.clone();
+        by_id.tmdb_id = Some(id);
+        by_id.rescore = false;
+        let mut ignored = json!({});
+        match fetch_tmdb(
+            client,
+            &by_id,
+            Some(mappings),
+            None,
+            providers.anime_titles.as_deref(),
+            &mut ignored,
+            &mut Vec::new(),
+        ) {
+            Ok(Some((data, _))) => {
+                let ex = &mut part.fetched.explanation;
+                ex["tmdb"] = json!({
+                    "id": id,
+                    "kind": data.kind.as_str(),
+                    "via": "shikimori",
+                    "mal": mal,
+                });
+                ex["signals"] = serde_json::to_value(MatchSignals {
+                    provider: "shikimori".to_owned(),
+                    title: confidence,
+                    tier: if found.exact { "exact" } else { "prefix" }.to_owned(),
+                    matched_title: data.details.title.clone(),
+                    file_year: work.year,
+                    year: data.details.year().map(i64::from),
+                    file_kind: work.kind.clone(),
+                    kind: data.kind.as_str().to_owned(),
+                    ..Default::default()
+                })
+                .unwrap_or_default();
+                part.fetched.tmdb = Some(data);
+                part.fetched.confidence = Some(confidence);
+            }
+            Ok(None) => {}
+            Err(Failure::Fatal(e)) => part.fatal = Some(e),
+            Err(Failure::Transient(e)) => part.error = Some(e),
+        }
+    }
     // TVmaze, TheTVDB, Fanart.tv (META-012); never on a failed TMDB call.
     if part.error.is_none() && part.fatal.is_none() {
         let facts = part.fetched.tmdb.as_ref().and_then(|t| {
