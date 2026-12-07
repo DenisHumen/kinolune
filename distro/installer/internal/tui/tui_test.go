@@ -837,3 +837,37 @@ func TestSaveToPartition(t *testing.T) {
 		t.Errorf("local file: %v %v", st, err)
 	}
 }
+
+// BUG-033: the console font of the live ISO can settle after the first
+// frame; the installer repaints the whole screen a few times after the start,
+// and the first screen is Cyrillic text, not a transliteration.
+func TestRepaintsAfterStart(t *testing.T) {
+	h := newHarness(t, "03-vm-virtio", Options{Repaint: []time.Duration{time.Millisecond, 2 * time.Millisecond}})
+	start := h.m.Init()
+	if start == nil {
+		t.Fatal("Init: no repaint scheduled")
+	}
+	batch, ok := start().(tea.BatchMsg)
+	if !ok || len(batch) != 2 {
+		t.Fatalf("Init: want 2 repaints, got %#v", start())
+	}
+	for _, c := range batch {
+		msg := c()
+		if _, ok := msg.(repaintMsg); !ok {
+			t.Fatalf("repaint tick sent %T", msg)
+		}
+		_, cmd := h.m.Update(msg)
+		if cmd == nil || fmt.Sprintf("%T", cmd()) != "tea.clearScreenMsg" {
+			t.Fatalf("repaint does not clear the screen")
+		}
+	}
+	view := h.m.View()
+	for _, want := range []string{"Мова / Language / Язык", "Українська", "Русский"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("first screen lacks %q", want)
+		}
+	}
+	if New(h.env, Options{}).Init() != nil {
+		t.Error("no repaints asked: Init must schedule nothing")
+	}
+}
