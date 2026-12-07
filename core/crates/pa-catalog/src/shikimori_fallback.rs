@@ -82,14 +82,19 @@ pub(crate) fn tmdb_of(record: &Record) -> Option<(MediaKind, u64)> {
 /// What Shikimori and the mapping found for a title.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Found {
+    /// TMDB id, of a film or a series.
     pub tmdb: u64,
     pub mal: u64,
+    /// The AniDB entry when it is TMDB specials (season 0) of the series
+    /// `tmdb`: the file is laid out by that entry, and the work becomes the
+    /// series (ADR-0227).
+    pub specials: Option<u32>,
     /// The whole title matched; a cut one is left for review.
     pub exact: bool,
 }
 
-/// The TMDB work of `title` by way of Shikimori and the mapping, if it is
-/// of `kind`.
+/// The TMDB work of `title` by way of Shikimori and the mapping: a work of
+/// `kind`, or TMDB specials of a series whatever the file's kind.
 pub(crate) fn tmdb_by_russian(
     title: &str,
     kind: MediaKind,
@@ -98,12 +103,25 @@ pub(crate) fn tmdb_by_russian(
 ) -> Option<Found> {
     let (found, exact) = pick_exact(title, results)?;
     let mal = u32::try_from(found.id).ok()?;
-    let (k, tmdb) = tmdb_of(mappings.find(IdRef::Mal(mal))?)?;
-    (k == kind).then_some(Found {
-        tmdb,
-        mal: found.id,
-        exact,
-    })
+    let record = mappings.find(IdRef::Mal(mal))?;
+    if let Some((k, tmdb)) = tmdb_of(record) {
+        return (k == kind).then_some(Found {
+            tmdb,
+            mal: found.id,
+            specials: None,
+            exact,
+        });
+    }
+    let entry = record.anime_list.as_ref()?;
+    match (entry.tmdb_tv, entry.tmdb_season, record.ids.anidb) {
+        (Some(tv), Some(SeasonRef::Season(0)), Some(anidb)) => Some(Found {
+            tmdb: u64::from(tv),
+            mal: found.id,
+            specials: Some(anidb),
+            exact,
+        }),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -173,6 +191,42 @@ mod tests {
             None
         );
         assert_eq!(tmdb_of(&Record::default()), None);
+    }
+
+    fn index() -> MappingIndex {
+        let list = r#"<anime-list>
+  <anime anidbid="100" tvdbid="1" defaulttvdbseason="1" tmdbtv="7" tmdbseason="1"><name>Test Show</name></anime>
+  <anime anidbid="101" tvdbid="1" defaulttvdbseason="0" tmdbtv="7" tmdbseason="0" tmdboffset="2"><name>Test Show OVA</name></anime>
+</anime-list>"#;
+        let offline: Vec<pa_anime_mappings::offline_db::OfflineEntry> =
+            serde_json::from_value(serde_json::json!([
+                {"anidb": 100, "mal": 500, "title": "Test Show", "type": "TV"},
+                {"anidb": 101, "mal": 501, "title": "Test Show OVA", "type": "OVA"},
+            ]))
+            .expect("offline entries");
+        let mut index = MappingIndex::new();
+        index.add_offline(offline);
+        index.add_anime_lists(pa_anime_mappings::anime_lists::parse(list).expect("list"));
+        index
+    }
+
+    #[test]
+    fn series_of_the_same_kind_and_specials_of_any_kind() {
+        let idx = index();
+        let rs = [
+            result(500, "Тестовый сериал"),
+            result(501, "Тестовый сериал: Подзаголовок"),
+        ];
+        let series = tmdb_by_russian("Тестовый сериал", MediaKind::Tv, &rs, &idx);
+        assert_eq!(series.map(|f| (f.tmdb, f.specials)), Some((7, None)));
+        // A series is not taken for a work filed as a film...
+        assert!(tmdb_by_russian("Тестовый сериал", MediaKind::Movie, &rs, &idx).is_none());
+        // ...but TMDB specials are, whatever the file said (ADR-0227).
+        let ova = tmdb_by_russian("Тестовый сериал Подзаголовок", MediaKind::Movie, &rs, &idx);
+        assert_eq!(
+            ova.map(|f| (f.tmdb, f.specials, f.exact)),
+            Some((7, Some(101), true))
+        );
     }
 
     #[test]

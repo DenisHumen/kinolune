@@ -1970,12 +1970,25 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         let mut by_id = work.clone();
         by_id.tmdb_id = Some(id);
         by_id.rescore = false;
+        // TMDB specials of a series: the file is an episode of the series,
+        // laid out by its AniDB entry (ADR-0227).
+        let specials = found.specials.map(|anidb| {
+            by_id.kind = "anime".to_owned();
+            LocalAnime {
+                anidb: Some(anidb),
+                anilist: None,
+                mal: u32::try_from(mal).ok(),
+                title: title.clone(),
+                score: confidence,
+                tmdb_tv: u32::try_from(id).ok(),
+            }
+        });
         let mut ignored = json!({});
         match fetch_tmdb(
             client,
             &by_id,
             Some(mappings),
-            None,
+            specials.as_ref(),
             providers.anime_titles.as_deref(),
             &mut ignored,
             &mut Vec::new(),
@@ -2804,6 +2817,18 @@ fn apply(
             now
         ],
     )?;
+    // The found record decides the kind (ADR-0227): a work filed as a film
+    // that is a TMDB series (an OVA in its specials) is a series.
+    if fetched
+        .tmdb
+        .as_ref()
+        .is_some_and(|t| t.kind == MediaKind::Tv)
+    {
+        tx.execute(
+            "UPDATE works SET kind = 'show' WHERE id = ?1 AND kind = 'movie'",
+            [target],
+        )?;
+    }
     // A show folder the anime providers recognised is anime (META-032).
     if anime.is_some() {
         tx.execute(
