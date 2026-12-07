@@ -456,6 +456,15 @@ pub(crate) fn library_root(lower: &str) -> Option<RootKind> {
 }
 
 /// Extras folder (`Extras/`, `Featurettes/`, `NCOP/`…).
+/// A word that names the specials of a show (season 0), in any language
+/// the parser knows; `lower` is already lowercased.
+pub(crate) fn is_specials_word(lower: &str) -> bool {
+    matches!(
+        lower,
+        "specials" | "special" | "sp" | "sps" | "спецвыпуски" | "спешлы"
+    )
+}
+
 pub(crate) fn extras_folder(lower: &str) -> Option<ExtraKind> {
     Some(match lower {
         "extras"
