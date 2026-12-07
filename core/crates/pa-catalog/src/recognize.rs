@@ -685,7 +685,7 @@ fn plan(path: &str, p: &ParsedName, weight: f64, as_main: bool) -> Option<FilePl
 /// title without the number and the season. Bare `Title 2 - 05` keeps its
 /// title: anime entries are named that way (AniDB) and the numbering
 /// (META-015) maps them.
-fn sequel_season(title: &str, p: &ParsedName) -> Option<(String, u32)> {
+pub(crate) fn sequel_season(title: &str, p: &ParsedName) -> Option<(String, u32)> {
     let written = p.season?;
     if p.episodes.is_empty() {
         return None;

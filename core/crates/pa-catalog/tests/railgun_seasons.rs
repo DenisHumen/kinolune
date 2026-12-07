@@ -10,7 +10,7 @@
 //! (no S01E25 on TMDB) keeps its season. Sorting the files into `season N`
 //! folders afterwards changes nothing: the moved files keep their matches.
 //!
-//! The tests state the right layout and are ignored until BUG-075 is fixed.
+//! Fixed: the renumbering reads the sequel number as the scan does.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -210,10 +210,6 @@ fn files() -> Vec<(u32, String)> {
 
 const RIGHT: [(i64, i64, i64); 3] = [(1, 24, 24), (2, 24, 24), (3, 25, 25)];
 
-/// What the owner saw: seasons 2 and 3 folded into season 1 (24 episodes,
-/// 72 files), season 3 with only E25.
-const SEEN: [(i64, i64, i64); 2] = [(1, 24, 72), (3, 1, 1)];
-
 fn flat(lib: &Library) {
     for (i, (_, n)) in files().iter().enumerate() {
         media(&lib.root(), &format!("{SHOW}/{n}"), i as u32);
@@ -237,21 +233,6 @@ fn scan_reads_sequel_numbers_as_seasons() {
     assert_eq!(lib.seasons(), RIGHT);
 }
 
-/// The bug as it is today; delete with the fix of BUG-075.
-#[test]
-fn renumbering_folds_sequels_into_season_one_today() {
-    let lib = Library::new();
-    flat(&lib);
-    lib.scan();
-    lib.fetch();
-    assert_eq!(lib.seasons(), SEEN);
-    // Sorting the files into season folders does not repair it.
-    sort_into_seasons(&lib);
-    lib.scan();
-    lib.fetch();
-    assert_eq!(lib.seasons(), SEEN);
-}
-
 /// With `season N` folders from the start the layout is right.
 #[test]
 fn season_folders_from_the_start_are_right() {
@@ -265,7 +246,6 @@ fn season_folders_from_the_start_are_right() {
 }
 
 #[test]
-#[ignore = "BUG-075: the renumbering ignores the sequel number of `Title 2 - S01E05`"]
 fn sequels_in_one_folder_keep_their_seasons() {
     let lib = Library::new();
     flat(&lib);
@@ -275,7 +255,6 @@ fn sequels_in_one_folder_keep_their_seasons() {
 }
 
 #[test]
-#[ignore = "BUG-075 / META-037: moved files keep their old wrong matches"]
 fn sorting_into_season_folders_repairs_the_layout() {
     let lib = Library::new();
     flat(&lib);
