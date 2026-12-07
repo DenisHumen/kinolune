@@ -7,7 +7,7 @@
 #   docker build -t pa-ffmpeg-builder tools/ffmpeg/docker
 #   docker build --build-arg ANDROID_NDK_VERSION=r28c -t pa-ffmpeg-builder-ndk tools/ffmpeg/docker
 
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # The mingw-w64 cross compilers only on amd64: the arm64 image (linux-arm64,
 # built natively on an arm64 runner, PKG-026) never builds Windows targets.
