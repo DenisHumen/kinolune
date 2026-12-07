@@ -69,6 +69,13 @@ type Options struct {
 	Tick time.Duration
 	// Now is the clock; nil: time.Now.
 	Now func() time.Time
+	// Repaint lists full repaints after the start (BUG-033). The Linux
+	// console of the live ISO may get its Cyrillic font only after the first
+	// screen is drawn (systemd-vconsole-setup runs again when the graphics
+	// driver takes over the console), and the cells already drawn keep the
+	// glyphs of the old font: the first screen came out in Latin letters.
+	// Empty: no repaints (tests).
+	Repaint []time.Duration
 }
 
 // Model is the Bubble Tea model of the installer.
@@ -130,7 +137,8 @@ type (
 		hash string
 		err  error
 	}
-	tickMsg time.Time
+	tickMsg    time.Time
+	repaintMsg struct{}
 )
 
 // New builds the model.
@@ -162,7 +170,13 @@ func (m *Model) Action() string { return m.action }
 func (m *Model) Lang() string { return Languages[m.lang].Code }
 
 // Init implements tea.Model.
-func (m *Model) Init() tea.Cmd { return nil }
+func (m *Model) Init() tea.Cmd {
+	cmds := make([]tea.Cmd, 0, len(m.opt.Repaint))
+	for _, d := range m.opt.Repaint {
+		cmds = append(cmds, tea.Tick(d, func(time.Time) tea.Msg { return repaintMsg{} }))
+	}
+	return tea.Batch(cmds...)
+}
 
 func newInput(value string, secret bool) textinput.Model {
 	in := textinput.New()
@@ -217,6 +231,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case doneMsg:
 		m.finish(msg)
 		return m, nil
+	case repaintMsg:
+		// Clear the screen: the next frame is drawn whole, with the font
+		// the console has now.
+		return m, tea.ClearScreen
 	case tickMsg:
 		if m.scr != scrProgress {
 			return m, nil
