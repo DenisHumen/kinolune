@@ -277,18 +277,7 @@ fn drop_type_tag(title: &str) -> String {
 /// `Season 2`, `S02`, `Сезон 2`, `2 сезон`, `Specials` → season number.
 fn season_folder(name: &str) -> Option<u32> {
     let lower = name.to_lowercase();
-    if matches!(
-        lower.as_str(),
-        "specials"
-            | "special"
-            | "sp"
-            | "sps"
-            | "спецвыпуски"
-            | "спешлы"
-            | "season 0"
-            | "s0"
-            | "s00"
-    ) {
+    if lexicon::is_specials_word(&lower) || matches!(lower.as_str(), "season 0" | "s0" | "s00") {
         return Some(0);
     }
     let words: Vec<&str> = lower
@@ -312,6 +301,26 @@ fn season_folder(name: &str) -> Option<u32> {
             .or_else(|| w.strip_prefix("season").and_then(num)),
         _ => None,
     }
+}
+
+/// `<Show> <tag> <specials word>` → `<Show>`: a title that ends in a
+/// specials word (see [`lexicon::is_specials_word`]), maybe after a short
+/// part tag of one or two letters or digits, names the specials of the show.
+fn strip_specials_suffix(title: &str) -> Option<String> {
+    let words: Vec<&str> = title.split_whitespace().collect();
+    let (last, head) = words.split_last()?;
+    if !lexicon::is_specials_word(&last.to_lowercase()) {
+        return None;
+    }
+    let mut head = head.to_vec();
+    if head.len() > 1
+        && head
+            .last()
+            .is_some_and(|w| w.chars().count() <= 2 && w.chars().all(|c| c.is_alphanumeric()))
+    {
+        head.pop();
+    }
+    (!head.is_empty()).then(|| head.join(" "))
 }
 
 fn part_folder(name: &str) -> Option<u32> {
@@ -430,6 +439,12 @@ fn norm(s: &str) -> String {
 
 fn apply_path(p: &mut ParsedName, reasons: &mut Vec<String>, split: &SplitPath, f: &FolderContext) {
     p.container = split.container.clone();
+    // `<Show> <tag> Specials - S01E01`: a specials pack of the show, season 0.
+    if let Some(show) = p.title.as_deref().and_then(strip_specials_suffix) {
+        p.title = Some(show);
+        p.season = Some(0);
+        reasons.push("season:specials_suffix".into());
+    }
     p.disc = p.disc.or(split.disc);
     let same_work = match (&p.title, &f.title) {
         (Some(a), Some(b)) => {
@@ -686,6 +701,24 @@ mod tests {
         // A bracket in the same script is not a title.
         let r = parse("12 Monkeys [Remastered Edition] (1995).mkv");
         assert!(r.best().parsed.alt_titles.is_empty());
+    }
+
+    /// BUG-086: `<Show> <tag> <specials word>/` holds the specials of `<Show>`.
+    #[test]
+    fn specials_folder_with_show_prefix() {
+        for (path, show) in [
+            ("Show/Show T Specials/Show T Specials - S01E01.mkv", "Show"),
+            (
+                "Тестовый сериал/Тестовый сериал 2 Спецвыпуски/\
+                 Тестовый сериал 2 Спецвыпуски - S01E01 (Озвучка Студия).mp4",
+                "Тестовый сериал",
+            ),
+        ] {
+            let r = parse(path);
+            let p = &r.best().parsed;
+            assert_eq!(p.title.as_deref(), Some(show), "{path}: {p:?}");
+            assert_eq!(p.season, Some(0), "{path}: {p:?}");
+        }
     }
 
     #[test]

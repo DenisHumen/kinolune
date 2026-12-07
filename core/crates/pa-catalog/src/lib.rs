@@ -160,6 +160,7 @@ mod runtime;
 mod scan;
 mod server_playlists;
 mod server_state;
+mod shikimori_fallback;
 mod sources;
 pub mod subtitle_search;
 mod subtitles;

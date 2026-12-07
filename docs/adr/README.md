@@ -228,6 +228,7 @@
 | [0221](0221-apple-bytesource-bridge.md) | Мост ByteSource для Apple-движков: libmpv через `stream_cb`, свой движок через AVIO, AVPlayer через `pa-proxy` | Предложен | PLAY-APL-003 |
 | [0222](0222-cloud-account-client.md) | Клиент облачного аккаунта Kinolune+: вход через браузер, сессия в хранилище ключей, подписка через `Entitlements` | Принят (заготовка; включается с Kinolune+ в M13) | SUB-010 |
 | [0226](0226-domain-kinolune-com-subdomains.md) | Домен `kinolune.com`: поддомены по назначению, в приложение зашиваются только `api` и `relay` | Предложен | SUB-* |
+| [0227](0227-recognition-kind-override.md) | Тип работы решает найденная запись, а не имя файла | Принят | BUG-086, BUG-087, META-039 |
 
 ## Запланированные ADR
 
