@@ -13,6 +13,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 
 use crate::error::ErrorKind;
 use crate::files::{self, Conflict, PART_SUFFIX, TRASH_KEEP};
+use crate::media_delete::{self, Reason};
 use crate::path::VfsPath;
 use crate::source::ByteSource;
 use crate::vfs::Vfs;
@@ -601,6 +602,104 @@ pub fn delete(vfs: &dyn Vfs, base: &VfsPath) {
     assert_eq!(missing.kind(), ErrorKind::NotFound, "{missing}");
 }
 
+/// Deleting media from the app (LIB-029): a film in its own folder takes
+/// its satellites and the folder; an episode leaves its season folder until
+/// the last one goes; a folder with anything else in it stays; the floor
+/// (source root) never goes.
+pub fn delete_media(vfs: &dyn Vfs, base: &VfsPath) {
+    let lib = scratch(vfs, base, "media");
+    let dir = |parent: &VfsPath, name: &str| {
+        files::create_folder(vfs, parent, name, Conflict::KeepBoth)
+            .expect("folder")
+            .path
+    };
+    let file = |d: &VfsPath, name: &str| put(vfs, d, name, b"x", Conflict::KeepBoth).path;
+
+    let movies = dir(&lib, "Movies");
+    let film_dir = dir(&movies, "Film (2020)");
+    let film = file(&film_dir, "Film (2020).mkv");
+    for n in [
+        "Film (2020).ru.srt",
+        "Film (2020)-poster.jpg",
+        "poster.jpg",
+        "movie.nfo",
+    ] {
+        file(&film_dir, n);
+    }
+    let trick = dir(&film_dir, "Film (2020).trickplay");
+    file(&trick, "0.jpg");
+    let other_dir = dir(&movies, "Other");
+    let other = file(&other_dir, "Other.mkv");
+
+    let show = dir(&lib, "Shows");
+    let show = dir(&show, "Show");
+    file(&show, "tvshow.nfo");
+    file(&show, "notes.txt");
+    let s1 = dir(&show, "Season 01");
+    let e1 = file(&s1, "Show S01E01.mkv");
+    file(&s1, "Show S01E01.srt");
+    let e2 = file(&s1, "Show S01E02.mkv");
+    file(&s1, "folder.jpg");
+    let s2 = dir(&show, "Season 02");
+    let e3 = file(&s2, "Show S02E01.mkv");
+
+    // A film in its own folder: the folder goes whole, to the trash.
+    let plan = media_delete::plan(vfs, std::slice::from_ref(&film), &lib).expect("plan film");
+    assert_eq!(plan.entries.len(), 1, "{plan:?}");
+    assert_eq!(plan.entries[0].path, film_dir);
+    assert_eq!(plan.entries[0].reason, Reason::EmptyFolder);
+    let touched = media_delete::apply(vfs, &plan, false).expect("trash film");
+    assert!(!exists(vfs, &film_dir));
+    assert!(touched.iter().any(|t| t.dir == movies), "{touched:?}");
+    assert!(
+        files::list_trash(vfs)
+            .expect("trash")
+            .iter()
+            .any(|i| i.original == film_dir),
+        "the film folder is in the trash"
+    );
+    assert_eq!(names(vfs, &movies), ["Other"]);
+
+    // An episode: it and its subtitles, the season stays.
+    let plan = media_delete::plan(vfs, std::slice::from_ref(&e1), &lib).expect("plan e1");
+    let paths: Vec<_> = plan.entries.iter().map(|e| e.path.clone()).collect();
+    assert_eq!(paths, [e1.clone(), at(&s1, "Show S01E01.srt")]);
+    media_delete::apply(vfs, &plan, true).expect("delete e1");
+    assert_eq!(names(vfs, &s1), ["Show S01E02.mkv", "folder.jpg"]);
+
+    // The last episode of a season takes the season folder; the show folder
+    // keeps the user's notes and the other season.
+    let plan = media_delete::plan(vfs, std::slice::from_ref(&e2), &lib).expect("plan e2");
+    assert_eq!(plan.entries.len(), 1, "{plan:?}");
+    assert_eq!(plan.entries[0].path, s1);
+    media_delete::apply(vfs, &plan, true).expect("delete e2");
+    assert!(!exists(vfs, &s1));
+    let plan = media_delete::plan(vfs, std::slice::from_ref(&e3), &lib).expect("plan e3");
+    assert_eq!(plan.entries.len(), 1, "{plan:?}");
+    assert_eq!(plan.entries[0].path, s2);
+    media_delete::apply(vfs, &plan, true).expect("delete e3");
+    assert_eq!(names(vfs, &show), ["notes.txt", "tvshow.nfo"]);
+
+    // Up to the floor and not further.
+    let plan = media_delete::plan(vfs, std::slice::from_ref(&other), &movies).expect("plan");
+    assert_eq!(plan.entries.len(), 1, "{plan:?}");
+    assert_eq!(plan.entries[0].path, other_dir);
+    let plan = media_delete::plan(vfs, std::slice::from_ref(&other), &lib).expect("plan");
+    assert_eq!(plan.entries.len(), 1, "{plan:?}");
+    assert_eq!(plan.entries[0].path, movies);
+    media_delete::apply(vfs, &plan, true).expect("delete other");
+    assert_eq!(names(vfs, &lib), ["Shows"]);
+
+    // Outside the floor, a folder, or nothing there: refused.
+    let e = media_delete::plan(vfs, std::slice::from_ref(&lib), &lib).expect_err("floor");
+    assert_eq!(e.kind(), ErrorKind::InvalidPath);
+    let e = media_delete::plan(vfs, std::slice::from_ref(&show), &lib).expect_err("dir");
+    assert_eq!(e.kind(), ErrorKind::InvalidPath);
+    let e = media_delete::plan(vfs, &[at(&show, "missing.mkv")], &lib).expect_err("gone");
+    assert_eq!(e.kind(), ErrorKind::NotFound, "{e}");
+    files::empty_trash(vfs).expect("empty");
+}
+
 /// Move and copy from `src` to another source `dst`.
 pub fn between(src: &dyn Vfs, src_base: &VfsPath, dst: &dyn Vfs, dst_base: &VfsPath) {
     let from_dir = scratch(src, src_base, "between-src");
@@ -692,6 +791,7 @@ pub const CASES: &[(&str, Case)] = &[
     ("copy", copy),
     ("trash", trash),
     ("delete", delete),
+    ("delete_media", delete_media),
 ];
 
 /// Runs [`CASES`] and a 5 MiB [`upload_resume`].
