@@ -80,10 +80,13 @@ pub(crate) fn tmdb_of(record: &Record) -> Option<(MediaKind, u64)> {
 }
 
 /// What Shikimori and the mapping found for a title.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Found {
-    /// TMDB id, of a film or a series.
-    pub tmdb: u64,
+    /// TMDB id, of a film or a series; `None` for a film known by its
+    /// IMDb id only.
+    pub tmdb: Option<u64>,
+    /// IMDb id of a film TMDB is asked by.
+    pub imdb: Option<String>,
     pub mal: u64,
     /// The AniDB entry when it is TMDB specials (season 0) of the series
     /// `tmdb`: the file is laid out by that entry, and the work becomes the
@@ -106,21 +109,31 @@ pub(crate) fn tmdb_by_russian(
     let record = mappings.find(IdRef::Mal(mal))?;
     if let Some((k, tmdb)) = tmdb_of(record) {
         return (k == kind).then_some(Found {
-            tmdb,
+            tmdb: Some(tmdb),
+            imdb: None,
             mal: found.id,
             specials: None,
             exact,
         });
     }
-    // A feature film stays a film even where Anime-Lists files it among
-    // the series' specials (ADR-0227, the owner's default).
-    if found.kind.as_deref() == Some("movie") {
-        return None;
-    }
     let entry = record.anime_list.as_ref()?;
+    // A feature film stays a film even where Anime-Lists files it among
+    // the series' specials (ADR-0227, the owner's default); TMDB knows it
+    // by its IMDb id.
+    if found.kind.as_deref() == Some("movie") {
+        let imdb = entry.imdb.first().filter(|_| kind == MediaKind::Movie)?;
+        return Some(Found {
+            tmdb: None,
+            imdb: Some(imdb.clone()),
+            mal: found.id,
+            specials: None,
+            exact,
+        });
+    }
     match (entry.tmdb_tv, entry.tmdb_season, record.ids.anidb) {
         (Some(tv), Some(SeasonRef::Season(0)), Some(anidb)) => Some(Found {
-            tmdb: u64::from(tv),
+            tmdb: Some(u64::from(tv)),
+            imdb: None,
             mal: found.id,
             specials: Some(anidb),
             exact,
@@ -202,11 +215,13 @@ mod tests {
         let list = r#"<anime-list>
   <anime anidbid="100" tvdbid="1" defaulttvdbseason="1" tmdbtv="7" tmdbseason="1"><name>Test Show</name></anime>
   <anime anidbid="101" tvdbid="1" defaulttvdbseason="0" tmdbtv="7" tmdbseason="0" tmdboffset="2"><name>Test Show OVA</name></anime>
+  <anime anidbid="102" tvdbid="1" defaulttvdbseason="0" tmdbtv="7" tmdbseason="0" tmdboffset="3" imdbid="tt0000001"><name>Test Show Movie</name></anime>
 </anime-list>"#;
         let offline: Vec<pa_anime_mappings::offline_db::OfflineEntry> =
             serde_json::from_value(serde_json::json!([
                 {"anidb": 100, "mal": 500, "title": "Test Show", "type": "TV"},
                 {"anidb": 101, "mal": 501, "title": "Test Show OVA", "type": "OVA"},
+                {"anidb": 102, "mal": 502, "title": "Test Show Movie", "type": "MOVIE"},
             ]))
             .expect("offline entries");
         let mut index = MappingIndex::new();
@@ -223,14 +238,14 @@ mod tests {
             result(501, "Тестовый сериал: Подзаголовок"),
         ];
         let series = tmdb_by_russian("Тестовый сериал", MediaKind::Tv, &rs, &idx);
-        assert_eq!(series.map(|f| (f.tmdb, f.specials)), Some((7, None)));
+        assert_eq!(series.map(|f| (f.tmdb, f.specials)), Some((Some(7), None)));
         // A series is not taken for a work filed as a film...
         assert!(tmdb_by_russian("Тестовый сериал", MediaKind::Movie, &rs, &idx).is_none());
         // ...but TMDB specials are, whatever the file said (ADR-0227).
         let ova = tmdb_by_russian("Тестовый сериал Подзаголовок", MediaKind::Movie, &rs, &idx);
         assert_eq!(
             ova.map(|f| (f.tmdb, f.specials, f.exact)),
-            Some((7, Some(101), true))
+            Some((Some(7), Some(101), true))
         );
         // A feature film is not made a special of the series.
         let mut film = result(501, "Тестовый сериал: Подзаголовок");
@@ -241,7 +256,16 @@ mod tests {
             &[film],
             &idx,
         );
+        // Without an IMDb id the film is not found here...
         assert!(film.is_none());
+        // ...with one, TMDB is asked for the film by it.
+        let mut film = result(502, "Тестовый сериал: Фильм");
+        film.kind = Some("movie".to_owned());
+        let found = tmdb_by_russian("Тестовый сериал Фильм", MediaKind::Movie, &[film], &idx);
+        assert_eq!(
+            found.map(|f| (f.tmdb, f.imdb)),
+            Some((None, Some("tt0000001".to_owned())))
+        );
     }
 
     #[test]

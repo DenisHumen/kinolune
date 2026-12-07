@@ -1965,10 +1965,13 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             mappings,
         )
     {
-        let (id, mal) = (found.tmdb, found.mal);
+        let mal = found.mal;
         let confidence = if found.exact { AUTO } else { ACCEPT };
         let mut by_id = work.clone();
-        by_id.tmdb_id = Some(id);
+        by_id.tmdb_id = found.tmdb;
+        if found.imdb.is_some() {
+            by_id.imdb_id.clone_from(&found.imdb);
+        }
         by_id.rescore = false;
         // TMDB specials of a series: the file is an episode of the series,
         // laid out by its AniDB entry (ADR-0227).
@@ -1980,7 +1983,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
                 mal: u32::try_from(mal).ok(),
                 title: title.clone(),
                 score: confidence,
-                tmdb_tv: u32::try_from(id).ok(),
+                tmdb_tv: found.tmdb.and_then(|id| u32::try_from(id).ok()),
             }
         });
         let mut ignored = json!({});
@@ -1996,7 +1999,7 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             Ok(Some((data, _))) => {
                 let ex = &mut part.fetched.explanation;
                 ex["tmdb"] = json!({
-                    "id": id,
+                    "id": data.details.id,
                     "kind": data.kind.as_str(),
                     "via": "shikimori",
                     "mal": mal,
