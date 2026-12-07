@@ -376,11 +376,18 @@ class ProfileController extends ChangeNotifier {
   /// What switching from the active profile to [target] asks for. Leaving
   /// a restricted profile needs the parent PIN; the PIN of a parent profile
   /// is one, so switching to it asks once.
+  /// Whether switching to [target] asks for its own PIN: a kid profile is
+  /// entered without one (BUG-082).
+  static bool asksOwnPin(LibraryProfile target) =>
+      target.hasPin && !target.isKid;
+
   SwitchNeeds needsFor(LibraryProfile target) {
     final leaving = target.id != _active?.id;
     // A parent who opened Settings with the PIN is not asked again.
     var parent = leaving && _supervised && hasParentPin && !_settingsUnlocked;
-    final own = target.hasPin;
+    // A kid profile is entered without its PIN (BUG-082); leaving it is
+    // what the parent PIN guards.
+    final own = asksOwnPin(target);
     if (parent && own && !isRestricted(target)) parent = false;
     return SwitchNeeds(parentPin: parent, profilePin: own);
   }
@@ -391,18 +398,19 @@ class ProfileController extends ChangeNotifier {
   Future<PinCheck> switchTo(LibraryProfile target, {String? pin}) async {
     final s = store;
     if (s == null) return PinCheck.wrong;
-    if (target.hasPin && limiter.locked) return PinCheck.locked;
+    final own = asksOwnPin(target);
+    if (own && limiter.locked) return PinCheck.locked;
     final failures = limiter.failures;
     final LibraryProfile? p;
     try {
-      p = await s.switchProfile(target.id, pin: target.hasPin ? pin : null);
+      p = await s.switchProfile(target.id, pin: own ? pin : null);
     } catch (e) {
       debugPrint('Profile not switched: $e');
       return PinCheck.wrong;
     }
-    if (target.hasPin) await _syncAttempts();
+    if (own) await _syncAttempts();
     if (p == null) {
-      if (!target.hasPin || limiter.failures <= failures) {
+      if (!own || limiter.failures <= failures) {
         // Not a wrong PIN: the core wants the parent PIN (the elevation
         // expired); ask for it again.
         _settingsUnlocked = false;
