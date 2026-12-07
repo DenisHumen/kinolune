@@ -3063,10 +3063,11 @@ project_alpha/
   - deps: DIST-006 · size: S · parallel: yes · веха: M8 · ref: ручная установка в ВМ Proxmox 2026-11-26 (ISO `0.0.0-ci.7`, UEFI/OVMF, q35, VirtIO SCSI 32 ГБ)
   - done when: в QEMU-тесте ISO: после установки «извлечь» CD (`eject` через QMP) и выбрать «Перезагрузить» → ВМ перезагружается в установленную систему без ошибок squashfs; текст экрана говорит, когда вынимать носитель.
 
-- [x] **BUG-033** [P3] Установщик: первый экран выбора языка — латиницей вместо кириллицы
+- [ ] **BUG-033** [P3] Установщик: первый экран выбора языка — латиницей вместо кириллицы
   - Что: ручная установка в ВМ Proxmox 2026-11-26 (ISO `0.0.0-ci.7`, UEFI/OVMF, q35, VirtIO SCSI 32 ГБ). На экране «Мова / Language / Язык» текст выводится транслитом («Mova / Language / Iazyk», «Ukrains'ka», «Russkii», «Цей майстер…» латиницей); после выбора языка кириллица показывается нормально. Похоже, консольный шрифт с кириллицей ставится только после выбора языка — поставить его сразу (vconsole `FONT=` в live-образе, например `eurlatgr`/`ter-v16n`) или рисовать первый экран тем же путём, что и остальные. Снимок: `docs/screenshots/progress/dist-proxmox-2026-11-26/``01-language-transliterated.jpg`.
   - deps: DIST-006 · size: S · parallel: yes · веха: M8 · ref: ручная установка в ВМ Proxmox 2026-11-26 (ISO `0.0.0-ci.7`, UEFI/OVMF, q35, VirtIO SCSI 32 ГБ)
   - done when: golden/teatest первого экрана и проверка в QEMU: «Мова / Language / Язык», «Українська», «Русский» кириллицей на VGA-консоли.
+  - Сделано (fix/BUG-033): скрипт ISO применяет шрифт консоли до запуска установщика (`udevadm settle`, `systemd-vconsole-setup <tty>`), TUI полностью перерисовывается через 1, 3 и 8 с после старта; тест `TestRepaintsAfterStart`. Осталось: проверка в QEMU на VGA-консоли; галочка — после DIST-006.
 
 - [ ] **BUG-034** [P3] ОС: в интерфейсах видны старые имена проекта и подсказка Cockpit
   - Что: ручная установка в ВМ Proxmox 2026-11-26 (ISO `0.0.0-ci.7`, UEFI/OVMF, q35, VirtIO SCSI 32 ГБ). После входа в консоль: «Activate the web console with: systemctl enable --now cockpit.socket» (стандартная подсказка Fedora, у нас своя админка на `https://<имя>.local`); описание Samba-сервера — «project_alpha NAS»; имя образа `alpha-os` (BUG-031), сервисы в API — `alpha-admin`, `alpha-media`. Убрать подсказку Cockpit (motd/issue) и заменить своей («Панель управления: https://<имя>.local»), строку Samba — «Kinolune OS (<имя>)». Внутренние имена юнитов можно оставить, но то, что видит пользователь в сети, консоли и API `service`, должно говорить «Kinolune».
