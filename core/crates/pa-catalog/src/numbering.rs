@@ -152,7 +152,19 @@ pub fn renumber_with(
     files
         .iter()
         .filter_map(|(id, path)| {
-            let parsed = parse(path).best().parsed.clone();
+            let mut parsed = parse(path).best().parsed.clone();
+            // BUG-075: the sequel number is the season, as the scan reads it
+            // (`Title 2 - S01E05` is season 2, META-032); without this the
+            // written `S01` folded sequels into season 1. Only over a written
+            // season 1: `… 2nd Season Part 2 - S02E02` names its season and
+            // part already, its last `2` is no sequel number.
+            if parsed.season == Some(1)
+                && let Some(title) = parsed.title.clone()
+                && let Some((base, season)) = crate::recognize::sequel_season(&title, &parsed)
+            {
+                parsed.title = Some(base);
+                parsed.season = Some(season);
+            }
             let key = parsed.title.as_deref().map(TitleKey::new);
             let own = parsed.title.as_deref().and_then(|t| series.entry_named(t));
             // A title with its own season or part (`Haikyu!! Season 2`) is
