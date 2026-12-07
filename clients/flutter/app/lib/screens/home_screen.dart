@@ -17,6 +17,7 @@ import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
 import '../sources/server_family.dart';
+import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
 import '../theme/kinolune_theme.dart';
 import '../trakt/trakt_shelf.dart';
@@ -152,6 +153,8 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const HomeLiveShelf(key: ValueKey('home-live'), padTop: true),
+          // BUG-072: another device of the user's is on the LAN.
+          const HomeFamilyBanner(),
           Expanded(child: empty),
         ],
       );
@@ -181,6 +184,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const HashNoticesBanner(),
         // SRV-021: a Kinolune server without an owner on the network.
         const ServerFoundBanner(),
+        // BUG-072: another device of the user's is on the LAN.
+        const HomeFamilyBanner(),
         _Watch<List<ContinueEntry>>(
           key: const ValueKey('home-continue'),
           identity: feed,

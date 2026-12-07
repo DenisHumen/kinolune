@@ -18,6 +18,10 @@ abstract class Preferences {
   /// (SYNC-003); absent = pause.
   static const takeoverPause = 'sync_takeover_pause';
 
+  /// BUG-072: milliseconds since the epoch until which the Home banner
+  /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
+  static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
+
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
 
