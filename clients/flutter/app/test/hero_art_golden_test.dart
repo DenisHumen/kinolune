@@ -12,6 +12,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
+import 'package:kinolune/widgets/artwork.dart';
 import 'package:kinolune/widgets/hero_art.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,6 +58,9 @@ void main() {
         addTearDown(t.view.reset);
         final bytes = pictures[kind];
         final provider = bytes == null ? null : MemoryImage(bytes);
+        // No picture: the placeholder asset, loaded before the shot.
+        final ImageProvider shown =
+            provider ?? AssetImage(placeholderAsset(ArtStyle.backdrop));
         await t.pumpWidget(
           MaterialApp(
             debugShowCheckedModeBanner: false,
@@ -74,12 +78,10 @@ void main() {
             ),
           ),
         );
-        if (provider != null) {
-          await t.runAsync(() async {
-            final ctx = t.element(find.byType(HeroArt));
-            await precacheImage(provider, ctx);
-          });
-        }
+        await t.runAsync(() async {
+          final ctx = t.element(find.byType(HeroArt));
+          await precacheImage(shown, ctx);
+        });
         await t.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('hero-art-narrow')),
