@@ -112,6 +112,11 @@ pub(crate) fn tmdb_by_russian(
             exact,
         });
     }
+    // A feature film stays a film even where Anime-Lists files it among
+    // the series' specials (ADR-0227, the owner's default).
+    if found.kind.as_deref() == Some("movie") {
+        return None;
+    }
     let entry = record.anime_list.as_ref()?;
     match (entry.tmdb_tv, entry.tmdb_season, record.ids.anidb) {
         (Some(tv), Some(SeasonRef::Season(0)), Some(anidb)) => Some(Found {
@@ -227,6 +232,16 @@ mod tests {
             ova.map(|f| (f.tmdb, f.specials, f.exact)),
             Some((7, Some(101), true))
         );
+        // A feature film is not made a special of the series.
+        let mut film = result(501, "Тестовый сериал: Подзаголовок");
+        film.kind = Some("movie".to_owned());
+        let film = tmdb_by_russian(
+            "Тестовый сериал Подзаголовок",
+            MediaKind::Movie,
+            &[film],
+            &idx,
+        );
+        assert!(film.is_none());
     }
 
     #[test]
