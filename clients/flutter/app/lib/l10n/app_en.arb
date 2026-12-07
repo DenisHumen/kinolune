@@ -3175,6 +3175,14 @@
   "libraryNoMatches": "Nothing matches this filter",
   "libraryNoMovies": "No movies yet",
   "libraryNoShows": "No TV shows yet",
+  "libraryOpenFailedText": "Your library is safe on this device, but the app couldn't open it. Close other Kinolune windows and try again; if it keeps happening, send a report from the error details.",
+  "@libraryOpenFailedText": {
+    "description": "BUG-078: what happened and what to do, under the title; the data is not lost."
+  },
+  "libraryOpenFailedTitle": "Couldn't open the library",
+  "@libraryOpenFailedTitle": {
+    "description": "BUG-078: title of the screen shown when the core library database exists but cannot be opened."
+  },
   "libraryPlaylistAdded": "Added to “{name}”",
   "@libraryPlaylistAdded": {
     "placeholders": {

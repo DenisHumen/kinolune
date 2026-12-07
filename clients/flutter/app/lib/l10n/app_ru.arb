@@ -738,6 +738,8 @@
   "libraryNoMatches": "Под этот фильтр ничего не подходит",
   "libraryNoMovies": "Фильмов пока нет",
   "libraryNoShows": "Сериалов пока нет",
+  "libraryOpenFailedText": "Ваша медиатека на месте, но приложение не смогло её открыть. Закройте другие окна Kinolune и повторите; если не помогает — пришлите отчёт с подробностями ошибки.",
+  "libraryOpenFailedTitle": "Не удалось открыть медиатеку",
   "libraryPlaylistAdded": "Добавлено в «{name}»",
   "libraryPlaylistAlready": "Уже в «{name}»",
   "libraryPlaylistCount": "{count, plural, one{{count} видео} few{{count} видео} many{{count} видео} other{{count} видео}}",
