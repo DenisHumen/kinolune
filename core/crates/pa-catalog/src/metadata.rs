@@ -1318,7 +1318,10 @@ pub fn search_ranked<E>(
     let mut last: Option<(Ranked, String)> = None;
     // The best ranking seen (score, query, top candidates) for the log.
     let mut seen_best: Option<(f64, String, String)> = None;
+    // Every query sent, for the log: a rejection says what was looked for.
+    let mut tried: Vec<&str> = Vec::new();
     for query in work.titles.iter().take(MAX_QUERIES) {
+        tried.push(query);
         let mut years = vec![year];
         if year.is_some() {
             years.push(None);
@@ -1481,6 +1484,7 @@ pub fn search_ranked<E>(
         query = %chosen.map_or(best_query.as_str(), |m| m.query.as_str()),
         score = chosen.map_or(best_score, |m| m.score),
         candidates = %top,
+        queries = ?tried,
         alt_titles_for = other_titles.len(),
         "search decision: {decision}"
     );
