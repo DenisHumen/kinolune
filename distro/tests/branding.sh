@@ -69,6 +69,27 @@ case "$(cat /etc/system-release)" in "Kinolune OS release "*) ok "system-release
 # Tools that probe the family by file keep working.
 [ -e /etc/fedora-release ] && [ -e /etc/redhat-release ] || bad "fedora-release/redhat-release links are gone"
 
+# --- the admin UI, not Cockpit, at the console and after login (BUG-034) -------
+# tmpfiles runs at boot; here it is run by hand for the motd and issue paths.
+systemd-tmpfiles --create --prefix=/run/motd.d --prefix=/etc/motd.d --prefix=/etc/issue.d \
+    >/dev/null 2>&1 || true
+banners="/etc/issue /usr/lib/issue /etc/motd"
+for d in /etc/issue.d /etc/motd.d /usr/lib/motd.d /run/motd.d; do
+    [ -e "$d" ] && banners="${banners} $(find -L "$d" -type f 2>/dev/null | tr '\n' ' ')"
+done
+for f in ${banners}; do
+    [ -f "$f" ] || continue
+    grep -q -i cockpit "$f" && bad "Cockpit banner in ${f}: $(grep -i cockpit "$f" | head -1)"
+done
+[ -e /etc/motd.d/cockpit ] || [ -e /etc/issue.d/cockpit.issue ] && bad "Cockpit banner links are back"
+grep -q -F 'Control panel: https://\n.local' /usr/lib/issue && ok "issue shows the panel address" \
+    || bad "issue lacks the panel address"
+grep -q -x '  Control panel: https://kinolune.local' /run/motd.d/20-kinolune-panel 2>/dev/null \
+    && ok "motd shows the panel address" || bad "motd lacks https://kinolune.local: $(cat /run/motd.d/20-kinolune-panel 2>&1)"
+# The network sees Kinolune OS, not an old name (testparm expands nothing in %h).
+srv="$(testparm -s --parameter-name='server string' 2>/dev/null)"
+case "${srv}" in "Kinolune OS"*) ok "Samba server string: ${srv}" ;; *) bad "Samba server string '${srv}'" ;; esac
+
 # --- logos --------------------------------------------------------------------
 if rpm -q fedora-logos >/dev/null 2>&1; then bad "fedora-logos is installed"; else ok "no fedora-logos"; fi
 for f in /usr/share/icons/hicolor/scalable/apps/kinolune-logo-icon.svg \
