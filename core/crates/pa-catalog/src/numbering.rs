@@ -26,7 +26,7 @@
 use pa_anime_mappings::MappingIndex;
 use pa_library::rusqlite::{OptionalExtension, Transaction, params};
 use pa_metadata::tmdb::Details;
-use pa_recognition::numbering::{Projections, Series};
+use pa_recognition::numbering::{Placement, Projections, Series};
 use pa_recognition::parse::parse;
 use pa_recognition::title::TitleKey;
 
@@ -158,11 +158,18 @@ pub fn renumber_with(
             // A title with its own season or part (`Haikyu!! Season 2`) is
             // not the entry another title of the work names (`Haikyu!!`).
             let qualified = key.is_some_and(|k| k.season.is_some() || k.part.is_some());
-            let episodes = series.read_parsed(&parsed, own.or(hint.filter(|_| !qualified)));
+            let used = own.or(hint.filter(|_| !qualified));
+            let episodes = series.read_parsed(&parsed, used);
+            // Season 0 only for an entry TMDB files as specials (an OVA
+            // known by its AniDB entry, ADR-0227); a guessed special is not.
+            let specials = used
+                .and_then(|e| series.entries.get(e))
+                .is_some_and(|e| matches!(e.tmdb, Some(Placement::Season { season: 0, .. })));
             let placed = !episodes.is_empty()
-                && episodes
-                    .iter()
-                    .all(|p| p.tmdb.is_some_and(|t| t.season >= 1 && t.episode >= 1));
+                && episodes.iter().all(|p| {
+                    p.tmdb
+                        .is_some_and(|t| (t.season >= 1 || specials) && t.episode >= 1)
+                });
             placed.then_some(Renumbered {
                 file_id: *id,
                 episodes,
@@ -316,6 +323,28 @@ mod tests {
             .enumerate()
             .map(|(i, p)| (i64::try_from(i).unwrap(), (*p).to_owned()))
             .collect()
+    }
+
+    /// BUG-086, ADR-0227: an OVA known by its AniDB entry (Shikimori →
+    /// MAL → AniDB) lands in TMDB season 0 at the entry's offset.
+    #[test]
+    fn ova_of_a_known_entry_lands_in_season_zero() {
+        const OVA: &str = r#"<anime-list>
+  <anime anidbid="100" tvdbid="1" defaulttvdbseason="1" tmdbtv="7" tmdbseason="1"><name>Test Show</name></anime>
+  <anime anidbid="101" tvdbid="1" defaulttvdbseason="0" episodeoffset="2" tmdbtv="7" tmdbseason="0" tmdboffset="2"><name>Test Show OVA</name></anime>
+</anime-list>"#;
+        let mut index = MappingIndex::new();
+        index.add_anime_lists(pa_anime_mappings::anime_lists::parse(OVA).unwrap());
+        let mut s = series(7, [(0, 5), (1, 12)], Some(&index));
+        // anime-offline-database gives the OVA its one episode on the device.
+        s.fill(101, Some(1), std::iter::empty::<&String>());
+        let r = renumber_with(
+            &s,
+            &files(&["Anime/Test Show Some Subtitle (Dub Studio).mp4"]),
+            &["Test Show Some Subtitle".to_owned()],
+            Some(101),
+        );
+        assert_eq!(tmdb(&r), [SeasonEpisode::new(0, 3)], "{r:?}");
     }
 
     #[test]
