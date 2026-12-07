@@ -119,6 +119,19 @@ search decision: rejected: no results kind=show  title=Some("Индекс Вол
 - **Коллизия сезонов (уже в META-038/BUG-075):** «Темнее черного» (37 файлов): `Darker than Black Ryuusei no Gemini/… S01E01…` (второй сезон, 2009) привязан к сериям **первого** сезона вместе с `Darker than Black/… - S01E01…` — на каждой серии 1–10+ по два файла из разных сезонов. Это ровно «тест коллизии» из done when META-038: такие случаи должны уходить в пересмотр, а сейчас молча становятся «версиями» одной серии. Хорошая живая фикстура для META-038.
 - **Аниме-фильм без признака аниме:** «Психопаспорт» — фильм (work 29, tmdb movie 296917) имеет `kind=movie` и ни одного аниме-id (MAL/AniList), а сериал (work 30) — `kind=anime` с MAL 13601. Вероятно, обогащение AniList/Shikimori идёт только для сериалов; аниме-фильмы не попадают в раздел аниме и не получают русское название Shikimori. Не проверено в UI.
 
+## Схема реализации запасного поиска Shikimori (для следующего PR)
+
+Место: `core/crates/pa-catalog/src/metadata.rs`, `fetch_tmdb()` — ветка `None => match search_into(...)`. Сейчас при пустом TMDB есть один запасной путь META-030: `local` (поиск по названию в anime-offline-database → `tmdb_tv` из Anime-Lists), и только для `kind == Tv`. OVA/фильмы/спецвыпуски туда не попадают, а русских синонимов у них в офлайн-базе нет.
+
+Шаги:
+1. Новая ветка **после** META-030 (`local` не дал результата), для любого `kind`, если в названии есть кириллица и `providers.shikimori` задан: `ShikimoriClient::search(title)` (`pa-metadata/src/shikimori/mod.rs:210`, лимит из конфига).
+2. Выбор результата — общим правилом, без названий в коде: нормализовать `russian` и наш title (регистр, `:`/`?`/`—`/`-` → пробел, сжатие пробелов); принять, если равны, или если `russian` начинается с нашего title и тот обрезан (BUG-086, лимит имени файла). Неоднозначно (несколько равных) → `auto_review` с кандидатами.
+3. `id` Shikimori = MAL id → `MappingIndex::find(IdRef::Mal(id))` (`pa-anime-mappings/src/index.rs:75`) → `Record.anime_list` (`tmdbtv`/`tmdbseason`/`tmdboffset`/`tmdbid`) или `fribb_tmdb_season`.
+4. Тип по Shikimori `kind`: `movie` с `tmdbid` → TMDB movie; `ova`/`special`/`tv` с `tmdbtv` → TMDB tv, сезон/offset из Anime-Lists; нет AniDB/маппинга (спецвыпуски 20035, 43483 в таблице выше) → откат на родительский сериал той же папки, сезон 0, `auto_review`.
+5. `explanation["tmdb"]` с `"via": "shikimori"`, `"mal"`, `"score"`; `MatchSignals.provider = "shikimori"` — по образцу ветки META-030 рядом.
+6. Тесты: offline `ShikimoriClient` на replay (`pa-metadata/src/replay.rs`) + маленький `MappingIndex` из фикстуры; случаи — фильм, OVA → S0 с offset, обрезанное имя, спецвыпуск без AniDB → родитель, неоднозначность → review. Нейтральные названия в unit-тестах; реальные — только в replay-фикстурах `real-library.tsv`.
+7. Shikimori — офлайн-опционален: нет сети или ключ отключён → поведение как сейчас (без ошибок, `rejected: no results`).
+
 ## Связь с META-039 (важно для ревью)
 
 Исправление спецвыпусков из этого PR (`strip_specials_suffix`) пересекается с META-039, которая требует **сохранять** метку части (`T`, `S`) и раскладывать спецвыпуски по Anime-Lists (`tmdbseason=0`, `tmdboffset`). Здесь метка пока отбрасывается — это упрощение: файл хотя бы попадает в S0 нужного сериала вместо «Без совпадения». При реализации META-039 метку нужно вернуть в разбор (например, как маркер сиквела), а не терять.
