@@ -796,8 +796,9 @@ PLAY-AND-004, ADR-0163. Нужны: ТВ-приставка (Nvidia Shield, Chro
 | MUS-87 | Строка формата: «· bit-perfect» только при побитово точном выводе (до MUS-009 его нет: общий вывод libmpv); при ReplayGain или приглушении под другое приложение — без «bit-perfect» | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | MUS-88 | «Вывод звука» (`np-output`): Android 14+ → системный переключатель вывода; Android 10–13 → панель громкости с «Где воспроизводить»; macOS → «Системные настройки → Звук → Выход»; Windows → «Параметры → Звук»; на Linux и iOS кнопки нет | 🤖 | ⬜ | — | — | — | ⬜ | ⬜ | — |
 | MUS-89 | Телефон, «Сейчас играет»: «Показать очередь» (`np-show-queue`) → прокрутка к очереди под кнопками; на широком экране кнопки нет (очередь справа) | 🤖 | — | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| MUS-106 | Закрыть мини-плеер (BUG-071): телефон — свайп капсулы вниз или в сторону (`mini-player-swipe`); компьютер и ТВ — «Закрыть» (`bar-close`, на ТВ — D-pad вправо от плашки) → музыка останавливается, очередь пуста, мини-плеера нет; на паузе дольше 30 мин мини-плеер прячется сам (очередь остаётся) и возвращается, когда музыка играет | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 
-Автотесты: MUS-54, MUS-55, MUS-56, MUS-57, MUS-59, MUS-63 — `packages/pa_player/test/music_test.dart`. MUS-82, MUS-83, MUS-84, MUS-86, MUS-87, MUS-88, MUS-89 — `packages/pa_player/test/now_playing_test.dart`; MUS-82, MUS-83, MUS-84, MUS-85, MUS-86 — `test/now_playing_test.dart` (phone, desktop, tv).
+Автотесты: MUS-54, MUS-55, MUS-56, MUS-57, MUS-59, MUS-63 — `packages/pa_player/test/music_test.dart`. MUS-82, MUS-83, MUS-84, MUS-86, MUS-87, MUS-88, MUS-89, MUS-106 — `packages/pa_player/test/now_playing_test.dart`; MUS-82, MUS-83, MUS-84, MUS-85, MUS-86 — `test/now_playing_test.dart` (phone, desktop, tv).
 
 ### Очередь и история
 

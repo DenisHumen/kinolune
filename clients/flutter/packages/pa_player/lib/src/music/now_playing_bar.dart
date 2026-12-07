@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -26,21 +28,82 @@ enum MiniPlayerStyle {
 /// The mini player at the bottom of the app (MUS-005). Hidden while the
 /// queue is empty. Tapping it (OK on a remote) opens [NowPlayingScreen]
 /// (or [onOpen]).
-class NowPlayingBar extends StatelessWidget {
+///
+/// BUG-071: it can be closed — a swipe down or aside on the phone, «×» on
+/// the desktop and TV — which stops the music and empties the queue; after
+/// [idleHide] on pause it hides by itself and comes
+/// back when the music plays again.
+class NowPlayingBar extends StatefulWidget {
   const NowPlayingBar({
     super.key,
     required this.controller,
     this.onOpen,
     this.style = MiniPlayerStyle.capsule,
+    this.idleHide = const Duration(minutes: 30),
   });
 
   final MusicPlayerController controller;
   final VoidCallback? onOpen;
   final MiniPlayerStyle style;
 
+  /// How long the music may stay paused before the mini player hides.
+  final Duration idleHide;
+
+  @override
+  State<NowPlayingBar> createState() => _NowPlayingBarState();
+}
+
+class _NowPlayingBarState extends State<NowPlayingBar> {
+  Timer? _idle;
+  bool _hidden = false;
+
+  MusicPlayerController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_watchIdle);
+    _watchIdle();
+  }
+
+  @override
+  void didUpdateWidget(NowPlayingBar old) {
+    super.didUpdateWidget(old);
+    if (old.controller != controller) {
+      old.controller.removeListener(_watchIdle);
+      controller.addListener(_watchIdle);
+      _idle?.cancel();
+      _idle = null;
+      _hidden = false;
+      _watchIdle();
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_watchIdle);
+    _idle?.cancel();
+    super.dispose();
+  }
+
+  /// Counts [NowPlayingBar.idleHide] down while paused; playing again (or
+  /// a new queue) shows the bar back.
+  void _watchIdle() {
+    if (controller.playing || controller.current == null) {
+      _idle?.cancel();
+      _idle = null;
+      if (_hidden) setState(() => _hidden = false);
+    } else {
+      _idle ??= Timer(widget.idleHide, () {
+        if (mounted) setState(() => _hidden = true);
+      });
+    }
+  }
+
   void _open(BuildContext context) {
+    final onOpen = widget.onOpen;
     if (onOpen != null) {
-      onOpen!();
+      onOpen();
       return;
     }
     Navigator.of(context).push(
@@ -56,11 +119,13 @@ class NowPlayingBar extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        if (controller.current == null) return const SizedBox.shrink();
+        if (controller.current == null || _hidden) {
+          return const SizedBox.shrink();
+        }
         return Semantics(
           container: true,
           label: PaPlayerStrings.of(context).miniPlayer,
-          child: switch (style) {
+          child: switch (widget.style) {
             MiniPlayerStyle.capsule => _Capsule(
               controller: controller,
               onOpen: () => _open(context),
@@ -167,7 +232,27 @@ class _NextButton extends StatelessWidget {
   );
 }
 
+/// «×»: stops the music and hides the mini player (BUG-071).
+class _CloseButton extends StatelessWidget {
+  const _CloseButton({required this.controller, this.size = 40});
+  final MusicPlayerController controller;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => FocusIconButton(
+    key: const ValueKey('bar-close'),
+    icon: Icons.close_rounded,
+    tooltip: PaPlayerStrings.of(context).close,
+    size: size,
+    onPressed: controller.close,
+  );
+}
+
+/// A fling faster than this (logical px/s) closes the capsule (BUG-071).
+const _closeFling = 300.0;
+
 /// Phone: a capsule above the tab bar with the progress along its bottom.
+/// A swipe down or aside closes it (BUG-071).
 class _Capsule extends StatelessWidget {
   const _Capsule({required this.controller, required this.onOpen});
   final MusicPlayerController controller;
@@ -175,46 +260,58 @@ class _Capsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      key: const ValueKey('mini-player-capsule'),
-      borderRadius: BorderRadius.circular(32),
-      child: Material(
-        color: PaTokens.surface,
-        child: InkWell(
-          key: const ValueKey('now-playing-bar'),
-          onTap: onOpen,
-          child: SizedBox(
-            height: 64,
-            child: Stack(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 6, 0),
-                  child: Row(
-                    children: [
-                      Artwork(
-                        request: controller.current,
-                        size: 48,
-                        radius: 24,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(child: _Titles(controller: controller)),
-                      _PlayButton(controller: controller),
-                      _NextButton(controller: controller),
-                    ],
+    void fling(double? v) {
+      if (v != null && v.abs() >= _closeFling) controller.close();
+    }
+
+    return GestureDetector(
+      key: const ValueKey('mini-player-swipe'),
+      onVerticalDragEnd: (d) {
+        final v = d.primaryVelocity;
+        if (v != null && v > 0) fling(v);
+      },
+      onHorizontalDragEnd: (d) => fling(d.primaryVelocity),
+      child: ClipRRect(
+        key: const ValueKey('mini-player-capsule'),
+        borderRadius: BorderRadius.circular(32),
+        child: Material(
+          color: PaTokens.surface,
+          child: InkWell(
+            key: const ValueKey('now-playing-bar'),
+            onTap: onOpen,
+            child: SizedBox(
+              height: 64,
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 6, 0),
+                    child: Row(
+                      children: [
+                        Artwork(
+                          request: controller.current,
+                          size: 48,
+                          radius: 24,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: _Titles(controller: controller)),
+                        _PlayButton(controller: controller),
+                        _NextButton(controller: controller),
+                      ],
+                    ),
                   ),
-                ),
-                Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 0,
-                  child: LinearProgressIndicator(
-                    value: _fraction(controller),
-                    minHeight: 2,
-                    backgroundColor: PaTokens.track,
-                    color: PaTokens.text,
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    bottom: 0,
+                    child: LinearProgressIndicator(
+                      value: _fraction(controller),
+                      minHeight: 2,
+                      backgroundColor: PaTokens.track,
+                      color: PaTokens.text,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -342,6 +439,7 @@ class _DesktopBar extends StatelessWidget {
                         size: 40,
                         onPressed: onOpen,
                       ),
+                      _CloseButton(controller: controller),
                     ],
                   );
                 },
@@ -397,6 +495,18 @@ class _TvPlateState extends State<_TvPlate> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final l = PaPlayerStrings.of(context);
+    // «×» beside the plate: D-pad right reaches it (BUG-071).
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: _plate(c, l)),
+        const SizedBox(width: 8),
+        _CloseButton(controller: c, size: 44),
+      ],
+    );
+  }
+
+  Widget _plate(MusicPlayerController c, PaPlayerStrings l) {
     return Focus(
       onKeyEvent: _onKey,
       skipTraversal: true,

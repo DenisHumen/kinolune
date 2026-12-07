@@ -296,6 +296,70 @@ void main() {
       expect(find.byType(NowPlayingScreen), findsOneWidget);
     });
 
+    testWidgets('phone: a swipe down or aside closes the capsule (BUG-071)', (
+      t,
+    ) async {
+      _surface(t, const Size(400, 800));
+      await t.pumpWidget(host(MiniPlayerStyle.capsule));
+      await c.play(_tracks(2));
+      await t.pump();
+      await t.fling(
+        find.byKey(const ValueKey('mini-player-capsule')),
+        const Offset(0, 120),
+        800,
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mini-player-capsule')), findsNothing);
+      expect(c.current, isNull, reason: 'closing empties the queue');
+      expect(engine.calls, contains('pause'));
+
+      await c.play(_tracks(2));
+      await t.pump();
+      await t.fling(
+        find.byKey(const ValueKey('mini-player-capsule')),
+        const Offset(-150, 0),
+        800,
+      );
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mini-player-capsule')), findsNothing);
+    });
+
+    testWidgets('desktop: «×» closes the bar (BUG-071)', (t) async {
+      _surface(t, const Size(1280, 800));
+      await t.pumpWidget(host(MiniPlayerStyle.bar));
+      await c.play(_tracks(3));
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('bar-close')));
+      await t.pump();
+      expect(find.byKey(const ValueKey('mini-player-bar')), findsNothing);
+      expect(c.current, isNull);
+    });
+
+    testWidgets('paused a long time, the bar hides; playing shows it', (
+      t,
+    ) async {
+      _surface(t, const Size(1280, 800));
+      await t.pumpWidget(host(MiniPlayerStyle.bar));
+      await c.play(_tracks(3));
+      await t.pump();
+      await t.pump(const Duration(hours: 1));
+      expect(
+        find.byKey(const ValueKey('mini-player-bar')),
+        findsOneWidget,
+        reason: 'it stays while the music plays',
+      );
+      await t.tap(find.byKey(const ValueKey('bar-play')));
+      await t.pump();
+      await t.pump(const Duration(minutes: 29));
+      expect(find.byKey(const ValueKey('mini-player-bar')), findsOneWidget);
+      await t.pump(const Duration(minutes: 2));
+      expect(find.byKey(const ValueKey('mini-player-bar')), findsNothing);
+      expect(c.current, isNotNull, reason: 'the queue stays');
+      c.resume();
+      await t.pump();
+      expect(find.byKey(const ValueKey('mini-player-bar')), findsOneWidget);
+    });
+
     testWidgets('TV: the remote focuses the plate; OK opens Now Playing', (
       t,
     ) async {
@@ -350,6 +414,31 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await t.pumpAndSettle();
       expect(find.byType(NowPlayingScreen), findsOneWidget);
+    });
+
+    testWidgets('TV: D-pad right from the plate reaches «×» (BUG-071)', (
+      t,
+    ) async {
+      _surface(t, const Size(1920, 1080));
+      await t.pumpWidget(host(MiniPlayerStyle.tv));
+      await c.play(_tracks(2));
+      await t.pump();
+      Focus.of(
+        t.element(find.byKey(const ValueKey('mini-player-tv'))),
+      ).requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pump();
+      final close = find.byKey(const ValueKey('bar-close'));
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      expect(
+        find.descendant(of: close, matching: find.byWidget(focused.widget)),
+        findsOneWidget,
+      );
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pump();
+      expect(find.byKey(const ValueKey('mini-player-tv')), findsNothing);
+      expect(c.current, isNull);
     });
   });
 }
