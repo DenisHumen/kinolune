@@ -3182,7 +3182,7 @@ project_alpha/
   - Что: найдено при проверке на Mac владельца 2026-12-04. Рецепт `tv-core` в `clients/apple/justfile` ищет `tools/bindings/build-xcframework.sh` по неверному пути, если запускать его как `just apple tv-core` из корня; обход — `tools/bindings/build-xcframework.sh tvos tvos-sim` напрямую.
   - deps: — · size: S · parallel: yes · веха: M5 · ref: проверка на Mac 2026-12-04, TV-006
   - done when: `just apple tv-core` работает и из корня, и из `clients/apple`; путь берётся от корня репозитория (`justfile_directory()`/`git rev-parse`); проверено на Mac.
-- [ ] **BUG-074** [P2] tvOS: сборка под generic-симулятор падает при линковке x86_64
+- [x] **BUG-074** [P2] tvOS: сборка под generic-симулятор падает при линковке x86_64
   - Что: найдено при проверке на Mac владельца 2026-12-04. `xcodebuild` с generic destination симулятора tvOS собирает и x86_64, а ядро (xcframework) для tvOS-симулятора есть только под arm64 — линковка падает. С `ARCHS=arm64` под конкретный симулятор всё проходит.
   - deps: — · size: S · parallel: yes · веха: M5 · ref: проверка на Mac 2026-12-04, PLAY-APL-013, TV-006
   - done when: либо `EXCLUDED_ARCHS[sdk=appletvsimulator*] = x86_64` в `project.yml` (Intel-Mac не поддерживаем для симулятора tvOS), либо ядро собирается и под x86_64-симулятор; generic destination собирается в Apple CI.
