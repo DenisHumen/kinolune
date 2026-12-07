@@ -977,10 +977,11 @@ pub fn filesystem_roots() -> Vec<PathBuf> {
 fn canonical_shortcuts(paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     for p in paths.iter().filter(|p| p.is_absolute()) {
-        if let Ok(real) = std::fs::canonicalize(p) {
-            if real.is_dir() && !out.contains(&real) {
-                out.push(real);
-            }
+        if let Ok(real) = std::fs::canonicalize(p)
+            && real.is_dir()
+            && !out.contains(&real)
+        {
+            out.push(real);
         }
     }
     out
