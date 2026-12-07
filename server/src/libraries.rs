@@ -63,8 +63,10 @@ use crate::config::{LibraryConfig, MetadataConfig};
 use crate::http::PeerAddr;
 use crate::media::Media;
 
-/// Folders offered as roots when `[folders] roots` is empty, if they exist
-/// (the Docker image mounts media under `/media`), plus the home folder.
+/// Folders offered first in the folder picker when `[folders] roots` is
+/// empty, if they exist (the Docker image mounts media under `/media`), plus
+/// the home folder. They are shortcuts: without `[folders] roots` the
+/// administrator may pick any folder the server can read (BUG-080).
 pub const DEFAULT_ROOTS: &[&str] = &["/media", "/mnt", "/srv", "/data", "/Volumes"];
 /// Most folders in one listing.
 pub const MAX_DIRS: usize = 2000;
@@ -200,6 +202,8 @@ struct Inner {
     library: Library,
     activity: Activity,
     roots: Vec<PathBuf>,
+    /// What `GET /api/v1/folders/roots` offers first (canonical).
+    shortcuts: Vec<PathBuf>,
     config_paths: Vec<PathBuf>,
     metadata: MetadataConfig,
     /// AniDB by ed2k with the owner's account (SRV-024).
@@ -229,7 +233,13 @@ fn now_ms() -> i64 {
 
 impl Libraries {
     /// Prepares the libraries of `media`; nothing runs before
-    /// [`start`](Self::start). `roots` empty: [`default_roots`].
+    /// [`start`](Self::start).
+    ///
+    /// BUG-080: with `[folders] roots` empty the administrator may pick any
+    /// folder from the file system root ([`filesystem_roots`]); the picker
+    /// starts at the shortcuts of [`default_roots`] and the file system
+    /// root. With `[folders] roots` set, only those (and the folders of
+    /// `[[libraries]]`) are reachable, as before.
     pub fn new(
         media: &Media,
         library: Library,
@@ -238,13 +248,21 @@ impl Libraries {
         cache_dir: &Path,
         anidb: crate::anidb::AnidbControl,
     ) -> Self {
-        let mut roots: Vec<PathBuf> = if config.folders.roots.is_empty() {
-            default_roots()
+        let config_paths = config.libraries.iter().map(|l| l.path.clone());
+        let (roots, shortcuts) = if config.folders.roots.is_empty() {
+            let mut shortcuts = default_roots();
+            shortcuts.extend(config_paths);
+            shortcuts.extend(filesystem_roots());
+            (
+                canonical_roots(&filesystem_roots()),
+                canonical_shortcuts(&shortcuts),
+            )
         } else {
-            config.folders.roots.clone()
+            let mut roots = config.folders.roots.clone();
+            roots.extend(config_paths);
+            let roots = canonical_roots(&roots);
+            (roots.clone(), roots)
         };
-        roots.extend(config.libraries.iter().map(|l| l.path.clone()));
-        let roots = canonical_roots(&roots);
         let (events, _) = broadcast::channel(EVENTS);
         Self {
             inner: Arc::new(Inner {
@@ -252,6 +270,7 @@ impl Libraries {
                 library,
                 activity,
                 roots,
+                shortcuts,
                 config_paths: config.libraries.iter().map(|l| l.path.clone()).collect(),
                 metadata: config.metadata.clone(),
                 anidb,
@@ -276,6 +295,11 @@ impl Libraries {
     /// The allowed roots (canonical).
     pub fn roots(&self) -> &[PathBuf] {
         &self.inner.roots
+    }
+
+    /// The first step of the folder picker (canonical, BUG-080).
+    pub fn shortcuts(&self) -> &[PathBuf] {
+        &self.inner.shortcuts
     }
 
     /// Events of scans, metadata runs and library changes.
@@ -936,6 +960,32 @@ pub fn default_roots() -> Vec<PathBuf> {
     roots
 }
 
+/// Roots of the file system: `/`, or the drives on Windows (BUG-080).
+pub fn filesystem_roots() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        (b'A'..=b'Z')
+            .map(|d| PathBuf::from(format!("{}:\\", d as char)))
+            .filter(|p| p.is_dir())
+            .collect()
+    } else {
+        vec![PathBuf::from("/")]
+    }
+}
+
+/// Canonical and existing, without duplicates, in the given order: the
+/// shortcuts of the folder picker may lie inside one another.
+fn canonical_shortcuts(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for p in paths.iter().filter(|p| p.is_absolute()) {
+        if let Ok(real) = std::fs::canonicalize(p) {
+            if real.is_dir() && !out.contains(&real) {
+                out.push(real);
+            }
+        }
+    }
+    out
+}
+
 /// Canonical, existing, without duplicates and without roots inside other
 /// roots.
 pub fn canonical_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
@@ -1346,9 +1396,12 @@ pub(crate) async fn scan_all(
     Ok(StatusCode::ACCEPTED)
 }
 
-/// The folders libraries may be created in.
+/// Where picking a library folder starts.
 ///
-/// For administrators: the first step of picking a library folder.
+/// For administrators: the first step of picking a library folder. Without
+/// `[folders] roots` in the config these are shortcuts (`/media`, `/mnt`,
+/// the home folder, …, and `/`) and any readable folder may be picked;
+/// with it, the configured roots only.
 #[utoipa::path(
     get,
     path = "/api/v1/folders/roots",
@@ -1370,7 +1423,7 @@ pub(crate) async fn roots(
     admin(&auth, who, peer)?;
     Ok(Json(FolderRoots {
         roots: libraries
-            .roots()
+            .shortcuts()
             .iter()
             .map(|r| FolderEntry {
                 name: r
