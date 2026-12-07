@@ -689,11 +689,24 @@ impl Series {
         }
         let named = entry.or_else(|| p.title.as_deref().and_then(|t| self.entry_named(t)));
         let title_season = p.title.as_deref().map(TitleKey::new).and_then(|k| k.season);
-        let numbers: Vec<_> = if p.absolute.is_empty() {
+        let mut numbers: Vec<_> = if p.absolute.is_empty() {
             p.episodes.clone()
         } else {
             p.absolute.clone()
         };
+        // A file without a number, of an entry that has one episode only
+        // (an OVA, a film-length special) and is known from outside the
+        // name: that episode (ADR-0227).
+        if numbers.is_empty()
+            && p.season.is_none()
+            && let Some(e) = entry
+            && self.entries.get(e).and_then(|x| x.episodes) == Some(1)
+        {
+            numbers.push(crate::parse::EpisodeNumber {
+                number: 1,
+                fraction: None,
+            });
+        }
         let mut out = Vec::new();
         for n in &numbers {
             let written = match class {
@@ -1124,6 +1137,28 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    /// BUG-086, ADR-0227: a one-episode OVA filed without a number, with
+    /// its entry known (Shikimori → MAL → AniDB), is that episode — in
+    /// season 0 with the entry's offset.
+    #[test]
+    fn unnumbered_file_of_a_one_episode_entry_is_its_episode() {
+        let s = Series {
+            tmdb: Some(1),
+            entries: vec![
+                entry(100, "Test Show", 12, (1, 0)),
+                entry(101, "Test Show OVA", 1, (0, 2)),
+            ],
+            ..Default::default()
+        };
+        let p = parse("Test Show Some Subtitle.mp4").best().parsed.clone();
+        let got = s.read_parsed(&p, Some(1));
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].tmdb, Some(SeasonEpisode::new(0, 3)), "{got:?}");
+        // Without the entry, or for an entry of many episodes, no guess.
+        assert!(s.read_parsed(&p, None).is_empty());
+        assert!(s.read_parsed(&p, Some(0)).is_empty());
     }
 
     fn anidb(c: &Projections) -> (u32, u32) {

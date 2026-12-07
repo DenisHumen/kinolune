@@ -1318,7 +1318,10 @@ pub fn search_ranked<E>(
     let mut last: Option<(Ranked, String)> = None;
     // The best ranking seen (score, query, top candidates) for the log.
     let mut seen_best: Option<(f64, String, String)> = None;
+    // Every query sent, for the log: a rejection says what was looked for.
+    let mut tried: Vec<&str> = Vec::new();
     for query in work.titles.iter().take(MAX_QUERIES) {
+        tried.push(query);
         let mut years = vec![year];
         if year.is_some() {
             years.push(None);
@@ -1481,6 +1484,7 @@ pub fn search_ranked<E>(
         query = %chosen.map_or(best_query.as_str(), |m| m.query.as_str()),
         score = chosen.map_or(best_score, |m| m.score),
         candidates = %top,
+        queries = ?tried,
         alt_titles_for = other_titles.len(),
         "search decision: {decision}"
     );
@@ -1932,6 +1936,90 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
                     }
                 }
             }
+            Err(Failure::Fatal(e)) => part.fatal = Some(e),
+            Err(Failure::Transient(e)) => part.error = Some(e),
+        }
+    }
+    // Russian titles TMDB does not know: Shikimori's MAL id and the
+    // Anime-Lists mapping name the TMDB work (BUG-086, ADR-0227).
+    if part.fetched.tmdb.is_none()
+        && part.error.is_none()
+        && part.fatal.is_none()
+        && undecided
+        && !work.frames
+        && part.local.is_none()
+        && let (Some(client), Some(shiki), Some(mappings)) = (
+            providers.tmdb(),
+            providers.shikimori.as_deref(),
+            providers.anime_mappings.as_deref(),
+        )
+        && let Some(title) = work
+            .titles
+            .first()
+            .filter(|t| crate::shikimori_fallback::is_cyrillic(t))
+        && let Ok(results) = shiki.search(title)
+        && let Some(found) = crate::shikimori_fallback::tmdb_by_russian(
+            title,
+            tmdb_kind(&work.query()),
+            &results,
+            mappings,
+        )
+    {
+        let mal = found.mal;
+        let confidence = if found.exact { AUTO } else { ACCEPT };
+        let mut by_id = work.clone();
+        by_id.tmdb_id = found.tmdb;
+        if found.imdb.is_some() {
+            by_id.imdb_id.clone_from(&found.imdb);
+        }
+        by_id.rescore = false;
+        // TMDB specials of a series: the file is an episode of the series,
+        // laid out by its AniDB entry (ADR-0227).
+        let specials = found.specials.map(|anidb| {
+            by_id.kind = "anime".to_owned();
+            LocalAnime {
+                anidb: Some(anidb),
+                anilist: None,
+                mal: u32::try_from(mal).ok(),
+                title: title.clone(),
+                score: confidence,
+                tmdb_tv: found.tmdb.and_then(|id| u32::try_from(id).ok()),
+            }
+        });
+        let mut ignored = json!({});
+        match fetch_tmdb(
+            client,
+            &by_id,
+            Some(mappings),
+            specials.as_ref(),
+            providers.anime_titles.as_deref(),
+            &mut ignored,
+            &mut Vec::new(),
+        ) {
+            Ok(Some((data, _))) => {
+                let ex = &mut part.fetched.explanation;
+                ex["tmdb"] = json!({
+                    "id": data.details.id,
+                    "kind": data.kind.as_str(),
+                    "via": "shikimori",
+                    "mal": mal,
+                });
+                ex["signals"] = serde_json::to_value(MatchSignals {
+                    provider: "shikimori".to_owned(),
+                    title: confidence,
+                    tier: if found.exact { "exact" } else { "prefix" }.to_owned(),
+                    matched_title: data.details.title.clone(),
+                    file_year: work.year,
+                    year: data.details.year().map(i64::from),
+                    file_kind: work.kind.clone(),
+                    kind: data.kind.as_str().to_owned(),
+                    ..Default::default()
+                })
+                .unwrap_or_default();
+                part.fetched.tmdb = Some(data);
+                part.fetched.confidence = Some(confidence);
+            }
+            Ok(None) => {}
             Err(Failure::Fatal(e)) => part.fatal = Some(e),
             Err(Failure::Transient(e)) => part.error = Some(e),
         }
@@ -2732,6 +2820,18 @@ fn apply(
             now
         ],
     )?;
+    // The found record decides the kind (ADR-0227): a work filed as a film
+    // that is a TMDB series (an OVA in its specials) is a series.
+    if fetched
+        .tmdb
+        .as_ref()
+        .is_some_and(|t| t.kind == MediaKind::Tv)
+    {
+        tx.execute(
+            "UPDATE works SET kind = 'show' WHERE id = ?1 AND kind = 'movie'",
+            [target],
+        )?;
+    }
     // A show folder the anime providers recognised is anime (META-032).
     if anime.is_some() {
         tx.execute(
