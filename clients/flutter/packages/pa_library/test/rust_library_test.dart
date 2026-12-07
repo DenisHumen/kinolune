@@ -436,6 +436,75 @@ void main() {
     await opened.library.close();
   });
 
+  group('BUG-078: an existing core database is never swapped for v0', () {
+    /// A data folder whose core database has the library (v0 imported).
+    Future<(String, List<int>)> coreLibrary() async {
+      final dataDir = p.join(tmp.path, 'data');
+      await v0Library(dataDir);
+      await (await openAppLibrary(dataDir)).library.close();
+      final core = File(p.join(dataDir, coreDbFileName));
+      expect(core.existsSync(), isTrue);
+      return (dataDir, core.readAsBytesSync());
+    }
+
+    test('a damaged core database fails after the retries', () async {
+      final (dataDir, _) = await coreLibrary();
+      File(p.join(dataDir, coreDbFileName)).writeAsStringSync('not a db');
+      final v0Path = p.join(dataDir, legacyV0DbFileName);
+
+      await expectLater(
+        openAppLibrary(
+          dataDir,
+          retryDelays: const [Duration.zero, Duration.zero],
+        ),
+        throwsA(
+          isA<LibraryOpenFailure>().having((f) => f.attempts, 'attempts', 3),
+        ),
+      );
+      // No empty v0 library, the backup is where it was.
+      expect(File(v0Path).existsSync(), isFalse);
+      expect(File('$v0Path.v0.bak').existsSync(), isTrue);
+    });
+
+    test('a file busy for a moment opens on a retry', () async {
+      final (dataDir, bytes) = await coreLibrary();
+      final core = File(p.join(dataDir, coreDbFileName));
+      core.writeAsStringSync('not a db');
+      final freed = Future<void>.delayed(
+        const Duration(milliseconds: 50),
+        () => core.writeAsBytesSync(bytes),
+      );
+
+      final opened = await openAppLibrary(
+        dataDir,
+        retryDelays: const [Duration(milliseconds: 300)],
+      );
+      await freed;
+      expect(opened.onRustCore, isTrue);
+      expect(await opened.library.movies().first, hasLength(2));
+      await opened.library.close();
+    });
+
+    test('no native core: an error, not an empty library', () async {
+      final (dataDir, _) = await coreLibrary();
+      await expectLater(
+        openAppLibrary(
+          dataDir,
+          initCore: () async => throw ArgumentError('libpa_frb.so not found'),
+          retryDelays: const [],
+        ),
+        throwsA(
+          isA<LibraryOpenFailure>().having(
+            (f) => f.cause,
+            'cause',
+            isA<ArgumentError>(),
+          ),
+        ),
+      );
+      expect(File(p.join(dataDir, legacyV0DbFileName)).existsSync(), isFalse);
+    });
+  });
+
   test('v0 fallback after a migration moves the backup back', () async {
     final dataDir = p.join(tmp.path, 'data');
     final v0Path = await v0Library(dataDir);

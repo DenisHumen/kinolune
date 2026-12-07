@@ -40,6 +40,7 @@ import 'platform/form_factor.dart';
 import 'platform/libmpv_check.dart';
 import 'platform/performance_profile.dart';
 import 'plus/plus_store.dart';
+import 'screens/library_open_error.dart';
 import 'screens/twitch/twitch_embed_screen.dart';
 import 'screens/twitch/twitch_multiview_screen.dart';
 import 'screens/twitch/twitch_player_screen.dart';
@@ -155,7 +156,8 @@ Future<void> main(List<String> args) async {
   } else {
     // Rust core by default (UI-024); the v0 database is imported on the first
     // start and kept as kinolune.db.v0.bak. v0 is the fallback.
-    final opened = await openAppLibrary(dir.path, rustCore: AppConfig.rustCore);
+    // BUG-078: never an empty library in place of the user's one.
+    final opened = await _openLibrary(dir.path, formFactor);
     library = opened.library;
     rescan = opened.importedV0;
     v0SourceIds = opened.v0SourceIds;
@@ -611,6 +613,31 @@ void _watchLiveNotifications(AppServices services) {
 
 /// CORE-013: the Dart and Rust halves must be the same flavor. A mismatch
 /// is a packaging error: fatal in debug builds, logged in release builds.
+/// Opens the library; while the core database is there but cannot be
+/// opened ([LibraryOpenFailure], BUG-078), shows «Не удалось открыть
+/// медиатеку» and tries again on «Повторить».
+Future<OpenedLibrary> _openLibrary(String dir, FormFactor formFactor) async {
+  for (var attempt = 1; ; attempt++) {
+    try {
+      return await openAppLibrary(dir, rustCore: AppConfig.rustCore);
+    } on LibraryOpenFailure catch (e) {
+      // Goes to the diagnostics log (CORE-008) with the cause.
+      debugPrint('Library not opened: $e');
+      final retry = Completer<void>();
+      runApp(
+        LibraryOpenErrorApp(
+          // A new screen each time: «Повторить» is pressable again.
+          key: ValueKey(attempt),
+          formFactor: formFactor,
+          reason: e.cause,
+          onRetry: retry.complete,
+        ),
+      );
+      await retry.future;
+    }
+  }
+}
+
 void _checkCoreFlavor() {
   final problem = checkCoreFlavor(core.buildFlavor());
   if (problem == null) return;

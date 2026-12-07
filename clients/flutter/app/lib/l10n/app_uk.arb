@@ -738,6 +738,8 @@
   "libraryNoMatches": "Під цей фільтр нічого не підходить",
   "libraryNoMovies": "Фільмів поки немає",
   "libraryNoShows": "Серіалів поки немає",
+  "libraryOpenFailedText": "Ваша медіатека на місці, але застосунок не зміг її відкрити. Закрийте інші вікна Kinolune і повторіть; якщо не допомагає — надішліть звіт із подробицями помилки.",
+  "libraryOpenFailedTitle": "Не вдалося відкрити медіатеку",
   "libraryPlaylistAdded": "Додано до «{name}»",
   "libraryPlaylistAlready": "Уже в «{name}»",
   "libraryPlaylistCount": "{count, plural, one{{count} відео} few{{count} відео} many{{count} відео} other{{count} відео}}",

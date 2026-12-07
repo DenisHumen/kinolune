@@ -35,6 +35,8 @@ export 'src/playback_session.dart'
 export 'src/open_library.dart'
     show
         OpenedLibrary,
+        LibraryOpenFailure,
+        defaultOpenRetryDelays,
         openAppLibrary,
         coreDbFileName,
         legacyV0DbFileName,

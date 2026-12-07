@@ -16,6 +16,7 @@ export 'package:pa_library/pa_library.dart'
         resumePositionMs,
         showContinueTarget,
         OpenedLibrary,
+        LibraryOpenFailure,
         coreDbFileName,
         openAppLibrary,
         RustArtworkCache,
