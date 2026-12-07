@@ -50,6 +50,27 @@ fn pick_exact<'a>(title: &str, results: &'a [AnimeShort]) -> Option<(&'a AnimeSh
     if !exact.is_empty() {
         return (exact.len() == 1).then(|| (exact[0], true));
     }
+    // A part tag written another way (`2` for `S`, `II` for `2`): one short
+    // word differs, all others match in place.
+    let tag = |w: &str| w.chars().count() <= 2;
+    let tagged: Vec<&AnimeShort> = results
+        .iter()
+        .filter(|r| {
+            let ru = russian(r);
+            ru.len() == want.len()
+                && want.len() >= 3
+                && want
+                    .iter()
+                    .zip(&ru)
+                    .filter(|(a, b)| a != b)
+                    .map(|(a, b)| tag(a) && tag(b))
+                    .collect::<Vec<_>>()
+                    == [true]
+        })
+        .collect();
+    if !tagged.is_empty() {
+        return (tagged.len() == 1).then(|| (tagged[0], false));
+    }
     // The last word of a cut title may be cut too.
     let (_, whole) = want.split_last()?;
     if whole.len() < 6 {
@@ -167,6 +188,15 @@ mod tests {
     fn two_equal_titles_are_no_answer() {
         let rs = [result(1, "Тестовый сериал"), result(2, "Тестовый сериал")];
         assert!(pick("Тестовый сериал", &rs).is_none());
+    }
+
+    #[test]
+    fn a_part_tag_written_otherwise_matches_for_review() {
+        let rs = [result(9, "Тестовый сериал S: Подзаголовок части")];
+        let got = pick_exact("Тестовый сериал 2 Подзаголовок части", &rs);
+        assert_eq!(got.map(|(r, exact)| (r.id, exact)), Some((9, false)));
+        // A different word that is not a short tag does not match.
+        assert!(pick_exact("Тестовый сериал другой Подзаголовок части", &rs).is_none());
     }
 
     #[test]
