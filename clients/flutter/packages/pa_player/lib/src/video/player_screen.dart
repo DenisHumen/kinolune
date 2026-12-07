@@ -1818,9 +1818,18 @@ class PlayerScreenState extends State<PlayerScreen>
               // PLAY-022: a click or a tap counts as someone watching.
               // BUG-066: and takes focus back to the player.
               onPointerDown: _onPointerDown,
-              child: MouseRegion(
-                onHover: (_) => osd.show(),
-                cursor: SystemMouseCursors.basic,
+              // BUG-085: the mouse cursor hides with the OSD and comes back
+              // with it when the mouse moves.
+              child: ListenableBuilder(
+                listenable: osd,
+                builder: (context, child) => MouseRegion(
+                  key: const ValueKey('player-cursor'),
+                  onHover: (_) => osd.show(),
+                  cursor: osd.visible
+                      ? SystemMouseCursors.basic
+                      : SystemMouseCursors.none,
+                  child: child,
+                ),
                 child: ValueListenableBuilder<bool>(
                   valueListenable: pip.active,
                   builder: (context, inPip, _) => Stack(
@@ -2324,9 +2333,8 @@ class _ErrorDetailsState extends State<_ErrorDetails> {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: PaTokens.textSecondary);
+    final style = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: PaTokens.textSecondary);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

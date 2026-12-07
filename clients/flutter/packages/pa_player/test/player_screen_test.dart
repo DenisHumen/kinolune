@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,9 +17,8 @@ class _Harness {
       builder: (context) => Scaffold(
         body: Center(
           child: TextButton(
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => screen(request))),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => screen(request))),
             child: const Text('open'),
           ),
         ),
@@ -163,6 +163,29 @@ void main() {
     h.engine.emit((s) => s.copyWith(playing: false));
     await t.pump(const Duration(seconds: 10));
     expect(_osdOpacity(t), 1);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('mouse cursor hides with the OSD, returns on movement', (
+    t,
+  ) async {
+    MouseCursor cursor() => t
+        .widget<MouseRegion>(find.byKey(const ValueKey('player-cursor')))
+        .cursor;
+    await _open(t);
+    expect(cursor(), SystemMouseCursors.basic);
+    await t.pump(const Duration(seconds: 5));
+    await t.pumpAndSettle();
+    expect(_osdOpacity(t), 0);
+    expect(cursor(), SystemMouseCursors.none);
+
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(10, 10));
+    await mouse.moveTo(const Offset(40, 40));
+    await t.pump();
+    expect(_osdOpacity(t), 1);
+    expect(cursor(), SystemMouseCursors.basic);
+    await mouse.removePointer();
     await t.pumpWidget(const SizedBox());
   });
 
