@@ -3068,7 +3068,7 @@ project_alpha/
   - deps: DIST-006 · size: S · parallel: yes · веха: M8 · ref: ручная установка в ВМ Proxmox 2026-11-26 (ISO `0.0.0-ci.7`, UEFI/OVMF, q35, VirtIO SCSI 32 ГБ)
   - done when: golden/teatest первого экрана и проверка в QEMU: «Мова / Language / Язык», «Українська», «Русский» кириллицей на VGA-консоли.
 
-- [ ] **BUG-034** [P3] ОС: в интерфейсах видны старые имена проекта и подсказка Cockpit
+- [x] **BUG-034** [P3] ОС: в интерфейсах видны старые имена проекта и подсказка Cockpit
   - Что: ручная установка в ВМ Proxmox 2026-11-26 (ISO `0.0.0-ci.7`, UEFI/OVMF, q35, VirtIO SCSI 32 ГБ). После входа в консоль: «Activate the web console with: systemctl enable --now cockpit.socket» (стандартная подсказка Fedora, у нас своя админка на `https://<имя>.local`); описание Samba-сервера — «project_alpha NAS»; имя образа `alpha-os` (BUG-031), сервисы в API — `alpha-admin`, `alpha-media`. Убрать подсказку Cockpit (motd/issue) и заменить своей («Панель управления: https://<имя>.local»), строку Samba — «Kinolune OS (<имя>)». Внутренние имена юнитов можно оставить, но то, что видит пользователь в сети, консоли и API `service`, должно говорить «Kinolune».
   - deps: — · size: S · parallel: yes · веха: M8 · ref: ручная установка в ВМ Proxmox 2026-11-26 (ISO `0.0.0-ci.7`, UEFI/OVMF, q35, VirtIO SCSI 32 ГБ)
   - done when: тест образа (`distro/tests`): в `/etc/issue`/motd нет `cockpit`, есть адрес панели; `testparm -s` даёт `server string = Kinolune OS …`; `smbclient -N -L` показывает новое описание.
