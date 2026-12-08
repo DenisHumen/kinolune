@@ -4,9 +4,10 @@
 // hero starts on what the user was watching with «Resume» (from the saved
 // position) and «Details», the sections are rows whose «See all» opens the
 // section, recently added movies and shows share one row, and an empty
-// Home leads to adding a source. The TV's first focus is covered in
-// test/app_test.dart and test/a11y_focus_test.dart.
+// Home leads to adding a source. TV: the remote starts in the menu and Down
+// lands on the main action (also test/a11y_focus_test.dart).
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -17,6 +18,7 @@ import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:kinolune/integration/player.dart';
+import 'package:kinolune/platform/form_factor.dart';
 
 import 'support/test_app.dart';
 
@@ -125,6 +127,18 @@ void main() {
     await t.tap(_key('home-add-source'));
     await settle(t, 6);
     expect(find.text('Add source'), findsWidgets);
+    await _end(t);
+  });
+
+  testWidgets('TV: Down from the menu lands on «Add a source»', (t) async {
+    setSurface(t, const Size(960, 540), dpr: 2);
+    final s = await demoServices(empty: true);
+    await s.completeOnboarding();
+    await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+    await settle(t, 6);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'menu-home');
+    await pressKey(t, LogicalKeyboardKey.arrowDown);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'home-main-action');
     await _end(t);
   });
 }

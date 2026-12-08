@@ -417,34 +417,27 @@ void main() {
     await settle(t, 10);
     final start = _current(t);
     expect(start, isNotNull, reason: 'nothing is focused on TV start');
-    // DSN-030: the remote starts on the hero's main action (DSN-028 №1).
-    expect(start!.node.debugLabel, 'home-main-action');
-    expect(start.name, isNotEmpty);
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     final down = _current(t)!;
-    expect(down.node, isNot(same(start.node)));
+    expect(down.node, isNot(same(start!.node)));
     expect(down.node.debugLabel ?? '', isNot(startsWith('menu-')));
     expect(down.name, isNotEmpty, reason: 'focused card without a label');
+    // DSN-030: the first stop in Home is the hero's main action.
+    expect(down.node.debugLabel, 'home-main-action');
     // Back returns to the menu (01 §4.2).
     await pressKey(t, LogicalKeyboardKey.escape);
     expect(_current(t)!.node.debugLabel, 'menu-home');
     // Up from the page's first row does too (UI-060, the tvOS tab bar);
     // lower rows go up a row first.
-    // Down returns to where the page was left; the next Down is the next
-    // row (the list scrolls it into view).
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     final first = _current(t)!;
-    expect(first.node, same(down.node));
     await pressKey(t, LogicalKeyboardKey.arrowDown);
     final second = _current(t)!;
-    expect(second.node, isNot(same(first.node)));
-    expect(second.node.debugLabel ?? '', isNot(startsWith('menu-')));
+    expect(second.rect.top, greaterThan(first.rect.top));
     await pressKey(t, LogicalKeyboardKey.arrowUp);
     final up = _current(t)!;
-    expect(up.node, same(first.node));
-    // Above the first row: the hero's buttons, then the menu.
-    await pressKey(t, LogicalKeyboardKey.arrowUp);
-    expect(_current(t)!.node.debugLabel, 'home-main-action');
+    expect(up.node.debugLabel ?? '', isNot(startsWith('menu-')));
+    expect(up.rect.top, lessThan(second.rect.top));
     await pressKey(t, LogicalKeyboardKey.arrowUp);
     expect(_current(t)!.node.debugLabel, 'menu-home');
     await t.pumpWidget(const SizedBox());

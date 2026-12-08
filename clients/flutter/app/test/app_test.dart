@@ -285,13 +285,7 @@ void main() {
       );
       await settle(tester);
       expect(find.byType(NavigationBar), findsNothing);
-      // DSN-030: the remote starts on the hero's main action; Up goes to
-      // the Home tab, moving right switches sections.
-      expect(
-        FocusManager.instance.primaryFocus?.debugLabel,
-        'home-main-action',
-      );
-      await pressKey(tester, LogicalKeyboardKey.arrowUp);
+      // The Home tab has initial focus; moving right switches sections.
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'menu-home');
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
       expect(find.text('14 titles'), findsOneWidget);

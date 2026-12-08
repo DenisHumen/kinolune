@@ -8,6 +8,7 @@
 // (docs/qa/redesign-2026-12-09/home/), otherwise the test only renders them.
 //   KINOLUNE_SCREENSHOTS_DIR=/tmp/shots flutter test test/home_v2_screenshots_test.dart
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_screen.dart';
@@ -34,6 +35,8 @@ void main() {
       await t.pumpWidget(testApp(await demoServices(), formFactor: ff));
       await settle(t, 20);
       expect(find.byKey(const ValueKey('home-hero')), findsOneWidget);
+      // TV: Down from the menu lands on the main action.
+      if (ff == FormFactor.tv) await pressKey(t, LogicalKeyboardKey.arrowDown);
       await capture(t, 'after-home-$name');
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
@@ -58,6 +61,8 @@ void main() {
       await t.pumpWidget(testApp(s, formFactor: ff));
       await settle(t, 20);
       expect(find.byType(HomeScreen), findsOneWidget);
+      // TV: Down from the menu lands on the main action.
+      if (ff == FormFactor.tv) await pressKey(t, LogicalKeyboardKey.arrowDown);
       await capture(t, 'after-home-empty-$name');
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);

@@ -19,7 +19,6 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
-import '../shell/section_active.dart';
 import '../services/app_services.dart';
 import '../sources/server_family.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
@@ -85,9 +84,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final _debounce = Debouncer(const Duration(milliseconds: 200));
 
   /// The hero's main button, or «Добавить источник» of an empty Home: the
-  /// first focus on TV (DSN-028 №1).
+  /// first stop of the remote in the page (DSN-028 №1; TV starts in the
+  /// menu, 01 §4.2, and Down lands here).
   final _mainAction = FocusNode(debugLabel: 'home-main-action');
-  bool _tvFocusTried = false;
   StreamSubscription<List<ContinueEntry>>? _continueSub;
   StreamSubscription<List<HomeShelf>>? _shelvesSub;
   Library? _lib;
@@ -142,23 +141,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (focused) _debounce(() => _featured.value = pick);
   }
 
-  /// TV: once the page is ready, the remote starts on its main action
-  /// instead of the menu — unless the user has already moved on.
-  void _takeTvFocus(KDensity d) {
-    if (!d.isTv || _tvFocusTried) return;
-    _tvFocusTried = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !SectionActive.of(context)) return;
-      if (_mainAction.context == null || !_mainAction.canRequestFocus) return;
-      final now = FocusManager.instance.primaryFocus;
-      if (now == null ||
-          now is FocusScopeNode ||
-          now.debugLabel == 'menu-home') {
-        _mainAction.requestFocus();
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final family = Services.of(context).serverFamily;
@@ -180,8 +162,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   showsSnap.data ??
                   const [],
               tracksSnap.data ?? const [],
-              ready:
-                  moviesSnap.hasData && showsSnap.hasData && tracksSnap.hasData,
             ),
           ),
         ),
@@ -193,13 +173,11 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context,
     List<LibraryItem> movies,
     List<LibraryItem> shows,
-    List<LibraryItem> tracks, {
-    required bool ready,
-  }) {
+    List<LibraryItem> tracks,
+  ) {
     final d = KDensity.of(context);
     final l = context.l10n;
     final albums = groupAlbums(l, tracks);
-    if (ready) _takeTvFocus(d);
     if (movies.isEmpty && shows.isEmpty && albums.isEmpty) {
       // LIB-025: only the user's own clips — show them, not "empty".
       final empty = HomeOwnVideosOrEmpty(
