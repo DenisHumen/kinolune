@@ -41,6 +41,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- BUG-097: kinolune:// links go to Dart only on the channel app.kinolune/links (LaunchLinks); Flutter's own deep linking would also turn a link into a route the app does not have. -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
