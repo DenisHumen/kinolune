@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: MPL-2.0
+// TV-008 (partly, with TV-009): Settings → Sources. The sources of the
+// library this Apple TV reads (`sources` of the core), whether each one
+// answers on this network, and the password a source needs on this device
+// (kept in the Keychain through the core). Adding sources and the pairing
+// with a phone are not here yet (TV-008).
+import PACore
+import SwiftUI
+
+@MainActor
+final class SourcesModel: ObservableObject {
+    struct Row: Identifiable, Equatable {
+        var source: LibrarySource
+        /// Result of the last check made here.
+        var check: PlayCheck?
+        var checking = false
+        var id: Int64 { source.id }
+    }
+
+    @Published private(set) var rows: [Row] = []
+    @Published private(set) var error: String?
+    @Published var passwordFor: Row?
+
+    private let library: PlaybackLibrary?
+
+    init(library: PlaybackLibrary?) { self.library = library }
+
+    func load() async {
+        guard let library else {
+            error = "The library is not open."
+            return
+        }
+        let result = await Task.detached { Result { try library.sources() } }.value
+        switch result {
+        case let .success(list):
+            let old = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.check) })
+            rows = list.map { Row(source: $0, check: old[$0.id] ?? nil) }
+            error = nil
+        case let .failure(e):
+            error = PlayerModel.describe(e)
+        }
+    }
+
+    func check(_ id: Int64) async {
+        guard let library, let i = rows.firstIndex(where: { $0.id == id }) else { return }
+        rows[i].checking = true
+        let check = await Task.detached { library.checkSource(id: id) }.value
+        await load()
+        if let j = rows.firstIndex(where: { $0.id == id }) {
+            rows[j].check = check
+            rows[j].checking = false
+        }
+    }
+
+    func setPassword(_ password: String, for id: Int64) async {
+        guard let library else { return }
+        let result = await Task.detached { Result { try library.setSourcePassword(sourceID: id, password: password) } }.value
+        passwordFor = nil
+        await check(id)
+        // After the check: its reload clears the error of the list.
+        if case let .failure(e) = result { error = PlayerModel.describe(e) }
+    }
+
+    /// One line about the state of a source.
+    static func status(of row: Row) -> String {
+        if row.checking { return "Checking…" }
+        switch row.check {
+        case .ready?: return "Connected"
+        case .passwordNeeded?: return "Needs a password"
+        case let .unreachable(details)?: return "Not answering: \(details)"
+        case let .notFound(details)?: return "Not found: \(details)"
+        case let .failed(details)?: return details
+        case nil: break
+        }
+        if row.source.passwordMissing { return "Needs a password on this Apple TV" }
+        if !row.source.enabled { return "Turned off" }
+        switch row.source.online {
+        case true?: return "Connected"
+        case false?: return row.source.lastError ?? "Not answering"
+        case nil: return "Not checked yet"
+        }
+    }
+}
+
+struct SourcesView: View {
+    @StateObject private var model: SourcesModel
+
+    init(library: PlaybackLibrary?) {
+        _model = StateObject(wrappedValue: SourcesModel(library: library))
+    }
+
+    var body: some View {
+        ZStack {
+            List {
+                Section {
+                    if model.rows.isEmpty {
+                        Text(model.error ?? "No sources in this library.")
+                            .foregroundStyle(Theme.Color.textSecondary)
+                            .accessibilityIdentifier("sources-empty")
+                    }
+                    if let error = model.error, !model.rows.isEmpty {
+                        // A failed action (a password the Keychain did not
+                        // take) shows over the rows, not only on an empty list.
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Theme.Color.accentText)
+                            .accessibilityIdentifier("sources-error")
+                    }
+                    ForEach(model.rows) { row in
+                        Button {
+                            if row.source.passwordMissing || row.check.isPasswordNeeded {
+                                model.passwordFor = row
+                            } else {
+                                Task { await model.check(row.id) }
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(row.source.name).font(.headline)
+                                    Spacer()
+                                    Text(row.source.kind.uppercased())
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.Color.textSecondary)
+                                }
+                                Text(row.source.address)
+                                    .font(.callout)
+                                    .foregroundStyle(Theme.Color.textSecondary)
+                                Text(SourcesModel.status(of: row))
+                                    .font(.callout)
+                                    .foregroundStyle(row.source.passwordMissing ? Theme.Color.accentText : Theme.Color.textSecondary)
+                                    .accessibilityIdentifier("source-status-\(row.id)")
+                            }
+                            .padding(.vertical, 6)
+                        }
+                        .accessibilityIdentifier("source-\(row.id)")
+                        .contextMenu {
+                            Button("Check Connection") { Task { await model.check(row.id) } }
+                            Button("Enter Password") { model.passwordFor = row }
+                        }
+                    }
+                } header: {
+                    Text("Sources")
+                } footer: {
+                    Text("Select a source to check it, or to enter its password when it needs one. Hold Select for more. Passwords stay in this Apple TV's Keychain.")
+                }
+            }
+            .disabled(model.passwordFor != nil)
+
+            if let row = model.passwordFor {
+                Color.black.opacity(0.6).ignoresSafeArea()
+                SourcePasswordSheet(
+                    sourceName: row.source.name,
+                    username: row.source.username,
+                    onSubmit: { pw in Task { await model.setPassword(pw, for: row.id) } },
+                    onCancel: { model.passwordFor = nil }
+                )
+            }
+        }
+        .padding(.horizontal, Theme.safeHorizontal)
+        .padding(.vertical, Theme.safeVertical)
+        .background(Theme.Color.bgBase.ignoresSafeArea())
+        .task { await model.load() }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("screen-sources")
+    }
+}
+
+private extension Optional where Wrapped == PlayCheck {
+    var isPasswordNeeded: Bool {
+        if case .passwordNeeded? = self { return true }
+        return false
+    }
+}

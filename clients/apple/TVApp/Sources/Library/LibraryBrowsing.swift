@@ -129,6 +129,14 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
 
     init(path: String) throws {
         browser = try CoreLibraryBrowser.open(path: path)
+        // TV-009: network sources (SMB, WebDAV, …) through the source
+        // manager, with the passwords of the Keychain (CoreSecrets.open at
+        // launch). Local folders play without it.
+        do {
+            try browser.connectSources()
+        } catch {
+            print("Sources not connected: \(error)")
+        }
     }
 
     func home(rowLimit: Int) throws -> HomeContent {

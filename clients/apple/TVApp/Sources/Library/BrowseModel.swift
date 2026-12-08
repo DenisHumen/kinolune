@@ -73,6 +73,13 @@ final class BrowseModel: ObservableObject {
     /// TV-011: the profiles of the open library (nil until it is open).
     var profileService: ProfileService? { library?.profileService }
 
+    /// TV-009: the player's side of the open library (the fixture's
+    /// simulated playback in UI tests).
+    var playback: PlaybackLibrary? {
+        if library is FixtureLibrary { return FixturePlayback.shared }
+        return library as? PlaybackLibrary
+    }
+
     /// One item with its progress, nil if it is gone.
     func item(id: String) async -> TVItem? {
         guard let library else { return nil }

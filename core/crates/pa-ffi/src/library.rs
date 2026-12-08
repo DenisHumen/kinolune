@@ -5,10 +5,11 @@
 //! (`kinolune-core.db`, `pa-catalog`) and returns what the Home, grid and
 //! Detail screens show: Continue Watching with Up Next, recently added
 //! movies and shows, all movies and shows, the episodes of a show, one item
-//! and its genres. It only reads; scanning, sources, metadata and progress
-//! writes come with later tasks (TV-008, TV-009).
+//! and its genres. Playing items — their files through the stream proxy,
+//! progress writes, sources and their passwords — is in `media.rs`
+//! (TV-009); scanning and metadata come with later tasks.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use pa_catalog as c;
 
@@ -158,7 +159,15 @@ pub struct LibraryContinueItem {
 /// The library database, opened for reading by the screens.
 #[derive(uniffi::Object)]
 pub struct CoreLibraryBrowser {
-    pub(crate) catalog: c::Catalog,
+    pub(crate) catalog: Arc<c::Catalog>,
+    /// Serves files of every source to the stream proxy (TV-009).
+    pub(crate) opener: Arc<c::SourceOpener>,
+    /// The loopback proxy, started by the first `play_target`.
+    pub(crate) proxy: Mutex<Option<pa_proxy::Proxy>>,
+    /// The source manager after `connect_sources` (TV-009, TV-008).
+    pub(crate) sources: Mutex<Option<Arc<pa_sources::SourceManager>>>,
+    /// Seek previews (PLAY-009), opened on first use.
+    pub(crate) trickplay: Mutex<Option<Arc<pa_trickplay::Trickplay>>>,
 }
 
 fn list(v: Vec<c::Item>) -> Vec<LibraryItem> {
@@ -184,7 +193,14 @@ impl CoreLibraryBrowser {
         let catalog = c::Catalog::open(&path).map_err(|e| LibraryBrowseError::Unavailable {
             details: e.to_string(),
         })?;
-        Ok(Arc::new(Self { catalog }))
+        let catalog = Arc::new(catalog);
+        Ok(Arc::new(Self {
+            opener: Arc::new(c::SourceOpener::new(Arc::clone(&catalog))),
+            catalog,
+            proxy: Mutex::new(None),
+            sources: Mutex::new(None),
+            trickplay: Mutex::new(None),
+        }))
     }
 
     /// Continue Watching with Up Next, latest first.

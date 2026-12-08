@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* TV-009: Russian strings of the player, the source password sheet and */
+/* Sources (the rest of the tvOS app is still English, TV localisation). */
+
+/* Detail */
+"Play" = "Смотреть";
+"Resume" = "Продолжить";
+"This library can't play here" = "Эта медиатека не воспроизводится здесь";
+
+/* Player OSD */
+"Paused" = "Пауза";
+"Ends at %@" = "Закончится в %@";
+"Skip Intro" = "Пропустить заставку";
+"Skip Recap" = "Пропустить «Ранее в сериале»";
+"Skip Credits" = "Пропустить титры";
+"Skip Preview" = "Пропустить анонс";
+"Up Next" = "Далее";
+"Starts in %lld s" = "Начнётся через %lld с";
+"This title can't be played" = "Не удаётся воспроизвести";
+"Back" = "Назад";
+
+/* Player panel */
+"Info" = "Инфо";
+"Subtitles" = "Субтитры";
+"Audio" = "Аудио";
+"Video" = "Видео";
+"Off" = "Выкл.";
+"Delay %@ s" = "Задержка %@ с";
+"No audio tracks" = "Нет звуковых дорожек";
+"Normal speed" = "Обычная скорость";
+"Source: %@" = "Источник: %@";
+
+/* Source password */
+"Enter the password for «%@»" = "Введите пароль для источника «%@»";
+"The source did not accept this password. Try again." = "Источник не принял этот пароль. Попробуйте ещё раз.";
+"This library came from another device. Its passwords stay there, so Apple TV asks once and keeps the password in its Keychain." = "Медиатека пришла с другого устройства, а пароли остались там. Apple TV спросит пароль один раз и сохранит его в Связке ключей.";
+"User: %@" = "Пользователь: %@";
+"Password" = "Пароль";
+"Save" = "Сохранить";
+"Cancel" = "Отмена";
+
+/* Settings → Sources */
+"Library" = "Медиатека";
+"Sources" = "Источники";
+"Connections and passwords" = "Подключение и пароли";
+"No sources in this library." = "В этой медиатеке нет источников.";
+"Check Connection" = "Проверить подключение";
+"Enter Password" = "Ввести пароль";
+"Select a source to check it, or to enter its password when it needs one. Hold Select for more. Passwords stay in this Apple TV's Keychain." = "Нажмите на источник, чтобы проверить его или ввести пароль, если он нужен. Удерживайте кнопку для других действий. Пароли хранятся в Связке ключей этой Apple TV.";
