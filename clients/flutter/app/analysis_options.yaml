@@ -19,6 +19,7 @@ analyzer:
     - lib/l10n/app_localizations*.dart
     - macos/**
     - windows/**
+    - ios/**
 
 linter:
   # The lint rules applied to this project can be customized in the

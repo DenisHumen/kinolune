@@ -72,10 +72,14 @@ void main() {
     expect((await call('load', 'k')).errorCode, 'unavailable');
   });
 
-  test('only Android has a store in this package', () {
+  test('only Android and iOS have a platform store', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     expect(platformSecretsSupported, isFalse);
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    expect(platformSecretsSupported, isFalse);
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(platformSecretsSupported, isTrue);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     expect(platformSecretsSupported, isTrue);
     debugDefaultTargetPlatformOverride = null;
   });
