@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: MPL-2.0
+// TV-011: the profile picker, PIN pads, locked Settings and App Lock of
+// ProfileModel over the made-up household (FixtureProfiles, the core's
+// rules); the core's own ProfileService over PACore on a fresh database;
+// the Kinolune+ rows through Entitlements.
+import XCTest
+@testable import TVApp
+
+@MainActor
+final class ProfileModelTests: XCTestCase {
+    private func defaults(appLock: Bool = false) -> UserDefaults {
+        let name = "tv-profiles-test-\(UUID().uuidString)"
+        let store = UserDefaults(suiteName: name)!
+        addTeardownBlock { store.removePersistentDomain(forName: name) }
+        if appLock { store.set(true, forKey: ProfileModel.Key.appLock) }
+        return store
+    }
+
+    private func model(
+        _ service: FixtureProfiles = .household(),
+        appLock: Bool = false
+    ) async -> ProfileModel {
+        let model = ProfileModel(defaults: defaults(appLock: appLock))
+        await model.start(service: service)
+        return model
+    }
+
+    private func pinRequest(_ model: ProfileModel) -> ProfileModel.PinRequest? {
+        if case let .pin(request) = model.gate { return request }
+        return nil
+    }
+
+    private func profile(_ id: Int64, in model: ProfileModel) -> TVProfile {
+        model.profiles.first { $0.id == id }!
+    }
+
+    func testThePickerCoversTheAppWhenThereAreTwoProfiles() async {
+        let household = await model()
+        XCTAssertEqual(household.gate, .picker(cancellable: false))
+        XCTAssertEqual(household.profiles.count, 3)
+
+        let single = await model(.single())
+        XCTAssertNil(single.gate)
+        XCTAssertFalse(single.settingsLocked)
+    }
+
+    func testThePickerAtLaunchCanBeTurnedOff() async {
+        let store = defaults()
+        store.set(false, forKey: ProfileModel.Key.pickerAtLaunch)
+        let model = ProfileModel(defaults: store)
+        await model.start(service: FixtureProfiles.household())
+        XCTAssertNil(model.gate)
+    }
+
+    func testAKidProfileIsEnteredWithoutItsPin() async {
+        let model = await model()
+        var changed = 0
+        model.onProfileChanged = { changed += 1 }
+        await model.choose(profile(FixtureProfiles.kidID, in: model))
+        XCTAssertNil(model.gate)
+        XCTAssertEqual(model.active?.id, FixtureProfiles.kidID)
+        XCTAssertEqual(changed, 1)
+        XCTAssertTrue(model.settingsLocked)
+    }
+
+    func testLeavingAKidProfileAsksTheParentPinFirst() async {
+        let model = await model(.household(kidActive: true))
+        await model.choose(profile(FixtureProfiles.guestID, in: model))
+        let request = try! XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(request.purpose, .parent(then: profile(FixtureProfiles.guestID, in: model)))
+
+        // The kid's own PIN is not a parent PIN.
+        await model.submit(FixtureProfiles.kidPin, for: request)
+        XCTAssertEqual(model.pinError, "Wrong PIN.")
+        XCTAssertEqual(model.active?.id, FixtureProfiles.kidID)
+
+        await model.submit(FixtureProfiles.parentPin, for: request)
+        XCTAssertNil(model.gate)
+        XCTAssertEqual(model.active?.id, FixtureProfiles.guestID)
+        XCTAssertFalse(model.settingsLocked)
+    }
+
+    func testTheParentProfileAsksOnlyItsOwnPin() async {
+        let service = FixtureProfiles.household(kidActive: true)
+        let model = await model(service)
+        await model.choose(profile(FixtureProfiles.parentID, in: model))
+        let request = try! XCTUnwrap(pinRequest(model))
+        guard case .profile = request.purpose else { return XCTFail("\(request.purpose)") }
+        // Asking was not a wrong try.
+        XCTAssertEqual(service.pinState().failures, 0)
+        await model.submit(FixtureProfiles.parentPin, for: request)
+        XCTAssertEqual(model.active?.id, FixtureProfiles.parentID)
+        XCTAssertNil(model.gate)
+    }
+
+    func testCancellingAPadGoesBackToThePicker() async {
+        let model = await model(.household(kidActive: true))
+        await model.choose(profile(FixtureProfiles.guestID, in: model))
+        XCTAssertNotNil(pinRequest(model))
+        model.cancel()
+        XCTAssertEqual(model.gate, .picker(cancellable: false))
+    }
+
+    func testFiveWrongPinsLockEveryPad() async {
+        var now = Date(timeIntervalSince1970: 1_000_000)
+        let service = FixtureProfiles.household(kidActive: true, now: { now })
+        let model = await model(service)
+        await model.choose(profile(FixtureProfiles.guestID, in: model))
+        let request = try! XCTUnwrap(pinRequest(model))
+        for _ in 0 ..< 4 {
+            await model.submit("9999", for: request)
+            XCTAssertNil(model.lockedUntil)
+        }
+        await model.submit("9999", for: request)
+        XCTAssertEqual(model.lockedUntil, now.addingTimeInterval(30))
+        // The right PIN is not even checked while the wait runs.
+        XCTAssertTrue(service.verifyParentPin(FixtureProfiles.parentPin).locked)
+        now = now.addingTimeInterval(31)
+        XCTAssertTrue(service.verifyParentPin(FixtureProfiles.parentPin).ok)
+    }
+
+    func testSettingsOfAKidProfileNeedTheParentPinUntilLeft() async {
+        let model = await model(.household(kidActive: true))
+        await model.choose(profile(FixtureProfiles.kidID, in: model))
+        XCTAssertTrue(model.settingsLocked)
+        let pad = try! XCTUnwrap(model.settingsPad)
+        XCTAssertEqual(pad.purpose, .settings)
+        await model.submit("9999", for: pad)
+        XCTAssertTrue(model.settingsLocked)
+        await model.submit(FixtureProfiles.parentPin, for: pad)
+        XCTAssertFalse(model.settingsLocked)
+        XCTAssertNil(model.settingsPad)
+        XCTAssertTrue(try model.service!.parentAuthorized(token: nil) == false)
+
+        model.lockSettings()
+        XCTAssertTrue(model.settingsLocked)
+    }
+
+    func testAppLockAsksAPinAtLaunchAndOnReturn() async {
+        let model = await model(appLock: true)
+        let request = try! XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(request.purpose, .appLock)
+        XCTAssertFalse(request.cancellable)
+        await model.submit("9999", for: request)
+        XCTAssertEqual(model.pinError, "Wrong PIN.")
+        await model.submit(FixtureProfiles.parentPin, for: request)
+        // Then the picker, as at every launch with several profiles.
+        XCTAssertEqual(model.gate, .picker(cancellable: false))
+        await model.choose(profile(FixtureProfiles.parentID, in: model))
+        let confirm = try! XCTUnwrap(pinRequest(model))
+        await model.submit(FixtureProfiles.parentPin, for: confirm)
+        XCTAssertNil(model.gate)
+
+        model.enteredBackground()
+        XCTAssertEqual(pinRequest(model)?.purpose, .appLock)
+    }
+
+    func testAppLockCoversAnOpenPickerOrPadOnReturn() async {
+        let model = await model(appLock: true)
+        let lock = try! XCTUnwrap(pinRequest(model))
+        await model.submit(FixtureProfiles.parentPin, for: lock)
+        await model.choose(profile(FixtureProfiles.parentID, in: model))
+        await model.submit(FixtureProfiles.parentPin, for: try! XCTUnwrap(pinRequest(model)))
+        XCTAssertNil(model.gate)
+
+        // Settings → Switch Profile, then the app is left.
+        model.showPicker()
+        model.enteredBackground()
+        let again = try! XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(again.purpose, .appLock)
+        XCTAssertFalse(again.cancellable)
+        // Choosing the current profile is not a way past App Lock.
+        model.cancel()
+        XCTAssertEqual(pinRequest(model)?.purpose, .appLock)
+        await model.submit(FixtureProfiles.parentPin, for: again)
+        XCTAssertEqual(model.gate, .picker(cancellable: true))
+
+        model.cancel()
+        XCTAssertNil(model.gate)
+    }
+
+    func testAppLockCoversAnOpenPadOnReturn() async {
+        let model = await model(.household(kidActive: true), appLock: true)
+        await model.submit(FixtureProfiles.kidPin, for: try! XCTUnwrap(pinRequest(model)))
+        await model.choose(profile(FixtureProfiles.kidID, in: model))
+        XCTAssertNil(model.gate)
+
+        // Settings → Switch Profile → Guest: the parent-PIN pad, then the app is left.
+        model.showPicker()
+        await model.choose(profile(FixtureProfiles.guestID, in: model))
+        let parent = try! XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(parent.purpose, .parent(then: profile(FixtureProfiles.guestID, in: model)))
+        model.enteredBackground()
+        let lock = try! XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(lock.purpose, .appLock)
+        XCTAssertFalse(lock.cancellable)
+        await model.submit(FixtureProfiles.kidPin, for: lock)
+        // Back to the picker: the switch asks the parent PIN again.
+        XCTAssertEqual(model.gate, .picker(cancellable: true))
+        XCTAssertEqual(model.active?.id, FixtureProfiles.kidID)
+    }
+
+    func testAppLockNeedsAParentPinAndOnlyAParentTurnsItOff() async {
+        let single = await model(.single())
+        single.setAppLock(true)
+        XCTAssertFalse(single.appLockEnabled)
+
+        let model = await model()
+        await model.choose(profile(FixtureProfiles.guestID, in: model))
+        model.setAppLock(true)
+        XCTAssertTrue(model.appLockEnabled)
+        model.setAppLock(false)
+        XCTAssertTrue(model.appLockEnabled)
+        let pad = try! XCTUnwrap(model.settingsPad)
+        XCTAssertEqual(pad.purpose, .disableAppLock)
+        await model.submit(FixtureProfiles.parentPin, for: pad)
+        XCTAssertFalse(model.appLockEnabled)
+        XCTAssertNil(model.settingsPad)
+    }
+
+    func testTheFixtureLibraryFollowsTheKidProfile() throws {
+        let profiles = FixtureProfiles.household()
+        let library = FixtureLibrary(profiles: profiles)
+        XCTAssertEqual(try library.movies().count, FixtureLibrary.movieList.count)
+        _ = try profiles.switchProfile(id: FixtureProfiles.kidID, pin: nil, parentToken: nil)
+        XCTAssertEqual(try library.movies().count, FixtureLibrary.kidMovieCount)
+        XCTAssertEqual(try library.shows().count, FixtureLibrary.kidShowCount)
+        XCTAssertNil(try library.item(id: "m14"))
+        XCTAssertNotNil(try library.item(id: "m1"))
+        XCTAssertEqual(profiles.status().sources, [])
+    }
+
+    func testSourceStatusTellsAnOldErrorFromACurrentOne() {
+        let scanned = Date(timeIntervalSince1970: 2_000)
+        var source = TVSourceStatus(id: 1, name: "S", kind: "smb", uri: "smb://h/s", lastScanFinished: scanned)
+        XCTAssertEqual(StatusView.state(of: source), "Scanned " + StatusView.format(scanned))
+        source.lastError = "timed out"
+        source.lastErrorAt = scanned.addingTimeInterval(-60)
+        XCTAssertFalse(source.unreachable)
+        source.lastErrorAt = scanned.addingTimeInterval(60)
+        XCTAssertTrue(source.unreachable)
+        XCTAssertEqual(StatusView.state(of: source), "Unreachable: timed out")
+        XCTAssertEqual(StatusView.state(of: TVSourceStatus(id: 2, name: "N", kind: "local", uri: "file:///")),
+                       "Not scanned")
+    }
+
+    // The core's profiles over PACore: a fresh library has one profile
+    // without a PIN, no parent PIN, nothing locked.
+    func testCoreProfilesOfAFreshLibrary() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tv-profiles-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = dir.appendingPathComponent(CoreLibrary.databaseFileName).path
+        let library = try CoreLibrary(path: path)
+        let service = try XCTUnwrap(library.profileService)
+        let profiles = try service.profiles()
+        XCTAssertEqual(profiles.count, 1)
+        XCTAssertFalse(profiles[0].hasPin)
+        XCTAssertFalse(try service.hasParentPin())
+        XCTAssertTrue(try service.parentAuthorized(token: nil))
+        XCTAssertEqual(try service.switchProfile(id: profiles[0].id, pin: nil, parentToken: nil).id, profiles[0].id)
+        XCTAssertThrowsError(try service.switchProfile(id: 999, pin: nil, parentToken: nil)) { error in
+            XCTAssertEqual(error as? ProfileSwitchError, .notFound)
+        }
+        let status = try service.status()
+        XCTAssertEqual(status.databasePath, path)
+        XCTAssertEqual(status.movies, 0)
+        XCTAssertEqual(status.sources, [])
+        XCTAssertFalse(try service.pinState().locked)
+    }
+}
+
+final class EntitlementsTests: XCTestCase {
+    func testLocalFreeAllowsNothing() {
+        for feature in PlusFeature.allCases {
+            XCTAssertFalse(LocalFree().allows(feature), feature.rawValue)
+        }
+        XCTAssertEqual(PlusSettings.state(of: .remoteRelay, in: LocalFree()), "Needs Kinolune+")
+        XCTAssertEqual(PlusSettings.state(of: .cloudSync, in: GrantedEntitlements(features: [.cloudSync])), "Included")
+    }
+
+    /// The stable names of pa-runtime `Feature::ALL` (ADR-0136 §2).
+    func testFeatureNamesMatchTheCore() {
+        XCTAssertEqual(
+            PlusFeature.allCases.map(\.rawValue),
+            ["remote_relay", "cloud_sync", "push", "provider_quota", "ai", "beta_channel", "cosmetics"]
+        )
+    }
+}

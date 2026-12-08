@@ -67,7 +67,13 @@ final class TVAppUITests: XCTestCase {
         for _ in 0 ..< tabs.count - 1 { remote.press(.right) }
         XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
 
+        // TV-011: Storage is below Profile, About, Sounds and Kinolune+;
+        // the remote scrolls the list down to it.
         let clear = app.buttons["settings-clear-cache"]
+        XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
+        for _ in 0 ..< 20 where !clear.hasFocus {
+            remote.press(.down)
+        }
         XCTAssertTrue(clear.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["settings-library-items"].exists)
         XCTAssertTrue(app.buttons["settings-cache-size"].exists)
