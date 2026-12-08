@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use common::{Env, content, open, put, test_copy_config};
 use pa_catalog::{ItemRef, SourceOpener};
 use pa_jobs::{Conditions, JobState, Network};
-use pa_offline::{DownloadOptions, DownloadState, Selection, TARGET};
+use pa_offline::{CopyConfig, DownloadOptions, DownloadState, Selection, TARGET};
 use pa_vfs::{ByteSource, VfsPath};
 
 const MOVIE: &str = "Movies/Dune (2021)/Dune.2021.1080p.WEB-DL.mkv";
@@ -272,6 +272,55 @@ fn pause_resume_and_cancel() {
     env.offline.control(job, "cancel").unwrap();
     // The running handler sees the cancel at its next chunk and deletes its
     // folder; a loaded machine may take longer than a fixed sleep.
+    let tmp = env.offline_dir.join(".tmp").join(format!("job-{job}"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while tmp.exists() {
+        assert!(Instant::now() < deadline, "{tmp:?} left");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(driver);
+    assert!(env.offline.downloads().unwrap().is_empty());
+}
+
+/// BUG-089: a cancel that lands while a chunk is being read removes the job
+/// row, so the checkpoint after that chunk fails (the row is gone) and the
+/// run ends as a retry, not an interruption. The temp folder still goes.
+#[test]
+fn a_cancel_during_a_read_leaves_no_temp_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = open(
+        dir.path(),
+        CopyConfig {
+            // A checkpoint after every chunk: the one after the held read.
+            checkpoint_every: Duration::ZERO,
+            ..test_copy_config()
+        },
+    );
+    put(&env.share, MOVIE, &content(3_000_000, 3));
+    env.scan();
+    env.ctl.throttle_ms.store(5, Ordering::SeqCst);
+    let job = env
+        .offline
+        .download(&Selection::Item(movie(&env)), &DownloadOptions::default())
+        .unwrap()[0];
+    let driver = env.queue.start();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while env.queue.get(job).unwrap().bytes_done < 200_000 {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // The handler is inside a read, past its stop check.
+    env.ctl.hold_reads.store(true, Ordering::SeqCst);
+    while !env.ctl.held.load(Ordering::SeqCst) {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    env.offline.control(job, "cancel").unwrap();
+    assert!(
+        env.queue.get(job).is_err(),
+        "the cancel removes the job row"
+    );
+    env.ctl.hold_reads.store(false, Ordering::SeqCst);
     let tmp = env.offline_dir.join(".tmp").join(format!("job-{job}"));
     let deadline = Instant::now() + Duration::from_secs(10);
     while tmp.exists() {

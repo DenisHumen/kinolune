@@ -37,6 +37,10 @@ pub struct Control {
     pub prepare_pending: AtomicU64,
     /// `prepare` fails as a server whose transcode failed.
     pub prepare_fails: AtomicBool,
+    /// While set, reads wait (after setting `held`) until it is cleared.
+    pub hold_reads: AtomicBool,
+    /// A read is waiting on `hold_reads`.
+    pub held: AtomicBool,
 }
 
 impl Control {
@@ -71,6 +75,10 @@ impl ByteSource for ShareFile {
         self.ctl.check()?;
         if self.first.swap(false, Ordering::SeqCst) {
             self.ctl.first_reads.lock().unwrap().push(offset);
+        }
+        while self.ctl.hold_reads.load(Ordering::SeqCst) {
+            self.ctl.held.store(true, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(2));
         }
         let ms = self.ctl.throttle_ms.load(Ordering::SeqCst);
         if ms > 0 {
