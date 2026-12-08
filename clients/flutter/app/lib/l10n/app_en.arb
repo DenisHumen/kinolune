@@ -3233,13 +3233,37 @@
   "libraryMenuDownload": "Download",
   "libraryMenuEditMetadata": "Edit metadata",
   "libraryMenuFavorite": "Add to favorites",
+  "libraryMenuGoToShow": "Go to show",
+  "@libraryMenuGoToShow": {
+    "description": "Long-press menu of an episode: open the page of its show."
+  },
   "libraryMenuLinkCopied": "Link copied",
   "libraryMenuMarkUnwatched": "Mark as unwatched",
   "libraryMenuMarkWatched": "Mark as watched",
+  "libraryMenuNoTrailer": "No trailer found",
+  "@libraryMenuNoTrailer": {
+    "description": "Long-press menu: snack bar when «Trailer» finds none."
+  },
   "libraryMenuPlaylist": "Add to playlist",
+  "libraryMenuResume": "Resume",
+  "@libraryMenuResume": {
+    "description": "Long-press menu: quick button that resumes a started movie or episode."
+  },
+  "libraryMenuShare": "Share",
+  "@libraryMenuShare": {
+    "description": "Long-press menu: quick button that opens the system share menu with the kinolune:// link."
+  },
   "libraryMenuSoon": "soon",
   "@libraryMenuSoon": {
     "description": "Mark of a context menu entry that is not available yet."
+  },
+  "libraryMenuTrailer": "Trailer",
+  "@libraryMenuTrailer": {
+    "description": "Long-press menu: quick button that plays the trailer full screen."
+  },
+  "libraryMenuTrailerSearching": "Looking for the trailer…",
+  "@libraryMenuTrailerSearching": {
+    "description": "Long-press menu: snack bar while «Trailer» looks for one."
   },
   "libraryMenuUnfavorite": "Remove from favorites",
   "libraryMovieCount": "{count, plural, one{{count} title} other{{count} titles}}",
