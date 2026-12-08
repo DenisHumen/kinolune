@@ -191,8 +191,10 @@ class ClaimTest(unittest.TestCase):
         self.assertEqual(code, claim.EXIT_OK)
         self.assertIn("fix/BUG-001-crash", out)
         code, out, _ = run_claim(self.fake(), id_="BUG-001", scope="lib", dry_run=True)
-        self.assertIn("fix/BUG-001-crash-on-start", out)
-        self.assertNotIn("p1", out)
+        # The [P1] marker stays out of the slug. Check the branch itself: the
+        # temp folder in `out` may contain "p1" by chance (`/tmp/tmp1…`).
+        self.assertIn("-b fix/BUG-001-crash-on-start origin/main", out)
+        self.assertNotIn("-p1", out)
 
     def test_lost_race(self):
         other = {"number": 41, "title": "feat(repo): y [REPO-002]", "headRefName": "feat/REPO-002-y"}
