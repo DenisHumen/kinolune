@@ -14,7 +14,33 @@
 | `just roadmap next --json` | Машиночитаемый список для запуска волн агентов |
 | `just roadmap issues sync` | Dry run: какие issues `good first issue` создать и закрыть (GitHub не меняется) |
 | `just roadmap issues sync --apply` | Применить план: создать недостающие issues и закрыть устаревшие |
+| `just roadmap claim ID [--slug S] [--summary T] [--dry-run]` | Занять задачу: worktree, ветка, коммит-заявка, push и draft PR (REPO-016, ниже) |
 | `just roadmap test` | Unit-тесты инструмента |
+
+## Занять задачу: `claim` (REPO-016)
+
+Открытый draft PR с `[ID]` в заголовке — единственная отметка «в работе» (ROADMAP §0.2): в самом
+`ROADMAP.md` статус не ведётся, поэтому заявка не правит общие файлы и не даёт конфликтов. `claim`
+делает такую заявку за секунды, ещё до первой строки кода:
+
+1. `git fetch origin`; ROADMAP читается из `origin/main` (`--file PATH` — из файла);
+2. отказ (код 1), если задачи нет, она сделана, отменена, `(owner)`, `(blocked: …)` с незакрытым
+   блокером, у неё открыты `deps`, есть открытый PR с `[ID]` в заголовке или веткой `тип/ID-…`, есть
+   удалённая ветка `*/ID-*`, путь worktree уже занят;
+3. `git worktree add <worktree> -b <type>/<ID>-<slug> origin/main`, пустой коммит
+   `chore: claim [ID]` с `-s` (и трейлерами из `--trailer`), `git push -u`, `gh pr create --draft`
+   с заголовком `<type>(<scope>): <summary> [ID]` и телом «заявка»;
+4. повторный `gh pr list`: если за эти секунды задачу занял чужой PR с меньшим номером — код 3,
+   свой PR нужно закрыть.
+
+По умолчанию: type `feat` (`fix` для `BUG-*`), scope — workstream в нижнем регистре (для `BUG-*` и
+`DEC-*` — обязательный `--scope`), slug — латинские слова названия (лучше задать `--slug`),
+summary — slug словами (лучше задать `--summary`), worktree — `.claude/worktrees/<ID>` в основном
+клоне. `--dry-run` делает все проверки и печатает команды, ничего не меняя. Draft PR не запускает
+тяжёлый CI: workflow стартуют на `opened`, но job с проверкой `draft == false` пропускаются.
+
+Все вызовы `git` и `gh` идут через одну функцию `run`, тесты (`test_claim.py`) подменяют её и не
+трогают ни git, ни GitHub.
 
 ## Good first issues (COMM-004)
 
