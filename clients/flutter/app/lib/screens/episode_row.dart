@@ -712,7 +712,8 @@ class ShowChip extends StatelessWidget {
           duration: KMotion.focus,
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 12 : 16,
-            vertical: compact ? 6 : 8,
+            // A tab is at least 48 px high to touch (a11y).
+            vertical: compact ? 6 : 10,
           ),
           // DSN-030: the selected tab is a lighter capsule on the glass,
           // the focused one the focus fill of the palette.
