@@ -371,7 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
                 (d.isTv ? 12 : 6),
             onSeeAll: () => widget.onOpenSection?.call(3),
-            seeAllTileWidth: d.albumWidth,
+            seeAllTileWidth: d.landscapeWidth,
             itemBuilder: (context, i) => AlbumCard(
               width: d.albumWidth,
               seed: albums[i].artSeed,
@@ -457,7 +457,7 @@ class _BooksRow extends StatelessWidget {
         itemCount: list.length,
         height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
         onSeeAll: onSeeAll,
-        seeAllTileWidth: d.albumWidth,
+        seeAllTileWidth: d.landscapeWidth,
         itemBuilder: (context, i) => BookCard(
           book: list[i],
           width: d.albumWidth,
@@ -669,7 +669,7 @@ class _PosterShelf extends StatelessWidget {
             (d.isTv ? 12 : 6),
         onSeeAll: onSeeAll,
         // TV: «Все» ends the row (no header link there).
-        seeAllTileWidth: d.posterWidth,
+        seeAllTileWidth: d.landscapeWidth,
         itemBuilder: (context, i) => PosterCard(
           item: items[i],
           width: d.posterWidth,
