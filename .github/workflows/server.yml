@@ -41,6 +41,7 @@ on:
       - "core/crates/pa-cloud/**"
       - "core/crates/pa-discovery/**"
       - "core/crates/pa-dlna/**"
+      - "core/crates/pa-endpoints/**"
       - "core/crates/pa-flavor/**"
       - "core/crates/pa-imagecache/**"
       - "core/crates/pa-iroh/**"
