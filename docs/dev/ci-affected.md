@@ -13,8 +13,9 @@ Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roa
 **Полный набор, как раньше:** push в `main`, расписание (ночные прогоны), ручной запуск
 (`workflow_dispatch`), `merge_group` и вызов из другого workflow (`release-app.yml`,
 `prebuilt.yml`, `apple-core.yml` → `libmpv.yml`). Фильтры путей у push не менялись. У workflow
-без push-триггера (`android-core`, `apple-core`, `linux-packages`, `soak`, `site`) сети после
+без push-триггера (`android-core`, `linux-packages`, `soak`, `site`) сети после
 слияния нет, их защищают проверки ниже: «CI paths in sync» и проверка лимита 300 файлов.
+`apple-core` с CI-014 идёт целиком каждую ночь.
 
 ## Что идёт на PR, а что — после слияния
 
@@ -28,6 +29,8 @@ Flutter), clippy, rustfmt, «FRB bindings up to date», GPL canary, hygiene, roa
 | `rust.yml`: rustfmt, clippy | весь воркспейс | весь воркспейс |
 | `rust.yml`: nextest и доктесты | изменённые крейты и все, кто от них зависит (`tools/ci/rust_impacted.py`) | весь воркспейс |
 | `rust.yml`: тесты на Windows и macOS | если затронут `pa-vfs`, `pa-secrets` или `pa-log` | всегда |
+| `server.yml`: образы amd64 и arm64 (FFmpeg из исходников, тесты транскода) | только при изменении `server/`, `packaging/server/`, `tools/ffmpeg/`, `Cargo.*`, toolchain или workflow (CI-014); бинарники и установка — при любом входе | всегда |
+| `apple-core.yml` | job `plan` выбирает: xcframework (ядро `crate:pa-ffi`), TVApp, libmpv, плеер, AudioKit, плагин — по своим входам (CI-014) | push-триггера нет; каждую ночь и вручную — всё |
 | `dco`, `hygiene` (с проверкой лимита 300 файлов) | на каждом PR | `hygiene` — да |
 
 Отдельных задач-«гейтов» больше нет. С #567 каждый PR запускал около 16 задач «Affected by this
