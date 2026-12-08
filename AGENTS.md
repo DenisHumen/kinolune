@@ -35,12 +35,14 @@
    ```
    Задачи `(owner)` и `(blocked: DEC-…)` не брать.
 2. Прочитайте «Что», «done when» и `ref:` задачи, ADR по теме и правила §0.3–0.5 ROADMAP.
-3. Отдельный worktree и ветка от свежего `main`:
+3. Займите задачу одной командой — она сразу создаёт worktree, ветку от свежего `origin/main`, пустой подписанный коммит-заявку, push и draft PR (открытый draft PR с `[ID]` в заголовке и есть отметка «в работе»):
    ```bash
-   git worktree add ../pa-CORE-012 -b feat/CORE-012-hlc-clock origin/main
+   just roadmap claim CORE-012 --slug hlc-clock --summary "add HLC clock and LWW merge" \
+     --trailer "Co-Authored-By: <агент> <email>"
+   # то же без just: python3 tools/roadmap/roadmap.py claim CORE-012 …; сначала можно --dry-run
    ```
-   Ветка `<type>/<ID>-<slug>`, type ∈ `feat|fix|docs|ci|build|chore|test|refactor|perf`. Несколько задач в одном PR — ветка по первому ID, все ID в заголовке.
-4. Сразу откройте draft PR (он «занимает» задачу): заголовок `<type>(<scope>): <summary> [<ID>]`, тело — по [шаблону](.github/pull_request_template.md).
+   `claim` читает ROADMAP из `origin/main` и отказывает (код 1), если задача сделана, `(owner)`, `(blocked: …)`, у неё открыты `deps`, уже есть открытый PR с `[ID]` или удалённая ветка `*/<ID>-*`. Код 3 — две заявки разошлись на секунды и первая чужая: закройте свой PR и возьмите другую задачу. Worktree по умолчанию — `.claude/worktrees/<ID>` в основном клоне (`--worktree` меняет путь). Ветка `<type>/<ID>-<slug>`, type ∈ `feat|fix|docs|ci|build|chore|test|refactor|perf` (по умолчанию `feat`, для `BUG-*` — `fix`, и scope нужно указать `--scope`). Несколько задач в одном PR — заявка по первому ID, остальные ID допишите в заголовок.
+4. Сразу после заявки работайте в созданном worktree; тело draft PR дополните по [шаблону](.github/pull_request_template.md) (`gh pr edit`). Без `claim` (нет `gh`) — вручную: `git worktree add … -b <ветка> origin/main`, пустой коммит `git commit -s --allow-empty -m "chore: claim [<ID>]"`, push, `gh pr create --draft` с заголовком `<type>(<scope>): <summary> [<ID>]`.
 5. Меняйте только каталоги своего workstream (ROADMAP §0.4). Горячие файлы (§0.5: корневые `Cargo.toml`, `.justfile`, `pubspec.yaml`, роутер, `.arb`, `ROADMAP.md`) — только минимальные добавляющие правки по правилам таблицы. Новые записи в `.arb` и `tools/qa/catalog_allowlist.txt` вставляйте на их место по сортировке, не в конец: `tools/dev/sort-shared-files --fix` (CI проверяет, подробно — [docs/dev/shared-files.md](docs/dev/shared-files.md)). Нужна правка в чужом каталоге — минимальная и с пометкой в PR.
 6. В том же PR отметьте `[x]` только у своей задачи. Новая работа — новая задача в конце своего раздела отдельным коммитом `docs(roadmap): add <ID>`.
 7. Перед готовностью: rebase на `origin/main`, все проверки ниже зелёные, в описании PR честно указано, что проверено и на каких платформах, а что нет.

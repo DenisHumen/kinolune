@@ -46,7 +46,7 @@
    git worktree add ../pa-CORE-012 -b feat/CORE-012-hlc-clock origin/main
    ```
    Имя ветки: `<type>/<ID>-<slug>`, где type ∈ `feat|fix|docs|ci|build|chore|test|refactor|perf`.
-3. **Сразу открыть draft PR**, чтобы занять задачу. Заголовок — Conventional Commits с ID в конце: `feat(sync): add HLC clock and LWW merge [SYNC-001]`. Scope — имя workstream в нижнем регистре (`core`, `net`, `lib`, `meta`, `play`, `play-and`, `play-apl`, `play-dsk`, `ui`, `tv`, `sync`, `srv`, `mus`, `twi`, `dist`, `dsn`, `pkg`, `qa`, `docs`, `legal`, `site`, `comm`, `repo`, `ci`).
+3. **Сразу открыть draft PR**, чтобы занять задачу; шаги 2–3 одной командой — `just roadmap claim <ID> --slug … --summary …` (REPO-016, `tools/roadmap/README.md`). Заголовок — Conventional Commits с ID в конце: `feat(sync): add HLC clock and LWW merge [SYNC-001]`. Scope — имя workstream в нижнем регистре (`core`, `net`, `lib`, `meta`, `play`, `play-and`, `play-apl`, `play-dsk`, `ui`, `tv`, `sync`, `srv`, `mus`, `twi`, `dist`, `dsn`, `pkg`, `qa`, `docs`, `legal`, `site`, `comm`, `repo`, `ci`).
 4. **Коммиты с DCO:** `git commit -s`. Строка `Signed-off-by` — от человека, который отвечает за вклад (у агентов — владелец или контрибьютор, запустивший агента). Дополнительно можно указать трейлер `Co-Authored-By` агента.
 5. **В том же PR отметить чекбокс своей задачи** (`- [ ]` → `- [x]`) в этом файле. Менять можно только строку своей задачи. Если по ходу появилась новая работа, добавить новую задачу в конец своего workstream со следующим свободным ID отдельным коммитом `docs(roadmap): add <ID>`.
 6. **Маленькие PR.** Ориентир — до ~400 изменённых строк рукописного кода (сгенерированный код и фикстуры не считаются). Если задача разрастается, её нужно разбить (п. 0.1).
@@ -272,10 +272,11 @@ project_alpha/
   - Что: запрос владельца 2026-11-20 — отдельная страница с прогресс-баром и статусом каждой задачи: не начато, в работе (открытый PR с `[ID]` или веткой `тип/ID-…`), сделано, но не проверено (проверки задачи в `docs/qa/test-catalog.md` не все ✅), готово. `roadmap.py page --out DIR` пишет `index.html` (без внешних ресурсов, светлая и тёмная тема, телефон, фильтр и поиск) и `README.md` (GitHub и мобильное приложение); workflow `progress.yml` обновляет orphan-ветку `progress` после push в `main`, событий PR, по расписанию и вручную, только при изменении содержимого. `main` не трогается.
   - deps: REPO-012 · size: M · parallel: yes · веха: M0 · ref: tools/roadmap/README.md
   - done when: unit-тесты классификации статусов и обоих рендереров зелёные, в HTML нет внешних URL кроме PR и задач; zizmor без замечаний; страница собрана на текущем `main` с реальным `gh pr list`.
-- [ ] **REPO-016** Занять задачу одной командой: `just roadmap claim <ID>`
+- [x] **REPO-016** Занять задачу одной командой: `just roadmap claim <ID>`
   - Что: запрос владельца 2026-12-08 — несколько агентов на разных машинах не должны браться за одну задачу, а документы в репозитории всегда актуальны. `roadmap.py claim <ID> [--slug] [--type] [--scope] [--dry-run]` отказывает, если задача сделана, отменена, `(owner)`, `(blocked: …)`, у неё открыты `deps`, есть открытый PR с `[ID]` в заголовке или удалённая ветка `*/<ID>-*`; иначе создаёт worktree и ветку `<type>/<ID>-<slug>` от `origin/main`, пустой подписанный коммит-заявку, push и draft PR «заявка». Вызовы `git`/`gh` внедряемые, тесты без настоящих `git` и `gh`. AGENTS.md «Как взять задачу» и `tools/roadmap/README.md` — через `claim`. Разбор CI: пропускают ли PR только с документами тяжёлые job (paths-фильтры) — предложение владельцу, required checks и branch protection не меняются.
   - deps: REPO-012 · size: S · parallel: yes · веха: M0 · ref: tools/roadmap/README.md
   - done when: unit-тесты отказов и порядка команд `claim` зелёные; `claim --dry-run` на текущем `main` печатает план; AGENTS.md и README инструмента описывают `claim`; в PR — разбор CI для PR только с документами.
+  - Сделано 2026-12-08 (feat/REPO-016-claim): `tools/roadmap/claim.py`, подкоманда `roadmap.py claim`, рецепт `just roadmap claim`, тесты `tools/roadmap/test_claim.py` (отказы, порядок команд, dry run, гонка двух заявок, сбой команды); AGENTS.md шаги 3–4, README инструмента, §0.3 п. 3. Разбор CI — в PR. Не проверено: настоящая заявка без `--dry-run` через `claim` (этот PR открыт вручную до появления команды).
 
 ### 3.2. CI — сборка и проверки
 
