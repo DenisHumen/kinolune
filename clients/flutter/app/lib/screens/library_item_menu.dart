@@ -13,8 +13,9 @@
 // core (QA-015). Signed in to Trakt (SYNC-011), a movie or show can be
 // added to or removed from the Trakt watchlist, and watched marks reach
 // Trakt too. A restricted (kid) profile gets no editing and no removal.
-// The library cannot delete titles or files yet, so there is no entry for
-// that.
+// «Удалить» (LIB-029) deletes the files of the item from its source (to
+// the source's trash by default) after a confirmation that lists them; it
+// is not shown when the source is read only or the library cannot delete.
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +38,7 @@ import '../widgets/format.dart' show episodeCode;
 import '../widgets/long_press_menu.dart';
 import 'fix_match_dialog.dart';
 import 'library_lists_ui.dart';
+import 'media_delete_ui.dart';
 import 'playback.dart';
 import 'routes.dart';
 
@@ -54,6 +56,7 @@ enum LibraryItemAction {
   details,
   copyLink,
   deleteDownload,
+  deleteMedia,
 }
 
 /// Actions that need [LibraryLists] (LIB-010).
@@ -65,6 +68,7 @@ const _notForKids = {
   LibraryItemAction.editMetadata,
   LibraryItemAction.personal,
   LibraryItemAction.deleteDownload,
+  LibraryItemAction.deleteMedia,
 };
 
 /// Shows the menu of [item] opened at [position] (global) and runs the
@@ -79,6 +83,13 @@ Future<void> showLibraryItemMenu(
   final services = Services.read(context);
   final watched = badge?.state == WatchState.watched;
   final lists = libraryListsOf(context);
+  // LIB-029: deleting files needs a writable source. Asked first and
+  // awaited last, so it runs alongside the other lookups (it is cached
+  // per source and bounded by a short wait).
+  final kid = services.profileControl.restricted;
+  final deletableCheck = kid
+      ? Future.value(false)
+      : canDeleteMedia(services.library, item);
   final favorite = await _isFavorite(lists, item);
   if (!context.mounted) return;
   // NET-019: a copy of a network item (a show: every episode) when the
@@ -86,7 +97,6 @@ Future<void> showLibraryItemMenu(
   final offline = services.offline;
   final downloaded = offline?.stateOf(item.id)?.state == OfflineState.done;
   final marks = watchMarksOf(services.library);
-  final kid = services.profileControl.restricted;
   final soon = {
     if (marks == null) LibraryItemAction.markUnwatched,
     if (lists == null) ..._needLists,
@@ -104,6 +114,8 @@ Future<void> showLibraryItemMenu(
   // The preview: how far a movie is, where a show goes on.
   final peek = await _peek(services.library, item, badge);
   if (!context.mounted) return;
+  final deletable = await deletableCheck;
+  if (!context.mounted) return;
   bool shown(LibraryItemAction a) => !(kid && _notForKids.contains(a));
   LongPressMenuAction<LibraryItemAction> entry(LibraryItemAction a) =>
       LongPressMenuAction(
@@ -113,7 +125,9 @@ Future<void> showLibraryItemMenu(
         label: _label(l, a, favorite: favorite, listed: listed),
         enabled: !soon.contains(a),
         note: soon.contains(a) ? l.libraryMenuSoon : null,
-        destructive: a == LibraryItemAction.deleteDownload,
+        destructive:
+            a == LibraryItemAction.deleteDownload ||
+            a == LibraryItemAction.deleteMedia,
       );
   List<LongPressMenuAction<LibraryItemAction>> group(
     List<LibraryItemAction> actions,
@@ -163,7 +177,10 @@ Future<void> showLibraryItemMenu(
       ]),
       group([if (!downloaded) LibraryItemAction.download]),
       group([LibraryItemAction.editMetadata]),
-      group([if (downloaded) LibraryItemAction.deleteDownload]),
+      group([
+        if (downloaded) LibraryItemAction.deleteDownload,
+        if (deletable) LibraryItemAction.deleteMedia,
+      ]),
     ],
   );
   if (chosen == null || !context.mounted) return;
@@ -195,6 +212,8 @@ Future<void> showLibraryItemMenu(
       await downloadItem(context, item);
     case LibraryItemAction.deleteDownload:
       await confirmDeleteDownload(context, item.id, item.title);
+    case LibraryItemAction.deleteMedia:
+      await confirmDeleteMedia(context, item);
     case LibraryItemAction.personal:
       await moveItemToPersonal(context, item);
     case LibraryItemAction.traktWatchlist:
@@ -316,6 +335,7 @@ IconData _icon(
   LibraryItemAction.details => Icons.info_outline_rounded,
   LibraryItemAction.copyLink => Icons.link_rounded,
   LibraryItemAction.deleteDownload => Icons.delete_outline_rounded,
+  LibraryItemAction.deleteMedia => Icons.delete_forever_outlined,
 };
 
 String _label(
@@ -338,6 +358,7 @@ String _label(
   LibraryItemAction.details => l.libraryMenuDetails,
   LibraryItemAction.copyLink => l.libraryMenuCopyLink,
   LibraryItemAction.deleteDownload => l.offlineActionDelete,
+  LibraryItemAction.deleteMedia => l.libraryDeleteAction,
 };
 
 /// Plays a movie from its saved position; a show from its episode in

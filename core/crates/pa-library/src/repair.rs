@@ -81,6 +81,11 @@ fn check_file(path: &Path) -> Option<Vec<String>> {
     if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) == 0 {
         return None;
     }
+    // Not an SQLite file at all (BUG-078): nothing to repair from; opening
+    // fails as before and the app says so instead of an empty library.
+    if !has_sqlite_header(path) {
+        return None;
+    }
     let conn = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -89,6 +94,15 @@ fn check_file(path: &Path) -> Option<Vec<String>> {
     let _ = conn.busy_timeout(crate::BUSY_TIMEOUT);
     let problems = quick_check(&conn);
     (!problems.is_empty()).then_some(problems)
+}
+
+/// The file starts with the SQLite magic `SQLite format 3\0`.
+fn has_sqlite_header(path: &Path) -> bool {
+    use std::io::Read;
+    let mut magic = [0u8; 16];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut magic))
+        .is_ok_and(|()| &magic == b"SQLite format 3\0")
 }
 
 /// Copies the database to `<name>.pre-migration` when this build has
@@ -204,7 +218,10 @@ fn rebuild(path: &Path, old: &Path) -> Result<(Vec<TableRepair>, usize), Error> 
     conn.pragma_update(None, "journal_mode", "WAL")?;
     // The same schema version as the damaged file, so the rows fit; the
     // pending migrations run afterwards as on any start.
-    let version = schema_version(&src).unwrap_or_else(crate::latest_version);
+    // BUG-078: without a readable schema there is nothing to save; a new
+    // empty library in its place would look like a lost one.
+    let version = schema_version(&src)
+        .ok_or_else(|| Error::Io("the damaged library has no readable schema".to_owned()))?;
     crate::migrate_until(&mut conn, Some(version))?;
     conn.pragma_update(None, "foreign_keys", false)?;
 

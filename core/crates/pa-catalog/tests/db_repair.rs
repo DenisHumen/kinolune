@@ -201,3 +201,27 @@ fn a_copy_is_made_before_migrations() {
         "the copy has the old schema"
     );
 }
+
+/// BUG-078: a file that is not a database at all is not "repaired" into an
+/// empty library: opening fails and the file stays as it was.
+#[test]
+fn a_file_that_is_not_a_database_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    std::fs::write(&db, "not a db").unwrap();
+    assert!(Catalog::open(&db).is_err());
+    assert_eq!(std::fs::read_to_string(&db).unwrap(), "not a db");
+    let copies = std::fs::read_dir(dir.path())
+        .unwrap()
+        .filter(|e| {
+            let n = e
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .into_owned();
+            n.contains(".corrupt-") || n.contains(".recovering-")
+        })
+        .count();
+    assert_eq!(copies, 0);
+}
