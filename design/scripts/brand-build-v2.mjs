@@ -20,6 +20,7 @@
 
 import { mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { crc32, deflateSync, constants as Z } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { ico, APP_ID, APP_NAME } from './brand-build.mjs';
@@ -45,6 +46,49 @@ const svgDoc = (w, h, body, defs = '') =>
 export function png(svg, width, { fonts = false } = {}) {
   const r = new Resvg(svg, { fitTo: { mode: 'width', value: width }, font: { loadSystemFonts: fonts, defaultFontFamily: 'DejaVu Sans' } });
   return Buffer.from(r.render().asPng());
+}
+
+/**
+ * Opaque PNG (colour type 2, RGB, no alpha channel) flattened on `bg`: the App Store rejects a
+ * marketing icon that has an alpha channel even when every pixel is opaque (ITMS-90717, BUG-092).
+ * Rows use the Up filter and zlib's Z_RLE strategy: it never touches the match hash, so the bytes
+ * are the same on every CPU and `--check` stays reproducible on CI.
+ */
+export function pngOpaque(svg, width, bg = PALETTE.bg) {
+  const img = new Resvg(svg, { fitTo: { mode: 'width', value: width } }).render();
+  const { width: w, height: h } = img;
+  const px = img.pixels; // RGBA, premultiplied
+  const back = [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16));
+  const rgb = Buffer.alloc(w * h * 3);
+  for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
+    const t = 255 - px[i + 3];
+    for (let c = 0; c < 3; c++) rgb[j + c] = Math.min(255, px[i + c] + Math.round((back[c] * t) / 255));
+  }
+  const stride = w * 3;
+  const raw = Buffer.alloc(h * (stride + 1));
+  for (let y = 0; y < h; y++) {
+    const o = y * (stride + 1);
+    raw[o] = 2; // Up
+    for (let x = 0; x < stride; x++) raw[o + 1 + x] = (rgb[y * stride + x] - (y ? rgb[(y - 1) * stride + x] : 0)) & 255;
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8); // 8-bit, RGB, deflate, adaptive filters, no interlace
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw, { level: 9, memLevel: 8, windowBits: 15, strategy: Z.Z_RLE })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 
 // ---------------------------------------------------------------- compositions shared by both concepts
@@ -304,11 +348,13 @@ export async function exportAll(k, root) {
   const small = m.small('light');
   const pick = (s) => (s <= 32 ? inset(small, 960) : inset(icon.light));
 
-  // Apple: iOS / iPadOS asset catalog (full bleed, the system applies the mask) …
+  // Apple: iOS / iPadOS asset catalog (full bleed, the system applies the mask). Opaque RGB
+  // without an alpha channel: App Store Connect rejects the marketing icon otherwise (BUG-092);
+  // the dark and tinted variants are full-bleed tiles too, so they are flattened the same way …
   const ios = 'apple/ios/AppIcon.appiconset';
-  put(`${ios}/AppIcon-1024.png`, png(full.light, 1024));
-  put(`${ios}/AppIcon-1024-dark.png`, png(full.dark, 1024));
-  put(`${ios}/AppIcon-1024-tinted.png`, png(full.tinted, 1024));
+  put(`${ios}/AppIcon-1024.png`, pngOpaque(full.light, 1024));
+  put(`${ios}/AppIcon-1024-dark.png`, pngOpaque(full.dark, 1024));
+  put(`${ios}/AppIcon-1024-tinted.png`, pngOpaque(full.tinted, 1024));
   put(`${ios}/Contents.json`, appIconContents);
   // … Icon Composer / Liquid Glass sources: three unmasked layers per appearance …
   for (const mode of MODES) {

@@ -3308,7 +3308,7 @@ project_alpha/
   - Что: если приложение не запущено, `xcrun simctl openurl booted "kinolune://search?q=…"` запускает его, но после выбора профиля поиск не открывается; при запущенном приложении та же ссылка работает. Похоже, ссылка из `connectionOptions.urlContexts` приходит до того, как Dart подписался на канал `app.kinolune/links`, или очередь `AppLinkQueue` сбрасывается экраном выбора профиля.
   - deps: UI-038 · size: S · parallel: yes · веха: M5 · ref: UI-038, ADR-0117
   - done when: widget-тест очереди ссылок с экраном выбора профиля; в симуляторе холодная ссылка открывает поиск.
-- [ ] **BUG-092** [P3] iOS: иконка 1024 px с альфа-каналом — App Store отклонит загрузку
+- [x] **BUG-092** [P3] iOS: иконка 1024 px с альфа-каналом — App Store отклонит загрузку
   - Что: `AppIcon-1024.png` (и `-dark`, `-tinted`) в `design/brand/export/apple/ios/AppIcon.appiconset` и в раннере `clients/flutter/app/ios/Runner/Assets.xcassets` — PNG RGBA (тип цвета 6), хотя все пиксели непрозрачные. App Store Connect отклоняет маркетинговую иконку с альфа-каналом (ITMS-90717). На отладочные сборки, симулятор и CI не влияет. Чинить в генераторе `design/scripts/brand-build-v2.mjs` (функция `png` отдаёт RGBA от resvg): для иконок iOS писать RGB без альфы, затем `npm run brand:v2` и копию в раннер.
   - deps: — · size: S · parallel: yes · веха: M5 · ref: UI-038, PKG
   - done when: `file AppIcon-1024.png` показывает RGB без альфы в экспорте и в раннере; `npm run brand:v2:check` зелёный.

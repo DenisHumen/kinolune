@@ -2,9 +2,12 @@
 // Unit tests for the logo v2 export (DSN-027) and its copies in the app trees: `npm test` in design/.
 
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
-import { CURRENT, exportAll } from '../brand-build-v2.mjs';
+import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
+import { CURRENT, exportAll, pngOpaque } from '../brand-build-v2.mjs';
 import { plan } from '../brand-apply.mjs';
 import { APP_ID } from '../brand-build.mjs';
 
@@ -43,6 +46,32 @@ test('macOS iconset, iOS appearances and Linux hicolor sizes', () => {
     assert.deepEqual(pngSize(get(`linux/icons/hicolor/${s}x${s}/apps/${APP_ID}.png`)), [s, s]);
   }
   get(`linux/icons/hicolor/symbolic/apps/${APP_ID}-symbolic.svg`);
+});
+
+// PNG colour type (IHDR byte 25): 2 = RGB, 6 = RGBA.
+const pngColorType = (b) => b[25];
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const IOS_ICONS = ['AppIcon-1024.png', 'AppIcon-1024-dark.png', 'AppIcon-1024-tinted.png'];
+
+test('iOS marketing icons are RGB without alpha, here and in the Flutter runner (BUG-092, ITMS-90717)', async () => {
+  for (const f of IOS_ICONS) {
+    const b = get(`apple/ios/AppIcon.appiconset/${f}`);
+    assert.deepEqual(pngSize(b), [1024, 1024], f);
+    assert.equal(pngColorType(b), 2, `${f} must be RGB (colour type 2)`);
+    const runner = await readFile(path.join(REPO, 'clients/flutter/app/ios/Runner/Assets.xcassets/AppIcon.appiconset', f));
+    assert.ok(runner.equals(Buffer.from(b)), `runner copy of ${f} differs from design/brand/export`);
+  }
+});
+
+test('pngOpaque flattens transparency on the background colour', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"><rect width="2" height="2" fill="#ff0000"/></svg>';
+  const b = pngOpaque(svg, 4, '#102030');
+  assert.deepEqual(pngSize(b), [4, 2]);
+  assert.equal(pngColorType(b), 2);
+  const idat = b.subarray(41, 41 + b.readUInt32BE(33));
+  const raw = inflateSync(idat);
+  // first row: filter byte, then 4 RGB pixels: two red, two background.
+  assert.deepEqual([...raw.subarray(1, 13)], [255, 0, 0, 255, 0, 0, 0x10, 0x20, 0x30, 0x10, 0x20, 0x30]);
 });
 
 test('tvOS brand assets: layered icons and top shelf with the sizes Xcode expects', () => {
