@@ -1,26 +1,244 @@
 {
-  "$description": "Palette derivation (DSN-024, docs/design/palette-v2.md «Требование 1», п. 2): colour roles that every palette in palettes/* gets from its base roles by formula instead of by hand, so a palette stays one file of base colours. tokens-build and validate-tokens compute them per palette; a palette file must not set them. Formula: \"color\" is a reference to a palette role, \"alpha\" a number in [0, 1] or a reference to a number token; the result is that colour with its alpha multiplied by \"alpha\". The default themes (semantic.tokens.json, themes/*) are not derived.",
+  "$description": "Palette derivation (DSN-024, DSN-030; docs/design/palette-v2.md «Требование 1», п. 2): every colour role a palette (palettes/*) does not set is computed from its six base roles (bg.base, bg.elevated, text.primary, text.secondary, accent.default, text.link; optional status.*) by these formulas, so a palette stays one file. Leaves run in file order and may use roles derived above them. Forms: {\"color\", \"alpha\"} — the colour with its alpha multiplied; {\"mix\": [a, b, w], \"alpha\"?} — w of b mixed into a in OKLab; {\"contrast\": [candidates], \"on\"} — the candidate with the highest WCAG contrast on `on`. The same recipe builds the light variant of each palette (<name>-light) from base roles moved in OKLCH (derive.mjs lightVariant). tokens-build and validate-tokens compute them per palette; a palette file must not set them. The default themes (semantic.tokens.json, themes/*) are not derived.",
+  "bg": {
+    "elevated-2": {
+      "$derive": {
+        "mix": [
+          "{bg.elevated}",
+          "{text.primary}",
+          0.06
+        ]
+      },
+      "$description": "surface + 6 % text (OKLab)"
+    },
+    "sunken": {
+      "$derive": {
+        "mix": [
+          "{bg.base}",
+          "#000000",
+          0.18
+        ]
+      },
+      "$description": "bg + 18 % black in OKLab (≈ 35 % in sRGB; behind video, the light variant keeps the dark one)"
+    },
+    "hover": {
+      "$derive": {
+        "color": "{text.primary}",
+        "alpha": 0.08
+      },
+      "$description": "text @ 8 %"
+    },
+    "selected": {
+      "$derive": {
+        "color": "{text.primary}",
+        "alpha": 0.16
+      },
+      "$description": "text @ 16 %"
+    }
+  },
+  "text": {
+    "tertiary": {
+      "$derive": {
+        "mix": [
+          "{text.secondary}",
+          "{bg.base}",
+          0.04
+        ]
+      },
+      "$description": "muted + 4 % bg (OKLab, opaque): a shade quieter than muted, ≥ 4.5:1 on every surface (UI-021: small captions)"
+    },
+    "on-accent": {
+      "$derive": {
+        "contrast": [
+          "{bg.base}",
+          "{text.primary}"
+        ],
+        "on": "{accent.default}"
+      },
+      "$description": "bg or text, whichever reads better on the accent"
+    }
+  },
+  "border": {
+    "subtle": {
+      "$derive": {
+        "color": "{text.primary}",
+        "alpha": 0.12
+      },
+      "$description": "text @ 12 % (glass edge)"
+    },
+    "strong": {
+      "$derive": {
+        "color": "{text.primary}",
+        "alpha": 0.24
+      },
+      "$description": "text @ 24 %"
+    }
+  },
+  "accent": {
+    "pressed": {
+      "$derive": {
+        "mix": [
+          "{accent.default}",
+          "{text.primary}",
+          0.14
+        ]
+      },
+      "$description": "accent + 14 % text (OKLab): lighter in the dark variant, darker in the light one — away from the label"
+    },
+    "subtle": {
+      "$derive": {
+        "mix": [
+          "{accent.default}",
+          "{bg.base}",
+          0.72
+        ]
+      },
+      "$description": "accent + 72 % bg"
+    }
+  },
+  "state": {
+    "progress-track": {
+      "$derive": {
+        "color": "{text.primary}",
+        "alpha": 0.24
+      },
+      "$description": "text @ 24 %"
+    }
+  },
+  "focus": {
+    "fill": {
+      "$derive": {
+        "color": "{text.primary}",
+        "alpha": 1
+      },
+      "$description": "text"
+    },
+    "label": {
+      "$derive": {
+        "color": "{bg.base}",
+        "alpha": 1
+      },
+      "$description": "bg"
+    },
+    "ring": {
+      "$derive": {
+        "color": "{accent.default}",
+        "alpha": 1
+      },
+      "$description": "accent"
+    }
+  },
   "glass": {
     "thin": {
-      "tint": { "$derive": { "color": "{bg.elevated}", "alpha": "{glass.thin.opacity}" }, "$description": "surface @ opacity (45 %)" },
-      "highlight": { "$derive": { "color": "{text.primary}", "alpha": 0.12 }, "$description": "1 px edge: text @ 12 %" },
-      "sheen": { "$derive": { "color": "{text.primary}", "alpha": 0.14 }, "$description": "top sheen: text @ 14 %" },
-      "fallback": { "$derive": { "color": "{bg.elevated}", "alpha": 0.85 }, "$description": "no blur: surface @ 85 %" },
-      "shadow-color": { "$derive": { "color": "{bg.sunken}", "alpha": 0.35 }, "$description": "shadow: deepest bg @ 35 %" }
+      "tint": {
+        "$derive": {
+          "color": "{bg.elevated}",
+          "alpha": "{glass.thin.opacity}"
+        },
+        "$description": "surface @ opacity (45 %)"
+      },
+      "highlight": {
+        "$derive": {
+          "color": "{text.primary}",
+          "alpha": 0.12
+        },
+        "$description": "1 px edge: text @ 12 %"
+      },
+      "sheen": {
+        "$derive": {
+          "color": "{text.primary}",
+          "alpha": 0.14
+        },
+        "$description": "top sheen: text @ 14 %"
+      },
+      "fallback": {
+        "$derive": {
+          "color": "{bg.elevated}",
+          "alpha": 0.85
+        },
+        "$description": "no blur: surface @ 85 %"
+      },
+      "shadow-color": {
+        "$derive": {
+          "color": "{bg.sunken}",
+          "alpha": 0.35
+        },
+        "$description": "shadow: deepest bg @ 35 %"
+      }
     },
     "regular": {
-      "tint": { "$derive": { "color": "{bg.elevated}", "alpha": "{glass.regular.opacity}" }, "$description": "surface @ opacity (50 %)" },
-      "highlight": { "$derive": { "color": "{text.primary}", "alpha": 0.14 }, "$description": "1 px edge: text @ 14 %" },
-      "sheen": { "$derive": { "color": "{text.primary}", "alpha": 0.16 }, "$description": "top sheen: text @ 16 %" },
-      "fallback": { "$derive": { "color": "{bg.elevated}", "alpha": 0.92 }, "$description": "no blur: surface @ 92 %" },
-      "shadow-color": { "$derive": { "color": "{bg.sunken}", "alpha": 0.45 }, "$description": "shadow: deepest bg @ 45 %" }
+      "tint": {
+        "$derive": {
+          "color": "{bg.elevated}",
+          "alpha": "{glass.regular.opacity}"
+        },
+        "$description": "surface @ opacity (50 %)"
+      },
+      "highlight": {
+        "$derive": {
+          "color": "{text.primary}",
+          "alpha": 0.14
+        },
+        "$description": "1 px edge: text @ 14 %"
+      },
+      "sheen": {
+        "$derive": {
+          "color": "{text.primary}",
+          "alpha": 0.16
+        },
+        "$description": "top sheen: text @ 16 %"
+      },
+      "fallback": {
+        "$derive": {
+          "color": "{bg.elevated}",
+          "alpha": 0.92
+        },
+        "$description": "no blur: surface @ 92 %"
+      },
+      "shadow-color": {
+        "$derive": {
+          "color": "{bg.sunken}",
+          "alpha": 0.45
+        },
+        "$description": "shadow: deepest bg @ 45 %"
+      }
     },
     "thick": {
-      "tint": { "$derive": { "color": "{bg.elevated}", "alpha": "{glass.thick.opacity}" }, "$description": "surface @ opacity (55 %)" },
-      "highlight": { "$derive": { "color": "{text.primary}", "alpha": 0.16 }, "$description": "1 px edge: text @ 16 %" },
-      "sheen": { "$derive": { "color": "{text.primary}", "alpha": 0.18 }, "$description": "top sheen: text @ 18 %" },
-      "fallback": { "$derive": { "color": "{bg.elevated}", "alpha": 0.95 }, "$description": "no blur: surface @ 95 %" },
-      "shadow-color": { "$derive": { "color": "{bg.sunken}", "alpha": 0.55 }, "$description": "shadow: deepest bg @ 55 %" }
+      "tint": {
+        "$derive": {
+          "color": "{bg.elevated}",
+          "alpha": "{glass.thick.opacity}"
+        },
+        "$description": "surface @ opacity (55 %)"
+      },
+      "highlight": {
+        "$derive": {
+          "color": "{text.primary}",
+          "alpha": 0.16
+        },
+        "$description": "1 px edge: text @ 16 %"
+      },
+      "sheen": {
+        "$derive": {
+          "color": "{text.primary}",
+          "alpha": 0.18
+        },
+        "$description": "top sheen: text @ 18 %"
+      },
+      "fallback": {
+        "$derive": {
+          "color": "{bg.elevated}",
+          "alpha": 0.95
+        },
+        "$description": "no blur: surface @ 95 %"
+      },
+      "shadow-color": {
+        "$derive": {
+          "color": "{bg.sunken}",
+          "alpha": 0.55
+        },
+        "$description": "shadow: deepest bg @ 55 %"
+      }
     }
   }
 }

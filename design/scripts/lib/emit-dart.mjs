@@ -146,6 +146,88 @@ ${f.map((x) => `        ${x.name}: ${x.name} ?? this.${x.name},`).join('\n')}
 `;
 }
 
+/**
+ * Colour schemes (DSN-030): the themes (dark, light) and both variants of every palette
+ * (`<name>`, `<name>-light`) as values of one class. Its fields are the tokens that depend on
+ * the theme plus the theme-independent colour tokens a palette changes (accent, its label,
+ * the deepest background…), so a widget never mixes PaTokens colours with a palette.
+ * PaPalette pairs the variants of a palette with their glass.
+ */
+function emitColorScheme(model) {
+  const pals = model.palettes ?? [];
+  const COLOURISH = new Set(['color', 'shadow', 'gradient']);
+  const extra = model.constant.filter((e) => COLOURISH.has(e.type) && pals.some((pl) => pl.entries.some((x) => x.p === e.p)));
+  const list = [...model.byTheme, ...extra];
+  const def = (e) => e.value ?? e.values[model.themes[0]];
+  const variants = [
+    ...model.themes.map((t) => ({ name: t, id: t, val: (e) => e.value ?? e.values[t] })),
+    ...pals.map((pl) => ({ name: pl.name, id: camelName(pl.name), val: (e) => pl.entries.find((x) => x.p === e.p)?.value ?? def(e) })),
+  ];
+  checkNames(variants.map((v) => [v.name, v.id]), new Set(['values', 'of', 'brightness']), 'PaColorScheme name');
+  const fields = list.map((e) => `  /// \`${e.p}\`\n  final ${TYPE[e.type]} ${camelName(e.p)};`).join('\n');
+  const ctor = `  const PaColorScheme._({\n    required this.brightness,\n${list.map((e) => `    required this.${camelName(e.p)},`).join('\n')}\n  });`;
+  const brightness = (v) => (v.name === 'light' || pals.find((pl) => pl.name === v.name)?.brightness === 'light' ? 'Brightness.light' : 'Brightness.dark');
+  const consts = variants
+    .map((v) => `  /// \`${v.name}\`\n  static const ${v.id} = PaColorScheme._(\n    brightness: ${brightness(v)},\n${list.map((e) => `    ${camelName(e.p)}: ${value(e.type, v.val(e), e.ext)},`).join('\n')}\n  );`)
+    .join('\n\n');
+  const palettes = [...new Set(pals.map((pl) => pl.of))];
+  const palette = palettes.length
+    ? `
+/// A palette (design/tokens/palettes, DSN-030): its dark and light colour schemes and glass,
+/// all derived from one file of base colours.
+final class PaPalette {
+  const PaPalette._({required this.name, required this.dark, required this.light, required this.glassDark, required this.glassLight});
+
+${palettes
+  .map((n) => {
+    const d = pals.find((pl) => pl.of === n && pl.brightness === 'dark');
+    const l = pals.find((pl) => pl.of === n && pl.brightness === 'light') ?? d;
+    return `  /// \`${n}\`\n  static const ${camelName(n)} = PaPalette._(\n    name: '${n}',\n    dark: PaColorScheme.${camelName(d.name)},\n    light: PaColorScheme.${camelName(l.name)},\n    glassDark: PaGlassScheme.${camelName(d.name)},\n    glassLight: PaGlassScheme.${camelName(l.name)},\n  );`;
+  })
+  .join('\n\n')}
+
+  static const values = <String, PaPalette>{${palettes.map((n) => `'${n}': ${camelName(n)}`).join(', ')}};
+
+  /// File name of the palette (\`palettes/<name>.tokens.json\`).
+  final String name;
+
+  /// Dark variant (the app's default).
+  final PaColorScheme dark;
+
+  /// Light variant, derived from the same base colours.
+  final PaColorScheme light;
+
+  /// Glass of [dark].
+  final PaGlassScheme glassDark;
+
+  /// Glass of [light].
+  final PaGlassScheme glassLight;
+
+  /// The scheme for [brightness].
+  PaColorScheme scheme(Brightness brightness) => brightness == Brightness.light ? light : dark;
+
+  /// The glass for [brightness].
+  PaGlassScheme glass(Brightness brightness) => brightness == Brightness.light ? glassLight : glassDark;
+}
+`
+    : '';
+  return `/// Tokens that depend on the colour theme or palette. Dark is the default (01 §4.1); TV is
+/// always dark. Palettes (DSN-030) come in a dark and a light variant.
+final class PaColorScheme {
+${ctor}
+
+${consts}
+
+  static const values = <String, PaColorScheme>{${variants.map((v) => `'${v.name}': ${v.id}`).join(', ')}};
+
+  /// Whether the scheme is dark or light.
+  final Brightness brightness;
+
+${fields}
+}
+${palette}`;
+}
+
 /** @param {import('./tokens-model.mjs').TokenModel} model */
 export function emitDart(model) {
   const all = [...model.constant, ...model.byTheme, ...model.byDensity];
@@ -182,6 +264,6 @@ abstract final class PaTokens {
 ${model.constant.map((e) => `  /// \`${e.p}\`\n  static const ${TYPE[e.type]} ${camelName(e.p)} = ${value(e.type, e.value, e.ext)};`).join('\n')}
 }
 
-${cls('PaColorScheme', 'Tokens that depend on the colour theme. Dark is the default (01 §4.1); TV is always dark.', model.byTheme, model.themes, (e) => e.ext)}
+${emitColorScheme(model)}
 ${cls('PaDensity', 'Tokens that depend on the density profile: tv (10-foot UI, 1920×1080 logical px), desktop, tablet, phone.', model.byDensity, model.densities, (e, d) => e.exts[d])}${emitGlass(model)}${emitMotion(model)}`;
 }

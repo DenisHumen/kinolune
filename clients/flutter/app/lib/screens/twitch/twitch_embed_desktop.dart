@@ -129,7 +129,7 @@ class WindowsTwitchSurface implements TwitchEmbedSurface {
     valueListenable: _controller,
     builder: (context, value, _) => value.isInitialized
         ? Webview(_controller)
-        : const ColoredBox(color: KColors.sunken, child: SizedBox.expand()),
+        : ColoredBox(color: KColors.sunken, child: SizedBox.expand()),
   );
 
   @override
@@ -320,7 +320,7 @@ class _NativeViewportState extends State<_NativeViewport> {
       _rect = rect;
       widget.surface._place(rect, _shown);
     },
-    child: const ColoredBox(color: KColors.sunken, child: SizedBox.expand()),
+    child: ColoredBox(color: KColors.sunken, child: SizedBox.expand()),
   );
 }
 

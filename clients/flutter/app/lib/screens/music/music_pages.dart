@@ -326,7 +326,7 @@ class AlbumScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(10, 16, 10, 6),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.album_outlined,
                         size: 18,
                         color: KColors.accent,

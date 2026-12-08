@@ -582,9 +582,10 @@ class _Panel<T> extends StatelessWidget {
           ),
       ],
     ];
+    // DSN-030: the radius of the card preview popup, the same glass.
     return PaGlass(
       level: PaGlassLevel.regular,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(PaTokens.cardPreviewRadius),
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Material(
         type: MaterialType.transparency,
@@ -714,7 +715,9 @@ class LongPressMenuEntry extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: fill,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(
+                      KDensity.of(context).controlRadius,
+                    ),
                   ),
                   child: row,
                 ),
@@ -762,7 +765,7 @@ class LongPressMenuPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final radius = BorderRadius.circular(16);
+    final radius = BorderRadius.circular(PaTokens.cardPreviewRadius);
     return PaGlass(
       level: PaGlassLevel.thick,
       borderRadius: radius,

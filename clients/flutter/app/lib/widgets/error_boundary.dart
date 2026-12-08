@@ -113,7 +113,7 @@ class _BoundaryErrorWidget extends StatelessWidget {
     final scope = context.getInheritedWidgetOfExactType<_BoundaryScope>();
     if (scope == null) return fallback(details);
     scope.state._report(details);
-    return const ColoredBox(color: KColors.sunken);
+    return ColoredBox(color: KColors.sunken);
   }
 }
 
