@@ -56,7 +56,7 @@ final class PlayerUITests: XCTestCase {
         let surface = app.buttons["player-surface"]
         XCTAssertTrue(surface.waitForExistence(timeout: 20))
         wait(surface, "value == 'playing'")
-        XCTAssertTrue(app.otherElements["player-osd"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["player-osd"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["player-title"].label, "Sample Movie 3")
         XCTAssertTrue(app.staticTexts["player-ends-at"].exists)
         shot("osd-playing")
@@ -64,8 +64,7 @@ final class PlayerUITests: XCTestCase {
         // Select pauses; the OSD stays with «Paused».
         remote.press(.select)
         wait(surface, "value == 'paused'")
-        XCTAssertTrue(app.otherElements["player-paused"].waitForExistence(timeout: 5)
-            || app.staticTexts["player-paused"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["player-paused"].waitForExistence(timeout: 5))
         let elapsed = app.staticTexts["player-elapsed"].label
 
         // Paused: right moves the scrub head; Menu cancels the scrub.
@@ -84,13 +83,9 @@ final class PlayerUITests: XCTestCase {
         remote.press(.select)
         XCTAssertNotEqual(app.staticTexts["player-elapsed"].label, elapsed)
 
-        // Play/Pause plays again.
-        remote.press(.playPause)
-        wait(surface, "value == 'playing'")
-
         // Down opens the panel on Info; right moves to Subtitles.
         remote.press(.down)
-        XCTAssertTrue(app.otherElements["player-panel"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["player-panel"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["player-tab-info"].hasFocus)
         shot("panel-info")
         remote.press(.right)
@@ -98,6 +93,8 @@ final class PlayerUITests: XCTestCase {
         remote.press(.down)
         let off = app.buttons["player-option-sub-off"]
         XCTAssertTrue(off.waitForExistence(timeout: 5))
+        // Down lands on the option under the tab; left reaches the first.
+        for _ in 0 ..< 4 where !off.hasFocus { remote.press(.left) }
         XCTAssertTrue(off.hasFocus)
         XCTAssertTrue(off.isSelected, "no subtitles at the start")
         let subtitleTracks = app.buttons.matching(NSPredicate(
@@ -118,14 +115,19 @@ final class PlayerUITests: XCTestCase {
         let audioTracks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player-option-audio-'"))
         XCTAssertEqual(audioTracks.count, 2, "two audio tracks")
         XCTAssertTrue(audioTracks.element(boundBy: 0).isSelected)
+        for _ in 0 ..< 3 where !audioTracks.element(boundBy: 0).hasFocus { remote.press(.left) }
+        XCTAssertTrue(audioTracks.element(boundBy: 0).hasFocus)
         remote.press(.right)
         remote.press(.select)
         wait(audioTracks.element(boundBy: 1), "selected == true", timeout: 5)
         shot("panel-audio")
 
-        // Menu closes the panel, hides the OSD, then leaves the player.
+        // Menu closes the panel; Play/Pause plays again; Menu hides the
+        // OSD, then leaves the player.
         remote.press(.menu)
-        XCTAssertFalse(app.otherElements["player-panel"].waitForExistence(timeout: 1))
+        XCTAssertFalse(app.descendants(matching: .any)["player-panel"].waitForExistence(timeout: 1))
+        remote.press(.playPause)
+        wait(surface, "value == 'playing'")
         remote.press(.menu)
         remote.press(.menu)
         XCTAssertTrue(app.staticTexts["detail-title"].waitForExistence(timeout: 10))
@@ -161,7 +163,7 @@ final class PlayerUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["player-subheading"].label.contains("E2"))
 
         // The intro (2–8 s of the clip): Select skips it.
-        let skip = app.otherElements["player-skip"]
+        let skip = app.descendants(matching: .any)["player-skip"]
         XCTAssertTrue(skip.waitForExistence(timeout: 15))
         shot("skip-intro")
         remote.press(.select)
@@ -169,7 +171,7 @@ final class PlayerUITests: XCTestCase {
         XCTAssertEqual(surface.value as? String, "playing")
 
         // Credits (16 s) with a next episode: Next Up; Select plays it.
-        let upNext = app.otherElements["player-up-next"]
+        let upNext = app.descendants(matching: .any)["player-up-next"]
         XCTAssertTrue(upNext.waitForExistence(timeout: 20))
         shot("up-next")
         remote.press(.select)
@@ -180,7 +182,7 @@ final class PlayerUITests: XCTestCase {
     func testAMissingSourcePasswordIsAskedFirst() {
         let app = launch([ "-fixture-source-password"])
         play(app, card: "card-m3")
-        let sheet = app.otherElements["source-password"]
+        let sheet = app.descendants(matching: .any)["source-password"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["source-password-title"].label.contains("Fixture NAS"))
         shot("source-password")

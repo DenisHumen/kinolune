@@ -30,7 +30,7 @@ struct PlayerView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color.black.ignoresSafeArea().accessibilityIdentifier("player")
             if let video = model.backend?.videoView {
                 VideoSurface(view: video).ignoresSafeArea()
             }
@@ -56,7 +56,6 @@ struct PlayerView: View {
             await model.start()
         }
         .onDisappear { model.stop() }
-        .accessibilityIdentifier("player")
     }
 
     private func close() {
@@ -101,6 +100,7 @@ struct PlayerView: View {
                         .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 8)))
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, Theme.safeHorizontal)
             .padding(.vertical, Theme.safeVertical)
             .animation(.easeOut(duration: 0.25), value: model.osdVisible)
@@ -219,6 +219,7 @@ private struct BottomBar: View {
             .font(.system(size: 26, weight: .medium).monospacedDigit())
             .foregroundStyle(palette.text)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 44)
         .padding(.vertical, 34)
         .glass(.thin, cornerRadius: 44)
@@ -257,8 +258,13 @@ private struct Scrubber: View {
                     .offset(x: max(0, min(width, played)) - 11)
                     .opacity(head == nil ? 1 : 0.4)
                 if let head {
+                    // Above the bar, clear of the title row; kept on screen
+                    // at both ends of the timeline.
+                    let hasImage = model.previews?.image(at: model.scrubMs ?? 0) != nil
+                    let height: CGFloat = hasImage ? 240 : 56
                     ScrubHead(model: model, palette: palette)
-                        .offset(x: max(0, min(width, head)) - 160, y: -150)
+                        .frame(width: 320, height: height, alignment: .bottom)
+                        .position(x: min(max(head, 160), max(160, width - 160)), y: -height / 2 - 108)
                 }
             }
             .frame(height: 22)
@@ -295,7 +301,6 @@ private struct ScrubHead: View {
                 .background(Capsule().fill(palette.focusFill))
                 .accessibilityIdentifier("player-scrub-time")
         }
-        .frame(width: 320, height: 240, alignment: .bottom)
     }
 }
 

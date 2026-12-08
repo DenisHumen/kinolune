@@ -5,11 +5,12 @@
 // Skip Intro, Next Up and the password of a source.
 import AlphaPlayerKit
 import PACore
+import SwiftUI
 import XCTest
 @testable import TVApp
 
 /// Records what the model asks the engine; tests send events.
-final class FakeBackend: PlayerBackend {
+final class FakePlayerBackend: PlayerBackend {
     let hub = EngineEventHub()
     var videoView: UIView? { nil }
     var opened: [OpenRequest] = []
@@ -118,12 +119,12 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
 
 @MainActor
 final class PlayerModelTests: XCTestCase {
-    private var backend: FakeBackend!
+    private var backend: FakePlayerBackend!
     private var library: FakePlaybackLibrary!
     private var clock = Date(timeIntervalSince1970: 1_000_000)
 
     override func setUp() async throws {
-        backend = FakeBackend()
+        backend = FakePlayerBackend()
         library = FakePlaybackLibrary()
     }
 

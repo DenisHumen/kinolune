@@ -60,6 +60,7 @@ struct SourcePasswordSheet: View {
         .glass(.thick, cornerRadius: 48)
         .onAppear { field = true }
         .onExitCommand(perform: onCancel)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("source-password")
     }
 

@@ -114,7 +114,7 @@ targets:
           dst="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
           mkdir -p "$dst"
           rm -rf "$dst/smb2.framework"
-          cp -R "$src" "$dst/"
+          ditto --norsrc --noextattr --noacl "$src" "$dst/smb2.framework"
           rm -rf "$dst/smb2.framework/Headers"
           codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$dst/smb2.framework"
     # NET-020 (ADR-0019): Bonjour through NWBrowser needs the Local Network

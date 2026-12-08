@@ -56,6 +56,7 @@ struct PlayerPanel: View {
         .glass(.regular, cornerRadius: 44)
         .onAppear { focus = .tab(panel) }
         .onExitCommand { model.closePanel() }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player-panel")
     }
 
@@ -179,7 +180,10 @@ struct PlayerPanel: View {
             let name = Locale.current.localizedString(forLanguageCode: lang) ?? lang
             if !parts.contains(name) { parts.append(name) }
         }
-        if let ch = t.channels, ch > 0 { parts.append(ch == 2 ? "Stereo" : ch == 6 ? "5.1" : ch == 8 ? "7.1" : "\(ch) ch") }
+        if let ch = t.channels, ch > 0 {
+            let layout = ch == 1 ? "Mono" : ch == 2 ? "Stereo" : ch == 6 ? "5.1" : ch == 8 ? "7.1" : "\(ch) ch"
+            if !parts.contains(layout) { parts.append(layout) }
+        }
         if t.forced { parts.append("Forced") }
         if parts.isEmpty { parts.append(t.codec?.uppercased() ?? t.id) }
         return parts.joined(separator: " · ")

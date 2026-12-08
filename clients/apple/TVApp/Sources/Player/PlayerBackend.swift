@@ -7,6 +7,7 @@
 // for UI tests without media; unit tests have their own fake.
 import AlphaPlayerKit
 import Foundation
+import os
 import PACore
 import UIKit
 
@@ -33,7 +34,10 @@ protocol PlayerBackend: AnyObject {
 /// libmpv.
 enum PlayerBackends {
     static func make(for uris: [String]) throws -> PlayerBackend {
-        if uris.first == FixturePlayback.simulatedURI { return SimulatedBackend() }
+        if let uri = uris.first, uri.hasPrefix(FixturePlayback.simulatedURI) {
+            let ms = URLComponents(string: uri)?.queryItems?.first { $0.name == "ms" }?.value.flatMap(UInt64.init)
+            return SimulatedBackend(durationMs: ms ?? 20000)
+        }
         return try MPVBackend()
     }
 }
@@ -42,26 +46,53 @@ final class MPVBackend: PlayerBackend {
     let hub = EngineEventHub()
     private let view = MPVVideoView(frame: .zero)
     private let engine: MPVEngine
-
+    #if targetEnvironment(simulator)
+    private let sampleView = SampleBufferView()
+    private var renderer: MPVSampleBufferRenderer?
+    var videoView: UIView? { sampleView }
+    #else
     var videoView: UIView? { view }
+    #endif
 
     init() throws {
         #if targetEnvironment(simulator)
-        // VideoToolbox is not in the simulator.
+        // The tvOS simulator has neither VideoToolbox nor a Vulkan device
+        // for MoltenVK («Could not initialize video chain»): it decodes in
+        // software and draws through the libmpv software renderer into an
+        // AVSampleBufferDisplayLayer (the PiP path of PLAY-APL-004). A
+        // device uses gpu-next over Metal.
         let hardware = false
+        let output: MPVEngineConfiguration.VideoOutput = .none
         #else
         let hardware = true
+        let output: MPVEngineConfiguration.VideoOutput = .metal(view.metalLayer)
         #endif
+        let logger = Logger(subsystem: "app.kinolune.tv", category: "mpv")
         engine = try MPVEngine(configuration: MPVEngineConfiguration(
-            videoOutput: .metal(view.metalLayer),
-            hardwareDecoding: hardware
+            videoOutput: output,
+            hardwareDecoding: hardware,
+            // mpv warnings and errors go to the system log (no URLs with
+            // the proxy token: mpv prints file names, not the request).
+            log: { level, prefix, text in
+                logger.notice("\(level, privacy: .public) [\(prefix, privacy: .public)] \(text, privacy: .private)")
+            }
         ))
         engine.setListener(listener: hub)
         // Subtitles look like the system captions (Settings → Accessibility).
         try? engine.setSubtitleStyle(SystemCaptions.current().style())
+        #if targetEnvironment(simulator)
+        let renderer = MPVSampleBufferRenderer(engine: engine, displayLayer: sampleView.displayLayer)
+        renderer.renderBox = CGSize(width: 1280, height: 720)
+        self.renderer = renderer
+        #endif
     }
 
-    func open(_ request: OpenRequest) throws { try engine.openMedia(request: request) }
+    func open(_ request: OpenRequest) throws {
+        try engine.openMedia(request: request)
+        #if targetEnvironment(simulator)
+        try? renderer?.start()
+        #endif
+    }
     func play() throws { try engine.play() }
     func pause() throws { try engine.pause() }
     func seek(to positionMs: UInt64) throws { try engine.seek(positionMs: positionMs) }
@@ -78,12 +109,38 @@ final class MPVBackend: PlayerBackend {
     }
 
     func close() {
+        #if targetEnvironment(simulator)
+        renderer?.stop()
+        #endif
         engine.setListener(listener: nil)
         try? engine.closeEngine()
     }
 }
 
-/// A made-up 20 s clip with two audio and two subtitle tracks, played on a
+#if targetEnvironment(simulator)
+import AVFoundation
+
+/// A view showing an AVSampleBufferDisplayLayer at its full size.
+final class SampleBufferView: UIView {
+    let displayLayer = AVSampleBufferDisplayLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        displayLayer.videoGravity = .resizeAspect
+        layer.addSublayer(displayLayer)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        displayLayer.frame = bounds
+    }
+}
+#endif
+
+/// A made-up clip (20 s unless the URI says `?ms=`) with two audio and two subtitle tracks, played on a
 /// timer (UI tests without media files).
 final class SimulatedBackend: PlayerBackend {
     let hub = EngineEventHub()
@@ -98,7 +155,9 @@ final class SimulatedBackend: PlayerBackend {
     private var timer: Timer?
     private var position: UInt64 = 0
     private var playing = false
-    private let duration: UInt64 = 20000
+    private let duration: UInt64
+
+    init(durationMs: UInt64 = 20000) { duration = durationMs }
     private var rate = 1.0
 
     static let audio = [

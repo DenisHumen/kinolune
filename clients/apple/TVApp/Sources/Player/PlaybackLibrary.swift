@@ -120,11 +120,18 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
 
     static let shared = FixturePlayback()
 
-    var clipURI: String {
+    /// The clip for an item: the real file when given, else the simulated
+    /// one — 20 s for episodes (intro and credits come quickly), 10 min for
+    /// movies (time to walk through the OSD).
+    func clipURI(episode: Bool) -> String {
         if let path = ProcessInfo.processInfo.environment[Self.clipEnvironment], !path.isEmpty {
             return URL(fileURLWithPath: path).absoluteString
         }
-        return Self.simulatedURI
+        return episode ? Self.simulatedURI : Self.simulatedURI + "?ms=600000"
+    }
+
+    private var hasClip: Bool {
+        !(ProcessInfo.processInfo.environment[Self.clipEnvironment] ?? "").isEmpty
     }
 
     func playTarget(itemID: String) throws -> PlayTarget {
@@ -153,9 +160,9 @@ final class FixturePlayback: PlaybackLibrary, @unchecked Sendable {
             showTitle: item.showTitle,
             season: item.season.map(Int64.init),
             episode: item.episode.map(Int64.init),
-            uris: [clipURI],
+            uris: [clipURI(episode: item.kind == .episode)],
             startPositionMs: item.progress != nil ? 4000 : 0,
-            durationMs: 20000,
+            durationMs: item.kind == .episode || hasClip ? 20000 : 600_000,
             sourceId: 1,
             relPath: "Fixture/\(item.id).mkv",
             sourceName: "Fixture NAS",

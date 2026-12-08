@@ -151,6 +151,7 @@ struct SourcesView: View {
         .padding(.vertical, Theme.safeVertical)
         .background(Theme.Color.bgBase.ignoresSafeArea())
         .task { await model.load() }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-sources")
     }
 }
