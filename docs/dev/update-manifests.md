@@ -2,7 +2,7 @@
 
 # Подписанные манифесты на GitHub Pages (SITE-004, PKG-001)
 
-Решение — [ADR-0207](../adr/0207-signed-update-manifests-on-pages.md). Своих серверов нет: клиенты читают статические подписанные файлы с `https://denishumen.github.io/kinolune/`. Pages только копируют готовые пары «файл + `.minisig`», ключей подписи у задачи Pages нет.
+Решение — [ADR-0207](../adr/0207-signed-update-manifests-on-pages.md). Своих серверов нет: клиенты читают статические подписанные файлы с `https://denishumen.github.io/kinolune/`. Адрес задан одной константой `pa_endpoints::UPDATES_BASE`; переход на `update.kinolune.com` после настройки DNS — [endpoints.md](endpoints.md). Pages только копируют готовые пары «файл + `.minisig`», ключей подписи у задачи Pages нет.
 
 | Путь на Pages | Что | Кто подписывает | Ключ для проверки |
 |---|---|---|---|

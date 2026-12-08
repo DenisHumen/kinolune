@@ -89,6 +89,25 @@
 - Адреса `*.kinolune.com` в коде клиентов задаются только в одном модуле констант; проверка в CI (поиск `kinolune.com` вне него) — при первой реализации.
 - Ревью: новый сервис получает поддомен из этой таблицы или новый ADR.
 
+## Реализация 2026-12-08
+
+SUB-034, подробности для разработчиков — [`docs/dev/endpoints.md`](../dev/endpoints.md). Статус ADR не меняется: принимает владелец.
+
+- **Где константы.** Rust — крейт `pa-endpoints` (без зависимостей от других крейтов ядра, поэтому без циклов; от него зависят `pa-update` и `pa-remote-config`). Flutter — `clients/flutter/app/lib/endpoints.dart` (`KinoluneEndpoints`). В Swift (tvOS) адресов наших сервисов нет — модуль не заведён.
+- **Проверка в CI.** `tools/ci/check_domain.py` с тестом `tools/ci/test_check_domain.py`, job `domain` в `hygiene.yml`: `kinolune.com` в `core/`, `clients/`, `server/`, `distro/` вне модулей констант и их тестов — ошибка.
+- **Discovery-документ.** `pa_endpoints::Endpoints::from_discovery` разбирает ответ `GET https://api.kinolune.com/v1/endpoints`, принимает только HTTPS на `kinolune.com` и поддоменах (документ не может отправить токены на чужой хост), недостающее берёт из кэша или из `Endpoints::fallback()`. Сетевой клиент discovery пишется вместе с облачным аккаунтом (ADR-0222).
+- **Активно сейчас (DNS без записей).** Манифесты обновлений — Pages (`UPDATES_BASE`), удалённый конфиг — raw `main` и Pages (`CONFIG_MIRRORS`), сайт и оплата Kinolune+ — Pages (`KinoluneEndpoints.site`), страница Twitch embed — `denishumen.github.io`. Ни один запрос к `kinolune.com` не уходит.
+- **Зашито, но только для Kinolune+.** `api.kinolune.com`, `relay.kinolune.com`. Без подписки (нет `KINOLUNE_ACCOUNT_URL`) у приложения нет клиента бэкенда; тест `endpoints_test.dart` проверяет, что в этом режиме не создаётся ни одного HTTP-клиента.
+- **Ложные домены.** `kinolune.app` и `backend.kinolune.com` в коде не найдены (`kinolune.app` в проекте macOS — имя собранного приложения, не домен).
+
+Что переключается, когда DNS заработает (список для владельца, по одной константе на пункт):
+
+1. `update.kinolune.com` отдаёт те же `/app/{stable,beta}/releases.json` + `.minisig`, что Pages → `UPDATES_BASE = planned::UPDATE`. Pages не выключать, пока старые сборки читают их.
+2. `config.kinolune.com` отдаёт подписанный конфиг → `planned::CONFIG` первым в `CONFIG_MIRRORS` (GitHub остаётся запасным).
+3. Сайт и `/<язык>/plus/checkout/` на `kinolune.com` → `KinoluneEndpoints.site = plannedSite`; страница Twitch embed — вместе с ней.
+4. `download.kinolune.com` (редирект на GitHub Releases) и `docs.kinolune.com` → ссылки приложения переходят на `plannedDownload` и `plannedDocs`.
+5. Запуск Kinolune+ (M13): релизные сборки получают `KINOLUNE_ACCOUNT_URL=https://api.kinolune.com`.
+
 ## Открытые вопросы
 
 - DNS-провайдер и хостинг бэкенда (владелец).
