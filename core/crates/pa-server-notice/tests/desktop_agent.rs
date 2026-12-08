@@ -5,7 +5,6 @@
 //! under `dbus-run-session`) the notification goes through a fake
 //! `org.freedesktop.Notifications` on the session bus, as on a desktop.
 
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -138,6 +137,7 @@ fn notifies_about_a_fresh_server_on_the_lan() {
 mod freedesktop {
     use super::*;
     use pa_server_notice::linux::FreedesktopNotifier;
+    use std::collections::HashMap;
     use zbus::zvariant::OwnedValue;
 
     type Calls = Arc<Mutex<Vec<(u32, String, String, Vec<String>)>>>;
