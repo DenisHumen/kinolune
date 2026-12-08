@@ -596,6 +596,22 @@ void main() {
       expect(find.byKey(const ValueKey('server-library-1')), findsOneWidget);
       expect(find.textContaining(l.serverSetupScanFiles(3)), findsWidgets);
 
+      // The type can still be told as a hint: a personal library (never
+      // recognized) is still possible here.
+      await _tap(tester, 'server-manage-add');
+      await _tap(tester, 'server-add-kind-hint');
+      await _tap(tester, 'server-folder-/media');
+      await _tap(tester, 'server-folder-/media/Music');
+      await _tap(tester, 'server-folder-add');
+      expect(find.byKey(const ValueKey('server-kind-dialog')), findsOneWidget);
+      await _tap(tester, 'server-kind-personal');
+      expect(
+        session.calls,
+        contains('add ${l.serverSetupKindPersonal} /media/Music personal'),
+      );
+      await settle(tester, 8);
+      expect(find.byKey(const ValueKey('server-library-2')), findsOneWidget);
+
       await _tap(tester, 'server-library-rescan-1');
       await _tap(tester, 'server-manage-rescan-all');
       expect(session.calls, containsAll(['rescan 1', 'rescan all']));
@@ -699,6 +715,25 @@ void main() {
     expect(chosenLibraryName(en, d, [a, d]), 'Everything');
     expect(ServerFolderKind.auto.content, 'video');
     expect(ServerFolderKind.values.first, ServerFolderKind.auto);
+    // Two chosen folders with the same name: told apart by the folder
+    // above, also against the libraries already on the server.
+    const v1 = ChosenFolder(
+      folder: ServerFolder(name: 'Video', path: '/media/a/Video'),
+      kind: ServerFolderKind.auto,
+    );
+    const v2 = ChosenFolder(
+      folder: ServerFolder(name: 'Video', path: '/mnt/b/Video'),
+      kind: ServerFolderKind.auto,
+    );
+    expect(chosenLibraryName(en, v1, [v1, v2]), 'Video (a)');
+    expect(chosenLibraryName(en, v2, [v1, v2]), 'Video (b)');
+    expect(uniqueLibraryName('Video', v2.folder, ['Other']), 'Video');
+    expect(uniqueLibraryName('Video', v2.folder, ['Video']), 'Video (b)');
+    expect(
+      uniqueLibraryName('Video', v2.folder, ['Video', 'Video (b)']),
+      'Video (b) 2',
+    );
+    expect(uniqueLibraryName('Music', c.folder, ['Music']), 'Music — Songs');
   });
 
   test('a found server: its address and sameness', () {

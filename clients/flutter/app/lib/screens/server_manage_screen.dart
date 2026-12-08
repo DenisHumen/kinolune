@@ -270,6 +270,9 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
       for (final lib in _status?.libraries ?? const <ServerLibrary>[])
         ?lib.path,
     };
+    // LIB-031: the app sorts what a folder holds, so nothing is asked; the
+    // type (music, own videos…) can still be told as an optional hint.
+    var tell = false;
     final picked = await showDialog<ChosenFolder>(
       context: context,
       builder: (dialog) => Dialog(
@@ -277,14 +280,36 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
           constraints: const BoxConstraints(maxWidth: 600, maxHeight: 640),
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(20),
-            child: ServerFolderPicker(
-              session: s,
-              taken: taken,
-              // LIB-031: no question; the app sorts what the folder holds.
-              onPick: (folder) async => Navigator.pop(
-                dialog,
-                ChosenFolder(folder: folder, kind: ServerFolderKind.auto),
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                StatefulBuilder(
+                  builder: (context, setTell) => SwitchListTile(
+                    key: const ValueKey('server-add-kind-hint'),
+                    contentPadding: EdgeInsets.zero,
+                    secondary: const Icon(Icons.tune),
+                    title: Text(context.l10n.serverSetupKindChange),
+                    value: tell,
+                    onChanged: (v) => setTell(() => tell = v),
+                  ),
+                ),
+                ServerFolderPicker(
+                  session: s,
+                  taken: taken,
+                  onPick: (folder) async {
+                    final kind = tell
+                        ? await askServerFolderKind(dialog, folder.name)
+                        : ServerFolderKind.auto;
+                    if (kind != null && dialog.mounted) {
+                      Navigator.pop(
+                        dialog,
+                        ChosenFolder(folder: folder, kind: kind),
+                      );
+                    }
+                  },
+                ),
+              ],
             ),
           ),
         ),
@@ -295,8 +320,11 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     final existing = [
       for (final lib in _status?.libraries ?? const <ServerLibrary>[]) lib.name,
     ];
-    var name = chosenLibraryName(l, picked, [picked]);
-    if (existing.contains(name)) name = '$name — ${picked.folder.name}';
+    final name = uniqueLibraryName(
+      chosenLibraryName(l, picked, [picked]),
+      picked.folder,
+      existing,
+    );
     await _act(
       (s) =>
           s.addLibrary(name: name, path: picked.folder.path, kind: picked.kind),

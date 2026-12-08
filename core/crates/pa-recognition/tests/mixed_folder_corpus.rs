@@ -9,6 +9,10 @@
 //! catalog's: content kind per folder ([`classify_videos`],
 //! [`classify_audio`]), then [`sections`]. No provider is asked.
 //!
+//! Movies, shows and anime are also mixed inside subfolders (a downloads
+//! folder, a show folder with a bare-numbered episode and extras), so the
+//! per-folder vote of [`sections`] is exercised, not only the root.
+//!
 //! Done when (ROADMAP LIB-031): at least 95 % of the files land in the
 //! right section.
 //!
@@ -224,6 +228,82 @@ fn corpus() -> Vec<File> {
             _ => format!("DCIM/Camera/MVI_{n:04}.MOV"),
         };
         add(path, Section::OwnVideos, Some(r.range(1, 8)));
+    }
+
+    // Mixed subfolders, where the folder vote matters: a download folder
+    // with mostly fansub episodes next to western movies and episodes; show
+    // folders with a bare-numbered episode and an `Extras/` folder; a movie
+    // folder with extras.
+    for i in 0..4 {
+        let dl = format!("Downloads {}", word(&mut r, LATIN));
+        let t = title(&mut r, LATIN);
+        let g = group(&mut r);
+        for e in 1..=r.range(4, 6) {
+            add(
+                format!("{dl}/[{g}] {t} - {e:02} [1080p][{}].mkv", crc(&mut r)),
+                Section::Anime,
+                Some(24),
+            );
+        }
+        let m = title(&mut r, LATIN).replace(' ', ".");
+        let y = r.range(1960, 2025);
+        add(
+            format!("{dl}/{m}.{y}.1080p.BluRay.x264-{g}.mkv"),
+            Section::Movies,
+            Some(110),
+        );
+        let m = title(&mut r, if i % 2 == 0 { CYRILLIC } else { LATIN });
+        add(format!("{dl}/{m} ({y}).mkv"), Section::Movies, Some(95));
+        let sh = title(&mut r, LATIN).replace(' ', ".");
+        let e = r.range(1, 9);
+        add(
+            format!("{dl}/{sh}.S01E{e:02}.1080p.WEB-DL.mkv"),
+            Section::Shows,
+            Some(45),
+        );
+        // A fansub show folder with a re-release named by number only.
+        let t = title(&mut r, LATIN);
+        for e in 1..=6 {
+            add(
+                format!("{t}/[{g}] {t} - {e:02} [720p].mkv"),
+                Section::Anime,
+                Some(24),
+            );
+        }
+        add(format!("{t}/{t} - 07v2.mkv"), Section::Anime, Some(24));
+        // A western show with a bare-numbered episode and extras.
+        let t = title(&mut r, LATIN);
+        let dotted = t.replace(' ', ".");
+        for e in 1..=6 {
+            add(
+                format!("{t}/Season 1/{dotted}.S01E{e:02}.mkv"),
+                Section::Shows,
+                Some(42),
+            );
+        }
+        add(
+            format!("{t}/Season 1/{t} - 07v2.mkv"),
+            Section::Shows,
+            Some(42),
+        );
+        add(
+            format!("{t}/Season 1/Extras/Trailer.mkv"),
+            Section::Shows,
+            Some(2),
+        );
+        // A movie folder with extras.
+        let t = title(&mut r, LATIN);
+        let y = r.range(1960, 2025);
+        add(
+            format!("{t} ({y})/{t} ({y}).mkv"),
+            Section::Movies,
+            Some(120),
+        );
+        add(
+            format!("{t} ({y})/Featurettes/Making Of.mkv"),
+            Section::Movies,
+            Some(15),
+        );
     }
     out
 }

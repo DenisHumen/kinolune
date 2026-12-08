@@ -777,6 +777,19 @@ struct NameSignals {
     anime: bool,
     /// A year and no episode marker: a movie on its own.
     movie: bool,
+    /// An explicit season and episode (`S01E02`, `1x04`) or an air date: a
+    /// western release, whatever the folder around it says.
+    western: bool,
+    /// The anime hint is only a bare `- 07` (no group, CRC or brackets): a
+    /// show folder around it outvotes it.
+    weak_anime: bool,
+}
+
+impl NameSignals {
+    /// The name says something about what the file is.
+    const fn any(self) -> bool {
+        self.episode || self.anime || self.movie
+    }
 }
 
 fn name_signals(path: &str) -> NameSignals {
@@ -789,39 +802,41 @@ fn name_signals(path: &str) -> NameSignals {
     let anime = b.anime_hint || parse::folder_work(folder_of(path)).anime;
     // `Show - 1x04` has the dash of a fansub name, but an explicit season
     // and episode with no group in brackets is a western release.
-    let anime = anime
-        && !(b.season.is_some()
-            && !b.episodes.is_empty()
-            && b.crc32.is_none()
-            && !path.contains('['));
+    let explicit = (b.season.is_some() && !b.episodes.is_empty()) || b.date.is_some();
+    let anime = anime && !(explicit && b.crc32.is_none() && !path.contains('['));
     NameSignals {
         episode,
         anime,
         movie: !episode && b.year.is_some(),
+        western: explicit && !anime,
+        weak_anime: anime && b.crc32.is_none() && !path.contains('['),
     }
 }
 
 /// Sorts files already decided by content kind into the sections of the
 /// menu (LIB-031). `files` are `(path relative to the source root, kind)`;
-/// the result is in the same order. Titled videos of one folder decide
-/// together: a file whose name says nothing (`Extras/Trailer.mkv`,
-/// `Show - 07v2.mkv`) follows what most of its folder says; a file at the
-/// root decides alone.
+/// the result is in the same order.
+///
+/// Titled videos of one folder vote together, and a file's own name always
+/// wins over the vote:
+/// - a name that says nothing (`Trailer.mkv`) follows most of its folder;
+///   when its folder says nothing either (`Show/Season 1/Extras/` holds only
+///   extras), the nearest folder above that does decides;
+/// - a bare number (`Show - 07v2.mkv`) in a folder of fansub episodes is
+///   anime, in a folder of `S01E02` episodes a show;
+/// - a movie with a year or an explicit `S01E02` episode stays a movie or a
+///   show even in a folder of mostly anime (`Downloads/`);
+/// - a file at the root of the source decides alone.
 #[must_use]
 pub fn sections(files: &[(&str, ContentKind)]) -> Vec<Section> {
     let signals: Vec<Option<NameSignals>> = files
         .iter()
         .map(|(p, k)| (*k == ContentKind::Video).then(|| name_signals(p)))
         .collect();
-    // Votes of the titled videos per folder: (videos, episodes, anime).
-    let mut votes: std::collections::HashMap<&str, (usize, usize, usize)> =
-        std::collections::HashMap::new();
+    let mut votes: std::collections::HashMap<&str, Votes> = std::collections::HashMap::new();
     for ((p, _), s) in files.iter().zip(&signals) {
         if let Some(s) = s {
-            let v = votes.entry(folder_of(p)).or_default();
-            v.0 += 1;
-            v.1 += usize::from(s.episode);
-            v.2 += usize::from(s.anime);
+            votes.entry(folder_of(p)).or_default().add(*s);
         }
     }
     files
@@ -833,17 +848,11 @@ pub fn sections(files: &[(&str, ContentKind)]) -> Vec<Section> {
             (ContentKind::Audiobook, _) => Section::Audiobooks,
             (ContentKind::Video, None) => Section::Movies,
             (ContentKind::Video, Some(s)) => {
-                let dir = folder_of(p);
-                let (n, episodes, anime) = if dir.is_empty() {
-                    (0, 0, 0)
-                } else {
-                    votes.get(dir).copied().unwrap_or_default()
-                };
-                let folder_anime = anime * 2 > n;
-                let folder_show = episodes * 2 > n;
-                if s.anime || folder_anime {
+                let v = folder_vote(&votes, folder_of(p));
+                let own_anime = s.anime && !(s.weak_anime && v.show() && !v.anime());
+                if own_anime || (v.anime() && !s.movie && !s.western) {
                     Section::Anime
-                } else if s.episode || (folder_show && !s.movie) {
+                } else if s.episode || (v.show() && !s.movie) {
                     Section::Shows
                 } else {
                     Section::Movies
@@ -851,6 +860,48 @@ pub fn sections(files: &[(&str, ContentKind)]) -> Vec<Section> {
             }
         })
         .collect()
+}
+
+/// The votes of the titled videos of one folder.
+#[derive(Debug, Clone, Copy, Default)]
+struct Votes {
+    videos: usize,
+    episodes: usize,
+    anime: usize,
+    /// Videos whose name says anything at all.
+    deciding: usize,
+}
+
+impl Votes {
+    fn add(&mut self, s: NameSignals) {
+        self.videos += 1;
+        self.episodes += usize::from(s.episode);
+        self.anime += usize::from(s.anime);
+        self.deciding += usize::from(s.any());
+    }
+
+    /// More than half of the folder is anime.
+    const fn anime(self) -> bool {
+        self.anime * 2 > self.videos
+    }
+
+    /// More than half of the folder is episodes.
+    const fn show(self) -> bool {
+        self.episodes * 2 > self.videos
+    }
+}
+
+/// The vote that decides for a file in `dir`: its own folder's, or, when no
+/// name there says anything (an `Extras/` folder), the nearest folder above
+/// that does. The root of the source never votes.
+fn folder_vote(votes: &std::collections::HashMap<&str, Votes>, mut dir: &str) -> Votes {
+    while !dir.is_empty() {
+        if let Some(v) = votes.get(dir).filter(|v| v.deciding > 0) {
+            return *v;
+        }
+        dir = folder_of(dir);
+    }
+    Votes::default()
 }
 
 #[cfg(test)]
@@ -1099,5 +1150,86 @@ mod tests {
         }
         assert_eq!(folder_of("a/b/c.mp4"), "a/b");
         assert_eq!(folder_of("c.mp4"), "");
+    }
+
+    fn sorted(paths: &[&str]) -> Vec<Section> {
+        let files: Vec<(&str, ContentKind)> =
+            paths.iter().map(|p| (*p, ContentKind::Video)).collect();
+        sections(&files)
+    }
+
+    #[test]
+    fn own_name_wins_over_an_anime_folder() {
+        // Three fansub episodes make `Downloads/` an anime folder; a movie
+        // with a year and a western `S01E01` episode keep their own section.
+        let got = sorted(&[
+            "Downloads/[Grp] Alpha - 01 [1080p][0A1B2C3D].mkv",
+            "Downloads/[Grp] Alpha - 02 [1080p][1A1B2C3D].mkv",
+            "Downloads/[Grp] Alpha - 03 [1080p][2A1B2C3D].mkv",
+            "Downloads/Some.Film.2010.1080p.BluRay.x264-GRP.mkv",
+            "Downloads/Other Film (1999).mkv",
+            "Downloads/Show.Name.S01E01.1080p.WEB-DL.mkv",
+        ]);
+        assert_eq!(
+            got,
+            [
+                Section::Anime,
+                Section::Anime,
+                Section::Anime,
+                Section::Movies,
+                Section::Movies,
+                Section::Shows,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bare_number_follows_its_folder() {
+        let got = sorted(&[
+            "Alpha/[Grp] Alpha - 05 [720p].mkv",
+            "Alpha/[Grp] Alpha - 06 [720p].mkv",
+            "Alpha/Alpha - 07v2.mkv",
+        ]);
+        assert_eq!(got[2], Section::Anime, "{got:?}");
+        let got = sorted(&[
+            "Beta/Beta.S01E01.mkv",
+            "Beta/Beta.S01E02.mkv",
+            "Beta/Beta - 07v2.mkv",
+        ]);
+        assert_eq!(got[2], Section::Shows, "{got:?}");
+    }
+
+    #[test]
+    fn extras_follow_the_nearest_deciding_folder() {
+        let got = sorted(&[
+            "Beta/Season 1/Beta.S01E01.mkv",
+            "Beta/Season 1/Beta.S01E02.mkv",
+            "Beta/Season 1/Extras/Trailer.mkv",
+            "Gamma (2001)/Gamma (2001).mkv",
+            "Gamma (2001)/Extras/Trailer.mkv",
+        ]);
+        assert_eq!(got[2], Section::Shows, "{got:?}");
+        assert_eq!(got[4], Section::Movies, "{got:?}");
+    }
+
+    #[test]
+    fn vote_needs_more_than_half() {
+        // Two fansub episodes of four: no anime majority, the bare names
+        // stay where their own names put them.
+        let got = sorted(&[
+            "Mix/[Grp] Alpha - 01 [1080p][0A1B2C3D].mkv",
+            "Mix/[Grp] Alpha - 02 [1080p][1A1B2C3D].mkv",
+            "Mix/Delta.mkv",
+            "Mix/Epsilon.mkv",
+        ]);
+        assert_eq!(got[2], Section::Movies, "{got:?}");
+        assert_eq!(got[3], Section::Movies, "{got:?}");
+        // A file at the root decides alone.
+        let got = sorted(&[
+            "[Grp] Alpha - 01 [1080p][0A1B2C3D].mkv",
+            "[Grp] Alpha - 02 [1080p][1A1B2C3D].mkv",
+            "Delta.mkv",
+        ]);
+        assert_eq!(got[2], Section::Movies, "{got:?}");
     }
 }

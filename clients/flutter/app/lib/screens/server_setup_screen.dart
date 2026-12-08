@@ -7,10 +7,10 @@
 //    printed when it was installed; this device is connected at once (the
 //    server becomes a source, SRV-006);
 // 2. folders on the server, browsed through its API (only inside the
-//    folders the server allows). A folder may hold anything, mixed: the
-//    core sorts every file into movies, shows, anime, music or own videos
-//    (LIB-031), so the type is not asked; it can still be told per folder
-//    as an optional hint;
+//    folders the server allows). A folder may hold anything, mixed: it is
+//    added as `video`, the core decides the kind of every file (LIB-025)
+//    and the provider splits movies from shows, so the type is not asked
+//    (LIB-031); it can still be told per folder as an optional hint;
 // 3. the scan, live over the server's event stream (SRV-011), then the
 //    library — it fills while the scan runs.
 // The same folder picker serves "Settings → Server" (server_manage_screen).
@@ -166,10 +166,45 @@ String chosenLibraryName(
   ChosenFolder c,
   List<ChosenFolder> all,
 ) {
-  if (c.kind == ServerFolderKind.auto) return c.folder.name;
+  if (c.kind == ServerFolderKind.auto) {
+    // Two chosen folders with the same leaf name (`/a/Video`, `/b/Video`)
+    // are told apart by the folder above.
+    final same = all.where(
+      (o) => o.kind == ServerFolderKind.auto && o.folder.name == c.folder.name,
+    );
+    return same.length > 1 ? _withParent(c.folder) : c.folder.name;
+  }
   final label = serverFolderKindLabel(l, c.kind);
   final same = all.where((o) => o.kind == c.kind).length;
   return same > 1 ? '$label — ${c.folder.name}' : label;
+}
+
+/// `Video (a)` for `/media/a/Video`; the bare name at the top.
+String _withParent(ServerFolder f) {
+  final parts = f.path
+      .split(RegExp(r'[/\\]'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  return parts.length > 1 ? '${f.name} (${parts[parts.length - 2]})' : f.name;
+}
+
+/// [name], made unique among [existing] library names: first with the
+/// folder above [folder] (or its own name), then with a number.
+String uniqueLibraryName(
+  String name,
+  ServerFolder folder,
+  List<String> existing,
+) {
+  if (!existing.contains(name)) return name;
+  final withFolder = name == folder.name
+      ? _withParent(folder)
+      : '$name — ${folder.name}';
+  if (!existing.contains(withFolder)) return withFolder;
+  var n = 2;
+  while (existing.contains('$withFolder $n')) {
+    n++;
+  }
+  return '$withFolder $n';
 }
 
 class ServerSetupScreen extends StatefulWidget {
