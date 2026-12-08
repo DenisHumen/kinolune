@@ -12,6 +12,8 @@ enum AppRoute: Hashable {
     case item(id: String)
     /// A show's season.
     case season(showID: String, number: Int)
+    /// TV-011: Settings → Status («Состояние»).
+    case status
 }
 
 @MainActor
@@ -67,5 +69,12 @@ final class AppRouter: ObservableObject {
 
     func popToRoot(in tab: AppTab? = nil) {
         paths[tab ?? selection] = []
+    }
+
+    /// TV-011: another profile sees another library: every tab back to its
+    /// root, Home selected.
+    func resetAll() {
+        paths = [:]
+        selection = .home
     }
 }

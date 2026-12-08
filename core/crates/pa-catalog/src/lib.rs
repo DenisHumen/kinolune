@@ -241,7 +241,7 @@ pub use review_lookup::{FixReport, IdLookup, PastedId, parse_pasted};
 pub use runtime::{RuntimeTotal, SeasonRuntime, ShowRuntime};
 pub use scan::{RescanReport, ScanPhase, ScanStep, ScanUpdate};
 pub use server_state::{ServerImport, ServerItemState};
-pub use sources::Source;
+pub use sources::{Source, SourceScan};
 pub use subtitle_search::{
     SavedSubtitle, SubtitleOffer, SubtitleProviders, SubtitleSearchError, SubtitleSearchOutcome,
     SubtitleTarget,
