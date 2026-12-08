@@ -200,12 +200,14 @@ impl JobHandler for CopyHandler {
                 let _ = fs::remove_dir_all(&tmp);
                 RunOutcome::Done(Some(result))
             }
-            Err(Stop::Interrupted) => {
-                if ctx.is_cancelled() {
-                    let _ = fs::remove_dir_all(&tmp);
-                }
+            // Cancelled: nothing is kept, however the run ended. The job
+            // row may already be gone (cancel removes it), so the last
+            // checkpoint can fail as a retry instead of an interruption.
+            Err(_) if ctx.is_cancelled() => {
+                let _ = fs::remove_dir_all(&tmp);
                 RunOutcome::Interrupted
             }
+            Err(Stop::Interrupted) => RunOutcome::Interrupted,
             Err(Stop::Retry(m)) => RunOutcome::Retryable(m),
             Err(Stop::Fatal(m)) => {
                 let _ = fs::remove_dir_all(&tmp);

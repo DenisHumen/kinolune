@@ -5,7 +5,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pa_proxy::{Opener, Proxy, ProxyOptions};
 use pa_vfs::{ByteSource, LocalFs, Vfs, VfsPath};
@@ -220,7 +220,15 @@ fn dropping_the_proxy_stops_listening() {
     let (_dir, proxy) = setup(ProxyOptions::default());
     let addr = proxy.local_addr();
     drop(proxy);
-    assert!(TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_err());
+    // On macOS a socket gets close-on-exec only after it is created, so a
+    // child spawned at that moment by another test (curl) can inherit the
+    // listening socket and keep the port open until it exits. Linux
+    // creates sockets close-on-exec atomically: the first try fails there.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok() {
+        assert!(Instant::now() < deadline, "{addr} still listening");
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// NET-007 "done when": curl reads a file through the proxy (skipped
