@@ -3273,6 +3273,10 @@ project_alpha/
   - Что: на macOS у всех 1136 файлов живой библиотеки `probed_at_ms` пуст, `duration_ms` нет у 98 %. Клиенты Apple кладут FFmpeg как `Avformat.framework/Avformat` (и `Avutil`, `Avcodec`, `Swresample`, `Swscale`), а `pa-probe` ищет только `libavformat.N.dylib`; шаг анализа молча пропускался (`pa-catalog/src/probe.rs`). Без длительности хуже распознавание (пары признаков), фильтры по видео/аудио и сведения о файле. Исправление: на Apple пробовать и форму framework (через `@rpath` у системного загрузчика), пропуск без FFmpeg — предупреждение в логе.
   - deps: — · size: S · parallel: yes · веха: M1 · ref: живая библиотека macOS 2026-12-07
   - done when: тест `pa-probe` грузит FFmpeg из `Contents/Frameworks` приложения и анализирует файл; в собранном приложении на macOS после сканирования `duration_ms` заполнен у видеофайлов; проверка на iOS/tvOS.
+- [ ] **BUG-089** [P2] macOS: clippy и тесты рабочего пространства core падают
+  - Что: проект разрабатывается на Linux, на macOS `cargo clippy --workspace --all-targets -- -D warnings` падает (неиспользуемый импорт `HashMap` в `pa-server-notice/tests/desktop_agent.rs`, зависит от `cfg`). Прогнать clippy и `cargo test --workspace` на macOS, исправить всё, что ломается именно на macOS (`cfg`, пути, регистронезависимая ФС, `/private/tmp`, отсутствующие инструменты), не меняя поведения на Linux; падения, которым нужны внешние сервисы, — перечислить.
+  - deps: — · size: S · parallel: yes · веха: M1 · ref: прогон на macOS 2026-12-08
+  - done when: на macOS `cargo clippy --workspace --all-targets -- -D warnings` без ошибок; `cargo test --workspace` без падений, кроме перечисленных в PR тестов, которым нужны внешние сервисы; на Linux CI зелёный.
 
 ### 3.28. SOC — Kinolune Social: профили, друзья, передача файлов
 
