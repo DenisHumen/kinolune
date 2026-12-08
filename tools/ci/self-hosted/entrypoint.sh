@@ -43,10 +43,19 @@ rm -rf "$GRADLE_USER_HOME/init.d" "$GRADLE_USER_HOME/init.gradle" \
 # A job cancelled while subosito/flutter-action unpacked the SDK leaves a
 # half-extracted tree, and the action skips the download when the directory
 # exists: drop every Flutter SDK in the tool cache that is not a whole clone.
+# The SDK is executable and, on self-hosted runners, is not restored from the
+# GitHub cache any more (CI-014), so it persists between jobs of the tier:
+# also drop a clone whose tracked files differ from its commit (an earlier
+# job edited bin/flutter, flutter_tools, …). This does not cover bin/cache
+# (the Dart SDK, ignored by git) or .git itself; see README.md, trust.
 for d in "$RUNNER_TOOL_CACHE"/flutter/*/flutter; do
   [ -d "$d" ] || continue
   if [ ! -d "$d/.git" ] || [ ! -x "$d/bin/flutter" ]; then
     echo "dropping incomplete Flutter SDK ${d%/flutter}"
+    rm -rf "${d%/flutter}"
+  elif ! dirty=$(git -c safe.directory='*' -C "$d" status --porcelain \
+    --untracked-files=no 2>/dev/null) || [ -n "$dirty" ]; then
+    echo "dropping modified Flutter SDK ${d%/flutter}"
     rm -rf "${d%/flutter}"
   fi
 done
