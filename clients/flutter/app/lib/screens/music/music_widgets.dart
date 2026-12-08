@@ -90,11 +90,7 @@ class TrackTile extends StatelessWidget {
                           ),
                         )
                       : playing
-                      ? const Icon(
-                          Icons.graphic_eq,
-                          color: KColors.accent,
-                          size: 18,
-                        )
+                      ? Icon(Icons.graphic_eq, color: KColors.accent, size: 18)
                       : Text(
                           '${number ?? track.trackNumber ?? ''}',
                           style: theme.textTheme.labelMedium,

@@ -309,10 +309,7 @@ class AudiobookScreen extends StatelessWidget {
                 leading: SizedBox(
                   width: 32,
                   child: playing
-                      ? const Icon(
-                          Icons.graphic_eq_rounded,
-                          color: KColors.accent,
-                        )
+                      ? Icon(Icons.graphic_eq_rounded, color: KColors.accent)
                       : Text(
                           '${i + 1}',
                           textAlign: TextAlign.center,

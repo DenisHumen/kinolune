@@ -218,9 +218,11 @@ abstract final class PaTokens {
   static const Color dialogScrim = Color(0xA3000000);
 }
 
-/// Tokens that depend on the colour theme. Dark is the default (01 §4.1); TV is always dark.
+/// Tokens that depend on the colour theme or palette. Dark is the default (01 §4.1); TV is
+/// always dark. Palettes (DSN-030) come in a dark and a light variant.
 final class PaColorScheme {
   const PaColorScheme._({
+    required this.brightness,
     required this.bgBase,
     required this.bgElevated,
     required this.bgElevated2,
@@ -270,9 +272,21 @@ final class PaColorScheme {
     required this.osdMaterialTint,
     required this.osdMaterialFallback,
     required this.dialogBg,
+    required this.bgSunken,
+    required this.textOnAccent,
+    required this.accentDefault,
+    required this.accentPressed,
+    required this.stateWatched,
+    required this.badgeNew,
+    required this.posterProgressFill,
+    required this.cardProgressFill,
+    required this.buttonPrimaryBg,
+    required this.buttonPrimaryLabel,
   });
 
+  /// `dark`
   static const dark = PaColorScheme._(
+    brightness: Brightness.dark,
     bgBase: Color(0xFF0B0B0F),
     bgElevated: Color(0xFF16161C),
     bgElevated2: Color(0xFF1E1E25),
@@ -322,9 +336,21 @@ final class PaColorScheme {
     osdMaterialTint: Color(0x14FFFFFF),
     osdMaterialFallback: Color(0xD916161C),
     dialogBg: Color(0xEB16161C),
+    bgSunken: Color(0xFF000000),
+    textOnAccent: Color(0xFFFFFFFF),
+    accentDefault: Color(0xFF00777D),
+    accentPressed: Color(0xFF005F64),
+    stateWatched: Color(0xFF00777D),
+    badgeNew: Color(0xFF00777D),
+    posterProgressFill: Color(0xFF00777D),
+    cardProgressFill: Color(0xFF00777D),
+    buttonPrimaryBg: Color(0xFF00777D),
+    buttonPrimaryLabel: Color(0xFFFFFFFF),
   );
 
+  /// `light`
   static const light = PaColorScheme._(
+    brightness: Brightness.light,
     bgBase: Color(0xFFF5F5F7),
     bgElevated: Color(0xFFFFFFFF),
     bgElevated2: Color(0xFFEBEBEF),
@@ -374,9 +400,150 @@ final class PaColorScheme {
     osdMaterialTint: Color(0x8CFFFFFF),
     osdMaterialFallback: Color(0xD9FFFFFF),
     dialogBg: Color(0xEBFFFFFF),
+    bgSunken: Color(0xFF000000),
+    textOnAccent: Color(0xFFFFFFFF),
+    accentDefault: Color(0xFF00777D),
+    accentPressed: Color(0xFF005F64),
+    stateWatched: Color(0xFF00777D),
+    badgeNew: Color(0xFF00777D),
+    posterProgressFill: Color(0xFF00777D),
+    cardProgressFill: Color(0xFF00777D),
+    buttonPrimaryBg: Color(0xFF00777D),
+    buttonPrimaryLabel: Color(0xFFFFFFFF),
   );
 
-  static const values = <String, PaColorScheme>{'dark': dark, 'light': light};
+  /// `bordeaux-graphite`
+  static const bordeauxGraphite = PaColorScheme._(
+    brightness: Brightness.dark,
+    bgBase: Color(0xFF161214),
+    bgElevated: Color(0xFF251C1F),
+    bgElevated2: Color(0xFF2F2629),
+    bgHover: Color(0x14EFE6E6),
+    bgSelected: Color(0x29EFE6E6),
+    textPrimary: Color(0xFFEFE6E6),
+    textSecondary: Color(0xFFA3949A),
+    textTertiary: Color(0xFF9D8E94),
+    textLink: Color(0xFFC8B6A6),
+    iconPrimary: Color(0xFFEFE6E6),
+    iconSecondary: Color(0xFFA3949A),
+    iconDisabled: Color(0xFF9D8E94),
+    borderSubtle: Color(0x1FEFE6E6),
+    borderStrong: Color(0x3DEFE6E6),
+    accentSubtle: Color(0xFF412B2F),
+    statusSuccess: Color(0xFF8FC29A),
+    statusWarning: Color(0xFFDDB46E),
+    statusDanger: Color(0xFFE8838A),
+    stateProgressTrack: Color(0x3DEFE6E6),
+    focusFill: Color(0xFFEFE6E6),
+    focusLabel: Color(0xFF161214),
+    focusRing: Color(0xFFC27580),
+    glassThinTint: Color(0x73251C1F),
+    glassThinSheen: Color(0x24EFE6E6),
+    glassThinShadowColor: Color(0x590E0B0D),
+    glassThinShadow: BoxShadow(color: Color(0x590E0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+    glassThinHighlight: Color(0x1FEFE6E6),
+    glassThinFallback: Color(0xD9251C1F),
+    glassRegularTint: Color(0x80251C1F),
+    glassRegularSheen: Color(0x29EFE6E6),
+    glassRegularShadowColor: Color(0x730E0B0D),
+    glassRegularShadow: BoxShadow(color: Color(0x730E0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+    glassRegularHighlight: Color(0x24EFE6E6),
+    glassRegularFallback: Color(0xEB251C1F),
+    glassThickTint: Color(0x8C251C1F),
+    glassThickSheen: Color(0x2EEFE6E6),
+    glassThickShadowColor: Color(0x8C0E0B0D),
+    glassThickShadow: BoxShadow(color: Color(0x8C0E0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+    glassThickHighlight: Color(0x29EFE6E6),
+    glassThickFallback: Color(0xF2251C1F),
+    posterProgressTrack: Color(0x3DEFE6E6),
+    cardProgressTrack: Color(0x3DEFE6E6),
+    buttonSecondaryBg: Color(0x80251C1F),
+    buttonSecondaryLabel: Color(0xFFEFE6E6),
+    buttonFocusedBg: Color(0xFFEFE6E6),
+    buttonFocusedLabel: Color(0xFF161214),
+    osdMaterialTint: Color(0x73251C1F),
+    osdMaterialFallback: Color(0xD9251C1F),
+    dialogBg: Color(0xF2251C1F),
+    bgSunken: Color(0xFF0E0B0D),
+    textOnAccent: Color(0xFF161214),
+    accentDefault: Color(0xFFC27580),
+    accentPressed: Color(0xFFC9858E),
+    stateWatched: Color(0xFFC27580),
+    badgeNew: Color(0xFFC27580),
+    posterProgressFill: Color(0xFFC27580),
+    cardProgressFill: Color(0xFFC27580),
+    buttonPrimaryBg: Color(0xFFC27580),
+    buttonPrimaryLabel: Color(0xFF161214),
+  );
+
+  /// `bordeaux-graphite-light`
+  static const bordeauxGraphiteLight = PaColorScheme._(
+    brightness: Brightness.light,
+    bgBase: Color(0xFFF8F1F5),
+    bgElevated: Color(0xFFFFFDFD),
+    bgElevated2: Color(0xFFF0EDEE),
+    bgHover: Color(0x14211818),
+    bgSelected: Color(0x29211818),
+    textPrimary: Color(0xFF211818),
+    textSecondary: Color(0xFF67595F),
+    textTertiary: Color(0xFF6C5F64),
+    textLink: Color(0xFF7B6A5C),
+    iconPrimary: Color(0xFF211818),
+    iconSecondary: Color(0xFF67595F),
+    iconDisabled: Color(0xFF6C5F64),
+    borderSubtle: Color(0x1F211818),
+    borderStrong: Color(0x3D211818),
+    accentSubtle: Color(0xFFE2C5CA),
+    statusSuccess: Color(0xFF477853),
+    statusWarning: Color(0xFF8C661B),
+    statusDanger: Color(0xFFAE4F58),
+    stateProgressTrack: Color(0x3D211818),
+    focusFill: Color(0xFF211818),
+    focusLabel: Color(0xFFF8F1F5),
+    focusRing: Color(0xFFA15863),
+    glassThinTint: Color(0x73FFFDFD),
+    glassThinSheen: Color(0x24211818),
+    glassThinShadowColor: Color(0x590E0B0D),
+    glassThinShadow: BoxShadow(color: Color(0x590E0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+    glassThinHighlight: Color(0x1F211818),
+    glassThinFallback: Color(0xD9FFFDFD),
+    glassRegularTint: Color(0x80FFFDFD),
+    glassRegularSheen: Color(0x29211818),
+    glassRegularShadowColor: Color(0x730E0B0D),
+    glassRegularShadow: BoxShadow(color: Color(0x730E0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+    glassRegularHighlight: Color(0x24211818),
+    glassRegularFallback: Color(0xEBFFFDFD),
+    glassThickTint: Color(0x8CFFFDFD),
+    glassThickSheen: Color(0x2E211818),
+    glassThickShadowColor: Color(0x8C0E0B0D),
+    glassThickShadow: BoxShadow(color: Color(0x8C0E0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+    glassThickHighlight: Color(0x29211818),
+    glassThickFallback: Color(0xF2FFFDFD),
+    posterProgressTrack: Color(0x3D211818),
+    cardProgressTrack: Color(0x3D211818),
+    buttonSecondaryBg: Color(0x80FFFDFD),
+    buttonSecondaryLabel: Color(0xFF211818),
+    buttonFocusedBg: Color(0xFF211818),
+    buttonFocusedLabel: Color(0xFFF8F1F5),
+    osdMaterialTint: Color(0x73FFFDFD),
+    osdMaterialFallback: Color(0xD9FFFDFD),
+    dialogBg: Color(0xF2FFFDFD),
+    bgSunken: Color(0xFF0E0B0D),
+    textOnAccent: Color(0xFFF8F1F5),
+    accentDefault: Color(0xFFA15863),
+    accentPressed: Color(0xFF8E4E58),
+    stateWatched: Color(0xFFA15863),
+    badgeNew: Color(0xFFA15863),
+    posterProgressFill: Color(0xFFA15863),
+    cardProgressFill: Color(0xFFA15863),
+    buttonPrimaryBg: Color(0xFFA15863),
+    buttonPrimaryLabel: Color(0xFFF8F1F5),
+  );
+
+  static const values = <String, PaColorScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight};
+
+  /// Whether the scheme is dark or light.
+  final Brightness brightness;
 
   /// `bg.base`
   final Color bgBase;
@@ -476,6 +643,64 @@ final class PaColorScheme {
   final Color osdMaterialFallback;
   /// `dialog.bg`
   final Color dialogBg;
+  /// `bg.sunken`
+  final Color bgSunken;
+  /// `text.on-accent`
+  final Color textOnAccent;
+  /// `accent.default`
+  final Color accentDefault;
+  /// `accent.pressed`
+  final Color accentPressed;
+  /// `state.watched`
+  final Color stateWatched;
+  /// `badge.new`
+  final Color badgeNew;
+  /// `poster.progress.fill`
+  final Color posterProgressFill;
+  /// `card.progress.fill`
+  final Color cardProgressFill;
+  /// `button.primary.bg`
+  final Color buttonPrimaryBg;
+  /// `button.primary.label`
+  final Color buttonPrimaryLabel;
+}
+
+/// A palette (design/tokens/palettes, DSN-030): its dark and light colour schemes and glass,
+/// all derived from one file of base colours.
+final class PaPalette {
+  const PaPalette._({required this.name, required this.dark, required this.light, required this.glassDark, required this.glassLight});
+
+  /// `bordeaux-graphite`
+  static const bordeauxGraphite = PaPalette._(
+    name: 'bordeaux-graphite',
+    dark: PaColorScheme.bordeauxGraphite,
+    light: PaColorScheme.bordeauxGraphiteLight,
+    glassDark: PaGlassScheme.bordeauxGraphite,
+    glassLight: PaGlassScheme.bordeauxGraphiteLight,
+  );
+
+  static const values = <String, PaPalette>{'bordeaux-graphite': bordeauxGraphite};
+
+  /// File name of the palette (`palettes/<name>.tokens.json`).
+  final String name;
+
+  /// Dark variant (the app's default).
+  final PaColorScheme dark;
+
+  /// Light variant, derived from the same base colours.
+  final PaColorScheme light;
+
+  /// Glass of [dark].
+  final PaGlassScheme glassDark;
+
+  /// Glass of [light].
+  final PaGlassScheme glassLight;
+
+  /// The scheme for [brightness].
+  PaColorScheme scheme(Brightness brightness) => brightness == Brightness.light ? light : dark;
+
+  /// The glass for [brightness].
+  PaGlassScheme glass(Brightness brightness) => brightness == Brightness.light ? glassLight : glassDark;
 }
 
 /// Tokens that depend on the density profile: tv (10-foot UI, 1920×1080 logical px), desktop, tablet, phone.
@@ -855,8 +1080,8 @@ final class PaGlassScheme {
       opacity: 0.45,
       tint: Color(0x73251C1F),
       sheen: Color(0x24EFE6E6),
-      shadowColor: Color(0x590E0C0D),
-      shadow: BoxShadow(color: Color(0x590E0C0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+      shadowColor: Color(0x590E0B0D),
+      shadow: BoxShadow(color: Color(0x590E0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
       highlight: Color(0x1FEFE6E6),
       fallback: Color(0xD9251C1F),
     ),
@@ -866,8 +1091,8 @@ final class PaGlassScheme {
       opacity: 0.5,
       tint: Color(0x80251C1F),
       sheen: Color(0x29EFE6E6),
-      shadowColor: Color(0x730E0C0D),
-      shadow: BoxShadow(color: Color(0x730E0C0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+      shadowColor: Color(0x730E0B0D),
+      shadow: BoxShadow(color: Color(0x730E0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
       highlight: Color(0x24EFE6E6),
       fallback: Color(0xEB251C1F),
     ),
@@ -877,14 +1102,51 @@ final class PaGlassScheme {
       opacity: 0.55,
       tint: Color(0x8C251C1F),
       sheen: Color(0x2EEFE6E6),
-      shadowColor: Color(0x8C0E0C0D),
-      shadow: BoxShadow(color: Color(0x8C0E0C0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+      shadowColor: Color(0x8C0E0B0D),
+      shadow: BoxShadow(color: Color(0x8C0E0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
       highlight: Color(0x29EFE6E6),
       fallback: Color(0xF2251C1F),
     ),
   );
 
-  static const values = <String, PaGlassScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite};
+  /// `bordeaux-graphite-light`
+  static const bordeauxGraphiteLight = PaGlassScheme._(
+    thin: PaGlassTokens(
+      blur: 30.0,
+      saturation: 1.2,
+      opacity: 0.45,
+      tint: Color(0x73FFFDFD),
+      sheen: Color(0x24211818),
+      shadowColor: Color(0x590E0B0D),
+      shadow: BoxShadow(color: Color(0x590E0B0D), offset: Offset(0.0, 4.0), blurRadius: 12.0, spreadRadius: 0.0),
+      highlight: Color(0x1F211818),
+      fallback: Color(0xD9FFFDFD),
+    ),
+    regular: PaGlassTokens(
+      blur: 45.0,
+      saturation: 1.3,
+      opacity: 0.5,
+      tint: Color(0x80FFFDFD),
+      sheen: Color(0x29211818),
+      shadowColor: Color(0x730E0B0D),
+      shadow: BoxShadow(color: Color(0x730E0B0D), offset: Offset(0.0, 8.0), blurRadius: 24.0, spreadRadius: 0.0),
+      highlight: Color(0x24211818),
+      fallback: Color(0xEBFFFDFD),
+    ),
+    thick: PaGlassTokens(
+      blur: 60.0,
+      saturation: 1.4,
+      opacity: 0.55,
+      tint: Color(0x8CFFFDFD),
+      sheen: Color(0x2E211818),
+      shadowColor: Color(0x8C0E0B0D),
+      shadow: BoxShadow(color: Color(0x8C0E0B0D), offset: Offset(0.0, 16.0), blurRadius: 40.0, spreadRadius: 0.0),
+      highlight: Color(0x29211818),
+      fallback: Color(0xF2FFFDFD),
+    ),
+  );
+
+  static const values = <String, PaGlassScheme>{'dark': dark, 'light': light, 'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight};
 
   /// `glass.thin.*`
   final PaGlassTokens thin;

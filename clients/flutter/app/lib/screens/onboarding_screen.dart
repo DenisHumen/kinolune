@@ -626,8 +626,9 @@ class _FoundRow extends StatelessWidget {
                 ),
                 Text(
                   '${sourceTypeLabel(l, source.type)} · ${source.host}',
+                  // DSN-030: small muted text in the caption colour.
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: KColors.textSecondary,
+                    color: KColors.textCaption,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

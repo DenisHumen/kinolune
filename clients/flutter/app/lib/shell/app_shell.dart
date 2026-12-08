@@ -15,6 +15,12 @@
 // Lock show a PIN pad instead of their pages (profile_locks.dart).
 // TWI-051: a minimized Twitch live stream floats over every section
 // (twitch_mini_player.dart); not on TV.
+//
+// Redesign v2 (DSN-030, docs/design/vision-v2.md): the chrome is minimal
+// liquid glass (PaGlass) floating over the page's ambient background — a
+// floating glass tab bar on phones, a slim floating glass sidebar or rail on
+// tablets and computers, a glass capsule of tabs on TV. The destinations
+// are the same as before: nothing moved deeper.
 
 import 'dart:async';
 import 'dart:io';
@@ -22,6 +28,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -985,38 +992,44 @@ class _SidebarLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('nav-sidebar'),
       body: Row(
         children: [
-          Container(
-            width: width,
-            decoration: BoxDecoration(
-              color: KColors.bgElevated,
-              border: Border(right: BorderSide(color: KColors.stroke)),
-            ),
-            child: SafeArea(
-              right: false,
-              child: FocusTraversalGroup(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(20, 22, 20, 26),
-                      child: KinoluneLogo(size: 30),
+          // A floating glass panel over the page background (DSN-030).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+            child: SizedBox(
+              width: width,
+              child: PaGlass(
+                level: PaGlassLevel.thin,
+                borderRadius: BorderRadius.circular(d.panelRadius),
+                child: SafeArea(
+                  right: false,
+                  child: FocusTraversalGroup(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(20, 20, 20, 24),
+                          child: KinoluneLogo(size: 28),
+                        ),
+                        for (final s in shell.menuSections) ...[
+                          if (s == Section.search) const SizedBox(height: 18),
+                          _SidebarItem(
+                            section: s,
+                            selected: shell.section == s,
+                            onTap: () => shell.select(s),
+                          ),
+                        ],
+                        const Spacer(),
+                        _DownloadsEntry(shell: shell),
+                        const _ScanProgress(),
+                        const SizedBox(height: 8),
+                      ],
                     ),
-                    for (final s in shell.menuSections) ...[
-                      if (s == Section.search) const SizedBox(height: 18),
-                      _SidebarItem(
-                        section: s,
-                        selected: shell.section == s,
-                        onTap: () => shell.select(s),
-                      ),
-                    ],
-                    const Spacer(),
-                    _DownloadsEntry(shell: shell),
-                    const _ScanProgress(),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1073,16 +1086,17 @@ class _SidebarItem extends StatelessWidget {
         onActivate: onTap,
         focusScale: 1.0,
         light: false,
-        radius: 10,
+        radius: 999,
         semanticLabel: section.label(context.l10n),
         selected: selected,
+        // A pill: the selected section on an accent-tinted glass fill.
         builder: (context, hovered) => AnimatedContainer(
           duration: KMotion.focus,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           color: selected
-              ? KColors.onArt.withValues(alpha: .1)
+              ? KColors.accent.withValues(alpha: .2)
               : hovered
-              ? KColors.onArt.withValues(alpha: .05)
+              ? KColors.overlay(.06)
               : Colors.transparent,
           child: Row(
             children: [
@@ -1108,7 +1122,9 @@ class _SidebarItem extends StatelessWidget {
                         fontWeight: selected
                             ? FontWeight.w700
                             : FontWeight.w500,
-                        color: selected ? KColors.onArt : KColors.textSecondary,
+                        color: selected
+                            ? KColors.textPrimary
+                            : KColors.textSecondary,
                       ),
                     ),
                   ),
@@ -1134,45 +1150,51 @@ class _RailLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('nav-rail'),
       body: Row(
         children: [
-          Container(
-            width: 88,
-            decoration: BoxDecoration(
-              color: KColors.bgElevated,
-              border: Border(right: BorderSide(color: KColors.stroke)),
-            ),
-            child: SafeArea(
-              right: false,
-              child: FocusTraversalGroup(
-                child: Column(
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(0, 20, 0, 18),
-                      child: KinoluneLogo(size: 32, showName: false),
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            for (final s in shell.menuSections) ...[
-                              if (s == Section.search)
-                                const SizedBox(height: 14),
-                              _RailItem(
-                                section: s,
-                                selected: shell.section == s,
-                                onTap: () => shell.select(s),
-                              ),
-                            ],
-                          ],
+          // A slim floating glass rail (DSN-030).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
+            child: SizedBox(
+              width: 84,
+              child: PaGlass(
+                level: PaGlassLevel.thin,
+                borderRadius: BorderRadius.circular(d.panelRadius),
+                child: SafeArea(
+                  right: false,
+                  child: FocusTraversalGroup(
+                    child: Column(
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(0, 18, 0, 16),
+                          child: KinoluneLogo(size: 30, showName: false),
                         ),
-                      ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                for (final s in shell.menuSections) ...[
+                                  if (s == Section.search)
+                                    const SizedBox(height: 14),
+                                  _RailItem(
+                                    section: s,
+                                    selected: shell.section == s,
+                                    onTap: () => shell.select(s),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        _DownloadsEntry(shell: shell, compact: true),
+                        const _ScanProgress(compact: true),
+                        const SizedBox(height: 6),
+                      ],
                     ),
-                    _DownloadsEntry(shell: shell, compact: true),
-                    const _ScanProgress(compact: true),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1244,9 +1266,9 @@ class _RailItem extends StatelessWidget {
                 height: 32,
                 decoration: BoxDecoration(
                   color: selected
-                      ? KColors.onArt.withValues(alpha: .14)
+                      ? KColors.accent.withValues(alpha: .22)
                       : hovered
-                      ? KColors.onArt.withValues(alpha: .06)
+                      ? KColors.overlay(.06)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -1266,7 +1288,9 @@ class _RailItem extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? KColors.onArt : KColors.textSecondary,
+                    color: selected
+                        ? KColors.textPrimary
+                        : KColors.textSecondary,
                   ),
                 ),
               ),
@@ -1310,6 +1334,10 @@ class _PhoneLayout extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final navTheme = NavigationBarTheme.of(context);
     Widget bar = NavigationBar(
+      // DSN-030: drawn on the floating glass pill below, not on a slab.
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      height: 58,
       selectedIndex: none ? 0 : idx,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       onDestinationSelected: (i) {
@@ -1397,7 +1425,24 @@ class _PhoneLayout extends StatelessWidget {
           const Positioned(left: 8, right: 8, bottom: 8, child: _MiniPlayer()),
         ],
       ),
-      bottomNavigationBar: bar,
+      // DSN-030: a floating glass tab bar, inset from the edges.
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 8),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: PaGlass(
+            key: const ValueKey('nav-tabs-glass'),
+            level: PaGlassLevel.thin,
+            borderRadius: BorderRadius.circular(29),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              child: bar,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1428,22 +1473,33 @@ class _TvLayout extends StatelessWidget {
               child: Row(
                 children: [
                   const KinoluneLogo(size: 26),
-                  const SizedBox(width: 36),
+                  const SizedBox(width: 28),
                   // Scrolls when the labels do not fit (long translations,
                   // the Streams section, TWI-013); left-aligned otherwise.
+                  // DSN-030: the tabs sit in one glass capsule.
                   Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      clipBehavior: Clip.none,
-                      child: Row(
-                        children: [
-                          for (final s in shell.menuSections)
-                            if (s != Section.search &&
-                                s != Section.settings) ...[
-                              _TvTab(shell: shell, section: s),
-                              const SizedBox(width: 6),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: PaGlass(
+                        key: const ValueKey('nav-top-glass'),
+                        level: PaGlassLevel.thin,
+                        borderRadius: BorderRadius.circular(999),
+                        padding: const EdgeInsets.all(4),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          clipBehavior: Clip.none,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final s in shell.menuSections)
+                                if (s != Section.search &&
+                                    s != Section.settings) ...[
+                                  _TvTab(shell: shell, section: s),
+                                  const SizedBox(width: 4),
+                                ],
                             ],
-                        ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1511,12 +1567,13 @@ class _TvTab extends StatelessWidget {
       },
       radius: 999,
       light: false,
-      focusScale: 1.06,
+      // DSN-030: a large, clear focus state for the 10-foot UI.
+      focusScale: 1.1,
       semanticLabel: section.label(context.l10n),
       builder: (context, focused) {
         final fg = focused
             ? KColors.focusLabel
-            : (selected ? KColors.onArt : KColors.textSecondary);
+            : (selected ? KColors.textPrimary : KColors.textSecondary);
         return AnimatedContainer(
           duration: KMotion.focus,
           padding: EdgeInsets.symmetric(
@@ -1527,7 +1584,7 @@ class _TvTab extends StatelessWidget {
             color: focused
                 ? KColors.focusFill
                 : (selected
-                      ? KColors.onArt.withValues(alpha: .14)
+                      ? KColors.accent.withValues(alpha: .24)
                       : Colors.transparent),
             borderRadius: BorderRadius.circular(999),
           ),

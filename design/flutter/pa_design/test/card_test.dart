@@ -597,4 +597,94 @@ void main() {
       await _leave(tester, mouse);
     });
   });
+
+  group('PaCardHover (cards with their own focus and gestures)', () {
+    Widget board(ValueNotifier<(bool, bool)> flags) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: Overlay(
+            initialEntries: [
+              OverlayEntry(
+                builder: (_) => _GroupHost(
+                  child: ValueListenableBuilder<(bool, bool)>(
+                    valueListenable: flags,
+                    builder: (context, f, _) => Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (final (i, on) in [(0, f.$1), (1, f.$2)])
+                          PaCardHover(
+                            key: ValueKey('hover-$i'),
+                            active: on,
+                            previewBuilder: (_) => Text('preview $i'),
+                            child: const SizedBox(width: 100, height: 150),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+
+    double dim(WidgetTester tester, int i) {
+      final d = tester.widgetList<PaDim>(find.descendant(
+          of: find.byKey(ValueKey('hover-$i')), matching: find.byType(PaDim)));
+      return d.isEmpty ? 0 : d.first.amount;
+    }
+
+    Future<void> frames(WidgetTester tester, int n) async {
+      for (var i = 0; i < n; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('opens after the delay and greys the others out',
+        (tester) async {
+      final flags = ValueNotifier((true, false));
+      addTearDown(flags.dispose);
+      await tester.pumpWidget(board(flags));
+      await frames(tester, 29);
+      expect(find.text('preview 0'), findsNothing);
+      await frames(tester, 8);
+      expect(find.text('preview 0'), findsOneWidget);
+      expect(dim(tester, 1), closeTo(1, 1e-6));
+      expect(dim(tester, 0), 0);
+      flags.value = (false, false);
+      await frames(tester, 12);
+      expect(find.text('preview 0'), findsNothing);
+      expect(dim(tester, 1), 0);
+    });
+
+    testWidgets('never opens while not active', (tester) async {
+      final flags = ValueNotifier((false, false));
+      addTearDown(flags.dispose);
+      await tester.pumpWidget(board(flags));
+      await frames(tester, 50);
+      expect(find.textContaining('preview'), findsNothing);
+    });
+  });
+}
+
+/// Owns a PaCardGroup for the cards below it.
+class _GroupHost extends StatefulWidget {
+  const _GroupHost({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_GroupHost> createState() => _GroupHostState();
+}
+
+class _GroupHostState extends State<_GroupHost> {
+  final _group = PaCardGroup();
+
+  @override
+  void dispose() {
+    _group.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      PaCardGroupScope(group: _group, child: widget.child);
 }

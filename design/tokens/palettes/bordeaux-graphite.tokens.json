@@ -1,5 +1,5 @@
 {
-  "$description": "Palette v2 №12 «Бордо и графит» (docs/design/palette-v2.md), tentative choice of the owner 2026-11-26. Overrides colour roles of semantic.tokens.json on top of the dark theme. Six base colours: bg #161214, surface #251C1F, text #EFE6E6, muted #A3949A, accent #C27580, accent 2 #C8B6A6; the rest is derived from them (mixes and alphas noted per token). CSS: data-palette=\"bordeaux-graphite\".",
+  "$description": "Palette v2 №12 «Бордо и графит» (docs/design/palette-v2.md), the app's default since DSN-030 (owner 2026-11-26 / 2026-12-08). One file of base colours: bg #161214, surface #251C1F, text #EFE6E6, muted #A3949A, accent #C27580, accent 2 #C8B6A6 (text.link) and muted statuses; every other colour role, the glass material and the light variant (bordeaux-graphite-light) are derived by palette.derive.json (OKLab/OKLCH). CSS: data-palette=\"bordeaux-graphite\".",
   "bg": {
     "$type": "color",
     "base": {
@@ -25,56 +25,6 @@
         "hex": "#251c1f"
       },
       "$description": "surface"
-    },
-    "elevated-2": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.1922,
-          0.1569,
-          0.1686
-        ],
-        "hex": "#31282b"
-      },
-      "$description": "surface + 6 % text"
-    },
-    "sunken": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.0549,
-          0.0471,
-          0.051
-        ],
-        "hex": "#0e0c0d"
-      },
-      "$description": "bg + 35 % black"
-    },
-    "hover": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.9373,
-          0.902,
-          0.902
-        ],
-        "hex": "#efe6e6",
-        "alpha": 0.08
-      },
-      "$description": "text @ 8 %"
-    },
-    "selected": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.9373,
-          0.902,
-          0.902
-        ],
-        "hex": "#efe6e6",
-        "alpha": 0.16
-      },
-      "$description": "text @ 16 %"
     }
   },
   "text": {
@@ -103,19 +53,6 @@
       },
       "$description": "muted"
     },
-    "tertiary": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.6392,
-          0.5804,
-          0.6039
-        ],
-        "hex": "#a3949a",
-        "alpha": 0.62
-      },
-      "$description": "muted @ 62 % (inactive, ≥ 3:1)"
-    },
     "link": {
       "$value": {
         "colorSpace": "srgb",
@@ -127,47 +64,6 @@
         "hex": "#c8b6a6"
       },
       "$description": "accent 2"
-    },
-    "on-accent": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.0863,
-          0.0706,
-          0.0784
-        ],
-        "hex": "#161214"
-      },
-      "$description": "bg on accent (dark label, palette-v2: chosen by contrast)"
-    }
-  },
-  "border": {
-    "$type": "color",
-    "subtle": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.9373,
-          0.902,
-          0.902
-        ],
-        "hex": "#efe6e6",
-        "alpha": 0.12
-      },
-      "$description": "text @ 12 % (glass edge, palette-v2)"
-    },
-    "strong": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.9373,
-          0.902,
-          0.902
-        ],
-        "hex": "#efe6e6",
-        "alpha": 0.24
-      },
-      "$description": "text @ 24 %"
     }
   },
   "accent": {
@@ -183,30 +79,6 @@
         "hex": "#c27580"
       },
       "$description": "accent"
-    },
-    "pressed": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.7843,
-          0.5216,
-          0.5569
-        ],
-        "hex": "#c8858e"
-      },
-      "$description": "accent + 14 % text (lighter: the label is dark)"
-    },
-    "subtle": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.2745,
-          0.1804,
-          0.1961
-        ],
-        "hex": "#462e32"
-      },
-      "$description": "accent + 72 % bg"
     }
   },
   "status": {
@@ -246,61 +118,6 @@
         "hex": "#e8838a"
       },
       "$description": "muted red"
-    }
-  },
-  "state": {
-    "$type": "color",
-    "progress-track": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.9373,
-          0.902,
-          0.902
-        ],
-        "hex": "#efe6e6",
-        "alpha": 0.24
-      },
-      "$description": "text @ 24 %"
-    }
-  },
-  "focus": {
-    "$type": "color",
-    "fill": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.9373,
-          0.902,
-          0.902
-        ],
-        "hex": "#efe6e6"
-      },
-      "$description": "text"
-    },
-    "label": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.0863,
-          0.0706,
-          0.0784
-        ],
-        "hex": "#161214"
-      },
-      "$description": "bg"
-    },
-    "ring": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.7608,
-          0.4588,
-          0.502
-        ],
-        "hex": "#c27580"
-      },
-      "$description": "accent"
     }
   }
 }

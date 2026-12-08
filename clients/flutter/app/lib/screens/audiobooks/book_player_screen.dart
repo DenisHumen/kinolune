@@ -355,7 +355,7 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
                   key: ValueKey('book-speed-${speedLabel(s)}'),
                   title: Text(l.audiobookSpeedValue(speedLabel(s))),
                   trailing: s == service.player.speed
-                      ? const Icon(Icons.check_rounded, color: KColors.accent)
+                      ? Icon(Icons.check_rounded, color: KColors.accent)
                       : null,
                   onTap: () {
                     service.setSpeed(s);
@@ -376,7 +376,7 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
       key: ValueKey('book-sleep-$key'),
       title: Text(label),
       trailing: value == current
-          ? const Icon(Icons.check_rounded, color: KColors.accent)
+          ? Icon(Icons.check_rounded, color: KColors.accent)
           : null,
       onTap: () {
         player.setSleepTimer(value);
