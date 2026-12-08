@@ -102,27 +102,12 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     _language = Localizations.localeOf(context).toLanguageTag();
     WidgetsBinding.instance.addObserver(this);
     _settings = await TrailerSettings.read(services.preferences);
-    String? server;
-    if (services.jellyfin case final JellyfinTrailers j) {
-      try {
-        server = await j.serverTrailer(item.id);
-      } catch (e) {
-        debugPrint('Server trailer of ${item.id} not read: $e');
-      }
-    }
-    Trailer? found;
-    if (services.library case final LibraryTrailers lib) {
-      try {
-        found = await lib.trailer(
-          item.id,
-          uiLanguage: _language,
-          internet: _settings.internet,
-          serverUrl: server,
-        );
-      } catch (e) {
-        debugPrint('Trailer of ${item.id} not found: $e');
-      }
-    }
+    final found = await findTrailer(
+      services,
+      item,
+      language: _language,
+      internet: _settings.internet,
+    );
     // «Только Wi-Fi»: a trailer that streams waits for Wi-Fi.
     if (found != null &&
         found.source != TrailerSource.file &&
@@ -272,48 +257,12 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> openFullScreen(BuildContext context) async {
     final t = _trailer;
     if (t == null) return;
-    final services = Services.read(context);
-    final uri = t.playbackUri;
-    if (uri != null) {
-      services.music.pause();
-      await Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
-          builder: (_) => PlayerScreen(
-            request: PlayRequest(
-              uri: uri,
-              title: t.name.isEmpty
-                  ? item.title
-                  : '${item.title}  ${t.name}', // l10n-ignore
-              artworkUri: item.backdropUrl ?? item.posterUrl,
-              durationMs: t.extra?.durationMs,
-            ),
-            engineFactory: services.playerEngineFactory,
-            onProgress: (_, _) {},
-            subtitleSettings: services.subtitleSettings,
-            subtitleLanguages: services.subtitleLanguages,
-            seekStep: Duration(seconds: services.skipSeconds.value),
-          ),
-        ),
-      );
-      return;
-    }
-    if (!_platform.webEmbed || t.videoKey == null) {
-      final url = t.url == null ? null : Uri.tryParse(t.url!);
-      if (url != null) await _platform.openExternal(url);
-      return;
-    }
-    services.music.pause();
-    await Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => TrailerFullScreen(
-          item: item,
-          trailer: t,
-          platform: _platform,
-          language: _language,
-        ),
-      ),
+    await openTrailerFullScreen(
+      context,
+      item,
+      t,
+      platform: _platform,
+      language: _language,
     );
   }
 
@@ -330,6 +279,96 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     }
     super.dispose();
   }
+}
+
+/// The trailer of [item] as the page would find it: the media server's
+/// one, else what the core picks ([LibraryTrailers]); null when there is
+/// none or the library cannot look. [internet] off keeps TMDB, YouTube and
+/// Vimeo out.
+Future<Trailer?> findTrailer(
+  AppServices services,
+  LibraryItem item, {
+  required String language,
+  required bool internet,
+}) async {
+  String? server;
+  if (services.jellyfin case final JellyfinTrailers j) {
+    try {
+      server = await j.serverTrailer(item.id);
+    } catch (e) {
+      debugPrint('Server trailer of ${item.id} not read: $e');
+    }
+  }
+  if (services.library case final LibraryTrailers lib) {
+    try {
+      return await lib.trailer(
+        item.id,
+        uiLanguage: language,
+        internet: internet,
+        serverUrl: server,
+      );
+    } catch (e) {
+      debugPrint('Trailer of ${item.id} not found: $e');
+    }
+  }
+  return null;
+}
+
+/// Plays [trailer] of [item] full screen with sound; back returns to where
+/// it was. Own and server files play in the app's player, online videos in
+/// the official embedded player, or in the site's app without a WebView.
+Future<void> openTrailerFullScreen(
+  BuildContext context,
+  LibraryItem item,
+  Trailer trailer, {
+  TrailerPlatform? platform,
+  required String language,
+}) async {
+  final t = trailer;
+  final p = platform ?? TrailerPlatform.instance;
+  final services = Services.read(context);
+  final uri = t.playbackUri;
+  if (uri != null) {
+    services.music.pause();
+    await Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => PlayerScreen(
+          request: PlayRequest(
+            uri: uri,
+            title: t.name.isEmpty
+                ? item.title
+                : '${item.title}  ${t.name}', // l10n-ignore
+            artworkUri: item.backdropUrl ?? item.posterUrl,
+            durationMs: t.extra?.durationMs,
+          ),
+          engineFactory: services.playerEngineFactory,
+          onProgress: (_, _) {},
+          subtitleSettings: services.subtitleSettings,
+          subtitleLanguages: services.subtitleLanguages,
+          seekStep: Duration(seconds: services.skipSeconds.value),
+        ),
+      ),
+    );
+    return;
+  }
+  if (!p.webEmbed || t.videoKey == null) {
+    final url = t.url == null ? null : Uri.tryParse(t.url!);
+    if (url != null) await p.openExternal(url);
+    return;
+  }
+  services.music.pause();
+  await Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => TrailerFullScreen(
+        item: item,
+        trailer: t,
+        platform: p,
+        language: language,
+      ),
+    ),
+  );
 }
 
 /// An online trailer full screen with sound, in the official embedded

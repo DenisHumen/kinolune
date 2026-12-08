@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
+import '../../platform/share_text.dart';
 import '../../services/app_services.dart';
 import '../../services/external_links.dart';
 import '../../twitch/twitch_models.dart';
@@ -36,19 +37,8 @@ bool isTwitchClipShortcut(KeyEvent event) =>
     event.logicalKey == LogicalKeyboardKey.keyX &&
     HardwareKeyboard.instance.isAltPressed;
 
-/// The share channel of the Android shell (ShareBridge.kt).
-const _shareChannel = MethodChannel('app.kinolune/share');
-
 /// Hands [url] to the system share menu; false where there is none.
-Future<bool> shareTwitchLink(String url) async {
-  try {
-    return await _shareChannel.invokeMethod<bool>('shareText', url) ?? false;
-  } on MissingPluginException {
-    return false;
-  } on PlatformException {
-    return false;
-  }
-}
+Future<bool> shareTwitchLink(String url) => shareText(url);
 
 /// Runs a dialog over the embed screen: a desktop's native web view lies
 /// over Flutter and hides meanwhile (TWI-029, BUG-028).
