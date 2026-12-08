@@ -26,6 +26,8 @@ cli = ["uniffi/cli", "uniffi/cargo-metadata"]
 testing = ["dep:pa-vfs-smb"]
 
 [dependencies]
+# TV-007: the library database (LIB-001) read by the Apple TV screens.
+pa-catalog = { path = "../pa-catalog" }
 # Platform backend only (NWBrowser on iOS and tvOS, NET-020): no mdns-sd sockets in the app.
 pa-discovery = { path = "../pa-discovery", default-features = false }
 pa-flavor = { path = "../pa-flavor" }

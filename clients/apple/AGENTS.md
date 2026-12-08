@@ -28,6 +28,8 @@ just apple tv-test       # xcodegen generate + xcodebuild test (unit + UI)
 ```
 
 - `TVApp.xcodeproj` не коммитим: правки проекта — только в `TVApp/project.yml`.
+- Библиотека tvOS (TV-007) — база ядра `kinolune-core.db` в `<контейнер>/Library/Application Support/Kinolune/`, читается через `CoreLibraryBrowser` из `pa-ffi`. UI-тесты идут на выдуманной библиотеке (аргумент запуска `-fixture-library`, пустая — `-fixture-library-empty`). Проверка на своей библиотеке: положить копию базы (`sqlite3 <база> ".backup '<контейнер>/Library/Application Support/Kinolune/kinolune-core.db'"`, контейнер — `xcrun simctl get_app_container <симулятор> app.kinolune.tv data`; рабочую базу не трогать, только копию) и пройти экраны пультом: `TEST_RUNNER_TV_WALKTHROUGH_DIR=<папка> xcodebuild test … -only-testing:TVAppUITests/TVWalkthroughUITests` — снимки всех экранов окажутся в папке.
+- Конкретному симулятору tvOS при сборке нужен `ARCHS=arm64` (в xcframework только arm64-слой симулятора).
 - В CI tvOS-приложение собирает и тестирует job `tvapp` в `.github/workflows/apple-core.yml` (macos-15); скриншот Home из симулятора — артефакт `tvos-home-screenshot`. Ручной запуск: `gh workflow run apple-core.yml --ref <ветка>`.
 - Иконки — `PaIcon` и `PaIcons.xcassets` из `design/icons/generated/apple` (DSN-004); цвета — `TVApp/Sources/Theme.swift` (копия токенов до `Tokens.swift` из DSN-003).
 

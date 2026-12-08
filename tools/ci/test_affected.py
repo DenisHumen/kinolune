@@ -145,8 +145,10 @@ class RepoWorkflowsTest(unittest.TestCase):
 
     def test_apple_core_follows_pa_ffi_closure(self) -> None:
         pats = pr_paths("apple-core.yml")
-        self.assertFalse(affected.matches("core/crates/pa-library/src/lib.rs", pats))
+        self.assertFalse(affected.matches("core/crates/pa-twitch/src/lib.rs", pats))
         self.assertTrue(affected.matches("core/crates/pa-vfs/src/lib.rs", pats))
+        # TV-007: the library facade of pa-ffi reads pa-catalog.
+        self.assertTrue(affected.matches("core/crates/pa-library/src/lib.rs", pats))
         self.assertTrue(affected.matches("core/crates/pa-ffi/src/lib.rs", pats))
         self.assertTrue(affected.matches("Cargo.lock", pats))
         self.assertFalse(affected.matches("core/crates/pa-vfs/README.md", pats))
