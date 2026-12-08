@@ -1208,6 +1208,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreCredit dco_decode_core_credit(dynamic raw);
 
   @protected
+  CoreDeleteEntry dco_decode_core_delete_entry(dynamic raw);
+
+  @protected
+  CoreDeleteReport dco_decode_core_delete_report(dynamic raw);
+
+  @protected
   CoreDeviceClass dco_decode_core_device_class(dynamic raw);
 
   @protected
@@ -2101,6 +2107,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreCredit> dco_decode_list_core_credit(dynamic raw);
+
+  @protected
+  List<CoreDeleteEntry> dco_decode_list_core_delete_entry(dynamic raw);
 
   @protected
   List<CoreDiscStream> dco_decode_list_core_disc_stream(dynamic raw);
@@ -3954,6 +3963,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreCredit sse_decode_core_credit(SseDeserializer deserializer);
 
   @protected
+  CoreDeleteEntry sse_decode_core_delete_entry(SseDeserializer deserializer);
+
+  @protected
+  CoreDeleteReport sse_decode_core_delete_report(SseDeserializer deserializer);
+
+  @protected
   CoreDeviceClass sse_decode_core_device_class(SseDeserializer deserializer);
 
   @protected
@@ -5071,6 +5086,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreCredit> sse_decode_list_core_credit(SseDeserializer deserializer);
+
+  @protected
+  List<CoreDeleteEntry> sse_decode_list_core_delete_entry(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<CoreDiscStream> sse_decode_list_core_disc_stream(
@@ -7486,6 +7506,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_credit(CoreCredit self, SseSerializer serializer);
 
   @protected
+  void sse_encode_core_delete_entry(
+    CoreDeleteEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_delete_report(
+    CoreDeleteReport self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_device_class(
     CoreDeviceClass self,
     SseSerializer serializer,
@@ -9033,6 +9065,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_credit(
     List<CoreCredit> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_delete_entry(
+    List<CoreDeleteEntry> self,
     SseSerializer serializer,
   );
 

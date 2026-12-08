@@ -12,7 +12,15 @@ import 'dart:async';
 import 'dart:typed_data' show Uint8List;
 
 import 'package:pa_library/pa_library.dart'
-    show LibraryWatchMarks, WatchMarkState;
+    show
+        DeleteEntry,
+        DeleteReason,
+        DeleteReport,
+        LibraryMediaDelete,
+        LibraryWatchMarks,
+        MediaDeleteError,
+        MediaDeleteException,
+        WatchMarkState;
 
 import '../integration/library.dart';
 import '../library/library_queries.dart';
@@ -36,6 +44,7 @@ class FakeLibrary
         LibraryTrailers,
         LibraryAudiobooks,
         LibraryWatchMarks,
+        LibraryMediaDelete,
         LibraryAiring {
   FakeLibrary({this.scanStepDelay = const Duration(milliseconds: 60)});
 
@@ -563,6 +572,88 @@ class FakeLibrary
           watched: s.watched,
         ),
     };
+  }
+
+  // ---------------------------------------------------------------------
+  // delete media (LIB-029)
+
+  /// Items whose source is read only: no «Удалить», and a delete fails.
+  final Set<String> readOnlyItems = {};
+
+  /// Every [deleteMedia] call: (item ids, permanent).
+  final List<(List<String>, bool)> deleteCalls = [];
+
+  /// Satellites the plan lists next to a media file, by item id (tests).
+  final Map<String, List<String>> deleteSatellites = {};
+
+  /// A show is its episodes; a movie, an episode or a track itself.
+  List<LibraryItem> _deleteItems(Iterable<String> ids) {
+    final wanted = ids.toSet();
+    return [
+      for (final i in _items.value)
+        if (wanted.contains(i.id) ||
+            (i.showId != null && wanted.contains(i.showId)))
+          if (i.kind != ItemKind.show) i,
+    ];
+  }
+
+  @override
+  Future<bool> canDelete(LibraryItem item) async =>
+      !readOnlyItems.contains(item.id) &&
+      !(item.showId != null && readOnlyItems.contains(item.showId));
+
+  @override
+  Future<List<DeleteEntry>> deletePlan(List<String> itemIds) async => [
+    for (final i in _deleteItems(itemIds)) ...[
+      DeleteEntry(
+        sourceId: 1,
+        relPath: i.filePath.startsWith('/')
+            ? i.filePath.substring(1)
+            : i.filePath,
+        reason: DeleteReason.media,
+      ),
+      for (final s in deleteSatellites[i.id] ?? const <String>[])
+        DeleteEntry(sourceId: 1, relPath: s, reason: DeleteReason.satellite),
+    ],
+  ];
+
+  @override
+  Future<DeleteReport> deleteMedia(
+    List<String> itemIds, {
+    required bool permanent,
+  }) async {
+    deleteCalls.add((List.of(itemIds), permanent));
+    if (itemIds.any(readOnlyItems.contains)) {
+      throw const MediaDeleteException(MediaDeleteError.readOnly);
+    }
+    final plan = await deletePlan(itemIds);
+    final gone = {for (final i in _deleteItems(itemIds)) i.id};
+    // A show without episodes left goes too.
+    final shows =
+        {
+          for (final i in _items.value)
+            if (i.kind == ItemKind.show) i.id,
+        }..removeWhere(
+          (show) =>
+              _items.value.any((e) => e.showId == show && !gone.contains(e.id)),
+        );
+    gone.addAll(
+      shows.where(
+        (id) => itemIds.contains(id) || _items.value.any((e) => e.showId == id),
+      ),
+    );
+    _items.value = [
+      for (final i in _items.value)
+        if (!gone.contains(i.id)) i,
+    ];
+    _progress.value = {
+      for (final e in _progress.value.entries)
+        if (!gone.contains(e.key)) e.key: e.value,
+    };
+    return DeleteReport(
+      entries: plan.length,
+      removed: gone.where((id) => !shows.contains(id)).length,
+    );
   }
 
   @override

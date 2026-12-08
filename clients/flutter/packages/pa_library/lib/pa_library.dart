@@ -62,6 +62,7 @@ export 'src/trailers.dart';
 export 'src/untitled_episode.dart';
 export 'src/trickplay.dart';
 export 'src/twitch_sources.dart';
+export 'src/media_delete.dart';
 export 'src/watch_marks.dart';
 export 'src/scanner.dart'
     show MediaType, ScannedFile, mediaTypeOf, isExtraFile, scanFolder;

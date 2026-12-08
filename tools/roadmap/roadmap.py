@@ -9,6 +9,7 @@ machine without a virtualenv. Task format: docs/ROADMAP.md §0.1.
     python3 tools/roadmap/roadmap.py next [WORKSTREAM ...] [--offline] [--json]
     python3 tools/roadmap/roadmap.py progress [--platforms] [--deep]
     python3 tools/roadmap/roadmap.py page --out DIR [--prs FILE]
+    python3 tools/roadmap/roadmap.py claim ID [--slug S] [--dry-run]
 """
 
 from __future__ import annotations
@@ -771,6 +772,13 @@ def cmd_issues_sync(args: argparse.Namespace) -> int:
     return issue_sync.cmd_sync(args)
 
 
+def cmd_claim(args: argparse.Namespace) -> int:
+    """Take a task: worktree, branch, claim commit and draft PR (REPO-016)."""
+    import claim
+
+    return claim.cmd_claim(args)
+
+
 def main(argv: list[str] | None = None) -> int:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--file", default=str(DEFAULT_FILE), help="path to ROADMAP.md")
@@ -834,6 +842,24 @@ def main(argv: list[str] | None = None) -> int:
         help="create at most N issues in one run (default 20)",
     )
     p_sync.set_defaults(func=cmd_issues_sync)
+
+    p_claim = sub.add_parser(
+        "claim", help="take a task now: worktree, branch, claim commit, draft PR"
+    )
+    p_claim.add_argument("id", help="task ID, e.g. CORE-012")
+    p_claim.add_argument("--slug", help="branch slug (default: ASCII words of the title)")
+    p_claim.add_argument("--type", choices=["feat", "fix", "docs", "ci", "build", "chore",
+                                            "test", "refactor", "perf"],
+                         help="branch and PR type (default feat, fix for BUG-*)")
+    p_claim.add_argument("--scope", help="PR title scope (default: the workstream)")
+    p_claim.add_argument("--summary", help="PR title text before [ID] (default: the slug)")
+    p_claim.add_argument("--worktree", help="worktree path (default .claude/worktrees/ID)")
+    p_claim.add_argument("--trailer", action="append", metavar="LINE",
+                         help="extra trailer of the claim commit, e.g. Co-Authored-By: …")
+    p_claim.add_argument("--file", help="read ROADMAP from this file instead of origin/main")
+    p_claim.add_argument("--dry-run", action="store_true",
+                         help="check and print the commands, change nothing")
+    p_claim.set_defaults(func=cmd_claim)
 
     args = parser.parse_args(argv)
     return args.func(args)

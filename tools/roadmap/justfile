@@ -19,6 +19,10 @@ next *args:
 issues *args:
     @{{ python }} -B "{{ script }}" issues {{ args }}
 
+# Take a task now: worktree, branch, claim commit, draft PR (REPO-016), e.g. `just roadmap claim CORE-012 --slug hlc --dry-run`
+claim *args:
+    @{{ python }} -B "{{ script }}" claim {{ args }}
+
 # Unit tests of the roadmap tool
 test:
     @{{ python }} -B -m unittest discover -s "{{ source_directory() }}" -t "{{ source_directory() }}"

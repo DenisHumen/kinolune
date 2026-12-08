@@ -33,6 +33,7 @@ import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
 import 'fix_match_dialog.dart';
 import 'library_lists_ui.dart';
+import 'media_delete_ui.dart';
 import 'playback.dart';
 
 /// Key of the Play/Resume button (tests: initial focus).
@@ -61,6 +62,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   List<MediaExtra> _discExtras = const [];
   List<MediaVersion> _versions = const [];
   bool? _favorite;
+
+  /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
+  bool _deletable = false;
   (MediaCollection, List<LibraryItem>)? _collection;
 
   /// The library knows details (not v0) and they were read.
@@ -125,14 +129,25 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     // PLAY-017: the other playlists of a disc are extras of the film.
     final disc = await discOf(library, _item);
     if (!mounted) return;
+    final deletable =
+        !Services.read(context).profileControl.restricted &&
+        await canDeleteMedia(library, _item);
+    if (!mounted) return;
     setState(() {
       _details = details;
       _discExtras = disc?.extraCards ?? const [];
       _versions = versions;
       _favorite = favorite;
+      _deletable = deletable;
       _collection = collection;
       _probes = library is LibraryDetails;
     });
+  }
+
+  /// LIB-029: after the delete the page of the gone item closes.
+  Future<void> _delete() async {
+    final deleted = await confirmDeleteMedia(context, _item);
+    if (deleted && mounted) await Navigator.of(context).maybePop();
   }
 
   MediaVersion? get _defaultVersion =>
@@ -232,6 +247,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           if (mounted) setState(() {});
         }),
       ),
+      if (_deletable)
+        KButton(
+          key: detailDeleteKey,
+          icon: Icons.delete_forever_outlined,
+          label: l.libraryDeleteAction,
+          onPressed: _delete,
+        ),
     ];
 
     final resumeLine = progress == null

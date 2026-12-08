@@ -822,3 +822,90 @@ mod tests {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// «Удалить» on a library item (LIB-029)
+
+/// One entry «Удалить» takes: a media file, a satellite of it (subtitles,
+/// cover, `.nfo`) or a folder left with nothing else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreDeleteEntry {
+    pub source_id: i64,
+    /// Relative to the source root, as in [`CoreFileEntry`].
+    pub rel_path: String,
+    pub is_folder: bool,
+    /// `media`, `satellite` or `folder`.
+    pub reason: String,
+}
+
+/// After [`CoreLibrary::library_delete`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CoreDeleteReport {
+    /// Files and folders deleted or moved to the trash.
+    pub entries: u32,
+    /// Media files the library dropped.
+    pub removed: u32,
+}
+
+impl CoreLibrary {
+    /// What «Удалить» on the items `item_ids` (movies, episodes, shows,
+    /// tracks) takes, for the confirmation: media files, their satellites
+    /// and the folders they leave empty. Reads the sources, writes nothing.
+    pub fn library_delete_plan(&self, item_ids: Vec<String>) -> Result<Vec<CoreDeleteEntry>> {
+        let items = item_refs(&item_ids)?;
+        let plans = self.catalog().plan_delete(&items).map_err(catalog_error)?;
+        Ok(plans
+            .into_iter()
+            .flat_map(|s| {
+                s.plan.entries.into_iter().map(move |e| CoreDeleteEntry {
+                    source_id: s.source_id,
+                    rel_path: rel(&e.path),
+                    is_folder: e.is_dir,
+                    reason: match e.reason {
+                        pa_vfs::media_delete::Reason::Media => "media",
+                        pa_vfs::media_delete::Reason::Satellite => "satellite",
+                        pa_vfs::media_delete::Reason::EmptyFolder => "folder",
+                    }
+                    .to_owned(),
+                })
+            })
+            .collect())
+    }
+
+    /// Deletes what [`library_delete_plan`](Self::library_delete_plan)
+    /// shows: to the trash of each source (30 days), or for good with
+    /// `permanent`; the library forgets the items. Fails with `read_only`
+    /// before anything goes when a source cannot be written.
+    pub fn library_delete(
+        &self,
+        item_ids: Vec<String>,
+        permanent: bool,
+    ) -> Result<CoreDeleteReport> {
+        let items = item_refs(&item_ids)?;
+        let catalog = self.catalog();
+        for s in catalog.plan_delete(&items).map_err(catalog_error)? {
+            if !catalog
+                .source_writable(s.source_id)
+                .map_err(catalog_error)?
+            {
+                return Err(error(
+                    "read_only",
+                    format!("source {} cannot be written", s.source_id),
+                ));
+            }
+        }
+        let r = catalog
+            .delete_items(&items, permanent)
+            .map_err(catalog_error)?;
+        Ok(CoreDeleteReport {
+            entries: u32::try_from(r.entries).unwrap_or(u32::MAX),
+            removed: u32::try_from(r.removed).unwrap_or(u32::MAX),
+        })
+    }
+}
+
+fn item_refs(ids: &[String]) -> Result<Vec<c::ItemRef>> {
+    ids.iter()
+        .map(|id| crate::api::library::item_ref(id))
+        .collect()
+}
