@@ -212,9 +212,9 @@ pub fn is_ours(url: &str) -> bool {
             .and_then(|sub| sub.strip_suffix('.'))
             .is_some_and(|sub| {
                 !sub.is_empty()
-                    && sub
-                        .split('.')
-                        .all(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+                    && sub.split('.').all(|l| {
+                        !l.is_empty() && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                    })
             })
 }
 
@@ -241,7 +241,13 @@ mod tests {
         for a in [&f.api, &f.auth, &f.push, &f.sync, &f.stats] {
             assert!(is_ours(a), "{a}");
         }
-        for p in [planned::SITE, planned::DOCS, planned::DOWNLOAD, planned::UPDATE, planned::CONFIG] {
+        for p in [
+            planned::SITE,
+            planned::DOCS,
+            planned::DOWNLOAD,
+            planned::UPDATE,
+            planned::CONFIG,
+        ] {
             assert!(is_ours(p), "{p}");
         }
         assert_eq!(discovery_url(), "https://api.kinolune.com/v1/endpoints");
@@ -308,7 +314,9 @@ mod tests {
         let base = Endpoints::fallback();
         assert_eq!(
             Endpoints::from_discovery(r#"{"auth":"https://auth.evil.example"}"#, &base),
-            Err(DiscoveryError::ForeignAddress("https://auth.evil.example".into()))
+            Err(DiscoveryError::ForeignAddress(
+                "https://auth.evil.example".into()
+            ))
         );
         assert!(matches!(
             Endpoints::from_discovery(r#"{"relays":["http://relay.kinolune.com"]}"#, &base),
