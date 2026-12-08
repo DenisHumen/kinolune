@@ -6,9 +6,68 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `catalog_error`, `conflict`, `entry`, `error`, `files_vfs`, `finish`, `hidden`, `new`, `path`, `progress`, `rel`, `tasks`, `touched`, `upload_file`, `vfs_error`
+// These functions are ignored because they are not marked as `pub`: `catalog_error`, `conflict`, `entry`, `error`, `files_vfs`, `finish`, `hidden`, `item_refs`, `new`, `path`, `progress`, `rel`, `tasks`, `touched`, `upload_file`, `vfs_error`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `TaskGuard`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+
+/// One entry «Удалить» takes: a media file, a satellite of it (subtitles,
+/// cover, `.nfo`) or a folder left with nothing else.
+class CoreDeleteEntry {
+  final PlatformInt64 sourceId;
+
+  /// Relative to the source root, as in [`CoreFileEntry`].
+  final String relPath;
+  final bool isFolder;
+
+  /// `media`, `satellite` or `folder`.
+  final String reason;
+
+  const CoreDeleteEntry({
+    required this.sourceId,
+    required this.relPath,
+    required this.isFolder,
+    required this.reason,
+  });
+
+  @override
+  int get hashCode =>
+      sourceId.hashCode ^
+      relPath.hashCode ^
+      isFolder.hashCode ^
+      reason.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreDeleteEntry &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          relPath == other.relPath &&
+          isFolder == other.isFolder &&
+          reason == other.reason;
+}
+
+/// After [`CoreLibrary::library_delete`].
+class CoreDeleteReport {
+  /// Files and folders deleted or moved to the trash.
+  final int entries;
+
+  /// Media files the library dropped.
+  final int removed;
+
+  const CoreDeleteReport({required this.entries, required this.removed});
+
+  @override
+  int get hashCode => entries.hashCode ^ removed.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreDeleteReport &&
+          runtimeType == other.runtimeType &&
+          entries == other.entries &&
+          removed == other.removed;
+}
 
 /// An entry of a folder in the file view.
 class CoreFileEntry {
