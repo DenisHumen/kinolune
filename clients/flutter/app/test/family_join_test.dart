@@ -30,9 +30,13 @@ import 'support/test_app.dart';
 
 final en = lookupAppLocalizations(const Locale('en'));
 
-Future<AppServices> _services(DeviceSync sync, {bool firstRun = false}) async {
+Future<AppServices> _services(
+  DeviceSync sync, {
+  bool firstRun = false,
+  MemoryPreferences? preferences,
+}) async {
   final lib = FakeLibrary(scanStepDelay: Duration.zero);
-  final prefs = MemoryPreferences();
+  final prefs = preferences ?? MemoryPreferences();
   if (!firstRun) prefs.values[Preferences.onboardingDone] = 'true';
   final s = AppServices(
     library: lib,
@@ -229,5 +233,90 @@ void main() {
     await phone.joinAllow(phone.requests.single.id);
     await settle(t, 20);
     expect(find.byKey(const ValueKey('family-join-done')), findsOneWidget);
+  });
+
+  // BUG-072: merging is offered on Home, not only in the settings.
+  for (final (name, size) in [
+    ('phone', Size(390, 844)),
+    ('desktop', Size(1280, 900)),
+    ('tv', Size(1920, 1080)),
+  ]) {
+    testWidgets('$name: Home offers to join the devices nearby', (t) async {
+      final (:tv, :phone) = _lan();
+      final prefs = MemoryPreferences();
+      final services = await _services(tv, preferences: prefs);
+      setSurface(t, size);
+      await t.pumpWidget(testApp(services));
+      await settle(t);
+
+      final banner = find.byKey(const ValueKey('home-family-banner'));
+      expect(banner, findsOneWidget);
+      expect(find.text(en.familyJoinOfferBody('«Pixel»')), findsOneWidget);
+      final join = find.byKey(ValueKey('family-join-${phone.offeredFamilyId}'));
+      expect(join, findsOneWidget);
+      await capture(t, 'bug-072-home-banner-$name');
+
+      await t.ensureVisible(join);
+      await t.tap(join);
+      await settle(t);
+      await phone.joinAllow(phone.requests.single.id);
+      await settle(t, 20);
+      expect(tv.paired, isTrue);
+      expect(find.byKey(const ValueKey('family-join-done')), findsOneWidget);
+    });
+  }
+
+  testWidgets('«Не сейчас» hides the Home offer for a week', (t) async {
+    final (:tv, :phone) = _lan();
+    final prefs = MemoryPreferences();
+    var services = await _services(tv, preferences: prefs);
+    setSurface(t, const Size(1280, 900));
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    final banner = find.byKey(const ValueKey('home-family-banner'));
+    expect(banner, findsOneWidget);
+
+    final later = find.byKey(const ValueKey('family-join-later'));
+    await t.ensureVisible(later);
+    await t.tap(later);
+    await settle(t);
+    expect(banner, findsNothing);
+    expect(
+      prefs.values[Preferences.familyOfferSnoozedUntil],
+      '${demoNow.add(const Duration(days: 7)).millisecondsSinceEpoch}',
+    );
+    expect(phone.requests, isEmpty);
+
+    // Next start within the week: still hidden.
+    await t.pumpWidget(const SizedBox());
+    services = await _services(tv, preferences: prefs);
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    expect(banner, findsNothing);
+
+    // The week is over: it asks again.
+    prefs.values[Preferences.familyOfferSnoozedUntil] =
+        '${demoNow.subtract(const Duration(minutes: 1)).millisecondsSinceEpoch}';
+    await t.pumpWidget(const SizedBox());
+    services = await _services(tv, preferences: prefs);
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    expect(banner, findsOneWidget);
+  });
+
+  testWidgets('a paired device gets no Home offer', (t) async {
+    final (:tv, :phone) = _lan();
+    final services = await _services(phone);
+    setSurface(t, const Size(1280, 900));
+    await t.pumpWidget(testApp(services));
+    await settle(t);
+    await tv.joinAsk(phone.offeredFamilyId);
+    await phone.joinAllow(phone.requests.single.id);
+    await settle(t, 20);
+    expect(phone.paired, isTrue);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(testApp(await _services(phone)));
+    await settle(t);
+    expect(find.byKey(const ValueKey('home-family-banner')), findsNothing);
   });
 }

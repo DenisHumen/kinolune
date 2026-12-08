@@ -2163,6 +2163,10 @@
       }
     }
   },
+  "familyJoinOfferLater": "Not now",
+  "@familyJoinOfferLater": {
+    "description": "BUG-072: on the Home banner; hides the offer for a week."
+  },
   "familyJoinOfferTitle": "Join your devices?",
   "@familyJoinOfferTitle": {
     "description": "SYNC-015: a new device sees the user's devices on the LAN."
