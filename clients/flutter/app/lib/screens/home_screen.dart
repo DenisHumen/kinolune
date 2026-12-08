@@ -638,49 +638,52 @@ class _Hero extends StatelessWidget {
       child: Stack(
         alignment: AlignmentDirectional.bottomStart,
         children: [
+          // DSN-030: the picture fades out into the page (its background
+          // and ambient light) instead of into a flat colour, so there is
+          // no seam under the hero.
           Positioned.fill(
-            // DSN-013: motion.crossfade-art after motion.crossfade-debounce,
-            // so moving focus quickly along a row does not start a fade per
-            // card; Reduce Motion swaps at once.
-            child: PaAnimatedSwap(
-              // BUG-083: a square or tall picture is not stretched.
-              child: HeroArt(
-                key: ValueKey(item.id),
-                backdropUrl: item.backdropUrl,
-                posterUrl: item.posterUrl,
-                seed: item.id,
-              ),
-            ),
-          ),
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Color(0xE60B0B0F),
-                    Color(0x660B0B0F),
-                    Color(0x000B0B0F),
-                  ],
-                  stops: [0, .45, .8],
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x000B0B0F),
-                    Color(0x000B0B0F),
-                    KColors.bgBase,
-                  ],
-                  stops: [0, .55, 1],
-                ),
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  KColors.onArt,
+                  KColors.onArt,
+                  KColors.onArt.withValues(alpha: 0),
+                ],
+                stops: const [0, .5, 1],
+              ).createShader(r),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // DSN-013: motion.crossfade-art after motion.crossfade-debounce,
+                  // so moving focus quickly along a row does not start a fade per
+                  // card; Reduce Motion swaps at once.
+                  PaAnimatedSwap(
+                    // BUG-083: a square or tall picture is not stretched.
+                    child: HeroArt(
+                      key: ValueKey(item.id),
+                      backdropUrl: item.backdropUrl,
+                      posterUrl: item.posterUrl,
+                      seed: item.id,
+                    ),
+                  ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          Color(0xE60B0B0F),
+                          Color(0x660B0B0F),
+                          Color(0x000B0B0F),
+                        ],
+                        stops: [0, .45, .8],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
