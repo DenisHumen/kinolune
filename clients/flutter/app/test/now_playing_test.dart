@@ -127,7 +127,8 @@ void main() {
     final box = t.widget<AnimatedContainer>(plate);
     expect(
       (box.decoration! as BoxDecoration).color,
-      const Color(0xFFFFFFFF),
+      // DSN-030: the focus fill of the player palette (№12).
+      const Color(0xFFEFE6E6),
       reason: 'the focused plate is drawn white',
     );
     await capture(t, 'mus-005-mini-player-tv');

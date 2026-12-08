@@ -643,7 +643,7 @@ class _SnapPhysics extends ScrollPhysics {
 }
 
 /// The season tabs of the show page (DSN-030): one glass capsule with a
-/// tab per season, scrolling sideways when they do not fit.
+/// tab per season; many seasons wrap onto more lines of the same panel.
 class SeasonTabs extends StatelessWidget {
   const SeasonTabs({super.key, required this.children});
   final List<Widget> children;
@@ -651,27 +651,17 @@ class SeasonTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    final pad = d.isTv ? 6.0 : 4.0;
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: PaGlass(
         key: const ValueKey('season-tabs'),
         level: PaGlassLevel.thin,
-        borderRadius: BorderRadius.circular(999),
-        padding: EdgeInsets.all(d.isTv ? 6 : 4),
+        // A capsule around one line of tabs (half the tab height + pad).
+        borderRadius: BorderRadius.circular(d.isTv ? 26 : 22),
+        padding: EdgeInsets.all(pad),
         child: FocusTraversalGroup(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (i, c) in children.indexed) ...[
-                  if (i > 0) const SizedBox(width: 4),
-                  c,
-                ],
-              ],
-            ),
-          ),
+          child: Wrap(spacing: 4, runSpacing: 4, children: children),
         ),
       ),
     );
