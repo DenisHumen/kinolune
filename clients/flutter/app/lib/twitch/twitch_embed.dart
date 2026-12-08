@@ -20,6 +20,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../endpoints.dart';
 import '../integration/library.dart' show Progress;
 import '../sync/handoff.dart';
 import 'twitch_service.dart';
@@ -57,10 +58,12 @@ TwitchEmbedMissing? twitchEmbedMissingFor(TwitchEmbedEngine engine) =>
     };
 
 /// The `parent` domain of the embed: the project's HTTPS site (GitHub
-/// Pages of the public repository). `--dart-define` overrides it.
+/// Pages of the public repository, [KinoluneEndpoints.pagesHost]; it stays
+/// there until a page on our domain serves the embed). `--dart-define`
+/// overrides it.
 const twitchEmbedParent = String.fromEnvironment(
   'KINOLUNE_TWITCH_EMBED_PARENT',
-  defaultValue: 'denishumen.github.io', // l10n-ignore
+  defaultValue: KinoluneEndpoints.pagesHost,
 );
 
 /// Name of the JavaScript channel the page posts to.
