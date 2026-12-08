@@ -38,6 +38,7 @@ pub mod music;
 pub mod personal;
 pub mod profiles;
 pub mod progress;
+pub mod repair;
 pub mod search;
 pub mod skip;
 pub mod twitch;
@@ -48,6 +49,7 @@ use std::path::Path;
 use std::time::Duration;
 
 pub use migrations::{MIGRATIONS, MigrationFile};
+pub use repair::{RepairReport, open_repairing, quick_check};
 pub use rusqlite;
 
 use rusqlite::{Connection, OpenFlags};
@@ -113,6 +115,9 @@ pub enum Error {
     OutOfOrder {
         version: i64,
     },
+    /// A file operation around the database failed (the repair of a
+    /// damaged file, BUG-076).
+    Io(String),
 }
 
 impl fmt::Display for Error {
@@ -139,6 +144,7 @@ impl fmt::Display for Error {
             Self::OutOfOrder { version } => {
                 write!(f, "migration {version} is older than the applied schema")
             }
+            Self::Io(e) => write!(f, "file: {e}"),
         }
     }
 }
@@ -243,6 +249,12 @@ pub fn is_legacy_v0(conn: &Connection) -> Result<bool, Error> {
 /// and inconsistent histories. A database migrated by a newer build is left
 /// as is and reported in [`MigrationReport::db_is_newer`].
 pub fn migrate(conn: &mut Connection) -> Result<MigrationReport, Error> {
+    migrate_until(conn, None)
+}
+
+/// [`migrate`], applying only migrations up to `until` (the repair of a
+/// damaged file rebuilds it at the schema version it had, BUG-076).
+pub fn migrate_until(conn: &mut Connection, until: Option<i64>) -> Result<MigrationReport, Error> {
     let tables = user_tables(conn)?;
     if !tables.is_empty() && !tables.iter().any(|t| t == HISTORY_TABLE) {
         return Err(Error::ForeignDatabase {
@@ -300,7 +312,10 @@ pub fn migrate(conn: &mut Connection) -> Result<MigrationReport, Error> {
         ) STRICT"
     ))?;
     let mut applied_now = Vec::new();
-    for m in known.iter().filter(|m| !is_applied(m.version)) {
+    for m in known
+        .iter()
+        .filter(|m| !is_applied(m.version) && until.is_none_or(|u| m.version <= u))
+    {
         tx.execute_batch(m.sql)?;
         tx.execute(
             &format!(

@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: MPL-2.0
+//! BUG-076: a damaged library database is noticed and repaired on open.
+//!
+//! [`open_repairing`] runs `PRAGMA quick_check` before the migrations. A
+//! damaged file is kept next to the database (`<name>.corrupt-<unix ms>`,
+//! with its `-wal`/`-shm`), and a new database at the same schema version is
+//! filled from a working copy of it, table by table: a whole table at once,
+//! or row by row by `rowid` when the damaged B-tree breaks the bulk read (the
+//! readable rows survive, the unreadable ones are skipped). Rows whose parent
+//! was lost are dropped, the search index is rebuilt. What is lost this way
+//! is derived data (files, parses, matches, content kinds) that the next
+//! scan recomputes; what the user made (progress, ratings, profiles, sources,
+//! folder rules) lives in other tables and comes over unless its own pages
+//! are damaged. Before migrations a database that has some is copied to
+//! `<name>.pre-migration` first.
+
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rusqlite::types::Value;
+use rusqlite::{Connection, OpenFlags};
+
+use crate::{Error, HISTORY_TABLE};
+
+/// Longest `rowid` range read row by row for one damaged table.
+const MAX_ROWS_PROBED: i64 = 20_000_000;
+
+/// What a repair did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepairReport {
+    /// The problems `quick_check` found (at most a few lines).
+    pub problems: Vec<String>,
+    /// The damaged file, kept as it was.
+    pub kept: PathBuf,
+    /// Per table: rows copied over and whether some could not be read.
+    pub tables: Vec<TableRepair>,
+    /// Rows dropped because their parent row was lost.
+    pub orphans_dropped: usize,
+}
+
+/// One table of a [`RepairReport`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableRepair {
+    pub name: String,
+    pub copied: usize,
+    /// The table could not be read whole: rows may be missing.
+    pub damaged: bool,
+}
+
+/// What `PRAGMA quick_check` reports; empty for a healthy database. A check
+/// that cannot run at all (the header or the schema is unreadable) is a
+/// problem too.
+pub fn quick_check(conn: &Connection) -> Vec<String> {
+    let run = || -> rusqlite::Result<Vec<String>> {
+        let mut stmt = conn.prepare("PRAGMA quick_check(20)")?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        rows.collect()
+    };
+    match run() {
+        Ok(lines) if lines.len() == 1 && lines[0] == "ok" => Vec::new(),
+        Ok(lines) => lines,
+        Err(e) => vec![e.to_string()],
+    }
+}
+
+/// Opens the library database at `path` like [`crate::open`], repairing a
+/// damaged file first. Returns the report of the repair, if one was made.
+pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<RepairReport>), Error> {
+    let path = path.as_ref();
+    let report = match check_file(path) {
+        Some(problems) => Some(repair(path, problems)?),
+        None => None,
+    };
+    backup_before_migrations(path)?;
+    Ok((crate::open(path)?, report))
+}
+
+/// The problems of the file at `path`; `None` when it is healthy, new or
+/// not there.
+fn check_file(path: &Path) -> Option<Vec<String>> {
+    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) == 0 {
+        return None;
+    }
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()?;
+    let _ = conn.busy_timeout(crate::BUSY_TIMEOUT);
+    let problems = quick_check(&conn);
+    (!problems.is_empty()).then_some(problems)
+}
+
+/// Copies the database to `<name>.pre-migration` when this build has
+/// migrations it has not applied yet.
+fn backup_before_migrations(path: &Path) -> Result<(), Error> {
+    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) == 0 {
+        return Ok(());
+    }
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.busy_timeout(crate::BUSY_TIMEOUT)?;
+    let Some(version) = schema_version(&conn) else {
+        return Ok(());
+    };
+    if version >= crate::latest_version() {
+        return Ok(());
+    }
+    let backup = sibling(path, ".pre-migration");
+    let _ = std::fs::remove_file(&backup);
+    conn.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
+    Ok(())
+}
+
+/// The newest applied migration, if the history can be read.
+fn schema_version(conn: &Connection) -> Option<i64> {
+    conn.query_row(
+        &format!("SELECT max(version) FROM {HISTORY_TABLE}"),
+        [],
+        |r| r.get::<_, Option<i64>>(0),
+    )
+    .ok()
+    .flatten()
+}
+
+fn sibling(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// Moves `from` (and its `-wal`/`-shm`) to `to`.
+fn move_db(from: &Path, to: &Path) -> Result<(), Error> {
+    for ext in ["", "-wal", "-shm"] {
+        let a = sibling(from, ext);
+        if a.exists() {
+            std::fs::rename(&a, sibling(to, ext)).map_err(io)?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies `from` (and its `-wal`) to `to`.
+fn copy_db(from: &Path, to: &Path) -> Result<(), Error> {
+    for ext in ["", "-wal"] {
+        let a = sibling(from, ext);
+        if a.exists() {
+            std::fs::copy(&a, sibling(to, ext)).map_err(io)?;
+        }
+    }
+    Ok(())
+}
+
+fn io(e: std::io::Error) -> Error {
+    Error::Io(e.to_string())
+}
+
+/// Repairs the damaged database at `path` (see the module docs).
+pub fn repair(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error> {
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let kept = sibling(path, &format!(".corrupt-{ms}"));
+    move_db(path, &kept)?;
+    // Reads go to a working copy: the kept file stays as it was.
+    let work = sibling(path, &format!(".recovering-{ms}"));
+    copy_db(&kept, &work)?;
+    let result = rebuild(path, &work);
+    for ext in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(sibling(&work, ext));
+    }
+    let (tables, orphans_dropped) = match result {
+        Ok(r) => r,
+        Err(e) => {
+            // Nothing usable was made: put the damaged file back, so the
+            // next start tries again and nothing is lost.
+            for ext in ["", "-wal", "-shm"] {
+                let _ = std::fs::remove_file(sibling(path, ext));
+            }
+            let _ = move_db(&kept, path);
+            return Err(e);
+        }
+    };
+    Ok(RepairReport {
+        problems,
+        kept,
+        tables,
+        orphans_dropped,
+    })
+}
+
+/// Makes a new database at `path` from the damaged `old` one. The damaged
+/// file is read on its own connection: its read errors must not touch the
+/// transaction that writes the new one.
+fn rebuild(path: &Path, old: &Path) -> Result<(Vec<TableRepair>, usize), Error> {
+    let src = Connection::open_with_flags(
+        old,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let mut conn = Connection::open(path)?;
+    crate::configure(&conn)?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    // The same schema version as the damaged file, so the rows fit; the
+    // pending migrations run afterwards as on any start.
+    let version = schema_version(&src).unwrap_or_else(crate::latest_version);
+    crate::migrate_until(&mut conn, Some(version))?;
+    conn.pragma_update(None, "foreign_keys", false)?;
+
+    let tables = copyable_tables(&conn, &src)?;
+    let tx = conn.transaction()?;
+    // Seed rows of the migrations give way to the stored ones.
+    for t in &tables {
+        tx.execute(&format!("DELETE FROM main.\"{t}\""), [])?;
+    }
+    let mut report = Vec::new();
+    for t in &tables {
+        report.push(copy_table(&tx, &src, t)?);
+    }
+    tx.commit()?;
+    drop(src);
+
+    let orphans = drop_orphans(&conn)?;
+    crate::search::rebuild(&conn)?;
+    conn.pragma_update(None, "foreign_keys", true)?;
+    Ok((report, orphans))
+}
+
+/// Ordinary tables of the new database that the old one has too: not the
+/// migration history, not full-text indexes and their shadow tables (they
+/// are rebuilt), not SQLite's own.
+fn copyable_tables(conn: &Connection, src: &Connection) -> Result<Vec<String>, Error> {
+    let mut stmt = conn.prepare(
+        "SELECT name, sql FROM sqlite_schema
+         WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
+         ORDER BY rowid",
+    )?;
+    let all: Vec<(String, String)> = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+            ))
+        })?
+        .collect::<Result<_, _>>()?;
+    let virtual_tables: Vec<&str> = all
+        .iter()
+        .filter(|(_, sql)| sql.to_ascii_uppercase().starts_with("CREATE VIRTUAL TABLE"))
+        .map(|(n, _)| n.as_str())
+        .collect();
+    let shadow = |n: &str| {
+        virtual_tables
+            .iter()
+            .any(|v| n == *v || n.strip_prefix(v).is_some_and(|s| s.starts_with('_')))
+    };
+    let mut out = Vec::new();
+    for (name, _) in &all {
+        if name == HISTORY_TABLE || shadow(name) {
+            continue;
+        }
+        let in_old: bool = src
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)",
+                [name],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if in_old {
+            out.push(name.clone());
+        }
+    }
+    Ok(out)
+}
+
+fn columns(conn: &Connection, table: &str) -> Vec<String> {
+    let Ok(mut stmt) = conn.prepare("SELECT name FROM pragma_table_info(?1)") else {
+        return Vec::new();
+    };
+    stmt.query_map([table], |r| r.get(0))
+        .and_then(|rows| rows.collect::<Result<Vec<String>, _>>())
+        .unwrap_or_default()
+}
+
+/// Copies one table from `src`: in one pass, else (a read failed half way)
+/// the rest row by row by `rowid`. Rows already copied are skipped.
+fn copy_table(conn: &Connection, src: &Connection, table: &str) -> Result<TableRepair, Error> {
+    let old_cols = columns(src, table);
+    let cols: Vec<String> = columns(conn, table)
+        .into_iter()
+        .filter(|c| old_cols.contains(c))
+        .map(|c| format!("\"{c}\""))
+        .collect();
+    let mut out = TableRepair {
+        name: table.to_owned(),
+        copied: 0,
+        damaged: false,
+    };
+    if cols.is_empty() {
+        out.damaged = !old_cols.is_empty();
+        return Ok(out);
+    }
+    let list = cols.join(", ");
+    let marks = vec!["?"; cols.len()].join(", ");
+    let mut insert = conn.prepare(&format!(
+        "INSERT OR IGNORE INTO \"{table}\" ({list}) VALUES ({marks})"
+    ))?;
+    let mut put = |row: &rusqlite::Row<'_>| -> Result<usize, Error> {
+        let values: Vec<Value> = (0..cols.len())
+            .map(|i| row.get::<_, Value>(i))
+            .collect::<Result<_, _>>()?;
+        Ok(insert.execute(rusqlite::params_from_iter(values))?)
+    };
+    let whole = (|| -> Result<(), Error> {
+        let mut stmt = src.prepare(&format!("SELECT {list} FROM \"{table}\""))?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            out.copied += put(row)?;
+        }
+        Ok(())
+    })();
+    if whole.is_ok() {
+        return Ok(out);
+    }
+    out.damaged = true;
+    // Row by row: a point lookup reaches the readable leaves of a damaged
+    // B-tree. Tables without rowid have nothing to look up by.
+    let Some(max) = max_rowid(src, table) else {
+        return Ok(out);
+    };
+    let Ok(mut one) = src.prepare(&format!("SELECT {list} FROM \"{table}\" WHERE rowid = ?1"))
+    else {
+        return Ok(out);
+    };
+    for id in 1..=max.min(MAX_ROWS_PROBED) {
+        let Ok(mut rows) = one.query([id]) else {
+            continue;
+        };
+        if let Ok(Some(row)) = rows.next() {
+            out.copied += put(row)?;
+        }
+    }
+    Ok(out)
+}
+
+/// The largest `rowid` of a damaged table: from the table itself, else from
+/// `sqlite_sequence`; `None` for a table without rowid or when neither can
+/// be read.
+fn max_rowid(src: &Connection, table: &str) -> Option<i64> {
+    let direct = src
+        .query_row(&format!("SELECT max(rowid) FROM \"{table}\""), [], |r| {
+            r.get::<_, Option<i64>>(0)
+        })
+        .ok()
+        .flatten();
+    direct.or_else(|| {
+        src.query_row(
+            "SELECT seq FROM sqlite_sequence WHERE name = ?1",
+            [table],
+            |r| r.get(0),
+        )
+        .ok()
+    })
+}
+
+/// Deletes rows whose parent row was lost, until none is left (a deleted
+/// child may be the parent of others). Returns how many.
+fn drop_orphans(conn: &Connection) -> Result<usize, Error> {
+    let mut total = 0;
+    loop {
+        let mut stmt = conn.prepare("PRAGMA foreign_key_check")?;
+        let rows: Vec<(String, Option<i64>)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        if rows.is_empty() {
+            return Ok(total);
+        }
+        let before = total;
+        for (table, rowid) in rows {
+            if let Some(id) = rowid {
+                total +=
+                    conn.execute(&format!("DELETE FROM \"{table}\" WHERE rowid = ?1"), [id])?;
+            }
+        }
+        if total == before {
+            // Only tables without rowid are left: nothing more to do here.
+            return Ok(total);
+        }
+    }
+}

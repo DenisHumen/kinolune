@@ -295,7 +295,25 @@ impl Catalog {
         {
             std::fs::create_dir_all(dir).map_err(|e| Error::Io(e.to_string()))?;
         }
-        let conn = pa_library::open(&path)?;
+        // A damaged file is kept aside and rebuilt from what is readable
+        // (BUG-076); the next scan recomputes what was lost.
+        let (conn, repair) = pa_library::open_repairing(&path)?;
+        if let Some(r) = &repair {
+            let damaged: Vec<&str> = r
+                .tables
+                .iter()
+                .filter(|t| t.damaged)
+                .map(|t| t.name.as_str())
+                .collect();
+            tracing::warn!(
+                target: "pa_catalog::repair",
+                problems = ?r.problems,
+                kept = %r.kept.display(),
+                damaged = ?damaged,
+                orphans_dropped = r.orphans_dropped,
+                "library database was damaged and is rebuilt; the damaged file is kept"
+            );
+        }
         Ok(Self {
             path,
             conn: Mutex::new(conn),
