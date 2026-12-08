@@ -408,16 +408,21 @@ void main() {
           hasLength(1),
         );
 
-        // 3. Two folders on the server, a type each.
+        // 3. Two folders on the server. LIB-031: the type is not asked —
+        // a folder may hold anything and the app sorts it; telling the
+        // type is an optional hint on the chosen folder.
         final session = env.setup.session!;
         await _tap(tester, 'server-folder-/media');
         await _tap(tester, 'server-folder-/media/Movies');
         expect(find.text('/media/Movies'), findsOneWidget);
         await _tap(tester, 'server-folder-add');
-        await _tap(tester, 'server-kind-movies');
+        expect(find.byKey(const ValueKey('server-kind-dialog')), findsNothing);
         await _tap(tester, 'server-folder-up');
         await _tap(tester, 'server-folder-/media/Music');
         await _tap(tester, 'server-folder-add');
+        expect(find.byKey(const ValueKey('server-kind-dialog')), findsNothing);
+        await _tap(tester, 'server-chosen-kind-/media/Music');
+        expect(find.byKey(const ValueKey('server-kind-auto')), findsOneWidget);
         await _tap(tester, 'server-kind-music');
         expect(
           find.byKey(const ValueKey('server-chosen-/media/Movies')),
@@ -433,7 +438,7 @@ void main() {
         expect(find.text(l.serverSetupStep(3, 3)), findsOneWidget);
         expect(session.listeners, greaterThan(0));
         expect(session.calls.where((c) => c.startsWith('add ')), [
-          'add ${l.serverSetupKindMovies} /media/Movies video',
+          'add Movies /media/Movies video',
           'add ${l.serverSetupKindMusic} /media/Music music',
         ]);
         await settle(tester, 8);
@@ -585,11 +590,8 @@ void main() {
       await _tap(tester, 'server-folder-/media');
       await _tap(tester, 'server-folder-/media/Shows');
       await _tap(tester, 'server-folder-add');
-      await _tap(tester, 'server-kind-shows');
-      expect(
-        session.calls,
-        contains('add ${l.serverSetupKindShows} /media/Shows video'),
-      );
+      // LIB-031: no question; the library takes the folder's name.
+      expect(session.calls, contains('add Shows /media/Shows video'));
       await settle(tester, 8);
       expect(find.byKey(const ValueKey('server-library-1')), findsOneWidget);
       expect(find.textContaining(l.serverSetupScanFiles(3)), findsWidgets);
@@ -691,6 +693,15 @@ void main() {
     expect(chosenLibraryName(en, c, [a, c]), 'Music');
     expect(chosenLibraryName(en, a, [a, b, c]), 'Movies — Films');
     expect(ServerFolderKind.anime.content, 'video');
+    // LIB-031: a folder the app sorts keeps its own name; it is `video`
+    // on the server, which decides every file.
+    const d = ChosenFolder(
+      folder: ServerFolder(name: 'Everything', path: '/m/Everything'),
+      kind: ServerFolderKind.auto,
+    );
+    expect(chosenLibraryName(en, d, [a, d]), 'Everything');
+    expect(ServerFolderKind.auto.content, 'video');
+    expect(ServerFolderKind.values.first, ServerFolderKind.auto);
   });
 
   test('a found server: its address and sameness', () {

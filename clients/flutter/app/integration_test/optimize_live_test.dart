@@ -121,8 +121,10 @@ void main() {
     await tapKey('server-folder-/media/Movies');
     await waitFor(find.byKey(const ValueKey('server-folder-add')), 'movies');
     await tapKey('server-folder-add');
-    await waitFor(find.byKey(const ValueKey('server-kind-movies')), 'kinds');
-    await tapKey('server-kind-movies');
+    await waitFor(
+      find.byKey(const ValueKey('server-chosen-/media/Movies')),
+      'chosen',
+    );
     await tapKey('server-folders-next');
     final context = tester.element(find.byType(ServerSetupScreen));
     final services = Services.read(context);

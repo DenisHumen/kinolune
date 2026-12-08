@@ -280,15 +280,11 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
             child: ServerFolderPicker(
               session: s,
               taken: taken,
-              onPick: (folder) async {
-                final kind = await askServerFolderKind(dialog, folder.name);
-                if (kind != null && dialog.mounted) {
-                  Navigator.pop(
-                    dialog,
-                    ChosenFolder(folder: folder, kind: kind),
-                  );
-                }
-              },
+              // LIB-031: no question; the app sorts what the folder holds.
+              onPick: (folder) async => Navigator.pop(
+                dialog,
+                ChosenFolder(folder: folder, kind: ServerFolderKind.auto),
+              ),
             ),
           ),
         ),
@@ -299,7 +295,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     final existing = [
       for (final lib in _status?.libraries ?? const <ServerLibrary>[]) lib.name,
     ];
-    var name = serverFolderKindLabel(l, picked.kind);
+    var name = chosenLibraryName(l, picked, [picked]);
     if (existing.contains(name)) name = '$name — ${picked.folder.name}';
     await _act(
       (s) =>

@@ -713,6 +713,146 @@ pub fn folder_of(path: &str) -> &str {
     path.rfind('/').map_or("", |i| &path[..i])
 }
 
+// --- Section --------------------------------------------------------------
+
+/// The section of the menu a file goes to (LIB-031): a media folder may
+/// hold anything, mixed, and the user never says what. The content kind
+/// ([`classify_videos`], [`classify_audio`]) splits footage, music and
+/// audiobooks from titled videos; for those the name decides movie, show
+/// or anime before any provider is asked (the provider's answer refines it
+/// later, as before).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Section {
+    /// A movie (anime movies go to [`Self::Anime`]).
+    Movies,
+    /// An episode of a show.
+    Shows,
+    /// An anime episode or movie.
+    Anime,
+    /// A music track.
+    Music,
+    /// A track of an audiobook.
+    Audiobooks,
+    /// The user's own footage: «Свои видео».
+    OwnVideos,
+}
+
+impl Section {
+    /// Short name: `movies`, `shows`, `anime`, `music`, `audiobooks`,
+    /// `own_videos`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Movies => "movies",
+            Self::Shows => "shows",
+            Self::Anime => "anime",
+            Self::Music => "music",
+            Self::Audiobooks => "audiobooks",
+            Self::OwnVideos => "own_videos",
+        }
+    }
+
+    /// From [`as_str`](Self::as_str).
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        [
+            Self::Movies,
+            Self::Shows,
+            Self::Anime,
+            Self::Music,
+            Self::Audiobooks,
+            Self::OwnVideos,
+        ]
+        .into_iter()
+        .find(|k| k.as_str() == s)
+    }
+}
+
+/// What the name of one titled video says.
+#[derive(Debug, Clone, Copy, Default)]
+struct NameSignals {
+    /// Season, episode, absolute number or air date.
+    episode: bool,
+    /// A fansub group, CRC, `- 05`, OVA… or an anime folder above.
+    anime: bool,
+    /// A year and no episode marker: a movie on its own.
+    movie: bool,
+}
+
+fn name_signals(path: &str) -> NameSignals {
+    let p = parse::parse(path);
+    let b = &p.best().parsed;
+    let episode = b.media == parse::MediaHint::Episode
+        || !b.episodes.is_empty()
+        || !b.absolute.is_empty()
+        || b.date.is_some();
+    let anime = b.anime_hint || parse::folder_work(folder_of(path)).anime;
+    // `Show - 1x04` has the dash of a fansub name, but an explicit season
+    // and episode with no group in brackets is a western release.
+    let anime = anime
+        && !(b.season.is_some()
+            && !b.episodes.is_empty()
+            && b.crc32.is_none()
+            && !path.contains('['));
+    NameSignals {
+        episode,
+        anime,
+        movie: !episode && b.year.is_some(),
+    }
+}
+
+/// Sorts files already decided by content kind into the sections of the
+/// menu (LIB-031). `files` are `(path relative to the source root, kind)`;
+/// the result is in the same order. Titled videos of one folder decide
+/// together: a file whose name says nothing (`Extras/Trailer.mkv`,
+/// `Show - 07v2.mkv`) follows what most of its folder says; a file at the
+/// root decides alone.
+#[must_use]
+pub fn sections(files: &[(&str, ContentKind)]) -> Vec<Section> {
+    let signals: Vec<Option<NameSignals>> = files
+        .iter()
+        .map(|(p, k)| (*k == ContentKind::Video).then(|| name_signals(p)))
+        .collect();
+    // Votes of the titled videos per folder: (videos, episodes, anime).
+    let mut votes: std::collections::HashMap<&str, (usize, usize, usize)> =
+        std::collections::HashMap::new();
+    for ((p, _), s) in files.iter().zip(&signals) {
+        if let Some(s) = s {
+            let v = votes.entry(folder_of(p)).or_default();
+            v.0 += 1;
+            v.1 += usize::from(s.episode);
+            v.2 += usize::from(s.anime);
+        }
+    }
+    files
+        .iter()
+        .zip(&signals)
+        .map(|((p, k), s)| match (k, s) {
+            (ContentKind::OwnVideo, _) => Section::OwnVideos,
+            (ContentKind::Music, _) => Section::Music,
+            (ContentKind::Audiobook, _) => Section::Audiobooks,
+            (ContentKind::Video, None) => Section::Movies,
+            (ContentKind::Video, Some(s)) => {
+                let dir = folder_of(p);
+                let (n, episodes, anime) = if dir.is_empty() {
+                    (0, 0, 0)
+                } else {
+                    votes.get(dir).copied().unwrap_or_default()
+                };
+                let folder_anime = anime * 2 > n;
+                let folder_show = episodes * 2 > n;
+                if s.anime || folder_anime {
+                    Section::Anime
+                } else if s.episode || (folder_show && !s.movie) {
+                    Section::Shows
+                } else {
+                    Section::Movies
+                }
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -18,6 +18,10 @@ import 'dart:async';
 /// and anime are all `video` on the server (it recognizes each file,
 /// ADR-0099); the type names the library.
 enum ServerFolderKind {
+  /// LIB-031, the default: anything, mixed. The core decides every file
+  /// and folder (movies, shows, anime, music, own videos) and sorts them
+  /// into the sections of the menu.
+  auto('video'),
   movies('video'),
   shows('video'),
   anime('video'),
