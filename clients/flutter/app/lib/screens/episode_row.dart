@@ -24,6 +24,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
@@ -641,6 +642,42 @@ class _SnapPhysics extends ScrollPhysics {
   bool get allowImplicitScrolling => false;
 }
 
+/// The season tabs of the show page (DSN-030): one glass capsule with a
+/// tab per season, scrolling sideways when they do not fit.
+class SeasonTabs extends StatelessWidget {
+  const SeasonTabs({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: PaGlass(
+        key: const ValueKey('season-tabs'),
+        level: PaGlassLevel.thin,
+        borderRadius: BorderRadius.circular(999),
+        padding: EdgeInsets.all(d.isTv ? 6 : 4),
+        child: FocusTraversalGroup(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (i, c) in children.indexed) ...[
+                  if (i > 0) const SizedBox(width: 4),
+                  c,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A pill: the season tabs and the range chips of the show page.
 class ShowChip extends StatelessWidget {
   const ShowChip({
@@ -687,12 +724,16 @@ class ShowChip extends StatelessWidget {
             horizontal: compact ? 12 : 16,
             vertical: compact ? 6 : 8,
           ),
+          // DSN-030: the selected tab is a lighter capsule on the glass,
+          // the focused one the focus fill of the palette.
           decoration: BoxDecoration(
             color: focused
-                ? KColors.onArt
+                ? KColors.focusFill
                 : (selected
-                      ? KColors.onArt.withValues(alpha: .22)
-                      : KColors.onArt.withValues(alpha: .07)),
+                      ? KColors.onArt.withValues(alpha: .18)
+                      : (compact
+                            ? KColors.onArt.withValues(alpha: .07)
+                            : KColors.onArt.withValues(alpha: 0))),
             borderRadius: BorderRadius.circular(999),
           ),
           child: ExcludeSemantics(
@@ -706,8 +747,9 @@ class ShowChip extends StatelessWidget {
                             : theme.textTheme.labelLarge)
                         ?.copyWith(
                           color: focused
-                              ? KColors.sunken
+                              ? KColors.focusLabel
                               : (on ? KColors.onArt : KColors.textSecondary),
+                          fontWeight: on ? FontWeight.w600 : null,
                         ),
               ),
             ),

@@ -195,9 +195,6 @@ class _ScrubberState extends State<Scrubber> {
                 decoration: BoxDecoration(
                   color: PaTokens.track,
                   borderRadius: BorderRadius.circular(h),
-                  border: _focused
-                      ? Border.all(color: PaTokens.focusRing, width: 1.5)
-                      : null,
                 ),
                 child: Stack(
                   fit: StackFit.expand,
@@ -207,7 +204,7 @@ class _ScrubberState extends State<Scrubber> {
                       widthFactor: _bufferFraction,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(0x40FFFFFF),
+                          color: PaTokens.text.withValues(alpha: .22),
                           borderRadius: BorderRadius.circular(h),
                         ),
                       ),
@@ -216,8 +213,9 @@ class _ScrubberState extends State<Scrubber> {
                       alignment: Alignment.centerLeft,
                       widthFactor: f,
                       child: Container(
+                        // DSN-030: what was watched in the accent.
                         decoration: BoxDecoration(
-                          color: PaTokens.text,
+                          color: PaTokens.accent,
                           borderRadius: BorderRadius.circular(h),
                         ),
                       ),
@@ -248,12 +246,44 @@ class _ScrubberState extends State<Scrubber> {
             ),
           ),
         );
+        // DSN-030: a knob at the playhead while the bar is focused,
+        // hovered or dragged — the clear «you are here» of the remote.
+        final knob = _focused ? 22.0 : (active ? 18.0 : 0.0);
+        final knobbed = Stack(
+          clipBehavior: Clip.none,
+          children: [
+            gesture,
+            Positioned(
+              left: (w * f - knob / 2).clamp(-knob / 2, w - knob / 2),
+              top: 14 - knob / 2,
+              child: IgnorePointer(
+                child: AnimatedContainer(
+                  key: const ValueKey('scrubber-knob'),
+                  duration: const Duration(milliseconds: 120),
+                  width: knob,
+                  height: knob,
+                  decoration: BoxDecoration(
+                    color: PaTokens.text,
+                    shape: BoxShape.circle,
+                    // The remote's focus: a ring in the accent.
+                    border: _focused
+                        ? Border.all(color: PaTokens.accent, width: 3)
+                        : null,
+                    boxShadow: const [
+                      BoxShadow(color: PaTokens.chapterMark, blurRadius: 6),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
         final loader = _loader;
         final pointer = _pointer;
         final barRegion = MouseRegion(
           onHover: (e) => _hoverAt(e.localPosition, w),
           onExit: (_) => setState(() => _hover = null),
-          child: gesture,
+          child: knobbed,
         );
         // Always a Stack: switching the tree would restart a drag.
         return Stack(
@@ -292,7 +322,10 @@ class _ScrubberState extends State<Scrubber> {
             if (widget.showTimes)
               Row(
                 children: [
-                  Text(formatDuration(shown), style: _timeStyle),
+                  Text(
+                    formatDuration(shown),
+                    style: _timeStyle.copyWith(color: PaTokens.text),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
@@ -376,7 +409,7 @@ class _TrickplayBubble extends StatelessWidget {
                     style: _timeStyle.copyWith(
                       color: PaTokens.text,
                       shadows: const [
-                        Shadow(color: Color(0xCC000000), blurRadius: 4),
+                        Shadow(color: PaTokens.chapterMark, blurRadius: 4),
                       ],
                     ),
                   ),

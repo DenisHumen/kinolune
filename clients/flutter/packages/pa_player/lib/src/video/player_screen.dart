@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerDownEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../engine/audio_processing.dart';
@@ -2199,67 +2200,68 @@ class _UpNextCard extends StatelessWidget {
       right: compact ? 16 : 48,
       bottom: compact ? 168 : 132,
       child: SafeArea(
-        child: Container(
+        child: SizedBox(
           key: const ValueKey('up-next'),
           width: (width - 32).clamp(0.0, 360.0),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: PaTokens.glassStrong,
-            borderRadius: BorderRadius.circular(PaTokens.radius),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l.upNext,
-                style: const TextStyle(
-                  color: PaTokens.textSecondary,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                item.request.title,
-                key: const ValueKey('up-next-title'),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: PaTokens.text,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (controller.phase == UpNextPhase.countdown) ...[
-                const SizedBox(height: 4),
+          // DSN-030: on glass, like the other OSD panels.
+          child: PaGlass(
+            level: PaGlassLevel.regular,
+            borderRadius: BorderRadius.circular(PaTokens.panelRadius),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  l.upNextIn(seconds),
-                  key: const ValueKey('up-next-countdown'),
+                  l.upNext,
                   style: const TextStyle(
                     color: PaTokens.textSecondary,
                     fontSize: 13,
                   ),
                 ),
-              ],
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    key: const ValueKey('up-next-play'),
-                    onPressed: controller.playNow,
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: Text(l.playNow),
+                const SizedBox(height: 4),
+                Text(
+                  item.request.title,
+                  key: const ValueKey('up-next-title'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: PaTokens.text,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
                   ),
-                  TextButton(
-                    key: const ValueKey('up-next-cancel'),
-                    onPressed: controller.hide,
-                    child: Text(l.cancel),
+                ),
+                if (controller.phase == UpNextPhase.countdown) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    l.upNextIn(seconds),
+                    key: const ValueKey('up-next-countdown'),
+                    style: const TextStyle(
+                      color: PaTokens.textSecondary,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
-              ),
-            ],
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      key: const ValueKey('up-next-play'),
+                      onPressed: controller.playNow,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text(l.playNow),
+                    ),
+                    TextButton(
+                      key: const ValueKey('up-next-cancel'),
+                      onPressed: controller.hide,
+                      child: Text(l.cancel),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -2507,7 +2509,9 @@ class _Osd extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Color(0xAA000000), Color(0x00000000)],
+                          // DSN-030: a calm veil of the palette's
+                          // deepest tone behind the title.
+                          colors: [Color(0x990E0B0D), Color(0x000E0B0D)],
                         ),
                       ),
                     ),
@@ -2522,7 +2526,7 @@ class _Osd extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.bottomCenter,
                           end: Alignment.topCenter,
-                          colors: [Color(0xCC000000), Color(0x00000000)],
+                          colors: [Color(0x8C0E0B0D), Color(0x000E0B0D)],
                         ),
                       ),
                     ),
@@ -2556,8 +2560,9 @@ class _Osd extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       color: PaTokens.text,
-                                      fontSize: 24,
+                                      fontSize: 22,
                                       fontWeight: FontWeight.w600,
+                                      letterSpacing: -.2,
                                     ),
                                   ),
                                   _ChapterLine(state: state),
@@ -2576,11 +2581,30 @@ class _Osd extends StatelessWidget {
                     child: SafeArea(
                       top: false,
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(side, 0, side, 28),
-                        child: _BottomBar(
-                          state: state,
-                          engine: engine,
-                          compact: compact,
+                        padding: EdgeInsets.fromLTRB(
+                          compact ? 8 : side - 16,
+                          0,
+                          compact ? 8 : side - 16,
+                          compact ? 12 : 20,
+                        ),
+                        // DSN-030: the controls on one bar of liquid glass.
+                        child: PaGlass(
+                          key: const ValueKey('osd-bar'),
+                          level: PaGlassLevel.thin,
+                          borderRadius: BorderRadius.circular(
+                            PaTokens.panelRadius,
+                          ),
+                          padding: EdgeInsets.fromLTRB(
+                            compact ? 12 : 20,
+                            compact ? 10 : 14,
+                            compact ? 12 : 20,
+                            compact ? 6 : 10,
+                          ),
+                          child: _BottomBar(
+                            state: state,
+                            engine: engine,
+                            compact: compact,
+                          ),
                         ),
                       ),
                     ),

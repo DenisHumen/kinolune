@@ -11,11 +11,20 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show
+        PaAccent,
+        PaArtAccent,
+        PaCardRow,
+        PaDynamicAccent,
+        PaGlass,
+        PaGlassLevel;
 
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../theme/backdrop.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
 import '../trailers/trailer_controller.dart';
@@ -87,33 +96,101 @@ List<String> techBadges(TechInfo? tech, MediaVersion? version) {
   return out;
 }
 
-/// A monochrome text badge with a white outline.
+/// A monochrome text badge (4K, HDR10, Atmos): a thin outlined capsule
+/// among the fact chips (DSN-030), no logos.
 class TechBadge extends StatelessWidget {
   const TechBadge(this.text, {super.key});
   final String text;
 
   @override
+  Widget build(BuildContext context) => FactChip(text, outlined: true);
+}
+
+/// One fact of a Detail page (year, runtime, genres, a rating, a quality
+/// badge) as a quiet capsule over the artwork (DSN-030). [outlined] chips
+/// are the technical badges; the others sit on a light veil of the text
+/// colour, like glass without the cost of a blur per chip.
+class FactChip extends StatelessWidget {
+  const FactChip(this.text, {super.key, this.icon, this.outlined = false});
+  final String text;
+  final IconData? icon;
+  final bool outlined;
+
+  @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    final style = Theme.of(context).textTheme.labelMedium?.copyWith(
+      color: KColors.onArt,
+      fontSize: d.type.caption + (outlined ? 0 : 1),
+      fontWeight: outlined ? FontWeight.w700 : FontWeight.w500,
+      letterSpacing: outlined ? .4 : null,
+      height: 1.2,
+    );
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: d.isTv ? 8 : 6,
-        vertical: d.isTv ? 3 : 2,
+        horizontal: d.isTv ? 12 : 10,
+        vertical: d.isTv ? 5 : 4,
       ),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: KColors.onArt.withValues(alpha: .7)),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: KColors.onArt,
-          fontSize: d.type.caption2 + 1,
-          fontWeight: FontWeight.w600,
-          letterSpacing: .4,
-          height: 1.2,
+        color: outlined ? null : KColors.onArt.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: KColors.onArt.withValues(alpha: outlined ? .55 : .14),
         ),
       ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: d.type.caption + 3, color: KColors.accent),
+            const SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The facts of a Detail page as one wrap of chips (DSN-030): [facts]
+/// (year, runtime or what is left, genres) first, then the technical
+/// [badges] and the external [ratings]. The wrap carries [factsKey], so a
+/// test reads the facts as the texts of its chips.
+class DetailFacts extends StatelessWidget {
+  const DetailFacts({
+    super.key,
+    required this.factsKey,
+    this.facts = const [],
+    this.badges = const [],
+    this.ratings = const [],
+  });
+  final Key factsKey;
+  final List<String> facts;
+  final List<String> badges;
+  final List<ExternalRating> ratings;
+
+  @override
+  Widget build(BuildContext context) {
+    if (facts.isEmpty && badges.isEmpty && ratings.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Wrap(
+      key: factsKey,
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final f in facts) FactChip(f),
+        for (final b in badges) TechBadge(b),
+        ...ratingChips(context, ratings),
+      ],
     );
   }
 }
@@ -126,47 +203,24 @@ String _ratingSource(String source) => switch (source) {
   _ => source.toUpperCase(),
 };
 
-/// `TMDB 7.8` per rating; hidden when there are none.
-class RatingsRow extends StatelessWidget {
-  const RatingsRow({super.key, required this.ratings});
-  final List<ExternalRating> ratings;
-
-  @override
-  Widget build(BuildContext context) {
-    if (ratings.isEmpty) return const SizedBox.shrink();
-    final d = KDensity.of(context);
-    final l = context.l10n;
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final f = NumberFormat('0.0', locale);
-    final style = Theme.of(context).textTheme.labelMedium
-        ?.copyWith(fontSize: d.type.caption + 1);
-    return Wrap(
-      key: const ValueKey('detail-ratings'),
-      spacing: 16,
-      runSpacing: 6,
-      children: [
-        for (final r in ratings)
-          Semantics(
-            label: r.votes == null ? null : l.detailRatingVotes(r.votes!),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.star_rounded,
-                  size: d.type.caption + 4,
-                  color: KColors.accent,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '${_ratingSource(r.source)} ${f.format(r.value)}',
-                  style: style,
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
+/// `★ TMDB 7.8` chips, one per rating.
+List<Widget> ratingChips(BuildContext context, List<ExternalRating> ratings) {
+  if (ratings.isEmpty) return const [];
+  final l = context.l10n;
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final f = NumberFormat('0.0', locale);
+  return [
+    for (final (i, r) in ratings.indexed)
+      Semantics(
+        // The first chip is the ratings' anchor for tests.
+        key: i == 0 ? const ValueKey('detail-ratings') : null,
+        label: r.votes == null ? null : l.detailRatingVotes(r.votes!),
+        child: FactChip(
+          '${_ratingSource(r.source)} ${f.format(r.value)}',
+          icon: Icons.star_rounded,
+        ),
+      ),
+  ];
 }
 
 // ------------------------------------------------------------------- hero
@@ -179,9 +233,13 @@ class DetailHero extends StatefulWidget {
     required this.item,
     required this.child,
     this.trailer,
+    this.poster = true,
   });
 
   final LibraryItem item;
+
+  /// The poster beside [child] on tablets and desktops (DSN-030).
+  final bool poster;
 
   /// Title, metadata and actions at the bottom left of the backdrop.
   final Widget child;
@@ -369,7 +427,25 @@ class _DetailHeroState extends State<DetailHero> {
                   canRequestFocus: false,
                   skipTraversal: true,
                   onFocusChange: (has) => _onFocus(has, d.isTv),
-                  child: KeyedSubtree(key: _info, child: widget.child),
+                  child: KeyedSubtree(
+                    key: _info,
+                    // DSN-030: the poster beside the title on tablets and
+                    // desktops. Not on phones (the title runs across the
+                    // artwork) and not on TVs: there the backdrop is the
+                    // picture, and the actions must stay above the seasons
+                    // and episodes, so «down» from them lands on the first
+                    // episode, not on one to the right.
+                    child: d.isPhone || d.isTv || !widget.poster
+                        ? widget.child
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              DetailPoster(item: widget.item),
+                              SizedBox(width: d.isTv ? 28 : 32),
+                              Flexible(child: widget.child),
+                            ],
+                          ),
+                  ),
                 ),
               ],
             ),
@@ -383,11 +459,9 @@ class _DetailHeroState extends State<DetailHero> {
               bottom: false,
               child: Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: IconButton(
+                child: GlassBackButton(
                   tooltip: l.commonBack,
                   onPressed: () => Navigator.of(context).maybePop(),
-                  style: IconButton.styleFrom(backgroundColor: Colors.black38),
-                  icon: const Icon(Icons.arrow_back),
                 ),
               ),
             ),
@@ -398,10 +472,11 @@ class _DetailHeroState extends State<DetailHero> {
   }
 }
 
-/// Backdrop with scrims from the left and the bottom (01 §4.5
-/// scrim/gradient), fading into the page background. A trailer (own or
-/// server file) plays between the backdrop and the scrims; without one the
-/// backdrop may slowly move (UI-036).
+/// Backdrop with scrims from the left and the top (01 §4.5
+/// scrim/gradient) that fades out at the bottom into the page's ambient
+/// light (DSN-030: no opaque band, the backdrop light shows through). A
+/// trailer (own or server file) plays between the backdrop and the scrims;
+/// without one the backdrop may slowly move (UI-036).
 class DetailBackdrop extends StatelessWidget {
   const DetailBackdrop({
     super.key,
@@ -424,58 +499,166 @@ class DetailBackdrop extends StatelessWidget {
       seed: item.id,
       style: ArtStyle.backdrop,
     );
+    final bg = KColors.bgBase;
     final v = video;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        LiveBackdrop(moving: moving, child: art),
-        if (v != null)
-          ValueListenableBuilder<bool>(
-            valueListenable: v.showing,
-            builder: (context, showing, child) => AnimatedOpacity(
-              key: const ValueKey('trailer-banner-video'),
-              opacity: showing ? 1 : 0,
-              duration: const Duration(milliseconds: 700),
-              child: child,
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (r) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          KColors.onArt,
+          KColors.onArt,
+          KColors.onArt.withValues(alpha: 0),
+        ],
+        stops: const [0, .62, 1],
+      ).createShader(r),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          LiveBackdrop(moving: moving, child: art),
+          if (v != null)
+            ValueListenableBuilder<bool>(
+              valueListenable: v.showing,
+              builder: (context, showing, child) => AnimatedOpacity(
+                key: const ValueKey('trailer-banner-video'),
+                opacity: showing ? 1 : 0,
+                duration: const Duration(milliseconds: 700),
+                child: child,
+              ),
+              child: v.build(context),
             ),
-            child: v.build(context),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  bg.withValues(alpha: .9),
+                  bg.withValues(alpha: phone ? .7 : .55),
+                  bg.withValues(alpha: phone ? .6 : .06),
+                ],
+                stops: const [0, .5, 1],
+              ),
+            ),
           ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: phone
-                  ? const [
-                      Color(0xE60B0B0F),
-                      Color(0xB30B0B0F),
-                      Color(0x990B0B0F),
-                    ]
-                  : const [
-                      Color(0xE60B0B0F),
-                      Color(0x8C0B0B0F),
-                      Color(0x100B0B0F),
-                    ],
-              stops: const [0, .5, 1],
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  bg.withValues(alpha: .4),
+                  bg.withValues(alpha: 0),
+                  bg.withValues(alpha: .55),
+                ],
+                stops: const [0, .3, 1],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The poster beside the title of a Detail page (DSN-030): the card radius
+/// and a soft shadow, as if lifted off the backdrop.
+class DetailPoster extends StatelessWidget {
+  const DetailPoster({super.key, required this.item});
+  final LibraryItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final w = d.isTv ? 170.0 : 200.0;
+    final radius = BorderRadius.circular(d.cardRadius);
+    return Container(
+      key: const ValueKey('detail-poster'),
+      width: w,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: KColors.sunken.withValues(alpha: .35),
+            blurRadius: 32,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: AspectRatio(
+          aspectRatio: 2 / 3,
+          child: ExcludeSemantics(
+            child: Artwork(
+              url: item.posterUrl,
+              seed: item.id,
+              style: ArtStyle.poster,
+              title: item.title,
+              subtitle: item.year?.toString(),
             ),
           ),
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                const Color(0x660B0B0F),
-                const Color(0x000B0B0F),
-                KColors.bgBase.withValues(alpha: .85),
-                KColors.bgBase,
-              ],
-              stops: const [0, .3, .78, 1],
-            ),
-          ),
-        ),
-      ],
+      ),
+    );
+  }
+}
+
+/// The round back button of a Detail page on glass (DSN-030).
+class GlassBackButton extends StatelessWidget {
+  const GlassBackButton({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+  });
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => PaGlass(
+    level: PaGlassLevel.thin,
+    borderRadius: BorderRadius.circular(999),
+    child: IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      color: KColors.onArt,
+      icon: const Icon(Icons.arrow_back),
+    ),
+  );
+}
+
+/// Tints the page's ambient light with the colour of [item]'s artwork
+/// (DSN-030, palette-v2: a Detail page takes the light of its poster):
+/// the dominant colour of the poster, muted; the demo library's drawn art
+/// gives its own colour. Without art the palette light stays.
+class DetailArtTint extends StatelessWidget {
+  const DetailArtTint({super.key, required this.item, required this.child});
+  final LibraryItem item;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = item.posterUrl ?? item.backdropUrl;
+    if (url == null || url.isEmpty) return child;
+    if (url.startsWith(kDemoArtScheme)) {
+      return KBackdropTint(
+        colour: PaAccent.muted(generatedArtColour(item.id)),
+        child: child,
+      );
+    }
+    return PaArtAccent(
+      image: artworkProvider(url),
+      background: KColors.bgBase,
+      child: Builder(
+        builder: (context) {
+          final a = PaDynamicAccent.maybeOf(context)?.accent;
+          return KBackdropTint(
+            colour: a == null ? null : PaAccent.muted(a),
+            child: child,
+          );
+        },
+      ),
     );
   }
 }
@@ -575,8 +758,6 @@ class CreditsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    final l = context.l10n;
-    final theme = Theme.of(context);
     final size = d.isTv ? 96.0 : (d.isPhone ? 76.0 : 92.0);
     final width = size + 28;
     return SizedBox(
@@ -586,58 +767,62 @@ class CreditsRow extends StatelessWidget {
           (d.isTv ? 20 : 14) +
           MediaQuery.textScalerOf(context).scale(d.type.caption) * 3.2 +
           8,
-      child: FocusTraversalGroup(
-        child: ListView.separated(
-          key: const ValueKey('detail-credits'),
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: EdgeInsets.only(
-            left: d.pageInsets.left,
-            right: d.pageInsets.right,
-            top: d.isTv ? 10 : 4,
-          ),
-          itemCount: credits.length,
-          separatorBuilder: (_, _) => SizedBox(width: d.gap * .5),
-          itemBuilder: (context, i) {
-            final p = credits[i];
-            final role = p.crew
-                ? jobLabel(l, p.job ?? '')
-                : (p.character ?? '');
-            return SizedBox(
-              width: width,
-              child: Column(
-                children: [
-                  KFocusable(
-                    onActivate: onPerson == null ? null : () => onPerson!(p),
-                    radius: size / 2,
-                    focusScale: d.focusScaleCard,
-                    semanticLabel: role.isEmpty ? p.name : '${p.name}, $role',
-                    builder: (context, _) => SizedBox.square(
-                      dimension: size,
-                      child: ClipOval(child: _Avatar(person: p)),
-                    ),
-                  ),
-                  SizedBox(height: d.isTv ? 10 : 8),
-                  Text(
-                    p.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  if (role.isNotEmpty)
-                    Text(
-                      role,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall,
-                    ),
-                ],
-              ),
-            );
-          },
+      // DSN-030: a card row (the focused photo is drawn over its
+      // neighbours).
+      child: PaCardRow(
+        key: const ValueKey('detail-credits'),
+        padding: EdgeInsets.only(
+          left: d.pageInsets.left,
+          right: d.pageInsets.right,
+          top: d.isTv ? 10 : 4,
         ),
+        gap: d.gap * .5,
+        children: [for (final p in credits) _person(context, p, size, width)],
+      ),
+    );
+  }
+
+  Widget _person(
+    BuildContext context,
+    CreditPerson p,
+    double size,
+    double width,
+  ) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final role = p.crew ? jobLabel(l, p.job ?? '') : (p.character ?? '');
+    return SizedBox(
+      width: width,
+      child: Column(
+        children: [
+          KFocusable(
+            onActivate: onPerson == null ? null : () => onPerson!(p),
+            radius: size / 2,
+            focusScale: d.focusScaleCard,
+            semanticLabel: role.isEmpty ? p.name : '${p.name}, $role',
+            builder: (context, _) => SizedBox.square(
+              dimension: size,
+              child: ClipOval(child: _Avatar(person: p)),
+            ),
+          ),
+          SizedBox(height: d.isTv ? 10 : 8),
+          Text(
+            p.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleSmall,
+          ),
+          if (role.isNotEmpty)
+            Text(
+              role,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelSmall,
+            ),
+        ],
       ),
     );
   }
@@ -702,20 +887,16 @@ class ExtrasRow extends StatelessWidget {
           width * 9 / 16 +
           cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
           (d.isTv ? 14 : 8),
-      child: FocusTraversalGroup(
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: EdgeInsets.only(
-            left: d.pageInsets.left,
-            right: d.pageInsets.right,
-            top: d.isTv ? 10 : 4,
-          ),
-          itemCount: extras.length,
-          separatorBuilder: (_, _) => SizedBox(width: d.gap),
-          itemBuilder: (context, i) {
-            final e = extras[i];
-            return LandscapeCard(
+      child: PaCardRow(
+        padding: EdgeInsets.only(
+          left: d.pageInsets.left,
+          right: d.pageInsets.right,
+          top: d.isTv ? 10 : 4,
+        ),
+        gap: d.gap,
+        children: [
+          for (final e in extras)
+            LandscapeCard(
               seed: '${item.id}/${e.title}',
               title: e.title,
               subtitle: [
@@ -725,9 +906,8 @@ class ExtrasRow extends StatelessWidget {
               imageUrl: item.backdropUrl,
               width: width,
               onTap: () => playExtra(context, item, e),
-            );
-          },
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -783,26 +963,21 @@ class CollectionRow extends StatelessWidget {
           width * 3 / 2 +
           cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
           (d.isTv ? 14 : 8),
-      child: FocusTraversalGroup(
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: EdgeInsets.only(
-            left: d.pageInsets.left,
-            right: d.pageInsets.right,
-            top: d.isTv ? 10 : 4,
-          ),
-          itemCount: items.length,
-          separatorBuilder: (_, _) => SizedBox(width: d.gap),
-          itemBuilder: (context, i) {
-            final it = items[i];
-            return PosterCard(
+      child: PaCardRow(
+        padding: EdgeInsets.only(
+          left: d.pageInsets.left,
+          right: d.pageInsets.right,
+          top: d.isTv ? 10 : 4,
+        ),
+        gap: d.gap,
+        children: [
+          for (final it in items)
+            PosterCard(
               item: it,
               width: width,
               onTap: it.id == current ? null : () => onOpen(it),
-            );
-          },
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -858,7 +1033,6 @@ class TechInfoSection extends StatelessWidget {
     final d = KDensity.of(context);
     final l = context.l10n;
     final locale = Localizations.localeOf(context);
-    final theme = Theme.of(context);
     final t = tech;
     final rows = <(String, String)>[
       if (version != null && item.versionCount > 1)
@@ -897,45 +1071,76 @@ class TechInfoSection extends StatelessWidget {
         left: d.pageInsets.left,
         right: d.pageInsets.right,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (k, v) in rows)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: labelW,
-                    child: Text(
-                      k,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: KColors.textTertiary,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      v,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: KColors.textSecondary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+      // DSN-030: the file's facts on a glass panel.
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: PaGlass(
+            level: PaGlassLevel.thin,
+            borderRadius: BorderRadius.circular(d.panelRadius),
+            padding: EdgeInsets.fromLTRB(
+              d.isPhone ? 16 : 20,
+              d.isPhone ? 14 : 18,
+              d.isPhone ? 16 : 20,
+              d.isPhone ? 8 : 12,
             ),
-          if (t == null && notProbedHint)
-            Text(
+            child: _techRows(context, rows, labelW, t),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _techRows(
+    BuildContext context,
+    List<(String, String)> rows,
+    double labelW,
+    TechInfo? t,
+  ) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (k, v) in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: labelW,
+                  child: Text(
+                    k,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: KColors.textTertiary,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    v,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: KColors.textSecondary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (t == null && notProbedHint)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
               l.detailTechNotProbed,
               style: theme.textTheme.labelSmall?.copyWith(
                 color: KColors.textTertiary,
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

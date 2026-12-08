@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../engine/audio_processing.dart';
 import '../engine/player_engine.dart';
@@ -43,10 +44,6 @@ String formatRate(double r) {
   s = s.replaceFirst(RegExp(r'\.?0+$'), '');
   return '$s×';
 }
-
-/// The panel color of a sheet and a TV panel: the panel glass without the
-/// see-through, so the OSD controls and the title under it do not show.
-const Color _sheetColor = Color(0xFF202029);
 
 /// The OSD panel: the Audio · Subtitles · Video tabs (UI-014), a subtitle
 /// file or search, speed, zoom, chapters, info. Beside the picture, as a
@@ -340,18 +337,22 @@ class OsdSidePanel extends StatelessWidget {
         ],
       ),
     );
+    // DSN-030: the panels are liquid glass (PaGlass): regular beside the
+    // picture; thick — a blur strong enough to hide the OSD controls and
+    // the title under it — for the phone sheet and the TV panel. Without
+    // blur (weak device, «Reduce transparency») PaGlass is opaque.
     return switch (placement) {
       OsdPanelPlacement.side => Container(
         key: const ValueKey('osd-panel'),
         // Fits a phone in portrait (360 px wide) next to the margins.
         width: size.width < 428 ? size.width - 48 : 380,
         margin: const EdgeInsets.all(24),
-        padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-        decoration: BoxDecoration(
-          color: PaTokens.glassStrong,
-          borderRadius: BorderRadius.circular(PaTokens.radius),
+        child: PaGlass(
+          level: PaGlassLevel.regular,
+          borderRadius: BorderRadius.circular(PaTokens.panelRadius),
+          padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+          child: content,
         ),
-        child: content,
       ),
       // A phone: a sheet from the bottom edge, in reach of the thumb;
       // swiping it down closes it.
@@ -359,18 +360,18 @@ class OsdSidePanel extends StatelessWidget {
         onVerticalDragEnd: (d) {
           if ((d.primaryVelocity ?? 0) > 300) onClose();
         },
-        child: Container(
+        child: SizedBox(
           key: const ValueKey('osd-panel'),
           width: size.width > 640 ? 640 : size.width,
           height: size.height * (size.height < 500 ? 0.85 : 0.6),
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          decoration: const BoxDecoration(
-            color: _sheetColor,
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(PaTokens.radius * 1.5),
+          child: PaGlass(
+            level: PaGlassLevel.thick,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(PaTokens.panelRadius),
             ),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            child: SafeArea(top: false, child: content),
           ),
-          child: SafeArea(top: false, child: content),
         ),
       ),
       // A TV: across the top, tabs first; the picture stays visible below.
@@ -379,12 +380,12 @@ class OsdSidePanel extends StatelessWidget {
         width: size.width - 96,
         height: size.height * 0.55,
         margin: const EdgeInsets.fromLTRB(48, 24, 48, 0),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-        decoration: BoxDecoration(
-          color: _sheetColor,
-          borderRadius: BorderRadius.circular(PaTokens.radius),
+        child: PaGlass(
+          level: PaGlassLevel.thick,
+          borderRadius: BorderRadius.circular(PaTokens.panelRadius),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          child: content,
         ),
-        child: content,
       ),
     };
   }

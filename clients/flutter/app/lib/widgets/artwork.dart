@@ -150,6 +150,11 @@ class Artwork extends StatelessWidget {
   }
 }
 
+/// The main colour of the [GeneratedArt] of [seed] (DSN-030: a Detail page
+/// tints its ambient light with it, as with the colour of a real poster).
+Color generatedArtColour(String seed) =>
+    HSLColor.fromAHSL(1, (_hash(seed) % 360).toDouble(), .55, .34).toColor();
+
 /// Paints the [GeneratedArt] of [seed] (without its title) on [canvas]: the
 /// demo library's cards in the TV launcher (PLAY-AND-009).
 void paintGeneratedArt(Canvas canvas, Size size, String seed, ArtStyle style) =>
