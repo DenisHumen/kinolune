@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-001: Settings skeleton, a classic tvOS list (01 §2.2) with the "About" facts.
 // TV-006: "Storage" section: library size, image cache, Clear Image Cache.
+// TV-007: the library count is the core's library (BrowseModel).
 // UI-065: "Sounds" section: the «Interface Sounds» switch.
 import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var library: LibraryModel
+    @EnvironmentObject private var browse: BrowseModel
     @ObservedObject private var sounds = UISounds.shared
 
     var body: some View {
@@ -31,7 +33,9 @@ struct SettingsView: View {
                     Text("Soft sounds when you move around and press the remote. Never during a video.")
                 }
                 Section("Storage") {
-                    row("Library", "\(library.itemCount) items", id: "settings-library-items")
+                    // TV-007: the core's library (kinolune-core.db) that Home and
+                    // the grids show.
+                    row("Library", libraryText, id: "settings-library-items")
                     row("Database", bytes(library.databaseBytes), id: "settings-database-size")
                     row("Image cache", bytes(library.cacheBytes), id: "settings-cache-size")
                     row("Status", statusText, id: "settings-storage-status")
@@ -48,6 +52,12 @@ struct SettingsView: View {
         .padding(.horizontal, Theme.safeHorizontal)
         .padding(.vertical, Theme.safeVertical)
         .background(Theme.Color.bgBase.ignoresSafeArea())
+    }
+
+    private var libraryText: String {
+        let movies = browse.movies.count
+        let shows = browse.shows.count
+        return "\(movies) " + (movies == 1 ? "movie" : "movies") + " · \(shows) " + (shows == 1 ? "show" : "shows")
     }
 
     /// Turning the sounds on plays the «on» sound so it is heard; off is
@@ -94,4 +104,5 @@ struct SettingsView: View {
 #Preview {
     SettingsView()
         .environmentObject(LibraryModel())
+        .environmentObject(BrowseModel { FixtureLibrary() })
 }
