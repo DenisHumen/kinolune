@@ -117,6 +117,7 @@ class AppServices extends ChangeNotifier {
     ReviewInbox? reviewInbox,
     SourceFiles? files,
     this.deviceFolder,
+    bool? filesAppFolder,
     this.scrobbleBackend,
     this.network,
     this.liveUploadLink,
@@ -126,6 +127,7 @@ class AppServices extends ChangeNotifier {
   }) : haptics = haptics ?? Haptics.instance,
        uiSounds = uiSounds ?? UiSounds.instance,
        _notifierOverride = notifier,
+       _filesAppFolderOverride = filesAppFolder,
        personal =
            personal ??
            (library is RustLibrary ? RustPersonalMedia(library) : null),
@@ -246,6 +248,14 @@ class AppServices extends ChangeNotifier {
   /// be written (UI-035); null: the app documents folder.
   final Future<String> Function()? deviceFolder;
 
+  /// BUG-096: the app's folder in «Files» (iOS: `Documents`, with
+  /// `UIFileSharingEnabled`) is the device folder, and «Личное» gets its
+  /// folder there at start, so the folder shows in «Files» and what is put
+  /// into it shows up in «Личное». Elsewhere the device folder is made only
+  /// for an upload, as before.
+  bool get filesAppFolder => _filesAppFolderOverride ?? Platform.isIOS;
+  final bool? _filesAppFolderOverride;
+
   /// The file view's state (UI-035): uploads, personal storage, trash
   /// purge; null without [files].
   late final FilesController? filesControl = switch (files) {
@@ -297,7 +307,11 @@ class AppServices extends ChangeNotifier {
     final dir =
         await (deviceFolder?.call() ??
             getApplicationDocumentsDirectory().then(
-              (d) => '${d.path}${Platform.pathSeparator}Kinolune',
+              // iOS: «Files» shows `Documents` as the app's folder, already
+              // called Kinolune.
+              (d) => filesAppFolder
+                  ? d.path
+                  : '${d.path}${Platform.pathSeparator}Kinolune',
             ));
     await Directory(dir).create(recursive: true);
     final added = await createSource(
@@ -309,6 +323,22 @@ class AppServices extends ChangeNotifier {
       ),
     );
     return int.parse(added.id);
+  }
+
+  /// BUG-096: «Личное» (made if there is none) gets its folder in the
+  /// app's folder in «Files». Skipped when every personal library is locked.
+  Future<void> linkFilesAppFolder() async {
+    final files = filesControl;
+    if (files == null || personal == null) return;
+    try {
+      final l = lookupAppLocalizations(locale.value ?? systemLocale());
+      final lib = await files.defaultLibrary(l.filesPersonalName);
+      if (lib == null) return;
+      await files.linkDeviceFolder(lib);
+      await refreshSources();
+    } catch (e) {
+      debugPrint('The folder in «Files» is not set up: $e');
+    }
   }
 
   /// In-app notice banners (UI-026): the queue; lib/notices/ feeds it
@@ -1147,6 +1177,11 @@ class AppServices extends ChangeNotifier {
     unawaited(startSync());
     // UI-035: unfinished uploads go on; old trash is purged.
     unawaited(filesControl?.start());
+    // BUG-096: after the first-run setup (a source made now would skip it
+    // on the next start).
+    if (filesAppFolder && !_onboardingPending) {
+      unawaited(linkFilesAppFolder());
+    }
     // LIB-028: cards of uploads of this and the other devices.
     unawaited(liveUploads.start());
   }
@@ -1849,6 +1884,7 @@ class AppServices extends ChangeNotifier {
     if (!_onboardingPending) return;
     _onboardingPending = false;
     notifyListeners();
+    if (filesAppFolder) unawaited(linkFilesAppFolder());
   }
 
   /// The active profile's name and avatar. A profile the UI-004 setup kept

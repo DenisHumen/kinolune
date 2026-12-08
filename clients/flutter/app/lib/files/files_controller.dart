@@ -739,6 +739,30 @@ class FilesController extends ChangeNotifier {
     return (place.sourceId, dir);
   }
 
+  /// BUG-096: [library]'s folder in the app's own folder on this device
+  /// (`<device folder>/<name>`; on iOS the app's folder in «Files»), made
+  /// now — also when nothing was uploaded yet — and joined to the library,
+  /// so a file put there shows up in it. A folder the library already has
+  /// on this device is made again if it was removed. Null when [library]
+  /// is locked or there is no device folder.
+  Future<(int, String)?> linkDeviceFolder(PersonalLibrary library) async {
+    final p = personal;
+    if (p == null || library.locked) return null;
+    final id = await _deviceSource(create: true);
+    if (id == null) return null;
+    for (final f in library.folders) {
+      if (f.sourceId == id) {
+        final dir = f.path.replaceAll(RegExp(r'^/+|/+$'), '');
+        if (dir.isNotEmpty) await files.ensureFolder(id, dir);
+        return (id, dir);
+      }
+    }
+    final dir = _safeName(library.name);
+    await files.ensureFolder(id, dir);
+    await p.addFolder(library.id, id, '/$dir');
+    return (id, dir);
+  }
+
   /// The library uploads to «Личное» go to: the first open one; a new
   /// «Личное» without a lock when there is none. Null when every library
   /// is locked (the caller unlocks one first).
