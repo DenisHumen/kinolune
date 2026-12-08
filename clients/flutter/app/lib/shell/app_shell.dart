@@ -757,6 +757,12 @@ class _MiniPlayer extends StatelessWidget {
                         controller: services.music,
                         style: style,
                         onOpen: () => openNowPlaying(context),
+                        // DSN-030: the mini player on the app's glass.
+                        surface: (child, radius) => PaGlass(
+                          level: PaGlassLevel.regular,
+                          borderRadius: radius,
+                          child: child,
+                        ),
                       ),
               ),
           ],

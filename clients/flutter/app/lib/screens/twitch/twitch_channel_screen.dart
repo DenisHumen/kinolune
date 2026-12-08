@@ -112,7 +112,6 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
     final data = _data!;
     return Scaffold(
       key: ValueKey('twitch-channel-page-${widget.channel.login}'),
-      backgroundColor: KColors.bgBase,
       // A scope of its own: the remote's arrows stay on this page and do
       // not wander to the section under it at the page's edges.
       body: FocusScope(
@@ -160,21 +159,21 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Artwork(
-                url: c.bannerUrl,
-                seed: 'banner-${c.login}',
-                style: ArtStyle.backdrop,
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      KColors.bgBase.withValues(alpha: .33),
-                      KColors.bgBase,
-                    ],
-                  ),
+              // DSN-030: the banner fades into the page light, no seam.
+              ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (r) => LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    KColors.onArt.withValues(alpha: .7),
+                    KColors.onArt.withValues(alpha: 0),
+                  ],
+                ).createShader(r),
+                child: Artwork(
+                  url: c.bannerUrl,
+                  seed: 'banner-${c.login}',
+                  style: ArtStyle.backdrop,
                 ),
               ),
               if (Navigator.of(context).canPop() && !d.isTv)
@@ -422,7 +421,6 @@ class _TwitchCategoryScreenState extends State<TwitchCategoryScreen> {
     final now = services.clock();
     return Scaffold(
       key: ValueKey('twitch-category-page-${widget.category.id}'),
-      backgroundColor: KColors.bgBase,
       body: NotificationListener<ScrollNotification>(
         onNotification: _scrollEnd.onScroll,
         child: FutureBuilder<List<TwitchVideo>>(

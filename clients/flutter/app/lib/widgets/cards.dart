@@ -366,6 +366,7 @@ class AlbumCard extends StatelessWidget {
             haptic: HapticEvent.cardTap,
             onActivate: onTap,
             focusScale: d.focusScalePoster,
+            lift: true,
             semanticLabel: title,
             builder: (context, _) => AspectRatio(
               aspectRatio: 1,

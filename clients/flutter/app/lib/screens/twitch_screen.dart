@@ -22,6 +22,7 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../flavor.dart';
@@ -837,12 +838,10 @@ class _UpcomingCard extends StatelessWidget {
         light: false,
         radius: 12,
         semanticLabel: upcoming.channel.displayName,
-        builder: (context, focused) => Container(
+        builder: (context, focused) => PaGlass(
+          level: PaGlassLevel.thin,
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: KColors.bgElevated,
-            borderRadius: BorderRadius.circular(12),
-          ),
+          borderRadius: BorderRadius.circular(12),
           child: Row(
             children: [
               TwitchAvatar(channel: upcoming.channel, size: 44),

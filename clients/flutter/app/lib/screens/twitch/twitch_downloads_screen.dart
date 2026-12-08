@@ -81,7 +81,6 @@ class _TwitchDownloadsScreenState extends State<TwitchDownloadsScreen> {
     final items = _items;
     return Scaffold(
       key: const ValueKey('twitch-downloads-page'),
-      backgroundColor: KColors.bgBase,
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [

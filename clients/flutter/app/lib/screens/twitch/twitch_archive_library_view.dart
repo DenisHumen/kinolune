@@ -700,8 +700,7 @@ class _TwitchPlaythroughScreenState extends State<TwitchPlaythroughScreen> {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     return Scaffold(
       key: const ValueKey('twitch-playthrough-page'),
-      backgroundColor: KColors.bgBase,
-      appBar: AppBar(backgroundColor: KColors.bgBase),
+      appBar: AppBar(),
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [

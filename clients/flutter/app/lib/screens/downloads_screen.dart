@@ -17,6 +17,7 @@ import 'dart:io' show Platform;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../files/library_upload.dart';
 import '../l10n/l10n.dart';
@@ -87,9 +88,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final files = services.filesControl;
     return Scaffold(
       key: const ValueKey('downloads-page'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           l.offlineScreenTitle,
           style: Theme.of(context).textTheme.titleLarge,
@@ -362,14 +361,11 @@ class DownloadsSpaceCard extends StatelessWidget {
     final days = s.deleteWatchedAfterDays;
     final volume = total != null && free != null && total > 0;
     final other = volume ? (total - free - used).clamp(0, total) : 0;
-    return Container(
+    return PaGlass(
       key: const ValueKey('downloads-space'),
+      level: PaGlassLevel.regular,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(d.panelRadius * .75),
-        border: Border.all(color: KColors.stroke),
-      ),
+      borderRadius: BorderRadius.circular(d.panelRadius * .75),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

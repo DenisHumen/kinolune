@@ -70,7 +70,6 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
     final l = context.l10n;
     return Scaffold(
       key: const ValueKey('book-player'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         leading: IconButton(

@@ -12,6 +12,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -26,6 +27,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
+import 'library_grid_screen.dart' show GlassPillSurface;
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -229,24 +231,57 @@ class _SearchScreenState extends State<SearchScreen> {
       onKeyEvent: _fieldKey,
       child: ListenableBuilder(
         listenable: _text,
-        builder: (context, _) => TextField(
-          controller: _text,
-          focusNode: _field,
-          autofocus: d.isDesktop,
-          onChanged: search.update,
-          onSubmitted: _submit,
-          textInputAction: TextInputAction.search,
-          style: Theme.of(context).textTheme.bodyLarge,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            hintText: l.searchHint,
-            suffixIcon: _text.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: l.commonClear,
-                    onPressed: _clear,
-                    icon: const Icon(Icons.close),
-                  ),
+        // DSN-030: a big capsule of liquid glass; the focus lights its rim.
+        builder: (context, _) => ListenableBuilder(
+          listenable: _field,
+          builder: (context, child) => AnimatedContainer(
+            duration: KMotion.focus,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                width: 2,
+                color: _field.hasFocus ? KColors.focusRing : Colors.transparent,
+              ),
+            ),
+            child: child,
+          ),
+          child: PaGlass(
+            key: const ValueKey('search-field-glass'),
+            level: PaGlassLevel.regular,
+            borderRadius: BorderRadius.circular(999),
+            child: TextField(
+              controller: _text,
+              focusNode: _field,
+              autofocus: d.isDesktop,
+              onChanged: search.update,
+              onSubmitted: _submit,
+              textInputAction: TextInputAction.search,
+              style: Theme.of(context).textTheme.titleMedium,
+              decoration: InputDecoration(
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(
+                  vertical: d.isTv ? 18 : 16,
+                ),
+                prefixIcon: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
+                  child: Icon(Icons.search, color: KColors.textSecondary),
+                ),
+                hintText: l.searchHint,
+                suffixIcon: _text.text.isEmpty
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: IconButton(
+                          tooltip: l.commonClear,
+                          onPressed: _clear,
+                          icon: const Icon(Icons.close),
+                        ),
+                      ),
+              ),
+            ),
           ),
         ),
       ),
@@ -265,7 +300,7 @@ class _SearchScreenState extends State<SearchScreen> {
             24,
           ),
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: d.isTv ? 960 : 640),
+            constraints: BoxConstraints(maxWidth: d.isTv ? 960 : 760),
             child: !(_voice && d.isTv) && !phone
                 ? field
                 : Row(
@@ -684,9 +719,7 @@ class _SearchAllScreenState extends State<SearchAllScreen> {
     void remember(VoidCallback open) => open();
     return Scaffold(
       key: ValueKey('search-all-${widget.section.name}'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           title,
           maxLines: 1,
@@ -764,7 +797,7 @@ class _HistoryList extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
+        constraints: const BoxConstraints(maxWidth: 760),
         child: FocusTraversalGroup(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -785,56 +818,66 @@ class _HistoryList extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              for (final q in entries)
-                Row(
-                  key: ValueKey('search-history-$q'),
-                  children: [
-                    Expanded(
-                      child: KFocusable(
-                        onActivate: () => onPick(q),
-                        focusScale: 1.0,
-                        light: false,
-                        semanticLabel: q,
-                        builder: (context, focused) => AnimatedContainer(
-                          duration: KMotion.focus,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                          color: focused
-                              ? KColors.onArt.withValues(alpha: .09)
-                              : Colors.transparent,
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.history,
-                                size: 20,
-                                color: KColors.textTertiary,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: ExcludeSemantics(
-                                  child: Text(
-                                    q,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodyLarge,
+              const SizedBox(height: 8),
+              // DSN-030: recent searches are glass chips, one tap away.
+              Wrap(
+                spacing: 6,
+                runSpacing: 10,
+                children: [
+                  for (final q in entries)
+                    Row(
+                      key: ValueKey('search-history-$q'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        KFocusable(
+                          onActivate: () => onPick(q),
+                          radius: 999,
+                          light: false,
+                          focusScale: d.focusScaleButton,
+                          semanticLabel: q,
+                          builder: (context, focused) {
+                            final fg = GlassPillSurface.foreground(
+                              focused: focused,
+                              selected: false,
+                            );
+                            return GlassPillSurface(
+                              focused: focused,
+                              selected: false,
+                              padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.history, size: 18, color: fg),
+                                  const SizedBox(width: 8),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 280,
+                                    ),
+                                    child: ExcludeSemantics(
+                                      child: Text(
+                                        q,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(color: fg),
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
-                      ),
+                        IconButton(
+                          tooltip: l.searchHistoryRemove(q),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => onRemove(q),
+                          icon: const Icon(Icons.close, size: 16),
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      tooltip: l.searchHistoryRemove(q),
-                      onPressed: () => onRemove(q),
-                      icon: const Icon(Icons.close, size: 18),
-                    ),
-                  ],
-                ),
+                ],
+              ),
             ],
           ),
         ),

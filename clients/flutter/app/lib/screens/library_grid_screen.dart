@@ -10,6 +10,8 @@ import 'dart:async';
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaAnimatedSwap, PaGlass, PaGlassLevel;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -25,6 +27,7 @@ import '../shell/breakpoints.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/artwork.dart';
+import '../widgets/card_preview.dart' show KItemPreview;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
@@ -102,6 +105,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   SliverConstraints? _itemConstraints;
 
   bool _started = false;
+
+  /// The poster the remote rests on, for the TV plaque (DSN-030).
+  final _selected = ValueNotifier<LibraryItem?>(null);
 
   @override
   void didChangeDependencies() {
@@ -222,11 +228,16 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _paged?.removeListener(_onPaged);
     _paged?.dispose();
     _scroll.dispose();
+    _selected.dispose();
     super.dispose();
   }
 
+  /// The TV plaque takes the right of the page (set in [build]).
+  bool _plaque = false;
+
   CardGridDelegate _gridDelegate(KDensity d) => CardGridDelegate(
-    minItemWidth: d.posterWidth,
+    // Beside the TV plaque the posters stay as many as they fit.
+    minItemWidth: _plaque ? d.posterWidth * .8 : d.posterWidth,
     mainSpacing: d.isTv ? 22 : 18,
     crossSpacing: d.gap,
     artAspect: 1.5,
@@ -280,9 +291,15 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     final total = paged?.total;
     final showIndex =
         _sort.field == SortField.title && _alphabet.length > 1 && !d.isTv;
+    // DSN-030: on a TV the poster wall gets a glass plaque on its right
+    // with the focused title (the mood references' poster wall).
+    final plaque = d.isTv && !_list && total != null && total > 0;
+    _plaque = plaque;
     // The index is 24 px wide at 4 px from the edge: keep the grid clear of
     // it (it overlapped the last poster column on desktop).
-    final right = showIndex ? d.pageInsets.right + 28 : d.pageInsets.right;
+    final right = showIndex
+        ? d.pageInsets.right + 28
+        : (plaque ? d.gap + 8 : d.pageInsets.right);
 
     final scroll = CustomScrollView(
       controller: _scroll,
@@ -318,7 +335,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             padding: EdgeInsets.fromLTRB(
               d.pageInsets.left,
               0,
-              d.pageInsets.right,
+              right,
               d.isTv ? 18 : 20,
             ),
             child: _Toolbar(
@@ -390,6 +407,34 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       ],
     );
 
+    if (plaque) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: scroll),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              0,
+              d.safeTop(context) + 8,
+              d.pageInsets.right,
+              d.pageInsets.bottom + 16,
+            ),
+            child: SizedBox(
+              width: 280,
+              child: ValueListenableBuilder<LibraryItem?>(
+                valueListenable: _selected,
+                builder: (context, item, _) {
+                  final shown = item ?? paged?.itemAt(0);
+                  return shown == null
+                      ? const SizedBox.shrink()
+                      : PosterPlaque(item: shown);
+                },
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     if (!showIndex) return scroll;
     return Stack(
       children: [
@@ -423,8 +468,15 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           item: item,
           width: c.maxWidth,
           onTap: () => openItem(context, item),
+          onFocus: d.isTv
+              ? (f) {
+                  if (f) _selected.value = item;
+                }
+              : null,
           onContextMenu: (p) => _openMenu(item, p),
           reviewMark: false,
+          // The TV plaque already says what the title is.
+          preview: !d.isTv,
           overlay: _PosterBadges(
             item: item,
             library: _services.library,
@@ -643,23 +695,17 @@ class _IconPill extends StatelessWidget {
         light: false,
         focusScale: d.focusScaleButton,
         semanticLabel: label,
-        builder: (context, focused) => AnimatedContainer(
-          duration: KMotion.focus,
+        builder: (context, focused) => GlassPillSurface(
+          focused: focused,
+          selected: selected,
           padding: EdgeInsets.all(d.isTv ? 6 : 7),
-          decoration: BoxDecoration(
-            color: focused
-                ? KColors.onArt
-                : (selected
-                      ? KColors.onArt.withValues(alpha: .2)
-                      : KColors.onArt.withValues(alpha: .06)),
-            shape: BoxShape.circle,
-          ),
           child: Icon(
             icon,
             size: d.type.caption + 6,
-            color: focused
-                ? KColors.sunken
-                : (selected ? KColors.onArt : KColors.textSecondary),
+            color: GlassPillSurface.foreground(
+              focused: focused,
+              selected: selected,
+            ),
           ),
         ),
       ),
@@ -901,15 +947,19 @@ class _ListRow extends StatelessWidget {
         focusScale: d.focusScaleButton,
         light: false,
         semanticLabel: item.title,
-        builder: (context, focused) => Container(
-          color: focused ? KColors.onArt.withValues(alpha: .08) : null,
-          padding: const EdgeInsets.all(4),
+        builder: (context, focused) => AnimatedContainer(
+          duration: KMotion.focus,
+          decoration: BoxDecoration(
+            color: focused ? KColors.hover : Colors.transparent,
+            borderRadius: BorderRadius.circular(d.controlRadius),
+          ),
+          padding: const EdgeInsets.all(6),
           child: Row(
             children: [
               AspectRatio(
                 aspectRatio: 2 / 3,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(d.cardRadius / 2),
                   child: Artwork(
                     url: item.posterUrl,
                     seed: item.id,
@@ -1032,40 +1082,132 @@ class FilterPill extends StatelessWidget {
       light: false,
       focusScale: d.focusScaleButton,
       semanticLabel: semanticLabel ?? label,
-      builder: (context, focused) => AnimatedContainer(
-        duration: KMotion.focus,
-        padding: EdgeInsets.symmetric(horizontal: 14, vertical: d.isTv ? 6 : 7),
-        decoration: BoxDecoration(
-          color: focused
-              ? KColors.onArt
-              : (selected
-                    ? KColors.onArt.withValues(alpha: .2)
-                    : KColors.onArt.withValues(alpha: .06)),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: d.type.caption + 4,
-                color: focused ? KColors.sunken : KColors.onArt,
-              ),
-              const SizedBox(width: 6),
-            ],
-            ExcludeSemantics(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontSize: d.type.caption + 1,
-                  color: focused
-                      ? KColors.sunken
-                      : (selected ? KColors.onArt : KColors.textSecondary),
+      builder: (context, focused) {
+        final fg = GlassPillSurface.foreground(
+          focused: focused,
+          selected: selected,
+        );
+        return GlassPillSurface(
+          focused: focused,
+          selected: selected,
+          padding: EdgeInsets.symmetric(
+            horizontal: d.isTv ? 16 : 14,
+            vertical: d.isTv ? 6 : 7,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: d.type.caption + 4, color: fg),
+                const SizedBox(width: 6),
+              ],
+              ExcludeSemantics(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    fontSize: d.type.caption + 1,
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w600 : null,
+                  ),
                 ),
               ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The capsule of a chip in redesign v2 (DSN-030): thin liquid glass at
+/// rest, the accent when selected, the focus fill under the pointer or
+/// the remote's focus. Filters, sort, tabs and toggles use it, so the
+/// chips of every page look alike ([FilterPill]).
+class GlassPillSurface extends StatelessWidget {
+  const GlassPillSurface({
+    super.key,
+    required this.focused,
+    required this.selected,
+    required this.padding,
+    required this.child,
+  });
+
+  final bool focused;
+  final bool selected;
+  final EdgeInsetsGeometry padding;
+  final Widget child;
+
+  /// Text and icon colour on the capsule.
+  static Color foreground({required bool focused, required bool selected}) =>
+      focused
+      ? KColors.focusLabel
+      : (selected ? KColors.onAccent : KColors.textSecondary);
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = BorderRadius.circular(999);
+    return PaGlass(
+      level: PaGlassLevel.thin,
+      borderRadius: shape,
+      child: AnimatedContainer(
+        duration: KMotion.focus,
+        padding: padding,
+        decoration: BoxDecoration(
+          color: focused
+              ? KColors.focusFill
+              : (selected ? KColors.accent : Colors.transparent),
+          borderRadius: shape,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The glass plaque of the focused poster on a TV (DSN-030, the poster
+/// wall of the mood references): the still, the title, year · genre ·
+/// runtime and a few lines of the overview — the same content as the card
+/// preview ([KItemPreview]) without its buttons, so it never takes focus.
+class PosterPlaque extends StatelessWidget {
+  const PosterPlaque({super.key, required this.item});
+
+  final LibraryItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ExcludeFocus(
+        child: PaGlass(
+          key: const ValueKey('poster-plaque'),
+          level: PaGlassLevel.regular,
+          borderRadius: BorderRadius.circular(d.panelRadius),
+          child: PaAnimatedSwap(
+            child: Column(
+              key: ValueKey('poster-plaque-${item.id}'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(d.cardRadius),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Artwork(
+                        url: item.backdropUrl ?? item.posterUrl,
+                        seed: item.id,
+                        style: ArtStyle.backdrop,
+                        title: item.title,
+                      ),
+                    ),
+                  ),
+                ),
+                KItemPreview(item: item),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

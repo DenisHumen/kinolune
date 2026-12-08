@@ -8,6 +8,7 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
@@ -258,6 +259,7 @@ class _MediaCard extends StatelessWidget {
           KFocusable(
             onActivate: onTap,
             onContextMenu: onContextMenu,
+            lift: true,
             semanticLabel: title,
             builder: (context, focused) => AspectRatio(
               aspectRatio: 16 / 9,
@@ -1044,13 +1046,11 @@ class TwitchInfoCard extends StatelessWidget {
         right: d.pageInsets.right,
         bottom: d.rowGap,
       ),
-      child: Container(
+      // DSN-030: hints and placeholders sit on glass.
+      child: PaGlass(
+        level: PaGlassLevel.regular,
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: KColors.bgElevated,
-          borderRadius: BorderRadius.circular(d.panelRadius),
-          border: Border.all(color: KColors.stroke),
-        ),
+        borderRadius: BorderRadius.circular(d.panelRadius),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
