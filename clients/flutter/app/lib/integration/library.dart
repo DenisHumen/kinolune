@@ -50,6 +50,14 @@ export 'package:pa_library/pa_library.dart'
         ReviewInbox,
         ReviewState,
         RustReviewInbox,
+        // LIB-029 delete media with its files
+        DeleteEntry,
+        DeleteReason,
+        DeleteReport,
+        LibraryMediaDelete,
+        MediaDeleteError,
+        MediaDeleteException,
+        mediaDeleteOf,
         // UI-035 files of writable sources
         RustSourceFiles,
         SourceFiles,

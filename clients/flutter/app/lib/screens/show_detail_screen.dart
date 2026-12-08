@@ -52,6 +52,7 @@ import 'detail_sections.dart';
 import 'episode_marks.dart';
 import 'episode_row.dart';
 import 'fix_match_dialog.dart';
+import 'media_delete_ui.dart';
 import 'playback.dart';
 
 /// Key of the Resume/Play button (tests: initial focus).
@@ -111,6 +112,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
   /// The selected season tab: ↑ from the episode row comes back to it.
   final _seasonNode = FocusNode(debugLabel: 'season-tab');
 
+  /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
+  bool _deletable = false;
+
   /// UI-057: when the next episode airs; null without data.
   ShowAiring? _airing;
 
@@ -126,6 +130,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     _season = widget.initialSeason;
     _seasonFromRoute = widget.initialSeason != null;
     unawaited(_loadDetails());
+    unawaited(_loadDeletable());
     unawaited(_trailer.load(context));
     unawaited(_loadAiring(refresh: true));
   }
@@ -209,6 +214,29 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             },
           ),
     );
+  }
+
+  Future<void> _loadDeletable() async {
+    final services = Services.read(context);
+    if (services.profileControl.restricted) return;
+    final ok = await canDeleteMedia(services.library, _show);
+    if (ok && mounted) setState(() => _deletable = true);
+  }
+
+  /// LIB-029: the whole show, or the episodes of one season ([season]).
+  /// The page closes when the show is gone.
+  Future<void> _delete({List<LibraryItem>? season, String? title}) async {
+    final deleted = await confirmDeleteMedia(
+      context,
+      _show,
+      items: season,
+      title: title,
+    );
+    if (!deleted || !mounted) return;
+    final left = season == null
+        ? null
+        : await Services.read(context).library.item(_show.id);
+    if (left == null && mounted) await Navigator.of(context).maybePop();
   }
 
   Future<void> _loadDetails() async {
@@ -451,6 +479,24 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
         label: l.commonFixMatch,
         onPressed: () => showFixMatchDialog(context, show),
       ),
+      // LIB-029: a season (when there are several) and the whole show.
+      if (_deletable && seasons.length > 1 && inSeason.isNotEmpty)
+        KButton(
+          key: showSeasonDeleteKey,
+          icon: Icons.delete_outline_rounded,
+          label: l.mediaDeleteSeason,
+          onPressed: () => _delete(
+            season: [for (final e in inSeason) e.item],
+            title: '${show.title} · ${l.showSeason(tab)}',
+          ),
+        ),
+      if (_deletable)
+        KButton(
+          key: detailDeleteKey,
+          icon: Icons.delete_forever_outlined,
+          label: l.mediaDeleteAction,
+          onPressed: _delete,
+        ),
     ];
 
     final resumeLine = (t == null || !t.resume || tp == null)

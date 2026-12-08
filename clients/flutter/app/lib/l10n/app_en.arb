@@ -3437,6 +3437,76 @@
       }
     }
   },
+  "mediaDeleteAction": "Delete",
+  "@mediaDeleteAction": {
+    "description": "LIB-029: the menu entry and detail button that deletes media files from the source."
+  },
+  "mediaDeleteDone": "Deleted",
+  "@mediaDeleteDone": {
+    "description": "LIB-029: snackbar after a permanent delete."
+  },
+  "mediaDeleteFailed": "Couldn't delete. Check that the source is reachable.",
+  "@mediaDeleteFailed": {
+    "description": "LIB-029: the delete failed."
+  },
+  "mediaDeleteFolders": "Folders left empty",
+  "@mediaDeleteFolders": {
+    "description": "LIB-029: group of the folders deleted because they are left empty."
+  },
+  "mediaDeleteMedia": "Media files",
+  "@mediaDeleteMedia": {
+    "description": "LIB-029: group of the media files in the delete confirmation."
+  },
+  "mediaDeleteMore": "and {count} more",
+  "@mediaDeleteMore": {
+    "description": "LIB-029: a collapsed tail of a long list of files.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mediaDeleteNothing": "No files to delete were found.",
+  "@mediaDeleteNothing": {
+    "description": "LIB-029: an empty delete plan."
+  },
+  "mediaDeletePermanent": "Delete permanently",
+  "@mediaDeletePermanent": {
+    "description": "LIB-029: the delete without trash."
+  },
+  "mediaDeleteReadOnly": "The source is read-only, nothing can be deleted there",
+  "@mediaDeleteReadOnly": {
+    "description": "LIB-029: the source cannot be written."
+  },
+  "mediaDeleteSatellites": "Subtitles, posters and other files next to them",
+  "@mediaDeleteSatellites": {
+    "description": "LIB-029: group of the satellite files in the delete confirmation."
+  },
+  "mediaDeleteSeason": "Delete season",
+  "@mediaDeleteSeason": {
+    "description": "LIB-029: delete the episodes of the season tab on the show page."
+  },
+  "mediaDeleteTitle": "Delete “{title}”?",
+  "@mediaDeleteTitle": {
+    "description": "LIB-029: title of the delete confirmation.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaDeleteToTrash": "Move to trash",
+  "@mediaDeleteToTrash": {
+    "description": "LIB-029: the default delete button."
+  },
+  "mediaDeleteTrashNote": "“Move to trash” keeps the files in the source's trash for 30 days. “Delete permanently” skips the trash and cannot be undone.",
+  "@mediaDeleteTrashNote": {
+    "description": "LIB-029: what the two delete buttons do."
+  },
+  "mediaDeleteTrashed": "Moved to the source's trash",
+  "@mediaDeleteTrashed": {
+    "description": "LIB-029: snackbar after a delete to the trash."
+  },
   "menuAbout": "About {appName}",
   "@menuAbout": {
     "description": "macOS menu bar, app menu: opens About.",
