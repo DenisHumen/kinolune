@@ -8,6 +8,8 @@
 #   links    — links in README and top-level docs resolve (COMM-003)
 #   shared-files — .arb files and the catalog allowlist stay sorted, so
 #              parallel PRs do not conflict (docs/dev/shared-files.md)
+#   domain   — `kinolune.com` in client code only in the constants
+#              modules (ADR-0226, SUB-034; docs/dev/endpoints.md)
 #   large-pr — a PR over 300 files: every workflow whose paths it touches
 #              has a run (GitHub's paths filter sees 300 files only;
 #              docs/dev/ci-affected.md)
@@ -123,6 +125,18 @@ jobs:
         run: |
           python3 -I tools/dev/test_sort_shared_files.py
           python3 -I tools/dev/sort-shared-files --check
+
+  domain:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: kinolune.com only in the constants modules
+        run: |
+          python3 -I tools/ci/test_check_domain.py
+          python3 -I tools/ci/check_domain.py
 
   links:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
