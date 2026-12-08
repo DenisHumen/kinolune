@@ -52,8 +52,9 @@ Pod::Spec.new do |s|
       'FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]'        => sprintf('"$(inherited)" "%s"', framework_search_paths_iphoneos),
       'FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]' => sprintf('"$(inherited)" "%s"', framework_search_paths_iphonesimulator),
       'OTHER_LDFLAGS'                                => '"$(inherited)" -framework Mpv',
-      # Flutter.framework does not contain a i386 slice.
-      'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',
+      # Flutter.framework does not contain a i386 slice; Kinolune (BUG-094):
+      # our Mpv.xcframework has no x86_64 simulator slice (ADR-0183).
+      'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386 x86_64',
     }
   else
     s.source_files        = 'Classes/stub/**/*.swift'

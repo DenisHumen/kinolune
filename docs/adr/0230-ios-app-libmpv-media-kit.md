@@ -38,9 +38,12 @@
    менять рецепт `tools/mpv` не нужно. Metal/`gpu-next` остаётся для AlphaPlayerKit.
 4. **Без libmpv приложение собирается и не падает.** Наша копия `media_kit_video` берёт свою заглушку,
    если у `media_kit_libs_ios_video` нет `Mpv.framework` (сборка без `-framework Mpv`), а `pa_player`
-   запоминает ошибку `ensurePaPlayerInitialized` (`paPlayerAvailable`). `PlayerScreen` без своего
-   движка в такой сборке показывает «Воспроизведение на этом устройстве пока недоступно» с кнопкой
-   «Назад» (и системным «назад»), а не красный экран. Медиатека, поиск и остальное работают.
+   запоминает ошибку `ensurePaPlayerInitialized` (`paPlayerAvailable`, `paPlayerInitError`).
+   `MediaKitEngine` тогда сразу бросает `PlayerEngineUnavailable`, а `PlayerScreen` ловит его — в том
+   числе за обёртками фабрики движка в приложении (передача на ТВ, passthrough, частота кадров) — и
+   показывает «Воспроизведение на этом устройстве пока недоступно» с кнопкой «Назад» (и системным
+   «назад»), а не красный экран. Движок, которому libmpv не нужен, работает как обычно. Медиатека,
+   поиск и остальное работают.
 5. **CI.** В `flutter.yml` job `libmpv-ios` вызывает `libmpv.yml` с новым входом `ios_only` (только
    `ios-arm64`, `ios-sim-arm64` и исходники; обычно из кэша или `prebuilt`), job `ios` делает
    xcframework перед `flutter build ios --no-codesign` и проверяет: все семь фреймворков встроены,
@@ -64,8 +67,8 @@
 
 ## Как проверяем соблюдение
 
-- Widget-тесты `pa_player` (`test/player_unavailable_test.dart`): без движка — сообщение и выход назад;
-  со своим `engineFactory` экран работает как обычно.
+- Widget-тесты `pa_player` (`test/player_unavailable_test.dart`): без libmpv — сообщение и выход назад
+  (кнопкой, стрелкой, системным «назад»), и за обёрнутой фабрикой; движок без libmpv работает.
 - CI `flutter.yml` → `ios`: фреймворки встроены, не заглушка, `check-license.sh binary --store`.
 - Ручная проверка в симуляторе iPhone и iPad тестовым роликом `testsrc` (звук, субтитры), без
   медиатеки владельца на скриншотах.
