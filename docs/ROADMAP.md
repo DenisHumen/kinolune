@@ -333,6 +333,10 @@ project_alpha/
   - Что: Android-job (`flutter.yml` Android build smoke, `flavors.yml` Android store bundle, `pa-core.yml` Android example APK, `release-app.yml` Android APKs, `android-core.yml`, `ffi-bindings.yml`) падали до сборки: Gradle получал 429 Too Many Requests от `repo.maven.apache.org` и отключал репозиторий. Кэш Gradle user home (зависимости, плагины, wrapper) через `gradle/actions/setup-gradle`, закреплённый по SHA: пишет только `main`, PR и релиз читают; повторы с экспоненциальной паузой (`org.gradle.internal.repository.max.tentatives=8`, пауза от 2 с с удвоением) и длинные HTTP-таймауты в `~/.gradle/gradle.properties` только в CI (`tools/ci/gradle-network.sh`), `settings.gradle` приложения не меняется. Зеркало Google для Maven Central не подключено: init-скрипт поменял бы порядок репозиториев у включённой сборки `flutter_tools/gradle` (у неё нет своих репозиториев, пришлось бы заново добавлять plugin portal) — это не «чисто».
   - deps: — · size: S · parallel: yes · веха: M0 · ref: падения CI 2026-11-25 (Maven 429)
   - done when: все Android-job используют кэш Gradle и повторы; zizmor и actionlint без замечаний; ручной прогон Android-workflow на ветке зелёный. Сделано: `tools/ci/gradle-network.sh` (идемпотентный), `setup-gradle` в четырёх Flutter-Android job, шаг повторов во всех шести; в `release-app.yml` кэш выключен (`cache-disabled`, решение мейнтейнера 2026-11-25: подписанные выпуски без общего кэша), повторы остаются.
+- [ ] **CI-014** Быстрый CI на PR и экономия токенов агентов на тестах
+  - Что: замерить по `gh run list`/`gh run view` время очереди и работы job на PR за последние дни, найти самые дорогие (сборка ядра в каждом шарде app tests, Apple xcframework и XCTest, nextest, Android AAR, golden) и запуски тяжёлых job без нужды; ускорить их без ослабления проверок на `main`: общий артефакт вместо повторной сборки, кэши, точнее paths и выбор затронутых тестов, отмена устаревших прогонов; правила для агентов в `AGENTS.md` — локально только тесты затронутых файлов, CI не опрашивать. Замеры и ожидаемая экономия — в `docs/dev/ci-speed.md`.
+  - deps: — · size: M · parallel: yes · веха: M0 · ref: просьба владельца 2026-12-08 (CI медленный, токены уходят на тесты)
+  - done when: `docs/dev/ci-speed.md` с замерами «до» и ожидаемым эффектом каждого изменения; на push в `main` по-прежнему полный набор; YAML разбирается, юнит-тесты `tools/ci` зелёные, workflow-lint без новых замечаний; правила для агентов в `AGENTS.md`.
 
 ### 3.3. CORE — ядро на Rust, FFI, общие сервисы
 
@@ -3510,7 +3514,7 @@ project_alpha/
 |---|---|---|---|
 | DEC | 11 | SYNC | 20 |
 | REPO | 16 | SRV | 26 |
-| CI | 13 | MUS | 20 |
+| CI | 14 | MUS | 20 |
 | CORE | 16 | TWI | 51 |
 | NET | 26 | DIST | 37 |
 | LIB | 31 | DSN | 29 |
