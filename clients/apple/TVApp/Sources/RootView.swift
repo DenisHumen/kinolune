@@ -5,14 +5,64 @@
 // Menu/Back pops the section's stack and then returns to the tab bar.
 // TV-007: Home, Movies and TV Shows read the core's library (BrowseModel).
 // UI-065: interface sounds (UISounds) on focus moves, Select, tabs, Back.
+// TV-011: the profile picker and App Lock cover the app (ProfileGateView);
+// another profile reloads the library; leaving Settings or the app locks
+// Settings of a supervised profile again.
 import SwiftUI
 
 struct RootView: View {
     @StateObject private var router = AppRouter()
     @StateObject private var library = LibraryModel()
     @StateObject private var browse = BrowseModel()
+    @StateObject private var profiles = ProfileModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        ZStack {
+            // The tabs are not built under the gate: a disabled TabView keeps
+            // the focus and the gate's keys never get it (tvOS 27).
+            if let gate = profiles.gate {
+                ProfileGateView(gate: gate)
+                    .transition(.opacity)
+            } else {
+                tabs
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: profiles.gate)
+        .background(Theme.Color.bgBase.ignoresSafeArea())
+        // UI-065: soft interface sounds (focus, Select, tabs, Back).
+        .background(SelectPressSound().allowsHitTesting(false))
+        .onAppear { UISounds.shared.observeFocus() }
+        .environmentObject(router)
+        .environmentObject(library)
+        .environmentObject(browse)
+        .environmentObject(profiles)
+        .task { await library.start() }
+        .task {
+            await browse.load()
+            profiles.onProfileChanged = { [browse, router] in
+                router.resetAll()
+                await browse.load()
+            }
+            await profiles.start(service: browse.profileService)
+        }
+        .onChange(of: router.selection) { old, _ in
+            if old == .settings { lockSettings { profiles.lockSettings() } }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { lockSettings { profiles.enteredBackground() } }
+        }
+    }
+
+    /// Locks Settings again and, when they are locked, drops the pages
+    /// opened from them (Status): coming back shows the parent-PIN pad, not
+    /// a page a parent had opened.
+    private func lockSettings(_ lock: () -> Void) {
+        lock()
+        if profiles.settingsLocked { router.popToRoot(in: .settings) }
+    }
+
+    private var tabs: some View {
         TabView(selection: $router.selection) {
             ForEach(AppTab.allCases) { tab in
                 NavigationStack(path: router.path(for: tab)) {
@@ -23,15 +73,6 @@ struct RootView: View {
                 .tag(tab)
             }
         }
-        .background(Theme.Color.bgBase.ignoresSafeArea())
-        // UI-065: soft interface sounds (focus, Select, tabs, Back).
-        .background(SelectPressSound().allowsHitTesting(false))
-        .onAppear { UISounds.shared.observeFocus() }
-        .environmentObject(router)
-        .environmentObject(library)
-        .environmentObject(browse)
-        .task { await library.start() }
-        .task { await browse.load() }
     }
 
     @ViewBuilder

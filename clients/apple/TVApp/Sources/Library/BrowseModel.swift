@@ -35,7 +35,11 @@ final class BrowseModel: ObservableObject {
     nonisolated static func defaultLibrary() throws -> LibraryBrowsing {
         let args = ProcessInfo.processInfo.arguments
         if args.contains(FixtureLibrary.emptyLaunchArgument) { return FixtureLibrary(empty: true) }
-        if args.contains(FixtureLibrary.launchArgument) { return FixtureLibrary() }
+        if args.contains(FixtureLibrary.launchArgument) {
+            guard args.contains(FixtureProfiles.launchArgument) else { return FixtureLibrary() }
+            let kid = args.contains(FixtureProfiles.kidActiveArgument)
+            return FixtureLibrary(profiles: .household(kidActive: kid))
+        }
         let layout = try StorageLayout.appContainer()
         _ = try layout.prepare()
         let path = layout.dataDirectory.appendingPathComponent(CoreLibrary.databaseFileName).path
@@ -65,6 +69,9 @@ final class BrowseModel: ObservableObject {
             phase = .failed(String(describing: error))
         }
     }
+
+    /// TV-011: the profiles of the open library (nil until it is open).
+    var profileService: ProfileService? { library?.profileService }
 
     /// One item with its progress, nil if it is gone.
     func item(id: String) async -> TVItem? {
