@@ -601,10 +601,7 @@ void main() {
       expect(session.calls, containsAll(['rescan 1', 'rescan all']));
 
       await _tap(tester, 'server-library-remove-1');
-      expect(
-        find.text(l.serverManageRemoveConfirm(l.serverSetupKindShows)),
-        findsOneWidget,
-      );
+      expect(find.text(l.serverManageRemoveConfirm('Shows')), findsOneWidget);
       await _tap(tester, 'server-remove-confirm');
       expect(session.calls, contains('remove 1'));
       expect(find.byKey(const ValueKey('server-library-1')), findsNothing);
