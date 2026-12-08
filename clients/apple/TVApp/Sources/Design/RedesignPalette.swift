@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-// TV-009: colour roles of the v2 redesign (docs/design/palette-v2.md) for
-// the screens already drawn in it (the player). The palette is one file:
+// TV-009: colour roles of the v2 redesign (docs/design/palette-v2.md); since
+// DSN-030 every screen of the app is drawn with them (Theme.Color reads them). The palette is one file:
 // design/tokens/palettes/<name>.tokens.json, bundled as a resource and read
 // here, so moving or replacing it needs no code (palette-v2 «Требование 1»).
 // Views use only the roles below; a missing or broken file falls back to
@@ -130,8 +130,25 @@ struct GlassBackground: ViewModifier {
     var palette: RedesignPalette = .current
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        // DSN-030: on tvOS 26 the system's own Liquid Glass, tinted with the
+        // palette's surface; older systems keep the material below.
+        #if compiler(>=6.2)
+        if #available(tvOS 26.0, *), !reduceTransparency {
+            content
+                .glassEffect(.regular.tint(palette.surface.opacity(level.opacity)), in: shape)
+                .overlay { shape.strokeBorder(palette.edge, lineWidth: 1).allowsHitTesting(false) }
+        } else {
+            legacy(content, shape: shape)
+        }
+        #else
+        legacy(content, shape: shape)
+        #endif
+    }
+
+    private func legacy(_ content: Content, shape: RoundedRectangle) -> some View {
         content
             .background {
                 ZStack {

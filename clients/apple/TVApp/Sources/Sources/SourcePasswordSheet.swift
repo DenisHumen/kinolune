@@ -22,8 +22,9 @@ struct SourcePasswordSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 30) {
             HStack(spacing: 18) {
-                Image(systemName: "externaldrive.connected.to.line.below")
-                    .font(.system(size: 44))
+                PaIcon.networkShare.image()
+                    .resizable()
+                    .frame(width: 48, height: 48)
                     .foregroundStyle(palette.accent)
                 Text("Enter the password for «\(sourceName)»")
                     .font(.system(size: 38, weight: .bold))
@@ -49,9 +50,11 @@ struct SourcePasswordSheet: View {
                 .accessibilityIdentifier("source-password-field")
             HStack(spacing: 24) {
                 Button("Save", action: submit)
+                    .buttonStyle(PillButtonStyle(kind: .primary))
                     .disabled(password.isEmpty)
                     .accessibilityIdentifier("source-password-save")
                 Button("Cancel", role: .cancel, action: onCancel)
+                    .buttonStyle(PillButtonStyle(kind: .secondary))
                     .accessibilityIdentifier("source-password-cancel")
             }
         }

@@ -2,15 +2,21 @@
 // TV-001: Home skeleton. TV-007: real rows from the core's library
 // (Continue Watching with Up Next, recently added movies and shows) under a
 // hero with the backdrop of the first item, darkened toward the rows.
+// DSN-030 (v2): ambient background, a glass plaque about the focused card
+// over its backdrop (poster wall + plaque), neighbours dim after 3 s.
 import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var browse: BrowseModel
     @EnvironmentObject private var router: AppRouter
+    @StateObject private var dwell = FocusDwell()
+
+    /// The item of the plaque and the backdrop: the focused card, else the hero.
+    private var shown: TVItem? { dwell.shown ?? browse.home.hero }
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 40) {
+            VStack(alignment: .leading, spacing: 36) {
                 header
                 content
             }
@@ -18,8 +24,15 @@ struct HomeView: View {
             .padding(.bottom, Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(alignment: .top) { HeroBackdrop(item: browse.home.hero) }
-        .background(Theme.Color.bgBase.ignoresSafeArea())
+        .background(alignment: .top) {
+            ZStack {
+                HeroBackdrop(item: shown)
+                    .id(shown?.backdropURL)
+                    .transition(.opacity)
+            }
+            .animation(.easeInOut(duration: 0.6), value: shown?.backdropURL)
+        }
+        .background(ItemAmbientBackground(item: shown))
     }
 
     @ViewBuilder
@@ -47,19 +60,20 @@ struct HomeView: View {
     @ViewBuilder
     private var rows: some View {
         let home = browse.home
+        let focus = CardFocus.from(dwell)
         if !home.continueWatching.isEmpty {
             CardRow(title: "Continue Watching", id: "row-continue", items: home.continueWatching) { item in
-                WideCard(item: item) { open(item) }
+                WideCard(item: item, focus: focus) { open(item) }
             }
         }
         if !home.recentMovies.isEmpty {
             CardRow(title: "Recently Added Movies", id: "row-recent-movies", items: home.recentMovies) { item in
-                PosterCard(item: item) { open(item) }
+                PosterCard(item: item, focus: focus) { open(item) }
             }
         }
         if !home.recentShows.isEmpty {
             CardRow(title: "Recently Added Shows", id: "row-recent-shows", items: home.recentShows) { item in
-                PosterCard(item: item) { open(item) }
+                PosterCard(item: item, focus: focus) { open(item) }
             }
         }
     }
@@ -72,37 +86,33 @@ struct HomeView: View {
         router.open(.item(id: item.id))
     }
 
+    /// The wordmark and, under it, the plaque of the focused item (or of
+    /// what the user watches now). Not focusable: Down from the tab bar
+    /// goes straight to the first card.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Kinolune")
-                .font(.system(size: 64, weight: .bold))
-                .foregroundStyle(Theme.Color.textPrimary)
-                .accessibilityIdentifier(AppTab.home.screenID)
-            if let hero = browse.home.hero {
-                Text(hero.cardTitle)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(Theme.Color.textPrimary)
-                    .lineLimit(1)
-                if let subtitle = hero.kind == .episode ? hero.cardSubtitle : nil {
-                    Text(subtitle)
-                        .font(.headline)
-                        .foregroundStyle(Theme.Color.textSecondary)
-                }
-                if let overview = hero.overview {
-                    Text(overview)
-                        .font(.body)
-                        .foregroundStyle(Theme.Color.textSecondary)
-                        .lineLimit(2)
-                        .frame(maxWidth: 1100, alignment: .leading)
+        ZStack(alignment: .topLeading) {
+            HStack(alignment: .firstTextBaseline, spacing: 24) {
+                Text("Kinolune")
+                    .font(.system(size: 44, weight: .bold))
+                    .foregroundStyle(V2.palette.text)
+                    .accessibilityIdentifier(AppTab.home.screenID)
+                Text(BuildInfo.summary)
+                    .font(.caption)
+                    .foregroundStyle(V2.palette.textFaint)
+                    .accessibilityIdentifier("core-version")
+            }
+            ZStack(alignment: .bottomLeading) {
+                if let item = shown {
+                    SelectionPlaque(item: item)
+                        .id(item.id)
+                        .transition(.opacity)
                 }
             }
-            Text(BuildInfo.summary)
-                .font(.caption)
-                .foregroundStyle(Theme.Color.textTertiary)
-                .accessibilityIdentifier("core-version")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .animation(.easeInOut(duration: 0.25), value: shown?.id)
         }
         .padding(.top, Theme.safeVertical)
-        .frame(minHeight: 360, alignment: .bottomLeading)
+        .frame(height: 470 + Theme.safeVertical, alignment: .topLeading)
     }
 }
 
@@ -139,7 +149,7 @@ struct HeroBackdrop: View {
     }
 }
 
-/// Message instead of rows (empty library, database error).
+/// Message instead of rows (empty library, database error), on a glass plaque.
 struct EmptyLibraryNote: View {
     let title: String
     let detail: String
@@ -147,18 +157,22 @@ struct EmptyLibraryNote: View {
     let refresh: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 20) {
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 40, weight: .semibold))
                 .foregroundStyle(Theme.Color.textPrimary)
                 .accessibilityIdentifier(id)
             Text(detail)
                 .font(.body)
                 .foregroundStyle(Theme.Color.textSecondary)
-                .frame(maxWidth: 1100, alignment: .leading)
+                .frame(maxWidth: 1000, alignment: .leading)
             Button("Refresh", action: refresh)
+                .buttonStyle(PillButtonStyle(kind: .primary))
                 .accessibilityIdentifier(id + "-refresh")
+                .padding(.top, 8)
         }
+        .padding(48)
+        .glass(.regular, cornerRadius: V2.panelRadius)
         .padding(.top, 40)
     }
 }

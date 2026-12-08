@@ -8,6 +8,9 @@
 // of a supervised profile are a parent-PIN pad until the PIN is entered
 // (ADR-0059).
 // TV-008/TV-009: "Library" → Sources.
+// DSN-030 (v2): ambient background; on the left a glass plaque with who is
+// watching and what this Apple TV holds instead of a big grey icon; the
+// list keeps the system rows (focus, toggles) over the ambient light.
 import SwiftUI
 
 struct SettingsView: View {
@@ -20,11 +23,8 @@ struct SettingsView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 80) {
-            PaIcon.settings.image()
-                .resizable()
-                .frame(width: 240, height: 240)
-                .foregroundStyle(Theme.Color.textTertiary)
-                .frame(maxWidth: .infinity)
+            summary
+                .frame(maxWidth: .infinity, alignment: .top)
             if let pad = profiles.settingsPad {
                 PinPadView(
                     request: pad,
@@ -35,6 +35,9 @@ struct SettingsView: View {
                     onCancel: pad.cancellable ? { profiles.cancelSettingsRequest() } : nil,
                     onLockExpired: { profiles.lockExpired() }
                 )
+                .padding(.horizontal, 60)
+                .padding(.vertical, 44)
+                .glass(.regular, cornerRadius: V2.panelRadius)
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier(profiles.settingsLocked ? "settings-locked" : "settings-pin")
             } else {
@@ -43,7 +46,7 @@ struct SettingsView: View {
         }
         .padding(.horizontal, Theme.safeHorizontal)
         .padding(.vertical, Theme.safeVertical)
-        .background(Theme.Color.bgBase.ignoresSafeArea())
+        .v2Background()
         // Another tab: the parent token ends (opening Status keeps it).
         .onDisappear {
             if router.selection != .settings { profiles.lockSettings() }
@@ -128,6 +131,54 @@ struct SettingsView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier(AppTab.settings.screenID)
+    }
+
+    /// Who is watching and what this Apple TV holds, at a glance.
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            HStack(spacing: 28) {
+                if let active = profiles.active {
+                    ProfileAvatar(profile: active, size: 120)
+                } else {
+                    PaIcon.settings.image()
+                        .resizable()
+                        .frame(width: 100, height: 100)
+                        .foregroundStyle(V2.palette.textFaint)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(profiles.active?.displayName ?? "Settings")
+                        .font(.system(size: 44, weight: .bold))
+                        .foregroundStyle(V2.palette.text)
+                        .lineLimit(1)
+                    Text(profiles.active?.isKid == true ? "Kid profile" : "Profile")
+                        .font(.callout)
+                        .foregroundStyle(V2.palette.accent2)
+                }
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                fact(.library, libraryText)
+                fact(.hardDrive, bytes(library.databaseBytes + library.cacheBytes) + " on this Apple TV")
+                fact(.info, "Kinolune " + Self.appVersion)
+            }
+        }
+        .padding(48)
+        .frame(maxWidth: 640, alignment: .leading)
+        .glass(.regular, cornerRadius: V2.panelRadius)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("settings-summary")
+    }
+
+    private func fact(_ icon: PaIcon, _ text: String) -> some View {
+        HStack(spacing: 16) {
+            icon.image()
+                .resizable()
+                .frame(width: 30, height: 30)
+                .foregroundStyle(V2.palette.textMuted)
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(V2.palette.text.opacity(0.85))
+                .lineLimit(1)
+        }
     }
 
     private var appLockBinding: Binding<Bool> {

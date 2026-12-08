@@ -4,6 +4,7 @@
 // active profile sees, and each source with its last scan and last error.
 // The TV does not probe the sources itself; reachability is what the last
 // scan found.
+// DSN-030 (v2): the system list over the ambient background.
 import SwiftUI
 
 struct StatusView: View {
@@ -59,6 +60,7 @@ struct StatusView: View {
         .navigationTitle("Status")
         .accessibilityIdentifier("screen-status")
         .padding(.horizontal, Theme.safeHorizontal)
+        .v2Background()
         .task {
             status = await profiles.status()
             loaded = true

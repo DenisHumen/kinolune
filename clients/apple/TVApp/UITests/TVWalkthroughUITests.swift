@@ -4,6 +4,8 @@
 // a real library put there by hand). Skipped unless the test runner gets
 // TV_WALKTHROUGH_DIR (pass `TEST_RUNNER_TV_WALKTHROUGH_DIR=<dir>` to
 // xcodebuild); screenshots of every screen are written to that directory.
+// DSN-030: TV_WALKTHROUGH_ARGS (`TEST_RUNNER_TV_WALKTHROUGH_ARGS`) adds launch
+// arguments, e.g. `-fixture-library` for the screenshots of Apple CI.
 import XCTest
 
 final class TVWalkthroughUITests: XCTestCase {
@@ -43,6 +45,9 @@ final class TVWalkthroughUITests: XCTestCase {
 
     func testWalkThroughEveryScreen() {
         let app = XCUIApplication()
+        if let args = ProcessInfo.processInfo.environment["TV_WALKTHROUGH_ARGS"], !args.isEmpty {
+            app.launchArguments += args.split(separator: " ").map(String.init)
+        }
         app.launch()
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 30))
         shot("home", settle: 5)
