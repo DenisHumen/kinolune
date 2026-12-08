@@ -44,6 +44,8 @@ class PaPlayerStrings {
     required this.previous,
     required this.nowPlaying,
     required this.nothingPlaying,
+    required this.playerUnavailable,
+    required this.playerUnavailableHint,
     required this.shuffleOn,
     required this.shuffleOff,
     required this.repeatOff,
@@ -210,6 +212,11 @@ class PaPlayerStrings {
   final String previous;
   final String nowPlaying;
   final String nothingPlaying;
+
+  /// BUG-094: this build has no player engine (libmpv), e.g. iOS without
+  /// `Mpv.framework`. Title and hint of the screen shown instead of video.
+  final String playerUnavailable;
+  final String playerUnavailableHint;
   final String shuffleOn;
   final String shuffleOff;
   final String repeatOff;
@@ -484,6 +491,9 @@ class PaPlayerStrings {
     previous: 'Previous',
     nowPlaying: 'Now Playing',
     nothingPlaying: 'Nothing playing',
+    playerUnavailable: 'Playback is not available on this device yet',
+    playerUnavailableHint:
+        'This build has no video engine. Go back and try another device or a newer version of the app.',
     shuffleOn: 'Shuffle on',
     shuffleOff: 'Shuffle off',
     repeatOff: 'Repeat off',
@@ -600,6 +610,9 @@ class PaPlayerStrings {
     previous: 'Предыдущий',
     nowPlaying: 'Сейчас играет',
     nothingPlaying: 'Ничего не играет',
+    playerUnavailable: 'Воспроизведение на этом устройстве пока недоступно',
+    playerUnavailableHint:
+        'В этой сборке нет видеодвижка. Вернитесь назад и откройте видео на другом устройстве или в новой версии приложения.',
     shuffleOn: 'Перемешивание включено',
     shuffleOff: 'Перемешивание выключено',
     repeatOff: 'Повтор выключен',
@@ -790,6 +803,9 @@ class PaPlayerStrings {
     previous: 'Попередній',
     nowPlaying: 'Зараз грає',
     nothingPlaying: 'Нічого не грає',
+    playerUnavailable: 'Відтворення на цьому пристрої поки недоступне',
+    playerUnavailableHint:
+        'У цій збірці немає відеорушія. Поверніться назад і відкрийте відео на іншому пристрої або в новій версії застосунку.',
     shuffleOn: 'Перемішування увімкнено',
     shuffleOff: 'Перемішування вимкнено',
     repeatOff: 'Повтор вимкнено',

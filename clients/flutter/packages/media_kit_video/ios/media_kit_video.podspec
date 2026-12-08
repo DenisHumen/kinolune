@@ -27,7 +27,19 @@ Pod::Spec.new do |s|
   s.swift_version    = '5.0'
   s.dependency         'Flutter'
   
-  if mku.libs_found
+  # Kinolune (BUG-094): our media_kit_libs_ios_video carries Mpv.framework
+  # only after packaging/app/ios/mpv-frameworks.sh. Without it, take the stub
+  # (no `-framework Mpv` to fail the link): the app builds and its player
+  # says playback is unavailable.
+  # The app's ios/ (cocoapods runs there; PWD as in media_kit_utils.rb).
+  app_ios = ENV['PWD'] || Dir.pwd
+  mpv_found = mku.libs_found && Dir.exist?(File.join(app_ios, '.symlinks', 'plugins', mku.libs_package,
+                                                     'ios', 'Frameworks', '.symlinks', 'mpv', 'ios', 'Mpv.framework'))
+  if mku.libs_found && !mpv_found
+    warn("media_kit_video: no Mpv.framework in #{mku.libs_package}: building without video playback")
+  end
+
+  if mpv_found
     # Define paths to frameworks dir
     framework_search_paths_iphoneos        = sprintf('$(PROJECT_DIR)/../.symlinks/plugins/%s/ios/Frameworks/.symlinks/mpv/ios', mku.libs_package)
     framework_search_paths_iphonesimulator = sprintf('$(PROJECT_DIR)/../.symlinks/plugins/%s/ios/Frameworks/.symlinks/mpv/ios-simulator', mku.libs_package)

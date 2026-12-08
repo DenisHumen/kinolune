@@ -229,6 +229,7 @@
 | [0222](0222-cloud-account-client.md) | Клиент облачного аккаунта Kinolune+: вход через браузер, сессия в хранилище ключей, подписка через `Entitlements` | Принят (заготовка; включается с Kinolune+ в M13) | SUB-010 |
 | [0226](0226-domain-kinolune-com-subdomains.md) | Домен `kinolune.com`: поддомены по назначению, в приложение зашиваются только `api` и `relay` | Предложен | SUB-* |
 | [0227](0227-recognition-kind-override.md) | Тип работы решает найденная запись, а не имя файла | Принят | BUG-086, BUG-087, META-039 |
+| [0230](0230-ios-app-libmpv-media-kit.md) | iOS-сборка приложения: media_kit с нашим LGPL-2.1 libmpv как `Mpv.xcframework`; без libmpv — экран «воспроизведение недоступно» | Предложен | BUG-094 |
 
 ## Запланированные ADR
 

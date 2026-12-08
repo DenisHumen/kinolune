@@ -30,6 +30,7 @@ import 'osd_controller.dart';
 import 'osd_model.dart';
 import 'osd_overlays.dart';
 import 'osd_panels.dart';
+import 'player_unavailable.dart';
 import 'progress_reporter.dart';
 import 'screen_brightness.dart';
 import 'sleep_timer.dart';
@@ -414,9 +415,18 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Volume before another app's sound ducked the video.
   double? _duckedFrom;
 
+  /// BUG-094: this build has no libmpv (see [paPlayerAvailable]); the
+  /// screen only says so and lets the user go back. Nothing else is set up.
+  bool get engineUnavailable => _engineUnavailable;
+  bool _engineUnavailable = false;
+
   @override
   void initState() {
     super.initState();
+    if (widget.engineFactory == null && !paPlayerAvailable) {
+      _engineUnavailable = true;
+      return;
+    }
     final factory = widget.engineFactory ?? MediaKitEngine.create;
     engine = factory(video: true);
     request = widget.request;
@@ -1173,8 +1183,29 @@ class PlayerScreenState extends State<PlayerScreen>
     if (!_rootFocus.hasFocus) _rootFocus.requestFocus();
   }
 
+  /// [dispose] of a screen that never set up playback (BUG-094).
+  void _disposeUnavailable() {
+    zoom.dispose();
+    pinchScale.dispose();
+    statsVisible.dispose();
+    brightness.dispose();
+    feedback.dispose();
+    holding.dispose();
+    now.dispose();
+    _skipFocus.dispose();
+    osd.dispose();
+    _rootFocus.dispose();
+    _scrubberFocus.dispose();
+    _playFocus.dispose();
+    super.dispose();
+  }
+
   @override
   void dispose() {
+    if (_engineUnavailable) {
+      _disposeUnavailable();
+      return;
+    }
     _route?.removeStatusListener(_onRouteStatus);
     if (_counted) PlayerScreen._countOpen(-1);
     WidgetsBinding.instance.removeObserver(this);
@@ -1771,6 +1802,7 @@ class PlayerScreenState extends State<PlayerScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_engineUnavailable) return;
     // UI-021: with TalkBack, VoiceOver, Narrator or Orca on, the OSD stays.
     osd.holdVisible = MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
     // BUG-016: the player counts as open once its route has come in, so
@@ -1801,6 +1833,12 @@ class PlayerScreenState extends State<PlayerScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_engineUnavailable) {
+      return PlayerUnavailableView(
+        title: widget.request.title,
+        onBack: () => Navigator.of(context).maybePop(),
+      );
+    }
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {

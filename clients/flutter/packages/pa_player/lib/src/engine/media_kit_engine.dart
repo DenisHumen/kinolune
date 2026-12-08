@@ -28,8 +28,33 @@ import 'playback_stats.dart';
 import 'player_engine.dart';
 
 /// Initialises libmpv bindings. Call once in `main()` before `runApp`.
-void ensurePaPlayerInitialized() =>
+///
+/// Throws when libmpv cannot be loaded (an iOS build without
+/// `Mpv.framework`, BUG-094); the error is kept in [paPlayerInitError] and
+/// `PlayerScreen` then shows "playback unavailable" with a way back instead
+/// of failing on the first `Player()`.
+void ensurePaPlayerInitialized() {
+  try {
     mk.MediaKit.ensureInitialized(libmpv: bundledLibmpvPath());
+    _initError = null;
+  } catch (e) {
+    _initError = e;
+    rethrow;
+  }
+}
+
+Object? _initError;
+
+/// Why the last [ensurePaPlayerInitialized] failed, or null (BUG-094).
+Object? get paPlayerInitError => _initError;
+
+/// False after [ensurePaPlayerInitialized] failed: this build has no player
+/// engine (libmpv), so the default [MediaKitEngine] cannot be created.
+bool get paPlayerAvailable => _initError == null;
+
+/// Tests: pretend [ensurePaPlayerInitialized] failed with [error] (or reset).
+@visibleForTesting
+set debugPaPlayerInitError(Object? error) => _initError = error;
 
 /// The LGPL libmpv shipped inside the Linux bundle (`lib/libmpv.so.2`, put
 /// there by tools/mpv/bundle.sh, PLAY-002), or null to let media_kit search

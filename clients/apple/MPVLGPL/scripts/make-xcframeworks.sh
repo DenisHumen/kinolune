@@ -16,6 +16,10 @@
 # Avformat, Avutil, Swresample, Swscale .xcframework (FFmpeg, binaries only),
 # all dynamic frameworks with install names @rpath/<Name>.framework/<Name>;
 # licences and BUILDINFO go into Libmpv.framework. Needs macOS with Xcode.
+#
+# MPVLGPL_LIBMPV_NAME renames the libmpv framework and its module (default
+# Libmpv). BUG-094: media_kit on iOS links and dlopens `Mpv.framework/Mpv`,
+# so packaging/app/ios/mpv-frameworks.sh builds the same frameworks as Mpv.
 set -euo pipefail
 
 die() { printf 'make-xcframeworks.sh: error: %s\n' "$*" >&2; exit 1; }
@@ -26,6 +30,9 @@ MIN_IOS=15.0
 MIN_TVOS=15.0
 MIN_MACOS=11.0
 
+LIBMPV_NAME="${MPVLGPL_LIBMPV_NAME:-Libmpv}"
+[[ "$LIBMPV_NAME" =~ ^[A-Z][A-Za-z0-9]*$ ]] || die "bad MPVLGPL_LIBMPV_NAME '$LIBMPV_NAME'"
+
 target_of() { sed -n 's/^target: //p' "$1/BUILDINFO.txt" 2>/dev/null; }
 
 # libavcodec.62.dylib -> Avcodec, libmpv.2.dylib -> Libmpv (the Swift module
@@ -34,7 +41,7 @@ target_of() { sed -n 's/^target: //p' "$1/BUILDINFO.txt" 2>/dev/null; }
 framework_name() {
     local stem="${1#lib}"
     stem="${stem%%.*}"
-    [ "$stem" = mpv ] && { echo Libmpv; return; }
+    [ "$stem" = mpv ] && { echo "$LIBMPV_NAME"; return; }
     printf '%s%s\n' "$(printf '%s' "${stem:0:1}" | tr '[:lower:]' '[:upper:]')" "${stem:1}"
 }
 
@@ -133,7 +140,7 @@ make_slice() {
         otool -L "$bin" | grep -q '@rpath/lib' && die "$name still links a bare @rpath dylib"
         check_no_dynamic_lookup "$bin"
         info_plist "$name" "$key" > "$res/Info.plist"
-        if [ "$name" = Libmpv ]; then
+        if [ "$name" = "$LIBMPV_NAME" ]; then
             local hdr="$fw/Headers" mod="$fw/Modules"
             if [ "$key" = macos ]; then
                 hdr="$fw/Versions/A/Headers"; mod="$fw/Versions/A/Modules"
@@ -141,13 +148,13 @@ make_slice() {
             mkdir -p "$hdr" "$mod" "$res/licenses"
             cp "$first"/include/mpv/*.h "$hdr/"
             {
-                echo "// Umbrella header of the Libmpv module (PLAY-APL-013)."
+                echo "// Umbrella header of the $LIBMPV_NAME module (PLAY-APL-013)."
                 for h in "$hdr"/*.h; do
-                    [ "$(basename "$h")" = Libmpv.h ] || echo "#include \"$(basename "$h")\""
+                    [ "$(basename "$h")" = "$LIBMPV_NAME.h" ] || echo "#include \"$(basename "$h")\""
                 done
-            } > "$hdr/Libmpv.h"
-            printf 'framework module Libmpv {\n    umbrella header "Libmpv.h"\n    export *\n    module * { export * }\n}\n' \
-                > "$mod/module.modulemap"
+            } > "$hdr/$LIBMPV_NAME.h"
+            printf 'framework module %s {\n    umbrella header "%s.h"\n    export *\n    module * { export * }\n}\n' \
+                "$LIBMPV_NAME" "$LIBMPV_NAME" > "$mod/module.modulemap"
             cp "$first"/share/licenses/* "$res/licenses/"
             for src in "$@"; do
                 cp "$src/BUILDINFO.txt" "$res/licenses/BUILDINFO-$(target_of "$src").txt"

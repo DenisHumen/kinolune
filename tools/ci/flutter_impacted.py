@@ -159,6 +159,8 @@ BUILD_PATTERNS = (
     "**/gradle.properties",
     "**/gradle-wrapper.properties",
     "packaging/app/**",
+    # BUG-094: packaging/app/ios/mpv-frameworks.sh runs it for the iOS app.
+    "clients/apple/MPVLGPL/scripts/**",
     "design/fonts/**",
     "design/scripts/fonts-fetch.mjs",
     "core/crates/**",
