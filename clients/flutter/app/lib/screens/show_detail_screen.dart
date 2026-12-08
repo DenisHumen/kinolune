@@ -487,7 +487,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
           label: l.libraryDeleteSeason,
           onPressed: () => _delete(
             season: [for (final e in inSeason) e.item],
-            title: '${show.title} · ${l.showSeason(tab)}',
+            title: '${show.title} · ${_seasonLabel(l, eps.order, tab)}',
           ),
         ),
       if (_deletable)

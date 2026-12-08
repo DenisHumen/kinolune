@@ -716,6 +716,7 @@
   "libraryBadgeNew": "Новое",
   "libraryDecade": "{decade}-е",
   "libraryDeleteAction": "Удалить",
+  "libraryDeleteDenied": "Источник не пустил: проверьте логин и пароль в настройках источника.",
   "libraryDeleteDone": "Удалено",
   "libraryDeleteFailed": "Не удалось удалить. Проверьте, доступен ли источник.",
   "libraryDeleteFolders": "Папки, которые опустеют",

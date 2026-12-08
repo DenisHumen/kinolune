@@ -80,6 +80,10 @@ enum MediaDeleteError {
 
   /// The source cannot be reached now.
   unavailable,
+
+  /// The source refused the sign-in or the access (a wrong or expired
+  /// password, no rights): not the same as a read-only source.
+  denied,
   other,
 }
 
@@ -92,7 +96,8 @@ class MediaDeleteException implements Exception {
   /// From the core's error code.
   factory MediaDeleteException.fromCode(String code, [String message = '']) =>
       MediaDeleteException(switch (code) {
-        'read_only' || 'denied' => MediaDeleteError.readOnly,
+        'read_only' => MediaDeleteError.readOnly,
+        'denied' => MediaDeleteError.denied,
         'unavailable' || 'unreachable' => MediaDeleteError.unavailable,
         _ => MediaDeleteError.other,
       }, message);
@@ -132,6 +137,16 @@ class _RustMediaDelete implements LibraryMediaDelete {
 
   final RustLibrary _library;
 
+  /// How long [canDelete] waits for the write probe of a source before it
+  /// offers the entry anyway (a delete of a read-only source still fails
+  /// with [MediaDeleteError.readOnly] before anything goes).
+  static const probeWait = Duration(milliseconds: 700);
+
+  /// The write probe of each source, per library, for the session: the
+  /// probe connects to the source and makes a folder on it, so a menu or
+  /// a detail page must not repeat it (a sleeping NAS would wake up).
+  static final _writable = Expando<Map<int, Future<bool>>>();
+
   static DeleteReason _reason(String r) => switch (r) {
     'satellite' => DeleteReason.satellite,
     'folder' => DeleteReason.folder,
@@ -143,7 +158,17 @@ class _RustMediaDelete implements LibraryMediaDelete {
     try {
       final core = await _library.core.item(id: item.id);
       if (core == null) return true;
-      return await _library.core.filesWritable(sourceId: core.sourceId);
+      final id = core.sourceId;
+      final cache = _writable[_library] ??= {};
+      final probe = cache[id] ??= _library.core.filesWritable(sourceId: id);
+      // A probe that failed (the source is offline) is asked again later.
+      probe.then<void>(
+        (_) {},
+        onError: (Object _) {
+          if (identical(cache[id], probe)) cache.remove(id);
+        },
+      );
+      return await probe.timeout(probeWait, onTimeout: () => true);
     } catch (_) {
       // Not known now (the source is offline): offer it, the delete says.
       return true;

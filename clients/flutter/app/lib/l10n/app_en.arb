@@ -3143,6 +3143,10 @@
   "@libraryDeleteAction": {
     "description": "LIB-029: the menu entry and detail button that deletes media files from the source."
   },
+  "libraryDeleteDenied": "The source refused access: check the sign-in details in the source settings.",
+  "@libraryDeleteDenied": {
+    "description": "LIB-029: the source refused the sign-in or the access."
+  },
   "libraryDeleteDone": "Deleted",
   "@libraryDeleteDone": {
     "description": "LIB-029: snackbar after a permanent delete."

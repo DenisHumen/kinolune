@@ -88,6 +88,7 @@ Future<bool> confirmDeleteMedia(
 String _errorText(AppLocalizations l, Object e) => switch (e) {
   MediaDeleteException(error: MediaDeleteError.readOnly) =>
     l.libraryDeleteReadOnly,
+  MediaDeleteException(error: MediaDeleteError.denied) => l.libraryDeleteDenied,
   _ => l.libraryDeleteFailed,
 };
 

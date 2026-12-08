@@ -83,6 +83,13 @@ Future<void> showLibraryItemMenu(
   final services = Services.read(context);
   final watched = badge?.state == WatchState.watched;
   final lists = libraryListsOf(context);
+  // LIB-029: deleting files needs a writable source. Asked first and
+  // awaited last, so it runs alongside the other lookups (it is cached
+  // per source and bounded by a short wait).
+  final kid = services.profileControl.restricted;
+  final deletableCheck = kid
+      ? Future.value(false)
+      : canDeleteMedia(services.library, item);
   final favorite = await _isFavorite(lists, item);
   if (!context.mounted) return;
   // NET-019: a copy of a network item (a show: every episode) when the
@@ -90,7 +97,6 @@ Future<void> showLibraryItemMenu(
   final offline = services.offline;
   final downloaded = offline?.stateOf(item.id)?.state == OfflineState.done;
   final marks = watchMarksOf(services.library);
-  final kid = services.profileControl.restricted;
   final soon = {
     if (marks == null) LibraryItemAction.markUnwatched,
     if (lists == null) ..._needLists,
@@ -105,11 +111,10 @@ Future<void> showLibraryItemMenu(
       trakt?.account.value != null &&
       (item.kind == ItemKind.movie || item.kind == ItemKind.show);
   final listed = traktShown && await _inTraktWatchlist(trakt!, item);
-  // LIB-029: deleting files needs a writable source.
-  final deletable = !kid && await canDeleteMedia(services.library, item);
-  if (!context.mounted) return;
   // The preview: how far a movie is, where a show goes on.
   final peek = await _peek(services.library, item, badge);
+  if (!context.mounted) return;
+  final deletable = await deletableCheck;
   if (!context.mounted) return;
   bool shown(LibraryItemAction a) => !(kid && _notForKids.contains(a));
   LongPressMenuAction<LibraryItemAction> entry(LibraryItemAction a) =>

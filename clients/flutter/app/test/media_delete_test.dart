@@ -70,13 +70,23 @@ enum _Device {
   final double dpr;
 }
 
-Future<(AppServices, FakeLibrary)> _services({bool kid = false}) async {
+/// Only the [Library] interface: no media delete.
+class _NoDeleteLibrary implements Library {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<(AppServices, FakeLibrary)> _services({
+  bool kid = false,
+  List<LibraryItem> extra = const [],
+}) async {
   final lib = FakeLibrary.items([
     _movie,
     _show,
     _episode(1, 1),
     _episode(1, 2),
     _episode(2, 1),
+    ...extra,
   ]);
   final s = AppServices(
     library: lib,
@@ -233,6 +243,93 @@ void main() {
     await _push(t, MovieDetailScreen(item: _movie));
     expect(find.byKey(detailPlayKey), findsOneWidget);
     expect(find.byKey(detailDeleteKey), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  test('a library without media delete: no entry', () async {
+    final lib = _NoDeleteLibrary();
+    expect(mediaDeleteOf(lib), isNull);
+    expect(await canDeleteMedia(lib, _movie), isFalse);
+  });
+
+  test('core error codes: only read_only is a read-only source', () {
+    expect(
+      MediaDeleteException.fromCode('read_only').error,
+      MediaDeleteError.readOnly,
+    );
+    // A refused sign-in is not a read-only source.
+    expect(
+      MediaDeleteException.fromCode('denied').error,
+      MediaDeleteError.denied,
+    );
+    expect(
+      MediaDeleteException.fromCode('unavailable').error,
+      MediaDeleteError.unavailable,
+    );
+    expect(MediaDeleteException.fromCode('io').error, MediaDeleteError.other);
+  });
+
+  testWidgets('an episode from the menu: only its file goes', (t) async {
+    final (s, lib) = await _services();
+    final episode = _episode(2, 1);
+    await _pump(t, s, _Device.phone);
+    await _openMenu(t, episode);
+    expect(_key('item-menu-deleteMedia'), findsOneWidget);
+    await _tapEntry(t);
+    expect(find.text(l.libraryDeleteTitle('Episode 1')), findsOneWidget);
+    await t.tap(find.byKey(mediaDeleteTrashKey));
+    await settle(t, 8);
+    expect(lib.deleteCalls.single.$1, ['e-cosmos-2-1']);
+    expect(lib.deleteCalls.single.$2, false);
+    expect(await lib.item('e-cosmos-2-1'), isNull);
+    expect(await lib.item('e-cosmos-1-1'), isNotNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a show from the menu: every episode is in the plan', (t) async {
+    final (s, lib) = await _services();
+    await _pump(t, s, _Device.desktop);
+    await _openMenu(t, _show);
+    expect(_key('item-menu-deleteMedia'), findsOneWidget);
+    await _tapEntry(t);
+    expect(find.text(l.libraryDeleteTitle('Cosmos Bay')), findsOneWidget);
+    for (final f in ['S01E01.mkv', 'S01E02.mkv', 'S02E01.mkv']) {
+      expect(
+        find.descendant(
+          of: find.byKey(mediaDeleteDialogKey),
+          matching: find.textContaining(f),
+        ),
+        findsOneWidget,
+      );
+    }
+    await t.tap(find.byKey(mediaDeletePermanentKey));
+    await settle(t, 8);
+    expect(lib.deleteCalls.single.$1, ['s-cosmos']);
+    expect(lib.deleteCalls.single.$2, true);
+    expect(await lib.item('s-cosmos'), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the Specials tab: the title names the tab', (t) async {
+    final (s, lib) = await _services(extra: [_episode(0, 1)]);
+    await _pump(t, s, _Device.desktop);
+    await _push(t, ShowDetailScreen(show: _show, initialSeason: 0));
+    final season = find.byKey(showSeasonDeleteKey);
+    await t.ensureVisible(season);
+    await settle(t, 2);
+    await t.tap(season);
+    await settle(t, 8);
+    expect(
+      find.text(l.libraryDeleteTitle('Cosmos Bay · ${l.showSpecials}')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(l.libraryDeleteTitle('Cosmos Bay · ${l.showSeason(0)}')),
+      findsNothing,
+    );
+    await t.tap(find.byKey(mediaDeleteCancelKey));
+    await settle(t, 6);
+    expect(lib.deleteCalls, isEmpty);
     await t.pumpWidget(const SizedBox());
   });
 
