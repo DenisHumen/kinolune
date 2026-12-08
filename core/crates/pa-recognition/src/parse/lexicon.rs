@@ -281,6 +281,54 @@ pub(crate) fn is_dub_studio(lower: &str) -> bool {
     )
 }
 
+/// Teams that voice only anime (Russian anime dubbing teams). Unlike
+/// [`is_dub_studio`], which also names teams of live-action series, a file
+/// one of these voiced is anime (META-042, «похоже на аниме»). Their names
+/// are distinctive enough to be looked for anywhere in a path. `lower` is
+/// one lower-case token, or a phrase of [`ANIME_GROUP_PHRASES`] joined by
+/// spaces.
+pub(crate) fn is_anime_dub(lower: &str) -> bool {
+    let lower = lower.strip_suffix(".tv").unwrap_or(lower);
+    matches!(
+        lower,
+        "anilibria"
+            | "aniliberty"
+            | "anidub"
+            | "animevost"
+            | "shiza"
+            | "shiza project"
+            | "sovetromantica"
+            | "sovet romantica"
+            | "anistar"
+            | "animaunt"
+            | "animedia"
+            | "dreamcast"
+            | "dream cast"
+            | "studioband"
+            | "studio band"
+            | "jamclub"
+            | "jam-club"
+            | "jam club"
+    )
+}
+
+/// A release group that releases only anime: an anime dubbing team
+/// ([`is_anime_dub`]) or a fansub or raw group ([`is_known_group`]). Some
+/// fansub names are ordinary words, so this is asked only of the group the
+/// parser found (`[Group]`), not of any word of a path.
+pub(crate) fn is_anime_group(lower: &str) -> bool {
+    is_anime_dub(lower) || is_known_group(lower) || lower == "nekomoe kissaten"
+}
+
+/// Phrases of [`is_anime_dub`], as consecutive lower-case tokens.
+pub(crate) const ANIME_GROUP_PHRASES: &[&[&str]] = &[
+    &["shiza", "project"],
+    &["sovet", "romantica"],
+    &["dream", "cast"],
+    &["studio", "band"],
+    &["jam", "club"],
+];
+
 /// Multi-word dictionary entries, matched on consecutive lower-case tokens.
 /// The value is the meaning of the whole phrase.
 pub(crate) const PHRASES: &[(&[&str], Lex)] = &[

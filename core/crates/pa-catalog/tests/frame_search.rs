@@ -13,6 +13,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use pa_catalog::anime_signals::{self, AnimeSignal};
 use pa_catalog::frame_search::{FrameReader, FrameSource};
 use pa_catalog::pa_metadata::anilist::{AniListClient, AniListConfig};
 use pa_catalog::pa_metadata::cache::MemoryCache;
@@ -23,7 +24,8 @@ use pa_catalog::pa_metadata::replay::ReplayTransport;
 use pa_catalog::pa_metadata::tmdb::{TmdbClient, TmdbConfig};
 use pa_catalog::pa_metadata::tracemoe::{TraceMoeClient, TraceMoeConfig};
 use pa_catalog::{
-    Catalog, FrameSearchOptions, ItemRef, MetadataOptions, MetadataProviders, ReviewState,
+    Catalog, FrameSearchOptions, FrameSearchReport, ItemRef, MetadataOptions, MetadataProviders,
+    ReviewState,
 };
 use pa_library::rusqlite::Connection;
 use pa_probe::VideoFrame;
@@ -196,9 +198,17 @@ impl FrameReader for Reader {
 /// A library with one anime file nobody recognises, after a metadata run:
 /// the work waits in the review inbox.
 fn setup(rel: &str) -> (tempfile::TempDir, Catalog, Arc<Providers>) {
+    setup_files(&[rel], "anime")
+}
+
+/// A library of `rels` nobody recognises, after a metadata run: every work
+/// waits in the review inbox, one of them of kind `kind`.
+fn setup_files(rels: &[&str], kind: &str) -> (tempfile::TempDir, Catalog, Arc<Providers>) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("media");
-    media(&root, rel, 7);
+    for (i, rel) in rels.iter().enumerate() {
+        media(&root, rel, 7 + u8::try_from(i).unwrap());
+    }
     let cat = Catalog::open(dir.path().join("library.db")).unwrap();
     cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
         .unwrap();
@@ -212,11 +222,11 @@ fn setup(rel: &str) -> (tempfile::TempDir, Catalog, Arc<Providers>) {
             &mut |_, _| {},
         )
         .unwrap();
-    assert_eq!(report.not_found, 1, "{report:?}");
+    assert_eq!(report.not_found, rels.len(), "{report:?}");
     let inbox = cat.review_items(10).unwrap();
-    assert_eq!(inbox.len(), 1, "{inbox:?}");
-    assert_eq!(inbox[0].kind, "anime");
-    assert_eq!(inbox[0].state, ReviewState::Manual);
+    assert_eq!(inbox.len(), rels.len(), "{inbox:?}");
+    assert!(inbox.iter().any(|i| i.kind == kind), "{inbox:?}");
+    assert!(inbox.iter().all(|i| i.state == ReviewState::Manual));
     (dir, cat, fake)
 }
 
@@ -425,7 +435,7 @@ fn no_requests_without_consent() {
             &mut |_| {},
         )
         .unwrap();
-    assert_eq!(report, pa_catalog::FrameSearchReport::default());
+    assert_eq!(report, FrameSearchReport::default());
     // Nothing asked (not even the quota), no file opened, nothing stored.
     assert!(transport.requests().is_empty());
     assert_eq!(frames.opened.load(Ordering::Relaxed), 0);
@@ -464,5 +474,272 @@ fn quota_left_is_respected() {
     assert_eq!(report.searches, 0, "{report:?}");
     assert!(report.error.is_some(), "{report:?}");
     assert_eq!(transport.requests().len(), 1);
+    assert_eq!(cat.review_items(10).unwrap().len(), 1);
+}
+
+// --- META-042: shows and films that look like anime ------------------------
+
+fn search(cat: &Catalog, client: &TraceMoeClient, frames: &Frames) -> FrameSearchReport {
+    cat.search_frames(client, frames, &consent(), &CancelToken::new(), &mut |_| {})
+        .unwrap()
+}
+
+/// The work of the inbox whose file path contains `part`.
+fn work_of(dir: &tempfile::TempDir, part: &str) -> i64 {
+    db(dir)
+        .query_row(
+            "SELECT m.work_id FROM matches m JOIN files f ON f.id = m.file_id
+             WHERE m.state <> 'rejected' AND instr(f.path, ?1) > 0",
+            [part],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+fn signals(dir: &tempfile::TempDir, part: &str) -> Vec<AnimeSignal> {
+    anime_signals::work_signals(&db(dir), work_of(dir, part)).unwrap()
+}
+
+#[test]
+fn show_voiced_by_an_anime_team_is_searched_by_frames() {
+    // A show by its name and folder: no fansub group, no anime root. The
+    // Russian anime dubbing team says it is anime.
+    let (dir, cat, fake) = setup_files(
+        &["Сериалы/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03.AniLibria.mkv"],
+        "show",
+    );
+    assert_eq!(
+        signals(&dir, "Qwzx"),
+        [AnimeSignal::Group {
+            name: "AniLibria".to_owned()
+        }]
+    );
+    let (transport, client) = trace_moe("agree.jsonl");
+    let frames = Frames::default();
+    let report = search(&cat, &client, &frames);
+    assert_eq!(report.works, 1, "{report:?}");
+    assert_eq!(report.looks_anime, 1, "{report:?}");
+    assert_eq!(report.matched, 1, "{report:?}");
+    assert_eq!(report.searches, 5, "{report:?}");
+    assert_eq!(transport.requests().len(), 6);
+
+    // The AniList entry, explained by the frames and by why it was sent.
+    assert!(cat.review_items(10).unwrap().is_empty());
+    let conn = db(&dir);
+    let explanation: String = conn
+        .query_row(
+            "SELECT explanation_json FROM matches WHERE state = 'auto'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(explanation.contains("looks_anime"), "{explanation}");
+    assert!(explanation.contains("AniLibria"), "{explanation}");
+    let anilist: String = conn
+        .query_row(
+            "SELECT ext_id FROM external_ids WHERE provider = 'anilist'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(anilist, "100002");
+
+    // The next metadata run reads AniList by the id (the show has an anime
+    // stage now), without searching TMDB again.
+    fake.calls.lock().unwrap().clear();
+    let again = cat
+        .fetch_metadata(
+            &providers(&fake),
+            &MetadataOptions::default(),
+            &CancelToken::new(),
+            &mut |_, _| {},
+        )
+        .unwrap();
+    assert_eq!(again.matched, 1, "{again:?}");
+    let calls = fake.calls.lock().unwrap().clone();
+    assert!(
+        !calls.iter().any(|c| c.starts_with("/search/")),
+        "{calls:?}"
+    );
+    assert!(calls.iter().any(|c| c.contains("100002")), "{calls:?}");
+    let shows = cat.shows().unwrap();
+    assert!(
+        shows
+            .iter()
+            .any(|s| ["Star Courier", "Hoshi no Haitatsunin"].contains(&s.title.as_str())),
+        "{shows:?}"
+    );
+    assert!(cat.review_items(10).unwrap().is_empty());
+}
+
+#[test]
+fn show_without_anime_signals_sends_no_frames() {
+    let (dir, cat, _fake) = setup_files(
+        &["Сериалы/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03.LostFilm.mkv"],
+        "show",
+    );
+    assert!(signals(&dir, "Qwzx").is_empty());
+    let (transport, client) = trace_moe("agree.jsonl");
+    let frames = Frames::default();
+    let report = search(&cat, &client, &frames);
+    assert_eq!(report, FrameSearchReport::default());
+    // Not even the quota is asked; no file is opened.
+    assert!(transport.requests().is_empty());
+    assert_eq!(frames.opened.load(Ordering::Relaxed), 0);
+    assert_eq!(cat.review_items(10).unwrap().len(), 1);
+}
+
+#[test]
+fn episode_length_alone_is_not_enough() {
+    let (dir, cat, _fake) = setup_files(
+        &["Сериалы/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03.mkv"],
+        "show",
+    );
+    db(&dir)
+        .execute("UPDATE files SET duration_ms = 24 * 60 * 1000", [])
+        .unwrap();
+    assert_eq!(signals(&dir, "Qwzx"), [AnimeSignal::EpisodeLength]);
+    let (transport, client) = trace_moe("agree.jsonl");
+    let report = search(&cat, &client, &Frames::default());
+    assert_eq!(report.works, 0, "{report:?}");
+    assert!(transport.requests().is_empty());
+}
+
+#[test]
+fn japanese_audio_and_ova_signals() {
+    let (dir, _cat, _fake) = setup_files(&["Сериалы/Qwzx Plorb OVA/Qwzx Plorb.S01E03.mkv"], "show");
+    db(&dir)
+        .execute("UPDATE files SET duration_ms = 25 * 60 * 1000", [])
+        .unwrap();
+    // Two weak signals together.
+    let s = signals(&dir, "Qwzx");
+    assert_eq!(s, [AnimeSignal::EpisodeLength, AnimeSignal::OvaWord]);
+    assert!(anime_signals::looks_like_anime(&s));
+    db(&dir)
+        .execute(r#"UPDATE files SET audio_langs = '["rus","jpn"]'"#, [])
+        .unwrap();
+    assert!(signals(&dir, "Qwzx").contains(&AnimeSignal::JapaneseAudio));
+}
+
+/// Marks the work of `part` as settled by the user (out of the inbox, still
+/// anime).
+fn settle(dir: &tempfile::TempDir, part: &str) -> i64 {
+    let work = work_of(dir, part);
+    db(dir)
+        .execute(
+            "UPDATE matches SET state = 'user_confirmed', decided_by = 'user' WHERE work_id = ?1",
+            [work],
+        )
+        .unwrap();
+    work
+}
+
+#[test]
+fn anime_in_the_folders_around() {
+    // An anime the user already settled and a show in the folder next to
+    // it.
+    let (dir, _cat, _fake) = setup_files(
+        &[
+            "Коллекция/Alpha Vrex/[Grp] Alpha Vrex - 01 (1080p).mkv",
+            "Коллекция/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03.mkv",
+        ],
+        "show",
+    );
+    settle(&dir, "[Grp] Alpha Vrex");
+    assert_eq!(signals(&dir, "Qwzx"), [AnimeSignal::AnimeNeighbours]);
+    // A show among shows: the folders around it say nothing.
+    let (dir, _cat, _fake) = setup_files(
+        &[
+            "Коллекция/Alpha Vrex/Alpha Vrex.S01E01.mkv",
+            "Коллекция/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03.mkv",
+        ],
+        "show",
+    );
+    assert!(signals(&dir, "Qwzx").is_empty());
+}
+
+#[test]
+fn specials_folder_next_to_anime() {
+    // `X Спецвыпуски` at the library root, next to the anime `X`.
+    let (dir, _cat, _fake) = setup_files(
+        &[
+            "Alpha Vrex/[Grp] Alpha Vrex - 01 (1080p).mkv",
+            "Alpha Vrex Спецвыпуски/Zorbo Flix 01.mkv",
+        ],
+        "show",
+    );
+    let anime = settle(&dir, "[Grp] Alpha Vrex");
+    assert_ne!(work_of(&dir, "Zorbo"), anime);
+    assert_eq!(signals(&dir, "Zorbo"), [AnimeSignal::SpecialsNextToAnime]);
+    // The same folder next to a show of another name says nothing.
+    let (dir, _cat, _fake) = setup_files(
+        &[
+            "Beta Quon/[Grp] Beta Quon - 01 (1080p).mkv",
+            "Alpha Vrex Спецвыпуски/Zorbo Flix 01.mkv",
+        ],
+        "show",
+    );
+    settle(&dir, "[Grp] Beta Quon");
+    assert!(signals(&dir, "Zorbo").is_empty());
+}
+
+#[test]
+fn quota_is_respected_for_shows_too() {
+    let (_dir, cat, _fake) = setup_files(
+        &["Сериалы/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03.AniDUB.mkv"],
+        "show",
+    );
+    let transport = Arc::new(ReplayTransport::default());
+    transport.push(
+        "/me",
+        ok(r#"{"id":"192.0.2.10","priority":0,"concurrency":1,"quota":100,"quotaUsed":96}"#),
+    );
+    let client = TraceMoeClient::new(
+        TraceMoeConfig::default(),
+        Arc::clone(&transport) as Arc<dyn HttpTransport>,
+        Arc::new(ManualClock::default()) as Arc<dyn Clock>,
+    );
+    let report = search(&cat, &client, &Frames::default());
+    assert_eq!(report.looks_anime, 1, "{report:?}");
+    assert_eq!(report.searches, 0, "{report:?}");
+    assert!(report.error.is_some(), "{report:?}");
+    assert_eq!(transport.requests().len(), 1);
+    assert_eq!(cat.review_items(10).unwrap().len(), 1);
+}
+
+#[test]
+fn quota_used_up_mid_file_stops_the_run() {
+    // trace.moe answers 402 «quota depleted» to the first search: the run
+    // stops, nothing is retried, nothing is stored; the next run goes on.
+    let (dir, cat, _fake) = setup_files(
+        &["Сериалы/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03.AniLibria.mkv"],
+        "show",
+    );
+    let transport = Arc::new(ReplayTransport::default());
+    transport.push(
+        "/me",
+        ok(r#"{"id":"192.0.2.10","priority":0,"concurrency":1,"quota":100,"quotaUsed":0}"#),
+    );
+    transport.push(
+        "/search?anilistInfo=",
+        HttpResponse {
+            status: 402,
+            headers: vec![],
+            body: r#"{"error":"Search quota depleted"}"#.to_owned(),
+        },
+    );
+    let client = TraceMoeClient::new(
+        TraceMoeConfig::default(),
+        Arc::clone(&transport) as Arc<dyn HttpTransport>,
+        Arc::new(ManualClock::default()) as Arc<dyn Clock>,
+    );
+    let report = search(&cat, &client, &Frames::default());
+    assert_eq!(report.searches, 1, "{report:?}");
+    assert!(report.error.is_some(), "{report:?}");
+    assert_eq!(transport.requests().len(), 2, "{:?}", transport.requests());
+    let stored: i64 = db(&dir)
+        .query_row("SELECT count(*) FROM frame_searches", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stored, 0);
     assert_eq!(cat.review_items(10).unwrap().len(), 1);
 }

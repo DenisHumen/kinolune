@@ -651,6 +651,97 @@ pub fn folder_work(dir: &str) -> FolderWork {
     }
 }
 
+/// The first anime-only dubbing team named in `text` (a path, a folder or a
+/// file name), as written there (META-042). Teams that also voice
+/// live-action series (`LostFilm`…) are not anime teams; fansub groups are
+/// asked of the parsed release group only ([`is_anime_release_group`]).
+///
+/// ```
+/// use pa_recognition::parse::anime_group_in;
+///
+/// assert_eq!(
+///     anime_group_in("Сериалы/Some Show/Some Show - 03 [AniLibria.TV].mkv").as_deref(),
+///     Some("AniLibria.TV")
+/// );
+/// assert_eq!(anime_group_in("Shows/Some Show/S01E03 [Shiza Project].mkv").as_deref(),
+///            Some("Shiza Project"));
+/// assert_eq!(anime_group_in("Shows/Some Show/S01E03.LostFilm.mkv"), None);
+/// ```
+#[must_use]
+pub fn anime_group_in(text: &str) -> Option<String> {
+    let words: Vec<&str> = text
+        .split(|c: char| !(c.is_alphanumeric() || c == '.' || c == '-' || c == '\''))
+        .flat_map(|w| {
+            // `Show.S01E03.AniLibria.TV.mkv`: dots join words, but `.tv`
+            // belongs to the group.
+            let w = w.trim_matches(['.', '-']);
+            let cut = w.len().saturating_sub(3);
+            let tv = w.get(cut..).is_some_and(|s| s.eq_ignore_ascii_case(".tv"))
+                && w.get(..cut)
+                    .is_some_and(|s| !s.is_empty() && !s.contains('.'));
+            if tv { vec![w] } else { w.split('.').collect() }
+        })
+        .filter(|w| !w.is_empty())
+        .collect();
+    let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+    for i in 0..words.len() {
+        for phrase in lexicon::ANIME_GROUP_PHRASES {
+            if lower.len() >= i + phrase.len()
+                && phrase.iter().zip(&lower[i..]).all(|(p, w)| p == w)
+            {
+                return Some(words[i..i + phrase.len()].join(" "));
+            }
+        }
+        if lexicon::is_anime_dub(&lower[i]) {
+            return Some(words[i].to_owned());
+        }
+    }
+    None
+}
+
+/// Whether a release group the parser found (`[Group]`,
+/// [`ParsedName::release_group`] or [`ParsedName::dub_studio`]) releases
+/// only anime: an anime dubbing team or a fansub or raw group (META-042).
+///
+/// ```
+/// use pa_recognition::parse::is_anime_release_group;
+///
+/// assert!(is_anime_release_group("SubsPlease"));
+/// assert!(is_anime_release_group("AniDUB"));
+/// assert!(!is_anime_release_group("LostFilm"));
+/// ```
+#[must_use]
+pub fn is_anime_release_group(name: &str) -> bool {
+    let lower = name.trim().to_lowercase();
+    lexicon::is_anime_group(&lower) || anime_group_in(name).is_some()
+}
+
+/// Whether `word` names the specials of a show (`Specials`,
+/// «Спецвыпуски»…) or an anime-only release kind (`OVA`, `OAD`, `ONA`), in
+/// any case (META-042: a specials folder next to anime is anime too).
+///
+/// ```
+/// use pa_recognition::parse::is_specials_or_ova_word;
+///
+/// assert!(is_specials_or_ova_word("Спецвыпуски"));
+/// assert!(is_specials_or_ova_word("OVA"));
+/// assert!(!is_specials_or_ova_word("Season"));
+/// ```
+#[must_use]
+pub fn is_specials_or_ova_word(word: &str) -> bool {
+    let lower = word.trim().to_lowercase();
+    lexicon::is_specials_word(&lower) || is_ova_word(&lower)
+}
+
+/// `OVA`, `OAD`, `ONA`, their plurals and the Russian «ОВА»: words used
+/// only for anime releases; `lower` is lower-case.
+pub(crate) fn is_ova_word(lower: &str) -> bool {
+    matches!(
+        lower,
+        "ova" | "ovas" | "oad" | "oads" | "ona" | "onas" | "ова"
+    )
+}
+
 /// Merges duplicates, normalizes weights, sorts, truncates.
 fn finish(hyps: Vec<Hypothesis>, max: usize) -> ParseResult {
     let total: f32 = hyps.iter().map(|h| h.weight).sum();
