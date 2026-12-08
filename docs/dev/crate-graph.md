@@ -19,6 +19,7 @@ flowchart LR
     pa_cloud["pa-cloud"]
     pa_discovery["pa-discovery"]
     pa_dlna["pa-dlna"]
+    pa_endpoints["pa-endpoints"]
     pa_ffi["pa-ffi"]
     pa_flavor["pa-flavor"]
     pa_frb["pa-frb"]
@@ -108,6 +109,7 @@ flowchart LR
   pa_eval --> pa_recognition
   pa_eval --> pa_recognition_eval
   pa_eval --> pa_scanner
+  pa_ffi --> pa_catalog
   pa_ffi --> pa_discovery
   pa_ffi --> pa_flavor
   pa_ffi --> pa_playback
@@ -153,6 +155,7 @@ flowchart LR
   pa_frb --> pa_twitch_live
   pa_frb --> pa_update
   pa_frb --> pa_vfs
+  pa_frb --> pa_vfs_http
   pa_iroh --> pa_remote
   pa_jellyfin -. dev .-> pa_trickplay
   pa_jellyfin --> pa_vfs
@@ -185,6 +188,7 @@ flowchart LR
   pa_remote --> pa_discovery
   pa_remote --> pa_runtime
   pa_remote --> pa_vfs
+  pa_remote_config --> pa_endpoints
   pa_scanner --> pa_library
   pa_scanner -. dev .-> pa_model
   pa_scanner --> pa_vfs
@@ -293,6 +297,7 @@ flowchart LR
   pa_twitch_live --> pa_twitch
   pa_twitch_live --> pa_twitch_chat
   pa_twitch_live -. dev .-> pa_twitch_live
+  pa_update --> pa_endpoints
   pa_update --> pa_remote_config
   pa_vfs_ftp --> pa_discovery
   pa_vfs_ftp --> pa_vfs
@@ -313,6 +318,7 @@ flowchart LR
 | `pa-cloud` | `core/crates/pa-cloud` | 12 | Cloud storages as pa-vfs sources (NET-017): MEGA (own client of the JSON API, end-to-end decryption with AES-CTR at any offset, public links), Google Drive, OneDrive and Dropbox (OAuth 2.0 with PKCE as a public client, loopback redirect, read-only scopes) |
 | `pa-discovery` | `core/crates/pa-discovery` | 4 | LAN discovery over mDNS/DNS-SD: own servers, sync peers, SMB, WebDAV and NFS shares; platform browser hook (NET-009) |
 | `pa-dlna` | `core/crates/pa-dlna` | 4 | UPnP/DLNA media servers (NET-018): SSDP search on the LAN, device descriptions, ContentDirectory browse, and a server's folders as a read-only pa-vfs tree played through byte-range HTTP |
+| `pa-endpoints` | `core/crates/pa-endpoints` | 2 | Addresses of the project's own services in one place: kinolune.com subdomains, the discovery document of api.kinolune.com and the static hosting in use today (ADR-0226, SUB-034) |
 | `pa-eval` | `tools/crates/pa-eval` | 2 | Offline eval runner for the recognition corpus: metrics, reports, regression check (META-003) |
 | `pa-ffi` | `core/crates/pa-ffi` | 3 | UniFFI facade of the project_alpha core: one API for Kotlin and Swift |
 | `pa-flavor` | `core/crates/pa-flavor` | 0 | Build flavors store and full (ADR-0007, CORE-013): cargo features, the workspace-wide Rust cfg and the runtime flavor query |
