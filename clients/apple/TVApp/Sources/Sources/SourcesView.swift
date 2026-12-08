@@ -4,6 +4,7 @@
 // answers on this network, and the password a source needs on this device
 // (kept in the Keychain through the core). Adding sources and the pairing
 // with a phone are not here yet (TV-008).
+// DSN-030 (v2): the system list over the ambient background.
 import PACore
 import SwiftUI
 
@@ -143,10 +144,11 @@ struct SourcesView: View {
                     Text("Select a source to check it, or to enter its password when it needs one. Hold Select for more. Passwords stay in this Apple TV's Keychain.")
                 }
             }
+            .scrollContentBackground(.hidden)
             .disabled(model.passwordFor != nil)
 
             if let row = model.passwordFor {
-                Color.black.opacity(0.6).ignoresSafeArea()
+                V2.palette.bg.opacity(0.7).ignoresSafeArea()
                 SourcePasswordSheet(
                     sourceName: row.source.name,
                     username: row.source.username,
@@ -157,7 +159,7 @@ struct SourcesView: View {
         }
         .padding(.horizontal, Theme.safeHorizontal)
         .padding(.vertical, Theme.safeVertical)
-        .background(Theme.Color.bgBase.ignoresSafeArea())
+        .v2Background()
         .task { await model.load() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-sources")

@@ -300,11 +300,11 @@ jobs:
   # (debug) to run in parallel with the xcframework job; XcodeGen generates the
   # Xcode project (ADR-0023); unit and UI tests; Home screenshot as an artifact.
   tvapp:
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.tvapp != 'false'))) }}
-    needs: plan
+    if: ${{ !cancelled() && needs.mpv-xcframeworks.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.tvapp != 'false'))) }}
     name: TVApp build, tests and screenshot
-    # TV-009: the player links AlphaPlayerKit and our LGPL-2.1 libmpv.
-    needs: mpv-xcframeworks
+    # TV-009: the player links AlphaPlayerKit and our LGPL-2.1 libmpv
+    # (one `needs` list: a second `needs:` key made the file invalid).
+    needs: [plan, mpv-xcframeworks]
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -377,19 +377,42 @@ jobs:
           if grep -q "Test skipped" "$RUNNER_TEMP/testBReadAfterRestart.log"; then
             echo "::error::testBReadAfterRestart was skipped"; exit 1
           fi
-      - name: Screenshot of Home from the simulator
+      - name: Screenshots from the simulator
         if: ${{ !cancelled() }}
         run: |
           app="$DERIVED_DATA/Build/Products/Debug-appletvsimulator/TVApp.app"
-          [ -d "$app" ] || { echo "::warning::no TVApp.app, skipping screenshot"; exit 0; }
+          [ -d "$app" ] || { echo "::warning::no TVApp.app, skipping screenshots"; exit 0; }
           xcrun simctl boot "$SIM_UDID" 2>/dev/null || true
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcrun simctl install "$SIM_UDID" "$app"
+          out="$RUNNER_TEMP/screenshots"
+          mkdir -p "$out"
+          # shot <file> <launch arguments...>: Home on the made-up library
+          # (FixtureLibrary), the profile picker, the empty Home.
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate "$SIM_UDID" app.kinolune.tv 2>/dev/null || true
+            xcrun simctl launch "$SIM_UDID" app.kinolune.tv "$@"
+            sleep 10
+            xcrun simctl io "$SIM_UDID" screenshot "$out/$name.png"
+          }
+          shot tvos-home -fixture-library
+          shot tvos-profiles -fixture-library -fixture-profiles
+          shot tvos-home-empty -fixture-library-empty
           xcrun simctl terminate "$SIM_UDID" app.kinolune.tv 2>/dev/null || true
-          xcrun simctl launch "$SIM_UDID" app.kinolune.tv
-          sleep 10
-          mkdir -p "$RUNNER_TEMP/screenshots"
-          xcrun simctl io "$SIM_UDID" screenshot "$RUNNER_TEMP/screenshots/tvos-home.png"
+      - name: Walk every screen with the remote (DSN-030 screenshots)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          # TVWalkthroughUITests on the made-up library: one PNG per screen.
+          TEST_RUNNER_TV_WALKTHROUGH_DIR="$RUNNER_TEMP/screenshots/walk" \
+          TEST_RUNNER_TV_WALKTHROUGH_ARGS="-fixture-library" \
+          xcodebuild test \
+            -project clients/apple/TVApp/TVApp.xcodeproj -scheme TVApp \
+            -destination "id=$SIM_UDID" -derivedDataPath "$DERIVED_DATA" \
+            -skipPackagePluginValidation \
+            -only-testing:TVAppUITests/TVWalkthroughUITests | tail -40
+          ls -la "$RUNNER_TEMP/screenshots/walk" || true
       - name: Pack test results
         if: ${{ !cancelled() }}
         run: |
@@ -399,7 +422,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: tvos-home-screenshot
-          path: ${{ runner.temp }}/screenshots/tvos-home.png
+          path: ${{ runner.temp }}/screenshots/
           retention-days: 14
           if-no-files-found: warn
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -413,14 +436,14 @@ jobs:
   # PLAY-APL-013: LGPL-2.1 libmpv + FFmpeg for macOS, iOS, tvOS and the
   # simulators (tools/mpv); prebuilt/cached by recipe hash (ADR-0119).
   libmpv:
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.mpv != 'false' || needs.plan.outputs.player != 'false' || needs.plan.outputs.audiokit != 'false' || needs.plan.outputs.plugin != 'false'))) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.mpv != 'false' || needs.plan.outputs.tvapp != 'false' || needs.plan.outputs.player != 'false' || needs.plan.outputs.audiokit != 'false' || needs.plan.outputs.plugin != 'false'))) }}
     needs: plan
     uses: ./.github/workflows/libmpv.yml
     with:
       apple_only: true
 
   mpv-xcframeworks:
-    if: ${{ !cancelled() && needs.libmpv.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.mpv != 'false' || needs.plan.outputs.player != 'false' || needs.plan.outputs.audiokit != 'false' || needs.plan.outputs.plugin != 'false'))) }}
+    if: ${{ !cancelled() && needs.libmpv.result == 'success' && (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && (needs.plan.outputs.mpv != 'false' || needs.plan.outputs.tvapp != 'false' || needs.plan.outputs.player != 'false' || needs.plan.outputs.audiokit != 'false' || needs.plan.outputs.plugin != 'false'))) }}
     name: MPVLGPL xcframeworks
     needs: [plan, libmpv]
     runs-on: macos-15

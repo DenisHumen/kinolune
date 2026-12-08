@@ -4,6 +4,7 @@
 // the keys, Select presses one. No system keyboard. 4–8 digits; OK checks.
 // While the wrong-PIN backoff runs the pad shows a countdown and checks
 // nothing.
+// DSN-030 (v2): glass keys that lift with the focus, dots in the accent.
 import SwiftUI
 
 struct PinPadView: View {
@@ -29,8 +30,8 @@ struct PinPadView: View {
         VStack(spacing: 36) {
             VStack(spacing: 12) {
                 Text(request.title)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(Theme.Color.textPrimary)
+                    .font(.system(size: 48, weight: .bold))
+                    .foregroundStyle(V2.palette.text)
                     .accessibilityIdentifier("pin-title")
                 if let subtitle = request.subtitle {
                     Text(subtitle)
@@ -62,8 +63,9 @@ struct PinPadView: View {
         HStack(spacing: 22) {
             ForEach(0 ..< max(Self.minDigits, entered.count), id: \.self) { i in
                 Circle()
-                    .fill(i < entered.count ? Theme.Color.textPrimary : Color.clear)
-                    .overlay(Circle().stroke(Theme.Color.textSecondary, lineWidth: 3))
+                    .fill(i < entered.count ? V2.palette.accent : Color.clear)
+                    .overlay(Circle().stroke(i < entered.count ? V2.palette.accent : V2.palette.textMuted, lineWidth: 3))
+                    .animation(.easeOut(duration: 0.15), value: entered.count)
                     .frame(width: 28, height: 28)
             }
         }
@@ -86,7 +88,7 @@ struct PinPadView: View {
         } else if let error {
             Text(error)
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(PaTokens.accentLive)
+                .foregroundStyle(V2.palette.accent)
                 .accessibilityIdentifier("pin-error")
         } else if busy {
             ProgressView()
@@ -99,6 +101,7 @@ struct PinPadView: View {
                 GridRow {
                     ForEach(row, id: \.self) { key in
                         Button { press(key) } label: { label(for: key) }
+                            .buttonStyle(PinKeyStyle(action: key == "ok"))
                             .focused($focused, equals: key)
                             .disabled(key == "ok" && entered.count < Self.minDigits)
                             .accessibilityIdentifier("pin-key-\(key)")
@@ -113,7 +116,7 @@ struct PinPadView: View {
     private func label(for key: String) -> some View {
         Group {
             switch key {
-            case "delete": Image(systemName: "delete.left")
+            case "delete": PaIcon.back.image().resizable().frame(width: 40, height: 40)
             case "ok": Text("OK")
             default: Text(key)
             }
@@ -142,6 +145,45 @@ struct PinPadView: View {
         default:
             if entered.count < Self.maxDigits { entered.append(key) }
         }
+    }
+}
+
+/// A key of the pad: glass at rest; the focus fills it and lifts it, OK
+/// is the accent once it can be pressed.
+private struct PinKeyStyle: ButtonStyle {
+    var action = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        PinKeyBody(configuration: configuration, action: action)
+    }
+}
+
+private struct PinKeyBody: View {
+    let configuration: ButtonStyleConfiguration
+    let action: Bool
+    @Environment(\.isFocused) private var focused
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var p: RedesignPalette { V2.palette }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        configuration.label
+            .foregroundStyle(focused ? p.focusLabel : (action && enabled ? p.onAccent : p.text))
+            .background {
+                if focused {
+                    shape.fill(p.focusFill)
+                } else if action && enabled {
+                    shape.fill(p.accent)
+                } else {
+                    Color.clear.glass(.thin, cornerRadius: 28)
+                }
+            }
+            .opacity(enabled ? 1 : 0.4)
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.96 : (focused ? 1.1 : 1)))
+            .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 20, y: 10)
+            .animation(reduceMotion ? .easeOut(duration: 0.1) : .spring(response: 0.28, dampingFraction: 0.72), value: focused)
     }
 }
 

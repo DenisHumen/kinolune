@@ -29,7 +29,8 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: profiles.gate)
-        .background(Theme.Color.bgBase.ignoresSafeArea())
+        // DSN-030: the v2 ambient light under every screen.
+        .background(AmbientBackground())
         // UI-065: soft interface sounds (focus, Select, tabs, Back).
         .background(SelectPressSound().allowsHitTesting(false))
         .onAppear { UISounds.shared.observeFocus() }

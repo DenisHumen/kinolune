@@ -4,6 +4,9 @@
 // season tabs and the episodes of the selected season.
 // TV-009: Play/Resume opens the player (PlayerView) over the app; a show
 // plays the first episode of the selected season.
+// DSN-030 (v2): the light of the screen is the colour of the poster
+// (ArtworkTint), the poster beside the title, facts as glass chips, Play as
+// the accent pill, season tabs as chips (the player's style).
 import SwiftUI
 
 /// An item the player is open for (`fullScreenCover(item:)`).
@@ -49,7 +52,7 @@ struct ItemDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(alignment: .top) { HeroBackdrop(item: item, height: 900) }
-        .background(Theme.Color.bgBase.ignoresSafeArea())
+        .background(ItemAmbientBackground(item: item))
         .task(id: id) { await load() }
         .fullScreenCover(item: $playing, onDismiss: {
             // The player saved the position: new Resume, Continue Watching.
@@ -99,40 +102,58 @@ struct ItemDetailView: View {
     // MARK: Summary
 
     private func summary(_ item: TVItem) -> some View {
-        VStack(alignment: .leading, spacing: 22) {
-            if let label = item.episodeLabel {
-                Text([item.showTitle, label].compactMap { $0 }.joined(separator: " · "))
-                    .font(.headline)
-                    .foregroundStyle(Theme.Color.accentText)
+        HStack(alignment: .bottom, spacing: 56) {
+            if item.kind != .episode {
+                ArtworkImage(url: item.posterURL, placeholderIcon: item.placeholderIcon,
+                             title: item.title, tint: item.paletteTint)
+                    .frame(width: 320, height: 480)
+                    .clipShape(RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: V2.artRadius, style: .continuous)
+                            .strokeBorder(V2.palette.edge, lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.5), radius: 40, y: 20)
+                    .accessibilityHidden(true)
             }
-            Text(item.title)
-                .font(.system(size: 64, weight: .bold))
-                .foregroundStyle(Theme.Color.textPrimary)
-                .lineLimit(2)
-                .accessibilityIdentifier("detail-title")
-            if let original = item.originalTitle, original != item.title {
-                Text(original)
-                    .font(.title3)
-                    .foregroundStyle(Theme.Color.textSecondary)
-            }
-            Text(facts(item))
-                .font(.headline)
-                .foregroundStyle(Theme.Color.textSecondary)
+            VStack(alignment: .leading, spacing: 22) {
+                if let label = item.episodeLabel {
+                    Text([item.showTitle, label].compactMap { $0 }.joined(separator: " · "))
+                        .font(.headline)
+                        .foregroundStyle(V2.palette.accent2)
+                }
+                Text(item.title)
+                    .font(.system(size: 72, weight: .bold))
+                    .foregroundStyle(V2.palette.text)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .accessibilityIdentifier("detail-title")
+                if let original = item.originalTitle, original != item.title {
+                    Text(original)
+                        .font(.title3)
+                        .foregroundStyle(V2.palette.textMuted)
+                }
+                HStack(spacing: 14) {
+                    ForEach(Array(facts(item).enumerated()), id: \.offset) { index, fact in
+                        FactChip(text: fact, accent: index == 0)
+                    }
+                }
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("detail-facts")
-            if let overview = item.overview, !overview.isEmpty {
-                Text(overview)
-                    .font(.body)
-                    .foregroundStyle(Theme.Color.textPrimary.opacity(0.9))
-                    .lineLimit(5)
-                    .frame(maxWidth: 1100, alignment: .leading)
-                    .accessibilityIdentifier("detail-overview")
+                if let overview = item.overview, !overview.isEmpty {
+                    Text(overview)
+                        .font(.body)
+                        .foregroundStyle(V2.palette.text.opacity(0.88))
+                        .lineLimit(5)
+                        .frame(maxWidth: 1100, alignment: .leading)
+                        .accessibilityIdentifier("detail-overview")
+                }
+                actions(item)
             }
-            actions(item)
         }
-        .padding(.top, 220)
+        .padding(.top, item.kind == .episode ? 260 : 120)
     }
 
-    private func facts(_ item: TVItem) -> String {
+    private func facts(_ item: TVItem) -> [String] {
         var parts: [String] = []
         switch item.kind {
         case .movie: parts.append("Movie")
@@ -147,7 +168,7 @@ struct ItemDetailView: View {
         }
         if item.watched { parts.append("Watched") }
         parts += genres.prefix(3)
-        return parts.joined(separator: " · ")
+        return parts
     }
 
     private func actions(_ item: TVItem) -> some View {
@@ -155,25 +176,36 @@ struct ItemDetailView: View {
             Button {
                 play(item)
             } label: {
-                Label(LocalizedStringKey(playTitle(item)), systemImage: "play.fill")
-                    .padding(.horizontal, 20)
+                HStack(spacing: 14) {
+                    PaIcon.play.image()
+                        .resizable()
+                        .frame(width: 30, height: 30)
+                    Text(LocalizedStringKey(playTitle(item)))
+                }
             }
+            .buttonStyle(PillButtonStyle(kind: .primary))
             .accessibilityIdentifier("detail-play")
             .prefersDefaultFocus(in: namespace)
             if item.kind == .episode, let showID = item.showID {
                 Button("Go to Show") {
                     router.open(.season(showID: showID, number: item.season ?? 1))
                 }
+                .buttonStyle(PillButtonStyle(kind: .secondary))
                 .accessibilityIdentifier("detail-go-to-show")
             }
             if let progress = item.progress, progress > 0 {
-                Text("\(Int(progress * 100))% watched")
-                    .font(.callout)
-                    .foregroundStyle(Theme.Color.textSecondary)
+                HStack(spacing: 14) {
+                    ProgressBar(progress: progress)
+                        .frame(width: 180)
+                        .clipShape(Capsule())
+                    Text("\(Int(progress * 100))% watched")
+                        .font(.callout)
+                        .foregroundStyle(V2.palette.textMuted)
+                }
             }
         }
         .focusScope(namespace)
-        .padding(.top, 10)
+        .padding(.top, 14)
     }
 
     @Namespace private var namespace
@@ -199,8 +231,8 @@ struct ItemDetailView: View {
                                 selectedSeason = season.number
                             } label: {
                                 Text(season.title)
-                                    .fontWeight(season.number == selectedSeason ? .bold : .regular)
                             }
+                            .buttonStyle(TabChipStyle(selected: season.number == selectedSeason, palette: V2.palette))
                             .focused($focusedSeason, equals: season.number)
                             .accessibilityIdentifier("season-tab-\(season.number)")
                             .accessibilityAddTraits(season.number == selectedSeason ? .isSelected : [])
