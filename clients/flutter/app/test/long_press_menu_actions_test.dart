@@ -8,6 +8,8 @@
 // episode card from «Continue watching»: its own preview, «Resume» and
 // «Go to show».
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart' show AppLink;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/library_item_menu.dart';
+import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
@@ -98,29 +101,62 @@ class _FakePlatform extends TrailerPlatform {
   }
 }
 
-Future<(AppServices, FakeLibrary)> _services() async {
-  final lib = FakeLibrary.items(
-    [_movie, _fresh, _show, _episode(1), _episode(2)],
-    progress: [
-      Progress(
-        itemId: 'm-alpha',
-        positionMs: 25 * 60000,
-        durationMs: 100 * 60000,
-        updatedAt: _now,
-      ),
-      Progress(
-        itemId: 'e-cosmos-2',
-        positionMs: 10 * 60000,
-        durationMs: 40 * 60000,
-        updatedAt: _now.subtract(const Duration(hours: 3)),
-      ),
-    ],
-  );
+/// A library whose trailer lookup waits for [gate] (a slow network).
+class _SlowTrailers extends FakeLibrary {
+  _SlowTrailers(super.items, {super.progress}) : super.items();
+
+  final gate = Completer<void>();
+  int lookups = 0;
+
+  @override
+  Future<Trailer?> trailer(
+    String itemId, {
+    required String uiLanguage,
+    required bool internet,
+    String? serverUrl,
+  }) async {
+    lookups++;
+    await gate.future;
+    return super.trailer(
+      itemId,
+      uiLanguage: uiLanguage,
+      internet: internet,
+      serverUrl: serverUrl,
+    );
+  }
+}
+
+Future<(AppServices, FakeLibrary)> _services({
+  bool slowTrailers = false,
+  List<FakePlayerEngine>? engines,
+}) async {
+  final items = [_movie, _fresh, _show, _episode(1), _episode(2)];
+  final progress = [
+    Progress(
+      itemId: 'm-alpha',
+      positionMs: 25 * 60000,
+      durationMs: 100 * 60000,
+      updatedAt: _now,
+    ),
+    Progress(
+      itemId: 'e-cosmos-2',
+      positionMs: 10 * 60000,
+      durationMs: 40 * 60000,
+      updatedAt: _now.subtract(const Duration(hours: 3)),
+    ),
+  ];
+  final lib = slowTrailers
+      ? _SlowTrailers(items, progress: progress)
+      : FakeLibrary.items(items, progress: progress);
   lib.onlineTrailers['m-alpha'] = _youtube;
   final s = AppServices(
     library: lib,
     secureStore: MemorySecureStore(),
-    playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+    playerEngineFactory: ({bool video = true}) {
+      final e = FakePlayerEngine();
+      engines?.add(e);
+      return e;
+    },
     clock: () => _now,
   );
   await s.init();
@@ -403,6 +439,118 @@ void main() {
     await t.tap(_key('item-menu-goToShow'));
     await settle(t, 8);
     expect(find.byType(ShowDetailScreen), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('an episode: the lifted preview opens its show', (t) async {
+    final (s, _) = await _services();
+    await _pump(t, s, section: Section.home);
+    final card = _key('continue-e-cosmos-2');
+    await t.ensureVisible(card);
+    await settle(t, 2);
+    await t.longPress(
+      find.descendant(of: card, matching: find.byType(KFocusable)).first,
+    );
+    await settle(t, 6);
+    await t.tap(_key('long-press-menu-preview'));
+    await settle(t, 8);
+    // The show's page at the episode's season, not a movie page.
+    expect(find.byType(ShowDetailScreen), findsOneWidget);
+    expect(find.byType(MovieDetailScreen), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('an episode without its show at hand: the preview finds it', (
+    t,
+  ) async {
+    final (s, _) = await _services();
+    await _pump(
+      t,
+      s,
+      ff: FormFactor.desktop,
+      size: const Size(1280, 800),
+      dpr: 1,
+    );
+    await _openFor(t, _episode(1));
+    await t.tap(_key('long-press-menu-preview'));
+    await settle(t, 8);
+    expect(find.byType(ShowDetailScreen), findsOneWidget);
+    expect(find.byType(MovieDetailScreen), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('an episode: «Mark as watched» marks only that episode', (
+    t,
+  ) async {
+    final (s, lib) = await _services();
+    await _pump(
+      t,
+      s,
+      ff: FormFactor.desktop,
+      size: const Size(1280, 800),
+      dpr: 1,
+    );
+    await _openFor(t, _episode(2), show: _show);
+    await t.tap(_key('item-menu-markWatched'));
+    await settle(t, 6);
+    expect((await lib.progress('e-cosmos-2'))?.watched, isTrue);
+    expect((await lib.progress('e-cosmos-1'))?.watched, isNot(isTrue));
+    expect((await lib.progress('s-cosmos'))?.watched, isNot(isTrue));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('an episode: «Resume» starts from the saved position', (t) async {
+    final engines = <FakePlayerEngine>[];
+    final (s, _) = await _services(engines: engines);
+    await _pump(
+      t,
+      s,
+      ff: FormFactor.desktop,
+      size: const Size(1280, 800),
+      dpr: 1,
+    );
+    await _openFor(t, _episode(2), show: _show);
+    await t.tap(_key('item-menu-play'));
+    await settle(t, 8);
+    final opens = [
+      for (final e in engines) ...e.calls.where((c) => c.startsWith('open:')),
+    ];
+    // open:<uris>:<index>:<start ms>:<play> — 10 min in.
+    expect(opens, isNotEmpty);
+    expect(opens.first.split(':')[3], '${10 * 60000}');
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+  });
+
+  testWidgets('«Trailer» on a slow network: a note, one lookup, one player', (
+    t,
+  ) async {
+    final (s, lib) = await _services(slowTrailers: true);
+    final slow = lib as _SlowTrailers;
+    await _pump(
+      t,
+      s,
+      ff: FormFactor.desktop,
+      size: const Size(1280, 800),
+      dpr: 1,
+    );
+    await _openFor(t, _movie);
+    await t.tap(_key('item-menu-trailer'));
+    await settle(t, 4);
+    // The pick is not a dead tap: a note while the lookup runs.
+    expect(find.text(l.libraryMenuTrailerSearching), findsOneWidget);
+    // Picked again before the first lookup ends: nothing new starts.
+    await _openFor(t, _movie);
+    await t.tap(_key('item-menu-trailer'));
+    await settle(t, 4);
+    expect(slow.lookups, 1);
+    slow.gate.complete();
+    await settle(t, 6);
+    expect(platform.opened, [Uri.parse(_youtube.url!)]);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });

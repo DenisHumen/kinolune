@@ -3261,6 +3261,10 @@
   "@libraryMenuTrailer": {
     "description": "Long-press menu: quick button that plays the trailer full screen."
   },
+  "libraryMenuTrailerSearching": "Looking for the trailer…",
+  "@libraryMenuTrailerSearching": {
+    "description": "Long-press menu: snack bar while «Trailer» looks for one."
+  },
   "libraryMenuUnfavorite": "Remove from favorites",
   "libraryMovieCount": "{count, plural, one{{count} title} other{{count} titles}}",
   "@libraryMovieCount": {

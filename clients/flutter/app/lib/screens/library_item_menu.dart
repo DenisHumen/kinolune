@@ -20,11 +20,13 @@
 // the source's trash by default) after a confirmation that lists them; it
 // is not shown when the source is read only or the library cannot delete.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_library/pa_library.dart'
-    show LibraryWatchMarks, watchMarksOf;
+    show LibraryWatchMarks, Trailer, watchMarksOf;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -172,10 +174,19 @@ Future<void> showLibraryItemMenu(
     context,
     label: l.commonCardMenuLabel(item.title),
     origin: position,
-    onPreviewTap: () => openItem(context, item),
+    // The card that rose: an episode's opens its show at its season, like
+    // «Details».
+    onPreviewTap: () =>
+        unawaited(_openDetails(context, services.library, item, show)),
     preview: LongPressMenuPreview(
       art: Artwork(
-        url: item.backdropUrl ?? item.posterUrl,
+        // The art of the card it rose from: an episode without its own
+        // still shows its show's (home_feed, home_screen).
+        url:
+            item.backdropUrl ??
+            show?.backdropUrl ??
+            item.posterUrl ??
+            show?.posterUrl,
         seed: item.id,
         style: ArtStyle.backdrop,
         title: item.title,
@@ -262,7 +273,7 @@ Future<void> showLibraryItemMenu(
     case LibraryItemAction.traktWatchlist:
       await _setTraktWatchlist(context, trakt, item, !listed);
     case LibraryItemAction.details:
-      openItem(context, item, show: show);
+      await _openDetails(context, services.library, item, show);
     case LibraryItemAction.goToShow:
       await _openShow(context, services.library, item, show);
     case LibraryItemAction.trailer:
@@ -302,19 +313,57 @@ Future<void> _playTrailer(
 ) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final settings = await TrailerSettings.read(services.preferences);
-  final trailer = await findTrailer(
-    services,
-    item,
-    language: language,
-    internet: settings.internet,
+  // A second pick while the first lookup runs starts nothing: one player.
+  if (!_trailerLookups.add(item.id)) return;
+  // The lookup may reach the internet: say it runs, so the pick is not a
+  // dead tap on a slow network or a TV.
+  final searching = messenger?.showSnackBar(
+    SnackBar(content: Text(l.libraryMenuTrailerSearching)),
   );
+  Trailer? trailer;
+  try {
+    final settings = await TrailerSettings.read(services.preferences);
+    trailer = await findTrailer(
+      services,
+      item,
+      language: language,
+      internet: settings.internet,
+    ).timeout(_trailerTimeout, onTimeout: () => null);
+  } finally {
+    _trailerLookups.remove(item.id);
+    searching?.close();
+  }
   if (!context.mounted) return;
   if (trailer == null) {
     messenger?.showSnackBar(SnackBar(content: Text(l.libraryMenuNoTrailer)));
     return;
   }
   await openTrailerFullScreen(context, item, trailer, language: language);
+}
+
+/// Items whose trailer is being looked up (UI-063).
+final _trailerLookups = <String>{};
+
+/// How long «Trailer» waits for a lookup before saying there is none.
+const _trailerTimeout = Duration(seconds: 15);
+
+/// «Details» and the lifted preview: the page of [item]; an episode's opens
+/// its show at its season (its show read when the row did not carry it).
+Future<void> _openDetails(
+  BuildContext context,
+  Library library,
+  LibraryItem item,
+  LibraryItem? show,
+) async {
+  var target = show;
+  if (item.kind == ItemKind.episode && target == null && item.showId != null) {
+    try {
+      target = await library.item(item.showId!);
+    } catch (e) {
+      debugPrint('Show of ${item.id} not read: $e');
+    }
+  }
+  if (context.mounted) openItem(context, item, show: target);
 }
 
 /// «Go to show» of an episode: the page of its show.
