@@ -2,7 +2,15 @@
 // TV-007: Detail of a movie, show or episode: backdrop hero with a
 // darkening gradient, title, facts, overview and actions; a show gets
 // season tabs and the episodes of the selected season.
+// TV-009: Play/Resume opens the player (PlayerView) over the app; a show
+// plays the first episode of the selected season.
 import SwiftUI
+
+/// An item the player is open for (`fullScreenCover(item:)`).
+struct PlayRequest: Identifiable, Equatable {
+    var itemID: String
+    var id: String { itemID }
+}
 
 struct ItemDetailView: View {
     let id: String
@@ -16,7 +24,8 @@ struct ItemDetailView: View {
     @State private var genres: [String] = []
     @State private var seasons: [SeasonGroup] = []
     @State private var selectedSeason: Int?
-    @State private var showPlaybackNote = false
+    @State private var playing: PlayRequest?
+    @State private var noPlayer = false
     @FocusState private var focusedSeason: Int?
 
     var body: some View {
@@ -42,10 +51,35 @@ struct ItemDetailView: View {
         .background(alignment: .top) { HeroBackdrop(item: item, height: 900) }
         .background(Theme.Color.bgBase.ignoresSafeArea())
         .task(id: id) { await load() }
-        .alert("Playback is not available on Apple TV yet", isPresented: $showPlaybackNote) {
+        .fullScreenCover(item: $playing, onDismiss: {
+            // The player saved the position: new Resume, Continue Watching.
+            Task {
+                let season = selectedSeason
+                await load()
+                if let season, seasons.contains(where: { $0.number == season }) { selectedSeason = season }
+                await browse.load()
+            }
+        }) { request in
+            if let library = browse.playback {
+                PlayerView(itemID: request.itemID, library: library)
+            }
+        }
+        .alert("This library can't play here", isPresented: $noPlayer) {
             Button("OK", role: .cancel) {}
-        } message: {
-            Text("The player for Apple TV is being built. Play this title on another device for now.")
+        }
+    }
+
+    private func play(_ item: TVItem) {
+        guard browse.playback != nil else {
+            noPlayer = true
+            return
+        }
+        if item.kind == .show {
+            let season = seasons.first { $0.number == selectedSeason } ?? seasons.first
+            guard let first = season?.episodes.first else { return }
+            playing = PlayRequest(itemID: first.id)
+        } else {
+            playing = PlayRequest(itemID: item.id)
         }
     }
 
@@ -119,9 +153,9 @@ struct ItemDetailView: View {
     private func actions(_ item: TVItem) -> some View {
         HStack(spacing: 30) {
             Button {
-                showPlaybackNote = true
+                play(item)
             } label: {
-                Label(playTitle(item), systemImage: "play.fill")
+                Label(LocalizedStringKey(playTitle(item)), systemImage: "play.fill")
                     .padding(.horizontal, 20)
             }
             .accessibilityIdentifier("detail-play")

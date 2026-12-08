@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // TV-006: destination of an AppRoute. TV-007: Detail of an item; a season
 // route opens the show's Detail with that season selected. TV-011: Status.
+// TV-008/TV-009: Sources.
 import SwiftUI
 
 struct RouteView: View {
     let route: AppRoute
+    @EnvironmentObject private var browse: BrowseModel
 
     var body: some View {
         switch route {
@@ -14,6 +16,8 @@ struct RouteView: View {
             ItemDetailView(id: showID, initialSeason: number)
         case .status:
             StatusView()
+        case .sources:
+            SourcesView(library: browse.playback)
         }
     }
 }
