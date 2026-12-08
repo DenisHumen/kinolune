@@ -23,7 +23,9 @@
 //   `main`, a second start hands it to the running window and quits (the
 //   runner, channel `app.kinolune/links`);
 // * macOS — `application(_:open:)` of the AppDelegate (Info.plist
-//   `CFBundleURLTypes`), the same channel.
+//   `CFBundleURLTypes`), the same channel;
+// * iOS and iPadOS — the scene delegate (`CFBundleURLTypes`, files from
+//   «Files» via `CFBundleDocumentTypes`, UI-038), the same channel.
 
 import 'dart:async';
 import 'dart:io';
@@ -471,4 +473,8 @@ class LaunchLinks {
 
 /// Whether this platform gets its links through [LaunchLinks].
 bool get launchLinksPlatform =>
-    !kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
+    !kIsWeb &&
+    (Platform.isLinux ||
+        Platform.isWindows ||
+        Platform.isMacOS ||
+        Platform.isIOS);

@@ -35,6 +35,13 @@ on:
       - "design/fonts/**"
       - "design/scripts/fonts-fetch.mjs"
       - "packaging/app/**"
+      # BUG-094: packaging/app/ios/mpv-frameworks.sh wraps libmpv with it.
+      - "clients/apple/MPVLGPL/scripts/**"
+      # BUG-094: the iOS app embeds libmpv from libmpv.yml (its recipes too).
+      - ".github/workflows/libmpv.yml"
+      - "tools/mpv/**"
+      - "tools/ffmpeg/**"
+      - "tools/ci/prebuilt.sh"
       # Read by test/settings_about_test.dart.
       - "docs/legal/privacy-policy.md"
       - "tools/ci/flutter_impacted.py"
@@ -48,6 +55,11 @@ on:
       - "design/fonts/**"
       - "design/scripts/fonts-fetch.mjs"
       - "packaging/app/**"
+      - "clients/apple/MPVLGPL/scripts/**"
+      - ".github/workflows/libmpv.yml"
+      - "tools/mpv/**"
+      - "tools/ffmpeg/**"
+      - "tools/ci/prebuilt.sh"
       - ".github/workflows/flutter.yml"
       # Rust core only: the real-core tests (see the header). Not on PRs.
       - "core/crates/**"
@@ -109,7 +121,7 @@ jobs:
         # unclear (no parent, git error) keeps the full suite.
         run: |
           if changed=$(git diff --name-only --no-renames HEAD^1 HEAD) && [ -n "$changed" ] &&
-             ! grep -qE '^(clients/flutter/|design/flutter/|design/fonts/|design/scripts/fonts-fetch\.mjs$|packaging/app/|\.github/workflows/flutter\.yml$)' <<<"$changed"; then
+             ! grep -qE '^(clients/flutter/|design/flutter/|design/fonts/|design/scripts/fonts-fetch\.mjs$|packaging/app/|clients/apple/MPVLGPL/scripts/|tools/mpv/|tools/ffmpeg/|tools/ci/prebuilt\.sh$|\.github/workflows/(flutter|libmpv)\.yml$)' <<<"$changed"; then
             echo "rust_only=true" >> "$GITHUB_OUTPUT"
             echo "Rust-only push: real-core tests only."
           fi
@@ -445,10 +457,97 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # BUG-094: our LGPL-2.1 libmpv for iOS (device and simulator), prebuilt or
+  # cached by recipe hash (ADR-0119): unchanged recipes only re-check licences.
+  libmpv-ios:
+    needs: discover
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    uses: ./.github/workflows/libmpv.yml
+    with:
+      ios_only: true
+
+  ios:
+    name: iOS build smoke (${{ matrix.flavor }}, no codesign)
+    needs: [discover, libmpv-ios]
+    # UI-038: the iOS and iPadOS runner builds for a device without signing,
+    # both flavors. Same gate as the Linux and Android smokes. BUG-094: with
+    # our libmpv as Mpv.xcframework (media_kit_libs_ios_video).
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    # Xcode 26 (iOS 26 SDK): workmanager_apple 0.9 uses BGContinuedProcessingTask,
+    # which Xcode 16 on macos-15 does not have (same reason as release-app.yml).
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [store, full]
+    env:
+      CARGO_KINOLUNE_FLAVOR: ${{ matrix.flavor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: |
+          # pa_design ships Inter outside git; the app and package need it to build.
+          if [ -f "$GITHUB_WORKSPACE/design/scripts/fonts-fetch.mjs" ]; then (cd "$GITHUB_WORKSPACE" && node design/scripts/fonts-fetch.mjs); fi
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Rust toolchain for the core (pa_core Native Assets)
+        working-directory: core/crates/pa-frb
+        # aarch64-apple-ios comes from the crate's rust-toolchain.toml.
+        run: rustup toolchain install
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: libmpv-ios-*
+          path: ${{ runner.temp }}/libmpv
+      - name: Our libmpv as iOS xcframeworks (BUG-094)
+        run: |
+          # media_kit_libs_ios_video embeds them; without them the app would
+          # build with media_kit_video's stub and no player.
+          packaging/app/ios/mpv-frameworks.sh clients/flutter/packages/media_kit_libs_ios_video/ios/Frameworks \
+            "$RUNNER_TEMP/libmpv/libmpv-ios-arm64" "$RUNNER_TEMP/libmpv/libmpv-ios-sim-arm64"
+      - name: flutter build ios --no-codesign
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          xcodebuild -version
+          flutter pub get
+          # GitHub release downloads in build hooks can fail with 618: retry.
+          for try in 1 2 3; do
+            flutter build ios --debug --no-codesign --dart-define=KINOLUNE_FLAVOR="$CARGO_KINOLUNE_FLAVOR" && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::flutter build failed, retry $try"; sleep 30
+          done
+      - name: Info.plist has the links, files and «Files» keys
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          plist=build/ios/iphoneos/Runner.app/Info.plist
+          for key in CFBundleURLTypes CFBundleDocumentTypes UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace NSLocalNetworkUsageDescription; do
+            /usr/libexec/PlistBuddy -c "Print :$key" "$plist" >/dev/null || { echo "::error::$key missing in $plist"; exit 1; }
+          done
+          find build/ios/iphoneos/Runner.app -name 'pa_frb*' -o -name 'libpa_frb*' | grep -q . || { echo "::error::the Rust core is not bundled"; exit 1; }
+      - name: libmpv is embedded and LGPL-only (BUG-094)
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          fw=build/ios/iphoneos/Runner.app/Frameworks
+          for f in Mpv Avcodec Avfilter Avformat Avutil Swresample Swscale; do
+            [ -f "$fw/$f.framework/$f" ] || { echo "::error::$f.framework is not embedded"; exit 1; }
+          done
+          otool -L build/ios/iphoneos/Runner.app/Frameworks/media_kit_video.framework/media_kit_video | grep -q '@rpath/Mpv.framework/Mpv' \
+            || { echo "::error::media_kit_video is the stub (does not link Mpv.framework)"; exit 1; }
+          # Store profile: LGPL-2.1 only, no GPL/nonfree or LGPL-3.0 FFmpeg.
+          "$GITHUB_WORKSPACE/clients/apple/AlphaPlayerKit/scripts/check-license.sh" binary --store build/ios/iphoneos
+
   flutter-green:
     name: flutter-green
     if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    needs: [discover, check, app-tests, linux, android]
+    needs: [discover, check, app-tests, linux, android, libmpv-ios, ios]
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5

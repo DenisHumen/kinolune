@@ -95,7 +95,14 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // UI-022: `kinolune://` links and files of the command line (desktop).
   LaunchLinks.initial = args;
-  ensurePaPlayerInitialized();
+  try {
+    ensurePaPlayerInitialized();
+  } on Exception catch (e) {
+    // BUG-094: a build without libmpv (iOS without Mpv.framework) still
+    // opens the library; PlayerScreen says playback is unavailable and
+    // goes back (paPlayerAvailable) instead of the red error screen.
+    debugPrint('Player unavailable: $e');
+  }
   registerAppLicenses();
   // BUG-026: a screen that fails to build inside an ErrorBoundary shows an
   // error with «Повторить» / «Назад», not a gray window.
@@ -659,8 +666,9 @@ BuildInfo _coreBuildInfo() {
   }
 }
 
-/// Opens the core's secret store: the platform store on Android, else the
-/// OS keychain with the encrypted-file fallback (CORE-007). The core bounds
+/// Opens the core's secret store: the platform store on Android and iOS
+/// (UI-038), else the OS keychain with the encrypted-file fallback
+/// (CORE-007). The core bounds
 /// the keychain with deadlines, so a locked or silent keyring costs a few
 /// seconds at most and never hangs the start.
 Future<SecretStorageInfo> _openCoreSecrets(String dataDir) async {

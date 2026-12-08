@@ -35,7 +35,9 @@ on:
   # Linux, Windows and Android (macOS-only dry runs of the app, PKG-019;
   # apple-core.yml for AlphaPlayerKit's xcframeworks, PLAY-APL-013); `windows_only`
   # builds only Windows x86_64 and the sources (Windows-only dry runs, PKG-020);
-  # `linux_only` only Linux (x86_64, arm64) and the sources (the Linux update test, PKG-024).
+  # `linux_only` only Linux (x86_64, arm64) and the sources (the Linux update test, PKG-024);
+  # `ios_only` only ios-arm64, ios-sim-arm64 and the sources (flutter.yml's
+  # iOS app build, BUG-094).
   # prebuilt.yml (CI-008): `publish` also uploads every new build (and the
   # sources) as `prebuilt-*` workflow artifacts for the release `prebuilt`.
   workflow_call:
@@ -53,6 +55,9 @@ on:
         type: boolean
         default: false
       linux_only:
+        type: boolean
+        default: false
+      ios_only:
         type: boolean
         default: false
 
@@ -142,7 +147,7 @@ jobs:
           if-no-files-found: error
 
   docker:
-    if: ${{ !inputs.apple_only && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ !inputs.apple_only && !inputs.ios_only && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: ${{ matrix.target }}
     needs: sources
     # linux-arm64 natively on GitHub's free arm64 runner, no emulation (PKG-026).
@@ -252,7 +257,7 @@ jobs:
           if-no-files-found: error
 
   android:
-    if: ${{ !inputs.apple_only && !inputs.windows_only && !inputs.linux_only && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ !inputs.apple_only && !inputs.windows_only && !inputs.linux_only && !inputs.ios_only && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     name: ${{ matrix.target }}
     needs: sources
     runs-on: ubuntu-24.04
@@ -382,7 +387,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(inputs.release && '["macos-arm64","macos-x86_64"]' || '["macos-arm64","macos-x86_64","ios-arm64","ios-sim-arm64","tvos-arm64","tvos-sim-arm64"]') }}
+        target: ${{ fromJSON(inputs.ios_only && '["ios-arm64","ios-sim-arm64"]' || inputs.release && '["macos-arm64","macos-x86_64"]' || '["macos-arm64","macos-x86_64","ios-arm64","ios-sim-arm64","tvos-arm64","tvos-sim-arm64"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
