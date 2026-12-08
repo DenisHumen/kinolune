@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// LIB-029: «Удалить» of a movie, a show and a season. On a phone, a
+// computer and a TV: the entry of the item menu, the confirmation that
+// lists the files (a long group collapsed into «и ещё N»), «В корзину»
+// and «Удалить насовсем» calling the library with the right flag, the
+// library refreshed and the page of a gone item closed, no entry for a
+// read-only source or a kid profile, focus on «Отмена» on a TV.
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/library_item_menu.dart';
+import 'package:kinolune/screens/media_delete_ui.dart';
+import 'package:kinolune/screens/movie_detail_screen.dart';
+import 'package:kinolune/screens/show_detail_screen.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/secure_store.dart';
+import 'package:kinolune/shell/app_shell.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/testing.dart';
+
+import 'support/test_app.dart';
+
+final _now = DateTime(2026, 11, 14, 12);
+
+final _movie = LibraryItem(
+  id: 'm-alpha',
+  kind: ItemKind.movie,
+  title: 'Alpha Station',
+  year: 1995,
+  filePath: '/media/Movies/Alpha Station/Alpha Station.mkv',
+  durationMs: 100 * 60000,
+  addedAt: _now.subtract(const Duration(days: 9)),
+);
+
+final _show = LibraryItem(
+  id: 's-cosmos',
+  kind: ItemKind.show,
+  title: 'Cosmos Bay',
+  year: 2019,
+  filePath: '/media/Shows/Cosmos Bay',
+  addedAt: _now.subtract(const Duration(days: 30)),
+);
+
+LibraryItem _episode(int season, int n) => LibraryItem(
+  id: 'e-cosmos-$season-$n',
+  kind: ItemKind.episode,
+  title: 'Episode $n',
+  showId: _show.id,
+  season: season,
+  episode: n,
+  filePath: '/media/Shows/Cosmos Bay/Season $season/S0${season}E0$n.mkv',
+  durationMs: 40 * 60000,
+  addedAt: _now.subtract(const Duration(days: 30)),
+);
+
+enum _Device {
+  phone(FormFactor.phone, Size(390, 844), 2),
+  desktop(FormFactor.desktop, Size(1280, 800), 1),
+  tv(FormFactor.tv, Size(1920, 1080), 1);
+
+  const _Device(this.ff, this.size, this.dpr);
+  final FormFactor ff;
+  final Size size;
+  final double dpr;
+}
+
+Future<(AppServices, FakeLibrary)> _services({bool kid = false}) async {
+  final lib = FakeLibrary.items([
+    _movie,
+    _show,
+    _episode(1, 1),
+    _episode(1, 2),
+    _episode(2, 1),
+  ]);
+  final s = AppServices(
+    library: lib,
+    secureStore: MemorySecureStore(),
+    playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+    clock: () => _now,
+    profileStore: kid
+        ? FakeProfiles(
+            profiles: const [
+              LibraryProfile(id: 1, syncId: 'p-mia', name: 'Mia', isKid: true),
+            ],
+          )
+        : null,
+  );
+  await s.init();
+  s.locale.value = const Locale('en');
+  return (s, lib);
+}
+
+Future<void> _pump(WidgetTester t, AppServices s, _Device d) async {
+  setSurface(t, d.size, dpr: d.dpr);
+  await t.pumpWidget(testApp(s, formFactor: d.ff, section: Section.movies));
+  await settle(t, 8);
+}
+
+Finder _key(String k) => find.byKey(ValueKey(k));
+
+Future<void> _openMenu(WidgetTester t, LibraryItem item) async {
+  final context = t.element(find.byType(AppShell));
+  showLibraryItemMenu(context, item, position: const Offset(100, 100));
+  await settle(t, 8);
+}
+
+Future<void> _push(WidgetTester t, Widget page) async {
+  final context = t.element(find.byType(AppShell));
+  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  await settle(t, 10);
+}
+
+Future<void> _tapEntry(WidgetTester t) async {
+  final entry = _key('item-menu-deleteMedia');
+  await t.ensureVisible(entry);
+  await settle(t, 2);
+  await t.tap(entry);
+  await settle(t, 8);
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+  final l = lookupAppLocalizations(const Locale('en'));
+
+  for (final d in _Device.values) {
+    testWidgets('${d.name}: the menu entry, the list of files, to the trash', (
+      t,
+    ) async {
+      final (s, lib) = await _services();
+      lib.deleteSatellites['m-alpha'] = [
+        'media/Movies/Alpha Station/Alpha Station.en.srt',
+        'media/Movies/Alpha Station/Alpha Station.nfo',
+      ];
+      await _pump(t, s, d);
+      await _openMenu(t, _movie);
+      expect(_key('item-menu-deleteMedia'), findsOneWidget);
+      expect(find.text(l.mediaDeleteAction), findsOneWidget);
+      await _tapEntry(t);
+
+      expect(find.byKey(mediaDeleteDialogKey), findsOneWidget);
+      expect(find.text(l.mediaDeleteTitle('Alpha Station')), findsOneWidget);
+      expect(
+        find.text('media/Movies/Alpha Station/Alpha Station.mkv'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('media/Movies/Alpha Station/Alpha Station.nfo'),
+        findsOneWidget,
+      );
+      expect(_key('media-delete-group-media'), findsOneWidget);
+      expect(_key('media-delete-group-satellite'), findsOneWidget);
+      expect(find.text(l.mediaDeleteTrashNote), findsOneWidget);
+      if (d == _Device.tv) {
+        // The remote starts on «Cancel», not on a delete.
+        final focused = FocusManager.instance.primaryFocus!.context!;
+        expect(
+          find
+              .ancestor(
+                of: find.byElementPredicate((e) => e == focused),
+                matching: find.byKey(mediaDeleteCancelKey),
+              )
+              .evaluate()
+              .isNotEmpty,
+          isTrue,
+        );
+        // OK on it closes without deleting.
+        await t.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(t, 6);
+        expect(find.byKey(mediaDeleteDialogKey), findsNothing);
+        expect(lib.deleteCalls, isEmpty);
+        await _openMenu(t, _movie);
+        await _tapEntry(t);
+      }
+
+      await t.tap(find.byKey(mediaDeleteTrashKey));
+      await settle(t, 8);
+      expect(lib.deleteCalls, [
+        (['m-alpha'], false),
+      ]);
+      expect(await lib.item('m-alpha'), isNull);
+      expect(find.text(l.mediaDeleteTrashed), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await settle(t, 2);
+    });
+  }
+
+  testWidgets('«Delete permanently» passes permanent', (t) async {
+    final (s, lib) = await _services();
+    await _pump(t, s, _Device.desktop);
+    await _openMenu(t, _movie);
+    await _tapEntry(t);
+    await t.tap(find.byKey(mediaDeletePermanentKey));
+    await settle(t, 8);
+    expect(lib.deleteCalls, [
+      (['m-alpha'], true),
+    ]);
+    expect(find.text(l.mediaDeleteDone), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a long group is collapsed into «and N more»', (t) async {
+    final (s, lib) = await _services();
+    lib.deleteSatellites['m-alpha'] = [
+      for (var i = 0; i < 8; i++) 'media/Movies/Alpha Station/extra-$i.srt',
+    ];
+    await _pump(t, s, _Device.phone);
+    await _openMenu(t, _movie);
+    await _tapEntry(t);
+    expect(find.text('media/Movies/Alpha Station/extra-4.srt'), findsOneWidget);
+    expect(find.text('media/Movies/Alpha Station/extra-5.srt'), findsNothing);
+    expect(find.text(l.mediaDeleteMore(3)), findsOneWidget);
+    await t.tap(find.byKey(mediaDeleteCancelKey));
+    await settle(t, 6);
+    expect(lib.deleteCalls, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a read-only source: no entry, no button', (t) async {
+    final (s, lib) = await _services();
+    lib.readOnlyItems.add('m-alpha');
+    await _pump(t, s, _Device.desktop);
+    await _openMenu(t, _movie);
+    expect(_key('item-menu-play'), findsOneWidget);
+    expect(_key('item-menu-deleteMedia'), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
+    await _push(t, MovieDetailScreen(item: _movie));
+    expect(find.byKey(detailPlayKey), findsOneWidget);
+    expect(find.byKey(detailDeleteKey), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a kid profile: no entry', (t) async {
+    final (s, _) = await _services(kid: true);
+    expect(s.profileControl.restricted, isTrue);
+    await _pump(t, s, _Device.phone);
+    await _openMenu(t, _movie);
+    expect(_key('item-menu-play'), findsOneWidget);
+    expect(_key('item-menu-deleteMedia'), findsNothing);
+    await t.binding.handlePopRoute();
+    await settle(t, 6);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the movie page: delete closes the page', (t) async {
+    final (s, lib) = await _services();
+    await _pump(t, s, _Device.desktop);
+    await _push(t, MovieDetailScreen(item: _movie));
+    final button = find.byKey(detailDeleteKey);
+    await t.ensureVisible(button);
+    await settle(t, 2);
+    await t.tap(button);
+    await settle(t, 8);
+    await t.tap(find.byKey(mediaDeleteTrashKey));
+    await settle(t, 10);
+    expect(lib.deleteCalls.single.$1, ['m-alpha']);
+    expect(find.byType(MovieDetailScreen), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the show page: a season, then the whole show', (t) async {
+    final (s, lib) = await _services();
+    await _pump(t, s, _Device.desktop);
+    await _push(t, ShowDetailScreen(show: _show, initialSeason: 1));
+
+    // The season tab: its episodes only, the page stays.
+    final season = find.byKey(showSeasonDeleteKey);
+    await t.ensureVisible(season);
+    await settle(t, 2);
+    await t.tap(season);
+    await settle(t, 8);
+    expect(find.textContaining('S01E01.mkv'), findsOneWidget);
+    expect(find.textContaining('S02E01.mkv'), findsNothing);
+    await t.tap(find.byKey(mediaDeleteTrashKey));
+    await settle(t, 10);
+    expect(lib.deleteCalls.single.$1, ['e-cosmos-1-1', 'e-cosmos-1-2']);
+    expect(await lib.item('e-cosmos-1-1'), isNull);
+    expect(await lib.item('e-cosmos-2-1'), isNotNull);
+    expect(find.byType(ShowDetailScreen), findsOneWidget);
+
+    // One season left: no season entry, the show goes with the page.
+    expect(find.byKey(showSeasonDeleteKey), findsNothing);
+    final whole = find.byKey(detailDeleteKey);
+    await t.ensureVisible(whole);
+    await settle(t, 2);
+    await t.tap(whole);
+    await settle(t, 8);
+    await t.tap(find.byKey(mediaDeleteTrashKey));
+    await settle(t, 10);
+    expect(lib.deleteCalls.last.$1, ['s-cosmos']);
+    expect(await lib.item('s-cosmos'), isNull);
+    expect(find.byType(ShowDetailScreen), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('read-only found out on delete: a snackbar, nothing goes', (
+    t,
+  ) async {
+    final (s, lib) = await _services();
+    await _pump(t, s, _Device.phone);
+    await _openMenu(t, _movie);
+    await _tapEntry(t);
+    // The source turned read-only after the menu was opened.
+    lib.readOnlyItems.add('m-alpha');
+    await t.tap(find.byKey(mediaDeleteTrashKey));
+    await settle(t, 8);
+    expect(find.text(l.mediaDeleteReadOnly), findsOneWidget);
+    expect(await lib.item('m-alpha'), isNotNull);
+    await t.pumpWidget(const SizedBox());
+  });
+}
