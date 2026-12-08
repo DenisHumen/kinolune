@@ -79,10 +79,15 @@ struct HomeView: View {
                 .foregroundStyle(Theme.Color.textPrimary)
                 .accessibilityIdentifier(AppTab.home.screenID)
             if let hero = browse.home.hero {
-                Text(hero.title)
+                Text(hero.cardTitle)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(Theme.Color.textPrimary)
                     .lineLimit(1)
+                if let subtitle = hero.kind == .episode ? hero.cardSubtitle : nil {
+                    Text(subtitle)
+                        .font(.headline)
+                        .foregroundStyle(Theme.Color.textSecondary)
+                }
                 if let overview = hero.overview {
                     Text(overview)
                         .font(.body)
@@ -156,4 +161,10 @@ struct EmptyLibraryNote: View {
         }
         .padding(.top, 40)
     }
+}
+
+#Preview {
+    HomeView()
+        .environmentObject(BrowseModel { FixtureLibrary() })
+        .environmentObject(AppRouter())
 }

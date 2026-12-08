@@ -12,22 +12,26 @@ struct ArtworkImage: View {
     let placeholderIcon: PaIcon
 
     var body: some View {
-        ZStack {
-            Theme.Color.bgElevated2
-            placeholderIcon.image()
-                .resizable()
-                .scaledToFit()
-                .frame(width: 64, height: 64)
-                .foregroundStyle(Theme.Color.textTertiary)
-            if let url {
-                AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
+        // The colour takes the size it is given; the image only fills it
+        // (as an overlay a filled image cannot grow the frame).
+        Theme.Color.bgElevated2
+            .overlay {
+                placeholderIcon.image()
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 64, height: 64)
+                    .foregroundStyle(Theme.Color.textTertiary)
+            }
+            .overlay {
+                if let url {
+                    AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+                        if let image = phase.image {
+                            image.resizable().scaledToFill()
+                        }
                     }
                 }
             }
-        }
-        .clipped()
+            .clipped()
     }
 }
 
