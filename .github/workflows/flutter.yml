@@ -445,10 +445,66 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  ios:
+    name: iOS build smoke (${{ matrix.flavor }}, no codesign)
+    needs: discover
+    # UI-038: the iOS and iPadOS runner builds for a device without signing,
+    # both flavors. Same gate as the Linux and Android smokes.
+    if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    # Xcode 26 (iOS 26 SDK): workmanager_apple 0.9 uses BGContinuedProcessingTask,
+    # which Xcode 16 on macos-15 does not have (same reason as release-app.yml).
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [store, full]
+    env:
+      CARGO_KINOLUNE_FLAVOR: ${{ matrix.flavor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: |
+          # pa_design ships Inter outside git; the app and package need it to build.
+          if [ -f "$GITHUB_WORKSPACE/design/scripts/fonts-fetch.mjs" ]; then (cd "$GITHUB_WORKSPACE" && node design/scripts/fonts-fetch.mjs); fi
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Rust toolchain for the core (pa_core Native Assets)
+        working-directory: core/crates/pa-frb
+        # aarch64-apple-ios comes from the crate's rust-toolchain.toml.
+        run: rustup toolchain install
+      - name: flutter build ios --no-codesign
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          xcodebuild -version
+          flutter pub get
+          # GitHub release downloads in build hooks can fail with 618: retry.
+          for try in 1 2 3; do
+            flutter build ios --debug --no-codesign --dart-define=KINOLUNE_FLAVOR="$CARGO_KINOLUNE_FLAVOR" && break
+            [ "$try" = 3 ] && exit 1
+            echo "::warning::flutter build failed, retry $try"; sleep 30
+          done
+      - name: Info.plist has the links, files and «Files» keys
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          plist=build/ios/iphoneos/Runner.app/Info.plist
+          for key in CFBundleURLTypes CFBundleDocumentTypes UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace NSLocalNetworkUsageDescription; do
+            /usr/libexec/PlistBuddy -c "Print :$key" "$plist" >/dev/null || { echo "::error::$key missing in $plist"; exit 1; }
+          done
+          find build/ios/iphoneos/Runner.app -name 'pa_frb*' -o -name 'libpa_frb*' | grep -q . || { echo "::error::the Rust core is not bundled"; exit 1; }
+
   flutter-green:
     name: flutter-green
     if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    needs: [discover, check, app-tests, linux, android]
+    needs: [discover, check, app-tests, linux, android, ios]
     # Self-hosted runner for trusted events (ADR-0197, tools/ci/self-hosted/README.md).
     runs-on: ${{ vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON('["self-hosted","kinolune-175-pr"]') || vars.KINOLUNE_SELF_HOSTED == '1' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","kinolune-175-main"]') || 'ubuntu-24.04' }}
     timeout-minutes: 5
