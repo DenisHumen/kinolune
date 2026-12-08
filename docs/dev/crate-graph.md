@@ -318,7 +318,7 @@ flowchart LR
 | `pa-cloud` | `core/crates/pa-cloud` | 12 | Cloud storages as pa-vfs sources (NET-017): MEGA (own client of the JSON API, end-to-end decryption with AES-CTR at any offset, public links), Google Drive, OneDrive and Dropbox (OAuth 2.0 with PKCE as a public client, loopback redirect, read-only scopes) |
 | `pa-discovery` | `core/crates/pa-discovery` | 4 | LAN discovery over mDNS/DNS-SD: own servers, sync peers, SMB, WebDAV and NFS shares; platform browser hook (NET-009) |
 | `pa-dlna` | `core/crates/pa-dlna` | 4 | UPnP/DLNA media servers (NET-018): SSDP search on the LAN, device descriptions, ContentDirectory browse, and a server's folders as a read-only pa-vfs tree played through byte-range HTTP |
-| `pa-endpoints` | `core/crates/pa-endpoints` | 2 | Addresses of the project's own services in one place: kinolune.com subdomains, the discovery document of api.kinolune.com and the static hosting in use today (ADR-0226, SUB-034) |
+| `pa-endpoints` | `core/crates/pa-endpoints` | 2 | Addresses of the project's own services in one place: our domain's subdomains, the discovery document of the API and the static hosting in use today (ADR-0226, SUB-034) |
 | `pa-eval` | `tools/crates/pa-eval` | 2 | Offline eval runner for the recognition corpus: metrics, reports, regression check (META-003) |
 | `pa-ffi` | `core/crates/pa-ffi` | 3 | UniFFI facade of the project_alpha core: one API for Kotlin and Swift |
 | `pa-flavor` | `core/crates/pa-flavor` | 0 | Build flavors store and full (ADR-0007, CORE-013): cargo features, the workspace-wide Rust cfg and the runtime flavor query |
