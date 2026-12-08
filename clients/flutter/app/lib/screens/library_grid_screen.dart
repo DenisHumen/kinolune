@@ -7,11 +7,18 @@
 // v0 fallback (Rust core off) the filters are hidden.
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show PaAnimatedSwap, PaGlass, PaGlassLevel;
+    show
+        PaAnimatedSwap,
+        PaGlass,
+        PaGlassLevel,
+        PaGlassMode,
+        PaGlassSchemeLevel,
+        PaGlassSettings;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -1146,8 +1153,7 @@ class GlassPillSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = BorderRadius.circular(999);
-    return PaGlass(
-      level: PaGlassLevel.thin,
+    return FrostedSurface(
       borderRadius: shape,
       child: AnimatedContainer(
         duration: KMotion.focus,
@@ -1159,6 +1165,46 @@ class GlassPillSurface extends StatelessWidget {
           borderRadius: shape,
         ),
         child: child,
+      ),
+    );
+  }
+}
+
+/// Frosted glass for small controls with text (chips, the search field):
+/// the blur and tint of the `glass.<level>` tokens like [PaGlass], without
+/// its rim and sheen — on a 30 px chip they outweigh the label (and the
+/// contrast check reads them as the text colour). Opaque where [PaGlass] is
+/// (weak device, «Уменьшить прозрачность», high contrast).
+class FrostedSurface extends StatelessWidget {
+  const FrostedSurface({
+    super.key,
+    required this.borderRadius,
+    required this.child,
+    this.level = PaGlassLevel.thin,
+  });
+
+  final BorderRadius borderRadius;
+  final PaGlassLevel level;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = PaGlassSettings.schemeOf(context).level(level);
+    final opaque = PaGlassSettings.modeOf(context) == PaGlassMode.opaque;
+    final box = DecoratedBox(
+      decoration: BoxDecoration(
+        color: opaque ? t.fallback : t.tint,
+        borderRadius: borderRadius,
+      ),
+      child: child,
+    );
+    if (opaque) return box;
+    final sigma = PaGlass.sigmaOf(t.blur);
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+        child: box,
       ),
     );
   }
@@ -1199,7 +1245,6 @@ class PosterPlaque extends StatelessWidget {
                         url: item.backdropUrl ?? item.posterUrl,
                         seed: item.id,
                         style: ArtStyle.backdrop,
-                        title: item.title,
                       ),
                     ),
                   ),

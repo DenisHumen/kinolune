@@ -8,7 +8,6 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../../l10n/l10n.dart';
 import '../../platform/form_factor.dart';
@@ -1046,11 +1045,13 @@ class TwitchInfoCard extends StatelessWidget {
         right: d.pageInsets.right,
         bottom: d.rowGap,
       ),
-      // DSN-030: hints and placeholders sit on glass.
-      child: PaGlass(
-        level: PaGlassLevel.regular,
+      child: Container(
         padding: const EdgeInsets.all(14),
-        borderRadius: BorderRadius.circular(d.panelRadius),
+        decoration: BoxDecoration(
+          color: KColors.bgElevated,
+          borderRadius: BorderRadius.circular(d.panelRadius),
+          border: Border.all(color: KColors.stroke),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

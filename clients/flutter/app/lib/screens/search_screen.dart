@@ -12,7 +12,6 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -225,63 +224,52 @@ class _SearchScreenState extends State<SearchScreen> {
     final services = Services.of(context);
     final phone = d.isTv && _phoneInput(services);
 
+    // Half the field's height: a capsule (a larger radius makes the
+    // outline's arcs fall apart).
+    OutlineInputBorder capsule(BorderSide side) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(d.isTv ? 32 : 28),
+      borderSide: side,
+    );
     final field = Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: _fieldKey,
       child: ListenableBuilder(
         listenable: _text,
-        // DSN-030: a big capsule of liquid glass; the focus lights its rim.
-        builder: (context, _) => ListenableBuilder(
-          listenable: _field,
-          builder: (context, child) => AnimatedContainer(
-            duration: KMotion.focus,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                width: 2,
-                color: _field.hasFocus ? KColors.focusRing : Colors.transparent,
-              ),
+        // DSN-030: a big capsule; the theme's translucent fill and the
+        // light-accent focus rim (UI-021) keep the text legible on the
+        // page light.
+        builder: (context, _) => TextField(
+          key: const ValueKey('search-field-capsule'),
+          controller: _text,
+          focusNode: _field,
+          autofocus: d.isDesktop,
+          onChanged: search.update,
+          onSubmitted: _submit,
+          textInputAction: TextInputAction.search,
+          style: Theme.of(context).textTheme.bodyLarge,
+          decoration: InputDecoration(
+            border: capsule(BorderSide.none),
+            enabledBorder: capsule(BorderSide.none),
+            focusedBorder: capsule(
+              BorderSide(color: KColors.accentSoft, width: 2),
             ),
-            child: child,
-          ),
-          child: PaGlass(
-            key: const ValueKey('search-field-glass'),
-            level: PaGlassLevel.regular,
-            borderRadius: BorderRadius.circular(999),
-            child: TextField(
-              controller: _text,
-              focusNode: _field,
-              autofocus: d.isDesktop,
-              onChanged: search.update,
-              onSubmitted: _submit,
-              textInputAction: TextInputAction.search,
-              style: Theme.of(context).textTheme.titleMedium,
-              decoration: InputDecoration(
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(
-                  vertical: d.isTv ? 18 : 16,
-                ),
-                prefixIcon: Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
-                  child: Icon(Icons.search, color: KColors.textSecondary),
-                ),
-                hintText: l.searchHint,
-                suffixIcon: _text.text.isEmpty
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 6),
-                        child: IconButton(
-                          tooltip: l.commonClear,
-                          onPressed: _clear,
-                          icon: const Icon(Icons.close),
-                        ),
-                      ),
-              ),
+            contentPadding: EdgeInsets.symmetric(vertical: d.isTv ? 18 : 16),
+            prefixIcon: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 14, end: 6),
+              child: Icon(Icons.search, color: KColors.textSecondary),
             ),
+            hintText: l.searchHint,
+            suffixIcon: _text.text.isEmpty
+                ? null
+                : Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 6),
+                    child: IconButton(
+                      tooltip: l.commonClear,
+                      onPressed: _clear,
+                      icon: const Icon(Icons.close),
+                    ),
+                  ),
           ),
         ),
       ),
