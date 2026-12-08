@@ -45,6 +45,9 @@ final class LaunchLinks: NSObject {
   private var scoped: [URL] = []
 
   func attach(_ messenger: FlutterBinaryMessenger) {
+    // A new engine runs a new isolate: it does not listen until its own
+    // first `take`, so links wait in `pending` again (kept as they are).
+    dartListens = false
     let channel = FlutterMethodChannel(
       name: "app.kinolune/links", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
