@@ -23,7 +23,8 @@ ROADMAP = (
 class FakeRun:
     """Records commands; answers read-only ones from canned data."""
 
-    def __init__(self, prs=(), prs_after=None, heads="", fail=None, tmp="/nonexistent"):
+    def __init__(self, prs=(), prs_after=None, heads="", fail=None, tmp="/nonexistent",
+                 wt_head="main"):
         self.calls = []
         self.prs = list(prs)
         self.prs_after = prs_after
@@ -31,6 +32,7 @@ class FakeRun:
         self.fail = fail
         self.tmp = tmp
         self.pr_lists = 0
+        self.wt_head = wt_head
 
     def __call__(self, cmd, input=None):
         self.calls.append((cmd, input))
@@ -38,6 +40,8 @@ class FakeRun:
             raise claim.CommandError(cmd, 1, "boom")
         if cmd[:2] == ["git", "rev-parse"]:
             return f"{self.tmp}/.git\n"
+        if cmd[:1] == ["git"] and cmd[3:5] == ["rev-parse", "--abbrev-ref"]:
+            return self.wt_head + "\n"
         if cmd[:2] == ["git", "show"]:
             return ROADMAP
         if cmd[:2] == ["git", "ls-remote"]:
@@ -94,6 +98,8 @@ class RefusalTest(unittest.TestCase):
         self.assertEqual(claim.default_slug("Инструменты ROADMAP: `just roadmap lint` [cloud]"),
                          "roadmap-just-roadmap-lint")
         self.assertEqual(claim.default_slug("Только кириллица"), "work")
+        self.assertEqual(claim.default_slug("[P1] Crash on start"), "crash-on-start")
+        self.assertEqual(claim.default_slug("[P2] Windows: после BUG-025"), "windows-bug-025")
         self.assertEqual(claim.default_type("BUG-001"), "fix")
         self.assertIsNone(claim.default_scope("BUG-001"))
         self.assertEqual(claim.default_scope("PLAY-AND-001"), "play-and")
@@ -184,6 +190,9 @@ class ClaimTest(unittest.TestCase):
         code, out, _ = run_claim(fake, id_="bug-001", scope="lib", slug="crash", dry_run=True)
         self.assertEqual(code, claim.EXIT_OK)
         self.assertIn("fix/BUG-001-crash", out)
+        code, out, _ = run_claim(self.fake(), id_="BUG-001", scope="lib", dry_run=True)
+        self.assertIn("fix/BUG-001-crash-on-start", out)
+        self.assertNotIn("p1", out)
 
     def test_lost_race(self):
         other = {"number": 41, "title": "feat(repo): y [REPO-002]", "headRefName": "feat/REPO-002-y"}
@@ -200,6 +209,48 @@ class ClaimTest(unittest.TestCase):
         self.assertEqual(code, claim.EXIT_REFUSED)
         self.assertIn("claim failed", err)
         self.assertFalse(any(c[:3] == ["gh", "pr", "create"] for c, _ in fake.calls))
+
+    def test_pr_create_failure_then_rerun_resumes(self):
+        branch = "feat/REPO-002-add-roadmap-claim-tool"
+        wt = Path(self.tmp) / ".claude" / "worktrees" / "REPO-002"
+        fake = self.fake(fail=lambda c: c[:3] == ["gh", "pr", "create"])
+        code, _, err = run_claim(fake)
+        self.assertEqual(code, claim.EXIT_REFUSED)
+        self.assertIn("run the same claim command again", err)
+        self.assertIn(f"git push origin --delete {branch}", err)
+        # State after the failure: branch on origin, worktree on that branch.
+        wt.mkdir(parents=True)
+        heads = f"abc\trefs/heads/main\ndef\trefs/heads/{branch}\n"
+        fake = self.fake(heads=heads, wt_head=branch)
+        code, out, err = run_claim(fake)
+        self.assertEqual(code, claim.EXIT_OK, err)
+        self.assertIn("resuming", out)
+        cmds = fake.mutating()
+        self.assertEqual([c[:3] for c in cmds], [["gh", "pr", "create"]])
+        # Worktree removed meanwhile: it is recreated from the pushed branch.
+        wt.rmdir()
+        fake = self.fake(heads=heads)
+        code, _, err = run_claim(fake)
+        self.assertEqual(code, claim.EXIT_OK, err)
+        self.assertEqual(fake.mutating()[0],
+                         ["git", "worktree", "add", "-B", branch, str(wt), f"origin/{branch}"])
+        self.assertEqual(len(fake.mutating()), 2)
+
+    def test_resume_refuses_foreign_worktree_and_other_slug(self):
+        branch = "feat/REPO-002-add-roadmap-claim-tool"
+        heads = f"def\trefs/heads/{branch}\n"
+        wt = Path(self.tmp) / ".claude" / "worktrees" / "REPO-002"
+        wt.mkdir(parents=True)
+        fake = self.fake(heads=heads, wt_head="feat/OTHER-1-x")
+        code, _, err = run_claim(fake)
+        self.assertEqual(code, claim.EXIT_REFUSED)
+        self.assertIn("is not on", err)
+        self.assertEqual(fake.mutating(), [])
+        fake = self.fake(heads=heads)
+        code, _, err = run_claim(fake, slug="other", worktree=str(Path(self.tmp) / "x"))
+        self.assertEqual(code, claim.EXIT_REFUSED)
+        self.assertIn("rerun with the same --type/--slug", err)
+        self.assertEqual(fake.mutating(), [])
 
     def test_reads_file_instead_of_origin(self):
         path = Path(self.tmp) / "ROADMAP.md"

@@ -19,6 +19,12 @@ agents on different machines do not start the same task:
 4. look at the open PRs again: if another PR named the task first (two claims
    raced), say so and exit 3 — the later claimant closes its PR.
 
+A claim that failed after the push (say `gh pr create` hit a network error)
+leaves the remote branch without a PR. Running the same command again resumes
+it: when the only remote branch naming the task is exactly the planned branch
+and no open PR names the task, `claim` reuses that branch (and the worktree, if
+it is on that branch) and only opens the draft PR.
+
 Every `git` and `gh` call goes through one injectable `run` function, so the
 unit tests (test_claim.py) need neither git nor GitHub. `gh` gets argument
 lists, never a shell; the PR body goes through stdin.
@@ -74,16 +80,28 @@ class Plan:
     body: str
     commit_message: str
 
-    def commands(self) -> list[tuple[list[str], str | None]]:
-        """Mutating commands, in order, with their stdin."""
+    def commands(self, resume: bool = False,
+                 have_worktree: bool = False) -> list[tuple[list[str], str | None]]:
+        """Mutating commands, in order, with their stdin.
+
+        `resume`: the branch is already on origin (an earlier claim stopped
+        after the push), so only the worktree (when missing) and the PR remain.
+        """
         wt = str(self.worktree)
+        pr = (["gh", "pr", "create", "--draft", "--base", "main", "--head", self.branch,
+               "--title", self.title, "--body-file", "-"], self.body)
+        if resume:
+            out: list[tuple[list[str], str | None]] = []
+            if not have_worktree:
+                out.append((["git", "worktree", "add", "-B", self.branch, wt,
+                             f"origin/{self.branch}"], None))
+            return out + [pr]
         return [
             (["git", "worktree", "add", wt, "-b", self.branch, BASE], None),
             (["git", "-C", wt, "commit", "-q", "-s", "--allow-empty",
               "-m", self.commit_message], None),
             (["git", "-C", wt, "push", "-u", "origin", self.branch], None),
-            (["gh", "pr", "create", "--draft", "--base", "main", "--head", self.branch,
-              "--title", self.title, "--body-file", "-"], self.body),
+            pr,
         ]
 
 
@@ -139,9 +157,16 @@ def remote_branches(ls_remote: str) -> list[str]:
     return out
 
 
+#: Any bracketed tag in a title: `[cloud]`, a BUG priority `[P1]`, ...
+ANY_TAG_RE = re.compile(r"\[[^\]]*\]")
+
+
 def default_slug(title: str) -> str:
-    """ASCII words of the title (titles are mostly Russian), at most four."""
-    clean = roadmap.TITLE_TAG_RE.sub("", title)
+    """ASCII words of the title (titles are mostly Russian), at most four.
+
+    Bracketed tags (`[cloud]`, `[P2]`) are not part of the name.
+    """
+    clean = ANY_TAG_RE.sub("", title)
     words = re.findall(r"[a-z0-9]+", clean.lower())
     return "-".join(words[:4]) or "work"
 
@@ -221,26 +246,41 @@ def claim(args: argparse.Namespace, run: Runner = subprocess_run, out=sys.stdout
         if taken:
             pr = taken[0]
             return refuse(f"{task_id} is already in work: PR #{pr.get('number')} {pr.get('url', '')}")
-        branches = [b for b in remote_branches(run(["git", "ls-remote", "--heads", "origin"]))
-                    if branch_names_task(b, task_id)]
-        if branches:
-            return refuse(f"{task_id} already has a remote branch: {', '.join(branches)}")
-
         try:
             plan = make_plan(task, args, main_checkout)
         except ValueError as exc:
             return refuse(str(exc))
-        if plan.worktree.exists():
-            return refuse(f"worktree path exists: {plan.worktree}")
+
+        branches = [b for b in remote_branches(run(["git", "ls-remote", "--heads", "origin"]))
+                    if branch_names_task(b, task_id)]
+        # No open PR but our exact branch is on origin: an earlier claim
+        # stopped after the push. Finish it instead of refusing forever.
+        resume = branches == [plan.branch]
+        if branches and not resume:
+            return refuse(
+                f"{task_id} already has a remote branch without a PR: {', '.join(branches)}. "
+                "If it is left from your own failed claim, rerun with the same --type/--slug "
+                "to resume it, or delete it (git push origin --delete <branch>)"
+            )
+        have_worktree = plan.worktree.exists()
+        if have_worktree:
+            if not resume:
+                return refuse(f"worktree path exists: {plan.worktree}")
+            head = run(["git", "-C", str(plan.worktree), "rev-parse", "--abbrev-ref", "HEAD"])
+            if head.strip() != plan.branch:
+                return refuse(f"worktree path exists and is not on {plan.branch}: {plan.worktree}")
 
         if args.dry_run:
-            say(f"dry run: {task_id} can be claimed; would run:")
-            for cmd, stdin in plan.commands():
+            what = "resumed (branch already pushed)" if resume else "claimed"
+            say(f"dry run: {task_id} can be {what}; would run:")
+            for cmd, stdin in plan.commands(resume, have_worktree):
                 say("  " + " ".join(_quote(c) for c in cmd) + ("  < body" if stdin else ""))
             return EXIT_OK
 
+        if resume:
+            say(f"resuming the claim of {task_id}: {plan.branch} is on origin without a PR")
         url = ""
-        for cmd, stdin in plan.commands():
+        for cmd, stdin in plan.commands(resume, have_worktree):
             url = run(cmd, input=stdin) if stdin is not None else run(cmd)
         url = url.strip()
         say(f"claimed {task_id}: {url}")
@@ -258,6 +298,14 @@ def claim(args: argparse.Namespace, run: Runner = subprocess_run, out=sys.stdout
         return EXIT_OK
     except CommandError as exc:
         print(f"claim failed: {exc}", file=err)
+        if exc.cmd[:3] == ["gh", "pr", "create"]:
+            branch = exc.cmd[exc.cmd.index("--head") + 1]
+            print(
+                f"{branch} is pushed but has no PR, so the task still looks free: run the "
+                "same claim command again to finish (it resumes), or delete the branch "
+                f"with `git push origin --delete {branch}`",
+                file=err,
+            )
         return EXIT_REFUSED
 
 
