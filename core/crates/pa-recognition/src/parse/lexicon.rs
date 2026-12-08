@@ -281,6 +281,73 @@ pub(crate) fn is_dub_studio(lower: &str) -> bool {
     )
 }
 
+/// Russian anime dubbing teams (META-042, «похоже на аниме»). Unlike
+/// [`is_dub_studio`], which also names teams of live-action series, a file
+/// one of these voiced is very likely anime. `lower` is one lower-case
+/// token, or a phrase of [`ANIME_GROUP_PHRASES`] joined by spaces.
+///
+/// Distinctive names ([`is_distinctive_anime_dub`]) are looked for in any
+/// word of a path; the others ([`is_ambiguous_anime_dub`]) only as the
+/// release group the parser found or inside `[brackets]`.
+pub(crate) fn is_anime_dub(lower: &str) -> bool {
+    is_distinctive_anime_dub(lower) || is_ambiguous_anime_dub(lower)
+}
+
+/// Anime dubbing teams whose names are not ordinary words or other
+/// things' names: safe to look for in any word of a path.
+pub(crate) fn is_distinctive_anime_dub(lower: &str) -> bool {
+    let lower = lower.strip_suffix(".tv").unwrap_or(lower);
+    matches!(
+        lower,
+        "anilibria"
+            | "aniliberty"
+            | "anidub"
+            | "animevost"
+            | "shiza"
+            | "shiza project"
+            | "sovetromantica"
+            | "sovet romantica"
+            | "anistar"
+            | "animaunt"
+            | "animedia"
+    )
+}
+
+/// Anime dubbing teams whose names are also ordinary words or other
+/// things' names (`Dreamcast` is a game console, `Studio Band` and
+/// `Jam Club` read as plain folder names), and that also voice some
+/// dorama: only as the parsed release group or inside `[brackets]`.
+pub(crate) fn is_ambiguous_anime_dub(lower: &str) -> bool {
+    matches!(
+        lower,
+        "dreamcast"
+            | "dream cast"
+            | "studioband"
+            | "studio band"
+            | "jamclub"
+            | "jam-club"
+            | "jam club"
+    )
+}
+
+/// A release group that releases only anime: an anime dubbing team
+/// ([`is_anime_dub`]) or a fansub or raw group ([`is_known_group`]). Some
+/// fansub names are ordinary words, so this is asked only of the group the
+/// parser found (`[Group]`), not of any word of a path.
+pub(crate) fn is_anime_group(lower: &str) -> bool {
+    is_anime_dub(lower) || is_known_group(lower) || lower == "nekomoe kissaten"
+}
+
+/// Phrases of [`is_anime_dub`], as consecutive lower-case tokens, and
+/// whether the phrase is ambiguous ([`is_ambiguous_anime_dub`]).
+pub(crate) const ANIME_GROUP_PHRASES: &[(&[&str], bool)] = &[
+    (&["shiza", "project"], false),
+    (&["sovet", "romantica"], false),
+    (&["dream", "cast"], true),
+    (&["studio", "band"], true),
+    (&["jam", "club"], true),
+];
+
 /// Multi-word dictionary entries, matched on consecutive lower-case tokens.
 /// The value is the meaning of the whole phrase.
 pub(crate) const PHRASES: &[(&[&str], Lex)] = &[

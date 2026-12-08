@@ -634,9 +634,10 @@ impl Catalog {
 
     /// Another result for `work`: a stored candidate or one of
     /// [`review_search`](Self::review_search) (`provider` `tmdb`,
-    /// `ext_kind` `movie` or `tv` as the work's kind), or for an anime an
-    /// AniList entry its frames named (`provider` `anilist`, `ext_kind`
-    /// `''`, META-031). The old result's
+    /// `ext_kind` `movie` or `tv` as the work's kind), or an AniList entry
+    /// its frames named (`provider` `anilist`, `ext_kind` `''`, META-031;
+    /// any entry for an anime, for a show or a film only one of its frame
+    /// candidates, META-042). The old result's
     /// provider data goes; the next metadata run reads the chosen one by
     /// its id. A work that already carries that id absorbs this one.
     /// Returns the work that carries the id now.
@@ -659,12 +660,21 @@ impl Catalog {
             .query_row("SELECT kind FROM works WHERE id = ?1", [work], |r| r.get(0))
             .optional()?
             .ok_or_else(|| Error::NotFound(format!("work {work}")))?;
-        // An AniList entry (a frame candidate, META-031) is for anime.
+        // An AniList entry (a frame candidate, META-031) is for anime, and
+        // for a show or a film that looked like anime when its frames named
+        // that entry (META-042).
         let want = match (provider, kind.as_str()) {
             ("anilist", "anime") => "",
+            ("anilist", _)
+                if crate::frame_search::work_candidates(&tx, work)?
+                    .iter()
+                    .any(|c| c.anilist.to_string() == ext_id) =>
+            {
+                ""
+            }
             ("anilist", _) => {
                 return Err(Error::Invalid(format!(
-                    "a {kind} cannot be matched to an AniList entry"
+                    "a {kind} cannot be matched to an AniList entry its frames did not name"
                 )));
             }
             (_, "movie") => "movie",

@@ -34,17 +34,15 @@ impl Endpoint {
     }
 }
 
-/// Static hosting of the public repo, tried in order: raw files of `main`,
-/// then GitHub Pages (once the repo publishes `config/` there). Both are
-/// plain static files: no project server (ADR-0004).
+/// Static hosting of the public repo, tried in order
+/// (`pa_endpoints::CONFIG_MIRRORS`: raw files of `main`, then GitHub Pages;
+/// `pa_endpoints::planned::CONFIG` goes first once its DNS is live, ADR-0226). All are
+/// plain static files of a signed document: no project server (ADR-0004).
 pub fn default_endpoints(file_name: &str) -> Vec<Endpoint> {
-    vec![
-        Endpoint::new(
-            "https://raw.githubusercontent.com/DenisHumen/kinolune/main/config",
-            file_name,
-        ),
-        Endpoint::new("https://denishumen.github.io/kinolune/config", file_name),
-    ]
+    pa_endpoints::CONFIG_MIRRORS
+        .iter()
+        .map(|base| Endpoint::new(base, file_name))
+        .collect()
 }
 
 /// Settings of a client.

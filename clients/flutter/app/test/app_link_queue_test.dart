@@ -4,15 +4,22 @@
 // * The queue keeps a link until a shell takes it; one the shell could not
 //   take (it went away) waits for the next shell, in order.
 // * A link that comes during the first-run setup opens after it.
+// * BUG-097: a link of the cold start on iOS (the runner's `take`, or an
+//   `open` before Dart listens) waits through «who is watching?» and opens
+//   in the shell of the picked profile.
 // * A stream asked for before the embed has checked its runtime waits for
 //   that check and plays in the embed, not «Open on Twitch» with "playback
 //   comes in later versions".
 
 import 'dart:async';
+import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/search_screen.dart';
 import 'package:kinolune/screens/twitch/twitch_embed_screen.dart';
@@ -188,6 +195,62 @@ void main() {
       await settle(t);
       expect(find.text(_en.twitchPlayerLater), findsOneWidget);
     });
+
+    // BUG-097: iOS hands a link of the cold start over the channel — the
+    // runner keeps it for `take`, or sends `open` before Dart listens —
+    // while «who is watching?» is on screen; the shell of the picked
+    // profile opens it.
+    for (final via in ['take', 'open']) {
+      testWidgets('a link of the cold start waits through the profile picker '
+          '($via)', (t) async {
+        setSurface(t, const Size(390, 844));
+        final prefs = MemoryPreferences()
+          ..values[Preferences.onboardingDone] = 'true';
+        final services = await demoServices(
+          preferences: prefs,
+          profiles: FakeProfiles.demo(),
+        );
+        expect(services.profileControl.pickerPending, isTrue);
+        const channel = MethodChannel('app.kinolune/links');
+        const link = 'kinolune://search?q=orbit';
+        var kept = via == 'take' ? [link] : <String>[];
+        final messenger = t.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method != 'take') return null;
+          final out = kept;
+          kept = [];
+          return out;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        if (via == 'open') {
+          // The runner's `open` comes before any Dart handler: the engine
+          // keeps it in the channel buffer.
+          ui.channelBuffers.push(
+            channel.name,
+            channel.codec.encodeMethodCall(const MethodCall('open', [link])),
+            (_) {},
+          );
+        }
+        await t.pumpWidget(testApp(services, formFactor: FormFactor.phone));
+        await settle(t);
+        expect(
+          find.byKey(const ValueKey('profile-picker-start')),
+          findsOneWidget,
+        );
+        expect(find.byType(SearchScreen), findsNothing);
+
+        await t.tap(find.byKey(const ValueKey('profile-pick-2'))); // Sam
+        await settle(t, 12);
+        expect(find.byType(AppShell), findsOneWidget);
+        expect(_shell(t).section, Section.search);
+        final queries = [
+          for (final s in t.widgetList<SearchScreen>(find.byType(SearchScreen)))
+            s.initialQuery,
+        ];
+        expect(queries, contains('orbit'));
+        expect(AppLinkQueue.instance.pending, isEmpty);
+      });
+    }
 
     testWidgets('links during the first-run setup open after it', (t) async {
       setSurface(t, const Size(1280, 900));

@@ -380,8 +380,13 @@ class _ContinueRow extends StatelessWidget {
             onFocus: item == null ? null : (f) => onFocus(e.show ?? item, f),
             onContextMenu: item == null
                 ? null
-                : (p) =>
-                      showLibraryItemMenu(context, e.show ?? item, position: p),
+                // UI-063: an episode gets its own menu (with its show).
+                : (p) => showLibraryItemMenu(
+                    context,
+                    item,
+                    position: p,
+                    show: e.show,
+                  ),
             // TWI-013: Twitch VODs play by the TWI-004 decision.
             onTap: item == null
                 ? (e.kind == ContinueKind.twitchVod
@@ -438,8 +443,12 @@ class _UpNextRow extends StatelessWidget {
             badge: l.homeBadgeEpisode,
             onFocus: (f) => onFocus(e.show, f),
             onTap: () => playVideo(context, e.episode),
-            onContextMenu: (p) =>
-                showLibraryItemMenu(context, e.show, position: p),
+            onContextMenu: (p) => showLibraryItemMenu(
+              context,
+              e.episode,
+              position: p,
+              show: e.show,
+            ),
           );
         },
       ),

@@ -287,7 +287,10 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          # CI-014: on the self-hosted runner the SDK and the pub cache live on its
+          # cache volume. Restoring the 1.7 GB GitHub cache there took ~3.3 min a
+          # job and saved a second copy that pushed other caches out of the 10 GB.
+          cache: ${{ runner.environment == 'github-hosted' }}
       - name: flutter build linux
         working-directory: ${{ env.APP_DIR }}
         run: |
@@ -336,12 +339,20 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          # CI-014: on the self-hosted runner the SDK and the pub cache live on its
+          # cache volume. Restoring the 1.7 GB GitHub cache there took ~3.3 min a
+          # job and saved a second copy that pushed other caches out of the 10 GB.
+          cache: ${{ runner.environment == 'github-hosted' }}
       # CI-013: Gradle user home (dependencies, plugins, wrapper) cached between runs,
       # so most runs never ask Maven Central (HTTP 429 on shared runners).
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           add-job-summary: on-failure
+          # CI-014: a self-hosted PR job has the Gradle user home on its cache
+          # volume and skips the GitHub cache restore. main keeps saving it: the
+          # GitHub-hosted runs (dependabot, forks, KINOLUNE_SELF_HOSTED off) read
+          # it and would otherwise hit Maven Central cold (HTTP 429, CI-013).
+          cache-disabled: ${{ runner.environment == 'self-hosted' && github.event_name == 'pull_request' }}
       - name: Gradle network retries (CI-013)
         run: "$GITHUB_WORKSPACE/tools/ci/gradle-network.sh"
       - name: flutter build apk --debug

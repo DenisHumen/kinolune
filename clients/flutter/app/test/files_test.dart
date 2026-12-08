@@ -13,6 +13,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Directory;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +30,8 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/sources/source_manager.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_library/pa_library.dart' show FilesError, NameConflict;
+import 'package:pa_library/pa_library.dart'
+    show FilesError, NameConflict, PersonalLock;
 
 import 'support/test_app.dart';
 
@@ -627,6 +629,140 @@ void main() {
     await intake.start();
     expect(got.single, ['/cache/shared/1/a.mp4']);
     intake.dispose();
+  });
+
+  // BUG-096: on iOS the app's folder in «Files» (`Documents`) is the device
+  // folder, and «Личное» gets its folder there at start — also when empty,
+  // so «Files» shows the app's folder; elsewhere nothing is made at start.
+  group('the app folder in «Files»', () {
+    Future<(AppServices, FakeSourceFiles, FakePersonalMedia, Directory)> start(
+      WidgetTester t, {
+      required bool filesAppFolder,
+    }) async {
+      final docs = await t.runAsync(
+        () => Directory.systemTemp.createTemp('bug096'),
+      );
+      addTearDown(() => t.runAsync(() => docs!.delete(recursive: true)));
+      final files = FakeSourceFiles();
+      final personal = FakePersonalMedia();
+      final s = await t.runAsync(
+        () => demoServices(
+          personal: personal,
+          sourceManager: _Manager.new,
+          files: files,
+          preferences: MemoryPreferences()
+            ..values[Preferences.onboardingDone] = 'true',
+          deviceFolder: () async => docs!.path,
+          filesAppFolder: filesAppFolder,
+        ),
+      );
+      // The set-up runs after the start, unawaited: let it finish.
+      for (var i = 0; i < 20; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      return (s!, files, personal, docs!);
+    }
+
+    testWidgets('iOS: «Личное» has its folder there from the start', (t) async {
+      final (s, files, personal, docs) = await start(t, filesAppFolder: true);
+      final device = await s.filesControl!.deviceSourceId();
+      expect(device, isNotNull);
+      final source = s.managedSources.firstWhere((m) => m.id == '$device');
+      expect(source.type, SourceType.local);
+      expect(source.address, docs.path);
+      final lib = (await personal.libraries()).single;
+      final name = lib.name;
+      expect(
+        lib.folders.map((f) => (f.sourceId, f.path)),
+        contains((device, '/$name')),
+      );
+      expect(files.exists(device!, name), isTrue);
+
+      // The same at the next start; a folder removed in «Files» comes back.
+      files.deletePermanently(device, name);
+      expect(files.exists(device, name), isFalse);
+      await t.runAsync(s.linkFilesAppFolder);
+      expect(files.exists(device, name), isTrue);
+      expect((await personal.libraries()).single.folders, hasLength(1));
+    });
+
+    testWidgets('other platforms: nothing is made at start', (t) async {
+      final (s, _, personal, _) = await start(t, filesAppFolder: false);
+      expect(await s.filesControl!.deviceSourceId(), isNull);
+      expect(await personal.libraries(), isEmpty);
+    });
+
+    // Every profile's first library is «Личное», and the core keeps a
+    // folder in one library only: the second profile's «Личное» gets a
+    // folder of its own, not the first profile's.
+    test('two profiles with «Личное» get two folders', () async {
+      final files = FakeSourceFiles();
+      final personal = FakePersonalMedia();
+      final first = await personal.createLibrary('Личное');
+      final second = await personal.createLibrary('Личное');
+      final c = FilesController(
+        files: files,
+        preferences: MemoryPreferences(),
+        sources: () => const [],
+        personal: personal,
+        createDeviceSource: () async => 5,
+      );
+      // The source is made once; then it is found among the sources.
+      expect(await c.linkDeviceFolder(first, owner: 'Аня'), (5, 'Личное'));
+      final c2 = FilesController(
+        files: files,
+        preferences: MemoryPreferences()..values[FilesPrefs.deviceSource] = '5',
+        sources: () => const [
+          ManagedSource(
+            id: '5',
+            type: SourceType.local,
+            name: 'S5',
+            address: 'x',
+          ),
+        ],
+        personal: personal,
+      );
+      expect(await c2.linkDeviceFolder(second, owner: 'Маша'), (
+        5,
+        'Личное (Маша)',
+      ));
+      expect(files.exists(5, 'Личное (Маша)'), isTrue);
+      final libs = {for (final l in await personal.libraries()) l.id: l};
+      expect(libs[first.id]!.folders.single.path, '/Личное');
+      expect(libs[second.id]!.folders.single.path, '/Личное (Маша)');
+      // The next start finds the folder it has.
+      final again = libs[second.id]!;
+      expect(await c2.linkDeviceFolder(again, owner: 'Маша'), (
+        5,
+        'Личное (Маша)',
+      ));
+
+      // Without a profile name (or with the same one): a number.
+      final third = await personal.createLibrary('Личное');
+      expect(await c2.linkDeviceFolder(third), (5, 'Личное 2'));
+    });
+
+    test('a locked library gets no folder', () async {
+      final files = FakeSourceFiles();
+      final personal = FakePersonalMedia();
+      final lib = await personal.createLibrary('Семья');
+      await personal.setLock(lib.id, PersonalLock.pin, secret: '2468');
+      await personal.lockLibrary(lib.id);
+      var made = 0;
+      final c = FilesController(
+        files: files,
+        preferences: MemoryPreferences(),
+        sources: () => const [],
+        personal: personal,
+        createDeviceSource: () async => ++made,
+      );
+      final locked = (await personal.libraries()).single;
+      expect(locked.locked, isTrue);
+      expect(await c.linkDeviceFolder(locked), isNull);
+      expect(made, 0);
+    });
   });
 
   test('a library of the personal storage keeps its folder', () async {

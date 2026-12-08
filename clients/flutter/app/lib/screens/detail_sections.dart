@@ -274,7 +274,10 @@ class _DetailHeroState extends State<DetailHero> {
     final screen = MediaQuery.sizeOf(context);
     final heroHeight = screen.height * (d.isPhone ? .7 : (d.isTv ? .86 : .8));
     _heroHeight = heroHeight;
-    final topPad = d.pageInsets.top + (d.isTv ? 0 : 56);
+    // BUG-095: below the notch and the status bar (the back button sits in
+    // a SafeArea), plus room for that button: a tall title column on a
+    // narrow phone grows upward and must stop under it.
+    final topPad = d.safeTop(context) + (d.isTv ? 0 : 56);
     final trailer = _trailer;
     if (trailer != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
@@ -284,7 +287,7 @@ class _DetailHeroState extends State<DetailHero> {
     // width on phones), 16:9, never covered by anything.
     Rect? frame;
     if (trailer != null && _infoTop != null) {
-      final top = topPad + MediaQuery.paddingOf(context).top;
+      final top = topPad;
       final room = _infoTop! - top - 16;
       final maxW = d.isPhone
           ? screen.width - d.pageInsets.left - d.pageInsets.right

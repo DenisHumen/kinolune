@@ -154,6 +154,9 @@ Future<AppServices> demoServices({
   OfflineController? offline,
   // SUB-005: every notification, when a test records them.
   Notifier? notifier,
+  // BUG-096: the device folder and the app's folder in «Files» (iOS).
+  Future<String> Function()? deviceFolder,
+  bool filesAppFolder = false,
 }) async {
   library ??= empty
       ? FakeLibrary(scanStepDelay: Duration.zero)
@@ -206,6 +209,8 @@ Future<AppServices> demoServices({
     reviewInbox: reviewInbox,
     // UI-035: files of writable sources, when a test gives them.
     files: files,
+    deviceFolder: deviceFolder,
+    filesAppFolder: filesAppFolder,
     network: network,
     liveNotifier: liveNotifier ?? const NoLiveNotifier(),
     liveUploadLink: liveUploadLink,

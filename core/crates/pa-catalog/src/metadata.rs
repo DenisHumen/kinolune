@@ -2065,6 +2065,9 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
 /// nothing, the local anime database knows (META-032).
 fn has_anime_stage(providers: &MetadataProviders, work: &WorkInfo, part: &TitlesPart) -> bool {
     let anime_like = work.kind == "anime"
+        // Its frames named the AniList entry (META-031): a show or a film
+        // that looked like anime (META-042) is read by that id.
+        || work.frames
         || (work.kind == "show"
             && match &part.fetched.tmdb {
                 Some(t) => is_anime(&t.details),

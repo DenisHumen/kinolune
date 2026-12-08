@@ -27,6 +27,7 @@ import 'package:pa_library/pa_library.dart'
         FilesException,
         NameConflict,
         PersonalLibrary,
+        PersonalLocked,
         PersonalMedia,
         SourceFiles;
 
@@ -732,11 +733,72 @@ class FilesController extends ChangeNotifier {
         return (f.sourceId, f.path.replaceAll(RegExp(r'^/+|/+$'), ''));
       }
     }
-    final name = _safeName(library.name);
-    final dir = place.base.isEmpty ? name : '${place.base}/$name';
-    await files.ensureFolder(place.sourceId, dir);
-    await p.addFolder(library.id, place.sourceId, '/$dir');
+    final dir = await _joinNewFolder(library, place.sourceId, place.base);
     return (place.sourceId, dir);
+  }
+
+  /// BUG-096: [library]'s folder in the app's own folder on this device
+  /// (`<device folder>/<name>`; on iOS the app's folder in «Files»), made
+  /// now — also when nothing was uploaded yet — and joined to the library,
+  /// so a file put there shows up in it. A folder the library already has
+  /// on this device is made again if it was removed. Null when [library]
+  /// is locked or there is no device folder. [owner] (the profile's name)
+  /// tells the folder apart when another profile's library of the same
+  /// name holds `<name>` already.
+  Future<(int, String)?> linkDeviceFolder(
+    PersonalLibrary library, {
+    String? owner,
+  }) async {
+    final p = personal;
+    if (p == null || library.locked) return null;
+    final id = await _deviceSource(create: true);
+    if (id == null) return null;
+    for (final f in library.folders) {
+      if (f.sourceId == id) {
+        final dir = f.path.replaceAll(RegExp(r'^/+|/+$'), '');
+        if (dir.isNotEmpty) await files.ensureFolder(id, dir);
+        return (id, dir);
+      }
+    }
+    final dir = await _joinNewFolder(library, id, '', owner: owner);
+    return (id, dir);
+  }
+
+  /// Makes `<base>/<name>` in [sourceId] and joins it to [library]; the
+  /// folder made (relative to the source root). The core keeps a folder in
+  /// one personal library only, and the first library of every profile has
+  /// the same name (BUG-096): a folder another library holds is passed
+  /// over for `<name> (<owner>)`, then `<name> 2`, `<name> 3`…
+  Future<String> _joinNewFolder(
+    PersonalLibrary library,
+    int sourceId,
+    String base, {
+    String? owner,
+  }) async {
+    final p = personal!;
+    final name = _safeName(library.name);
+    final who = owner == null ? '' : _safeName(owner, fallback: '');
+    final names = [
+      name,
+      if (who.isNotEmpty) '$name ($who)',
+      for (var i = 2; i <= 9; i++) '$name $i',
+    ];
+    Object? refused;
+    for (final n in names) {
+      final dir = base.isEmpty ? n : '$base/$n';
+      try {
+        await p.addFolder(library.id, sourceId, '/$dir');
+      } on PersonalLocked {
+        rethrow;
+      } catch (e) {
+        // Most likely the folder of another library: the next name.
+        refused = e;
+        continue;
+      }
+      await files.ensureFolder(sourceId, dir);
+      return dir;
+    }
+    throw refused!;
   }
 
   /// The library uploads to «Личное» go to: the first open one; a new
@@ -796,11 +858,15 @@ class FilesController extends ChangeNotifier {
 
 String _join(String dir, String name) => dir.isEmpty ? name : '$dir/$name';
 
-/// A folder name from a library name: one component.
-String _safeName(String name) {
+/// The folder of a library without a name.
+const _unnamed = 'Личное'; // l10n-ignore: a folder on disk
+
+/// A folder name from a library name: one component; [fallback] for an
+/// empty one.
+String _safeName(String name, {String fallback = _unnamed}) {
   final s = name
       .replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), ' ')
       .trim()
       .replaceAll(RegExp(r'^\.+'), '');
-  return s.isEmpty ? 'Личное' : s; // l10n-ignore: a folder on disk
+  return s.isEmpty ? fallback : s;
 }

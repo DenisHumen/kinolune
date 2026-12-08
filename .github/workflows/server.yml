@@ -6,15 +6,18 @@
 # Each architecture builds natively on its own runner (ubuntu-24.04 and the
 # free ubuntu-24.04-arm), so there is no QEMU and no cross C toolchain.
 #
-#   - pull request    -> binaries + images are built and smoke-tested
-#                        (/health, systemctl start in a systemd container);
+#   - pull request    -> binaries are built and smoke-tested (/health,
+#                        systemctl start in a systemd container); the images
+#                        and their checks (image /health, compose mDNS,
+#                        transcode/optimize) only when their inputs change
+#                        (CI-014, `meta` job), otherwise after the merge;
 #                        nothing is pushed;
 #   - push to main    -> also pushes the image as :edge and :sha-<commit>,
 #                        signed with cosign (keyless, GitHub OIDC);
 #   - tag server-v*   -> pushes :<version> and :latest, signed, and publishes
 #                        the GitHub Release with the binaries, SHA256SUMS (with
 #                        a keyless cosign bundle) and install-server.sh;
-#   - workflow_dispatch -> same as a pull request (dry run).
+#   - workflow_dispatch -> same as a pull request, images always (dry run).
 #
 # Verify an image: cosign verify ghcr.io/denishumen/kinolune-server:<tag> \
 #   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
@@ -41,6 +44,7 @@ on:
       - "core/crates/pa-cloud/**"
       - "core/crates/pa-discovery/**"
       - "core/crates/pa-dlna/**"
+      - "core/crates/pa-endpoints/**"
       - "core/crates/pa-flavor/**"
       - "core/crates/pa-imagecache/**"
       - "core/crates/pa-iroh/**"
@@ -130,10 +134,42 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       push: ${{ steps.v.outputs.push }}
       release: ${{ steps.v.outputs.release }}
+      # CI-014: on a PR the images only when their own inputs change; empty
+      # (step failed) means run. Push, tags and manual runs: always.
+      image: ${{ github.event_name != 'pull_request' && 'true' || steps.image.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The PR merge commit and its first parent, for the image inputs below.
+          fetch-depth: 2
+      - name: Image inputs (pull requests)
+        id: image
+        if: github.event_name == 'pull_request'
+        # The image builds FFmpeg from source and pa-server in Alpine: 20-28 min
+        # (amd64) and ~17 min (arm64) a PR, 2026-12-05..08. The image job also
+        # holds the only in-container checks: /health of the image, mDNS from a
+        # neighbour container (compose-smoke, pa-discovery) and the transcode /
+        # optimize tests against the bundled FFmpeg (pa-probe, pa-trickplay).
+        # A PR that touches none of those inputs (other core crates only) is
+        # covered by the four binaries and install tests; its image checks run
+        # after the merge (push to main).
+        continue-on-error: true
+        env:
+          PATTERNS: |
+            server/**
+            packaging/server/**
+            tools/ffmpeg/**
+            .dockerignore
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .github/workflows/server.yml
+            crate:pa-discovery
+            crate:pa-probe
+            crate:pa-trickplay
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
       - id: v
         env:
           EVENT: ${{ github.event_name }}
@@ -233,6 +269,7 @@ jobs:
   image:
     name: image ${{ matrix.platform }}
     needs: meta
+    if: needs.meta.outputs.image != 'false'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:

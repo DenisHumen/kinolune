@@ -280,7 +280,16 @@ class FakePersonalMedia implements PersonalMedia {
   Future<void> addFolder(int libraryId, int sourceId, String path) async {
     _require(libraryId);
     final clean = '/${path.replaceAll(RegExp(r'^/+|/+$'), '')}';
-    _folders[libraryId]!.add(PersonalFolder(sourceId, clean));
+    final folder = PersonalFolder(sourceId, clean);
+    // As the core: a folder belongs to one library.
+    for (final MapEntry(:key, :value) in _folders.entries) {
+      if (key != libraryId && value.contains(folder)) {
+        throw StateError('folder is in another personal library');
+      }
+    }
+    if (!_folders[libraryId]!.contains(folder)) {
+      _folders[libraryId]!.add(folder);
+    }
     _changed();
   }
 
