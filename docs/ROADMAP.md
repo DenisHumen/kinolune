@@ -1246,6 +1246,7 @@ project_alpha/
   - deps: UI-022, PLAY-APL-013 · size: M · parallel: yes · веха: M5 · ref: ADR-0117
   - done when: сборка без подписи в CI; в симуляторе iOS и iPadOS папка Kinolune видна в «Файлах», `xcrun simctl openurl booted kinolune://search?q=…` открывает поиск, файл из «Файлов» играет; скриншоты iPad в обеих ориентациях.
   - Подтверждено на Mac 2026-12-04: в `clients/flutter/app` нет папки `ios/` (и в истории её не было) — iOS-сборки Flutter-приложения пока не существует; начинать с `flutter create --platforms=ios` и раннера, затем QA-019 (симулятор iPhone и iPad).
+  - Сделано частично 2026-12-08 (feat/UI-038-ios-runner): раннер `clients/flutter/app/ios` (bundle id `app.kinolune`, iPhone и iPad, iOS 15+), ядро `pa_frb` собирается хуком native assets (цели iOS в `rust-toolchain.toml`); `Info.plist` — `UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace`, типы документов видео/аудио, схема `kinolune://`, локальная сеть и Bonjour; ссылки и файлы — в канал `app.kinolune/links`; секреты ядра — Keychain через канал `pa_platform_secrets`; иконка бренда; CI-задача `ios` (`flutter build ios --no-codesign`, store и full). В симуляторе iPhone 18 Pro (iOS 27.2) на копии рабочей базы работают Главная, Фильмы, страница фильма, поиск, тёплая ссылка `kinolune://search?q=…`, папка в «Файлах» (если `Documents` не пуст); iPad Pro 11 — оболочка в обеих ориентациях (скриншоты в `docs/qa/live/2026-12-08/UI-038/`). Не закрыто: воспроизведение (нет libmpv — BUG-094, зависит от PLAY-APL-013), «файл из Файлов играет» (BUG-096), холодная ссылка (BUG-097), перекрытие на странице фильма (BUG-095).
 - [ ] **UI-039** Загрузка файлов через браузер (web-upload) [P1]
   - Что: «Загрузить с компьютера» в «Личном»: приложение на телефоне или планшете поднимает в LAN страницу загрузки по одноразовому коду (QR), файлы идут в ту же очередь загрузок, что UI-035; сервер работает, только пока открыт экран, без доступа к остальному.
   - deps: UI-035, UI-038 · size: M · parallel: yes · веха: M5 · ref: ADR-0117, 01 §1.5
@@ -3279,6 +3280,22 @@ project_alpha/
   - Что: на macOS у всех 1136 файлов живой библиотеки `probed_at_ms` пуст, `duration_ms` нет у 98 %. Клиенты Apple кладут FFmpeg как `Avformat.framework/Avformat` (и `Avutil`, `Avcodec`, `Swresample`, `Swscale`), а `pa-probe` ищет только `libavformat.N.dylib`; шаг анализа молча пропускался (`pa-catalog/src/probe.rs`). Без длительности хуже распознавание (пары признаков), фильтры по видео/аудио и сведения о файле. Исправление: на Apple пробовать и форму framework (через `@rpath` у системного загрузчика), пропуск без FFmpeg — предупреждение в логе.
   - deps: — · size: S · parallel: yes · веха: M1 · ref: живая библиотека macOS 2026-12-07
   - done when: тест `pa-probe` грузит FFmpeg из `Contents/Frameworks` приложения и анализирует файл; в собранном приложении на macOS после сканирования `duration_ms` заполнен у видеофайлов; проверка на iOS/tvOS.
+- [ ] **BUG-094** [P1] iOS: нет libmpv — воспроизведение открывает красный экран ошибки
+  - Что: в iOS-сборке Flutter-приложения (UI-038) нет `Mpv.framework`: `MediaKit.ensureInitialized` падает («Cannot find Mpv.framework/Mpv»). В UI-038 инициализация плеера обёрнута в try/catch, чтобы медиатека открывалась; но «Смотреть» показывает красный экран Flutter «MediaKit.ensureInitialized must be called…» без кнопки «Назад» (жест от края не помогает). Нужно: пакет вида `media_kit_libs_ios_video` с LGPL-сборкой libmpv/FFmpeg для iOS и симулятора (xcframework из PLAY-APL-013 / `apple-core`), а пока плеера нет — понятное сообщение «Воспроизведение на iOS пока недоступно» с выходом назад.
+  - deps: PLAY-APL-013 · size: M · parallel: yes · веха: M5 · ref: UI-038, docs/qa/live/2026-12-08/UI-038
+  - done when: в симуляторе iPhone и iPad фильм играет со звуком и субтитрами; без libmpv — сообщение и возврат назад, без красного экрана; сборка `flutter build ios --no-codesign` в CI с libmpv.
+- [ ] **BUG-095** [P2] iPhone: на странице фильма заголовок наезжает на кнопку «Назад»
+  - Что: на iPhone (портрет, узкий экран) крупный заголовок героя в `DetailBackdropPage` (`lib/screens/detail_layout.dart`) рисуется поверх кнопки «Назад» в левом верхнем углу. Проверить и на телефонах Android.
+  - deps: — · size: S · parallel: yes · веха: M5 · ref: UI-038
+  - done when: golden-тест страницы фильма на ширине 390 pt без перекрытия; скриншот iPhone.
+- [ ] **BUG-096** [P2] iOS: папка Kinolune в «Файлах» не используется медиатекой
+  - Что: папка приложения видна в «Файлах» только когда в `Documents` уже что-то лежит, а файлы, положенные туда, не попадают в медиатеку — приложение не сканирует `Documents`. «Открыть в Kinolune» из «Файлов» (передача файла через канал `app.kinolune/links`) не проверено. Нужно решение, что лежит в `Documents` (например, папка «Личное» UI-035), и источник медиатеки на неё.
+  - deps: UI-038 · size: S · parallel: yes · веха: M5 · ref: UI-038, ADR-0117
+  - done when: в симуляторе файл, скопированный в папку Kinolune через «Файлы», появляется в «Личном» и играет; «Открыть в Kinolune» открывает плеер.
+- [ ] **BUG-097** [P2] iOS: ссылка `kinolune://` при холодном старте теряется
+  - Что: если приложение не запущено, `xcrun simctl openurl booted "kinolune://search?q=…"` запускает его, но после выбора профиля поиск не открывается; при запущенном приложении та же ссылка работает. Похоже, ссылка из `connectionOptions.urlContexts` приходит до того, как Dart подписался на канал `app.kinolune/links`, или очередь `AppLinkQueue` сбрасывается экраном выбора профиля.
+  - deps: UI-038 · size: S · parallel: yes · веха: M5 · ref: UI-038, ADR-0117
+  - done when: widget-тест очереди ссылок с экраном выбора профиля; в симуляторе холодная ссылка открывает поиск.
 
 ### 3.28. SOC — Kinolune Social: профили, друзья, передача файлов
 
