@@ -152,12 +152,15 @@ fn has_ova_word(path: &str) -> bool {
         .any(|w| matches!(w, "ova" | "ovas" | "oad" | "oads" | "ona" | "onas"))
 }
 
+/// A work under a folder: (work id, is anime, top folder name under it).
+type FolderWork = (i64, bool, String);
+
 /// Works under the folders a run has looked at, by `(source, folder)`:
 /// one frame-search run asks about many works of the same folders, and
 /// each folder is read once (META-042).
 #[derive(Debug, Default)]
 pub(crate) struct FolderCache {
-    works: HashMap<(i64, String), Vec<(i64, bool, String)>>,
+    works: HashMap<(i64, String), Vec<FolderWork>>,
 }
 
 impl FolderCache {
@@ -170,7 +173,7 @@ impl FolderCache {
         source: i64,
         dir: &str,
         work: i64,
-    ) -> Result<Vec<(i64, bool, String)>, Error> {
+    ) -> Result<Vec<FolderWork>, Error> {
         let key = (source, dir.to_owned());
         if !self.works.contains_key(&key) {
             let found = works_under(conn, source, dir)?;
@@ -187,11 +190,7 @@ impl FolderCache {
 /// Works under folder `dir` of source `source`: (work, is anime, top
 /// folder name under `dir`). Paths are matched by range, with and without
 /// a leading `/`, so the `files (source_id, path)` index serves it.
-fn works_under(
-    conn: &Connection,
-    source: i64,
-    dir: &str,
-) -> Result<Vec<(i64, bool, String)>, Error> {
+fn works_under(conn: &Connection, source: i64, dir: &str) -> Result<Vec<FolderWork>, Error> {
     let prefix = if dir.is_empty() {
         String::new()
     } else {
