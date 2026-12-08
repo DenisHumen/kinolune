@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // Building blocks of Settings and About (UI-016): a titled section panel and
-// focusable rows that work with touch, mouse and the TV remote.
+// focusable rows that work with touch, mouse and the TV remote. Redesign v2
+// (DSN-029): the panel is liquid glass (PaGlass, opaque on weak devices and
+// with «Reduce transparency»), a focused row on TV is the light plaque.
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -34,13 +37,9 @@ class SettingsSection extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
       child: FocusTraversalGroup(
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: KColors.bgElevated,
-            borderRadius: BorderRadius.circular(d.panelRadius * .75),
-            border: Border.all(color: KColors.stroke),
-          ),
+        child: PaGlass(
+          padding: EdgeInsets.all(d.isTv ? 16 : 18),
+          borderRadius: BorderRadius.circular(d.panelRadius * .75),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -106,6 +105,7 @@ class SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final d = KDensity.of(context);
     return Semantics(
       selected: selected,
       toggled: toggled,
@@ -117,43 +117,67 @@ class SettingsTile extends StatelessWidget {
         focusable: onTap != null || trailing == null,
         focusScale: 1.0,
         light: false,
-        radius: 12,
+        radius: d.controlRadius,
         semanticLabel: title,
         haptic: haptic,
-        builder: (context, focused) => AnimatedContainer(
-          duration: KMotion.focus,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          color: focused
-              ? KColors.onArt.withValues(alpha: .09)
-              : Colors.transparent,
-          child: Row(
-            children: [
-              Icon(icon, color: KColors.textSecondary),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExcludeSemantics(
-                      child: Text(title, style: theme.textTheme.titleMedium),
-                    ),
-                    if (subtitle != null)
-                      Text(
-                        subtitle!,
-                        style: theme.textTheme.labelSmall,
-                        maxLines: subtitleLines,
-                        overflow: TextOverflow.ellipsis,
+        builder: (context, focused) {
+          // DSN-029: the remote's focus is the light plaque on TV; a pointer
+          // or keyboard focus elsewhere is a soft highlight on the glass.
+          final plaque = focused && d.isTv;
+          final ink = plaque ? KColors.focusLabel : null;
+          return AnimatedContainer(
+            duration: KMotion.focus,
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: d.isTv ? 12 : 10,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(d.controlRadius),
+              color: plaque
+                  ? KColors.focusFill
+                  : focused
+                  ? KColors.overlay(.09)
+                  : KColors.overlay(0),
+            ),
+            child: Row(
+              children: [
+                Icon(icon, color: ink ?? KColors.textSecondary),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Text(
+                          title,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: ink,
+                          ),
+                        ),
                       ),
-                  ],
+                      if (subtitle != null)
+                        Text(
+                          subtitle!,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: ink,
+                          ),
+                          maxLines: subtitleLines,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              trailing ??
-                  (onTap != null
-                      ? Icon(Icons.chevron_right, color: KColors.textTertiary)
-                      : const SizedBox.shrink()),
-            ],
-          ),
-        ),
+                trailing ??
+                    (onTap != null
+                        ? Icon(
+                            Icons.chevron_right,
+                            color: ink ?? KColors.textTertiary,
+                          )
+                        : const SizedBox.shrink()),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
