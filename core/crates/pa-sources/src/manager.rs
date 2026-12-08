@@ -259,6 +259,15 @@ impl SourceManager {
         }
     }
 
+    /// Whether the source refers to a password that this device's secret
+    /// store does not have: a library copied or synced from another device
+    /// keeps the reference (`credential_ref`), the secret stays behind
+    /// (TV-009, Apple TV). The app asks for the password then.
+    pub fn password_missing(&self, id: i64) -> Result<bool> {
+        let stored = self.stored(id)?;
+        Ok(stored.credential_ref.is_some() && self.password_of(&stored)?.is_none())
+    }
+
     /// Adds a source. The password goes to the secret store; if that fails
     /// nothing is added.
     pub fn create(&self, new: NewSource) -> Result<Source> {

@@ -31,11 +31,17 @@ pa-catalog = { path = "../pa-catalog" }
 # Platform backend only (NWBrowser on iOS and tvOS, NET-020): no mdns-sd sockets in the app.
 pa-discovery = { path = "../pa-discovery", default-features = false }
 pa-flavor = { path = "../pa-flavor" }
+# TV-009: skip segments of a file (`pa_library::skip`).
+pa-library = { path = "../pa-library" }
 pa-playback = { path = "../pa-playback" }
 # PLAY-AND-003: files behind proxy URLs, read in-process by Media3.
 pa-proxy = { path = "../pa-proxy" }
 pa-runtime = { path = "../pa-runtime" }
 pa-secrets = { path = "../pa-secrets" }
+# TV-009, TV-008: sources and their passwords on Apple TV.
+pa-sources = { path = "../pa-sources" }
+# TV-009: seek previews next to a file (BIF, Jellyfin) and the cache.
+pa-trickplay = { path = "../pa-trickplay" }
 pa-vfs = { path = "../pa-vfs" }
 pa-vfs-smb = { path = "../pa-vfs-smb", optional = true }
 serde_json.workspace = true
@@ -43,6 +49,8 @@ thiserror.workspace = true
 uniffi.workspace = true
 
 [dev-dependencies]
+# TV-009: tests scan a folder into the library first.
+pa-scanner = { path = "../pa-scanner" }
 tempfile.workspace = true
 
 [[bin]]
