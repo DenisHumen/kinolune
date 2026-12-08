@@ -451,7 +451,9 @@ jobs:
     # UI-038: the iOS and iPadOS runner builds for a device without signing,
     # both flavors. Same gate as the Linux and Android smokes.
     if: ${{ (needs.discover.outputs.has_app == 'true') && needs.discover.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    runs-on: macos-15
+    # Xcode 26 (iOS 26 SDK): workmanager_apple 0.9 uses BGContinuedProcessingTask,
+    # which Xcode 16 on macos-15 does not have (same reason as release-app.yml).
+    runs-on: macos-26
     timeout-minutes: 45
     strategy:
       fail-fast: false
