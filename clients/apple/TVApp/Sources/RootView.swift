@@ -3,12 +3,14 @@
 // each in its own NavigationStack (AppRouter). Navigation is the system
 // focus engine: swipe left/right in the tab bar, down into the content,
 // Menu/Back pops the section's stack and then returns to the tab bar.
+// TV-007: Home, Movies and TV Shows read the core's library (BrowseModel).
 // UI-065: interface sounds (UISounds) on focus moves, Select, tabs, Back.
 import SwiftUI
 
 struct RootView: View {
     @StateObject private var router = AppRouter()
     @StateObject private var library = LibraryModel()
+    @StateObject private var browse = BrowseModel()
 
     var body: some View {
         TabView(selection: $router.selection) {
@@ -27,13 +29,16 @@ struct RootView: View {
         .onAppear { UISounds.shared.observeFocus() }
         .environmentObject(router)
         .environmentObject(library)
+        .environmentObject(browse)
         .task { await library.start() }
+        .task { await browse.load() }
     }
 
     @ViewBuilder
     private func screen(for tab: AppTab) -> some View {
         switch tab {
         case .home: HomeView()
+        case .movies, .tvShows: LibraryGridView(tab: tab)
         case .settings: SettingsView()
         default: SectionPlaceholderView(tab: tab)
         }

@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: MPL-2.0
+// TV-007: Detail of a movie, show or episode: backdrop hero with a
+// darkening gradient, title, facts, overview and actions; a show gets
+// season tabs and the episodes of the selected season.
+import SwiftUI
+
+struct ItemDetailView: View {
+    let id: String
+    var initialSeason: Int?
+
+    @EnvironmentObject private var browse: BrowseModel
+    @EnvironmentObject private var router: AppRouter
+
+    @State private var item: TVItem?
+    @State private var loaded = false
+    @State private var genres: [String] = []
+    @State private var seasons: [SeasonGroup] = []
+    @State private var selectedSeason: Int?
+    @State private var showPlaybackNote = false
+    @FocusState private var focusedSeason: Int?
+
+    var body: some View {
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 36) {
+                if let item {
+                    summary(item)
+                    if item.kind == .show { seasonSection }
+                } else if loaded {
+                    EmptyLibraryNote(
+                        title: "This item is no longer in the library",
+                        detail: "Its file may have been removed or renamed.",
+                        id: "detail-missing"
+                    ) { router.pop() }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 400)
+                }
+            }
+            .padding(.horizontal, Theme.safeHorizontal)
+            .padding(.vertical, Theme.safeVertical)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(alignment: .top) { HeroBackdrop(item: item, height: 900) }
+        .background(Theme.Color.bgBase.ignoresSafeArea())
+        .task(id: id) { await load() }
+        .alert("Playback is not available on Apple TV yet", isPresented: $showPlaybackNote) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The player for Apple TV is being built. Play this title on another device for now.")
+        }
+    }
+
+    private func load() async {
+        let found = await browse.item(id: id)
+        item = found
+        loaded = true
+        guard let found else { return }
+        genres = await browse.genres(id: found.kind == .episode ? (found.showID ?? id) : id)
+        if found.kind == .show {
+            seasons = await browse.seasons(showID: id)
+            selectedSeason = initialSeason.flatMap { n in seasons.first { $0.number == n }?.number }
+                ?? seasons.first?.number
+        }
+    }
+
+    // MARK: Summary
+
+    private func summary(_ item: TVItem) -> some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if let label = item.episodeLabel {
+                Text([item.showTitle, label].compactMap { $0 }.joined(separator: " · "))
+                    .font(.headline)
+                    .foregroundStyle(Theme.Color.accentText)
+            }
+            Text(item.title)
+                .font(.system(size: 64, weight: .bold))
+                .foregroundStyle(Theme.Color.textPrimary)
+                .lineLimit(2)
+                .accessibilityIdentifier("detail-title")
+            if let original = item.originalTitle, original != item.title {
+                Text(original)
+                    .font(.title3)
+                    .foregroundStyle(Theme.Color.textSecondary)
+            }
+            Text(facts(item))
+                .font(.headline)
+                .foregroundStyle(Theme.Color.textSecondary)
+                .accessibilityIdentifier("detail-facts")
+            if let overview = item.overview, !overview.isEmpty {
+                Text(overview)
+                    .font(.body)
+                    .foregroundStyle(Theme.Color.textPrimary.opacity(0.9))
+                    .lineLimit(5)
+                    .frame(maxWidth: 1100, alignment: .leading)
+                    .accessibilityIdentifier("detail-overview")
+            }
+            actions(item)
+        }
+        .padding(.top, 220)
+    }
+
+    private func facts(_ item: TVItem) -> String {
+        var parts: [String] = []
+        switch item.kind {
+        case .movie: parts.append("Movie")
+        case .show: parts.append("Show")
+        case .episode, .track: break
+        }
+        if let year = item.year { parts.append(String(year)) }
+        if let minutes = item.minutes { parts.append("\(minutes) min") }
+        if item.kind == .show, !seasons.isEmpty {
+            let regular = seasons.filter { $0.number != 0 }.count
+            parts.append(regular == 1 ? "1 season" : "\(regular) seasons")
+        }
+        if item.watched { parts.append("Watched") }
+        parts += genres.prefix(3)
+        return parts.joined(separator: " · ")
+    }
+
+    private func actions(_ item: TVItem) -> some View {
+        HStack(spacing: 30) {
+            Button {
+                showPlaybackNote = true
+            } label: {
+                Label(playTitle(item), systemImage: "play.fill")
+                    .padding(.horizontal, 20)
+            }
+            .accessibilityIdentifier("detail-play")
+            .prefersDefaultFocus(in: namespace)
+            if item.kind == .episode, let showID = item.showID {
+                Button("Go to Show") {
+                    router.open(.season(showID: showID, number: item.season ?? 1))
+                }
+                .accessibilityIdentifier("detail-go-to-show")
+            }
+            if let progress = item.progress, progress > 0 {
+                Text("\(Int(progress * 100))% watched")
+                    .font(.callout)
+                    .foregroundStyle(Theme.Color.textSecondary)
+            }
+        }
+        .focusScope(namespace)
+        .padding(.top, 10)
+    }
+
+    @Namespace private var namespace
+
+    private func playTitle(_ item: TVItem) -> String {
+        if item.kind == .show { return "Play" }
+        if let progress = item.progress, progress > 0, !item.watched { return "Resume" }
+        return "Play"
+    }
+
+    // MARK: Seasons
+
+    @ViewBuilder
+    private var seasonSection: some View {
+        if seasons.isEmpty {
+            EmptyView()
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 24) {
+                        ForEach(seasons) { season in
+                            Button {
+                                selectedSeason = season.number
+                            } label: {
+                                Text(season.title)
+                                    .fontWeight(season.number == selectedSeason ? .bold : .regular)
+                            }
+                            .focused($focusedSeason, equals: season.number)
+                            .accessibilityIdentifier("season-tab-\(season.number)")
+                            .accessibilityAddTraits(season.number == selectedSeason ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 20)
+                }
+                .scrollClipDisabled()
+                .focusSection()
+                // Moving through the tabs switches the season, like the
+                // tvOS tab bar.
+                .onChange(of: focusedSeason) { _, number in
+                    if let number { selectedSeason = number }
+                }
+
+                if let current = seasons.first(where: { $0.number == selectedSeason }) {
+                    CardRow(title: "\(current.title) · \(current.episodes.count) episodes",
+                            id: "season-episodes", items: current.episodes) { episode in
+                        WideCard(item: episode, inShow: true) { router.open(.item(id: episode.id)) }
+                    }
+                    .focusSection()
+                }
+            }
+        }
+    }
+}

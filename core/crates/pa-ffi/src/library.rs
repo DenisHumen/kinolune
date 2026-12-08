@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Read side of the library for the Apple TV app (TV-007, LIB-001).
+//!
+//! [`CoreLibraryBrowser`] opens the core's library database
+//! (`kinolune-core.db`, `pa-catalog`) and returns what the Home, grid and
+//! Detail screens show: Continue Watching with Up Next, recently added
+//! movies and shows, all movies and shows, the episodes of a show, one item
+//! and its genres. It only reads; scanning, sources, metadata and progress
+//! writes come with later tasks (TV-008, TV-009).
+
+use std::sync::Arc;
+
+use pa_catalog as c;
+
+/// Why the library could not be read.
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum LibraryBrowseError {
+    /// The database could not be opened (missing directory, not a database,
+    /// a newer schema).
+    #[error("library unavailable: {details}")]
+    Unavailable {
+        /// Details for logs.
+        details: String,
+    },
+    /// A bad item id (not `m<n>`, `s<n>`, `e<n>` or `t<n>`), or an id of the
+    /// wrong kind (episodes of a movie).
+    #[error("invalid request: {details}")]
+    Invalid {
+        /// Details for logs.
+        details: String,
+    },
+    /// A query failed.
+    #[error("library query failed: {details}")]
+    Failed {
+        /// Details for logs.
+        details: String,
+    },
+}
+
+impl From<c::Error> for LibraryBrowseError {
+    fn from(e: c::Error) -> Self {
+        match e {
+            c::Error::Invalid(details) => Self::Invalid { details },
+            other => Self::Failed {
+                details: other.to_string(),
+            },
+        }
+    }
+}
+
+/// Kind of a library item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum LibraryItemKind {
+    Movie,
+    /// A show or an anime series.
+    Show,
+    Episode,
+    Track,
+}
+
+impl From<c::ItemKind> for LibraryItemKind {
+    fn from(k: c::ItemKind) -> Self {
+        match k {
+            c::ItemKind::Movie => Self::Movie,
+            c::ItemKind::Show => Self::Show,
+            c::ItemKind::Episode => Self::Episode,
+            c::ItemKind::Track => Self::Track,
+        }
+    }
+}
+
+impl From<LibraryItemKind> for c::ItemKind {
+    fn from(k: LibraryItemKind) -> Self {
+        match k {
+            LibraryItemKind::Movie => Self::Movie,
+            LibraryItemKind::Show => Self::Show,
+            LibraryItemKind::Episode => Self::Episode,
+            LibraryItemKind::Track => Self::Track,
+        }
+    }
+}
+
+/// A movie, show, episode or track, as a screen shows it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LibraryItem {
+    /// `m<work>`, `s<work>`, `e<episode>` or `t<track>`.
+    pub id: String,
+    pub kind: LibraryItemKind,
+    pub title: String,
+    pub original_title: Option<String>,
+    pub year: Option<i64>,
+    pub overview: Option<String>,
+    /// Episodes: id of the show item.
+    pub show_id: Option<String>,
+    pub season: Option<i64>,
+    pub episode: Option<i64>,
+    pub duration_ms: Option<i64>,
+    pub added_at_ms: Option<i64>,
+    /// Poster, an https or `file://` URL (episodes: the show's).
+    pub poster_url: Option<String>,
+    /// Backdrop (episodes: the episode still).
+    pub backdrop_url: Option<String>,
+    /// Versions of a movie or episode (LIB-010); 1 for shows.
+    pub version_count: u32,
+}
+
+impl From<c::Item> for LibraryItem {
+    fn from(i: c::Item) -> Self {
+        Self {
+            id: i.id.to_string(),
+            kind: i.kind.into(),
+            title: i.title,
+            original_title: i.original_title,
+            year: i.year,
+            overview: i.overview,
+            show_id: i.show_id.map(|s| s.to_string()),
+            season: i.season,
+            episode: i.episode,
+            duration_ms: i.duration_ms,
+            added_at_ms: i.added_at_ms,
+            poster_url: i.poster_url,
+            backdrop_url: i.backdrop_url,
+            version_count: i.version_count,
+        }
+    }
+}
+
+/// Watch progress of an item.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LibraryProgress {
+    pub position_ms: i64,
+    /// 0 if unknown.
+    pub duration_ms: i64,
+    pub updated_at_ms: i64,
+    pub watched: bool,
+}
+
+impl From<c::ItemProgress> for LibraryProgress {
+    fn from(p: c::ItemProgress) -> Self {
+        Self {
+            position_ms: p.position_ms,
+            duration_ms: p.duration_ms,
+            updated_at_ms: p.updated_at_ms,
+            watched: p.watched,
+        }
+    }
+}
+
+/// An entry of Continue Watching.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LibraryContinueItem {
+    pub item: LibraryItem,
+    pub progress: LibraryProgress,
+    /// Up Next: the episode after a finished one, not a started item.
+    pub up_next: bool,
+}
+
+/// The library database, opened for reading by the screens.
+#[derive(uniffi::Object)]
+pub struct CoreLibraryBrowser {
+    catalog: c::Catalog,
+}
+
+fn list(v: Vec<c::Item>) -> Vec<LibraryItem> {
+    v.into_iter().map(Into::into).collect()
+}
+
+fn item_ref(id: &str) -> Result<c::ItemRef, LibraryBrowseError> {
+    id.parse().map_err(|_| LibraryBrowseError::Invalid {
+        details: format!("item id {id:?}"),
+    })
+}
+
+fn limit(n: u32) -> usize {
+    usize::try_from(n).unwrap_or(usize::MAX)
+}
+
+#[uniffi::export]
+impl CoreLibraryBrowser {
+    /// Opens (creating and migrating) the library database at `path`, the
+    /// same file the other apps of the core use (`kinolune-core.db`).
+    #[uniffi::constructor]
+    pub fn open(path: String) -> Result<Arc<Self>, LibraryBrowseError> {
+        let catalog = c::Catalog::open(&path).map_err(|e| LibraryBrowseError::Unavailable {
+            details: e.to_string(),
+        })?;
+        Ok(Arc::new(Self { catalog }))
+    }
+
+    /// Continue Watching with Up Next, latest first.
+    pub fn continue_watching(
+        &self,
+        max: u32,
+    ) -> Result<Vec<LibraryContinueItem>, LibraryBrowseError> {
+        Ok(self
+            .catalog
+            .continue_watching(limit(max))?
+            .into_iter()
+            .map(|e| LibraryContinueItem {
+                item: e.item.into(),
+                progress: e.progress.into(),
+                up_next: e.up_next,
+            })
+            .collect())
+    }
+
+    /// Items of `kind`, most recently added first.
+    pub fn recently_added(
+        &self,
+        kind: LibraryItemKind,
+        max: u32,
+    ) -> Result<Vec<LibraryItem>, LibraryBrowseError> {
+        Ok(list(self.catalog.recently_added(kind.into(), limit(max))?))
+    }
+
+    /// Movies with a present file, by title.
+    pub fn movies(&self) -> Result<Vec<LibraryItem>, LibraryBrowseError> {
+        Ok(list(self.catalog.movies()?))
+    }
+
+    /// Shows and anime series with a present episode, by title.
+    pub fn shows(&self) -> Result<Vec<LibraryItem>, LibraryBrowseError> {
+        Ok(list(self.catalog.shows()?))
+    }
+
+    /// Episodes of a show (`s<work>`), in season and episode order.
+    pub fn episodes(&self, show_id: String) -> Result<Vec<LibraryItem>, LibraryBrowseError> {
+        Ok(list(self.catalog.episodes(item_ref(&show_id)?)?))
+    }
+
+    /// One item; `None` if it is unknown or has no present file.
+    pub fn item(&self, id: String) -> Result<Option<LibraryItem>, LibraryBrowseError> {
+        Ok(self.catalog.item(item_ref(&id)?)?.map(Into::into))
+    }
+
+    /// Watch progress of an item; `None` if it was never played.
+    pub fn progress(&self, id: String) -> Result<Option<LibraryProgress>, LibraryBrowseError> {
+        Ok(self.catalog.progress(item_ref(&id)?)?.map(Into::into))
+    }
+
+    /// Genres of a movie or show, in the provider's order.
+    pub fn genres(&self, id: String) -> Result<Vec<String>, LibraryBrowseError> {
+        Ok(self.catalog.genres(item_ref(&id)?)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_database_is_an_empty_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("kinolune-core.db");
+        let lib = CoreLibraryBrowser::open(path.to_string_lossy().into_owned()).unwrap();
+        assert!(lib.movies().unwrap().is_empty());
+        assert!(lib.shows().unwrap().is_empty());
+        assert!(lib.continue_watching(20).unwrap().is_empty());
+        assert!(lib
+            .recently_added(LibraryItemKind::Movie, 20)
+            .unwrap()
+            .is_empty());
+        assert_eq!(lib.item("m1".into()).unwrap(), None);
+        assert_eq!(lib.progress("m1".into()).unwrap(), None);
+    }
+
+    #[test]
+    fn bad_ids_are_invalid_not_failures() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("kinolune-core.db");
+        let lib = CoreLibraryBrowser::open(path.to_string_lossy().into_owned()).unwrap();
+        assert!(matches!(
+            lib.item("x".into()),
+            Err(LibraryBrowseError::Invalid { .. })
+        ));
+        assert!(matches!(
+            lib.episodes("m1".into()),
+            Err(LibraryBrowseError::Invalid { .. })
+        ));
+    }
+
+    #[test]
+    fn a_path_that_cannot_hold_a_database_is_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        // The parent "directory" is a regular file.
+        let blocker = dir.path().join("blocker");
+        std::fs::write(&blocker, b"a file").unwrap();
+        let path = blocker.join("kinolune-core.db");
+        assert!(matches!(
+            CoreLibraryBrowser::open(path.to_string_lossy().into_owned()),
+            Err(LibraryBrowseError::Unavailable { .. })
+        ));
+    }
+}
