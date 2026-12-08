@@ -13,9 +13,10 @@
 //! is sent):
 //!
 //! - **strong** — enough alone:
-//!   - an anime-only dubbing team or fansub group in a path or the parsed
-//!     release group (a lexicon, `pa_recognition::parse::anime_group_in`
-//!     and `is_anime_release_group`; never names of works);
+//!   - an anime dubbing team or fansub group in the parsed release group,
+//!     in `[brackets]`, or (distinctive team names only) in any word of a
+//!     path (a lexicon, `pa_recognition::parse::anime_group_in` and
+//!     `is_anime_release_group`; never names of works);
 //!   - a Japanese audio track (probed `audio_langs`);
 //!   - most works in the folders around the work's folder are anime
 //!     (`kind = anime` or an anime id);
@@ -27,6 +28,8 @@
 //!   - `OVA`/`OAD`/`ONA` in a folder name with no anime next to it.
 //!
 //! A work without signals sends no frames: trace.moe knows only anime.
+
+use std::collections::HashMap;
 
 use pa_library::rusqlite::{Connection, params};
 use serde::Serialize;
@@ -149,14 +152,45 @@ fn has_ova_word(path: &str) -> bool {
         .any(|w| matches!(w, "ova" | "ovas" | "oad" | "oads" | "ona" | "onas"))
 }
 
-/// Works under folder `dir` (no leading `/`; `""`: the source root) of
-/// source `source` other than `work`: (work, is anime, top folder name
-/// under `dir`).
+/// Works under the folders a run has looked at, by `(source, folder)`:
+/// one frame-search run asks about many works of the same folders, and
+/// each folder is read once (META-042).
+#[derive(Debug, Default)]
+pub(crate) struct FolderCache {
+    works: HashMap<(i64, String), Vec<(i64, bool, String)>>,
+}
+
+impl FolderCache {
+    /// Works under folder `dir` (no leading `/`; `""`: the source root) of
+    /// source `source` other than `work`: (work, is anime, top folder name
+    /// under `dir`).
+    fn under(
+        &mut self,
+        conn: &Connection,
+        source: i64,
+        dir: &str,
+        work: i64,
+    ) -> Result<Vec<(i64, bool, String)>, Error> {
+        let key = (source, dir.to_owned());
+        if !self.works.contains_key(&key) {
+            let found = works_under(conn, source, dir)?;
+            self.works.insert(key.clone(), found);
+        }
+        Ok(self.works[&key]
+            .iter()
+            .filter(|(id, _, _)| *id != work)
+            .cloned()
+            .collect())
+    }
+}
+
+/// Works under folder `dir` of source `source`: (work, is anime, top
+/// folder name under `dir`). Paths are matched by range, with and without
+/// a leading `/`, so the `files (source_id, path)` index serves it.
 fn works_under(
     conn: &Connection,
     source: i64,
     dir: &str,
-    work: i64,
 ) -> Result<Vec<(i64, bool, String)>, Error> {
     let prefix = if dir.is_empty() {
         String::new()
@@ -173,11 +207,12 @@ fn works_under(
          JOIN matches m ON m.file_id = f.id AND m.state <> 'rejected'
          JOIN works w ON w.id = m.work_id
          WHERE f.source_id = ?1 AND f.missing_since_ms IS NULL
-           AND substr(ltrim(f.path, '/'), 1, length(?2)) = ?2 AND w.id <> ?3
+           AND ((f.path >= ?2 AND f.path < ?2 || char(1114111))
+                OR (f.path >= '/' || ?2 AND f.path < '/' || ?2 || char(1114111)))
          GROUP BY w.id"
     );
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(params![source, prefix, work], |r| {
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let rows = stmt.query_map(params![source, prefix], |r| {
         Ok((
             r.get::<_, i64>(0)?,
             r.get::<_, bool>(1)?,
@@ -187,7 +222,9 @@ fn works_under(
     let mut out = Vec::new();
     for row in rows {
         let (id, anime, path) = row?;
-        let top = path[prefix.len()..]
+        let top = path
+            .get(prefix.len()..)
+            .unwrap_or_default()
             .split('/')
             .next()
             .unwrap_or_default()
@@ -235,6 +272,15 @@ pub(crate) fn work_files(conn: &Connection, work: i64) -> Result<Vec<WorkFile>, 
 ///
 /// Database errors.
 pub fn work_signals(conn: &Connection, work: i64) -> Result<Vec<AnimeSignal>, Error> {
+    work_signals_with(conn, work, &mut FolderCache::default())
+}
+
+/// [`work_signals`], with the folders read in this run.
+pub(crate) fn work_signals_with(
+    conn: &Connection,
+    work: i64,
+    cache: &mut FolderCache,
+) -> Result<Vec<AnimeSignal>, Error> {
     let files = work_files(conn, work)?;
     let mut out: Vec<AnimeSignal> = Vec::new();
     let mut push = |s: AnimeSignal| {
@@ -272,7 +318,8 @@ pub fn work_signals(conn: &Connection, work: i64) -> Result<Vec<AnimeSignal>, Er
         {
             // `X Спецвыпуски` next to `X (2020)`; a bare `Specials` inside
             // the show's folder: any anime there.
-            let anime_next = works_under(conn, source, parent(folder), work)?
+            let anime_next = cache
+                .under(conn, source, parent(folder), work)?
                 .iter()
                 .any(|(_, anime, top)| *anime && lower_words(top).starts_with(&stem));
             if anime_next {
@@ -283,7 +330,7 @@ pub fn work_signals(conn: &Connection, work: i64) -> Result<Vec<AnimeSignal>, Er
         // folder; the library root is too wide to say anything.
         let around = parent(folder);
         if !around.is_empty() {
-            let others = works_under(conn, source, around, work)?;
+            let others = cache.under(conn, source, around, work)?;
             let anime = others.iter().filter(|(_, a, _)| *a).count();
             if anime > 0 && anime * 2 >= others.len() {
                 push(AnimeSignal::AnimeNeighbours);

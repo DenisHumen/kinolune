@@ -485,28 +485,10 @@ struct Outcome {
 #[derive(Debug, Clone)]
 struct Eligible {
     id: i64,
+    /// `anime`, `show` or `movie`.
+    kind: String,
     /// What made a show or a film look like anime (empty for `anime`).
     signals: Vec<crate::anime_signals::AnimeSignal>,
-}
-
-/// Works of the inbox the frames may look at, oldest first: anime, and
-/// shows and films that look like anime (META-042).
-fn eligible_works(conn: &Connection) -> Result<Vec<Eligible>, Error> {
-    let mut out = Vec::new();
-    for (id, kind) in inbox_works(conn)? {
-        if kind == "anime" {
-            out.push(Eligible {
-                id,
-                signals: Vec::new(),
-            });
-            continue;
-        }
-        let signals = crate::anime_signals::work_signals(conn, id)?;
-        if crate::anime_signals::looks_like_anime(&signals) {
-            out.push(Eligible { id, signals });
-        }
-    }
-    Ok(out)
 }
 
 /// Works of the inbox nobody decided, with their kind, oldest first.
@@ -647,7 +629,8 @@ pub(crate) fn work_candidates(conn: &Connection, work: i64) -> Result<Vec<FrameC
     Ok(out)
 }
 
-/// Whether `work`'s AniList id came from its frames (the metadata run then
+/// Whether `work`'s AniList id came from its frames: they agreed on it, or
+/// the user chose it among the entries they named (the metadata run then
 /// reads it by id and does not search TMDB by the file names that failed).
 pub(crate) fn decided_by_frames(conn: &Connection, work: i64) -> Result<bool, Error> {
     Ok(conn.query_row(
@@ -655,8 +638,15 @@ pub(crate) fn decided_by_frames(conn: &Connection, work: i64) -> Result<bool, Er
              SELECT 1 FROM matches m JOIN files f ON f.id = m.file_id
              JOIN frame_searches fs ON fs.fingerprint = f.fingerprint
              JOIN external_ids x ON x.work_id = m.work_id AND x.provider = 'anilist'
-                                AND x.ext_kind = '' AND x.ext_id = CAST(fs.anilist_id AS TEXT)
-             WHERE m.work_id = ?1 AND m.state <> 'rejected' AND fs.outcome = 'matched')",
+                                AND x.ext_kind = ''
+                                AND (fs.outcome <> 'matched'
+                                     OR x.ext_id = CAST(fs.anilist_id AS TEXT))
+             WHERE m.work_id = ?1 AND m.state <> 'rejected'
+               AND (fs.outcome = 'matched'
+                    OR (fs.outcome = 'review'
+                        AND EXISTS (SELECT 1 FROM json_each(fs.candidates_json) j
+                                    WHERE CAST(json_extract(j.value, '$.anilist') AS TEXT)
+                                          = x.ext_id))))",
         [work],
         |r| r.get(0),
     )?)
@@ -786,6 +776,31 @@ fn outcome(tally: &Tally, verdict: &Verdict) -> Outcome {
     }
 }
 
+/// A match left to the user: the entries it named stay candidates.
+fn for_review(o: Outcome) -> Outcome {
+    Outcome {
+        kind: "review",
+        anilist: None,
+        episode: None,
+        agreement: o.candidates.first().map_or(0.0, |c| c.share),
+        frames: o.frames,
+        candidates: o.candidates,
+    }
+}
+
+/// Whether `work` already carries AniList id `anilist`.
+fn carries(conn: &Connection, work: i64, anilist: Option<u64>) -> Result<bool, Error> {
+    let Some(id) = anilist else {
+        return Ok(false);
+    };
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM external_ids WHERE work_id = ?1 AND provider = 'anilist'
+                          AND ext_kind = '' AND ext_id = ?2)",
+        params![work, id.to_string()],
+        |r| r.get(0),
+    )?)
+}
+
 pub(crate) fn encode(frame: &VideoFrame, quality: u8) -> Result<Vec<u8>, String> {
     let w = u16::try_from(frame.width).map_err(|_| "frame too wide".to_owned())?;
     let h = u16::try_from(frame.height).map_err(|_| "frame too tall".to_owned())?;
@@ -872,7 +887,8 @@ fn apply(
             ],
         )?;
     }
-    if let Some(ep) = o.episode {
+    // A film has no episodes.
+    if let Some(ep) = o.episode.filter(|_| kind != "movie") {
         let m: Option<i64> = tx
             .query_row(
                 "SELECT id FROM matches WHERE file_id = ?1 AND work_id = ?2
@@ -920,6 +936,31 @@ fn apply(
 }
 
 impl Catalog {
+    /// Works of the inbox the frames may look at, oldest first: anime, and
+    /// shows and films that look like anime (META-042). The signals of
+    /// each work are read under the lock alone, so a large inbox does not
+    /// hold the library; each folder is read once per run.
+    fn eligible_works(&self) -> Result<Vec<Eligible>, Error> {
+        let inbox = inbox_works(&self.lock())?;
+        let mut cache = crate::anime_signals::FolderCache::default();
+        let mut out = Vec::new();
+        for (id, kind) in inbox {
+            if kind == "anime" {
+                out.push(Eligible {
+                    id,
+                    kind,
+                    signals: Vec::new(),
+                });
+                continue;
+            }
+            let signals = crate::anime_signals::work_signals_with(&self.lock(), id, &mut cache)?;
+            if crate::anime_signals::looks_like_anime(&signals) {
+                out.push(Eligible { id, kind, signals });
+            }
+        }
+        Ok(out)
+    }
+
     /// Recognises anime of the review inbox by their frames (see the
     /// [module docs](self)). Without [`FrameSearchOptions::consent`]
     /// nothing is read or sent. Runs are serialized with scans; the
@@ -941,7 +982,7 @@ impl Catalog {
             return Ok(report);
         }
         let _scan = self.scan_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let works = eligible_works(&self.lock())?;
+        let works = self.eligible_works()?;
         report.works = works.len();
         report.looks_anime = works.iter().filter(|w| !w.signals.is_empty()).count();
         if works.is_empty() {
@@ -1064,7 +1105,25 @@ impl Catalog {
                         }
                     }
                 };
+                // A film whose frames agree on an episode found a TV
+                // series (a recap or a compilation film votes for its
+                // series): not taken by itself, the user decides (META-042;
+                // a film is not a series of the same name, BUG-087).
+                let outcome = if eligible.kind == "movie"
+                    && outcome.kind == "matched"
+                    && outcome.episode.is_some()
+                {
+                    let o = for_review(outcome);
+                    store(&self.lock(), &file.fingerprint, &o, crate::now_ms())?;
+                    o
+                } else {
+                    outcome
+                };
                 match outcome.kind {
+                    // Already taken (the metadata run did not keep it):
+                    // taking it again would change nothing and start
+                    // another metadata run.
+                    "matched" if carries(&self.lock(), work, outcome.anilist)? => break,
                     "matched" => {
                         apply(&mut self.lock(), work, file.id, &outcome, &eligible.signals)?;
                         report.matched += 1;

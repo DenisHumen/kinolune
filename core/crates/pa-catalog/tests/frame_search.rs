@@ -743,3 +743,123 @@ fn quota_used_up_mid_file_stops_the_run() {
     assert_eq!(stored, 0);
     assert_eq!(cat.review_items(10).unwrap().len(), 1);
 }
+
+#[test]
+fn show_review_candidate_can_be_chosen() {
+    // A show that looked like anime, frames that do not agree: the entries
+    // they named are candidates in the inbox, and choosing one works.
+    let (dir, cat, fake) = setup_files(
+        &["Сериалы/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03.AniLibria.mkv"],
+        "show",
+    );
+    let (_transport, client) = trace_moe("disagree.jsonl");
+    let report = search(&cat, &client, &Frames::default());
+    assert_eq!(report.review, 1, "{report:?}");
+    let inbox = cat.review_items(10).unwrap();
+    let item = &inbox[0];
+    assert_eq!(item.kind, "show");
+    assert!(
+        item.candidates
+            .iter()
+            .any(|c| c.provider == "anilist" && c.ext_id == "100002"),
+        "{item:?}"
+    );
+    // An entry its frames did not name is not for a show.
+    assert!(
+        cat.review_choose(item.work_id, "anilist", "", "100999")
+            .is_err()
+    );
+    let target = cat
+        .review_choose(item.work_id, "anilist", "", "100002")
+        .unwrap();
+    assert!(cat.review_items(10).unwrap().is_empty());
+    let anilist: String = db(&dir)
+        .query_row(
+            "SELECT ext_id FROM external_ids WHERE provider = 'anilist' AND work_id = ?1",
+            [target],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(anilist, "100002");
+
+    // The next metadata run reads AniList by the chosen id.
+    fake.calls.lock().unwrap().clear();
+    let again = cat
+        .fetch_metadata(
+            &providers(&fake),
+            &MetadataOptions::default(),
+            &CancelToken::new(),
+            &mut |_, _| {},
+        )
+        .unwrap();
+    assert_eq!(again.matched, 1, "{again:?}");
+    let calls = fake.calls.lock().unwrap().clone();
+    assert!(calls.iter().any(|c| c.contains("100002")), "{calls:?}");
+}
+
+#[test]
+fn film_whose_frames_name_a_series_episode_is_left_to_the_user() {
+    // A film that looks like anime; its frames agree on episode 8 of a TV
+    // entry (a recap film votes for its series). The id is not taken, no
+    // episode is made, and the entry waits in the inbox as a candidate.
+    let (dir, cat, _fake) = setup_files(&["Фильмы/Qwzx Plorb (2021) [AniLibria].mkv"], "movie");
+    let (transport, client) = trace_moe("agree.jsonl");
+    let report = search(&cat, &client, &Frames::default());
+    assert_eq!(report.looks_anime, 1, "{report:?}");
+    assert_eq!(report.matched, 0, "{report:?}");
+    assert_eq!(report.review, 1, "{report:?}");
+    let sent = transport.requests().len();
+    let conn = db(&dir);
+    let ids: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM external_ids WHERE provider = 'anilist'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(ids, 0);
+    let episodes: i64 = conn
+        .query_row("SELECT count(*) FROM episodes", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(episodes, 0);
+    let outcome: String = conn
+        .query_row("SELECT outcome FROM frame_searches", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(outcome, "review");
+    let inbox = cat.review_items(10).unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert!(
+        inbox[0]
+            .candidates
+            .iter()
+            .any(|c| c.provider == "anilist" && c.ext_id == "100002"),
+        "{inbox:?}"
+    );
+
+    // The next run settles nothing and sends nothing.
+    let again = search(&cat, &client, &Frames::default());
+    assert_eq!(again.matched, 0, "{again:?}");
+    assert_eq!(again.searches, 0, "{again:?}");
+    assert_eq!(transport.requests().len(), sent);
+}
+
+#[test]
+fn console_folder_is_not_an_anime_team() {
+    // `Dreamcast` is a game console too: in a folder name it says nothing;
+    // as the release group in brackets it is the dubbing team.
+    let (dir, _cat, _fake) = setup_files(
+        &["Видео/Sega Dreamcast/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03.mkv"],
+        "show",
+    );
+    assert!(signals(&dir, "Qwzx").is_empty());
+    let (dir, _cat, _fake) = setup_files(
+        &["Сериалы/Qwzx Plorb/Season 1/Qwzx Plorb.S01E03 [Dream Cast].mkv"],
+        "show",
+    );
+    assert_eq!(
+        signals(&dir, "Qwzx"),
+        [AnimeSignal::Group {
+            name: "Dream Cast".to_owned()
+        }]
+    );
+}

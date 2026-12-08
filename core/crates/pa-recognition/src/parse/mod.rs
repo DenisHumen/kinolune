@@ -651,10 +651,12 @@ pub fn folder_work(dir: &str) -> FolderWork {
     }
 }
 
-/// The first anime-only dubbing team named in `text` (a path, a folder or a
+/// The first anime dubbing team named in `text` (a path, a folder or a
 /// file name), as written there (META-042). Teams that also voice
 /// live-action series (`LostFilm`…) are not anime teams; fansub groups are
 /// asked of the parsed release group only ([`is_anime_release_group`]).
+/// Team names that are also ordinary words or other things' names
+/// (`Dreamcast`, `Studio Band`) count only inside `[brackets]`.
 ///
 /// ```
 /// use pa_recognition::parse::anime_group_in;
@@ -665,10 +667,34 @@ pub fn folder_work(dir: &str) -> FolderWork {
 /// );
 /// assert_eq!(anime_group_in("Shows/Some Show/S01E03 [Shiza Project].mkv").as_deref(),
 ///            Some("Shiza Project"));
+/// assert_eq!(anime_group_in("Shows/Some Show/S01E03 [Dream Cast].mkv").as_deref(),
+///            Some("Dream Cast"));
 /// assert_eq!(anime_group_in("Shows/Some Show/S01E03.LostFilm.mkv"), None);
+/// // A console's name in a folder is not a dubbing team.
+/// assert_eq!(anime_group_in("Видео/Sega Dreamcast/Some Show/S01E03.mkv"), None);
+/// assert_eq!(anime_group_in("Video/Studio Band Live/S01E03.mkv"), None);
 /// ```
 #[must_use]
 pub fn anime_group_in(text: &str) -> Option<String> {
+    // Inside `[brackets]` every team counts; elsewhere only the
+    // distinctive names.
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find(']') else {
+            break;
+        };
+        if let Some(found) = anime_team_in(&after[..close], true) {
+            return Some(found);
+        }
+        rest = &after[close + 1..];
+    }
+    anime_team_in(text, false)
+}
+
+/// The first anime dubbing team among the words of `text`; `ambiguous`:
+/// names that are also ordinary words count too.
+fn anime_team_in(text: &str, ambiguous: bool) -> Option<String> {
     let words: Vec<&str> = text
         .split(|c: char| !(c.is_alphanumeric() || c == '.' || c == '-' || c == '\''))
         .flat_map(|w| {
@@ -685,14 +711,20 @@ pub fn anime_group_in(text: &str) -> Option<String> {
         .collect();
     let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
     for i in 0..words.len() {
-        for phrase in lexicon::ANIME_GROUP_PHRASES {
-            if lower.len() >= i + phrase.len()
+        for (phrase, vague) in lexicon::ANIME_GROUP_PHRASES {
+            if (ambiguous || !vague)
+                && lower.len() >= i + phrase.len()
                 && phrase.iter().zip(&lower[i..]).all(|(p, w)| p == w)
             {
                 return Some(words[i..i + phrase.len()].join(" "));
             }
         }
-        if lexicon::is_anime_dub(&lower[i]) {
+        let team = if ambiguous {
+            lexicon::is_anime_dub(&lower[i])
+        } else {
+            lexicon::is_distinctive_anime_dub(&lower[i])
+        };
+        if team {
             return Some(words[i].to_owned());
         }
     }
