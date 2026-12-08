@@ -233,9 +233,14 @@ impl CoreLibraryBrowser {
         Ok(self.catalog.item(item_ref(&id)?)?.map(Into::into))
     }
 
-    /// Watch progress of an item; `None` if it was never played.
+    /// Watch progress of an item; `None` if it was never played, or if the
+    /// item is unknown or hidden from the active profile.
     pub fn progress(&self, id: String) -> Result<Option<LibraryProgress>, LibraryBrowseError> {
-        Ok(self.catalog.progress(item_ref(&id)?)?.map(Into::into))
+        match self.catalog.progress(item_ref(&id)?) {
+            Ok(p) => Ok(p.map(Into::into)),
+            Err(c::Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// Genres of a movie or show, in the provider's order.
