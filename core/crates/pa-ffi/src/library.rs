@@ -256,10 +256,11 @@ mod tests {
         assert!(lib.movies().unwrap().is_empty());
         assert!(lib.shows().unwrap().is_empty());
         assert!(lib.continue_watching(20).unwrap().is_empty());
-        assert!(lib
-            .recently_added(LibraryItemKind::Movie, 20)
-            .unwrap()
-            .is_empty());
+        assert!(
+            lib.recently_added(LibraryItemKind::Movie, 20)
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(lib.item("m1".into()).unwrap(), None);
         assert_eq!(lib.progress("m1".into()).unwrap(), None);
     }
