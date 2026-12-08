@@ -27,6 +27,8 @@ protocol PlayerBackend: AnyObject {
     func addSidecarSubtitle(uri: String, title: String, language: String?) throws
     /// Positive: subtitles later.
     func setSubtitleDelay(milliseconds: Int64) throws
+    /// Stops drawing video while the app is in the background.
+    func setVideoSuspended(_ suspended: Bool)
     func close()
 }
 
@@ -106,6 +108,12 @@ final class MPVBackend: PlayerBackend {
 
     func setSubtitleDelay(milliseconds: Int64) throws {
         try engine.setSubtitleDelay(milliseconds: milliseconds)
+    }
+
+    func setVideoSuspended(_ suspended: Bool) {
+        // `vo=null` in the background; the simulator's software renderer
+        // takes no GPU and the engine ignores it there.
+        engine.setVideoSuspended(suspended)
     }
 
     func close() {
@@ -227,6 +235,7 @@ final class SimulatedBackend: PlayerBackend {
     func setSubtitleTrack(_ id: String?) throws { emit(.trackSelected(kind: .subtitle, id: id)) }
     func addSidecarSubtitle(uri _: String, title _: String, language _: String?) throws {}
     func setSubtitleDelay(milliseconds _: Int64) throws {}
+    func setVideoSuspended(_: Bool) {}
 
     func close() {
         timer?.invalidate()

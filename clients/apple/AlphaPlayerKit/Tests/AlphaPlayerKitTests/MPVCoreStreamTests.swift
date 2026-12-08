@@ -141,6 +141,37 @@ final class MPVCoreStreamTests: XCTestCase {
         XCTAssertNil(engine.state().error)
     }
 
+    /// LIB-020: a split movie is one `edl://` timeline whose parts are
+    /// read through the resolver too, not by mpv's HTTP client.
+    func testSplitMoviePartsAreReadThroughTheCoreStream() throws {
+        let files = FixtureResolver(dir: try TestMedia.directory("PA_PLAYER_FIXTURES"))
+        var configuration = MPVEngineConfiguration.headless
+        configuration.byteSources = files.resolver
+        let engine = try MPVEngine(configuration: configuration)
+        defer { try? engine.closeEngine() }
+        let uri = MPVEDL.uri(parts: ["\(FixtureResolver.base)/contract-1.mkv", "\(FixtureResolver.base)/contract-2.mkv"])
+        try engine.openMedia(request: OpenRequest(
+            items: [MediaSource(uri: uri, title: nil)], index: 0, startPositionMs: 0, play: false
+        ))
+        waitUntil(timeout: 60, poll: 0.1) {
+            engine.settle(timeout: 1)
+            return engine.state().loaded || engine.state().error != nil
+        }
+        XCTAssertNil(engine.state().error)
+        XCTAssertTrue(engine.state().loaded)
+        XCTAssertEqual(Set(files.opened), ["contract-1.mkv", "contract-2.mkv"])
+        XCTAssertGreaterThan(engine.state().durationMs, 12_000, "both parts on one timeline")
+    }
+
+    func testEDLURIsRoundTrip() {
+        let parts = ["http://127.0.0.1:9/t/a;b,c.mkv", "file:///Фильм CD2.avi"]
+        let uri = MPVEDL.uri(parts: parts)
+        XCTAssertEqual(MPVEDL.parts(of: uri), parts)
+        XCTAssertEqual(MPVEDL.uri(parts: ["file:///one.mkv"]), "file:///one.mkv")
+        XCTAssertNil(MPVEDL.parts(of: "edl://a.mkv,0,10;b.mkv"), "other EDL forms are left to mpv")
+        XCTAssertEqual(MPVEDL.mapParts(of: uri) { "pa-core://" + $0 }, MPVEDL.uri(parts: parts.map { "pa-core://" + $0 }))
+    }
+
     /// The reason of the core reaches the error of the engine.
     func testMissingFileReportsTheCoreError() throws {
         let files = FixtureResolver(dir: try TestMedia.directory("PA_PLAYER_FIXTURES"))

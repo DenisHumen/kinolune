@@ -17,6 +17,7 @@ struct PlayerView: View {
     @StateObject private var model: PlayerModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var catcherFocused: Bool
     private let palette = RedesignPalette.current
 
@@ -36,7 +37,7 @@ struct PlayerView: View {
             }
             switch model.phase {
             case .preparing:
-                PreparingCard(title: model.heading.isEmpty ? nil : model.heading, palette: palette)
+                PreparingCard(title: model.heading.isEmpty ? nil : model.heading, palette: palette) { close() }
             case let .needsPassword(request):
                 SourcePasswordSheet(
                     sourceName: request.sourceName,
@@ -56,6 +57,11 @@ struct PlayerView: View {
             await model.start()
         }
         .onDisappear { model.stop() }
+        // The TV button, the screensaver or another app: pause and save
+        // the place now; tvOS may end a suspended app without asking.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.enterForeground() } else { model.enterBackground() }
+        }
     }
 
     private func close() {
@@ -260,7 +266,7 @@ private struct Scrubber: View {
                 if let head {
                     // Above the bar, clear of the title row; kept on screen
                     // at both ends of the timeline.
-                    let hasImage = model.previews?.image(at: model.scrubMs ?? 0) != nil
+                    let hasImage = model.scrubPreview != nil
                     let height: CGFloat = hasImage ? 240 : 56
                     ScrubHead(model: model, palette: palette)
                         .frame(width: 320, height: height, alignment: .bottom)
@@ -285,7 +291,7 @@ private struct ScrubHead: View {
     var body: some View {
         let at = model.scrubMs ?? model.positionMs
         VStack(spacing: 10) {
-            if let image = model.previews?.image(at: at) {
+            if let image = model.scrubPreview {
                 Image(decorative: image, scale: 1)
                     .resizable()
                     .aspectRatio(16 / 9, contentMode: .fill)
@@ -381,6 +387,8 @@ private struct UpNextCard: View {
 private struct PreparingCard: View {
     let title: String?
     let palette: RedesignPalette
+    let onCancel: () -> Void
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 24) {
@@ -393,6 +401,12 @@ private struct PreparingCard: View {
         }
         .padding(60)
         .glass(.regular, cornerRadius: 44)
+        // Focusable so Menu reaches it: leaving while the source answers
+        // closes the player (the model then opens nothing).
+        .focusable()
+        .focused($focused)
+        .onAppear { focused = true }
+        .onExitCommand(perform: onCancel)
         .accessibilityIdentifier("player-preparing")
     }
 }

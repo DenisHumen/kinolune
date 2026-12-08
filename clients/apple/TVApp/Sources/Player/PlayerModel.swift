@@ -16,7 +16,10 @@
 // - Menu/Back: closes what is open (panel, scrub, Next Up, OSD), then
 //   leaves the player.
 // Progress goes to the library every 10 s while playing, on pause, at the
-// end and on exit (the same write as the other apps, LIB-001/SYNC).
+// end, on exit and when the app leaves the foreground (the same write as
+// the other apps, LIB-001/SYNC).
+import AlphaPlayerKit
+import CoreGraphics
 import Foundation
 import PACore
 import SwiftUI
@@ -77,6 +80,9 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var upNextVisible = false
     @Published private(set) var upNextSeconds = PlayerModel.upNextCountdown
     @Published private(set) var lastError: String?
+    /// The preview frame under the scrub head, fetched off the main actor
+    /// (a sheet may come from the NAS).
+    @Published private(set) var scrubPreview: CGImage?
 
     private(set) var itemID: String
     let library: PlaybackLibrary
@@ -95,6 +101,17 @@ final class PlayerModel: ObservableObject {
     private var lastScrubPress: Date?
     private var scrubRepeats = 0
     private var ended = false
+    /// The last position the engine reported while playing, not the
+    /// clamped end report it sends with `ended`: tells a real end from a
+    /// file that stopped early (a NAS that dropped).
+    private var lastTickMs: UInt64 = 0
+    /// After `open` on an engine that played another file: its reports
+    /// until `loaded` are about the old file.
+    private var waitingForLoad = false
+    /// `stop` was called: nothing may open after it.
+    private var cancelled = false
+    private var previewTask: Task<Void, Never>?
+    private let saveQueue = DispatchQueue(label: "app.kinolune.tv.player.progress", qos: .utility)
     private(set) var previews: SeekPreviews?
     /// Called when the player should close (Menu at the top level, the end
     /// of the last episode).
@@ -150,11 +167,9 @@ final class PlayerModel: ObservableObject {
 
     /// Loads what to play, checks that the file opens and starts playing.
     func start() async {
+        guard !cancelled else { return }
         phase = .preparing
-        ended = false
-        upNextVisible = false
-        upNextDismissed = false
-        skipped = []
+        resetItemState()
         let library = library
         let id = itemID
         let loaded: Result<(PlayTarget, PlayCheck), Error> = await Task.detached {
@@ -163,6 +178,8 @@ final class PlayerModel: ObservableObject {
                 return (t, library.checkPlay(t))
             }
         }.value
+        // The player was closed while the network answered.
+        guard !cancelled, !Task.isCancelled else { return }
         switch loaded {
         case let .failure(error):
             phase = .failed(Self.describe(error))
@@ -172,6 +189,22 @@ final class PlayerModel: ObservableObject {
             positionMs = target.startPositionMs
             handle(check, target: target)
         }
+    }
+
+    private func resetItemState() {
+        ended = false
+        countdownTask?.cancel()
+        upNextVisible = false
+        upNextDismissed = false
+        upNextSeconds = Self.upNextCountdown
+        skipped = []
+        scrubMs = nil
+        scrubRepeats = 0
+        previewTask?.cancel()
+        scrubPreview = nil
+        previews = nil
+        lastError = nil
+        lastTickMs = 0
     }
 
     private func handle(_ check: PlayCheck, target: PlayTarget, refused: Bool = false) {
@@ -202,6 +235,7 @@ final class PlayerModel: ObservableObject {
                 return library.checkPlay(target)
             }
         }.value
+        guard !cancelled, !Task.isCancelled else { return }
         switch result {
         case let .success(check):
             handle(check, target: target, refused: true)
@@ -211,7 +245,9 @@ final class PlayerModel: ObservableObject {
     }
 
     private func open(_ target: PlayTarget) {
+        guard !cancelled else { return }
         do {
+            let reused = backend != nil
             let backend = try backend ?? makeBackend(target.uris)
             if self.backend == nil {
                 self.backend = backend
@@ -219,6 +255,13 @@ final class PlayerModel: ObservableObject {
                     Task { @MainActor in self?.apply(event, state) }
                 }
             }
+            // A new item starts clean even if reports of the old one came
+            // in while it was being prepared.
+            countdownTask?.cancel()
+            upNextVisible = false
+            upNextDismissed = false
+            lastTickMs = target.startPositionMs
+            waitingForLoad = reused
             try backend.open(OpenRequest(
                 items: [MediaSource(uri: Self.mediaURI(target.uris), title: target.title)],
                 index: 0, startPositionMs: target.startPositionMs, play: true
@@ -234,7 +277,10 @@ final class PlayerModel: ObservableObject {
             let library = library
             Task.detached(priority: .utility) { [weak self] in
                 let previews = library.previews(for: target)
-                await MainActor.run { self?.previews = previews }
+                await MainActor.run {
+                    guard let self, self.target?.itemId == target.itemId else { return }
+                    self.previews = previews
+                }
             }
         } catch {
             phase = .failed(Self.describe(error))
@@ -242,17 +288,23 @@ final class PlayerModel: ObservableObject {
     }
 
     /// One URI for the engine: the file, or the parts of a split movie as
-    /// one `edl://` timeline (LIB-020, ADR-0043).
+    /// one `edl://` timeline (LIB-020, ADR-0043). The engine reads each part
+    /// of the core in-process (`pa-core://`, `MPVEngine.path`).
     static func mediaURI(_ uris: [String]) -> String {
-        guard uris.count > 1 else { return uris.first ?? "" }
-        return "edl://" + uris.map { "%\($0.utf8.count)%\($0)" }.joined(separator: ";")
+        MPVEDL.uri(parts: uris)
     }
 
-    /// Saves the position and closes the engine. Safe to call twice.
+    /// Saves the position and closes the engine. Safe to call twice, and
+    /// before the engine exists: a start still waiting on the network then
+    /// opens nothing.
     func stop() {
-        guard backend != nil else { return }
+        cancelled = true
+        // The view's close action holds the view, which holds this model.
+        onClose = nil
         hideTask?.cancel()
         countdownTask?.cancel()
+        previewTask?.cancel()
+        guard backend != nil else { return }
         // At the end the position was saved as watched already.
         if !ended { saveProgress(force: true) }
         if let token = hubToken { backend?.hub.remove(token) }
@@ -261,9 +313,38 @@ final class PlayerModel: ObservableObject {
         backend = nil
     }
 
+    // MARK: Foreground and background
+
+    /// The app left the foreground (the TV button, the screensaver,
+    /// another app): pause, save the place now and stop drawing video
+    /// (no GPU work in the background, PLAY-APL-004).
+    func enterBackground() {
+        guard phase == .playing, let backend else { return }
+        try? backend.pause()
+        saveProgress(force: true)
+        backend.setVideoSuspended(true)
+    }
+
+    /// Back in the foreground: the picture again, paused with the OSD.
+    func enterForeground() {
+        guard phase == .playing, let backend else { return }
+        backend.setVideoSuspended(false)
+        showOSD(autoHide: false)
+    }
+
     // MARK: Engine events
 
     func apply(_ event: EngineEvent, _ state: EngineState) {
+        // Between items (Next Up preparing the next one) and after close
+        // the engine still reports the old file.
+        guard phase == .playing, !cancelled else { return }
+        if waitingForLoad {
+            switch event {
+            case .loaded: waitingForLoad = false
+            case .error: break
+            default: return
+            }
+        }
         positionMs = state.positionMs
         if state.durationMs > 0 { durationMs = state.durationMs }
         bufferedMs = state.bufferedMs
@@ -285,9 +366,20 @@ final class PlayerModel: ObservableObject {
         }
         switch event {
         case .position:
+            // The end report is clamped to the duration; the ticks before
+            // it say how far the file really played.
+            if state.durationMs == 0 || state.positionMs < state.durationMs {
+                lastTickMs = state.positionMs
+            }
             saveProgress(force: false)
             updateUpNext()
         case .ended:
+            guard reachedTheEnd else {
+                // The file stopped short (the NAS dropped, a cut file):
+                // not watched, and the user is told.
+                playbackStopped(nil)
+                return
+            }
             ended = true
             saveProgress(force: true, watched: true)
             if target?.next != nil, !upNextDismissed {
@@ -296,11 +388,41 @@ final class PlayerModel: ObservableObject {
                 onClose?()
             }
         case let .error(error):
-            lastError = Self.describe(error)
-            if positionMs == 0, !playing { phase = .failed(Self.describe(error)) }
+            // The engine reports only errors it cannot play on from.
+            let message = Self.describe(error)
+            lastError = message
+            if lastTickMs == 0, !playing {
+                phase = .failed(message)
+            } else {
+                playbackStopped(message)
+            }
         default:
             break
         }
+    }
+
+    /// Whether `ended` is the real end: within 30 s or 5 % of the duration,
+    /// or in the credits. Without a duration it is taken as the end.
+    var reachedTheEnd: Bool {
+        guard durationMs > 0 else { return true }
+        if lastTickMs + 30000 >= durationMs || lastTickMs >= durationMs / 100 * 95 { return true }
+        if let credits = target?.skipSegments.first(where: { $0.kind == .credits }) {
+            return lastTickMs >= credits.startMs
+        }
+        return false
+    }
+
+    /// Playback cannot go on: the place is saved and the player says why.
+    private func playbackStopped(_ reason: String?) {
+        positionMs = lastTickMs
+        if lastTickMs > 0 { saveProgress(force: true) }
+        countdownTask?.cancel()
+        upNextVisible = false
+        let source = target?.sourceName ?? ""
+        let place = "Playback stopped at \(TimeText.clock(lastTickMs))"
+            + (durationMs > 0 ? " of \(TimeText.clock(durationMs))." : ".")
+        let why = reason ?? "«\(source)» stopped sending the file: check that it is on and on this network."
+        phase = .failed("\(place) \(why) Your place is saved.")
     }
 
     // MARK: Progress
@@ -317,7 +439,9 @@ final class PlayerModel: ObservableObject {
         let id = target.itemId
         let position = positionMs
         let duration = durationMs
-        Task.detached(priority: .utility) {
+        // One serial queue: writes land in order, so a late periodic save
+        // never overwrites the «watched» write of the end.
+        saveQueue.async {
             try? library.saveProgress(itemID: id, positionMs: position, durationMs: duration, watched: watched)
         }
     }
@@ -397,8 +521,7 @@ final class PlayerModel: ObservableObject {
             return true
         }
         if scrubMs != nil {
-            scrubMs = nil
-            scrubRepeats = 0
+            endScrub()
             return true
         }
         if upNextVisible {
@@ -419,6 +542,7 @@ final class PlayerModel: ObservableObject {
             : (positionMs > Self.skipStepMs ? positionMs - Self.skipStepMs : 0)
         try? backend.seek(to: target)
         positionMs = target
+        lastTickMs = target
         showOSD(autoHide: playing)
     }
 
@@ -437,14 +561,41 @@ final class PlayerModel: ObservableObject {
             ? min(from + step, durationMs > 0 ? durationMs : from + step)
             : (from > step ? from - step : 0)
         scrubMs = to
+        loadPreview(at: to, ahead: forward ? to + step : (to > step ? to - step : nil))
         showOSD(autoHide: false)
+    }
+
+    /// Fetches the preview under the scrub head off the main actor, then
+    /// the next one in the scrub direction so its sheet is ready. Only the
+    /// answer for the current head position is shown.
+    private func loadPreview(at ms: UInt64, ahead: UInt64?) {
+        previewTask?.cancel()
+        guard let previews else {
+            scrubPreview = nil
+            return
+        }
+        previewTask = Task { [weak self] in
+            let image = await Task.detached(priority: .userInitiated) { previews.image(at: ms) }.value
+            guard !Task.isCancelled, let self, self.scrubMs == ms else { return }
+            self.scrubPreview = image
+            if let ahead {
+                Task.detached(priority: .utility) { _ = previews.image(at: ahead) }
+            }
+        }
+    }
+
+    private func endScrub() {
+        scrubMs = nil
+        scrubRepeats = 0
+        previewTask?.cancel()
+        scrubPreview = nil
     }
 
     private func commitScrub(_ position: UInt64) {
         try? backend?.seek(to: position)
         positionMs = position
-        scrubMs = nil
-        scrubRepeats = 0
+        lastTickMs = position
+        endScrub()
         showOSD(autoHide: playing)
     }
 
@@ -453,6 +604,7 @@ final class PlayerModel: ObservableObject {
         skipped.insert(s.startMs)
         try? backend?.seek(to: s.endMs)
         positionMs = s.endMs
+        lastTickMs = s.endMs
     }
 
     // MARK: Panel
@@ -499,7 +651,8 @@ final class PlayerModel: ObservableObject {
     }
 
     private func updateUpNext() {
-        guard !upNextDismissed, !upNextVisible, let start = upNextStartMs, positionMs >= start, !ended else { return }
+        guard phase == .playing, target?.itemId == itemID, !upNextDismissed, !upNextVisible,
+              let start = upNextStartMs, positionMs >= start, !ended else { return }
         upNextVisible = true
         upNextSeconds = Self.upNextCountdown
         countdownTask?.cancel()
@@ -527,12 +680,16 @@ final class PlayerModel: ObservableObject {
         upNextDismissed = true
     }
 
-    /// Saves this episode as watched and plays the next one.
+    /// Saves this episode as watched and plays the next one. The old file
+    /// pauses at once: its credits must not raise Next Up again (and count
+    /// down into the episode after) while the next one is prepared.
     func playNext() {
-        guard let next = target?.next else { return }
+        guard phase == .playing, let next = target?.next else { return }
         countdownTask?.cancel()
         upNextVisible = false
         saveProgress(force: true, watched: true)
+        try? backend?.pause()
+        phase = .preparing
         itemID = next.itemId
         Task { await start() }
     }

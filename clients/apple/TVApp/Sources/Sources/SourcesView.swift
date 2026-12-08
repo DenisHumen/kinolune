@@ -56,8 +56,9 @@ final class SourcesModel: ObservableObject {
         guard let library else { return }
         let result = await Task.detached { Result { try library.setSourcePassword(sourceID: id, password: password) } }.value
         passwordFor = nil
-        if case let .failure(e) = result { error = PlayerModel.describe(e) }
         await check(id)
+        // After the check: its reload clears the error of the list.
+        if case let .failure(e) = result { error = PlayerModel.describe(e) }
     }
 
     /// One line about the state of a source.
@@ -96,6 +97,13 @@ struct SourcesView: View {
                         Text(model.error ?? "No sources in this library.")
                             .foregroundStyle(Theme.Color.textSecondary)
                             .accessibilityIdentifier("sources-empty")
+                    }
+                    if let error = model.error, !model.rows.isEmpty {
+                        // A failed action (a password the Keychain did not
+                        // take) shows over the rows, not only on an empty list.
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Theme.Color.accentText)
+                            .accessibilityIdentifier("sources-error")
                     }
                     ForEach(model.rows) { row in
                         Button {

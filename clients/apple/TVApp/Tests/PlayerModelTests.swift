@@ -4,6 +4,7 @@
 // subtitle switching, Skip Mode and scrubbing with the remote, Menu,
 // Skip Intro, Next Up and the password of a source.
 import AlphaPlayerKit
+import CoreGraphics
 import PACore
 import SwiftUI
 import XCTest
@@ -22,6 +23,7 @@ final class FakePlayerBackend: PlayerBackend {
     var sidecars: [String] = []
     var closed = false
     var playing = false
+    var videoSuspended = false
 
     func emit(_ event: EngineEvent) { hub.onEvent(event: event) }
 
@@ -61,6 +63,7 @@ final class FakePlayerBackend: PlayerBackend {
 
     func addSidecarSubtitle(uri: String, title _: String, language _: String?) throws { sidecars.append(uri) }
     func setSubtitleDelay(milliseconds: Int64) throws { delay = milliseconds }
+    func setVideoSuspended(_ suspended: Bool) { videoSuspended = suspended }
     func close() { closed = true }
 }
 
@@ -78,6 +81,9 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     var resumeMs: UInt64 = 0
     var askPassword = false
     var segments: [PlaySkipSegment] = []
+    var seekPreviews: SeekPreviews?
+    /// Runs inside `checkPlay` (off the main actor), as a slow NAS would.
+    var duringCheck: ((String) -> Void)?
 
     var saves: [Save] { lock.withLock { _saves } }
     var passwords: [Int64: String] { lock.withLock { _passwords } }
@@ -98,6 +104,7 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
     }
 
     func checkPlay(_ target: PlayTarget) -> PlayCheck {
+        duringCheck?(target.itemId)
         if askPassword, lock.withLock({ _passwords[target.sourceId] }) == nil {
             return .passwordNeeded(sourceId: target.sourceId, sourceName: "NAS", username: "viewer")
         }
@@ -112,9 +119,27 @@ final class FakePlaybackLibrary: PlaybackLibrary, @unchecked Sendable {
         lock.withLock { _passwords[sourceID] = password }
     }
 
-    func previews(for _: PlayTarget) -> SeekPreviews? { nil }
+    func previews(for _: PlayTarget) -> SeekPreviews? { seekPreviews }
     func sources() throws -> [LibrarySource] { [] }
     func checkSource(id _: Int64) -> PlayCheck { .ready }
+}
+
+/// Previews that record whether they were asked on the main thread.
+final class FakeSeekPreviews: SeekPreviews, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _asked: [(ms: UInt64, main: Bool)] = []
+    var asked: [(ms: UInt64, main: Bool)] { lock.withLock { _asked } }
+    let image: CGImage = {
+        let ctx = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        return ctx.makeImage()!
+    }()
+
+    func image(at positionMs: UInt64) -> CGImage? {
+        lock.withLock { _asked.append((positionMs, Thread.isMainThread)) }
+        return image
+    }
 }
 
 @MainActor
@@ -196,6 +221,9 @@ final class PlayerModelTests: XCTestCase {
         let m = await started()
         var closed = false
         m.onClose = { closed = true }
+        // As libmpv does: the last tick, then the end report clamped to
+        // the duration.
+        backend.emit(.position(positionMs: 2_999_400, bufferedMs: 3_000_000))
         backend.emit(.position(positionMs: 3_000_000, bufferedMs: 3_000_000))
         backend.emit(.ended)
         await settle()
@@ -326,10 +354,135 @@ final class PlayerModelTests: XCTestCase {
 
     func testSplitMoviesPlayAsOneEDLTimeline() {
         XCTAssertEqual(PlayerModel.mediaURI(["file:///a.mkv"]), "file:///a.mkv")
+        let edl = PlayerModel.mediaURI(["file:///cd1.avi", "file:///cd2.avi"])
+        XCTAssertEqual(edl, "edl://%15%file:///cd1.avi;%15%file:///cd2.avi")
+        // The engine reads each part from the core: it rewrites the parts.
+        XCTAssertEqual(MPVEDL.parts(of: edl), ["file:///cd1.avi", "file:///cd2.avi"])
         XCTAssertEqual(
-            PlayerModel.mediaURI(["file:///cd1.avi", "file:///cd2.avi"]),
-            "edl://%15%file:///cd1.avi;%15%file:///cd2.avi"
+            MPVEDL.mapParts(of: edl) { "pa-core://" + $0 },
+            "edl://%25%pa-core://file:///cd1.avi;%25%pa-core://file:///cd2.avi"
         )
+        let utf8 = ["http://127.0.0.1:1/t/1/Фильм;1.mkv", "http://127.0.0.1:1/t/1/Фильм;2.mkv"]
+        XCTAssertEqual(MPVEDL.parts(of: PlayerModel.mediaURI(utf8)), utf8)
+        XCTAssertNil(MPVEDL.parts(of: "edl://a.mkv,0,10;b.mkv"))
+    }
+
+    // MARK: Review fixes
+
+    /// The credits of the old episode keep playing while the next one is
+    /// checked on a slow NAS: Next Up must not come back and count down
+    /// into the episode after.
+    func testNextUpDoesNotComeBackWhileTheNextEpisodeOpens() async {
+        library.segments = [PlaySkipSegment(kind: .credits, startMs: 2_900_000, endMs: 3_000_000)]
+        let m = await started("e1")
+        backend.emit(.position(positionMs: 2_910_000, bufferedMs: 2_910_000))
+        await settle()
+        XCTAssertTrue(m.upNextVisible)
+        let backend = backend!
+        library.duringCheck = { id in
+            guard id == "e2" else { return }
+            // Reports of the old file while the network answers.
+            for p in stride(from: UInt64(2_920_000), through: 2_960_000, by: 10000) {
+                backend.emit(.position(positionMs: p, bufferedMs: p))
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+        }
+        m.select()
+        XCTAssertFalse(backend.playing, "the old file pauses at once")
+        await settle()
+        await settle()
+        XCTAssertEqual(m.itemID, "e2")
+        XCTAssertEqual(m.phase, .playing)
+        XCTAssertFalse(m.upNextVisible, "Next Up does not show over the new episode")
+        XCTAssertEqual(m.upNextSeconds, PlayerModel.upNextCountdown)
+        XCTAssertFalse(library.saves.contains { $0.itemID == "e2" && $0.watched })
+        XCTAssertEqual(backend.opened.count, 2)
+    }
+
+    func testScrubPreviewsAreFetchedOffTheMainActor() async {
+        let previews = FakeSeekPreviews()
+        library.seekPreviews = previews
+        library.resumeMs = 600_000
+        let m = await started()
+        await settle()
+        m.playPause()
+        await settle()
+        m.move(.right)
+        await settle()
+        XCTAssertEqual(m.scrubMs, 610_000)
+        XCTAssertNotNil(m.scrubPreview)
+        XCTAssertFalse(previews.asked.isEmpty)
+        XCTAssertTrue(previews.asked.allSatisfy { !$0.main }, "never on the main thread")
+        XCTAssertTrue(previews.asked.contains { $0.ms == 620_000 }, "the next step is fetched ahead")
+        XCTAssertTrue(m.menu())
+        XCTAssertNil(m.scrubPreview)
+    }
+
+    func testLeavingTheForegroundPausesSavesAndSuspendsVideo() async {
+        let m = await started()
+        backend.emit(.position(positionMs: 5000, bufferedMs: 5000))
+        await settle()
+        clock += 3
+        backend.emit(.position(positionMs: 7000, bufferedMs: 7000))
+        await settle()
+        let before = library.saves.count
+        m.enterBackground()
+        await settle()
+        XCTAssertFalse(backend.playing)
+        XCTAssertTrue(backend.videoSuspended)
+        XCTAssertGreaterThan(library.saves.count, before)
+        XCTAssertEqual(library.saves.last?.positionMs, 7000)
+        m.enterForeground()
+        XCTAssertFalse(backend.videoSuspended)
+        XCTAssertTrue(m.osdVisible)
+        XCTAssertFalse(m.playing, "back paused, with the OSD")
+    }
+
+    /// Menu while the source answers: the player is gone, nothing opens.
+    func testStopWhilePreparingOpensNothing() async {
+        let m = model()
+        library.duringCheck = { _ in Thread.sleep(forTimeInterval: 0.05) }
+        var closed = false
+        m.onClose = { closed = true }
+        let start = Task { await m.start() }
+        await Task.yield()
+        m.stop()
+        await start.value
+        await settle()
+        XCTAssertTrue(backend.opened.isEmpty)
+        XCTAssertNil(m.backend)
+        XCTAssertNil(m.onClose, "the view's close action is let go")
+        XCTAssertFalse(closed)
+    }
+
+    func testAnEarlyEndIsNotWatchedAndSaysWhy() async {
+        let m = await started()
+        var closed = false
+        m.onClose = { closed = true }
+        backend.emit(.position(positionMs: 1_200_000, bufferedMs: 1_200_000))
+        await settle()
+        // The NAS dropped: libmpv reports the end at 40 %.
+        backend.emit(.position(positionMs: 3_000_000, bufferedMs: 3_000_000))
+        backend.emit(.ended)
+        await settle()
+        XCTAssertFalse(library.saves.contains { $0.watched })
+        XCTAssertEqual(library.saves.last, .init(itemID: "m1", positionMs: 1_200_000, watched: false))
+        XCTAssertFalse(closed)
+        guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }
+        XCTAssertTrue(message.contains("20:00"), message)
+        XCTAssertTrue(message.contains("NAS"), message)
+    }
+
+    func testAnErrorMidFileStopsAndSaves() async {
+        let m = await started()
+        backend.emit(.position(positionMs: 900_000, bufferedMs: 900_000))
+        await settle()
+        backend.emit(.error(error: .Decoder(details: "read error")))
+        await settle()
+        XCTAssertEqual(m.lastError, "read error")
+        guard case let .failed(message) = m.phase else { return XCTFail("\(m.phase)") }
+        XCTAssertTrue(message.contains("read error"), message)
+        XCTAssertEqual(library.saves.last, .init(itemID: "m1", positionMs: 900_000, watched: false))
     }
 
     func testTimesAndEndsAt() async {

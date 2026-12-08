@@ -267,6 +267,26 @@ fn file_url(path: &str) -> String {
     out
 }
 
+/// The check for an error of `kind`; `None` when a password should be
+/// asked. `asks_password` says whether the source signs in at all.
+fn play_check_of(
+    kind: ErrorKind,
+    message: &str,
+    asks_password: impl FnOnce() -> bool,
+) -> Option<PlayCheck> {
+    let details = message.to_owned();
+    match kind {
+        ErrorKind::AuthenticationFailed => None,
+        ErrorKind::PermissionDenied if asks_password() => None,
+        ErrorKind::PermissionDenied => Some(PlayCheck::Failed {
+            details: format!("access denied: {details}"),
+        }),
+        ErrorKind::Unavailable | ErrorKind::TimedOut => Some(PlayCheck::Unreachable { details }),
+        ErrorKind::NotFound => Some(PlayCheck::NotFound { details }),
+        _ => Some(PlayCheck::Failed { details }),
+    }
+}
+
 fn skip_kind(k: SkipKind) -> PlaySkipKind {
     match k {
         SkipKind::Intro => PlaySkipKind::Intro,
@@ -322,15 +342,25 @@ impl CoreLibraryBrowser {
         self.proxy_url(&c::SourceOpener::resource(source_id, &path))
     }
 
+    /// What a failed open, listing or connect means for the player. A
+    /// password is asked only when one could help: a refused sign-in, or
+    /// access denied on a network source that signs in with a user or a
+    /// stored secret. A local folder, or a share that denies a guest,
+    /// reports the denial as it is.
     fn check_of(&self, source_id: i64, kind: ErrorKind, message: &str) -> PlayCheck {
-        let details = message.to_owned();
-        match kind {
-            ErrorKind::AuthenticationFailed | ErrorKind::PermissionDenied => {
-                self.password_needed(source_id)
-            }
-            ErrorKind::Unavailable | ErrorKind::TimedOut => PlayCheck::Unreachable { details },
-            ErrorKind::NotFound => PlayCheck::NotFound { details },
-            _ => PlayCheck::Failed { details },
+        let asks_password = || {
+            let network = self
+                .source_row(source_id)
+                .is_some_and(|s| s.local_root.is_none() && s.kind != "local");
+            let signs_in = self
+                .manager()
+                .and_then(|m| m.get(source_id).ok())
+                .is_some_and(|s| s.username.is_some() || s.has_password);
+            network && signs_in
+        };
+        match play_check_of(kind, message, asks_password) {
+            Some(check) => check,
+            None => self.password_needed(source_id),
         }
     }
 
@@ -623,7 +653,33 @@ impl CoreLibraryBrowser {
         if manager.password_missing(source_id).unwrap_or(false) {
             return self.password_needed(source_id);
         }
-        match self.catalog.connect(source_id) {
+        let local = self
+            .source_row(source_id)
+            .is_none_or(|s| s.local_root.is_some());
+        // A network source connects through the manager directly, so a
+        // refused sign-in keeps its kind (the catalog flattens it to text).
+        let connected: Result<Arc<dyn pa_vfs::Vfs>, PlayCheck> = if local {
+            self.catalog.connect(source_id).map_err(|e| match e {
+                c::Error::NotFound(details) => PlayCheck::NotFound { details },
+                other => PlayCheck::Failed {
+                    details: other.to_string(),
+                },
+            })
+        } else {
+            manager
+                .connect(source_id)
+                .map(Arc::from)
+                .map_err(|e| match &e {
+                    pa_sources::Error::Source { kind, message, .. }
+                    | pa_sources::Error::Server { kind, message } => {
+                        self.check_of(source_id, *kind, message)
+                    }
+                    other => PlayCheck::Failed {
+                        details: other.to_string(),
+                    },
+                })
+        };
+        match connected {
             Ok(vfs) => match vfs.list(&VfsPath::root()) {
                 Ok(_) => {
                     let _ = manager.check(source_id);
@@ -634,9 +690,7 @@ impl CoreLibraryBrowser {
                     self.check_of(source_id, e.kind(), e.message())
                 }
             },
-            Err(e) => PlayCheck::Unreachable {
-                details: e.to_string(),
-            },
+            Err(check) => check,
         }
     }
 
@@ -708,6 +762,26 @@ mod tests {
         assert_eq!(resume_ms(Some(&p(600_000, 6_000_000, true))), 0);
         // Unknown runtime: the position as it is.
         assert_eq!(resume_ms(Some(&p(42_000, 0, false))), 42_000);
+    }
+
+    #[test]
+    fn only_a_refused_sign_in_asks_for_a_password() {
+        let check = |kind, signs_in| play_check_of(kind, "x", || signs_in);
+        assert_eq!(check(ErrorKind::AuthenticationFailed, false), None);
+        assert_eq!(check(ErrorKind::PermissionDenied, true), None);
+        // A local folder or a guest share: the denial as it is.
+        assert!(matches!(
+            check(ErrorKind::PermissionDenied, false),
+            Some(PlayCheck::Failed { ref details }) if details.contains("access denied")
+        ));
+        assert!(matches!(
+            check(ErrorKind::TimedOut, true),
+            Some(PlayCheck::Unreachable { .. })
+        ));
+        assert!(matches!(
+            check(ErrorKind::NotFound, true),
+            Some(PlayCheck::NotFound { .. })
+        ));
     }
 
     #[test]

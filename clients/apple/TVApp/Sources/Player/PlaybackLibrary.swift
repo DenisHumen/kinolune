@@ -11,8 +11,9 @@ import ImageIO
 import PACore
 
 /// Seek previews of one file.
-protocol SeekPreviews: AnyObject {
-    /// The preview closest to `positionMs`, cropped, or nil.
+protocol SeekPreviews: AnyObject, Sendable {
+    /// The preview closest to `positionMs`, cropped, or nil. May read a
+    /// sheet from the source and decode it: never on the main actor.
     func image(at positionMs: UInt64) -> CGImage?
 }
 
@@ -68,7 +69,8 @@ extension CoreLibrary: PlaybackLibrary {
 }
 
 /// Previews of the core: JPEG sheets decoded once per sheet, then cropped.
-final class CoreSeekPreviews: SeekPreviews {
+/// Thread-safe: the core object is, and the decoded sheet is under a lock.
+final class CoreSeekPreviews: SeekPreviews, @unchecked Sendable {
     private let previews: PlayPreviews
     private var sheet: (id: UInt64, image: CGImage)?
     private let lock = NSLock()

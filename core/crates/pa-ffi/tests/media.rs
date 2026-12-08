@@ -121,6 +121,34 @@ fn a_local_episode_plays_from_its_file_with_next_up() {
     assert!(lib.play_target(show).is_err());
 }
 
+/// A local file the user may not read is a denial, not a password
+/// question: a local folder has no password to ask.
+#[cfg(unix)]
+#[test]
+fn a_denied_local_file_does_not_ask_for_a_password() {
+    use std::os::unix::fs::PermissionsExt;
+    let l = library();
+    let lib = CoreLibraryBrowser::open(l.path.clone()).unwrap();
+    let eps = episodes(&lib);
+    let t = lib.play_target(eps[0].clone()).unwrap();
+    let file = l
+        ._dir
+        .path()
+        .join("media")
+        .join(t.rel_path.trim_start_matches('/'));
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::File::open(&file).is_ok() {
+        // Root reads it anyway: nothing to check here.
+        return;
+    }
+    let check = lib.check_play(t.source_id, t.rel_path.clone());
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(
+        matches!(check, PlayCheck::Failed { ref details } if details.contains("access denied")),
+        "{check:?}"
+    );
+}
+
 #[test]
 fn progress_saved_by_the_player_is_the_next_resume_point() {
     let l = library();
