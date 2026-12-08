@@ -24,6 +24,11 @@ enum V2 {
     static let dimBrightness = -0.12
     static let dimDuration = 0.5
 
+    /// The made-up libraries of UI tests and CI screenshots (`-fixture-…`):
+    /// the background holds still there. An endless animation keeps the app
+    /// from going idle, which slows XCUITest and makes its focus checks flaky.
+    static let stillBackground = ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-fixture-") }
+
     /// Corner radius of panels and plaques (one per role, palette-v2 «Требование 2»).
     static let panelRadius: CGFloat = 40
     static let artRadius: CGFloat = 18
@@ -61,7 +66,7 @@ struct AmbientBackground: View {
         .accessibilityHidden(true)
         .animation(.easeInOut(duration: 0.8), value: tint)
         .onAppear {
-            guard !reduceMotion else { return }
+            guard !reduceMotion, !V2.stillBackground else { return }
             withAnimation(.easeInOut(duration: 48).repeatForever(autoreverses: true)) { drift = true }
         }
     }

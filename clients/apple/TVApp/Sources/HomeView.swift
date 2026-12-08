@@ -112,7 +112,7 @@ struct HomeView: View {
             .animation(.easeInOut(duration: 0.25), value: shown?.id)
         }
         .padding(.top, Theme.safeVertical)
-        .frame(height: 580 + Theme.safeVertical, alignment: .topLeading)
+        .frame(height: 470 + Theme.safeVertical, alignment: .topLeading)
     }
 }
 
