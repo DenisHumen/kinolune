@@ -39,5 +39,10 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+    # BUG-094: Mpv.xcframework (our LGPL libmpv) has an arm64-only simulator
+    # slice (ADR-0183), so no pod builds x86_64 for the simulator either.
+    target.build_configurations.each do |config|
+      config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'i386 x86_64'
+    end
   end
 end

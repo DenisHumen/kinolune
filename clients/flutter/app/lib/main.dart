@@ -98,8 +98,9 @@ Future<void> main(List<String> args) async {
   try {
     ensurePaPlayerInitialized();
   } on Exception catch (e) {
-    // UI-038: the iOS build has no libmpv yet (BUG-094): the library still
-    // opens, only playback is unavailable.
+    // BUG-094: a build without libmpv (iOS without Mpv.framework) still
+    // opens the library; PlayerScreen says playback is unavailable and
+    // goes back (paPlayerAvailable) instead of the red error screen.
     debugPrint('Player unavailable: $e');
   }
   registerAppLicenses();

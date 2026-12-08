@@ -1,2 +1,7 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
 #include "Generated.xcconfig"
+
+// BUG-094: our LGPL libmpv (Mpv.xcframework) has iOS Simulator for arm64
+// only (Apple silicon, ADR-0183); without this, simulator builds also link
+// x86_64 and fail.
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64

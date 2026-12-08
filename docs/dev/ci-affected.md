@@ -134,7 +134,8 @@ whole PR (hygiene)». В PR больше 300 файлов она находит 
 **Build smoke** (Linux, Android) на PR запускается при изменении входов сборки:
 `pubspec*`, каталогов `android/`, `ios/`, `linux/`, `macos/`, `windows/` приложения и плагинов,
 CMake, Gradle, `pa_core` (FRB и нативная часть), `packaging/app/**`, шрифтов, ядра Rust,
-`flutter.yml`. Список — `BUILD_PATTERNS` в инструменте.
+`flutter.yml`, а для iOS-сборки с нашим libmpv (BUG-094) — `clients/apple/MPVLGPL/scripts/**`,
+`libmpv.yml` и его рецептов (`tools/mpv/**`, `tools/ffmpeg/**`, `tools/ci/prebuilt.sh`). Список — `BUILD_PATTERNS` в инструменте.
 
 На 28 последних слитых PR с изменениями во Flutter (2026-12-03) получилось: 20 — полный набор,
 7 — часть (1–124 файла из ~200), 1 — ни одного файла. Чаще всего полный набор вызывали правки
@@ -151,7 +152,8 @@ smoke и Flavors для UI-правок, Rust по крейтам.
 
 Шаг «Push that changes only the Rust core?» смотрит squash-коммит (`HEAD^1..HEAD`). Если в нём
 нет ни одного входа Flutter из push-фильтра (`clients/flutter/**`, `design/flutter/**`,
-`design/fonts/**`, `fonts-fetch.mjs`, `packaging/app/**`, `flutter.yml`), запуск выборочный:
+`design/fonts/**`, `fonts-fetch.mjs`, `packaging/app/**`, входы libmpv для iOS, `flutter.yml`,
+`libmpv.yml`), запуск выборочный:
 
 - тесты приложения выбирает тот же `flutter_impacted.py`: изменение ядра достаёт хелпер
   `test/support/native_library.dart`, то есть все тесты с настоящим ядром (сейчас 6 файлов,
@@ -207,7 +209,7 @@ pa-player-io (prebuilt libmpv), pa-secrets (Secret Service), pa-server-notice (D
 | Сервер | `server/**`, `packaging/server/**` | `server`, `rust`, `fuzz` (парсеры сервера) | `openapi` (`docs/api/**`), `site` |
 | Зависимости Rust | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/**` | все, что собирают Rust: `apple-core`, `android-core`, `ffi-bindings`, `pa-core`, `flavors`, `server`, `rust` | `deps`, `legal`, `workflow-lint` (блоки `crate:`) |
 | Apple | `clients/apple/**`, `clients/flutter/packages/pa_player_apple/**`, `design/*/generated/apple/**` | `apple-core` | `legal` (`clients/apple/**`) |
-| Нативные библиотеки | `tools/mpv/**`, `tools/ffmpeg/**`, `tools/libsmb2/**`, `tools/media3-ffmpeg/**`, `tools/ci/prebuilt.sh` | `libmpv`, `ffmpeg`, `libsmb2`, `apple-core` (libmpv/FFmpeg), `server` (FFmpeg сервера) | `legal` (`tools/*/versions.sh`) |
+| Нативные библиотеки | `tools/mpv/**`, `tools/ffmpeg/**`, `tools/libsmb2/**`, `tools/media3-ffmpeg/**`, `tools/ci/prebuilt.sh` | `libmpv`, `ffmpeg`, `libsmb2`, `apple-core` (libmpv/FFmpeg), `flutter` (iOS-сборка с libmpv; без `libsmb2`, `media3-ffmpeg`), `server` (FFmpeg сервера) | `legal` (`tools/*/versions.sh`) |
 | Apple tvOS (вход тестов pa-ffi) | `clients/apple/TVApp/project.yml` (`include_str!` в `pa-ffi/src/discovery.rs`) | `ffi-bindings`, `apple-core`, `rust` | — |
 | Привязки | `tools/bindings/**`, `core/justfile` | `apple-core`, `android-core`, `ffi-bindings`, `pa-core` | — |
 | Дистрибутив | `distro/**` | `distro`, `distro-iso` | `distro-go` (`installer`, `updated`, `admin`) |
