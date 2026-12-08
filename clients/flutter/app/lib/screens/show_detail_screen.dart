@@ -484,7 +484,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
         KButton(
           key: showSeasonDeleteKey,
           icon: Icons.delete_outline_rounded,
-          label: l.mediaDeleteSeason,
+          label: l.libraryDeleteSeason,
           onPressed: () => _delete(
             season: [for (final e in inSeason) e.item],
             title: '${show.title} · ${l.showSeason(tab)}',
@@ -494,7 +494,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
         KButton(
           key: detailDeleteKey,
           icon: Icons.delete_forever_outlined,
-          label: l.mediaDeleteAction,
+          label: l.libraryDeleteAction,
           onPressed: _delete,
         ),
     ];

@@ -18,7 +18,7 @@ import '../theme/kinolune_theme.dart';
 
 /// Keys of the confirmation (tests, docs/qa/test-catalog.md).
 const detailDeleteKey = ValueKey('detail-delete');
-const showSeasonDeleteKey = ValueKey('show-season-delete');
+const showSeasonDeleteKey = ValueKey('show-delete-season');
 const mediaDeleteDialogKey = ValueKey('media-delete-dialog');
 const mediaDeleteCancelKey = ValueKey('media-delete-cancel');
 const mediaDeleteTrashKey = ValueKey('media-delete-trash');
@@ -79,7 +79,7 @@ Future<bool> confirmDeleteMedia(
   }
   messenger?.showSnackBar(
     SnackBar(
-      content: Text(permanent ? l.mediaDeleteDone : l.mediaDeleteTrashed),
+      content: Text(permanent ? l.libraryDeleteDone : l.libraryDeleteTrashed),
     ),
   );
   return true;
@@ -87,8 +87,8 @@ Future<bool> confirmDeleteMedia(
 
 String _errorText(AppLocalizations l, Object e) => switch (e) {
   MediaDeleteException(error: MediaDeleteError.readOnly) =>
-    l.mediaDeleteReadOnly,
-  _ => l.mediaDeleteFailed,
+    l.libraryDeleteReadOnly,
+  _ => l.libraryDeleteFailed,
 };
 
 class _DeleteDialog extends StatelessWidget {
@@ -107,17 +107,17 @@ class _DeleteDialog extends StatelessWidget {
         if (e.reason == r) e,
     ];
     final groups = [
-      (DeleteReason.media, l.mediaDeleteMedia, of(DeleteReason.media)),
+      (DeleteReason.media, l.libraryDeleteMedia, of(DeleteReason.media)),
       (
         DeleteReason.satellite,
-        l.mediaDeleteSatellites,
+        l.libraryDeleteSatellites,
         of(DeleteReason.satellite),
       ),
-      (DeleteReason.folder, l.mediaDeleteFolders, of(DeleteReason.folder)),
+      (DeleteReason.folder, l.libraryDeleteFolders, of(DeleteReason.folder)),
     ];
     return AlertDialog(
       key: mediaDeleteDialogKey,
-      title: Text(l.mediaDeleteTitle(title)),
+      title: Text(l.libraryDeleteTitle(title)),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520, maxHeight: 420),
         child: SingleChildScrollView(
@@ -125,7 +125,7 @@ class _DeleteDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (plan.isEmpty) Text(l.mediaDeleteNothing),
+              if (plan.isEmpty) Text(l.libraryDeleteNothing),
               for (final (reason, label, entries) in groups)
                 if (entries.isNotEmpty) ...[
                   Padding(
@@ -145,12 +145,12 @@ class _DeleteDialog extends StatelessWidget {
                     ),
                   if (entries.length > _shownPerGroup)
                     Text(
-                      l.mediaDeleteMore(entries.length - _shownPerGroup),
+                      l.libraryDeleteMore(entries.length - _shownPerGroup),
                       style: theme.textTheme.bodySmall,
                     ),
                 ],
               const SizedBox(height: 12),
-              Text(l.mediaDeleteTrashNote),
+              Text(l.libraryDeleteTrashNote),
             ],
           ),
         ),
@@ -166,12 +166,12 @@ class _DeleteDialog extends StatelessWidget {
           key: mediaDeletePermanentKey,
           style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
           onPressed: plan.isEmpty ? null : () => Navigator.pop(context, true),
-          child: Text(l.mediaDeletePermanent),
+          child: Text(l.libraryDeletePermanent),
         ),
         FilledButton(
           key: mediaDeleteTrashKey,
           onPressed: plan.isEmpty ? null : () => Navigator.pop(context, false),
-          child: Text(l.mediaDeleteToTrash),
+          child: Text(l.libraryDeleteToTrash),
         ),
       ],
     );

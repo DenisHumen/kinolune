@@ -251,7 +251,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
         KButton(
           key: detailDeleteKey,
           icon: Icons.delete_forever_outlined,
-          label: l.mediaDeleteAction,
+          label: l.libraryDeleteAction,
           onPressed: _delete,
         ),
     ];

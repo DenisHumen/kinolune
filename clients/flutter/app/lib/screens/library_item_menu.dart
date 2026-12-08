@@ -353,7 +353,7 @@ String _label(
   LibraryItemAction.details => l.libraryMenuDetails,
   LibraryItemAction.copyLink => l.libraryMenuCopyLink,
   LibraryItemAction.deleteDownload => l.offlineActionDelete,
-  LibraryItemAction.deleteMedia => l.mediaDeleteAction,
+  LibraryItemAction.deleteMedia => l.libraryDeleteAction,
 };
 
 /// Plays a movie from its saved position; a show from its episode in

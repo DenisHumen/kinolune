@@ -140,11 +140,11 @@ void main() {
       await _pump(t, s, d);
       await _openMenu(t, _movie);
       expect(_key('item-menu-deleteMedia'), findsOneWidget);
-      expect(find.text(l.mediaDeleteAction), findsOneWidget);
+      expect(find.text(l.libraryDeleteAction), findsOneWidget);
       await _tapEntry(t);
 
       expect(find.byKey(mediaDeleteDialogKey), findsOneWidget);
-      expect(find.text(l.mediaDeleteTitle('Alpha Station')), findsOneWidget);
+      expect(find.text(l.libraryDeleteTitle('Alpha Station')), findsOneWidget);
       expect(
         find.text('media/Movies/Alpha Station/Alpha Station.mkv'),
         findsOneWidget,
@@ -155,7 +155,7 @@ void main() {
       );
       expect(_key('media-delete-group-media'), findsOneWidget);
       expect(_key('media-delete-group-satellite'), findsOneWidget);
-      expect(find.text(l.mediaDeleteTrashNote), findsOneWidget);
+      expect(find.text(l.libraryDeleteTrashNote), findsOneWidget);
       if (d == _Device.tv) {
         // The remote starts on «Cancel», not on a delete.
         final focused = FocusManager.instance.primaryFocus!.context!;
@@ -180,11 +180,11 @@ void main() {
 
       await t.tap(find.byKey(mediaDeleteTrashKey));
       await settle(t, 8);
-      expect(lib.deleteCalls, [
-        (['m-alpha'], false),
-      ]);
+      expect(lib.deleteCalls, hasLength(1));
+      expect(lib.deleteCalls.single.$1, ['m-alpha']);
+      expect(lib.deleteCalls.single.$2, false);
       expect(await lib.item('m-alpha'), isNull);
-      expect(find.text(l.mediaDeleteTrashed), findsOneWidget);
+      expect(find.text(l.libraryDeleteTrashed), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
@@ -197,10 +197,10 @@ void main() {
     await _tapEntry(t);
     await t.tap(find.byKey(mediaDeletePermanentKey));
     await settle(t, 8);
-    expect(lib.deleteCalls, [
-      (['m-alpha'], true),
-    ]);
-    expect(find.text(l.mediaDeleteDone), findsOneWidget);
+    expect(lib.deleteCalls, hasLength(1));
+    expect(lib.deleteCalls.single.$1, ['m-alpha']);
+    expect(lib.deleteCalls.single.$2, true);
+    expect(find.text(l.libraryDeleteDone), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -214,7 +214,7 @@ void main() {
     await _tapEntry(t);
     expect(find.text('media/Movies/Alpha Station/extra-4.srt'), findsOneWidget);
     expect(find.text('media/Movies/Alpha Station/extra-5.srt'), findsNothing);
-    expect(find.text(l.mediaDeleteMore(3)), findsOneWidget);
+    expect(find.text(l.libraryDeleteMore(3)), findsOneWidget);
     await t.tap(find.byKey(mediaDeleteCancelKey));
     await settle(t, 6);
     expect(lib.deleteCalls, isEmpty);
@@ -275,8 +275,13 @@ void main() {
     await settle(t, 2);
     await t.tap(season);
     await settle(t, 8);
-    expect(find.textContaining('S01E01.mkv'), findsOneWidget);
-    expect(find.textContaining('S02E01.mkv'), findsNothing);
+    Finder inDialog(String text) => find.descendant(
+      of: find.byKey(mediaDeleteDialogKey),
+      matching: find.textContaining(text),
+    );
+    expect(inDialog('S01E01.mkv'), findsOneWidget);
+    expect(inDialog('S01E02.mkv'), findsOneWidget);
+    expect(inDialog('S02E01.mkv'), findsNothing);
     await t.tap(find.byKey(mediaDeleteTrashKey));
     await settle(t, 10);
     expect(lib.deleteCalls.single.$1, ['e-cosmos-1-1', 'e-cosmos-1-2']);
@@ -310,7 +315,7 @@ void main() {
     lib.readOnlyItems.add('m-alpha');
     await t.tap(find.byKey(mediaDeleteTrashKey));
     await settle(t, 8);
-    expect(find.text(l.mediaDeleteReadOnly), findsOneWidget);
+    expect(find.text(l.libraryDeleteReadOnly), findsOneWidget);
     expect(await lib.item('m-alpha'), isNotNull);
     await t.pumpWidget(const SizedBox());
   });
