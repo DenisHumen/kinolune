@@ -151,6 +151,8 @@ jobs:
   tvapp:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     name: TVApp build, tests and screenshot
+    # TV-009: the player links AlphaPlayerKit and our LGPL-2.1 libmpv.
+    needs: mpv-xcframeworks
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -170,6 +172,12 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build PACoreFFI.xcframework (tvOS simulator slice)
         run: tools/bindings/build-xcframework.sh --debug tvos-sim
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MPVLGPL-xcframeworks
+          path: ${{ runner.temp }}/mpvlgpl
+      - name: Install MPVLGPL xcframeworks (TV-009 player)
+        run: ditto -x -k "$RUNNER_TEMP/mpvlgpl/MPVLGPL-Frameworks.zip" clients/apple/MPVLGPL && ls clients/apple/MPVLGPL/Frameworks
       - name: Install XcodeGen
         run: |
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$RUNNER_TEMP/xcodegen.zip" \
