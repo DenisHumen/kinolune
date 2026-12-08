@@ -28,11 +28,19 @@ import UIKit
 /// (`CFBundleDocumentTypes`) go to Dart on the channel `app.kinolune/links`
 /// (lib/platform/app_links.dart), as on macOS: `open` with the links while
 /// Dart listens, `take` for those that came before.
+///
+/// BUG-097: a link that starts the app comes with the scene's connection,
+/// while the engine may not run Dart yet; a message sent then is dropped
+/// without an answer. So nothing is sent before Dart's first `take` (its
+/// handler is set by then): links wait in `pending` until it asks.
 final class LaunchLinks: NSObject {
   static let shared = LaunchLinks()
 
   private var channel: FlutterMethodChannel?
   private var pending: [String] = []
+  /// Dart has asked for `take`: it listens, and `open` reaches it (or the
+  /// channel buffer while one shell gives way to the next).
+  private var dartListens = false
   /// Files opened in place stay readable while the app runs.
   private var scoped: [URL] = []
 
@@ -44,6 +52,7 @@ final class LaunchLinks: NSObject {
         result(FlutterMethodNotImplemented)
         return
       }
+      self.dartListens = true
       result(self.pending)
       self.pending.removeAll()
     }
@@ -71,7 +80,7 @@ final class LaunchLinks: NSObject {
 
   func open(_ args: [String]) {
     guard !args.isEmpty else { return }
-    guard let channel = channel else {
+    guard let channel = channel, dartListens else {
       pending.append(contentsOf: args)
       return
     }
