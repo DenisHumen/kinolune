@@ -20,7 +20,7 @@
 
 import { mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { crc32, deflateSync, constants as Z } from 'node:zlib';
+import { deflateSync, constants as Z } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { ico, APP_ID, APP_NAME } from './brand-build.mjs';
@@ -46,6 +46,19 @@ const svgDoc = (w, h, body, defs = '') =>
 export function png(svg, width, { fonts = false } = {}) {
   const r = new Resvg(svg, { fitTo: { mode: 'width', value: width }, font: { loadSystemFonts: fonts, defaultFontFamily: 'DejaVu Sans' } });
   return Buffer.from(r.render().asPng());
+}
+
+// PNG chunk CRC (ISO 3309). Local because `zlib.crc32` needs Node >= 20.15 / 22.2, and
+// `engines` allows any Node 20.
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
 }
 
 /**

@@ -74,6 +74,16 @@ test('pngOpaque flattens transparency on the background colour', () => {
   assert.deepEqual([...raw.subarray(1, 13)], [255, 0, 0, 255, 0, 0, 0x10, 0x20, 0x30, 0x10, 0x20, 0x30]);
 });
 
+test('pngOpaque composites partial alpha as premultiplied (no bright fringes)', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="#ffffff" fill-opacity="0.5"/></svg>';
+  const raw = inflateSync((() => {
+    const b = pngOpaque(svg, 1, '#000000');
+    return b.subarray(41, 41 + b.readUInt32BE(33));
+  })());
+  // 50% white over black is mid grey; straight-alpha maths would give 255.
+  for (const v of raw.subarray(1, 4)) assert.ok(Math.abs(v - 128) <= 1, `got ${v}`);
+});
+
 test('tvOS brand assets: layered icons and top shelf with the sizes Xcode expects', () => {
   const BA = 'apple/tvos/Assets.xcassets/App Icon & Top Shelf Image.brandassets';
   const roles = JSON.parse(get(`${BA}/Contents.json`)).assets;
