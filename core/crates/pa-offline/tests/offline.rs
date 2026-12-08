@@ -270,11 +270,16 @@ fn pause_resume_and_cancel() {
         std::thread::sleep(Duration::from_millis(10));
     }
     env.offline.control(job, "cancel").unwrap();
-    std::thread::sleep(Duration::from_millis(300));
+    // The running handler sees the cancel at its next chunk and deletes its
+    // folder; a loaded machine may take longer than a fixed sleep.
+    let tmp = env.offline_dir.join(".tmp").join(format!("job-{job}"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while tmp.exists() {
+        assert!(Instant::now() < deadline, "{tmp:?} left");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     drop(driver);
     assert!(env.offline.downloads().unwrap().is_empty());
-    let tmp = env.offline_dir.join(".tmp").join(format!("job-{job}"));
-    assert!(!tmp.exists(), "{tmp:?} left");
 }
 
 /// Child process of the kill test: downloads slowly until killed.
