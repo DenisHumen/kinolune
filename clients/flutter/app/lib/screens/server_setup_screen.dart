@@ -7,8 +7,10 @@
 //    printed when it was installed; this device is connected at once (the
 //    server becomes a source, SRV-006);
 // 2. folders on the server, browsed through its API (only inside the
-//    folders the server allows), with a type each: movies, shows, anime,
-//    music or own videos;
+//    folders the server allows). A folder may hold anything, mixed: it is
+//    added as `video`, the core decides the kind of every file (LIB-025)
+//    and the provider splits movies from shows, so the type is not asked
+//    (LIB-031); it can still be told per folder as an optional hint;
 // 3. the scan, live over the server's event stream (SRV-011), then the
 //    library — it fills while the scan runs.
 // The same folder picker serves "Settings → Server" (server_manage_screen).
@@ -101,6 +103,7 @@ String serverErrorText(
 /// The label of a folder type.
 String serverFolderKindLabel(AppLocalizations l, ServerFolderKind k) =>
     switch (k) {
+      ServerFolderKind.auto => l.serverSetupKindAuto,
       ServerFolderKind.movies => l.serverSetupKindMovies,
       ServerFolderKind.shows => l.serverSetupKindShows,
       ServerFolderKind.anime => l.serverSetupKindAnime,
@@ -109,6 +112,7 @@ String serverFolderKindLabel(AppLocalizations l, ServerFolderKind k) =>
     };
 
 IconData serverFolderKindIcon(ServerFolderKind k) => switch (k) {
+  ServerFolderKind.auto => Icons.auto_awesome_outlined,
   ServerFolderKind.movies => Icons.movie_outlined,
   ServerFolderKind.shows => Icons.tv_outlined,
   ServerFolderKind.anime => Icons.animation,
@@ -116,7 +120,8 @@ IconData serverFolderKindIcon(ServerFolderKind k) => switch (k) {
   ServerFolderKind.personal => Icons.folder_special_outlined,
 };
 
-/// Asks what folder [name] holds.
+/// Asks what folder [name] holds: only when the user wants to tell it
+/// (LIB-031); «Разберётся само» is the first answer.
 Future<ServerFolderKind?> askServerFolderKind(
   BuildContext context,
   String name,
@@ -153,16 +158,53 @@ class ChosenFolder {
   final ServerFolderKind kind;
 }
 
-/// The library name of [c] among [all]: the type ("Фильмы"), with the
-/// folder name when two folders have the same type.
+/// The library name of [c] among [all]: the folder's own name when the
+/// app sorts it ([ServerFolderKind.auto]); else the type ("Фильмы"), with
+/// the folder name when two folders have the same type.
 String chosenLibraryName(
   AppLocalizations l,
   ChosenFolder c,
   List<ChosenFolder> all,
 ) {
+  if (c.kind == ServerFolderKind.auto) {
+    // Two chosen folders with the same leaf name (`/a/Video`, `/b/Video`)
+    // are told apart by the folder above.
+    final same = all.where(
+      (o) => o.kind == ServerFolderKind.auto && o.folder.name == c.folder.name,
+    );
+    return same.length > 1 ? _withParent(c.folder) : c.folder.name;
+  }
   final label = serverFolderKindLabel(l, c.kind);
   final same = all.where((o) => o.kind == c.kind).length;
   return same > 1 ? '$label — ${c.folder.name}' : label;
+}
+
+/// `Video (a)` for `/media/a/Video`; the bare name at the top.
+String _withParent(ServerFolder f) {
+  final parts = f.path
+      .split(RegExp(r'[/\\]'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  return parts.length > 1 ? '${f.name} (${parts[parts.length - 2]})' : f.name;
+}
+
+/// [name], made unique among [existing] library names: first with the
+/// folder above [folder] (or its own name), then with a number.
+String uniqueLibraryName(
+  String name,
+  ServerFolder folder,
+  List<String> existing,
+) {
+  if (!existing.contains(name)) return name;
+  final withFolder = name == folder.name
+      ? _withParent(folder)
+      : '$name — ${folder.name}';
+  if (!existing.contains(withFolder)) return withFolder;
+  var n = 2;
+  while (existing.contains('$withFolder $n')) {
+    n++;
+  }
+  return '$withFolder $n';
 }
 
 class ServerSetupScreen extends StatefulWidget {
@@ -704,14 +746,11 @@ class _FoldersStep extends StatelessWidget {
         ServerFolderPicker(
           session: session,
           taken: {for (final c in chosen) c.folder.path},
-          onPick: (folder) async {
-            final kind = await askServerFolderKind(context, folder.name);
-            if (kind == null) return;
-            onChanged([
-              ...chosen.where((c) => c.folder.path != folder.path),
-              ChosenFolder(folder: folder, kind: kind),
-            ]);
-          },
+          // LIB-031: no question; the app sorts what the folder holds.
+          onPick: (folder) async => onChanged([
+            ...chosen.where((c) => c.folder.path != folder.path),
+            ChosenFolder(folder: folder, kind: ServerFolderKind.auto),
+          ]),
         ),
         const SizedBox(height: 20),
         Text(l.serverSetupFoldersChosen, style: theme.textTheme.titleMedium),
@@ -736,14 +775,38 @@ class _FoldersStep extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              trailing: IconButton(
-                key: ValueKey('server-chosen-remove-${c.folder.path}'),
-                tooltip: l.serverSetupFoldersRemove,
-                icon: const Icon(Icons.close),
-                onPressed: () => onChanged([
-                  for (final o in chosen)
-                    if (o.folder.path != c.folder.path) o,
-                ]),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // LIB-031: the type is an optional hint, never asked.
+                  IconButton(
+                    key: ValueKey('server-chosen-kind-${c.folder.path}'),
+                    tooltip: l.serverSetupKindChange,
+                    icon: const Icon(Icons.tune),
+                    onPressed: () async {
+                      final kind = await askServerFolderKind(
+                        context,
+                        c.folder.name,
+                      );
+                      if (kind == null) return;
+                      onChanged([
+                        for (final o in chosen)
+                          o.folder.path == c.folder.path
+                              ? ChosenFolder(folder: o.folder, kind: kind)
+                              : o,
+                      ]);
+                    },
+                  ),
+                  IconButton(
+                    key: ValueKey('server-chosen-remove-${c.folder.path}'),
+                    tooltip: l.serverSetupFoldersRemove,
+                    icon: const Icon(Icons.close),
+                    onPressed: () => onChanged([
+                      for (final o in chosen)
+                        if (o.folder.path != c.folder.path) o,
+                    ]),
+                  ),
+                ],
               ),
             ),
         const SizedBox(height: 20),

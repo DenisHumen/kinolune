@@ -6285,7 +6285,7 @@
   "@serverSetupFoldersAddThis": {
     "description": "Adds the open folder as a library."
   },
-  "serverSetupFoldersBody": "Pick the folders on the server with your movies, shows, anime and music. Kinolune sees nothing outside the folders the server allows.",
+  "serverSetupFoldersBody": "Pick the folders on the server with your media — anything, mixed, is fine: the app sorts movies, shows, anime, music and your own videos by itself. Kinolune sees nothing outside the folders the server allows.",
   "@serverSetupFoldersBody": {
     "description": "Explains the folder step."
   },
@@ -6337,6 +6337,14 @@
   "serverSetupKindAnime": "Anime",
   "@serverSetupKindAnime": {
     "description": "Folder type."
+  },
+  "serverSetupKindAuto": "Sort automatically",
+  "@serverSetupKindAuto": {
+    "description": "LIB-031: the default folder type — the app sorts mixed content by itself."
+  },
+  "serverSetupKindChange": "Tell what is in the folder",
+  "@serverSetupKindChange": {
+    "description": "LIB-031: tooltip of the optional button that tells a chosen folder's type."
   },
   "serverSetupKindMovies": "Movies",
   "@serverSetupKindMovies": {

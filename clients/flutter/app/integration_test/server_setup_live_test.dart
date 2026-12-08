@@ -135,7 +135,13 @@ void main() {
     await shot('folders-media');
     await tapKey('server-folder-/media/Movies');
     await waitFor(find.byKey(const ValueKey('server-folder-add')), 'movies');
+    // LIB-031: no question; the type is an optional hint.
     await tapKey('server-folder-add');
+    await waitFor(
+      find.byKey(const ValueKey('server-chosen-/media/Movies')),
+      'chosen',
+    );
+    await tapKey('server-chosen-kind-/media/Movies');
     await waitFor(find.byKey(const ValueKey('server-kind-movies')), 'kinds');
     await shot('folder-kind');
     await tapKey('server-kind-movies');
@@ -147,8 +153,10 @@ void main() {
     await tapKey('server-folder-/media/Shows');
     await waitFor(find.byKey(const ValueKey('server-folder-add')), 'shows');
     await tapKey('server-folder-add');
-    await waitFor(find.byKey(const ValueKey('server-kind-shows')), 'kinds 2');
-    await tapKey('server-kind-shows');
+    await waitFor(
+      find.byKey(const ValueKey('server-chosen-/media/Shows')),
+      'chosen 2',
+    );
     await shot('folders-chosen');
 
     // 4. The scan, live over the event stream.
