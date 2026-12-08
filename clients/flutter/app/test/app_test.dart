@@ -23,8 +23,10 @@ void main() {
       await tester.pumpWidget(testApp(await demoServices()));
       await settle(tester);
       expect(find.text('Continue Watching'), findsOneWidget);
-      await scrollHomeTo(tester, find.text('Recently Added Movies'));
-      expect(find.text('Recently Added Movies'), findsOneWidget);
+      // DSN-030: one row of what was added, the sections as rows.
+      await scrollHomeTo(tester, find.text('Recently Added'));
+      expect(find.text('Recently Added'), findsOneWidget);
+      await scrollHomeTo(tester, find.byKey(const ValueKey('home-row-shows')));
       expect(find.text('TV Shows'), findsWidgets);
       expect(find.byType(KinoluneLogo), findsWidgets);
       expect(find.text('Settings'), findsOneWidget); // sidebar item
@@ -145,8 +147,10 @@ void main() {
       await settle(tester, 4);
       await tester.tap(find.text('Open home'));
       await settle(tester, 6);
-      await scrollHomeTo(tester, find.text('Recently Added Movies'));
-      expect(find.text('Recently Added Movies'), findsOneWidget);
+      // DSN-030: one row of what was added, the sections as rows.
+      await scrollHomeTo(tester, find.text('Recently Added'));
+      expect(find.text('Recently Added'), findsOneWidget);
+      await scrollHomeTo(tester, find.byKey(const ValueKey('home-row-shows')));
     });
 
     testWidgets('SMB source password goes to the core, not the app store', (
@@ -281,7 +285,13 @@ void main() {
       );
       await settle(tester);
       expect(find.byType(NavigationBar), findsNothing);
-      // The Home tab has initial focus; moving right switches sections.
+      // DSN-030: the remote starts on the hero's main action; Up goes to
+      // the Home tab, moving right switches sections.
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'home-main-action',
+      );
+      await pressKey(tester, LogicalKeyboardKey.arrowUp);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'menu-home');
       await pressKey(tester, LogicalKeyboardKey.arrowRight);
       expect(find.text('14 titles'), findsOneWidget);

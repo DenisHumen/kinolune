@@ -80,8 +80,9 @@ void main() {
   // row.
   testWidgets('the Continue row subscribes again without errors', (t) async {
     final s = await twitchServices();
-    // Tall enough for the Continue row under «Сейчас в эфире» (TWI-046).
-    setSurface(t, const Size(1280, 720));
+    // Tall enough for the Continue row under the hero and «Сейчас в
+    // эфире» (TWI-046).
+    setSurface(t, const Size(1280, 1100));
     await t.pumpWidget(testApp(s));
     await settle(t);
     final pos = t.state<ScrollableState>(_homeScroll).position;
@@ -146,14 +147,17 @@ void main() {
     await t.pumpWidget(testApp(services));
     await settle(t);
 
-    for (final row in [
-      'Recently Added Movies',
-      'Recently Added TV Shows',
-      demoShelfName,
-      'Science Fiction',
-      'Comedy',
-      'Drama',
+    // DSN-030: one «Recently Added» row, then the sections as rows.
+    for (final key in [
+      'home-shelf-recent',
+      'home-row-movies',
+      'home-row-shows',
     ]) {
+      final row = find.byKey(ValueKey(key));
+      await t.scrollUntilVisible(row, 300, scrollable: _homeScroll);
+      expect(row, findsOneWidget);
+    }
+    for (final row in [demoShelfName, 'Science Fiction', 'Comedy', 'Drama']) {
       await t.scrollUntilVisible(find.text(row), 300, scrollable: _homeScroll);
       expect(find.text(row), findsOneWidget);
     }

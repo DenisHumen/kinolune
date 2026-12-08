@@ -202,8 +202,8 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
     expect(prefs.values[Preferences.onboardingDone], 'true');
     expect(find.text(en.homeEmptyTitle), findsNothing);
-    await scrollHomeTo(tester, find.text('Recently Added Movies'));
-    expect(find.text('Recently Added Movies'), findsOneWidget);
+    await scrollHomeTo(tester, find.text('Recently Added'));
+    expect(find.text('Recently Added'), findsOneWidget);
   });
 
   testWidgets('SMB with a guest folder is added in one tap', (tester) async {
