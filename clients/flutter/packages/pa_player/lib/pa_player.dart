@@ -12,6 +12,7 @@ export 'src/engine/audio_profile.dart';
 export 'src/engine/media_kit_engine.dart'
     show
         MediaKitEngine,
+        PlayerEngineUnavailable,
         debugPaPlayerInitError,
         ensurePaPlayerInitialized,
         paPlayerAvailable,

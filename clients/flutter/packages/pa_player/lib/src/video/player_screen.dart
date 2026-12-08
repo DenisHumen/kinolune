@@ -415,20 +415,23 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Volume before another app's sound ducked the video.
   double? _duckedFrom;
 
-  /// BUG-094: this build has no libmpv (see [paPlayerAvailable]); the
-  /// screen only says so and lets the user go back. Nothing else is set up.
+  /// BUG-094: the engine factory threw [PlayerEngineUnavailable] (this
+  /// build has no libmpv, see [paPlayerAvailable]); the screen only says so
+  /// and lets the user go back. Nothing else is set up.
   bool get engineUnavailable => _engineUnavailable;
   bool _engineUnavailable = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.engineFactory == null && !paPlayerAvailable) {
+    final factory = widget.engineFactory ?? MediaKitEngine.create;
+    try {
+      engine = factory(video: true);
+    } on PlayerEngineUnavailable catch (e) {
+      debugPrint('PlayerScreen: $e');
       _engineUnavailable = true;
       return;
     }
-    final factory = widget.engineFactory ?? MediaKitEngine.create;
-    engine = factory(video: true);
     request = widget.request;
     _onProgress = widget.onProgress;
     _sessionClaim = (widget.mediaSession ?? SystemMediaSession.instance).claim(

@@ -70,7 +70,33 @@ void main() {
     expect(find.byType(PlayerScreen), findsNothing);
   });
 
-  testWidgets('a given engine factory is used even without libmpv', (t) async {
+  testWidgets('no engine: a wrapping factory (as in the app) is caught too', (
+    t,
+  ) async {
+    debugPaPlayerInitError = Exception('no libmpv');
+    var calls = 0;
+    await t.pumpWidget(
+      _app(
+        () => PlayerScreen(
+          request: const PlayRequest(uri: '/media/sample.mkv', title: 'x'),
+          onProgress: (_, _) {},
+          engineFactory: ({bool video = true}) {
+            calls++;
+            return MediaKitEngine.create(video: video);
+          },
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    expect(calls, 1);
+    expect(find.byType(PlayerUnavailableView), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('an engine that needs no libmpv still plays without it', (
+    t,
+  ) async {
     debugPaPlayerInitError = Exception('no libmpv');
     final engine = FakePlayerEngine(loadedDuration: const Duration(minutes: 1));
     await t.pumpWidget(
@@ -92,5 +118,16 @@ void main() {
     // Leave the screen so its timers stop.
     await t.pageBack();
     await t.pumpAndSettle();
+  });
+
+  test('MediaKitEngine fails fast with PlayerEngineUnavailable', () {
+    final cause = Exception('Cannot find Mpv.framework/Mpv');
+    debugPaPlayerInitError = cause;
+    expect(
+      () => MediaKitEngine.create(),
+      throwsA(
+        isA<PlayerEngineUnavailable>().having((e) => e.cause, 'cause', cause),
+      ),
+    );
   });
 }
