@@ -85,6 +85,9 @@ final class ProfileModel: ObservableObject {
     private let defaults: UserDefaults
     private var settingsToken: String?
     private var launching = true
+    /// The picker App Lock covered when the app went to the background: it
+    /// comes back once the App Lock PIN is right.
+    private var resumeAfterAppLock: Gate?
 
     init(defaults: UserDefaults = ProfileModel.defaultStore()) {
         self.defaults = defaults
@@ -252,6 +255,7 @@ final class ProfileModel: ObservableObject {
 
     private func finishGate() {
         clearPad()
+        resumeAfterAppLock = nil
         gate = nil
         launching = false
     }
@@ -280,8 +284,13 @@ final class ProfileModel: ObservableObject {
             guard outcome?.ok == true else { return }
             // App Lock does not unlock Settings: drop a parent token.
             service.endParentSession()
+            let resume = resumeAfterAppLock
+            resumeAfterAppLock = nil
             if launching, wantsPicker {
                 gate = .picker(cancellable: false)
+            } else if let resume {
+                clearPad()
+                gate = resume
             } else {
                 finishGate()
             }
@@ -384,11 +393,25 @@ final class ProfileModel: ObservableObject {
     }
 
     /// The app went to the background: Settings lock again, App Lock asks
-    /// its PIN on return.
+    /// its PIN on return. App Lock covers whatever was open, the picker and
+    /// any PIN pad included; once its PIN is right, a picker that was open
+    /// comes back (a pad was mid-choice, so the picker comes back instead of
+    /// it, PINs asked again).
     func enteredBackground() {
         lockSettings()
         clearPad()
-        if appLockActive, gate == nil { gate = .pin(appLockRequest) }
+        guard appLockActive else { return }
+        switch gate {
+        case .none:
+            resumeAfterAppLock = nil
+        case let .picker(cancellable):
+            resumeAfterAppLock = .picker(cancellable: cancellable)
+        case let .pin(request) where request.purpose == .appLock:
+            return
+        case .pin:
+            resumeAfterAppLock = .picker(cancellable: !launching)
+        }
+        gate = .pin(appLockRequest)
     }
 
     // MARK: - Status

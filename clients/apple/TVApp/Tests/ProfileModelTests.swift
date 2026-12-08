@@ -155,6 +155,39 @@ final class ProfileModelTests: XCTestCase {
         XCTAssertEqual(pinRequest(model)?.purpose, .appLock)
     }
 
+    func testAppLockCoversAnOpenPickerOrPadOnReturn() async {
+        let model = await model(appLock: true)
+        let lock = try! XCTUnwrap(pinRequest(model))
+        await model.submit(FixtureProfiles.parentPin, for: lock)
+        await model.choose(profile(FixtureProfiles.parentID, in: model))
+        await model.submit(FixtureProfiles.parentPin, for: try! XCTUnwrap(pinRequest(model)))
+        XCTAssertNil(model.gate)
+
+        // Settings → Switch Profile, then the app is left.
+        model.showPicker()
+        model.enteredBackground()
+        let again = try! XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(again.purpose, .appLock)
+        XCTAssertFalse(again.cancellable)
+        // Choosing the current profile is not a way past App Lock.
+        model.cancel()
+        XCTAssertEqual(pinRequest(model)?.purpose, .appLock)
+        await model.submit(FixtureProfiles.parentPin, for: again)
+        XCTAssertEqual(model.gate, .picker(cancellable: true))
+
+        // A cancellable pad opened from the picker is covered too.
+        await model.choose(profile(FixtureProfiles.kidID, in: model))
+        XCTAssertNotEqual(pinRequest(model)?.purpose, .appLock)
+        XCTAssertNotNil(pinRequest(model))
+        model.enteredBackground()
+        let third = try! XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(third.purpose, .appLock)
+        await model.submit(FixtureProfiles.parentPin, for: third)
+        XCTAssertEqual(model.gate, .picker(cancellable: true))
+        model.cancel()
+        XCTAssertNil(model.gate)
+    }
+
     func testAppLockNeedsAParentPinAndOnlyAParentTurnsItOff() async {
         let single = await model(.single())
         single.setAppLock(true)

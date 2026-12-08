@@ -47,11 +47,19 @@ struct RootView: View {
             await profiles.start(service: browse.profileService)
         }
         .onChange(of: router.selection) { old, _ in
-            if old == .settings { profiles.lockSettings() }
+            if old == .settings { lockSettings { profiles.lockSettings() } }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { profiles.enteredBackground() }
+            if phase == .background { lockSettings { profiles.enteredBackground() } }
         }
+    }
+
+    /// Locks Settings again and, when they are locked, drops the pages
+    /// opened from them (Status): coming back shows the parent-PIN pad, not
+    /// a page a parent had opened.
+    private func lockSettings(_ lock: () -> Void) {
+        lock()
+        if profiles.settingsLocked { router.popToRoot(in: .settings) }
     }
 
     private var tabs: some View {
