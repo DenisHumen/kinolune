@@ -33,7 +33,8 @@ case!(
     move_and_rename,
     copy,
     trash,
-    delete
+    delete,
+    delete_media
 );
 
 #[test]

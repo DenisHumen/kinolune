@@ -116,6 +116,7 @@ pub mod book_metadata;
 mod book_names;
 mod connect;
 mod content_kind;
+mod delete;
 mod details;
 pub mod disc;
 pub mod ed2k;
@@ -184,6 +185,7 @@ pub use audiobooks::{Audiobook, BookChapter, BookProgress};
 pub use book_metadata::{BookMetadataOptions, BookMetadataReport, BookProviders};
 pub use connect::{Connector, LocalConnector, SourceOpener, SourcesConnector};
 pub use content_kind::{FolderKind, OwnVideo};
+pub use delete::{DeleteReport, SourceDeletion};
 pub use details::{Credit, ExternalId, Extra, FileRef, ItemDetails, Rating, TechInfo};
 pub use ed2k::{
     ED2K_JOB, Ed2kHandler, Ed2kOptions, Ed2kProgress, Ed2kReport, Ed2kTrigger, ed2k_job,

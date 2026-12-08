@@ -48,6 +48,7 @@ pub mod files;
 pub mod host;
 pub mod iso;
 mod local;
+pub mod media_delete;
 mod path;
 mod source;
 mod vfs;

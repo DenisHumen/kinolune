@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: MPL-2.0
+//! «Удалить» in the app (LIB-029): a film in its own folder leaves with its
+//! subtitles, cover and folder; an episode leaves its season until the last
+//! one goes; a whole show; the trash keeps what went; the library forgets
+//! it. Folder rules in detail: `pa_vfs::write_contract::delete_media`.
+
+use std::path::Path;
+
+use pa_catalog::{Catalog, ItemRef};
+use pa_scanner::CancelToken;
+use pa_vfs::LocalFs;
+use pa_vfs::files;
+use pa_vfs::media_delete::Reason;
+
+fn media(root: &Path, rel: &str, seed: u8) {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let data: Vec<u8> = (0..150_000u32)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed))
+        .collect();
+    std::fs::write(path, data).unwrap();
+}
+
+fn small(root: &Path, rel: &str) {
+    std::fs::write(root.join(rel), b"x").unwrap();
+}
+
+fn movie_titles(cat: &Catalog) -> Vec<String> {
+    let mut t: Vec<_> = cat.movies().unwrap().into_iter().map(|m| m.title).collect();
+    t.sort();
+    t
+}
+
+fn id(item: &pa_catalog::Item) -> ItemRef {
+    item.id
+}
+
+#[test]
+fn films_episodes_and_shows_leave_the_source_and_the_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    media(&root, "Movies/Alpha Film (2001)/Alpha Film (2001).mkv", 1);
+    small(&root, "Movies/Alpha Film (2001)/Alpha Film (2001).ru.srt");
+    small(&root, "Movies/Alpha Film (2001)/poster.jpg");
+    media(&root, "Movies/Beta Film 2002.mkv", 2);
+    small(&root, "Movies/Beta Film 2002.srt");
+    media(&root, "Movies/Delta Film 2004.mkv", 6);
+    media(&root, "Shows/Gamma Show/Season 01/Gamma Show S01E01.mkv", 3);
+    small(&root, "Shows/Gamma Show/Season 01/Gamma Show S01E01.srt");
+    media(&root, "Shows/Gamma Show/Season 01/Gamma Show S01E02.mkv", 4);
+    media(&root, "Shows/Gamma Show/Season 02/Gamma Show S02E01.mkv", 5);
+    small(&root, "Shows/Gamma Show/tvshow.nfo");
+
+    let cat = Catalog::open(dir.path().join("db/library.db")).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    assert_eq!(
+        movie_titles(&cat),
+        ["Alpha Film", "Beta Film", "Delta Film"]
+    );
+
+    // The plan is shown first and touches nothing.
+    let alpha = cat.movies().unwrap();
+    let alpha = alpha.iter().find(|m| m.title == "Alpha Film").unwrap();
+    let plan = cat.plan_delete(&[id(alpha)]).unwrap();
+    assert_eq!(plan.len(), 1);
+    let entries = &plan[0].plan.entries;
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0].path.as_str(), "/Movies/Alpha Film (2001)");
+    assert_eq!(entries[0].reason, Reason::EmptyFolder);
+    assert!(root.join("Movies/Alpha Film (2001)").exists());
+
+    // To the trash: the folder goes whole and the film leaves the library.
+    let r = cat.delete_items(&[id(alpha)], false).unwrap();
+    assert_eq!((r.entries, r.removed), (1, 1), "{r:?}");
+    assert!(!root.join("Movies/Alpha Film (2001)").exists());
+    assert_eq!(movie_titles(&cat), ["Beta Film", "Delta Film"]);
+    let vfs = LocalFs::new(&root).unwrap();
+    let trash = files::list_trash(&vfs).unwrap();
+    assert_eq!(trash.len(), 1);
+    assert_eq!(trash[0].original.as_str(), "/Movies/Alpha Film (2001)");
+
+    // A film next to others: the file and its subtitles, the folder stays.
+    let beta = cat.movies().unwrap();
+    let beta = beta.iter().find(|m| m.title == "Beta Film").unwrap();
+    let r = cat.delete_items(&[id(beta)], true).unwrap();
+    assert_eq!((r.entries, r.removed), (2, 1), "{r:?}");
+    assert!(root.join("Movies").is_dir());
+    assert!(!root.join("Movies/Beta Film 2002.srt").exists());
+    assert!(root.join("Movies/Delta Film 2004.mkv").exists());
+    assert_eq!(movie_titles(&cat), ["Delta Film"]);
+
+    // One episode: the season keeps the other one.
+    let show = cat.shows().unwrap()[0].clone();
+    let eps = cat.episodes(id(&show)).unwrap();
+    assert_eq!(eps.len(), 3);
+    let first = eps
+        .iter()
+        .find(|e| e.episode == Some(1) && e.season == Some(1))
+        .unwrap();
+    cat.delete_items(&[id(first)], true).unwrap();
+    let season1 = root.join("Shows/Gamma Show/Season 01");
+    let mut left: Vec<_> = std::fs::read_dir(&season1)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["Gamma Show S01E02.mkv"]);
+    assert_eq!(cat.episodes(id(&show)).unwrap().len(), 2);
+
+    // The whole show: its folder goes with the info file, and so does
+    // /Shows, empty now; the source root never goes.
+    cat.delete_items(&[id(&show)], true).unwrap();
+    assert!(!root.join("Shows").exists());
+    assert!(cat.shows().unwrap().is_empty());
+    assert!(root.join("Movies").is_dir());
+
+    // The last film: /Movies goes, the root stays.
+    let delta = cat.movies().unwrap()[0].clone();
+    cat.delete_items(&[id(&delta)], true).unwrap();
+    assert!(root.is_dir());
+    assert_eq!(
+        std::fs::read_dir(&root)
+            .unwrap()
+            .filter(|e| {
+                !e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with('.')
+            })
+            .count(),
+        0
+    );
+}
