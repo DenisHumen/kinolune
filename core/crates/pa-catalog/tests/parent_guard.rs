@@ -210,16 +210,18 @@ fn assert_all_denied_for_token(cat: &Catalog, token: &str) {
 fn the_token_expires_and_ends_on_request() {
     let h = home();
     let cat = &h.cat;
-    cat.set_parent_token_ttl(Duration::from_millis(300));
+    // Wide margins: a busy CI runner can stall a thread for hundreds of
+    // milliseconds, which made a 300 ms token flaky.
+    cat.set_parent_token_ttl(Duration::from_millis(1500));
     let token = cat.verify_parent_pin(PARENT_PIN).unwrap().token.unwrap();
     let t = Some(token.as_str());
-    // Each accepted call renews it.
-    std::thread::sleep(Duration::from_millis(200));
+    // Each accepted call renews it: 2 s in all, longer than one TTL.
+    std::thread::sleep(Duration::from_millis(1000));
     cat.reorder_profiles(&[], t).unwrap();
-    std::thread::sleep(Duration::from_millis(200));
+    std::thread::sleep(Duration::from_millis(1000));
     cat.reorder_profiles(&[], t).unwrap();
     // Unused for longer than its time: gone.
-    std::thread::sleep(Duration::from_millis(400));
+    std::thread::sleep(Duration::from_millis(2000));
     denied(cat.reorder_profiles(&[], t), "expired token");
     assert_all_denied(&h, t);
 
