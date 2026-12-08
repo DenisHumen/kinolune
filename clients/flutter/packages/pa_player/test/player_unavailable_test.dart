@@ -94,6 +94,54 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('no engine: public controls reached by a GlobalKey do nothing', (
+    t,
+  ) async {
+    debugPaPlayerInitError = Exception('no libmpv');
+    final key = GlobalKey<PlayerScreenState>();
+    await t.pumpWidget(
+      _app(
+        () => PlayerScreen(
+          key: key,
+          request: const PlayRequest(uri: '/media/sample.mkv', title: 'x'),
+          onProgress: (_, _) {},
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    final p = key.currentState!;
+    expect(p.engineUnavailable, isTrue);
+    // As the Twitch screens do: seek, and restore brightness and volume.
+    p
+      ..seekTo(const Duration(seconds: 5))
+      ..seekBy(const Duration(seconds: 10))
+      ..setVolume(50)
+      ..setBrightness(0.5)
+      ..togglePlay()
+      ..resume()
+      ..sleepPause()
+      ..sleepFade(0.5)
+      ..stillWatchingPause()
+      ..stepSpeed(1)
+      ..startHold()
+      ..endHold()
+      ..tapSeek(1)
+      ..skipSegment()
+      ..previousChapter()
+      ..nextChapter();
+    await p.retry();
+    await p.enterPip();
+    await p.exportStats();
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byType(PlayerUnavailableView), findsOneWidget);
+
+    p.exit();
+    await t.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsNothing);
+  });
+
   testWidgets('an engine that needs no libmpv still plays without it', (
     t,
   ) async {

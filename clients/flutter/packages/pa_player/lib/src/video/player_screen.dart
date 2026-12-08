@@ -566,6 +566,9 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Enters PiP now (the OSD button).
   Future<void> enterPip() async {
+    // BUG-094: no engine and none of the late fields; callers may still
+    // reach these through a GlobalKey (the Twitch screens do).
+    if (_engineUnavailable) return;
     final s = engine.state.value;
     final w = s.videoWidth ?? 0;
     final h = s.videoHeight ?? 0;
@@ -725,6 +728,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user picked an audio track in the panel: remembered for the
   /// series.
   Future<void> selectAudio(MediaTrack track) async {
+    if (_engineUnavailable) return;
     _audioSelectPending = false;
     await engine.setAudioTrack(track);
     _remember(
@@ -737,6 +741,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The user picked a video stream in the video tab (UI-014). Not
   /// remembered: streams differ from file to file.
   Future<void> selectVideo(MediaTrack track) async {
+    if (_engineUnavailable) return;
     final e = engine;
     if (e is! VideoTrackEngine) return;
     await (e as VideoTrackEngine).setVideoTrack(track);
@@ -746,6 +751,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// (PLAY-017): the title reopens at the same position with that
   /// angle's files.
   Future<void> selectAngle(String uri) async {
+    if (_engineUnavailable) return;
     if (uri == request.uri || !request.angles.contains(uri)) return;
     final at = engine.state.value.position;
     setState(() {
@@ -765,6 +771,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Shifts the sound; positive: later. Limited to
   /// ±[TrackMemory.maxAudioDelayMs]; remembered for the series.
   Future<void> setAudioDelay(Duration delay) async {
+    if (_engineUnavailable) return;
     final e = engine;
     if (e is! AudioProcessingEngine) return;
     final ms = delay.inMilliseconds.clamp(
@@ -780,6 +787,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The audio panel's quick toggles changed the sound processing.
   void changeAudioProcessing(AudioProcessing processing) {
+    if (_engineUnavailable) return;
     final report = widget.onAudioProcessing;
     if (report != null) {
       report(processing);
@@ -850,6 +858,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The user picked a subtitle track (or off) in the panel.
   Future<void> selectSubtitle(MediaTrack track) async {
+    if (_engineUnavailable) return;
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     await engine.setSubtitleTrack(track);
@@ -862,6 +871,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// The user loaded a subtitle file from the panel.
   Future<void> addSubtitleFile(String path) async {
+    if (_engineUnavailable) return;
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     await engine.addExternalSubtitle(path);
@@ -870,6 +880,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// A subtitle downloaded by «Найти субтитры» (PLAY-008): loaded,
   /// selected and remembered for the series like a pick from the list.
   Future<void> addDownloadedSubtitle(ExternalSubtitle subtitle) async {
+    if (_engineUnavailable) return;
     _autoSelectPending = false;
     _autoSelectTimer?.cancel();
     await engine.addSubtitle(subtitle, select: true);
@@ -886,6 +897,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Shifts subtitles; positive: later. Limited to
   /// ±[TrackMemory.maxDelayMs].
   Future<void> setSubtitleDelay(Duration delay) async {
+    if (_engineUnavailable) return;
     final ms = delay.inMilliseconds.clamp(
       -TrackMemory.maxDelayMs,
       TrackMemory.maxDelayMs,
@@ -993,6 +1005,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// save, no Up Next.
   @override
   void sleepPause() {
+    if (_engineUnavailable) return;
     if (!mounted || _closing) return;
     upNext.hide();
     if (engine.state.value.completed) _sleepHeldEnd = true;
@@ -1004,6 +1017,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The fade before the pause: [factor] of the user's volume.
   @override
   void sleepFade(double factor) {
+    if (_engineUnavailable) return;
     if (!mounted || _closing) return;
     if (factor >= 1.0) {
       final v = _sleepVolume;
@@ -1017,6 +1031,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// «Пауза» in «Вы ещё смотрите?».
   void stillWatchingPause() {
+    if (_engineUnavailable) return;
     engine.pause();
     _progress?.report();
     osd.show();
@@ -1090,6 +1105,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// [auto]: Up Next went on by itself (PLAY-022 counts these for «Вы ещё
   /// смотрите?»).
   void playNext(UpNextItem next, {bool auto = false}) {
+    if (_engineUnavailable) return;
     if (_closing || !mounted) return;
     if (auto) sleepTimer.autoAdvanced();
     _progress?.close();
@@ -1256,6 +1272,7 @@ class PlayerScreenState extends State<PlayerScreen>
   // ---- actions -------------------------------------------------------------
 
   void togglePlay() {
+    if (_engineUnavailable) return;
     // UI-062: play rises into a click, pause clicks and falls away.
     if (engine.state.value.playing) {
       Haptics.play(HapticEvent.pause);
@@ -1275,6 +1292,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// after the last episode, it does nothing. Only a video without a chain
   /// (a movie, a loose file) plays again from the start.
   void resume() {
+    if (_engineUnavailable) return;
     if (engine.state.value.completed) {
       if (upNext.visible) {
         upNext.playNow();
@@ -1292,6 +1310,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void seekBy(Duration delta) {
+    if (_engineUnavailable) return;
     final liveSeek = widget.onLiveSeek;
     if (_live && liveSeek != null) {
       if (widget.canSeek?.call() != false) liveSeek(delta);
@@ -1306,6 +1325,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void seekTo(Duration target) {
+    if (_engineUnavailable) return;
     if (widget.canSeek?.call() == false) {
       osd.show();
       return;
@@ -1317,6 +1337,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Seeks past the skip segment at the playhead (Skip Intro).
   void skipSegment() {
+    if (_engineUnavailable) return;
     final seg = skipSegmentOf(engine.state.value);
     if (seg == null) return;
     seekTo(seg.end);
@@ -1324,12 +1345,14 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Previous chapter (or the start of this one after a few seconds).
   void previousChapter() {
+    if (_engineUnavailable) return;
     final s = engine.state.value;
     final target = previousChapterStart(chaptersOf(s), s.position);
     if (target != null) _seekChapter(target);
   }
 
   void nextChapter() {
+    if (_engineUnavailable) return;
     final s = engine.state.value;
     final target = nextChapterStart(chaptersOf(s), s.position);
     if (target != null) _seekChapter(target);
@@ -1357,6 +1380,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void setZoom(VideoZoom z) {
+    if (_engineUnavailable) return;
     zoom.value = z;
     pinchScale.value = 1.0;
     showFeedback(
@@ -1371,6 +1395,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Speed one step slower / faster along [PlayerScreen.speeds].
   void stepSpeed(int direction) {
+    if (_engineUnavailable) return;
     final rate = engine.state.value.rate;
     final speeds = widget.speeds;
     var i = speeds.indexWhere((r) => (r - rate).abs() < 0.001);
@@ -1391,6 +1416,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// «Сохранить отчёт» (PLAY-010): one fresh reading of the stats, then
   /// the report files to [PlayerScreen.statsExporter].
   Future<void> exportStats() async {
+    if (_engineUnavailable) return;
     final export = PlayerScreen.statsExporter;
     if (export == null) return;
     final e = engine;
@@ -1428,6 +1454,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void setVolume(double v) {
+    if (_engineUnavailable) return;
     final value = v.clamp(0.0, 100.0);
     // While the sleep timer fades, the new level is the user's; the fade
     // goes on from it.
@@ -1452,6 +1479,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void setBrightness(double v) {
+    if (_engineUnavailable) return;
     final value = v.clamp(0.0, 1.0);
     _brightnessChanged = true;
     brightness.value = value;
@@ -1468,6 +1496,7 @@ class PlayerScreenState extends State<PlayerScreen>
 
   /// Long press on the video: 2× until released.
   void startHold() {
+    if (_engineUnavailable) return;
     final s = engine.state.value;
     if (!s.playing || holding.value) return;
     _rateBeforeHold = s.rate;
@@ -1477,6 +1506,7 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void endHold() {
+    if (_engineUnavailable) return;
     if (!holding.value) return;
     holding.value = false;
     engine.setRate(_rateBeforeHold ?? 1.0);
@@ -1486,6 +1516,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// A double tap on a side: seek by [PlayerScreen.seekStep], adding up
   /// quick repeats in the feedback ("+30 s").
   void tapSeek(int direction) {
+    if (_engineUnavailable) return;
     final step = direction < 0 ? -widget.seekStep : widget.seekStep;
     if (_tapSeekTotal != Duration.zero &&
         _tapSeekTotal.isNegative != step.isNegative) {
@@ -1545,6 +1576,7 @@ class PlayerScreenState extends State<PlayerScreen>
   /// Opens the current item again after a playback error (BUG-003), from
   /// where it stopped if it had played.
   Future<void> retry() {
+    if (_engineUnavailable) return Future.value();
     final at = engine.state.value.position;
     final start = Duration(milliseconds: request.startPositionMs);
     final opened = _openCurrent();
@@ -1555,6 +1587,10 @@ class PlayerScreenState extends State<PlayerScreen>
   }
 
   void exit() {
+    if (_engineUnavailable) {
+      Navigator.maybeOf(context)?.maybePop();
+      return;
+    }
     if (_closing) return;
     _closing = true;
     upNext.hide();

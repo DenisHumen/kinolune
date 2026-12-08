@@ -37,6 +37,11 @@ on:
       - "packaging/app/**"
       # BUG-094: packaging/app/ios/mpv-frameworks.sh wraps libmpv with it.
       - "clients/apple/MPVLGPL/scripts/**"
+      # BUG-094: the iOS app embeds libmpv from libmpv.yml (its recipes too).
+      - ".github/workflows/libmpv.yml"
+      - "tools/mpv/**"
+      - "tools/ffmpeg/**"
+      - "tools/ci/prebuilt.sh"
       # Read by test/settings_about_test.dart.
       - "docs/legal/privacy-policy.md"
       - "tools/ci/flutter_impacted.py"
@@ -51,6 +56,10 @@ on:
       - "design/scripts/fonts-fetch.mjs"
       - "packaging/app/**"
       - "clients/apple/MPVLGPL/scripts/**"
+      - ".github/workflows/libmpv.yml"
+      - "tools/mpv/**"
+      - "tools/ffmpeg/**"
+      - "tools/ci/prebuilt.sh"
       - ".github/workflows/flutter.yml"
       # Rust core only: the real-core tests (see the header). Not on PRs.
       - "core/crates/**"
@@ -112,7 +121,7 @@ jobs:
         # unclear (no parent, git error) keeps the full suite.
         run: |
           if changed=$(git diff --name-only --no-renames HEAD^1 HEAD) && [ -n "$changed" ] &&
-             ! grep -qE '^(clients/flutter/|design/flutter/|design/fonts/|design/scripts/fonts-fetch\.mjs$|packaging/app/|\.github/workflows/flutter\.yml$)' <<<"$changed"; then
+             ! grep -qE '^(clients/flutter/|design/flutter/|design/fonts/|design/scripts/fonts-fetch\.mjs$|packaging/app/|clients/apple/MPVLGPL/scripts/|tools/mpv/|tools/ffmpeg/|tools/ci/prebuilt\.sh$|\.github/workflows/(flutter|libmpv)\.yml$)' <<<"$changed"; then
             echo "rust_only=true" >> "$GITHUB_OUTPUT"
             echo "Rust-only push: real-core tests only."
           fi
