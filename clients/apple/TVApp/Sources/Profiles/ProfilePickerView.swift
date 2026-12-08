@@ -47,10 +47,9 @@ struct ProfilePickerView: View {
                 .accessibilityIdentifier("profile-picker")
             HStack(spacing: 60) {
                 ForEach(profiles.profiles) { profile in
-                    ProfileButton(profile: profile, active: profile.id == profiles.active?.id) {
+                    ProfileButton(profile: profile, active: profile.id == profiles.active?.id, focus: $focused) {
                         Task { await profiles.choose(profile) }
                     }
-                    .focused($focused, equals: profile.id)
                 }
             }
             .focusSection()
@@ -73,8 +72,12 @@ struct ProfilePickerView: View {
 private struct ProfileButton: View {
     let profile: TVProfile
     let active: Bool
+    /// The picker's focus: bound on the button itself (the captions under
+    /// it are not focusable).
+    var focus: FocusState<Int64?>.Binding
     let action: () -> Void
-    @FocusState private var focused: Bool
+
+    private var focused: Bool { focus.wrappedValue == profile.id }
 
     var body: some View {
         VStack(spacing: 26) {
@@ -82,7 +85,7 @@ private struct ProfileButton: View {
                 ProfileAvatar(profile: profile, size: 220)
             }
             .buttonStyle(AvatarButtonStyle())
-            .focused($focused)
+            .focused(focus, equals: profile.id)
             .accessibilityIdentifier("profile-\(profile.id)")
             .accessibilityLabel(profile.displayName)
             VStack(spacing: 6) {
@@ -178,6 +181,5 @@ struct ProfileAvatar: View {
                     .foregroundStyle(V2.palette.onAccent)
             }
             .frame(width: size, height: size)
-            .accessibilityHidden(true)
     }
 }

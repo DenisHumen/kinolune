@@ -242,6 +242,9 @@ struct ItemDetailView: View {
                 }
                 .scrollClipDisabled()
                 .focusSection()
+                // Coming down from Play lands on the selected season, not
+                // on the tab that happens to be under the button.
+                .defaultFocus($focusedSeason, selectedSeason, priority: .userInitiated)
                 // Moving through the tabs switches the season, like the
                 // tvOS tab bar.
                 .onChange(of: focusedSeason) { _, number in

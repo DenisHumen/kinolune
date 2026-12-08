@@ -144,7 +144,6 @@ struct SourcesView: View {
                     Text("Select a source to check it, or to enter its password when it needs one. Hold Select for more. Passwords stay in this Apple TV's Keychain.")
                 }
             }
-            .scrollContentBackground(.hidden)
             .disabled(model.passwordFor != nil)
 
             if let row = model.passwordFor {

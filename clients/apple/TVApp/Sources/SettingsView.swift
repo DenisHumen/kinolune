@@ -129,7 +129,6 @@ struct SettingsView: View {
                 .accessibilityIdentifier("settings-clear-cache")
             }
         }
-        .scrollContentBackground(.hidden)
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier(AppTab.settings.screenID)
     }

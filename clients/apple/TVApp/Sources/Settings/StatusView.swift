@@ -57,7 +57,6 @@ struct StatusView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
         .navigationTitle("Status")
         .accessibilityIdentifier("screen-status")
         .padding(.horizontal, Theme.safeHorizontal)
