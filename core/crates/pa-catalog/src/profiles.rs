@@ -252,7 +252,9 @@ impl Catalog {
 
     /// Makes `id` the active profile. A profile with a PIN needs it
     /// ([`Error::Denied`] for a wrong or missing one, or while the wrong-PIN
-    /// backoff runs). Leaving a supervised profile needs the parent token
+    /// backoff runs); a kid profile is entered without one (BUG-082: a
+    /// child gets in on their own, only leaving is guarded). Leaving a
+    /// supervised profile needs the parent token
     /// unless `id` is a parent profile (its PIN is a parent PIN). The
     /// choice is remembered for the next [`Catalog::open`]; the parent token
     /// ends.
@@ -273,7 +275,7 @@ impl Catalog {
         {
             return Err(denied_parent());
         }
-        if target.has_pin {
+        if target.has_pin && !target.is_kid {
             let v = self.check_pin(&conn, |c| Ok((lib::verify_pin(c, id, pin)?, false)))?;
             if v.locked {
                 return Err(denied_locked(v.attempts));

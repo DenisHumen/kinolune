@@ -388,6 +388,29 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
   });
 
+  // BUG-082: a kid profile with a PIN of its own is still entered without
+  // one; leaving it asks for the parent PIN, on every form factor.
+  for (final ff in [FormFactor.phone, FormFactor.desktop, FormFactor.tv]) {
+    testWidgets('a kid profile with its own PIN is entered without it '
+        '(${ff.name})', (t) async {
+      final store = FakeProfiles.demo();
+      await store.setProfilePin(3, '5555');
+      final s = await _services(picker: true, profiles: store);
+      await _open(t, s, ff: ff);
+      await t.tap(find.byKey(const ValueKey('profile-pick-3')));
+      await settle(t, 6);
+      expect(find.byKey(const ValueKey('pin-dialog')), findsNothing);
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(s.profileControl.active!.name, 'Mia');
+
+      final sam = s.profileControl.all.firstWhere((p) => p.name == 'Sam');
+      final needs = s.profileControl.needsFor(sam);
+      expect(needs.parentPin, isTrue, reason: 'leaving needs the parent PIN');
+      expect(await s.profileControl.switchTo(sam), isNot(PinCheck.ok));
+      expect(s.profileControl.active!.name, 'Mia');
+    });
+  }
+
   testWidgets('App Lock asks for a PIN at start and after the background', (
     t,
   ) async {
