@@ -278,6 +278,7 @@ mod tests {
             "https://.kinolune.com",
             "https://a..kinolune.com",
             "https://api.kinolune.co",
+            "https://a_b.kinolune.com",
             "kinolune.com",
         ] {
             assert!(!is_ours(bad), "{bad}");

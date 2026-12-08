@@ -49,8 +49,22 @@ void main() {
       'https://evilkinolune.com',
       'https://user@api.kinolune.com',
       'https://api.kinolune.com:8443',
+      'https://.kinolune.com',
+      'https://a..kinolune.com',
+      'https://api.kinolune.co',
+      'https://a_b.kinolune.com',
+      'kinolune.com',
     ]) {
       expect(KinoluneEndpoints.isOurs(Uri.parse(bad)), isFalse, reason: bad);
+    }
+    // The same good vectors as `is_ours_rejects_look_alikes` in pa-endpoints.
+    for (final good in [
+      'https://kinolune.com',
+      'https://API.Kinolune.com/v1',
+      'https://relay-eu.kinolune.com',
+      'https://kinolune.com./x',
+    ]) {
+      expect(KinoluneEndpoints.isOurs(Uri.parse(good)), isTrue, reason: good);
     }
   });
 

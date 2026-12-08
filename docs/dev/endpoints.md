@@ -23,7 +23,7 @@
 | Манифесты обновлений `releases.json` + `.minisig` | `https://denishumen.github.io/kinolune/updates` (`UPDATES_BASE`) | `https://update.kinolune.com` (`planned::UPDATE`) |
 | Удалённый конфиг | raw `main`, затем Pages (`CONFIG_MIRRORS`) | `https://config.kinolune.com` (`planned::CONFIG`) |
 | Сайт, оплата Kinolune+ | `https://denishumen.github.io/kinolune` (`KinoluneEndpoints.site`) | `https://kinolune.com` (`plannedSite`) |
-| Страница Twitch embed | `denishumen.github.io` (`pagesHost`) | — (переносится вместе с сайтом) |
+| `parent` встроенного плеера Twitch | `denishumen.github.io` (`pagesHost`) — только origin, который WebView сообщает для страницы, собранной в приложении; ничего не хостится и не запрашивается | — (отдельное решение, сайт не нужен) |
 | Документация | ссылки на файлы репозитория | `https://docs.kinolune.com` (`plannedDocs`) |
 | Сборки | GitHub Releases | `https://download.kinolune.com` (`plannedDownload`) |
 | Репозитории APT/RPM | Pages `/apt`, `/rpm` | не переносятся этой задачей |
@@ -38,7 +38,7 @@
 
 1. **Обновления.** На `update.kinolune.com` отдаются те же файлы, что на Pages, с тем же путём `/app/{stable,beta}/releases.json` и подписями. Проверить `curl`, что файл и `.minisig` скачиваются и подпись сходится. Затем `UPDATES_BASE = planned::UPDATE`. Подпись не зависит от хоста, поэтому старые сборки продолжают читать Pages — Pages не выключать, пока ими пользуются.
 2. **Удалённый конфиг.** Поставить `planned::CONFIG` первым в `CONFIG_MIRRORS`, GitHub оставить запасными: документ подписан, зеркало не может его подменить.
-3. **Сайт и оплата.** `KinoluneEndpoints.site = plannedSite`, когда сайт и страница оплаты `/<язык>/plus/checkout/` открываются на `kinolune.com`. Страница Twitch embed переносится отдельно: `parent` должен совпадать с хостом, где лежит страница.
+3. **Сайт и оплата.** `KinoluneEndpoints.site = plannedSite`, когда сайт и страница оплаты `/<язык>/plus/checkout/` открываются на `kinolune.com`. Twitch embed от сайта не зависит: страница плеера (и трейлера) собирается в приложении, `parent`/`pagesHost` — только origin для WebView, на сайте для неё ничего не нужно. Перевод `parent` на хост `kinolune.com` — отдельная правка одной константы `twitchEmbedParent`; перед ней проверить, как Twitch проверяет `parent`.
 4. **Kinolune+ (M13).** Релизные сборки получают `--dart-define=KINOLUNE_ACCOUNT_URL=https://api.kinolune.com` (значение — `KinoluneEndpoints.api`); пустое значение по умолчанию не меняется, чтобы сборки сообщества не ходили к бэкенду.
 
 Схема «сначала домен, потом GitHub» для манифестов обновлений не используется: пока DNS нет, каждый запуск давал бы лишний неудачный запрос, а выигрыша нет. У конфига такой список зеркал уже есть, поэтому там домен просто встаёт первым.

@@ -57,10 +57,11 @@ TwitchEmbedMissing? twitchEmbedMissingFor(TwitchEmbedEngine engine) =>
       TwitchEmbedEngine.webviewFlutter => null,
     };
 
-/// The `parent` domain of the embed: the project's HTTPS site (GitHub
-/// Pages of the public repository, [KinoluneEndpoints.pagesHost]; it stays
-/// there until a page on our domain serves the embed). `--dart-define`
-/// overrides it.
+/// The `parent` domain of the embed: only the origin the WebView reports
+/// for the page built in the app ([KinoluneEndpoints.pagesHost]); nothing
+/// is hosted or fetched there. Moving it to a host of
+/// [KinoluneEndpoints.domain] is a separate one-constant change that needs
+/// no site page (check Twitch's `parent` validation first). `--dart-define` overrides it.
 const twitchEmbedParent = String.fromEnvironment(
   'KINOLUNE_TWITCH_EMBED_PARENT',
   defaultValue: KinoluneEndpoints.pagesHost,

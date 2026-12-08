@@ -56,10 +56,14 @@ abstract final class KinoluneEndpoints {
     if (url.scheme != 'https' || url.userInfo.isNotEmpty || url.hasPort) {
       return false;
     }
-    final host = url.host.toLowerCase();
-    return host == domain ||
-        (host.endsWith('.$domain') &&
-            host.length > domain.length + 1 &&
-            !host.contains('..'));
+    var host = url.host.toLowerCase();
+    if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+    if (host == domain) return true;
+    if (!host.endsWith('.$domain')) return false;
+    final sub = host.substring(0, host.length - domain.length - 1);
+    // Same rule as `pa_endpoints::is_ours`: non-empty ASCII labels.
+    return sub.isNotEmpty && sub.split('.').every(_label.hasMatch);
   }
+
+  static final _label = RegExp(r'^[a-z0-9-]+$');
 }
