@@ -269,11 +269,12 @@ void main() {
   ) async {
     final (s, _) = await _services();
     final shared = <Object?>[];
+    var shown = true;
     const channel = MethodChannel('app.kinolune/share');
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'shareText') shared.add(call.arguments);
-      return true;
+      return shown;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await _pump(t, s);
@@ -283,8 +284,9 @@ void main() {
     await settle(t, 6);
     expect(shared, [AppLink.item('m-alpha')]);
 
-    // No share menu (a computer, iOS for now): the link is copied.
-    messenger.setMockMethodCallHandler(channel, null);
+    // No share menu shown (a computer, iOS for now, no app to share
+    // with): the link is copied.
+    shown = false;
     String? clip;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') {
@@ -333,7 +335,7 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await settle(t, 2);
     expect(_focusedEntry(), 'item-menu-favorite');
-    await t.sendKeyEvent(LogicalKeyboardKey.goBack);
+    await t.binding.handlePopRoute();
     await settle(t, 6);
     expect(_menuOpen(), isFalse);
     await t.pumpWidget(const SizedBox());
@@ -347,6 +349,8 @@ void main() {
     await _pump(t, s, section: Section.home);
     final card = _key('continue-e-cosmos-2');
     expect(card, findsOneWidget);
+    await t.ensureVisible(card);
+    await settle(t, 2);
     await t.longPress(
       find.descendant(of: card, matching: find.byType(KFocusable)).first,
     );
