@@ -628,8 +628,7 @@ void main() {
 
     double dim(WidgetTester tester, int i) {
       final d = tester.widgetList<PaDim>(find.descendant(
-          of: find.byKey(ValueKey('hover-$i')),
-          matching: find.byType(PaDim)));
+          of: find.byKey(ValueKey('hover-$i')), matching: find.byType(PaDim)));
       return d.isEmpty ? 0 : d.first.amount;
     }
 

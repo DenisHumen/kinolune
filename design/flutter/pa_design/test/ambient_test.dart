@@ -180,9 +180,8 @@ void main() {
   });
 
   group('ambient light', () {
-    bool drifting(WidgetTester tester) => tester
-        .state<PaAmbientLightState>(find.byType(PaAmbientLight))
-        .drifting;
+    bool drifting(WidgetTester tester) =>
+        tester.state<PaAmbientLightState>(find.byType(PaAmbientLight)).drifting;
 
     testWidgets('drifts by default', (tester) async {
       late PaAmbientMode mode;
