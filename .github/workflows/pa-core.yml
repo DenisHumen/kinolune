@@ -76,7 +76,10 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          # CI-014: on the self-hosted runner the SDK and the pub cache live on its
+          # cache volume. Restoring the 1.7 GB GitHub cache there took ~3.3 min a
+          # job and saved a second copy that pushed other caches out of the 10 GB.
+          cache: ${{ runner.environment == 'github-hosted' }}
       - run: rustup toolchain install
       - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:
@@ -106,7 +109,10 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          # CI-014: on the self-hosted runner the SDK and the pub cache live on its
+          # cache volume. Restoring the 1.7 GB GitHub cache there took ~3.3 min a
+          # job and saved a second copy that pushed other caches out of the 10 GB.
+          cache: ${{ runner.environment == 'github-hosted' }}
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter build linux --debug
@@ -136,12 +142,18 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          # CI-014: on the self-hosted runner the SDK and the pub cache live on its
+          # cache volume. Restoring the 1.7 GB GitHub cache there took ~3.3 min a
+          # job and saved a second copy that pushed other caches out of the 10 GB.
+          cache: ${{ runner.environment == 'github-hosted' }}
       # CI-013: Gradle user home (dependencies, plugins, wrapper) cached between runs,
       # so most runs never ask Maven Central (HTTP 429 on shared runners).
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           add-job-summary: on-failure
+          # CI-014: the self-hosted runner keeps the Gradle user home on its cache
+          # volume; the GitHub cache only cost a 1-2 min save on main and budget.
+          cache-disabled: ${{ runner.environment == 'self-hosted' }}
       - name: Gradle network retries (CI-013)
         run: "$GITHUB_WORKSPACE/tools/ci/gradle-network.sh"
       - run: flutter pub get

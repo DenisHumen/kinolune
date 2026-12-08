@@ -130,10 +130,35 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       push: ${{ steps.v.outputs.push }}
       release: ${{ steps.v.outputs.release }}
+      # CI-014: on a PR the images only when their own inputs change; empty
+      # (step failed) means run. Push, tags and manual runs: always.
+      image: ${{ github.event_name != 'pull_request' && 'true' || steps.image.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The PR merge commit and its first parent, for the image inputs below.
+          fetch-depth: 2
+      - name: Image inputs (pull requests)
+        id: image
+        if: github.event_name == 'pull_request'
+        # The image builds FFmpeg from source and pa-server in Alpine: 20-28 min
+        # (amd64) and ~17 min (arm64) a PR, 2026-12-05..08. A PR that only
+        # changes core crates is covered by the four binaries and install tests;
+        # the images and their transcode tests run after the merge (push).
+        continue-on-error: true
+        env:
+          PATTERNS: |
+            server/**
+            packaging/server/**
+            tools/ffmpeg/**
+            .dockerignore
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .github/workflows/server.yml
+            !**/*.md
+        run: python3 tools/ci/affected.py match --base HEAD^1 --head HEAD
       - id: v
         env:
           EVENT: ${{ github.event_name }}
@@ -233,6 +258,7 @@ jobs:
   image:
     name: image ${{ matrix.platform }}
     needs: meta
+    if: needs.meta.outputs.image != 'false'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
