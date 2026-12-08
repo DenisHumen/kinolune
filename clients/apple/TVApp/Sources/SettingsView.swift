@@ -7,6 +7,7 @@
 // "Kinolune+" rows read through Entitlements, «Состояние» (Status). Settings
 // of a supervised profile are a parent-PIN pad until the PIN is entered
 // (ADR-0059).
+// TV-008/TV-009: "Library" → Sources.
 import SwiftUI
 
 struct SettingsView: View {
@@ -79,6 +80,18 @@ struct SettingsView: View {
                     LabeledContent("Status", value: "Library, sources, versions")
                 }
                 .accessibilityIdentifier("settings-status")
+            }
+            // TV-008 (partly), TV-009: the sources of the library and the
+            // passwords this Apple TV needs for them.
+            Section {
+                Button {
+                    router.open(.sources, in: .settings)
+                } label: {
+                    LabeledContent("Sources", value: "Connections and passwords")
+                }
+                .accessibilityIdentifier("settings-sources")
+            } header: {
+                Text("Library")
             }
             // UI-065: soft interface sounds, on by default on TV.
             Section {

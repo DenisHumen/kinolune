@@ -14,6 +14,8 @@ enum AppRoute: Hashable {
     case season(showID: String, number: Int)
     /// TV-011: Settings → Status («Состояние»).
     case status
+    /// TV-008, TV-009: Settings → Sources (state and passwords).
+    case sources
 }
 
 @MainActor

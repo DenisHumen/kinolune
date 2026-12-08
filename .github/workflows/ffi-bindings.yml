@@ -42,6 +42,7 @@ on:
       - "core/crates/pa-sources/**"
       - "core/crates/pa-subsonic/**"
       - "core/crates/pa-sync/**"
+      - "core/crates/pa-trickplay/**"
       - "core/crates/pa-vfs/**"
       - "core/crates/pa-vfs-ftp/**"
       - "core/crates/pa-vfs-http/**"

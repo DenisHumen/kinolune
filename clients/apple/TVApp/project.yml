@@ -28,6 +28,10 @@ settings:
 packages:
   PACore:
     path: ../../../tools/bindings/PACore
+  # TV-009: the player (MPVEngine over our LGPL-2.1 libmpv, PLAY-APL-013).
+  # Needs ../MPVLGPL/Frameworks (scripts/make-xcframeworks.sh, README).
+  AlphaPlayerKit:
+    path: ../AlphaPlayerKit
 
 targets:
   TVApp:
@@ -38,6 +42,13 @@ targets:
       # App icon and Top Shelf (logo v2, DSN-027): layered brand assets copied from
       # design/brand/export/apple/tvos by `npm run brand:apply` in design/. Do not edit.
       - path: Resources/Assets.xcassets
+      # TV-009: Russian strings of the player, the password sheet and Sources.
+      - path: Resources/ru.lproj
+      # TV-009: palette of the v2 redesign (palette-v2.md), read at run time
+      # by RedesignPalette: changing the palette is changing this one file.
+      - path: ../../../design/tokens/palettes/bordeaux-graphite.tokens.json
+        group: Design
+        buildPhase: resources
       # Design system (DSN-004): icon enum and vector asset catalog, generated in design/.
       - path: ../../../design/icons/generated/apple/PaIcon.swift
         group: Design
@@ -80,6 +91,32 @@ targets:
         buildPhase: resources
     dependencies:
       - package: PACore
+      - package: AlphaPlayerKit
+    # TV-009 (ADR-0033): libsmb2 (LGPL-2.1) is never linked; the core loads
+    # smb2.framework at run time. Embed it when tools/libsmb2 has built it
+    # for this platform (`tools/libsmb2/build.sh tvos-sim-arm64`,
+    # `tvos-arm64`); without it SMB sources say that SMB is unavailable.
+    postBuildScripts:
+      - name: Embed libsmb2 (LGPL, loaded at run time)
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          case "$PLATFORM_NAME" in
+            appletvsimulator) slice=tvos-sim-arm64 ;;
+            appletvos) slice=tvos-arm64 ;;
+            *) exit 0 ;;
+          esac
+          src="${PA_SMB2_OUT:-$SRCROOT/../../../tools/libsmb2/out}/$slice/smb2.framework"
+          if [ ! -d "$src" ]; then
+            echo "note: $src not built: SMB sources will not open (tools/libsmb2/build.sh $slice)"
+            exit 0
+          fi
+          dst="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
+          mkdir -p "$dst"
+          rm -rf "$dst/smb2.framework"
+          ditto --norsrc --noextattr --noacl "$src" "$dst/smb2.framework"
+          rm -rf "$dst/smb2.framework/Headers"
+          codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$dst/smb2.framework"
     # NET-020 (ADR-0019): Bonjour through NWBrowser needs the Local Network
     # usage text and every DNS-SD type the core browses, i.e. the list of
     # `bonjourServices()` (pa-ffi); a Rust test in pa-ffi and TVAppTests
@@ -105,6 +142,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: TVApp
+        # The libsmb2 script reads tools/libsmb2/out (TV-009).
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: app.kinolune.tv
         INFOPLIST_KEY_CFBundleDisplayName: Kinolune
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"

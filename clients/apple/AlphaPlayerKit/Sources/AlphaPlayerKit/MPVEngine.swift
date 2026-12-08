@@ -470,8 +470,15 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
     }
 
     /// What mpv loads for a media URI: `pa-core://<uri>` when the core
-    /// serves the file in-process (PLAY-APL-003), otherwise `mpvPath`.
+    /// serves the file in-process (PLAY-APL-003), otherwise `mpvPath`. The
+    /// parts of an `edl://` split movie are rewritten one by one, so they
+    /// are read in-process too.
     private func path(_ uri: String) -> String {
+        if let edl = MPVEDL.mapParts(of: uri, { self.partPath($0) }) { return edl }
+        return partPath(uri)
+    }
+
+    private func partPath(_ uri: String) -> String {
         streamProtocol.mpvURI(for: uri) ?? Self.mpvPath(uri)
     }
 
