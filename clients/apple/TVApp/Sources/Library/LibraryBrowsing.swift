@@ -87,6 +87,8 @@ protocol LibraryBrowsing: Sendable {
     func episodes(showID: String) throws -> [TVItem]
     func item(id: String) throws -> TVItem?
     func genres(id: String) throws -> [String]
+    /// TV-011: the profiles of this library; they filter every list above.
+    var profileService: ProfileService? { get }
 }
 
 /// A season of a show and its episodes, in order.
@@ -122,7 +124,8 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
     /// File name of the core's library database (the same on every platform).
     static let databaseFileName = "kinolune-core.db"
 
-    private let browser: CoreLibraryBrowser
+    /// Also the profiles of the library (ProfileService.swift, TV-011).
+    let browser: CoreLibraryBrowser
 
     init(path: String) throws {
         browser = try CoreLibraryBrowser.open(path: path)
@@ -175,6 +178,8 @@ final class CoreLibrary: LibraryBrowsing, @unchecked Sendable {
     }
 
     func genres(id: String) throws -> [String] { try browser.genres(id: id) }
+
+    var profileService: ProfileService? { self }
 }
 
 extension TVItem {
