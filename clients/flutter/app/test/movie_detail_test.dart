@@ -41,6 +41,24 @@ final _arrival = LibraryItem(
   versionCount: 2,
 );
 
+/// BUG-095: a long title and overview, so the hero column overflows.
+final _tall = LibraryItem(
+  id: 'm-tall',
+  kind: ItemKind.movie,
+  title: 'A Rather Long Example Title For A Narrow Phone',
+  year: 2016,
+  overview:
+      'A linguist is recruited to talk to visitors. She works day and night '
+      'with a small team, learns their written language, starts to see '
+      'time differently and has to decide what to tell the world before '
+      'the generals run out of patience. The overview runs long on purpose.',
+  filePath: '/media/Movies/tall.mkv',
+  durationMs: 116 * 60000,
+  addedAt: _now,
+);
+
+const _iphone = Size(390, 844);
+
 final _plain = LibraryItem(
   id: 'm-plain',
   kind: ItemKind.movie,
@@ -88,9 +106,10 @@ const _arrivalDetails = ItemDetails(
 Future<AppServices> _services({
   Map<String, ItemDetails> details = const {},
   List<Progress> progress = const [],
+  List<LibraryItem> items = const [],
 }) async {
   final lib = FakeLibrary.items(
-    [_arrival, _plain],
+    [_arrival, _plain, ...items],
     progress: progress,
     details: details,
     versions: {
@@ -205,6 +224,40 @@ void main() {
         await _close(t);
       });
     }
+  });
+
+  // BUG-095: an iPhone in portrait (390 pt, notch 59 pt): a two-line title,
+  // a long overview and a started film make the title column taller than
+  // the backdrop, so it grows upward; it must stop under the back button.
+  testWidgets('iPhone: the title stays under the back button', (t) async {
+    final s = await _services(
+      details: {'m-tall': _arrivalDetails},
+      progress: [
+        Progress(
+          itemId: 'm-tall',
+          positionMs: 5025000,
+          durationMs: 116 * 60000,
+          updatedAt: _now.subtract(const Duration(minutes: 5)),
+        ),
+      ],
+      items: [_tall],
+    );
+    t.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+    t.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
+    await _open(t, s, _tall.title, ff: FormFactor.phone, size: _iphone);
+    final back = t.getRect(find.byIcon(Icons.arrow_back));
+    final title = t.getRect(find.byType(DetailTitle));
+    expect(back.top, greaterThanOrEqualTo(59), reason: 'under the notch');
+    expect(
+      title.top,
+      greaterThanOrEqualTo(back.bottom),
+      reason: 'title $title overlaps the back button $back',
+    );
+    await expectLater(
+      find.byKey(screenshotKey),
+      matchesGoldenFile('goldens/movie_detail_iphone.png'),
+    );
+    await _close(t);
   });
 
   for (final (name, ff, size) in const [
