@@ -16,10 +16,11 @@ abstract final class AppConfig {
     defaultValue: true,
   );
 
-  /// Base URL of our account backend (SUB-010, SUB-024), e.g.
-  /// `https://accounts.example.org/`. Empty (every build until the
-  /// Kinolune+ launch, M13) = no cloud accounts; HTTPS only, plain HTTP
-  /// only on loopback for a local test backend.
+  /// Base URL of our account backend (SUB-010, SUB-024); at the Kinolune+
+  /// launch (M13) release builds pass `KinoluneEndpoints.api`
+  /// (`lib/endpoints.dart`, ADR-0226). Empty (every build until then) = no
+  /// cloud accounts and no request to our backend at all; HTTPS only, plain
+  /// HTTP only on loopback for a local test backend.
   static const accountBackendUrl = String.fromEnvironment(
     'KINOLUNE_ACCOUNT_URL',
   );

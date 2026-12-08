@@ -4164,6 +4164,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pa-endpoints"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pa-eval"
 version = "0.1.0"
 dependencies = [
@@ -4521,6 +4529,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
  "minisign-verify",
+ "pa-endpoints",
  "serde",
  "serde_json",
  "tempfile",
@@ -4891,6 +4900,7 @@ dependencies = [
  "blake2",
  "ed25519-dalek",
  "getrandom 0.4.3",
+ "pa-endpoints",
  "pa-remote-config",
  "serde",
  "serde_json",
