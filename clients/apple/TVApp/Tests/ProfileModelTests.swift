@@ -175,17 +175,29 @@ final class ProfileModelTests: XCTestCase {
         await model.submit(FixtureProfiles.parentPin, for: again)
         XCTAssertEqual(model.gate, .picker(cancellable: true))
 
-        // A cancellable pad opened from the picker is covered too.
-        await model.choose(profile(FixtureProfiles.kidID, in: model))
-        XCTAssertNotEqual(pinRequest(model)?.purpose, .appLock)
-        XCTAssertNotNil(pinRequest(model))
-        model.enteredBackground()
-        let third = try! XCTUnwrap(pinRequest(model))
-        XCTAssertEqual(third.purpose, .appLock)
-        await model.submit(FixtureProfiles.parentPin, for: third)
-        XCTAssertEqual(model.gate, .picker(cancellable: true))
         model.cancel()
         XCTAssertNil(model.gate)
+    }
+
+    func testAppLockCoversAnOpenPadOnReturn() async {
+        let model = await model(.household(kidActive: true), appLock: true)
+        await model.submit(FixtureProfiles.kidPin, for: try! XCTUnwrap(pinRequest(model)))
+        await model.choose(profile(FixtureProfiles.kidID, in: model))
+        XCTAssertNil(model.gate)
+
+        // Settings → Switch Profile → Guest: the parent-PIN pad, then the app is left.
+        model.showPicker()
+        await model.choose(profile(FixtureProfiles.guestID, in: model))
+        let parent = try! XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(parent.purpose, .parent(then: profile(FixtureProfiles.guestID, in: model)))
+        model.enteredBackground()
+        let lock = try! XCTUnwrap(pinRequest(model))
+        XCTAssertEqual(lock.purpose, .appLock)
+        XCTAssertFalse(lock.cancellable)
+        await model.submit(FixtureProfiles.kidPin, for: lock)
+        // Back to the picker: the switch asks the parent PIN again.
+        XCTAssertEqual(model.gate, .picker(cancellable: true))
+        XCTAssertEqual(model.active?.id, FixtureProfiles.kidID)
     }
 
     func testAppLockNeedsAParentPinAndOnlyAParentTurnsItOff() async {

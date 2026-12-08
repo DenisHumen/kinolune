@@ -3,7 +3,7 @@
 // (`-fixture-library -fixture-profiles`, FixtureProfiles): the picker at
 // launch, a kid profile entered without its PIN, leaving it only with the
 // parent PIN, the parent's own PIN, locked Settings of a kid profile, the
-// wrong-PIN backoff and App Lock. Every key is reached with the arrows and
+// wrong-PIN backoff, App Lock, and Status closed when Settings lock again. Every key is reached with the arrows and
 // pressed with Select: no touch keyboard.
 import XCTest
 
@@ -113,6 +113,30 @@ final class ProfileUITests: XCTestCase {
         XCTAssertTrue(settingsTab.hasFocus)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.otherElements["settings-locked"].waitForExistence(timeout: 10))
+    }
+
+    func testStatusOpenedFromUnlockedSettingsLocksOnReturn() {
+        let app = launch(kidActive: true)
+        XCTAssertTrue(app.staticTexts["profile-picker"].waitForExistence(timeout: 20))
+        choose(profile: kidID, in: app)
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 10))
+        openSettings(in: app)
+        XCTAssertTrue(app.otherElements["settings-locked"].waitForExistence(timeout: 10))
+        XCUIRemote.shared.press(.down)
+        enterPin(parentPin, in: app)
+        XCTAssertTrue(app.buttons["settings-status"].waitForExistence(timeout: 10))
+        XCTAssertTrue(moveDown(to: app.cells.containing(.button, identifier: "settings-status").element))
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.buttons["status-db-path"].waitForExistence(timeout: 10))
+
+        // The app goes to the background and comes back: the parent PIN
+        // pad, not the Status page a parent had opened.
+        XCUIRemote.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10)
+            || app.wait(for: .runningBackgroundSuspended, timeout: 10))
+        app.activate()
+        XCTAssertTrue(app.otherElements["settings-locked"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["status-db-path"].exists)
     }
 
     func testFiveWrongPinsLockThePad() {
