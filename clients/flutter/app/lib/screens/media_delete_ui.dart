@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// «Удалить» of a movie, an episode, a show, a season (its episodes) or an
+// album (its tracks), LIB-029: the item menu (UI-063) and the detail
+// pages ask the library for the plan (the media files, the files next to
+// them and the folders they leave empty), show it in a confirmation and
+// delete to the trash of the source (30 days, the default) or for good.
+// A source the app cannot write gets no entry; when that is only found
+// out on delete, a snackbar says so and nothing is deleted. On TV the
+// remote starts on «Отмена».
+
+import 'package:material_ui/material_ui.dart';
+
+import '../integration/library.dart';
+import '../l10n/l10n.dart';
+import '../services/app_services.dart';
+import '../theme/kinolune_theme.dart';
+
+/// Keys of the confirmation (tests, docs/qa/test-catalog.md).
+const detailDeleteKey = ValueKey('detail-delete');
+const showSeasonDeleteKey = ValueKey('show-delete-season');
+const mediaDeleteDialogKey = ValueKey('media-delete-dialog');
+const mediaDeleteCancelKey = ValueKey('media-delete-cancel');
+const mediaDeleteTrashKey = ValueKey('media-delete-trash');
+const mediaDeletePermanentKey = ValueKey('media-delete-permanent');
+
+/// Entries of a group shown before «и ещё N».
+const _shownPerGroup = 5;
+
+/// Whether «Удалить» is offered for [item]: the library deletes media and
+/// the source of [item] can be written.
+Future<bool> canDeleteMedia(Library library, LibraryItem item) async {
+  final delete = mediaDeleteOf(library);
+  if (delete == null) return false;
+  try {
+    return await delete.canDelete(item);
+  } catch (e) {
+    debugPrint('Delete of ${item.id} not checked: $e');
+    return false;
+  }
+}
+
+/// The confirmation and the delete of [item] (or of [items] instead, for a
+/// season or an album, named [title]). True when something was deleted.
+Future<bool> confirmDeleteMedia(
+  BuildContext context,
+  LibraryItem item, {
+  List<LibraryItem>? items,
+  String? title,
+}) async {
+  final l = context.l10n;
+  final library = Services.read(context).library;
+  final delete = mediaDeleteOf(library);
+  if (delete == null) return false;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final ids = [
+    for (final i in items ?? [item]) i.id,
+  ];
+  List<DeleteEntry> plan;
+  try {
+    plan = await delete.deletePlan(ids);
+  } catch (e) {
+    debugPrint('Delete plan of $ids not read: $e');
+    messenger?.showSnackBar(SnackBar(content: Text(_errorText(l, e))));
+    return false;
+  }
+  if (!context.mounted) return false;
+  final permanent = await showDialog<bool>(
+    context: context,
+    builder: (context) => _DeleteDialog(title: title ?? item.title, plan: plan),
+  );
+  if (permanent == null || !context.mounted) return false;
+  try {
+    await delete.deleteMedia(ids, permanent: permanent);
+  } catch (e) {
+    debugPrint('Delete of $ids failed: $e');
+    messenger?.showSnackBar(SnackBar(content: Text(_errorText(l, e))));
+    return false;
+  }
+  messenger?.showSnackBar(
+    SnackBar(
+      content: Text(permanent ? l.libraryDeleteDone : l.libraryDeleteTrashed),
+    ),
+  );
+  return true;
+}
+
+String _errorText(AppLocalizations l, Object e) => switch (e) {
+  MediaDeleteException(error: MediaDeleteError.readOnly) =>
+    l.libraryDeleteReadOnly,
+  MediaDeleteException(error: MediaDeleteError.denied) => l.libraryDeleteDenied,
+  _ => l.libraryDeleteFailed,
+};
+
+class _DeleteDialog extends StatelessWidget {
+  const _DeleteDialog({required this.title, required this.plan});
+
+  final String title;
+  final List<DeleteEntry> plan;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    final tv = KDensity.of(context).isTv;
+    List<DeleteEntry> of(DeleteReason r) => [
+      for (final e in plan)
+        if (e.reason == r) e,
+    ];
+    final groups = [
+      (DeleteReason.media, l.libraryDeleteMedia, of(DeleteReason.media)),
+      (
+        DeleteReason.satellite,
+        l.libraryDeleteSatellites,
+        of(DeleteReason.satellite),
+      ),
+      (DeleteReason.folder, l.libraryDeleteFolders, of(DeleteReason.folder)),
+    ];
+    return AlertDialog(
+      key: mediaDeleteDialogKey,
+      title: Text(l.libraryDeleteTitle(title)),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 420),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (plan.isEmpty) Text(l.libraryDeleteNothing),
+              for (final (reason, label, entries) in groups)
+                if (entries.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 4),
+                    child: Text(
+                      '$label · ${entries.length}',
+                      key: ValueKey('media-delete-group-${reason.name}'),
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  for (final e in entries.take(_shownPerGroup))
+                    Text(
+                      e.relPath,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  if (entries.length > _shownPerGroup)
+                    Text(
+                      l.libraryDeleteMore(entries.length - _shownPerGroup),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                ],
+              const SizedBox(height: 12),
+              Text(l.libraryDeleteTrashNote),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: mediaDeleteCancelKey,
+          autofocus: tv,
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.commonCancel),
+        ),
+        TextButton(
+          key: mediaDeletePermanentKey,
+          style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+          onPressed: plan.isEmpty ? null : () => Navigator.pop(context, true),
+          child: Text(l.libraryDeletePermanent),
+        ),
+        FilledButton(
+          key: mediaDeleteTrashKey,
+          onPressed: plan.isEmpty ? null : () => Navigator.pop(context, false),
+          child: Text(l.libraryDeleteToTrash),
+        ),
+      ],
+    );
+  }
+}

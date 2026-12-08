@@ -440,6 +440,22 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// item's work (an episode: its show). Probes the sources for writes.
   Future<CoreKnowledgePlan> knowledgePlan({required String itemId});
 
+  /// Deletes what [`library_delete_plan`](Self::library_delete_plan)
+  /// shows: to the trash of each source (30 days), or for good with
+  /// `permanent`; the library forgets the items. Fails with `read_only`
+  /// before anything goes when a source cannot be written.
+  Future<CoreDeleteReport> libraryDelete({
+    required List<String> itemIds,
+    required bool permanent,
+  });
+
+  /// What «Удалить» on the items `item_ids` (movies, episodes, shows,
+  /// tracks) takes, for the confirmation: media files, their satellites
+  /// and the folders they leave empty. Reads the sources, writes nothing.
+  Future<List<CoreDeleteEntry>> libraryDeletePlan({
+    required List<String> itemIds,
+  });
+
   /// The uploads to show cards for: those on their way and those that
   /// ended in the last day.
   Future<List<CoreLiveUpload>> liveUploads();
