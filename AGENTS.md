@@ -45,7 +45,7 @@
 4. Сразу после заявки работайте в созданном worktree; тело draft PR дополните по [шаблону](.github/pull_request_template.md) (`gh pr edit`). Без `claim` (нет `gh`) — вручную: `git worktree add … -b <ветка> origin/main`, пустой коммит `git commit -s --allow-empty -m "chore: claim [<ID>]"`, push, `gh pr create --draft` с заголовком `<type>(<scope>): <summary> [<ID>]`.
 5. Меняйте только каталоги своего workstream (ROADMAP §0.4). Горячие файлы (§0.5: корневые `Cargo.toml`, `.justfile`, `pubspec.yaml`, роутер, `.arb`, `ROADMAP.md`) — только минимальные добавляющие правки по правилам таблицы. Новые записи в `.arb` и `tools/qa/catalog_allowlist.txt` вставляйте на их место по сортировке, не в конец: `tools/dev/sort-shared-files --fix` (CI проверяет, подробно — [docs/dev/shared-files.md](docs/dev/shared-files.md)). Нужна правка в чужом каталоге — минимальная и с пометкой в PR.
 6. В том же PR отметьте `[x]` только у своей задачи. Новая работа — новая задача в конце своего раздела отдельным коммитом `docs(roadmap): add <ID>`.
-7. Перед готовностью: rebase на `origin/main`, все проверки ниже зелёные, в описании PR честно указано, что проверено и на каких платформах, а что нет.
+7. Перед готовностью: rebase на `origin/main`; локально зелёные тесты изменённых файлов и формат/линтер затронутых крейтов и пакетов (см. «Тесты и CI без лишних токенов» ниже); в описании PR честно указано, что проверено и на каких платформах, а что нет. Полный набор из таблицы «Команды проверки» прогоняет CI, его зелёный статус проверяет координатор при слиянии, не агент.
 
 ## Коммиты
 
@@ -62,8 +62,8 @@
 |---|---|
 | Список рецептов всех областей | `just --list --list-submodules` |
 | Rust: формат | `cargo fmt --all --check` |
-| Rust: линтер | `cargo clippy --workspace --all-targets -- -D warnings` |
-| Rust: тесты | `cargo nextest run --workspace` (нет nextest — `cargo test --workspace`) |
+| Rust: линтер | агенту — `cargo clippy -p <крейт> --all-targets -- -D warnings`; весь workspace (`--workspace`) — CI |
+| Rust: тесты | агенту — `cargo nextest run -p <крейт> --test <имя>` (тесты изменённых файлов); весь workspace (`cargo nextest run --workspace`) — CI и люди |
 | Лицензии и SPDX | `reuse lint` |
 | Зависимости Rust: лицензии (ADR-0005), дубликаты, источники, уязвимости | `cargo deny check` (+ `cargo audit`), конфиг — `.cargo/deny.toml` |
 | Секреты и SPDX в изменённых файлах | `pre-commit run --all-files` |
@@ -74,7 +74,7 @@
 
 Подробно и с замерами — [docs/dev/ci-speed.md](docs/dev/ci-speed.md).
 
-- Локально запускайте **только тесты изменённых файлов**: один `flutter test test/<файл>_test.dart`, один `cargo nextest run -p <крейт> --test <имя>`. Полные наборы (`cargo test --workspace`, `flutter test` всего пакета, `tools/dev/test-affected.sh --full`) не запускайте: затронутое на PR и всё после слияния прогоняет CI.
+- Локально запускайте **только тесты изменённых файлов** (одно правило с [docs/dev/agent-test-loop.md](docs/dev/agent-test-loop.md)): один `flutter test test/<файл>_test.dart`, один `cargo nextest run -p <крейт> --test <имя>`. Полные наборы (`cargo test --workspace`, `flutter test` всего пакета, `tools/dev/test-affected.sh --full`) не запускайте: затронутое на PR и всё после слияния прогоняет CI.
 - Вывод держите коротким: `| tail -20`, `| grep`; логи целиком не читайте.
 - CI после `git push` не опрашивайте: никаких `gh pr checks --watch`, `gh run watch` и циклов `sleep`. Падения CI разбирает тот, кто сливает PR, и возвращает задачу с номером job.
 

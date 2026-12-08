@@ -75,9 +75,19 @@
 | Изменение | Где | Ожидаемый эффект |
 |---|---|---|
 | На self-hosted `flutter-action` без кэша GitHub (`cache: runner.environment == 'github-hosted'`): SDK и pub-кэш уже на томе раннера | `flutter.yml` (linux, android), `pa-core.yml` (3 job), `flavors.yml` (android) | −3 мин на каждый такой job (≈6 job на PR с ядром и Flutter; ≈−10…18 мин раннера на PR); −1.7 ГБ в кэше Actions (дубль SDK) |
-| На self-hosted `setup-gradle` с `cache-disabled`: Gradle home на томе раннера | те же три Android-job | −1…2 мин на job на `main` (шаг сохранения), меньше давления на 10 ГБ |
-| Образы сервера на PR — только если меняются `server/**`, `packaging/server/**`, `tools/ffmpeg/**`, `.dockerignore`, `Cargo.*`, toolchain или сам workflow (`meta` → `affected.py match`) | `server.yml` | ≈70 % PR: −44 мин раннера, «до конца» 28 → ~9 мин (бинарники 7 мин + установка). После слияния, по тегу и вручную — как раньше |
+| На self-hosted в PR `setup-gradle` с `cache-disabled` (Gradle home на томе раннера). `main` кэш Gradle по-прежнему сохраняет: только он пишет его, а читают GitHub-раннеры (Dependabot, форки, `KINOLUNE_SELF_HOSTED` выключен) — без свежего кэша они снова упрутся в HTTP 429 Maven Central (CI-013) | те же три Android-job | без шага восстановления Gradle в PR на self-hosted. На `main` всё как раньше |
+| Образы сервера на PR — только если меняются `server/**`, `packaging/server/**`, `tools/ffmpeg/**`, `.dockerignore`, `Cargo.*`, toolchain, сам workflow или крейты, которые проверяют только в контейнере: `crate:pa-discovery` (mDNS), `crate:pa-probe`, `crate:pa-trickplay` с их зависимостями (`meta` → `affected.py match`) | `server.yml` | большинство PR только с крейтами ядра: −44 мин раннера, «до конца» 28 → ~9 мин (бинарники 7 мин + установка). После слияния, по тегу и вручную — как раньше |
 | План job для Apple: на PR идут только job, чьи входы менялись (`plan` → `affected.py match`, при ошибке — всё) + ночной полный прогон | `apple-core.yml` | PR только с TVApp: 1 job вместо 6 (≈−65 мин macOS, «до конца» 42 → ~12 мин); PR только с крейтами ядра (кроме `pa-ffi`, `pa-playback`, `pa-player-io`): xcframework и TVApp без плеера и плагина (≈−40 мин) |
+
+Что у PR без входов образа переезжает **на после слияния** (push в `main`): весь job `image` —
+`/health` образа (`binary-smoke.sh image`), mDNS из соседнего контейнера (`compose-smoke.sh`,
+SRV-020) и тесты `transcode`/`optimize` `pa-server` с нашим FFmpeg в Alpine. Бинарники и установка
+(`install-smoke.sh` на systemd-дистрибутивах) на PR идут как раньше, но mDNS из соседнего
+контейнера они не проверяют.
+
+GitHub-раннеры (Dependabot, форки, запасной режим) после этого PR не получают свежий кэш SDK
+Flutter: `main` идёт на self-hosted и его больше не сохраняет. Им SDK скачивается заново (~1 мин,
+без лимитов вроде 429 у Maven Central). Кэш Gradle `main` сохраняет, как раньше.
 
 Что **не** менялось: на push в `main`, в `merge_group`, по расписанию и вручную идёт полный набор;
 `apple-core` раньше вообще не шёл после слияния — теперь идёт каждую ночь целиком.
