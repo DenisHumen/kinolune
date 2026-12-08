@@ -158,7 +158,7 @@ pub struct LibraryContinueItem {
 /// The library database, opened for reading by the screens.
 #[derive(uniffi::Object)]
 pub struct CoreLibraryBrowser {
-    catalog: c::Catalog,
+    pub(crate) catalog: c::Catalog,
 }
 
 fn list(v: Vec<c::Item>) -> Vec<LibraryItem> {
