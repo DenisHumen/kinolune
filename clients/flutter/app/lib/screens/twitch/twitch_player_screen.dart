@@ -2115,7 +2115,7 @@ class _AdBadgeLayer extends StatelessWidget {
                   left == null
                       ? l.twitchPlayerAdBadge
                       : l.twitchPlayerAd(_clock(left)),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: KColors.sunken,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,

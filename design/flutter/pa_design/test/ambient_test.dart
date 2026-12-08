@@ -180,11 +180,17 @@ void main() {
   });
 
   group('ambient light', () {
+    bool drifting(WidgetTester tester) => tester
+        .state<PaAmbientLightState>(find.byType(PaAmbientLight))
+        .drifting;
+
     testWidgets('drifts by default', (tester) async {
       late PaAmbientMode mode;
       await tester.pumpWidget(_ambient(onMode: (m) => mode = m));
       expect(mode, PaAmbientMode.animated);
-      expect(tester.hasRunningAnimations, isTrue);
+      expect(drifting(tester), isTrue);
+      // Redrawn by a 10 fps timer, not every display frame.
+      expect(tester.hasRunningAnimations, isFalse);
       expect(
           find.descendant(
               of: find.byType(PaAmbientLight),
@@ -200,7 +206,7 @@ void main() {
     ]) {
       testWidgets('stands still: $name', (tester) async {
         await tester.pumpWidget(widget);
-        expect(tester.hasRunningAnimations, isFalse);
+        expect(drifting(tester), isFalse);
         expect(
             find.descendant(
                 of: find.byType(PaAmbientLight),
@@ -215,7 +221,7 @@ void main() {
     ]) {
       testWidgets('is off: $name', (tester) async {
         await tester.pumpWidget(widget);
-        expect(tester.hasRunningAnimations, isFalse);
+        expect(drifting(tester), isFalse);
         expect(
             find.descendant(
                 of: find.byType(PaAmbientLight),
@@ -226,9 +232,37 @@ void main() {
 
     testWidgets('stops drifting when Reduce Motion turns on', (tester) async {
       await tester.pumpWidget(_ambient());
-      expect(tester.hasRunningAnimations, isTrue);
+      expect(drifting(tester), isTrue);
       await tester.pumpWidget(_ambient(appReduceMotion: true));
-      expect(tester.hasRunningAnimations, isFalse);
+      expect(drifting(tester), isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a forced mode wins over the context', (tester) async {
+      PaAmbientLight.forceMode = PaAmbientMode.off;
+      addTearDown(() => PaAmbientLight.forceMode = null);
+      await tester.pumpWidget(_ambient());
+      expect(
+          find.descendant(
+              of: find.byType(PaAmbientLight),
+              matching: find.byType(CustomPaint)),
+          findsNothing);
+    });
+
+    testWidgets('the global switch and a muted ticker stop the drift',
+        (tester) async {
+      PaAmbientLight.driftEnabled = false;
+      addTearDown(() => PaAmbientLight.driftEnabled = true);
+      await tester.pumpWidget(_ambient());
+      expect(drifting(tester), isFalse);
+      PaAmbientLight.driftEnabled = true;
+      await tester.pumpWidget(TickerMode(enabled: false, child: _ambient()));
+      expect(drifting(tester), isFalse);
+      await tester.pumpWidget(TickerMode(enabled: true, child: _ambient()));
+      expect(drifting(tester), isTrue);
+      await tester.pump(PaAmbientLight.frameInterval * 3);
+      expect(drifting(tester), isTrue);
+      await tester.pumpWidget(const SizedBox());
     });
   });
 

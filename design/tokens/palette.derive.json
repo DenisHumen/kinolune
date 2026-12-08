@@ -42,10 +42,10 @@
         "mix": [
           "{text.secondary}",
           "{bg.base}",
-          0.15
+          0.04
         ]
       },
-      "$description": "muted + 15 % bg (OKLab, opaque): quieter than muted, still ≈ 4.5:1 (UI-021)"
+      "$description": "muted + 4 % bg (OKLab, opaque): a shade quieter than muted, ≥ 4.5:1 on every surface (UI-021: small captions)"
     },
     "on-accent": {
       "$derive": {

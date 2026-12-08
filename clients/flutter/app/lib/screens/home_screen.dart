@@ -377,6 +377,11 @@ class _ContinueRow extends StatelessWidget {
             badge: _kindBadge(l, e.kind),
             progress: e.progress.fraction,
             remaining: watchedLeft(l, e.progress),
+            // DSN-030: the glass preview after 3 s on desktop and TV.
+            previewItem: e.show ?? item,
+            onDetails: item == null
+                ? null
+                : () => openItem(context, e.show ?? item),
             onFocus: item == null ? null : (f) => onFocus(e.show ?? item, f),
             onContextMenu: item == null
                 ? null
@@ -441,6 +446,8 @@ class _UpNextRow extends StatelessWidget {
             title: e.show.title,
             subtitle: '${episodeCode(l, e.episode)} · ${e.episode.title}',
             badge: l.homeBadgeEpisode,
+            previewItem: e.show,
+            onDetails: () => openItem(context, e.show),
             onFocus: (f) => onFocus(e.show, f),
             onTap: () => playVideo(context, e.episode),
             onContextMenu: (p) => showLibraryItemMenu(

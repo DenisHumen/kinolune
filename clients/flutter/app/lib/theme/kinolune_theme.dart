@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
 
 import '../platform/form_factor.dart';
+import 'backdrop.dart';
 
 /// UI-021: the alpha of [KColors.textTertiary] (47 %) instead of the design
 /// token's 38 %, which had 3.5:1 on the dark backgrounds; 47 % has at least
@@ -17,21 +18,40 @@ import '../platform/form_factor.dart';
 const _tertiaryAlpha = 0x78 / 0xFF;
 
 /// Colour roles used by the screens (01 §4.5), all taken from the generated
-/// design tokens (`PaColorScheme`, `PaTokens`, DSN-003). Widgets use these
+/// design tokens (`PaPalette`, `PaColorScheme`, DSN-003). Widgets use these
 /// roles and never colour literals (test/literal_colors_test.dart); a new
 /// palette or theme is a change of the scheme, not of the widgets
 /// (docs/design/palette-v2.md, «Требование 1»).
 ///
-/// The roles follow the active scheme: dark by default (UI-003), the light
-/// one after [use] with [Brightness.light]. The app picks it once, before
-/// it builds `MaterialApp` with [buildKinoluneTheme] for the same
-/// brightness.
+/// Since the redesign v2 (DSN-030) the roles come from the [palette], by
+/// default №12 «Бордо и графит» (`design/tokens/palettes/bordeaux-graphite`):
+/// its dark variant by default (UI-003), the light variant derived from the
+/// same base colours after [use] with [Brightness.light]. The app picks
+/// them once, before it builds `MaterialApp` with [buildKinoluneTheme] for
+/// the same brightness. Another palette is one line: [palette].
 abstract final class KColors {
-  static PaColorScheme _c = PaColorScheme.dark;
+  /// The default palette of the app (redesign v2, DSN-030).
+  static const defaultPalette = PaPalette.bordeauxGraphite;
+
+  static PaPalette _palette = defaultPalette;
+  static PaColorScheme _c = defaultPalette.dark;
   static Brightness _brightness = Brightness.dark;
+
+  /// The active palette.
+  static PaPalette get palette => _palette;
+
+  /// Makes [p] the active palette (keeps the brightness). Widgets read the
+  /// roles while they build, so call it before (re)building the app.
+  static set palette(PaPalette p) {
+    _palette = p;
+    _c = schemeFor(_brightness);
+  }
 
   /// The active token scheme.
   static PaColorScheme get scheme => _c;
+
+  /// Glass tokens of the active scheme (PaGlassSettings above the screens).
+  static PaGlassScheme get glass => _palette.glass(_brightness);
 
   /// Whether the active scheme is the dark or the light one.
   static Brightness get brightness => _brightness;
@@ -43,9 +63,9 @@ abstract final class KColors {
     _c = schemeFor(brightness);
   }
 
-  /// The token scheme for [brightness].
+  /// The token scheme for [brightness] in the active palette.
   static PaColorScheme schemeFor(Brightness brightness) =>
-      brightness == Brightness.dark ? PaColorScheme.dark : PaColorScheme.light;
+      _palette.scheme(brightness);
 
   static Color get bgBase => _c.bgBase;
   static Color get bgElevated => _c.bgElevated;
@@ -55,12 +75,29 @@ abstract final class KColors {
   static Color get textSecondary => _c.textSecondary;
   static Color get textTertiary => tertiaryOf(_c);
 
+  /// Muted text in small sizes (captions, hints, metadata ≤ 13 px): the
+  /// palette's muted colour almost half way to the text colour. At
+  /// these sizes anti-aliasing thins the glyphs, so the muted colour alone
+  /// falls under WCAG AA on raised surfaces (a11y_test); larger muted text
+  /// keeps [textSecondary].
+  static Color get textCaption => captionOf(_c);
+
+  /// [textCaption] of [c].
+  static Color captionOf(PaColorScheme c) =>
+      Color.lerp(c.textSecondary, c.textPrimary, .45)!;
+
   /// [textSecondary] as an opaque colour over [bgBase], for text drawn over
   /// artwork (UI-021): a translucent grey takes on the picture's colours.
   static Color get textSecondaryOnArt =>
       Color.alphaBlend(_c.textSecondary, _c.bgBase);
 
-  static const accent = PaTokens.accentDefault;
+  /// The palette accent (play buttons, progress, focus ring).
+  static Color get accent => _c.accentDefault;
+
+  /// The accent while pressed.
+  static Color get accentPressed => _c.accentPressed;
+
+  /// The second accent (palette-v2 `accent2`: badges, links, the crescent).
   static Color get accentSoft => _c.textLink;
   static const live = PaTokens.accentLive;
 
@@ -68,11 +105,11 @@ abstract final class KColors {
   /// title badge of a card, its progress bar): white in both themes.
   static const onArt = PaTokens.textOnScrim;
 
-  /// Text on the accent fill.
-  static const onAccent = PaTokens.textOnAccent;
+  /// Text on the accent fill (light or dark, by contrast).
+  static Color get onAccent => _c.textOnAccent;
 
   /// Darkest backdrop (behind video, under shadows of text over artwork).
-  static const sunken = PaTokens.bgSunken;
+  static Color get sunken => _c.bgSunken;
 
   /// TV focused button: white fill, dark label (01 §4.5 focus/*).
   static Color get focusFill => _c.focusFill;
@@ -97,12 +134,15 @@ abstract final class KColors {
   /// such as input fields, chips and scrollbars.
   static Color overlay(double alpha) => _c.textPrimary.withValues(alpha: alpha);
 
-  /// The tertiary text colour of [c] (see [_tertiaryAlpha]).
-  static Color tertiaryOf(PaColorScheme c) => c.textPrimary.withValues(
-    alpha: c.textTertiary.a > _tertiaryAlpha
-        ? c.textTertiary.a
-        : _tertiaryAlpha,
-  );
+  /// The tertiary text colour of [c] (see [_tertiaryAlpha]). Palettes
+  /// derive an opaque tertiary that already has ≥ 4.3:1; it is used as is.
+  static Color tertiaryOf(PaColorScheme c) => c.textTertiary.a >= 1
+      ? c.textTertiary
+      : c.textPrimary.withValues(
+          alpha: c.textTertiary.a > _tertiaryAlpha
+              ? c.textTertiary.a
+              : _tertiaryAlpha,
+        );
 }
 
 /// Motion tokens (01 §4.7).
@@ -131,6 +171,7 @@ class KDensity {
     required this.albumWidth,
     required this.cardRadius,
     required this.panelRadius,
+    required this.controlRadius,
     required this.focusScalePoster,
     required this.focusScaleCard,
     required this.focusScaleButton,
@@ -156,12 +197,11 @@ class KDensity {
       albumWidth: (p.layoutPosterWidth * k * 1.05).roundToDouble(),
       cardRadius: p.cardRadius * k,
       panelRadius: p.shapePanel * k,
-      focusScalePoster: touch
-          ? 1
-          : (tv ? PaTokens.posterFocusScale : PaTokens.posterHoverScale),
-      focusScaleCard: touch
-          ? 1
-          : (tv ? PaTokens.cardFocusScale : PaTokens.focusScaleHover),
+      controlRadius: p.cardRadius * k,
+      // Redesign v2 (DSN-030, palette-v2 «Поведение карточек»): a card
+      // lifts ×1.06–1.10 under the pointer as under the remote's focus.
+      focusScalePoster: touch ? 1 : PaTokens.posterFocusScale,
+      focusScaleCard: touch ? 1 : PaTokens.cardHoverScale,
       focusScaleButton: touch ? 1 : PaTokens.buttonFocusScale,
       type: KType(
         display: s(p.typeDisplay),
@@ -183,8 +223,15 @@ class KDensity {
   final double posterWidth;
   final double landscapeWidth;
   final double albumWidth;
+
+  /// Corner radius of a card (art of posters, tiles).
   final double cardRadius;
+
+  /// Corner radius of a panel (dialogs, sheets, glass chrome).
   final double panelRadius;
+
+  /// Corner radius of a control (fields, list tiles, menus).
+  final double controlRadius;
   final double focusScalePoster;
   final double focusScaleCard;
   final double focusScaleButton;
@@ -264,6 +311,7 @@ ThemeData buildKinoluneTheme(
   final t = d.type;
   final c = KColors.schemeFor(brightness);
   final tertiary = KColors.tertiaryOf(c);
+  final caption = KColors.captionOf(c);
   Color overlay(double alpha) => c.textPrimary.withValues(alpha: alpha);
   // The roles not set here keep Material's defaults for the brightness.
   final base = brightness == Brightness.dark
@@ -297,33 +345,38 @@ ThemeData buildKinoluneTheme(
         color: color ?? c.textPrimary,
         letterSpacing: 0,
       );
+  // Redesign v2 (DSN-030): calmer and larger titles — a step bigger, one
+  // weight lighter and slightly tighter, so headings read as a quiet
+  // hierarchy over the artwork instead of shouting.
+  TextStyle title(double size, {double height = 1.2}) => s(
+    size,
+    FontWeight.w600,
+    height: height,
+  ).copyWith(letterSpacing: -size * .012);
   final textTheme = TextTheme(
-    displayLarge: s(t.display, FontWeight.w700, height: 1.15),
-    displayMedium: s(t.display * .85, FontWeight.w700, height: 1.15),
-    headlineLarge: s(t.title1, FontWeight.w700, height: 1.2),
-    headlineMedium: s(t.title2, FontWeight.w600, height: 1.25),
-    headlineSmall: s(t.title2 * .9, FontWeight.w600, height: 1.25),
-    titleLarge: s(t.headline, FontWeight.w600, height: 1.3),
+    displayLarge: title(t.display * 1.06, height: 1.1),
+    displayMedium: title(t.display * .9, height: 1.12),
+    headlineLarge: title(t.title1 * 1.1, height: 1.15),
+    headlineMedium: title(t.title2 * 1.06, height: 1.2),
+    headlineSmall: title(t.title2 * .95, height: 1.22),
+    titleLarge: title(t.headline * 1.06, height: 1.28),
     titleMedium: s(t.callout, FontWeight.w600, height: 1.3),
     titleSmall: s(t.caption, FontWeight.w600, height: 1.3),
     bodyLarge: s(t.body + 1, FontWeight.w400, height: 1.45),
     bodyMedium: s(t.body, FontWeight.w400, height: 1.45),
-    bodySmall: s(
-      t.caption,
-      FontWeight.w400,
-      height: 1.35,
-      color: c.textSecondary,
-    ),
+    bodySmall: s(t.caption, FontWeight.w400, height: 1.35, color: caption),
     labelLarge: s(t.callout, FontWeight.w600),
-    labelMedium: s(t.caption, FontWeight.w500, color: c.textSecondary),
-    labelSmall: s(t.caption2, FontWeight.w500, color: c.textSecondary),
+    labelMedium: s(t.caption, FontWeight.w500, color: caption),
+    labelSmall: s(t.caption2, FontWeight.w500, color: caption),
   );
 
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,
-    scaffoldBackgroundColor: c.bgBase,
+    // DSN-030: every page route draws the palette background with its
+    // ambient light under the page (KBackdrop in KPageTransitionsBuilder).
+    scaffoldBackgroundColor: Colors.transparent,
     canvasColor: c.bgBase,
     fontFamily: kFontFamily,
     fontFamilyFallback: kFontFallback,
@@ -365,12 +418,12 @@ ThemeData buildKinoluneTheme(
       filled: true,
       fillColor: overlay(.06),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(d.controlRadius),
         borderSide: BorderSide.none,
       ),
       // UI-021: the light accent, the deep one has 3.3:1 on the field.
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(d.controlRadius),
         borderSide: BorderSide(color: c.textLink, width: 2),
       ),
       labelStyle: textTheme.bodyMedium?.copyWith(color: c.textSecondary),
@@ -411,6 +464,9 @@ ThemeData buildKinoluneTheme(
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: c.bgElevated2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(d.controlRadius),
+      ),
       // The raw text theme has no family (ThemeData.fontFamily only goes
       // into its own text theme): the message was in the fallback font.
       contentTextStyle: textTheme.bodyMedium?.copyWith(
@@ -421,7 +477,9 @@ ThemeData buildKinoluneTheme(
     ),
     listTileTheme: ListTileThemeData(
       iconColor: c.textSecondary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(d.controlRadius),
+      ),
     ),
     scrollbarTheme: ScrollbarThemeData(
       thumbColor: WidgetStatePropertyAll(overlay(.18)),
@@ -467,6 +525,16 @@ class KPageTransitionsBuilder extends PageTransitionsBuilder {
     Widget child,
   ) {
     final m = PaMotion.of(context);
+    // DSN-030: the palette background and ambient light under every page.
+    // The first page of a nested navigator (a shell section) shows the
+    // shell's own backdrop through, so the light runs on unbroken under
+    // the glass chrome; pages pushed over it cover it with their own.
+    final nav = route.navigator;
+    final nestedRoot =
+        route.isFirst &&
+        nav != null &&
+        Navigator.maybeOf(nav.context, rootNavigator: true) != nav;
+    if (!nestedRoot) child = KBackdrop(child: child);
     if (m.reduceMotion) {
       return FadeTransition(
         key: const ValueKey('reduced-motion-transition'),
