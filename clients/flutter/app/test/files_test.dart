@@ -694,6 +694,56 @@ void main() {
       expect(await personal.libraries(), isEmpty);
     });
 
+    // Every profile's first library is «Личное», and the core keeps a
+    // folder in one library only: the second profile's «Личное» gets a
+    // folder of its own, not the first profile's.
+    test('two profiles with «Личное» get two folders', () async {
+      final files = FakeSourceFiles();
+      final personal = FakePersonalMedia();
+      final first = await personal.createLibrary('Личное');
+      final second = await personal.createLibrary('Личное');
+      final c = FilesController(
+        files: files,
+        preferences: MemoryPreferences(),
+        sources: () => const [],
+        personal: personal,
+        createDeviceSource: () async => 5,
+      );
+      // The source is made once; then it is found among the sources.
+      expect(await c.linkDeviceFolder(first, owner: 'Аня'), (5, 'Личное'));
+      final c2 = FilesController(
+        files: files,
+        preferences: MemoryPreferences()..values[FilesPrefs.deviceSource] = '5',
+        sources: () => const [
+          ManagedSource(
+            id: '5',
+            type: SourceType.local,
+            name: 'S5',
+            address: 'x',
+          ),
+        ],
+        personal: personal,
+      );
+      expect(await c2.linkDeviceFolder(second, owner: 'Маша'), (
+        5,
+        'Личное (Маша)',
+      ));
+      expect(files.exists(5, 'Личное (Маша)'), isTrue);
+      final libs = {for (final l in await personal.libraries()) l.id: l};
+      expect(libs[first.id]!.folders.single.path, '/Личное');
+      expect(libs[second.id]!.folders.single.path, '/Личное (Маша)');
+      // The next start finds the folder it has.
+      final again = libs[second.id]!;
+      expect(await c2.linkDeviceFolder(again, owner: 'Маша'), (
+        5,
+        'Личное (Маша)',
+      ));
+
+      // Without a profile name (or with the same one): a number.
+      final third = await personal.createLibrary('Личное');
+      expect(await c2.linkDeviceFolder(third), (5, 'Личное 2'));
+    });
+
     test('a locked library gets no folder', () async {
       final files = FakeSourceFiles();
       final personal = FakePersonalMedia();

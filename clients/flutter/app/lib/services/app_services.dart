@@ -325,8 +325,10 @@ class AppServices extends ChangeNotifier {
     return int.parse(added.id);
   }
 
-  /// BUG-096: «Личное» (made if there is none) gets its folder in the
-  /// app's folder in «Files». Skipped when every personal library is locked.
+  /// BUG-096: «Личное» of the active profile (made if there is none) gets
+  /// its folder in the app's folder in «Files»; when another profile's
+  /// «Личное» has that folder, it is `Личное (<profile>)`. Skipped when
+  /// every personal library is locked.
   Future<void> linkFilesAppFolder() async {
     final files = filesControl;
     if (files == null || personal == null) return;
@@ -334,7 +336,8 @@ class AppServices extends ChangeNotifier {
       final l = lookupAppLocalizations(locale.value ?? systemLocale());
       final lib = await files.defaultLibrary(l.filesPersonalName);
       if (lib == null) return;
-      await files.linkDeviceFolder(lib);
+      final owner = profile.value?.name;
+      await files.linkDeviceFolder(lib, owner: owner);
       await refreshSources();
     } catch (e) {
       debugPrint('The folder in «Files» is not set up: $e');
@@ -1985,6 +1988,10 @@ class AppServices extends ChangeNotifier {
       await refreshLiveProfile();
     } catch (e) {
       debugPrint('Live notifications not refreshed for the profile: $e');
+    }
+    // BUG-096: the new profile's «Личное» gets its folder in «Files».
+    if (filesAppFolder && !_onboardingPending) {
+      unawaited(linkFilesAppFolder());
     }
   }
 
