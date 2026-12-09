@@ -149,7 +149,7 @@ Future<void> _sourcesWithBroken(
   await t.scrollUntilVisible(
     find.byKey(ValueKey('source-card-$id')),
     300,
-    scrollable: find.byType(Scrollable).first,
+    scrollable: pageScrollables().first,
   );
   await settle(t, 2);
 }

@@ -287,7 +287,7 @@ void main() {
 
       // List mode jumps too (the toolbar is at the top).
       t
-          .state<ScrollableState>(find.byType(Scrollable).first)
+          .state<ScrollableState>(pageScrollables().first)
           .position
           .jumpTo(0);
       await settle(t, 2);
@@ -622,7 +622,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('alpha-Z')));
     await settle(t, 4);
     expect(_title('Z movie 00025'), findsOneWidget);
-    final scrollable = t.state<ScrollableState>(find.byType(Scrollable).first);
+    final scrollable = t.state<ScrollableState>(pageScrollables().first);
     scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
     await settle(t, 4);
     expect(_title('Z movie 09983'), findsOneWidget);

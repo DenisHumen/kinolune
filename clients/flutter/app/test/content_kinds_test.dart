@@ -160,7 +160,7 @@ void main() {
       await t.scrollUntilVisible(
         row,
         300,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: pageScrollables().first,
       );
       await settle(t, 4);
       expect(find.text(ru.homeOwnVideosTitle), findsWidgets);

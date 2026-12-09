@@ -524,7 +524,7 @@ void main() {
     await t.scrollUntilVisible(
       tile,
       300,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: pageScrollables().first,
     );
     await settle(t, 2);
     // The own server, as a row of the section.

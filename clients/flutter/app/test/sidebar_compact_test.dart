@@ -7,9 +7,11 @@
 // font, like test/home_golden_test.dart. Refresh deliberately:
 //   flutter test --update-goldens test/sidebar_compact_test.dart
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/widgets/logo.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaGlass;
 
@@ -50,6 +52,14 @@ void main() {
         final row = t.getSize(_row(label));
         expect(row.height, lessThan(maxRow), reason: label);
       }
+      // The wordmark keeps its own size: nothing beside it shares the row
+      // with the toggle (review of #758).
+      final logo = find.descendant(
+        of: _panel(),
+        matching: find.byType(KinoluneLogo),
+      );
+      final box = find.ancestor(of: logo, matching: find.byType(FittedBox));
+      expect(t.getSize(box.first).width, t.getSize(logo).width);
       // The rows sit tight: Movies right under the Library header.
       final gap =
           t.getTopLeft(_row('TV Shows')).dy - t.getTopLeft(_row('Movies')).dy;
@@ -114,6 +124,35 @@ void main() {
     expect(_inSidebar('Movies'), findsNothing);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
+  });
+
+  testWidgets('icon rows say their name once to screen readers', (t) async {
+    final semantics = t.ensureSemantics();
+    setSurface(t, const Size(1280, 800));
+    final prefs = MemoryPreferences();
+    await prefs.write(Preferences.sidebarCollapsed, 'true');
+    await t.pumpWidget(testApp(await demoServices(preferences: prefs)));
+    await settle(t);
+    final doubled = <String>[];
+    var named = 0;
+    void walk(SemanticsNode n) {
+      final d = n.getSemanticsData();
+      if (d.label.trim().isNotEmpty) named++;
+      if (d.tooltip.isNotEmpty && d.label.contains(d.tooltip)) {
+        doubled.add('${d.label} / ${d.tooltip}');
+      }
+      n.visitChildren((c) {
+        walk(c);
+        return true;
+      });
+    }
+
+    walk(t.getSemantics(_panel()));
+    expect(named, greaterThan(3));
+    expect(doubled, isEmpty, reason: doubled.join('\n'));
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+    semantics.dispose();
   });
 
   testWidgets('TV keeps its top menu, no sidebar toggle', (t) async {

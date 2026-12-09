@@ -986,7 +986,7 @@ class _ScanProgress extends StatelessWidget {
             context.l10n.shellScanningLibrary,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.w600,
-              color: KColors.textTertiary,
+              color: KColors.textCaption,
             ),
           ),
           const SizedBox(height: 8),
@@ -1126,7 +1126,13 @@ class _SidebarPanel extends StatelessWidget {
     final touch = !KDensity.of(context).isDesktop;
     final items = <Widget>[];
     _SidebarGroup? group;
-    for (final s in shell.menuSections) {
+    // By group, in the menu order within each: Streams sit between Shows
+    // and Music in the menu, which split «Медиатека» in two.
+    final sections = [
+      for (final g in _SidebarGroup.values)
+        ...shell.menuSections.where((s) => _groupOf(s) == g),
+    ];
+    for (final s in sections) {
       final g = _groupOf(s);
       if (g != group && group != null) {
         final header = switch (g) {
@@ -1152,12 +1158,16 @@ class _SidebarPanel extends StatelessWidget {
       );
     }
     return FocusTraversalGroup(
+      key: const ValueKey('nav-sidebar-panel'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _SidebarTop(iconOnly: iconOnly, collapsed: collapsed),
           Expanded(
+            // Not the primary scroll view: on iOS and Android the status
+            // bar tap and PrimaryScrollController belong to the page.
             child: SingleChildScrollView(
+              primary: false,
               padding: const EdgeInsets.only(bottom: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1213,14 +1223,18 @@ class _SidebarTop extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 6, 10),
       child: Row(
         children: [
-          const Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
+          // All the width the toggle leaves: the wordmark shrinks only when
+          // the panel is really too narrow (large text scale).
+          const Expanded(
+            child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: KinoluneLogo(size: 20),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: KinoluneLogo(size: 20),
+              ),
             ),
           ),
-          const Spacer(),
           toggle,
         ],
       ),
@@ -1228,7 +1242,9 @@ class _SidebarTop extends StatelessWidget {
   }
 }
 
-/// A small grey section header («Медиатека», «Онлайн»).
+/// A small grey section header («Медиатека», «Онлайн»): 11 px, so it takes
+/// [KColors.textCaption] — the tertiary grey falls under WCAG AA on the
+/// glass (a11y_test).
 class _SidebarHeader extends StatelessWidget {
   const _SidebarHeader({required this.label});
 
@@ -1246,9 +1262,9 @@ class _SidebarHeader extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
             fontSize: 11,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
             letterSpacing: .2,
-            color: KColors.textTertiary,
+            color: KColors.textCaption,
           ),
         ),
       ),
@@ -1342,7 +1358,11 @@ class _SidebarItem extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-      child: iconOnly ? Tooltip(message: label, child: item) : item,
+      // The row already carries the label in its semantics: a tooltip node
+      // would make screen readers say the name twice (QA-009).
+      child: iconOnly
+          ? Tooltip(message: label, excludeFromSemantics: true, child: item)
+          : item,
     );
   }
 }

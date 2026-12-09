@@ -254,7 +254,7 @@ void main() {
     await t.scrollUntilVisible(
       entry,
       300,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: pageScrollables().first,
     );
     expect(entry, findsOneWidget);
     final open = find.byKey(const ValueKey('twitch-archive-open'));
