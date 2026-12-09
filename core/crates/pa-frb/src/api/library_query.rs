@@ -180,6 +180,9 @@ pub struct CoreLibraryQuery {
     pub kind: CoreItemKind,
     pub filter: CoreLibraryFilter,
     pub sort: CoreLibrarySort,
+    /// Fully watched titles after the others, each group in sort order
+    /// (UI-069).
+    pub watched_last: bool,
 }
 
 impl From<CoreLibraryQuery> for c::LibraryQuery {
@@ -188,6 +191,7 @@ impl From<CoreLibraryQuery> for c::LibraryQuery {
             kind: q.kind.into(),
             filter: q.filter.into(),
             sort: q.sort.into(),
+            watched_last: q.watched_last,
         }
     }
 }
@@ -198,6 +202,7 @@ impl From<c::LibraryQuery> for CoreLibraryQuery {
             kind: q.kind.into(),
             filter: q.filter.into(),
             sort: q.sort.into(),
+            watched_last: q.watched_last,
         }
     }
 }

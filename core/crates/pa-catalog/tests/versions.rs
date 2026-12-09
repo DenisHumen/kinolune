@@ -106,6 +106,7 @@ fn two_files_of_one_film_are_one_card_with_versions() {
                 kind: ItemKind::Movie,
                 filter: pa_catalog::LibraryFilter::default(),
                 sort: pa_catalog::LibrarySort::default(),
+                watched_last: false,
             },
             0,
             10,

@@ -487,6 +487,10 @@ impl Index {
                 o.then_with(|| by_title(a, b))
             });
         }
+        if query.watched_last {
+            // Stable: each group keeps the order above (UI-069).
+            hits.sort_by_key(|w| w.watch == WatchState::Watched);
+        }
         hits.into_iter().map(|w| (w.id, w.key.as_str())).collect()
     }
 
