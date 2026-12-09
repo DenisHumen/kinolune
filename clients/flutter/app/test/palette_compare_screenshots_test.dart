@@ -67,8 +67,9 @@ void main() {
       testWidgets('$palette: home, $name', skip: _skip, (t) async {
         await open(t, Section.home);
         // TV: Down from the menu lands on the main action.
-        if (ff == FormFactor.tv)
+        if (ff == FormFactor.tv) {
           await pressKey(t, LogicalKeyboardKey.arrowDown);
+        }
         await capture(t, '$palette/home-$name');
         await t.pumpWidget(const SizedBox());
         await settle(t, 2);
