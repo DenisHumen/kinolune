@@ -185,8 +185,12 @@ class LandscapeCard extends StatelessWidget {
     this.onContextMenu,
     this.previewItem,
     this.onDetails,
+    this.badgeLeading,
     this.watched = false,
   });
+
+  /// Drawn before [badge] (DSN-033: a Twitch VOD's round channel avatar).
+  final Widget? badgeLeading;
 
   /// Fully watched (UI-068): the still is muted until focused or hovered
   /// and the screen reader says «просмотрено».
@@ -213,11 +217,13 @@ class LandscapeCard extends StatelessWidget {
   /// Drawn instead of [imageUrl] (UI-032: a frame of the file itself).
   final Widget? art;
 
-  /// Watched share of a started item: the still is sharp on it and
-  /// blurred on the rest (UI-037), with a bar.
+  /// Watched share of a started item: a bar along the bottom of the
+  /// still. The still stays sharp whole (DSN-033: the UI-037 sharp and
+  /// blurred halves read as a broken picture in a row of cards).
   final double? progress;
 
-  /// «ещё N мин» on the still of a started item.
+  /// «ещё N мин» of a started item for the screen reader; the card shows
+  /// the time left once, in [subtitle] (DSN-033).
   final String? remaining;
   final VoidCallback? onTap;
   final ValueChanged<bool>? onFocus;
@@ -261,13 +267,16 @@ class LandscapeCard extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     if (progress case final p?)
-                      WatchedStill(
-                        url: imageUrl,
-                        seed: seed,
-                        state: WatchArt.started,
+                      ProgressStill(
                         fraction: p,
                         remaining: remaining,
-                        dot: false,
+                        child:
+                            art ??
+                            Artwork(
+                              url: imageUrl,
+                              seed: seed,
+                              style: ArtStyle.backdrop,
+                            ),
                       )
                     else
                       WatchedDim(
@@ -283,20 +292,35 @@ class LandscapeCard extends StatelessWidget {
                       ),
                     if (badge != null)
                       Positioned(
-                        left: 10,
+                        left: badgeLeading == null ? 10 : 8,
                         top: 8,
-                        child: Text(
-                          badge!,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: KColors.onArt,
-                            fontWeight: FontWeight.w700,
-                            shadows: [
-                              Shadow(
-                                blurRadius: 6,
-                                color: KColors.sunken.withValues(alpha: .54),
-                              ),
+                        right: 8,
+                        child: Row(
+                          children: [
+                            if (badgeLeading case final b?) ...[
+                              b,
+                              const SizedBox(width: 6),
                             ],
-                          ),
+                            Flexible(
+                              child: Text(
+                                badge!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: KColors.onArt,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: [
+                                    Shadow(
+                                      blurRadius: 6,
+                                      color: KColors.sunken.withValues(
+                                        alpha: .54,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                   ],
@@ -321,6 +345,70 @@ class LandscapeCard extends StatelessWidget {
                     style: theme.textTheme.labelSmall,
                   ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The still of a started item in a row (DSN-033): sharp whole, a soft
+/// shade at the bottom and the watched share as a bar; the screen reader
+/// says «просмотрено 40 %, ещё 23 мин». (UI-037's sharp and blurred halves
+/// stay on a show's episode list, where the split reads as progress.)
+class ProgressStill extends StatelessWidget {
+  const ProgressStill({
+    super.key,
+    required this.fraction,
+    required this.child,
+    this.remaining,
+  });
+
+  final double fraction;
+  final String? remaining;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = fraction.clamp(0.0, 1.0);
+    return Semantics(
+      label: watchedSemantics(
+        context.l10n,
+        WatchArt.started,
+        fraction: f,
+        remaining: remaining,
+      ),
+      child: ExcludeSemantics(
+        child: Stack(
+          key: const ValueKey('progress-still'),
+          fit: StackFit.expand,
+          children: [
+            child,
+            // The bar reads on any still: a shade under it, not a box.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 28,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      KColors.sunken.withValues(alpha: 0),
+                      KColors.sunken.withValues(alpha: .45),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 7,
+              child: KProgressBar(value: f, height: 3),
             ),
           ],
         ),
