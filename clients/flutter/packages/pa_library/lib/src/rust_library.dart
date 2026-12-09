@@ -2,10 +2,10 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data' show Uint8List, Uint64List;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show ExternalLibrary, Int64List;
+    show ExternalLibrary, Int64List, Uint64List;
 import 'package:pa_core/pa_core.dart';
 import 'package:pa_core/pa_core.dart' as bridge show subdlHasProjectKey;
 import 'package:path/path.dart' as p;

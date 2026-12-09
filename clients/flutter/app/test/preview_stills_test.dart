@@ -11,7 +11,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
-import 'package:kinolune/widgets/artwork.dart' show kDemoArtScheme;
+import 'package:kinolune/widgets/artwork.dart' show Artwork, kDemoArtScheme;
 import 'package:kinolune/widgets/preview_stills.dart';
 import 'package:material_ui/material_ui.dart';
 
