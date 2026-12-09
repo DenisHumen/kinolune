@@ -34,6 +34,8 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/library_queries.dart';
+import '../library/watched_episodes.dart';
+import '../library/watched_titles.dart';
 import '../library/live_uploads.dart';
 import '../network/network_controller.dart';
 import '../notices/in_app_notices.dart';
@@ -65,6 +67,7 @@ import '../twitch/twitch_models.dart' show TwitchAccountProfile;
 import '../twitch/twitch_service.dart';
 import '../platform/notice_agent.dart';
 import '../platform/system_transparency.dart';
+import 'settings_group.dart';
 import 'anime_db_asset.dart';
 import 'image_cache_control.dart';
 import 'local_profile.dart';
@@ -749,9 +752,32 @@ class AppServices extends ChangeNotifier {
   /// episodes not started yet. Off by default; toggled in Settings.
   final ValueNotifier<bool> hideSpoilers = ValueNotifier(false);
 
-  /// «Показать расширенные настройки» (UI-041): Settings show only the
-  /// basic sections until this is switched on; remembered.
-  final ValueNotifier<bool> showAdvancedSettings = ValueNotifier(false);
+  /// «Приглушать просмотренное» (UI-068): cards of watched movies, shows
+  /// and episodes are a little greyer until focused or hovered. On by
+  /// default; toggled in Settings → Interface → «Оформление».
+  final ValueNotifier<bool> dimWatched = ValueNotifier(true);
+
+  /// Ids of the fully watched movies and shows (UI-068), for the cards of
+  /// every grid and row; the queries start with the first card.
+  late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
+
+  /// Watched state of the episode cards outside the Show page (search,
+  /// UI-068): one shared lookup, read again after every library change.
+  late final WatchedEpisodes watchedEpisodes = WatchedEpisodes(
+    library.progress,
+    () => switch (library) {
+      final RustLibrary lib => lib.dataChanges,
+      // Other libraries: "Continue watching" is read again on every
+      // change; its first value is the current state, not a change.
+      final lib => lib.continueWatching().skip(1),
+    },
+  );
+
+  /// Settings groups whose «Дополнительно» is open (DSN-029, ADR-0232):
+  /// a group shows only its simple sections until its own switch is on;
+  /// switching it in one group does not open the others; remembered.
+  final ValueNotifier<Set<SettingsGroup>> advancedSettingsGroups =
+      ValueNotifier(const {});
 
   /// Continuous playback (UI-016): Up Next offers the next episode at the
   /// end of one. On by default.
@@ -1048,8 +1074,9 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.twitchChatPauseAnimations) == 'true';
     hideSpoilers.value =
         await preferences.read(Preferences.hideSpoilers) == 'true';
-    showAdvancedSettings.value =
-        await preferences.read(Preferences.settingsAdvanced) == 'true';
+    dimWatched.value =
+        await preferences.read(Preferences.dimWatched) != 'false';
+    await _loadAdvancedSettingsGroups();
     handoff.pauseOnTakeover.value =
         await preferences.read(Preferences.takeoverPause) != 'false';
     continuousPlayback.value =
@@ -1629,17 +1656,62 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  /// Reads the open «Дополнительно» groups. The old single switch
+  /// (UI-041) moves over once: 'true' opens every group, so nothing the
+  /// user saw disappears; 'false' or absent opens none (ADR-0232). Runs on
+  /// every start, so a value a phone of an older build hands over with the
+  /// new-device setup is moved too.
+  Future<void> _loadAdvancedSettingsGroups() async {
+    final names = SettingsGroup.values.asNameMap();
+    final stored = await preferences.read(Preferences.settingsAdvancedGroups);
+    var open = {for (final n in (stored ?? '').split(',')) ?names[n.trim()]};
+    final legacy = await preferences.read(Preferences.settingsAdvanced);
+    if (legacy != null) {
+      if (legacy == 'true') open = SettingsGroup.values.toSet();
+      await preferences.write(Preferences.settingsAdvanced, null);
+      await _writeAdvancedSettingsGroups(open);
+    }
+    advancedSettingsGroups.value = Set.unmodifiable(open);
+  }
+
+  Future<void> _writeAdvancedSettingsGroups(Set<SettingsGroup> open) =>
+      preferences.write(
+        Preferences.settingsAdvancedGroups,
+        open.isEmpty
+            ? null
+            : [
+                for (final g in SettingsGroup.values)
+                  if (open.contains(g)) g.name,
+              ].join(','),
+      );
+
+  /// Opens or closes «Дополнительно» of one Settings group; the others
+  /// stay as they are (ADR-0232).
+  Future<void> setAdvancedSettings(SettingsGroup group, bool open) async {
+    final next = {...advancedSettingsGroups.value};
+    open ? next.add(group) : next.remove(group);
+    advancedSettingsGroups.value = Set.unmodifiable(next);
+    await _writeAdvancedSettingsGroups(next);
+  }
+
+  /// Opens or closes «Дополнительно» in every group at once (what the old
+  /// single switch did): for tests and the developer paths that need every
+  /// rare section on screen.
   Future<void> setShowAdvancedSettings(bool value) async {
-    showAdvancedSettings.value = value;
-    await preferences.write(
-      Preferences.settingsAdvanced,
-      value ? 'true' : null,
-    );
+    final next = value ? SettingsGroup.values.toSet() : <SettingsGroup>{};
+    advancedSettingsGroups.value = Set.unmodifiable(next);
+    await _writeAdvancedSettingsGroups(next);
   }
 
   Future<void> setHideSpoilers(bool value) async {
     hideSpoilers.value = value;
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
+  }
+
+  /// «Приглушать просмотренное» (UI-068); the cards change at once.
+  Future<void> setDimWatched(bool value) async {
+    dimWatched.value = value;
+    await preferences.write(Preferences.dimWatched, value ? null : 'false');
   }
 
   Future<void> setSshRsaKeys(bool value) async {
@@ -2063,7 +2135,10 @@ class AppServices extends ChangeNotifier {
     scrobbling.dispose();
     smartPlaylists.dispose();
     hideSpoilers.dispose();
-    showAdvancedSettings.dispose();
+    dimWatched.dispose();
+    watchedTitles.dispose();
+    watchedEpisodes.dispose();
+    advancedSettingsGroups.dispose();
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
     lyricsOnline.dispose();
