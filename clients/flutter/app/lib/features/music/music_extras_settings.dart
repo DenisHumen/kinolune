@@ -13,6 +13,7 @@ import '../../services/app_services.dart';
 import '../../services/external_links.dart';
 import '../../widgets/settings_tiles.dart';
 import 'scrobbling.dart';
+import '../../widgets/k_overlays.dart';
 
 /// The name of [p] in the UI language.
 String equalizerPresetName(AppLocalizations l, EqualizerPreset p) =>
@@ -274,7 +275,7 @@ Future<void> _connectLastfm(
   }
   final opened = await openExternalLink(Uri.parse(start.url));
   if (!context.mounted) return;
-  final done = await showDialog<bool>(
+  final done = await showKDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Last.fm'), // l10n-ignore
@@ -314,7 +315,7 @@ Future<void> _editLastfmKey(
   final l = context.l10n;
   final key = TextEditingController(text: s.accounts.lastfmApiKey);
   final secret = TextEditingController(text: s.accounts.lastfmSecret);
-  final ok = await showDialog<bool>(
+  final ok = await showKDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(l.scrobbleLastfmKey),
@@ -360,7 +361,7 @@ Future<void> _connectListenbrainz(
 ) async {
   final l = context.l10n;
   final token = TextEditingController();
-  final ok = await showDialog<bool>(
+  final ok = await showKDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('ListenBrainz'), // l10n-ignore

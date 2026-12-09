@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../theme/kinolune_theme.dart';
 
 /// Human name of a metadata provider.
 String providerName(String provider) => switch (provider) {
@@ -116,7 +117,7 @@ class ScanStatusView extends StatelessWidget {
                   (dense
                           ? theme.textTheme.labelSmall
                           : theme.textTheme.bodySmall)
-                      ?.copyWith(color: theme.colorScheme.tertiary),
+                      ?.copyWith(color: KColors.accentSoft),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),

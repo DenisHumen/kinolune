@@ -27,6 +27,8 @@ import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'diagnostics_section.dart' show showDiagnosticsSaved;
+import '../widgets/k_overlays.dart';
+import '../widgets/page_bar.dart';
 
 /// From this width the screen has two columns.
 const statusWideFrom = 900.0;
@@ -100,14 +102,7 @@ class _StatusScreenState extends State<StatusScreen> {
     final l = context.l10n;
     return Scaffold(
       key: const ValueKey('status-page'),
-      backgroundColor: KColors.bgBase,
-      appBar: AppBar(
-        backgroundColor: KColors.bgBase,
-        title: Text(
-          l.statusTitle,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-      ),
+      appBar: kLargeTitleBar(context, l.statusTitle),
       body: ListenableBuilder(
         listenable: Services.of(context),
         builder: (context, _) => LayoutBuilder(
@@ -410,7 +405,7 @@ class _SpeedSection extends StatelessWidget {
             subtitle: _last(l, s),
             subtitleLines: 2,
             onTap: canTest && s.enabled
-                ? () => showDialog<void>(
+                ? () => showKDialog<void>(
                     context: context,
                     builder: (_) => SpeedTestDialog(source: s),
                   )
@@ -504,7 +499,7 @@ class _CrashSection extends StatelessWidget {
       _say(context, l.statusCrashGone);
       return;
     }
-    await showDialog<void>(
+    await showKDialog<void>(
       context: context,
       builder: (dialog) {
         final theme = Theme.of(dialog);
@@ -788,7 +783,7 @@ class _LogViewState extends State<LogView> {
                           color: line.contains(' ERROR ')
                               ? error
                               : line.contains(' WARN ')
-                              ? const Color(0xFFE0B252)
+                              ? KColors.statusWarning
                               : KColors.textSecondary,
                         ),
                       ),

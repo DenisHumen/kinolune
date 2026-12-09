@@ -31,6 +31,7 @@ import 'music/music_play.dart';
 import 'music/music_widgets.dart';
 import 'music/playlist_io.dart';
 import 'music/smart_playlist_pages.dart';
+import '../widgets/k_overlays.dart';
 
 export 'music/music_widgets.dart' show TrackTile;
 
@@ -582,7 +583,7 @@ class _MusicScreenState extends State<MusicScreen> {
   Future<void> _newPlaylist(BuildContext context, LibraryMusic music) async {
     final l = context.l10n;
     final name = TextEditingController();
-    final chosen = await showDialog<String>(
+    final chosen = await showKDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l.libraryPlaylistNew),

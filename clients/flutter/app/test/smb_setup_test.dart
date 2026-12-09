@@ -609,11 +609,8 @@ void main() {
     testWidgets('edit form: "Choose folder" fixes the share', (t) async {
       final (services, m) = await broken(t);
       await _sourcesWithBroken(t, services, en, m.id);
-      final edit = find.descendant(
-        of: find.byKey(ValueKey('source-card-${m.id}')),
-        matching: find.text(en.sourcesEdit),
-      );
-      await t.ensureVisible(edit);
+      await openSourceMenu(t, m.id);
+      final edit = find.byKey(const ValueKey('source-menu-edit'));
       await t.tap(edit);
       await settle(t, 6);
       expect(

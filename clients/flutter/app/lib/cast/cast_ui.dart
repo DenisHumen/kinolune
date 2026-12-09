@@ -13,6 +13,7 @@ import '../widgets/format.dart';
 import 'cast_controller.dart';
 import 'cast_plan.dart';
 import 'cast_platform.dart';
+import '../widgets/k_overlays.dart';
 
 /// Runs discovery while [child] is on screen and rebuilds it with the
 /// controller.
@@ -71,7 +72,7 @@ Future<CastDevice?> pickCastDevice(
   CastController controller,
 ) {
   final l = context.l10n;
-  return showDialog<CastDevice>(
+  return showKDialog<CastDevice>(
     context: context,
     builder: (context) => ListenableBuilder(
       listenable: controller,
@@ -219,7 +220,7 @@ Future<bool> showCastUnsupported(
   CastUnsupported u,
 ) async {
   final l = context.l10n;
-  final tryIt = await showDialog<bool>(
+  final tryIt = await showKDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('cast-unsupported'),
@@ -340,7 +341,7 @@ class CastMiniBar extends StatelessWidget {
 
 /// Full controls of the cast session: seek bar, ±10 s, play/pause, stop.
 Future<void> showCastControls(BuildContext context, CastController c) {
-  return showModalBottomSheet<void>(
+  return showKSheet<void>(
     context: context,
     builder: (context) => ListenableBuilder(
       listenable: c,

@@ -24,6 +24,7 @@ import '../../widgets/settings_tiles.dart';
 import '../../widgets/undo_snack.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
 import 'twitch_archive_library_view.dart';
+import '../../widgets/k_overlays.dart';
 
 String archiveSize(int bytes) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']; // l10n-ignore
@@ -618,7 +619,7 @@ Future<bool> confirmRecordWarning(BuildContext context) async {
   }
   if (!context.mounted) return false;
   final l = context.l10n;
-  final ok = await showDialog<bool>(
+  final ok = await showKDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('twitch-record-warning'),
@@ -724,7 +725,7 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
   }
 
   Future<int?> _askNumber(String title, int? current) async {
-    final result = await showDialog<(int?,)>(
+    final result = await showKDialog<(int?,)>(
       context: context,
       builder: (context) => _NumberDialog(title: title, current: current),
     );
@@ -1011,7 +1012,7 @@ class _TwitchArchiveSettingsScreenState
     const gb = 1024 * 1024 * 1024;
     final current = recordings ? s.recordingsQuotaBytes : s.downloadsQuotaBytes;
     const options = [0, 50, 100, 250, 500, 1000, 2000];
-    final picked = await showDialog<int>(
+    final picked = await showKDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(l.twitchArchiveQuota),

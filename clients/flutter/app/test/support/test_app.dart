@@ -417,3 +417,21 @@ Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {
   );
   await settle(tester, 2);
 }
+
+/// Opens the UI-063 menu of a source card («Ещё»): of source [id], or of
+/// the first card.
+Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {
+  final more = id != null
+      ? find.byKey(ValueKey('source-more-$id'))
+      : find
+            .byWidgetPredicate(
+              (w) =>
+                  w.key is ValueKey<String> &&
+                  (w.key! as ValueKey<String>).value.startsWith('source-more-'),
+            )
+            .first;
+  await tester.ensureVisible(more);
+  await settle(tester, 2);
+  await tester.tap(more);
+  await settle(tester, 8);
+}

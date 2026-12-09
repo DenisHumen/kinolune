@@ -45,6 +45,7 @@ import '../../twitch/twitch_service.dart';
 import '../../widgets/error_boundary.dart';
 import 'twitch_embed_screen.dart'
     show TwitchEmbedSurfaceFactory, WebViewTwitchSurface, TwitchEmbedSurface;
+import '../../widgets/k_overlays.dart';
 import 'twitch_player_screen.dart'
     show TwitchChatFactory, TwitchEngineFactory, defaultTwitchChat;
 
@@ -193,7 +194,7 @@ PlayerEngine _defaultEngine(AppServices services, LiveLatencyMode? live) {
   );
 }
 
-Future<void> _explain(BuildContext context, String text) => showDialog<void>(
+Future<void> _explain(BuildContext context, String text) => showKDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
     key: const ValueKey('twitch-multiview-unavailable'),
@@ -441,7 +442,7 @@ Future<List<String>> showMultiviewPicker(
   required int max,
   Set<String> exclude = const {},
 }) async =>
-    await showDialog<List<String>>(
+    await showKDialog<List<String>>(
       context: context,
       builder: (_) => _Picker(
         live: [
@@ -702,7 +703,7 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
   Future<void> _tileMenu(String login) async {
     final l = context.l10n;
     final name = Services.read(context).twitch.channelOf(login).displayName;
-    final remove = await showDialog<bool>(
+    final remove = await showKDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const ValueKey('twitch-multiview-tile-menu'),
@@ -1072,7 +1073,7 @@ class _Tile extends StatelessWidget {
                     ? KColors.accent
                     : heard
                     ? KColors.live
-                    : Colors.white24,
+                    : KColors.onArt.withValues(alpha: .24),
               ),
             ),
             child: Column(
@@ -1108,7 +1109,10 @@ class _Tile extends StatelessWidget {
                           iconSize: 16,
                           visualDensity: VisualDensity.compact,
                           onPressed: onRemove,
-                          icon: const Icon(Icons.close, color: Colors.white70),
+                          icon: Icon(
+                            Icons.close,
+                            color: KColors.onArt.withValues(alpha: .7),
+                          ),
                         ),
                       ),
                     ],
@@ -1166,7 +1170,7 @@ class _FreeSlot extends StatelessWidget {
             color: KColors.bgElevated,
             border: Border.all(
               width: focusNode.hasFocus ? 3 : 1,
-              color: focusNode.hasFocus ? KColors.accent : Colors.white12,
+              color: focusNode.hasFocus ? KColors.accent : KColors.overlay(.12),
             ),
           ),
           child: onTap == null
@@ -1175,11 +1179,11 @@ class _FreeSlot extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.add, color: Colors.white70, size: 32),
+                      Icon(Icons.add, color: KColors.textSecondary, size: 32),
                       const SizedBox(height: 6),
                       Text(
                         l.twitchMultiviewAdd,
-                        style: const TextStyle(color: Colors.white70),
+                        style: TextStyle(color: KColors.textSecondary),
                       ),
                     ],
                   ),
@@ -1203,12 +1207,12 @@ class _Message extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: Colors.white54, size: 32),
+          Icon(icon, color: KColors.onArt.withValues(alpha: .54), size: 32),
           const SizedBox(height: 8),
           Text(
             text,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70),
+            style: TextStyle(color: KColors.onArt.withValues(alpha: .8)),
           ),
         ],
       ),

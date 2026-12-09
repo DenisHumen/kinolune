@@ -24,6 +24,7 @@ import 'server_compat_notice.dart';
 import 'server_family_screen.dart';
 import 'server_remote_section.dart';
 import 'server_setup_screen.dart';
+import '../widgets/k_overlays.dart';
 
 /// The «Сервер» section of the settings: one row per own server.
 class ServerSettingsSection extends StatelessWidget {
@@ -273,7 +274,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
     // LIB-031: the app sorts what a folder holds, so nothing is asked; the
     // type (music, own videos…) can still be told as an optional hint.
     var tell = false;
-    final picked = await showDialog<ChosenFolder>(
+    final picked = await showKDialog<ChosenFolder>(
       context: context,
       builder: (dialog) => Dialog(
         child: ConstrainedBox(
@@ -333,7 +334,7 @@ class _ServerManageScreenState extends State<ServerManageScreen> {
 
   Future<void> _remove(ServerLibrary lib) async {
     final l = context.l10n;
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         content: Text(l.serverManageRemoveConfirm(lib.name)),

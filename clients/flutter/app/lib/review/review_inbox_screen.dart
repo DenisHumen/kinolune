@@ -11,6 +11,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../errors/friendly_errors.dart';
 import '../integration/library.dart';
@@ -22,6 +23,7 @@ import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'folder_rules_section.dart';
 import 'knowledge_section.dart';
+import '../widgets/empty_art.dart';
 
 /// Sites an id can come from (UI-012); brand names, not translated.
 const reviewSourceNames = {
@@ -308,9 +310,7 @@ class _ReviewInboxScreenState extends State<ReviewInboxScreen> {
     final l = context.l10n;
     final entries = _entries;
     return Scaffold(
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           l.reviewInboxTitle,
           style: Theme.of(context).textTheme.titleLarge,
@@ -372,15 +372,14 @@ class _EntryRow extends StatelessWidget {
       onActivate: onTap,
       focusScale: 1.0,
       light: false,
-      radius: 12,
+      radius: KDensity.of(context).panelRadius * .75,
       semanticLabel: entry.title,
-      builder: (context, focused) => Container(
+      // DSN-030: a row of glass, the poster with the card radius.
+      builder: (context, focused) => PaGlass(
+        level: PaGlassLevel.thin,
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: focused
-              ? KColors.onArt.withValues(alpha: .09)
-              : KColors.bgElevated,
-          borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(
+          KDensity.of(context).panelRadius * .75,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -450,16 +449,18 @@ class _StateChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final color = check ? Colors.amber : KColors.textTertiary;
+    // DSN-030: a v2 capsule, tinted by the state.
+    final color = check ? KColors.statusWarning : KColors.textTertiary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        border: Border.all(color: color),
-        borderRadius: BorderRadius.circular(6),
+        color: color.withValues(alpha: .16),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         check ? l.reviewStateCheck : l.reviewStateManual,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: KColors.textPrimary),
       ),
     );
   }
@@ -473,18 +474,18 @@ class _Poster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final u = url;
-    final placeholder = Container(
-      width: width,
-      height: width * 1.5,
-      decoration: BoxDecoration(
-        color: KColors.stroke,
-        borderRadius: BorderRadius.circular(6),
+    final radius = BorderRadius.circular(KDensity.of(context).cardRadius / 2);
+    final placeholder = ClipRRect(
+      borderRadius: radius,
+      child: SizedBox(
+        width: width,
+        height: width * 1.5,
+        child: const EmptyArtImage(EmptyArt.library, height: 48),
       ),
-      child: Icon(Icons.movie_outlined, color: KColors.textTertiary),
     );
     if (u == null) return placeholder;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: radius,
       child: Image(
         image: artworkProvider(u, width: decodeWidth(context, width)),
         width: width,
@@ -637,11 +638,7 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
     final shown = _e.current;
     final found = _found;
     return Scaffold(
-      backgroundColor: KColors.bgBase,
-      appBar: AppBar(
-        backgroundColor: KColors.bgBase,
-        title: Text(_e.title, style: theme.textTheme.titleLarge),
-      ),
+      appBar: AppBar(title: Text(_e.title, style: theme.textTheme.titleLarge)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -895,8 +892,10 @@ class _CandidateCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(12),
+        color: KColors.overlay(.05),
+        borderRadius: BorderRadius.circular(
+          KDensity.of(context).panelRadius * .75,
+        ),
         border: primary ? Border.all(color: theme.colorScheme.primary) : null,
       ),
       child: Row(
@@ -932,7 +931,7 @@ class _CandidateCard extends StatelessWidget {
                       l.reviewSwitchKind(_kindLabel(l, switchTo)),
                       key: ValueKey('review-switch-kind-${c.extId}'),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: Colors.amber,
+                        color: KColors.statusWarning,
                       ),
                     ),
                   ),
@@ -1018,8 +1017,8 @@ class _ActionsWithWhyState extends State<_ActionsWithWhy> {
                           },
                           size: 16,
                           color: switch (s.good) {
-                            true => Colors.lightGreen,
-                            false => Colors.amber,
+                            true => KColors.statusOk,
+                            false => KColors.statusWarning,
                             null => KColors.textTertiary,
                           },
                         ),
@@ -1149,9 +1148,11 @@ class _ReviewStripState extends State<ReviewStrip> {
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.amber.withValues(alpha: .6)),
+        color: KColors.overlay(.05),
+        borderRadius: BorderRadius.circular(
+          KDensity.of(context).panelRadius * .75,
+        ),
+        border: Border.all(color: KColors.statusWarning.withValues(alpha: .6)),
       ),
       child: FocusTraversalGroup(
         child: Column(
@@ -1159,7 +1160,11 @@ class _ReviewStripState extends State<ReviewStrip> {
           children: [
             Row(
               children: [
-                const Icon(Icons.help_outline, size: 18, color: Colors.amber),
+                Icon(
+                  Icons.help_outline,
+                  size: 18,
+                  color: KColors.statusWarning,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

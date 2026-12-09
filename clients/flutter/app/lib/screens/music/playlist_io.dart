@@ -15,6 +15,7 @@ import '../../integration/library.dart';
 import '../../integration/player.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
+import '../../widgets/k_overlays.dart';
 
 void _snack(ScaffoldMessengerState? m, String text) => m
   ?..removeCurrentSnackBar()
@@ -26,7 +27,7 @@ Future<String?> askPlaylistName(
   required String title,
   String initial = '',
 }) async {
-  final chosen = await showDialog<String>(
+  final chosen = await showKDialog<String>(
     context: context,
     builder: (_) => _NameDialog(title: title, initial: initial),
   );

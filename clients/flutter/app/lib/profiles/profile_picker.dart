@@ -40,9 +40,11 @@ class ProfilePickerScreen extends StatelessWidget {
               Text(
                 l.profilesWhoIsWatching,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium,
+                style: d.isPhone
+                    ? Theme.of(context).textTheme.headlineMedium
+                    : Theme.of(context).textTheme.displayMedium,
               ),
-              SizedBox(height: d.isTv ? 24 : 32),
+              SizedBox(height: d.isTv ? 28 : 40),
               ProfileGrid(
                 onPicked: () {
                   if (!atStart && context.mounted) Navigator.of(context).pop();
@@ -74,7 +76,7 @@ class ProfileGrid extends StatelessWidget {
       listenable: ctl,
       builder: (context, _) => Wrap(
         alignment: WrapAlignment.center,
-        spacing: 24,
+        spacing: KDensity.of(context).isPhone ? 16 : 32,
         runSpacing: 24,
         children: [
           for (final p in ctl.all)
@@ -91,7 +93,7 @@ class ProfileGrid extends StatelessWidget {
   }
 }
 
-class _ProfileTile extends StatelessWidget {
+class _ProfileTile extends StatefulWidget {
   const _ProfileTile({
     required this.profile,
     required this.active,
@@ -103,56 +105,69 @@ class _ProfileTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_ProfileTile> createState() => _ProfileTileState();
+}
+
+class _ProfileTileState extends State<_ProfileTile> {
+  bool _lit = false;
+
+  @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    final size = d.isTv ? 96.0 : 104.0;
+    final profile = widget.profile;
+    // DSN-030: large avatars on a computer and a TV; the focused or
+    // pointed-at avatar lifts (×1.08) with the focus ring and glow of the
+    // cards, and its name under it brightens.
+    final size = d.isTv ? 120.0 : (d.isPhone ? 104.0 : 148.0);
     final name = profileName(l, profile);
-    return KFocusable(
-      key: ValueKey('profile-pick-${profile.id}'),
-      onActivate: onTap,
-      autofocus: active,
-      radius: 16,
-      light: false,
-      focusScale: 1.06,
-      semanticLabel: name,
-      builder: (context, focused) => Container(
-        width: size + 32,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: focused ? KColors.focusFill : Colors.transparent,
-        ),
-        child: Column(
-          children: [
-            ProfileAvatar.of(profile, size: size),
-            const SizedBox(height: 10),
-            ExcludeSemantics(
+    return SizedBox(
+      width: size + 32,
+      child: Column(
+        children: [
+          KFocusable(
+            key: ValueKey('profile-pick-${profile.id}'),
+            onActivate: widget.onTap,
+            autofocus: widget.active,
+            radius: size / 2,
+            light: false,
+            lift: true,
+            focusScale: d.isPhone ? 1.0 : 1.08,
+            semanticLabel: name,
+            onHighlightChange: (v) => setState(() => _lit = v),
+            builder: (context, focused) =>
+                ProfileAvatar.of(profile, size: size),
+          ),
+          const SizedBox(height: 12),
+          GestureDetector(
+            onTap: widget.onTap,
+            child: ExcludeSemantics(
               child: Text(
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: focused ? KColors.focusLabel : null),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: _lit || widget.active
+                      ? KColors.textPrimary
+                      : KColors.textSecondary,
+                ),
               ),
             ),
-            const SizedBox(height: 4),
-            SizedBox(
-              height: 18,
-              child: profile.hasPin
-                  ? Icon(
-                      Icons.lock_outline,
-                      size: 16,
-                      semanticLabel: l.profilesHasPin,
-                      color: focused
-                          ? KColors.focusLabel
-                          : KColors.textSecondary,
-                    )
-                  : null,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 18,
+            child: profile.hasPin
+                ? Icon(
+                    Icons.lock_outline,
+                    size: 16,
+                    semanticLabel: l.profilesHasPin,
+                    color: KColors.textSecondary,
+                  )
+                : null,
+          ),
+        ],
       ),
     );
   }

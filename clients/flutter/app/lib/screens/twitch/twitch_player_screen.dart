@@ -86,6 +86,7 @@ import 'twitch_clip.dart';
 import 'twitch_follow.dart';
 import 'twitch_record_live.dart';
 import 'twitch_widgets.dart';
+import '../../widgets/k_overlays.dart';
 
 /// Creates the player engine: [live] is the latency mode of a live stream,
 /// null for a VOD.
@@ -1288,7 +1289,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     // null: the whole VOD.
     TwitchChapter? part;
     if (chapters.length > 1) {
-      final choice = await showDialog<(TwitchChapter?,)>(
+      final choice = await showKDialog<(TwitchChapter?,)>(
         context: context,
         builder: (context) => SimpleDialog(
           title: Text(l.twitchDownload),
@@ -1335,7 +1336,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     final stream = _stream;
     if (stream == null) return;
     final l = context.l10n;
-    final picked = await showDialog<TwitchQuality>(
+    final picked = await showKDialog<TwitchQuality>(
       context: context,
       builder: (context) => SimpleDialog(
         key: const ValueKey('twitch-quality-dialog'),
@@ -1366,7 +1367,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
 
   Future<void> _chooseMode(BuildContext context) async {
     final l = context.l10n;
-    final picked = await showDialog<LiveLatencyMode>(
+    final picked = await showKDialog<LiveLatencyMode>(
       context: context,
       builder: (context) => SimpleDialog(
         key: const ValueKey('twitch-mode-dialog'),
@@ -1585,7 +1586,7 @@ class TwitchChatResizeHandle extends StatelessWidget {
         onHorizontalDragUpdate: (d) => onDrag(d.delta.dx),
         onHorizontalDragEnd: (_) => onEnd(),
         // The full height of the row: a Row gives its children no height.
-        child: const SizedBox(
+        child: SizedBox(
           width: kTwitchChatHandleWidth,
           height: double.infinity,
           child: ColoredBox(color: KColorsChat.bg),
@@ -1595,12 +1596,14 @@ class TwitchChatResizeHandle extends StatelessWidget {
   );
 }
 
-/// Chat backgrounds of the player.
+/// Chat backgrounds of the player (DSN-030: the palette's sunken
+/// background, as the video player's panels).
 abstract final class KColorsChat {
-  static const bg = Color(0xFF0E0E10);
+  static Color get bg =>
+      Color.alphaBlend(KColors.bgBase.withValues(alpha: .55), KColors.sunken);
 
   /// Over the video: the picture shows through.
-  static const overlay = Color(0xB30E0E10);
+  static Color get overlay => bg.withValues(alpha: .7);
 }
 
 /// `1080p60 (source)`, `720p60`, `Audio only`.
@@ -1643,8 +1646,8 @@ class _LiveBadge extends StatelessWidget {
     final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: atEdge ? KColors.live : Colors.white24,
-        borderRadius: BorderRadius.circular(4),
+        color: atEdge ? KColors.live : KColors.onArt.withValues(alpha: .24),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         context.l10n.twitchPlayerLive,
@@ -1659,7 +1662,7 @@ class _LiveBadge extends StatelessWidget {
     if (atEdge || onGoLive == null) return badge;
     return InkWell(
       key: const ValueKey('twitch-live-badge'),
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(999),
       onTap: onGoLive,
       child: badge,
     );
@@ -1774,7 +1777,9 @@ class TwitchCatchUpOffer extends StatelessWidget {
               child: Material(
                 key: const ValueKey('twitch-catch-up-offer'),
                 color: KColors.sunken.withValues(alpha: .85),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(
+                  KDensity.of(context).panelRadius,
+                ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
                   child: Row(
@@ -1957,9 +1962,9 @@ class _DvrSeekBarState extends State<_DvrSeekBar> {
       child: SliderTheme(
         data: SliderTheme.of(context).copyWith(
           activeTrackColor: KColors.onArt,
-          inactiveTrackColor: Colors.white24,
+          inactiveTrackColor: KColors.onArt.withValues(alpha: .24),
           thumbColor: KColors.onArt,
-          overlayColor: Colors.white24,
+          overlayColor: KColors.onArt.withValues(alpha: .24),
           trackHeight: 3,
         ),
         child: Slider(
@@ -2108,8 +2113,8 @@ class _AdBadgeLayer extends StatelessWidget {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xE6FFC400),
-                  borderRadius: BorderRadius.circular(4),
+                  color: KColors.statusWarning.withValues(alpha: .9),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   left == null
@@ -2141,9 +2146,9 @@ class _AudioOnlyNote extends StatelessWidget {
           key: const ValueKey('twitch-audio-only'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.headphones_rounded,
-              color: Colors.white54,
+              color: KColors.onArt.withValues(alpha: .54),
               size: 64,
             ),
             const SizedBox(height: 12),
@@ -2152,7 +2157,8 @@ class _AudioOnlyNote extends StatelessWidget {
               child: Text(
                 context.l10n.twitchPlayerAudioOnlyNote,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 15),
+                style: Theme.of(context).textTheme.bodyLarge
+                    ?.copyWith(color: KColors.onArt.withValues(alpha: .8)),
               ),
             ),
           ],

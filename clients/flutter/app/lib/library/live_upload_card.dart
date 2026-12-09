@@ -15,6 +15,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
 import 'live_uploads.dart';
+import '../widgets/k_overlays.dart';
 
 /// «Копируется с …» and the line below it of a card in [p].
 (String, String?) liveUploadStatus(
@@ -186,7 +187,7 @@ class LiveUploadCard extends StatelessWidget {
                                     ? Icons.pause_circle_outline
                                     : Icons.cloud_upload_outlined,
                                 size: d.isTv ? 44 : 32,
-                                color: Colors.white70,
+                                color: KColors.onArt.withValues(alpha: .7),
                               ),
                             ),
                           Positioned(
@@ -200,7 +201,7 @@ class LiveUploadCard extends StatelessWidget {
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
                                   colors: [
-                                    Color(0x00000000),
+                                    Colors.transparent,
                                     KColors.scrimStrong,
                                   ],
                                 ),
@@ -314,7 +315,7 @@ class LiveUploadBar extends StatelessWidget {
       _ => KColors.accent,
     };
     return ClipRRect(
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(999),
       child: f == null
           ? LinearProgressIndicator(minHeight: 4, color: color)
           : TweenAnimationBuilder<double>(
@@ -324,7 +325,7 @@ class LiveUploadBar extends StatelessWidget {
                 value: v,
                 minHeight: 4,
                 color: color,
-                backgroundColor: Colors.white24,
+                backgroundColor: KColors.overlay(.24),
               ),
             ),
     );
@@ -462,7 +463,9 @@ class _GuessContent extends StatelessWidget {
               width: 36,
               height: 54,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(
+                  KDensity.of(context).cardRadius / 2,
+                ),
                 child: Artwork(
                   url: g.posterUrl,
                   seed: upload.id,
@@ -503,7 +506,7 @@ class _GuessContent extends StatelessWidget {
 /// «Не то»: search by title and year and pick what it is.
 Future<void> showLiveUploadPicker(BuildContext context, LiveUpload u) async {
   final live = Services.read(context).liveUploads;
-  final picked = await showDialog<LiveUploadCandidate>(
+  final picked = await showKDialog<LiveUploadCandidate>(
     context: context,
     builder: (_) => _PickerDialog(upload: u, live: live),
   );

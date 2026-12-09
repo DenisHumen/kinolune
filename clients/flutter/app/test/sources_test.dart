@@ -665,6 +665,7 @@ void main() {
       expect(find.text(en.sourcesStatusOnline), findsOneWidget);
       expect(find.text(en.sourcesNeverScanned), findsOneWidget);
 
+      await openSourceMenu(tester);
       await tester.tap(find.text(en.sourcesRescan));
       await settle(tester, 20);
       expect(services.scanProgress?.isDone, isTrue);
@@ -677,6 +678,7 @@ void main() {
         SourceErrorCode.timedOut,
         'timed out: no answer from nas',
       );
+      await openSourceMenu(tester);
       await tester.tap(find.text(en.sourcesCheck));
       await settle(tester, 6);
       expect(find.text(en.sourcesStatusOffline), findsOneWidget);
@@ -689,6 +691,7 @@ void main() {
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
       await _openSourcesScreen(tester);
+      await openSourceMenu(tester);
       await tester.tap(find.text(en.sourcesSpeedTest));
       await settle(tester, 6);
       expect(find.byType(SpeedTestDialog), findsOneWidget);
@@ -724,6 +727,7 @@ void main() {
       await tester.pumpWidget(testApp(services, section: Section.settings));
       await settle(tester);
       await _openSourcesScreen(tester);
+      await openSourceMenu(tester);
       await tester.tap(find.text(en.sourcesEdit));
       await settle(tester, 4);
       expect(find.text(en.sourcesEditTitle), findsOneWidget);
@@ -753,6 +757,7 @@ void main() {
       await settle(tester);
       await _openSourcesScreen(tester);
       expect(find.text('Demo library'), findsOneWidget);
+      await openSourceMenu(tester);
       await tester.tap(find.text(en.settingsRemove).first);
       await settle(tester, 4);
       expect(find.text(en.settingsRemoveSourceTitle), findsOneWidget);
@@ -778,9 +783,12 @@ void main() {
       await settle(tester);
       await _openSourcesScreen(tester);
       expect(find.text(en.sourcesReducedBanner('Kinolune')), findsOneWidget);
+      await openSourceMenu(tester, usb.id);
       expect(find.text(en.sourcesSpeedTest), findsNothing);
       expect(find.text(en.sourcesEdit), findsNothing);
-      expect(find.text(en.sourcesRescan), findsNWidgets(2));
+      expect(find.text(en.sourcesRescan), findsOneWidget);
+      await tester.tapAt(const Offset(4, 4));
+      await settle(tester, 8);
       // The USB folder is gone: offline with a readable reason.
       Finder inCard(String text) => find.descendant(
         of: find.byKey(ValueKey('source-card-${usb.id}')),

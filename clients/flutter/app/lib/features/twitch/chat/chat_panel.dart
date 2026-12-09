@@ -31,6 +31,7 @@ import 'chat_view.dart';
 import 'chat_viewer_card.dart';
 import 'core_chat_feed.dart';
 import 'sent_bubble.dart';
+import '../../../widgets/k_overlays.dart';
 
 /// Lines kept per form factor (research 06 §3.3: 500–1000; TV shows
 /// fewer and thins the flow).
@@ -311,7 +312,7 @@ class _TwitchChatPanelState extends State<TwitchChatPanel> {
     final canMention = _canMention;
     if (!canBlock && !canMention) return;
     final name = line.displayName.isEmpty ? line.login : line.displayName;
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showKSheet<String>(
       context: context,
       builder: (context) => SafeArea(
         child: Column(
@@ -588,8 +589,7 @@ class _TwitchChatPageState extends State<TwitchChatPage> {
   Widget build(BuildContext context) {
     final feed = _feed;
     return Scaffold(
-      backgroundColor: KColors.bgBase,
-      appBar: AppBar(backgroundColor: KColors.bgBase),
+      appBar: AppBar(),
       body: SafeArea(
         top: false,
         child: feed != null

@@ -30,6 +30,7 @@ import 'twitch_embed_desktop.dart' show twitchEmbedCovered;
 import 'twitch_play.dart' show showTwitchSignIn;
 import 'twitch_widgets.dart' show formatLength, showOpenOnTwitch;
 import '../../theme/kinolune_theme.dart';
+import '../../widgets/k_overlays.dart';
 
 /// Alt+X: a clip on a computer, as on twitch.tv.
 bool isTwitchClipShortcut(KeyEvent event) =>
@@ -166,7 +167,7 @@ class TwitchClipButton extends StatelessWidget {
           return IconButton(
             key: const ValueKey('twitch-clip'),
             color: KColors.onArt,
-            disabledColor: Colors.white38,
+            disabledColor: KColors.onArt.withValues(alpha: .38),
             tooltip: tooltip,
             onPressed: onPressed,
             icon: icon,
@@ -178,7 +179,7 @@ class TwitchClipButton extends StatelessWidget {
             key: const ValueKey('twitch-clip'),
             style: TextButton.styleFrom(
               foregroundColor: KColors.onArt,
-              disabledForegroundColor: Colors.white38,
+              disabledForegroundColor: KColors.onArt.withValues(alpha: .38),
             ),
             onPressed: onPressed,
             icon: icon,
@@ -192,7 +193,7 @@ class TwitchClipButton extends StatelessWidget {
 
 /// The «Клип готов» card: phone, computer and TV.
 Future<void> showTwitchClipReady(BuildContext context, TwitchNewClip clip) =>
-    showDialog<void>(
+    showKDialog<void>(
       context: context,
       builder: (_) => TwitchClipReadyCard(clip: clip),
     );

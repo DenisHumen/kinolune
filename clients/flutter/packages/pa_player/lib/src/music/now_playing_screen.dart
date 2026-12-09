@@ -141,8 +141,22 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       shown: _showLyrics,
       onToggle: _toggleLyrics,
     );
+    // DSN-030: the app's dark theme (palette colours of menus, sliders and
+    // dialogs), not Material's default purple; a light app theme gets a
+    // dark one made from the palette, the player is always dark.
+    final parent = Theme.of(context);
+    final theme = parent.brightness == Brightness.dark
+        ? parent
+        : ThemeData.dark(useMaterial3: true).copyWith(
+            colorScheme: ColorScheme.dark(
+              primary: PaTokens.accent,
+              surface: PaTokens.surface,
+              onSurface: PaTokens.text,
+              onSurfaceVariant: PaTokens.textSecondary,
+            ),
+          );
     return Theme(
-      data: ThemeData.dark(useMaterial3: true),
+      data: theme,
       child: Focus(
         onKeyEvent: _onKey,
         child: Scaffold(
@@ -163,12 +177,15 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                         child: Artwork(request: t, radius: 0),
                       ),
                     ),
-                  const DecoratedBox(
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x66000000), Color(0xEE0B0B0F)],
+                        colors: [
+                          PaTokens.sunken.withValues(alpha: .4),
+                          PaTokens.bg.withValues(alpha: .93),
+                        ],
                       ),
                     ),
                   ),
@@ -483,16 +500,16 @@ class _PulsingArtwork extends StatelessWidget {
       curve: Curves.easeOutBack,
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: const [
+          borderRadius: BorderRadius.circular(PaTokens.radius),
+          boxShadow: [
             BoxShadow(
-              color: Color(0x80000000),
+              color: PaTokens.shadow,
               blurRadius: 40,
-              offset: Offset(0, 16),
+              offset: const Offset(0, 16),
             ),
           ],
         ),
-        child: Artwork(request: controller.current, radius: 12),
+        child: Artwork(request: controller.current, radius: PaTokens.radius),
       ),
     );
   }
@@ -621,7 +638,7 @@ class _FormatLine extends StatelessWidget {
     final color = bitPerfect ? PaTokens.accent : PaTokens.textSecondary;
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: color.withValues(alpha: 0.6)),
       ),
       child: Padding(

@@ -29,6 +29,7 @@ import '../sources/discovery.dart';
 import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
+import '../theme/kinolune_theme.dart';
 import '../widgets/tv_form_focus.dart';
 import 'cloud_source_form.dart';
 import 'jellyfin_source_form.dart';
@@ -36,6 +37,7 @@ import 'kinolune_source_form.dart';
 import 'nextcloud_source_form.dart';
 import 'plex_source_form.dart';
 import 'smb_setup.dart';
+import '../widgets/k_overlays.dart';
 
 /// Opens the add flow. With [type] the kind chooser is skipped; with
 /// [discovered] (a share from [SourceKindList]) the form is prefilled.
@@ -48,7 +50,7 @@ Future<MediaSource?> showAddSourceDialog(
   DiscoveredSource? discovered,
 }) async {
   final services = Services.read(context);
-  final added = await showDialog<ManagedSource>(
+  final added = await showKDialog<ManagedSource>(
     context: context,
     builder: (_) => AddSourceDialog(
       initialType: type ?? discovered?.type,
@@ -156,7 +158,7 @@ Future<void> _checkQuietly(AppServices services, String id) async {
 Future<ManagedSource?> showEditSourceDialog(
   BuildContext context,
   ManagedSource source,
-) => showDialog<ManagedSource>(
+) => showKDialog<ManagedSource>(
   context: context,
   builder: (_) => _FormDialog(
     child: source.type.mediaServer
@@ -183,7 +185,7 @@ Future<MediaSource?> addFoundKinoluneServer(
   String? password,
 }) async {
   final services = Services.read(context);
-  final added = await showDialog<ManagedSource>(
+  final added = await showKDialog<ManagedSource>(
     context: context,
     builder: (_) => _FormDialog(
       child: KinoluneSourceForm(
@@ -439,9 +441,12 @@ class _SourceKindListState extends State<SourceKindList> {
                     enabled: b == null,
                     leading: SourceTypeIcon(t),
                     title: Text(sourceTypeLabel(l, t)),
+                    // DSN-030: why it is unavailable under the name, so a
+                    // long name keeps its width on a phone.
+                    subtitle: b == null ? null : Text(b),
                     trailing: b == null
                         ? const Icon(Icons.chevron_right)
-                        : SourceBadge(b),
+                        : null,
                     onTap: b == null ? () => onPick(t) : null,
                   ),
                 );
@@ -504,8 +509,8 @@ class SourceBadge extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: theme.colorScheme.outline),
+          borderRadius: BorderRadius.circular(999),
+          color: KColors.overlay(.08),
         ),
         child: Text(
           text,

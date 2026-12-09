@@ -69,6 +69,7 @@ import 'twitch_player_screen.dart'
         twitchWideLayout;
 import 'twitch_record_live.dart';
 import 'twitch_widgets.dart';
+import '../../widgets/k_overlays.dart';
 
 /// Twitch: the embed is at least 400×300.
 const kTwitchEmbedMinWidth = 400.0;
@@ -492,11 +493,10 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
   Future<void> openSleepTimer() async {
     twitchEmbedCovered.value++;
     try {
-      await showDialog<void>(
+      await showKDialog<void>(
         context: context,
         builder: (context) => Dialog(
           key: const ValueKey('twitch-embed-sleep-dialog'),
-          backgroundColor: const Color(0xFF202029),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: SingleChildScrollView(

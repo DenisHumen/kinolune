@@ -5,6 +5,7 @@
 // or «до конца главы») and the chapter list.
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -13,7 +14,9 @@ import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/artwork.dart';
+import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import '../../widgets/k_overlays.dart';
 
 /// Opens the book player over everything.
 void openBookPlayer(BuildContext context) {
@@ -68,87 +71,131 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
     final services = Services.of(context);
     final player = services.audiobooks.player;
     final l = context.l10n;
+    final d = KDensity.of(context);
+    // DSN-030: like the music «Сейчас играет» — the cover blurred under
+    // the page, the cover itself with the card radius, the round buttons
+    // of the player (pa_player FocusIconButton) and glass sheets.
+    final book = player.book;
     return Scaffold(
       key: const ValueKey('book-player'),
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        leading: IconButton(
-          tooltip: l.audiobookClose,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded),
-          onPressed: () => Navigator.of(context).maybePop(),
+        leading: Center(
+          child: FocusIconButton(
+            icon: Icons.keyboard_arrow_down_rounded,
+            tooltip: l.audiobookClose,
+            size: 44,
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
         ),
         actions: [
-          IconButton(
+          FocusIconButton(
             key: const ValueKey('book-chapters'),
+            icon: Icons.format_list_bulleted_rounded,
             tooltip: l.audiobookChapters,
-            icon: const Icon(Icons.format_list_bulleted_rounded),
+            size: 44,
             onPressed: () => _chapters(context, player),
           ),
+          SizedBox(width: d.pageInsets.right / 2),
         ],
       ),
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: player,
-          builder: (context, _) {
-            final book = player.book;
-            if (book == null) return const SizedBox.shrink();
-            return LayoutBuilder(
-              builder: (context, c) {
-                final wide = c.maxWidth > 760;
-                final cover = ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: Artwork(
-                      url: book.artworkUri,
-                      seed: book.key ?? book.title,
-                      style: ArtStyle.album,
-                      title: book.title,
-                    ),
-                  ),
-                );
-                final controls = _controls(context, player);
-                if (wide) {
-                  return Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 420),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (book != null)
+            ImageFiltered(
+              key: const ValueKey('book-backdrop'),
+              imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+              child: Opacity(
+                opacity: .45,
+                child: Artwork(
+                  url: book.artworkUri,
+                  seed: book.key ?? book.title,
+                  style: ArtStyle.album,
+                  title: book.title,
+                ),
+              ),
+            ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  KColors.sunken.withValues(alpha: .35),
+                  KColors.bgBase.withValues(alpha: .93),
+                ],
+              ),
+            ),
+          ),
+          SafeArea(
+            child: ListenableBuilder(
+              listenable: player,
+              builder: (context, _) {
+                final book = player.book;
+                if (book == null) return const SizedBox.shrink();
+                return LayoutBuilder(
+                  builder: (context, c) {
+                    final wide = c.maxWidth > 760;
+                    final cover = ClipRRect(
+                      borderRadius: BorderRadius.circular(d.cardRadius),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Artwork(
+                          url: book.artworkUri,
+                          seed: book.key ?? book.title,
+                          style: ArtStyle.album,
+                          title: book.title,
+                        ),
+                      ),
+                    );
+                    final controls = _controls(context, player);
+                    if (wide) {
+                      return Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 420,
+                                ),
+                                child: cover,
+                              ),
+                            ),
+                            const SizedBox(width: 48),
+                            // UI-061: a phone held sideways at 200 % scrolls.
+                            Expanded(
+                              child: Center(
+                                child: SingleChildScrollView(child: controls),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                      child: Column(
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: (c.maxHeight * .42).clamp(160, 360),
+                            ),
                             child: cover,
                           ),
-                        ),
-                        const SizedBox(width: 48),
-                        // UI-061: a phone held sideways at 200 % scrolls.
-                        Expanded(
-                          child: Center(
-                            child: SingleChildScrollView(child: controls),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                  child: Column(
-                    children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: (c.maxHeight * .42).clamp(160, 360),
-                        ),
-                        child: cover,
+                          const SizedBox(height: 24),
+                          controls,
+                        ],
                       ),
-                      const SizedBox(height: 24),
-                      controls,
-                    ],
-                  ),
+                    );
+                  },
                 );
               },
-            );
-          },
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -247,52 +294,47 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              IconButton(
+              FocusIconButton(
                 key: const ValueKey('book-prev-chapter'),
                 tooltip: l.audiobookPreviousChapter,
-                iconSize: 32,
-                icon: const Icon(Icons.skip_previous_rounded),
+                size: 52,
+                icon: Icons.skip_previous_rounded,
                 onPressed: player.previousChapter,
               ),
               const SizedBox(width: 8),
-              IconButton(
+              FocusIconButton(
                 key: const ValueKey('book-back30'),
                 tooltip: l.audiobookBack30,
-                iconSize: 36,
-                icon: const Icon(Icons.replay_30_rounded),
+                size: 56,
+                icon: Icons.replay_30_rounded,
                 onPressed: player.back,
               ),
               const SizedBox(width: 12),
-              IconButton.filled(
+              FocusIconButton(
                 key: const ValueKey('book-play'),
                 tooltip: player.playing ? l.audiobookPause : l.audiobookListen,
-                iconSize: 44,
-                style: IconButton.styleFrom(
-                  backgroundColor: KColors.textPrimary,
-                  foregroundColor: KColors.bgBase,
-                  minimumSize: const Size(72, 72),
-                ),
-                icon: Icon(
-                  player.playing
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                ),
+                size: 76,
+                filled: true,
+                autofocus: true,
+                icon: player.playing
+                    ? Icons.pause_rounded
+                    : Icons.play_arrow_rounded,
                 onPressed: player.togglePlay,
               ),
               const SizedBox(width: 12),
-              IconButton(
+              FocusIconButton(
                 key: const ValueKey('book-forward30'),
                 tooltip: l.audiobookForward30,
-                iconSize: 36,
-                icon: const Icon(Icons.forward_30_rounded),
+                size: 56,
+                icon: Icons.forward_30_rounded,
                 onPressed: player.forward,
               ),
               const SizedBox(width: 8),
-              IconButton(
+              FocusIconButton(
                 key: const ValueKey('book-next-chapter'),
                 tooltip: l.audiobookNextChapter,
-                iconSize: 32,
-                icon: const Icon(Icons.skip_next_rounded),
+                size: 52,
+                icon: Icons.skip_next_rounded,
                 onPressed: i + 1 < chapters.length ? player.nextChapter : null,
               ),
             ],
@@ -304,26 +346,24 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
           spacing: 12,
           runSpacing: 8,
           children: [
-            TextButton.icon(
+            KButton(
               key: const ValueKey('book-speed'),
-              icon: const Icon(Icons.speed_rounded),
-              label: Text(l.audiobookSpeedValue(speedLabel(player.speed))),
+              icon: Icons.speed_rounded,
+              label: l.audiobookSpeedValue(speedLabel(player.speed)),
               onPressed: () => _speed(context),
             ),
-            TextButton.icon(
+            KButton(
               key: const ValueKey('book-sleep'),
-              icon: Icon(
-                sleep == null ? Icons.bedtime_outlined : Icons.bedtime_rounded,
-              ),
-              label: Text(
-                sleep == null
-                    ? l.audiobookSleepTimer
-                    : sleep.endOfChapter
-                    ? l.audiobookSleepEndOfChapter
-                    : l.audiobookSleepIn(
-                        formatTimecode(sleepLeft?.inMilliseconds ?? 0),
-                      ),
-              ),
+              icon: sleep == null
+                  ? Icons.bedtime_outlined
+                  : Icons.bedtime_rounded,
+              label: sleep == null
+                  ? l.audiobookSleepTimer
+                  : sleep.endOfChapter
+                  ? l.audiobookSleepEndOfChapter
+                  : l.audiobookSleepIn(
+                      formatTimecode(sleepLeft?.inMilliseconds ?? 0),
+                    ),
               onPressed: () => _sleep(context, player),
             ),
           ],
@@ -335,27 +375,20 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
   Future<void> _speed(BuildContext context) async {
     final service = Services.read(context).audiobooks;
     final l = context.l10n;
-    await showModalBottomSheet<void>(
+    await showKSheet<void>(
       context: context,
-      backgroundColor: KColors.bgElevated,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(
-                title: Text(
-                  l.audiobookSpeed,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
+              _SheetTitle(l.audiobookSpeed),
               for (final s in BookPlayerController.speeds)
-                ListTile(
+                KChoiceTile(
                   key: ValueKey('book-speed-${speedLabel(s)}'),
                   title: Text(l.audiobookSpeedValue(speedLabel(s))),
-                  trailing: s == service.player.speed
-                      ? Icon(Icons.check_rounded, color: KColors.accent)
-                      : null,
+                  selected: s == service.player.speed,
+                  autofocus: s == service.player.speed,
                   onTap: () {
                     service.setSpeed(s);
                     Navigator.of(context).pop();
@@ -371,31 +404,24 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
   Future<void> _sleep(BuildContext context, BookPlayerController player) async {
     final l = context.l10n;
     final current = player.sleepTimer;
-    Widget option(String key, String label, SleepTimer? value) => ListTile(
+    Widget option(String key, String label, SleepTimer? value) => KChoiceTile(
       key: ValueKey('book-sleep-$key'),
       title: Text(label),
-      trailing: value == current
-          ? Icon(Icons.check_rounded, color: KColors.accent)
-          : null,
+      selected: value == current,
+      autofocus: value == current,
       onTap: () {
         player.setSleepTimer(value);
         Navigator.of(context).pop();
       },
     );
-    await showModalBottomSheet<void>(
+    await showKSheet<void>(
       context: context,
-      backgroundColor: KColors.bgElevated,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(
-                title: Text(
-                  l.audiobookSleepTimer,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
+              _SheetTitle(l.audiobookSleepTimer),
               option('off', l.audiobookSleepOff, null),
               for (final m in sleepMinutes)
                 option(
@@ -422,10 +448,9 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
     final l = context.l10n;
     final chapters = player.chapters;
     final current = player.chapterIndex;
-    await showModalBottomSheet<void>(
+    await showKSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: KColors.bgElevated,
       builder: (context) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -436,23 +461,23 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
             shrinkWrap: true,
             itemCount: chapters.length + 1,
             itemBuilder: (context, n) {
-              if (n == 0) {
-                return ListTile(
-                  title: Text(
-                    l.audiobookChapters,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                );
-              }
+              if (n == 0) return _SheetTitle(l.audiobookChapters);
               final i = n - 1;
               final (start, end) = player.chapterBounds(i);
-              return ListTile(
+              return KChoiceTile(
                 key: ValueKey('book-chapter-$i'),
                 selected: i == current,
-                selectedColor: KColors.accent,
-                leading: Text('${i + 1}'),
+                autofocus: i == current,
+                leading: SizedBox(
+                  width: 28,
+                  child: Text(
+                    '${i + 1}',
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: KColors.textSecondary),
+                  ),
+                ),
                 title: Text(chapters[i].title ?? l.audiobookChapter(i + 1)),
-                trailing: end > start
+                subtitle: end > start
                     ? Text(formatTimecode(end - start))
                     : null,
                 onTap: () {
@@ -466,4 +491,20 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
       ),
     );
   }
+}
+
+/// The title of a choice sheet.
+class _SheetTitle extends StatelessWidget {
+  const _SheetTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    ),
+  );
 }

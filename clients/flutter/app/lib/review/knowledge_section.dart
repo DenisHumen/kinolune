@@ -14,6 +14,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/k_overlays.dart';
 
 /// The section; nothing for music or unknown items.
 class KnowledgeSection extends StatefulWidget {
@@ -74,7 +75,7 @@ class _KnowledgeSectionState extends State<KnowledgeSection> {
 
   Future<bool> _confirmReplace() async {
     final l = context.l10n;
-    return await showDialog<bool>(
+    return await showKDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
             key: const ValueKey('knowledge-replace-dialog'),

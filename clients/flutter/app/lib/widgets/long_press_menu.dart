@@ -31,6 +31,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'cards.dart' show KProgressBar;
 import 'focusable.dart';
+import 'k_overlays.dart';
 
 /// Blur of the screen behind the menu, px (palette-v2: ≈ 20).
 const kLongPressMenuBlur = 20.0;
@@ -132,7 +133,7 @@ Future<bool> confirmDestructive(
   required String confirmLabel,
 }) async {
   final l = context.l10n;
-  final ok = await showDialog<bool>(
+  final ok = await showKDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('long-press-menu-confirm'),

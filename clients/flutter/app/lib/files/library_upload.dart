@@ -44,6 +44,7 @@ import 'file_size.dart';
 import 'files_controller.dart';
 import 'files_dialogs.dart';
 import 'personal_files.dart';
+import '../widgets/k_overlays.dart';
 
 // --- what an item is ---------------------------------------------------------
 
@@ -573,7 +574,7 @@ Future<ManagedSource?> chooseLibrarySource(
   if (remembered != null) return remembered;
   if (all.length == 1) return all.single;
   if (!context.mounted) return null;
-  final chosen = await showDialog<ManagedSource>(
+  final chosen = await showKDialog<ManagedSource>(
     context: context,
     builder: (context) => _SourceDialog(sources: all),
   );

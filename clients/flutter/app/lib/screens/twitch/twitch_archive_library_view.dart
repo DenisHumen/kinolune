@@ -34,6 +34,7 @@ import '../../widgets/glass_pill.dart' show FilterPill;
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_screens.dart' show archiveDuration;
 import 'twitch_saved_player.dart';
+import '../../widgets/k_overlays.dart';
 
 /// The title of a playthrough: «Прохождение X», «Прохождение X (2)».
 String playthroughTitle(AppLocalizations l, TwitchPlaythrough p) {
@@ -583,7 +584,7 @@ class _ProgressBar extends StatelessWidget {
         ? 0.0
         : (p.positionMs / p.durationMs).clamp(0.0, 1.0);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(999),
       child: LinearProgressIndicator(
         value: v,
         minHeight: 3,
@@ -606,7 +607,7 @@ Future<DateTime?> showArchiveCalendar(
   final initial = selected != null && days.contains(selected)
       ? selected
       : sorted.last;
-  return showDialog<DateTime>(
+  return showKDialog<DateTime>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('twitch-archive-calendar-dialog'),
@@ -835,7 +836,9 @@ class _PartCard extends StatelessWidget {
               aspectRatio: 16 / 9,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(
+                    KDensity.of(context).cardRadius,
+                  ),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -855,7 +858,9 @@ class _PartCard extends StatelessWidget {
                       Positioned.fill(
                         key: ValueKey('twitch-part-cover-${f.assetId}'),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(
+                            KDensity.of(context).cardRadius,
+                          ),
                           child: Opacity(
                             opacity: .55,
                             child: Artwork(

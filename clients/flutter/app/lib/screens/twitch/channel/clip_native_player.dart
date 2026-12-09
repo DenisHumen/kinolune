@@ -22,6 +22,7 @@ import '../../../twitch/twitch_models.dart';
 import '../../../twitch/twitch_native.dart';
 import '../twitch_player_screen.dart' show qualityLabel;
 import '../twitch_widgets.dart' show showOpenOnTwitch;
+import '../../../widgets/k_overlays.dart';
 
 /// The clip [clip] in the native player over [source]. [onEmbed]: the
 /// clip embed replaces this screen (the core said it may play the clip).
@@ -129,7 +130,7 @@ class TwitchClipNativeScreenState extends State<TwitchClipNativeScreen> {
     final stream = _stream;
     if (stream == null) return;
     final l = context.l10n;
-    final picked = await showDialog<TwitchQuality>(
+    final picked = await showKDialog<TwitchQuality>(
       context: context,
       builder: (context) => SimpleDialog(
         key: const ValueKey('twitch-clip-quality-dialog'),

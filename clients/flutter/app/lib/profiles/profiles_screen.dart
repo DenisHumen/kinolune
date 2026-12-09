@@ -15,11 +15,14 @@ import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
+import '../widgets/page_bar.dart';
 import '../widgets/settings_tiles.dart';
 import 'pin_pad.dart';
 import 'profile_avatar.dart';
 import 'profile_controller.dart';
 import 'profile_flows.dart';
+import '../widgets/k_overlays.dart';
 
 /// Rating limits offered, as minimum viewer ages; null = no limit.
 const kProfileAgeLimits = <int?>[null, 0, 6, 12, 16, 18];
@@ -67,9 +70,11 @@ class ProfilesScreen extends StatelessWidget {
     final l = context.l10n;
     final d = KDensity.of(context);
     final ctl = Services.of(context).profileControl;
+    // DSN-030: the profiles as one group on glass, like Settings v2; the
+    // two ways to add one as capsules, the usual one in the accent.
     return Scaffold(
       key: const ValueKey('profiles-screen'),
-      appBar: AppBar(title: Text(l.profilesTitle)),
+      appBar: kLargeTitleBar(context, l.profilesTitle),
       body: ListenableBuilder(
         listenable: ctl,
         builder: (context, _) => ListView(
@@ -80,44 +85,71 @@ class ProfilesScreen extends StatelessWidget {
             d.pageInsets.bottom + 24,
           ),
           children: [
-            for (final p in ctl.all)
-              ListTile(
-                key: ValueKey('profiles-item-${p.id}'),
-                leading: ProfileAvatar.of(p),
-                title: Text(profileName(l, p)),
-                subtitle: Text(
-                  profileSummary(
-                    l,
-                    p,
-                    active: p.id == ctl.active?.id,
-                    justWatch: ctl.justWatch(p),
-                  ),
+            Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SettingsPageTitle(
+                      title: l.profilesTitle,
+                      child: SettingsSection(
+                        title: l.profilesTitle,
+                        children: [
+                          for (final p in ctl.all)
+                            SettingsTile(
+                              key: ValueKey('profiles-item-${p.id}'),
+                              icon: Icons.person_outline,
+                              leading: ProfileAvatar.of(p),
+                              title: profileName(l, p),
+                              subtitle: profileSummary(
+                                l,
+                                p,
+                                active: p.id == ctl.active?.id,
+                                justWatch: ctl.justWatch(p),
+                              ),
+                              subtitleLines: 2,
+                              onTap: () => _open(
+                                context,
+                                ProfileEditorScreen(profile: p),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        KButton(
+                          key: const ValueKey('profiles-add'),
+                          primary: true,
+                          icon: Icons.person_add_alt_1_outlined,
+                          label: l.profilesAdd,
+                          onPressed: () =>
+                              _open(context, const ProfileEditorScreen()),
+                        ),
+                        KButton(
+                          key: const ValueKey('profiles-add-kid'),
+                          icon: Icons.child_care_outlined,
+                          label: l.profilesAddKid,
+                          onPressed: () => _open(
+                            context,
+                            const ProfileEditorScreen(kid: true),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      l.profilesNote,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(context, ProfileEditorScreen(profile: p)),
               ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                OutlinedButton.icon(
-                  key: const ValueKey('profiles-add'),
-                  onPressed: () => _open(context, const ProfileEditorScreen()),
-                  icon: const Icon(Icons.person_add_alt_1_outlined),
-                  label: Text(l.profilesAdd),
-                ),
-                OutlinedButton.icon(
-                  key: const ValueKey('profiles-add-kid'),
-                  onPressed: () =>
-                      _open(context, const ProfileEditorScreen(kid: true)),
-                  icon: const Icon(Icons.child_care_outlined),
-                  label: Text(l.profilesAddKid),
-                ),
-              ],
             ),
-            const SizedBox(height: 16),
-            Text(l.profilesNote, style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),
@@ -245,7 +277,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   }
 
   Future<void> _addFolder() async {
-    final f = await showDialog<ProfileFolder>(
+    final f = await showKDialog<ProfileFolder>(
       context: context,
       builder: (_) => const _FolderPickerDialog(),
     );
@@ -335,7 +367,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   Future<void> _delete() async {
     final l = context.l10n;
     final p = widget.profile!;
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.profilesDeleteTitle(profileName(l, p))),

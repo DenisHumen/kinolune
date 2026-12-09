@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
 
 import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
@@ -434,19 +435,11 @@ class _NoticeCardState extends State<_NoticeCard> {
           ),
       ],
     );
-    final card = DecoratedBox(
-      decoration: BoxDecoration(
-        color: KColors.bgElevated2,
-        borderRadius: BorderRadius.circular(widget.tv ? 20 : 16),
-        border: Border.all(color: KColors.stroke),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x99000000),
-            blurRadius: 24,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
+    // DSN-030: a thick glass plaque (shadow and rim from the glass tokens).
+    final card = PaGlass(
+      key: const ValueKey('in-app-notice-glass'),
+      level: PaGlassLevel.thick,
+      borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
       child: Padding(
         padding: EdgeInsets.all(pad),
         child: Column(
@@ -564,7 +557,7 @@ class _KindIcon extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           color: color.withValues(alpha: .16),
-          borderRadius: BorderRadius.circular(size / 3.5),
+          shape: BoxShape.circle,
         ),
         child: Icon(icon, color: color, size: size * .58),
       ),

@@ -19,6 +19,7 @@ import '../../widgets/format.dart';
 import 'music_play.dart';
 import 'playlist_io.dart';
 import 'music_widgets.dart';
+import '../../widgets/k_overlays.dart';
 
 void openAlbum(BuildContext context, MusicIndex index, MusicAlbum album) =>
     Navigator.of(context).push(
@@ -88,7 +89,7 @@ Future<void> showTrackMenu(
   MusicTrack track,
 ) async {
   final l = context.l10n;
-  final choice = await showDialog<String>(
+  final choice = await showKDialog<String>(
     context: context,
     builder: (context) => SimpleDialog(
       title: Text(track.title, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -142,7 +143,7 @@ Future<void> showAddToMusicPlaylist(
   if (!context.mounted) return;
   final l = context.l10n;
   final name = TextEditingController();
-  final chosen = await showDialog<Object>(
+  final chosen = await showKDialog<Object>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(l.musicAddToPlaylist),

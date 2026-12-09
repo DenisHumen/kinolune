@@ -15,6 +15,7 @@ import 'dart:io' show Platform;
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlassSettings;
 import 'package:pa_library/pa_library.dart'
     show FileEntry, FileOutcome, FilesError, FilesException, NameConflict;
 
@@ -22,12 +23,14 @@ import '../l10n/l10n.dart';
 import '../platform/form_factor.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
 import '../widgets/cards.dart';
 import 'files_controller.dart';
 import 'files_dialogs.dart';
 import 'file_size.dart';
 import 'files_trash_screen.dart';
 import 'uploads_panel.dart';
+import '../widgets/k_overlays.dart';
 
 /// Picks local files to upload: `media` (gallery: photos and videos) or
 /// any file. Tests replace it.
@@ -205,7 +208,7 @@ class _FilesScreenState extends State<FilesScreen> {
       return _upload(media: false);
     }
     final l = context.l10n;
-    final media = await showModalBottomSheet<bool>(
+    final media = await showKSheet<bool>(
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -311,7 +314,7 @@ class _FilesScreenState extends State<FilesScreen> {
     final progress = ValueNotifier<double?>(null);
     final task = 'tr-${DateTime.now().microsecondsSinceEpoch}';
     final l = context.l10n;
-    final dialog = showDialog<void>(
+    final dialog = showKDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
@@ -416,7 +419,12 @@ class _FilesScreenState extends State<FilesScreen> {
         icon: Icons.error_outline,
         title: l.filesTitle,
         message: filesErrorText(l, _error!),
-        action: OutlinedButton(onPressed: _load, child: Text(l.filesRetry)),
+        action: KButton(
+          primary: true,
+          icon: Icons.refresh,
+          onPressed: _load,
+          label: l.filesRetry,
+        ),
       );
     } else if (entries == null) {
       body = const Center(child: CircularProgressIndicator());
@@ -448,9 +456,7 @@ class _FilesScreenState extends State<FilesScreen> {
     }
     return Scaffold(
       key: const ValueKey('files-page'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         leading: IconButton(
           key: const ValueKey('files-back'),
           tooltip: l.commonBack,
@@ -566,8 +572,8 @@ class _FilesScreenState extends State<FilesScreen> {
     final Widget row = Draggable<FileEntry>(
       data: e,
       feedback: Material(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(8),
+        color: PaGlassSettings.schemeOf(context).regular.fallback,
+        borderRadius: BorderRadius.circular(KDensity.of(context).controlRadius),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
@@ -594,7 +600,9 @@ class _FilesScreenState extends State<FilesScreen> {
             color: candidates.isEmpty
                 ? null
                 : KColors.accent.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(
+              KDensity.of(context).controlRadius,
+            ),
           ),
           child: row,
         ),
@@ -671,7 +679,7 @@ class _Crumbs extends StatelessWidget {
         children: [
           for (final (i, (name, path)) in crumbs.indexed) ...[
             if (i > 0)
-              const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
+              Icon(Icons.chevron_right, size: 18, color: KColors.textTertiary),
             _crumb(context, name, path, i == crumbs.length - 1),
           ],
         ],

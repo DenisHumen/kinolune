@@ -21,6 +21,7 @@ import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_service.dart';
 import '../../widgets/focusable.dart';
 import 'twitch_widgets.dart';
+import '../../widgets/k_overlays.dart';
 
 /// The follow button of [channel]: on the channel page, in the live card
 /// menu and in the players.
@@ -132,7 +133,7 @@ Future<void> followOnTwitch(
   final l = context.l10n;
   final name = channel.displayName;
   if (unfollow) {
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const ValueKey('twitch-unfollow-dialog'),

@@ -13,6 +13,7 @@ import '../../widgets/focusable.dart';
 import '../../widgets/undo_snack.dart';
 import 'music_pages.dart';
 import 'playlist_io.dart';
+import '../../widgets/k_overlays.dart';
 
 String smartFieldLabel(AppLocalizations l, SmartField f) => switch (f) {
   SmartField.genre => l.musicSmartFieldGenre,
@@ -50,7 +51,7 @@ Future<SmartPlaylist?> editSmartPlaylist(
   SmartPlaylist? initial,
 }) async {
   final store = Services.read(context).smartPlaylists;
-  final result = await showDialog<SmartPlaylist>(
+  final result = await showKDialog<SmartPlaylist>(
     context: context,
     builder: (_) => _SmartEditor(
       initial:

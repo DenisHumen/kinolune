@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
 
 import '../branding.dart';
 import '../errors/error_view.dart';
@@ -24,11 +25,13 @@ import '../widgets/availability_status.dart';
 import '../widgets/secret_storage_text.dart' show secretFallbackWhy;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
+import '../widgets/long_press_menu.dart';
 import '../widgets/scan_status.dart';
 import 'add_source_dialog.dart';
 import 'file_browser_screen.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'smb_setup.dart';
+import '../widgets/k_overlays.dart';
 
 class SourcesScreen extends StatefulWidget {
   const SourcesScreen({super.key, this.checkOnOpen = true});
@@ -74,7 +77,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
-  void _showError(SourceException e) => showDialog<void>(
+  void _showError(SourceException e) => showKDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
       content: SizedBox(
@@ -185,9 +188,10 @@ class _SourcesScreenState extends State<SourcesScreen> {
                         runSpacing: 12,
                         children: [
                           KButton(
+                            key: const ValueKey('sources-add'),
                             label: l.addSourceTitle,
                             icon: Icons.add,
-                            primary: sources.isEmpty,
+                            primary: true,
                             onPressed: () => showAddSourceDialog(context),
                           ),
                           // UI-042: what was found on the network, with a
@@ -227,37 +231,38 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: KColors.stroke),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: KColors.textSecondary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(text, style: theme.textTheme.bodySmall),
-                if (details case final d? when d.isNotEmpty)
-                  ErrorDetails(details: d),
-              ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: PaGlass(
+        level: PaGlassLevel.thin,
+        borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: KColors.textSecondary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(text, style: theme.textTheme.bodySmall),
+                  if (details case final d? when d.isNotEmpty)
+                    ErrorDetails(details: d),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
 enum _Online { online, offline, noAccess, unknown, checking, scanning }
+
+enum _SourceAction { rescan, check, speed, edit, remove }
 
 class _SourceCard extends StatelessWidget {
   const _SourceCard({
@@ -325,7 +330,6 @@ class _SourceCard extends StatelessWidget {
     ];
 
     final p = services.scanProgress;
-    final canScan = !services.scanning;
     bool pickFolder(String error) =>
         source.type == SourceType.smb &&
         manager.canBrowseSmb &&
@@ -335,14 +339,13 @@ class _SourceCard extends StatelessWidget {
           SourceErrorCode.notADirectory,
         }.contains(classifySourceMessage(error));
 
-    return Container(
-      margin: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: KColors.bgElevated,
-        borderRadius: BorderRadius.circular(d.panelRadius * .75),
-        border: Border.all(color: KColors.stroke),
-      ),
+    // DSN-030: a glass card; one visible action (browse the files), the
+    // rest in the UI-063 menu behind «Ещё» — also on a right click or a
+    // long press anywhere on the card.
+    final card = PaGlass(
+      level: PaGlassLevel.regular,
+      borderRadius: BorderRadius.circular(d.panelRadius),
+      padding: EdgeInsets.all(d.isTv ? 14 : 16),
       child: FocusTraversalGroup(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -350,7 +353,20 @@ class _SourceCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SourceTypeIcon(source.type, color: KColors.textSecondary),
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: KColors.overlay(.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: SourceTypeIcon(
+                    source.type,
+                    size: 22,
+                    color: KColors.textPrimary,
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -364,7 +380,7 @@ class _SourceCard extends StatelessWidget {
                       ),
                       Text(
                         sourceTypeLabel(l, source.type),
-                        style: theme.textTheme.labelSmall,
+                        style: theme.textTheme.bodySmall,
                       ),
                       // UI-034: personal media (and music) is marked.
                       SourceContentMark(sourceId: source.id),
@@ -405,13 +421,18 @@ class _SourceCard extends StatelessWidget {
                   );
                 },
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             for (final line in lines)
-              Text(
-                line,
-                style: theme.textTheme.bodySmall,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              Padding(
+                padding: const EdgeInsets.only(left: 52, bottom: 2),
+                child: Text(
+                  line,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: KColors.textSecondary,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             if (rawError != null) ...[
               const SizedBox(height: 8),
@@ -450,7 +471,7 @@ class _SourceCard extends StatelessWidget {
               const SizedBox(height: 10),
               ScanStatusView(progress: p),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -461,35 +482,11 @@ class _SourceCard extends StatelessWidget {
                   icon: Icons.folder_open_outlined,
                   onPressed: () => openFileBrowser(context, source),
                 ),
-                if (source.type.indexable)
-                  KButton(
-                    label: l.sourcesRescan,
-                    icon: Icons.sync,
-                    onPressed: canScan
-                        ? () => services.scan(sourceId: source.id)
-                        : null,
-                  ),
                 KButton(
-                  label: l.sourcesCheck,
-                  icon: Icons.network_check,
-                  onPressed: checking ? null : onCheck,
-                ),
-                if (manager.canSpeedTest)
-                  KButton(
-                    label: l.sourcesSpeedTest,
-                    icon: Icons.speed,
-                    onPressed: () => _speedTest(context),
-                  ),
-                if (manager.canEdit)
-                  KButton(
-                    label: l.sourcesEdit,
-                    icon: Icons.edit_outlined,
-                    onPressed: () => showEditSourceDialog(context, source),
-                  ),
-                KButton(
-                  label: l.settingsRemove,
-                  icon: Icons.delete_outline,
-                  onPressed: services.scanning ? null : () => _remove(context),
+                  key: ValueKey('source-more-${source.id}'),
+                  label: l.commonMore,
+                  icon: Icons.more_horiz,
+                  onPressed: () => _menu(context),
                 ),
               ],
             ),
@@ -497,6 +494,98 @@ class _SourceCard extends StatelessWidget {
         ),
       ),
     );
+    return Padding(
+      padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
+      child: GestureDetector(
+        behavior: HitTestBehavior.deferToChild,
+        onSecondaryTapUp: (e) => _menu(context, origin: e.globalPosition),
+        onLongPressStart: (e) => _menu(context, origin: e.globalPosition),
+        child: card,
+      ),
+    );
+  }
+
+  /// The card's menu (UI-063): rescan, check, speed test, edit, remove.
+  Future<void> _menu(BuildContext context, {Offset? origin}) async {
+    final services = Services.read(context);
+    final manager = services.sourceManager;
+    final l = context.l10n;
+    final chosen = await showLongPressMenu<_SourceAction>(
+      context,
+      label: source.name,
+      origin: origin,
+      preview: LongPressMenuPreview(
+        aspectRatio: 3,
+        art: ColoredBox(
+          color: KColors.overlay(.06),
+          child: Center(
+            child: SourceTypeIcon(
+              source.type,
+              size: 40,
+              color: KColors.textSecondary,
+            ),
+          ),
+        ),
+        title: source.name,
+        subtitle: sourceTypeLabel(l, source.type),
+      ),
+      sections: [
+        [
+          if (source.type.indexable)
+            LongPressMenuAction(
+              value: _SourceAction.rescan,
+              key: const ValueKey('source-menu-rescan'),
+              icon: Icons.sync,
+              label: l.sourcesRescan,
+              enabled: !services.scanning,
+            ),
+          LongPressMenuAction(
+            value: _SourceAction.check,
+            key: const ValueKey('source-menu-check'),
+            icon: Icons.network_check,
+            label: l.sourcesCheck,
+            enabled: !checking,
+          ),
+          if (manager.canSpeedTest)
+            LongPressMenuAction(
+              value: _SourceAction.speed,
+              key: const ValueKey('source-menu-speed'),
+              icon: Icons.speed,
+              label: l.sourcesSpeedTest,
+            ),
+        ],
+        [
+          if (manager.canEdit)
+            LongPressMenuAction(
+              value: _SourceAction.edit,
+              key: const ValueKey('source-menu-edit'),
+              icon: Icons.edit_outlined,
+              label: l.sourcesEdit,
+            ),
+          LongPressMenuAction(
+            value: _SourceAction.remove,
+            key: const ValueKey('source-menu-remove'),
+            icon: Icons.delete_outline,
+            label: l.settingsRemove,
+            enabled: !services.scanning,
+            destructive: true,
+          ),
+        ],
+      ],
+    );
+    if (chosen == null || !context.mounted) return;
+    switch (chosen) {
+      case _SourceAction.rescan:
+        unawaited(services.scan(sourceId: source.id));
+      case _SourceAction.check:
+        onCheck();
+      case _SourceAction.speed:
+        await _speedTest(context);
+      case _SourceAction.edit:
+        await showEditSourceDialog(context, source);
+      case _SourceAction.remove:
+        await _remove(context);
+    }
   }
 
   /// `file:///a/b` (how the core stores folders) as a native path.
@@ -542,7 +631,7 @@ class _SourceCard extends StatelessWidget {
   Future<void> _remove(BuildContext context) async {
     final l = context.l10n;
     final services = Services.read(context);
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.settingsRemoveSourceTitle),
@@ -567,7 +656,7 @@ class _SourceCard extends StatelessWidget {
     }
   }
 
-  Future<void> _speedTest(BuildContext context) => showDialog<void>(
+  Future<void> _speedTest(BuildContext context) => showKDialog<void>(
     context: context,
     builder: (_) => SpeedTestDialog(source: source),
   );
@@ -596,7 +685,7 @@ class _StatusChip extends StatelessWidget {
     final l = context.l10n;
     final theme = Theme.of(context);
     final (text, color) = switch (state) {
-      _Online.online => (l.sourcesStatusOnline, const Color(0xFF4CAF7A)),
+      _Online.online => (l.sourcesStatusOnline, KColors.statusOk),
       _Online.offline => (l.sourcesStatusOffline, theme.colorScheme.error),
       _Online.noAccess => (l.sourcesStatusNoAccess, theme.colorScheme.error),
       _Online.unknown => (l.sourcesStatusUnknown, KColors.textTertiary),
@@ -606,10 +695,10 @@ class _StatusChip extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 150),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: color),
+          color: color.withValues(alpha: .14),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -621,7 +710,9 @@ class _StatusChip extends StatelessWidget {
                 text,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(color: color),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: KColors.textPrimary,
+                ),
               ),
             ),
           ],

@@ -23,6 +23,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlassSettings;
 
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
@@ -35,6 +36,7 @@ import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
 import 'server_compat_notice.dart';
+import '../widgets/k_overlays.dart';
 
 /// Steps of the setup after the server answered.
 enum ServerSetupStep { owner, folders, scan }
@@ -125,7 +127,7 @@ IconData serverFolderKindIcon(ServerFolderKind k) => switch (k) {
 Future<ServerFolderKind?> askServerFolderKind(
   BuildContext context,
   String name,
-) => showDialog<ServerFolderKind>(
+) => showKDialog<ServerFolderKind>(
   context: context,
   builder: (context) {
     final l = context.l10n;
@@ -915,10 +917,14 @@ class _ServerFolderPickerState extends State<ServerFolderPicker> {
     ];
     // A Material, not a DecoratedBox: the rows' ink shows on it.
     return Material(
-      color: KColors.bgElevated,
+      color: PaGlassSettings.schemeOf(context).regular.fallback,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: KColors.stroke),
+        borderRadius: BorderRadius.circular(
+          KDensity.of(context).panelRadius * .75,
+        ),
+        side: BorderSide(
+          color: PaGlassSettings.schemeOf(context).regular.highlight,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -1308,8 +1314,10 @@ class _FoundServerRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: KColors.bgElevated.withValues(alpha: .92),
-          borderRadius: BorderRadius.circular(16),
+          color: PaGlassSettings.schemeOf(context).regular.fallback,
+          borderRadius: BorderRadius.circular(
+            KDensity.of(context).panelRadius * .75,
+          ),
           border: Border.all(
             color: setup ? theme.colorScheme.primary : KColors.stroke,
           ),
