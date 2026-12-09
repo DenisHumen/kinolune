@@ -12,6 +12,7 @@ import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/plus/plus_availability.dart';
 import 'package:kinolune/plus/plus_store.dart';
+import 'package:kinolune/plus/plus_store_button.dart';
 import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
@@ -21,12 +22,14 @@ import 'package:pa_purchases/pa_purchases.dart';
 import 'support/test_app.dart';
 
 const _backend = KinoluneEndpoints.api;
+const _sandboxBackend = 'https://api-sandbox.${KinoluneEndpoints.domain}';
 
 final _account = find.byKey(const ValueKey('kinolune-plus-account'));
 final _badge = find.byKey(const ValueKey('kinolune-plus-badge'));
 final _sandbox = find.byKey(const ValueKey('kinolune-plus-sandbox'));
 final _open = find.byKey(const ValueKey('kinolune-plus-open'));
 final _get = find.byKey(const ValueKey('kinolune-plus-get'));
+final _restore = find.byKey(const ValueKey('kinolune-plus-restore'));
 
 PlusAvailability _availability({
   String url = _backend,
@@ -98,6 +101,7 @@ void main() {
           ),
           releaseBuild: true,
           modeDefine: 'live',
+          tokenKeysDefine: 'key0',
         ),
         isEmpty,
       );
@@ -105,18 +109,77 @@ void main() {
         String url = _backend,
         String apple = 'appl_x',
         bool release = true,
+        String keys = 'key0,key1',
       }) => plusConfigProblems(
         mode: PlusMode.live,
         accountUrl: url,
         billing: StoreBillingConfig(appleApiKey: apple),
         releaseBuild: release,
         modeDefine: 'live',
+        tokenKeysDefine: keys,
       );
+      expect(live(), isEmpty);
+      expect(live(url: '$_backend/'), isEmpty);
       expect(live(release: false), isNotEmpty);
       expect(live(url: 'http://127.0.0.1:8080'), isNotEmpty);
       expect(live(url: 'https://example.org'), isNotEmpty);
       expect(live(url: ''), isNotEmpty);
       expect(live(apple: 'test_abc'), isNotEmpty);
+      // Exactly the live API host: a test backend on another subdomain of
+      // our domain, a port or credentials are not live.
+      expect(live(url: _sandboxBackend), isNotEmpty);
+      expect(live(url: 'https://${KinoluneEndpoints.domain}'), isNotEmpty);
+      expect(live(url: '$_backend:8443'), isNotEmpty);
+      // Without the backend's token keys, entitlements bought on the site or
+      // another device would never arrive.
+      expect(live(keys: ''), isNotEmpty);
+      expect(live(keys: ' , '), isNotEmpty);
+    });
+
+    test('a sandbox build never talks to the live backend', () {
+      for (final release in [false, true]) {
+        expect(
+          plusConfigProblems(
+            mode: PlusMode.sandbox,
+            accountUrl: _backend,
+            releaseBuild: release,
+            modeDefine: 'sandbox',
+          ),
+          isNotEmpty,
+        );
+      }
+      expect(
+        plusConfigProblems(
+          mode: PlusMode.sandbox,
+          accountUrl: _sandboxBackend,
+          releaseBuild: true,
+          modeDefine: 'sandbox',
+        ),
+        isEmpty,
+      );
+    });
+
+    test('a release build with a backend must name its mode', () {
+      // A forgotten KINOLUNE_PLUS_MODE=live must not sell under the
+      // "no money is charged" note.
+      expect(
+        plusConfigProblems(
+          mode: PlusMode.sandbox,
+          accountUrl: _sandboxBackend,
+          releaseBuild: true,
+          modeDefine: '',
+        ),
+        isNotEmpty,
+      );
+      expect(
+        plusConfigProblems(
+          mode: PlusMode.sandbox,
+          accountUrl: '',
+          releaseBuild: true,
+          modeDefine: '',
+        ),
+        isEmpty,
+      );
     });
 
     test('a typo in the mode or an insecure backend turns Kinolune+ off', () {
@@ -241,16 +304,46 @@ void main() {
         ),
       );
       expect(_account, findsOneWidget);
+      expect(_badge, findsWidgets);
 
       plusAvailability.remoteEnabled = false;
       await t.pump();
-      expect(_account, findsNothing);
+      // Selling is gone; the account stays, so a paid user can sign in.
       expect(_badge, findsNothing);
       expect(_sandbox, findsNothing);
+      expect(_open, findsNothing);
+      expect(_get, findsNothing);
+      expect(_account, findsOneWidget);
 
       plusAvailability.remoteEnabled = true;
       await t.pump();
+      expect(_badge, findsWidgets);
+    });
+
+    testWidgets('kill-switch without a local grant: sign-in and restore stay', (
+      t,
+    ) async {
+      // A new device, a reinstall or a sign-out: no grant here yet, but the
+      // user has paid. The kill-switch must not lock them out.
+      plusAvailability = _availability(remote: false);
+      debugPlusBillingFactory = FakePurchaseBackend.new;
+      await t.pumpWidget(
+        _host(
+          const Column(
+            children: [KinolunePlusBadge(), KinolunePlusAccountSlot()],
+          ),
+        ),
+      );
       expect(_account, findsOneWidget);
+      expect(_open, findsNothing);
+      expect(_get, findsNothing);
+      expect(_badge, findsNothing);
+      expect(_sandbox, findsNothing);
+      if (plusStoreBillingForPaywall() != null) {
+        expect(_restore, findsOneWidget);
+      } else {
+        expect(_restore, findsNothing);
+      }
     });
 
     testWidgets('kill-switch with a subscription: account stays, no buying', (
@@ -271,11 +364,6 @@ void main() {
       expect(_sandbox, findsNothing);
       expect(_badge, findsNothing);
       expect(plusEntitlements.allows('cloud_sync'), isTrue);
-
-      // The subscription ends: the place goes away with it.
-      plusEntitlements.clear();
-      await t.pump();
-      expect(_account, findsNothing);
     });
   });
 
@@ -285,7 +373,9 @@ void main() {
       ('desktop', FormFactor.desktop, const Size(1280, 800)),
       ('TV', FormFactor.tv, const Size(1920, 1080)),
     ]) {
-      testWidgets('$name: shown on sale, hidden by the kill-switch', (t) async {
+      testWidgets('$name: shown on sale, selling hidden by the kill-switch', (
+        t,
+      ) async {
         setSurface(t, size);
         plusAvailability = _availability(remote: true);
         debugPlusBillingFactory = () => null;
@@ -299,10 +389,12 @@ void main() {
 
         plusAvailability.remoteEnabled = false;
         await settle(t, 2);
-        expect(_account, findsNothing);
+        // No selling anywhere; the account stays for sign-in and restore.
+        expect(_account, findsOneWidget);
         expect(_open, findsNothing);
         expect(_get, findsNothing);
-        expect(find.textContaining('Kinolune+'), findsNothing);
+        expect(_badge, findsNothing);
+        expect(_sandbox, findsNothing);
 
         _active(DateTime.now().add(const Duration(days: 30)));
         await settle(t, 2);

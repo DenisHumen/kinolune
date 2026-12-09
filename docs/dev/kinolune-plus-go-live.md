@@ -20,9 +20,11 @@ Kinolune+ продаётся, только когда выполнены **вс�
 Режимы:
 
 - **`sandbox`** (по умолчанию везде: сборки разработчиков, CI, превью). Paddle sandbox, StoreKit sandbox / TestFlight, тестировщики лицензий Google Play, RevenueCat Test Store. Сайт принимает только клиентский токен Paddle `test_…` и пишет «Тестовый режим». Приложение под кнопками пишет «Тестовый режим: деньги не списываются».
-- **`live`** — настоящие деньги. Сайт принимает только токен `live_…` и падает при сборке, если не заданы оба id цен и обе подписи цен. Приложение в `live` требует релизную сборку, наш HTTPS-бэкенд на `kinolune.com` и боевые (не `test_…`) ключи RevenueCat. Иначе Kinolune+ не показывается вовсе: неверная комбинация ничего не продаёт.
+- **`live`** — настоящие деньги. Сайт принимает только токен `live_…` и падает при сборке, если не заданы оба id цен и обе подписи цен. Приложение в `live` требует релизную сборку, **ровно** живой бэкенд `https://api.kinolune.com` (тестовый бэкенд на другом поддомене не подходит), непустой `KINOLUNE_PLUS_TOKEN_KEYS` (без ключей права, купленные на сайте или на другом устройстве, не дойдут) и боевые (не `test_…`) ключи RevenueCat. Иначе Kinolune+ не показывается вовсе: неверная комбинация ничего не продаёт.
+- Обратное тоже закрыто: сборка `sandbox` с адресом живого бэкенда Kinolune+ не показывает, а релизная сборка с адресом бэкенда **обязана** явно задать `KINOLUNE_PLUS_MODE` — забытое `live` выключает Kinolune+, а не продаёт за настоящие деньги под надписью «деньги не списываются».
+- Режим приложения и сайта сверяются при оплате: приложение передаёт свой режим странице оплаты (`#…&mode=…`), и страница не откроет Paddle, если он не совпадает с её режимом. Тестовая сборка не заплатит на живом сайте, живая — на тестовом.
 
-Аварийный выключатель: флаг `plus.enabled` → `false` (или kill-switch по версии/платформе). Кнопки покупки исчезают без релиза и без перезапуска. **Оплаченные подписки при этом продолжают работать**, у оплативших остаётся строка аккаунта, чтобы управлять подпиской.
+Аварийный выключатель: флаг `plus.enabled` → `false` (или kill-switch по версии/платформе). Кнопки покупки, пейвол и значок «Kinolune+» исчезают без релиза и без перезапуска. **Оплаченные подписки при этом продолжают работать.** Строка аккаунта остаётся у всех (сборка с бэкендом), а в store-сборках рядом — «Восстановить покупки» (без кнопки покупки): оплативший на новом устройстве, после переустановки или выхода из аккаунта может войти и вернуть подписку. Флаг управляет только продажей.
 
 Цены живут **только в кабинетах** Paddle, App Store Connect и Google Play и меняются там без релиза. В коде их нет: подписи цен на сайте — тоже переменные сборки.
 
@@ -79,11 +81,11 @@ Paddle — продавец для покупателя (merchant of record): о
    - `app.kinolune.plus.annual`, базовый план 1 год, **$19,99**.
 
    Региональные цены — автоматическая конвертация Play или вручную. Пробный период — оффер в кабинете, по решению владельца.
-3. **RTDN (Real-time developer notifications).** В Google Cloud проекта, связанного с Play Console:
-   - создать тему Pub/Sub (например, `play-rtdn`), дать сервисному аккаунту Play (`google-play-developer-notifications@system.gserviceaccount.com`) право публиковать в неё;
-   - в Play Console → Monetization setup → указать эту тему;
-   - подписка для RevenueCat — по его инструкции (RevenueCat подключает свою подписку к той же теме);
-   - наша **push-подписка** на ту же тему: endpoint `https://api.kinolune.com/v1/webhooks/google`, включена аутентификация (OIDC-токен) от отдельного сервисного аккаунта, audience — свой; audience → `KINOLUNE_CLOUD_GOOGLE_PUSH_AUDIENCE`, e-mail этого сервисного аккаунта → `KINOLUNE_CLOUD_GOOGLE_PUSH_EMAIL`.
+3. **RTDN (Real-time developer notifications).** В Play Console можно указать **только одну** тему Pub/Sub. Поэтому тему создаёт RevenueCat, а мы подписываемся на неё же (сверить с актуальной инструкцией RevenueCat «Google Real-Time Developer Notifications» перед настройкой):
+   - в RevenueCat → приложение Google Play → Google developer notifications → «Connect to Google» (нужен сервисный аккаунт из п. 4): RevenueCat создаёт тему в GCP-проекте этого сервисного аккаунта и показывает её id;
+   - в Play Console → Monetization setup → Real-time developer notifications → вставить **этот** id темы, «Send test notification» — событие должно появиться в RevenueCat;
+   - свою тему (`play-rtdn` и т. п.) **не** создавать и в Play Console не указывать — иначе RevenueCat перестанет получать события;
+   - наша **push-подписка** на тему RevenueCat (в том же GCP-проекте): endpoint `https://api.kinolune.com/v1/webhooks/google`, включена аутентификация (OIDC-токен) от отдельного сервисного аккаунта, audience — свой; audience → `KINOLUNE_CLOUD_GOOGLE_PUSH_AUDIENCE`, e-mail этого сервисного аккаунта → `KINOLUNE_CLOUD_GOOGLE_PUSH_EMAIL`.
 4. **Play Developer API.** Сервисный аккаунт с доступом к финансовым данным и управлению заказами в Play Console (Users and permissions), его JSON → `KINOLUNE_CLOUD_GOOGLE_SERVICE_ACCOUNT_FILE`; тот же тип доступа выдать RevenueCat по его инструкции. Пакет приложения → `KINOLUNE_CLOUD_GOOGLE_PACKAGE`, id товаров → `KINOLUNE_CLOUD_GOOGLE_PRODUCT_IDS`.
 5. **Вход Google.** Google Cloud → OAuth consent screen (домен `kinolune.com` подтверждён в Search Console), OAuth-клиенты Android, iOS и Web; redirect URI веб-клиента — `https://api.kinolune.com/v1/auth/google/browser/callback`. Web client id → `KINOLUNE_CLOUD_GOOGLE_WEB_CLIENT_ID` и define сборки `KINOLUNE_GOOGLE_CLIENT_ID`; его secret → `KINOLUNE_CLOUD_GOOGLE_WEB_CLIENT_SECRET`; все наши client id → `KINOLUNE_CLOUD_GOOGLE_AUDIENCES`.
 6. Для тестов sandbox — License testing (тестировщики лицензий) и внутренний трек.
@@ -96,7 +98,7 @@ Paddle — продавец для покупателя (merchant of record): о
 4. **Offering** `default` с пакетами `$rc_monthly` и `$rc_annual`.
 5. **Webhook:** Integrations → Webhooks → URL `https://api.kinolune.com/v1/webhooks/revenuecat`, заголовок Authorization — длинное случайное значение → `KINOLUNE_CLOUD_REVENUECAT_AUTH`. Отдельный вебхук для sandbox-событий — на тестовый бэкенд.
 6. **Ключи.**
-   - Публичные SDK-ключи (`appl_…`, `goog_…`) → секреты окружения `store` в GitHub: `KINOLUNE_REVENUECAT_APPLE_KEY`, `KINOLUNE_REVENUECAT_GOOGLE_KEY` (в сборку — как `--dart-define`). Ключи Test Store (`test_…`) — только для sandbox: живая сборка с ними не покажет Kinolune+.
+   - Публичные SDK-ключи (`appl_…`, `goog_…`) попадают в store-сборку как `--dart-define=KINOLUNE_REVENUECAT_APPLE_KEY=…` и `--dart-define=KINOLUNE_REVENUECAT_GOOGLE_KEY=…`. **Конвейера store-сборок пока нет** (раздел 7, «Store-сборки»). Ключи Test Store (`test_…`) — только для sandbox: живая сборка с ними не покажет Kinolune+. Ключи `appl_…`/`goog_…` в sandbox-сборке допустимы (TestFlight и тестировщики лицензий Google платят тестово), но такую сборку нельзя выпускать в продакшн сторов: для продакшна — только `KINOLUNE_PLUS_MODE=live`.
    - Секретный REST-ключ (v2) → `KINOLUNE_CLOUD_REVENUECAT_API_KEY`.
 7. Пересылка уведомлений Apple на наш бэкенд — раздел 3.4.
 
@@ -127,12 +129,29 @@ Paddle — продавец для покупателя (merchant of record): о
 | `PADDLE_PRICE_ANNUAL`, `PADDLE_PRICE_MONTHLY` | id цен (`pri_…`) | цены sandbox-аккаунта | живые цены |
 | `PLUS_PRICE_ANNUAL`, `PLUS_PRICE_MONTHLY` | подписи цен на странице | `$19.99`, `$1.99` | `$19.99`, `$1.99` |
 | `KINOLUNE_ACCOUNT_URL` | адрес бэкенда в релизных сборках | адрес тестового бэкенда | `https://api.kinolune.com` |
-| `KINOLUNE_PLUS_MODE` | режим приложения | `sandbox` (или пусто) | `live` |
+| `KINOLUNE_PLUS_MODE` | режим приложения | `sandbox` (обязательно, если задан `KINOLUNE_ACCOUNT_URL`: релизная сборка без явного режима Kinolune+ не покажет) | `live` |
 | `KINOLUNE_PLUS_TOKEN_KEYS` | публичные ключи токенов прав (Ed25519, base64url, через запятую) | ключ тестового бэкенда | ключ живого бэкенда |
 
 Сайт публикуется одним набором переменных: пока они в режиме `sandbox`, на сайте тестовая оплата. Переключение на `live` — смена этих переменных и перезапуск `linux-repo.yml`.
 
-**Секреты окружения `store` в GitHub:** `KINOLUNE_REVENUECAT_APPLE_KEY`, `KINOLUNE_REVENUECAT_GOOGLE_KEY`, `KINOLUNE_GOOGLE_CLIENT_ID`, а также ключи подписи и публикации сторов из [secrets.md](secrets.md).
+`KINOLUNE_ACCOUNT_URL`, `KINOLUNE_PLUS_MODE` и `KINOLUNE_PLUS_TOKEN_KEYS` читает `release-app.yml` — он собирает **только full-флейвор** (GitHub Releases, Linux, Windows, macOS вне App Store). Для этих сборок канал оплаты — Paddle на сайте.
+
+**Store-сборки (App Store, Google Play).** Конвейера для них в репозитории **ещё нет**: ни один workflow не собирает store-флейвор для публикации и не читает ключи RevenueCat. Он появится в задачах PKG-012 (TestFlight) и PKG-011 (Google Play); там ключи RevenueCat положить в секреты окружения `store` в GitHub (`KINOLUNE_REVENUECAT_APPLE_KEY`, `KINOLUNE_REVENUECAT_GOOGLE_KEY`, `KINOLUNE_GOOGLE_CLIENT_ID`) вместе с ключами подписи и публикации из [secrets.md](secrets.md). До этого store-сборку владелец собирает вручную, передав те же define, что и `release-app.yml`, плюс store-флейвор и ключи RevenueCat (значения — из кабинетов, в репозиторий не попадают):
+
+```sh
+cd clients/flutter/app
+# iPhone/iPad: flutter build ipa; Android: flutter build appbundle
+flutter build ipa --release \
+  --dart-define=KINOLUNE_FLAVOR=store \
+  --dart-define=KINOLUNE_ACCOUNT_URL=… \
+  --dart-define=KINOLUNE_PLUS_MODE=live \
+  --dart-define=KINOLUNE_PLUS_TOKEN_KEYS=… \
+  --dart-define=KINOLUNE_REVENUECAT_APPLE_KEY=… \
+  --dart-define=KINOLUNE_REVENUECAT_GOOGLE_KEY=… \
+  --dart-define=KINOLUNE_GOOGLE_CLIENT_ID=…
+```
+
+Нативная часть store-флейвора (`CARGO_KINOLUNE_FLAVOR=store`) — как в `flavors.yml`. Пока конвейеров PKG-011/PKG-012 нет, каналы App Store и Google Play включаются вручную; Paddle (full-сборки и сайт) от них не зависит.
 
 **Секреты кластера бэкенда** (Kubernetes secrets, по отдельному набору для sandbox и live; полный список — README бэкенда):
 
@@ -146,7 +165,13 @@ Paddle — продавец для покупателя (merchant of record): о
 
 **Офлайн у владельца:** ключ подписи удалённого конфига (minisign), ключи `.p8` Apple и JSON сервисных аккаунтов до загрузки в секреты.
 
-> Сейчас бэкенд принимает только `KINOLUNE_CLOUD_ENV=sandbox`. Живой режим бэкенда (отдельные адреса API Paddle и App Store, учёт только боевых событий RevenueCat) включается отдельной задачей в репозитории бэкенда до шага 9.
+> **Живого режима бэкенда пока нет:** бэкенд (приватный репозиторий) принимает только `KINOLUNE_CLOUD_ENV=sandbox`. Этот PR серверную часть оплаты не меняет. До шага 9 отдельной задачей в репозитории бэкенда нужно сделать и проверить:
+> - живой режим со своими секретами и **раздельными базами** sandbox и live, отдельные адреса API Paddle и App Store, учёт только боевых событий RevenueCat;
+> - проверку подлинности всех вебхуков: подпись Paddle (`Paddle-Signature`), JWS Apple (цепочка до корня Apple), заголовок Authorization RevenueCat, OIDC-токен Google Pub/Sub (audience и e-mail сервисного аккаунта);
+> - идемпотентность и защиту от повторов: дедупликация по id события, порядок событий;
+> - возвраты, отмену, льготный период и billing retry — права выключаются и включаются по событиям каждого канала.
+>
+> Пока это не сделано и не проверено, утверждения раздела 10 о поведении прав (п. 3–6) — **ожидаемое** поведение, которое проверка и должна подтвердить.
 
 ## 8. Документы для юриста
 
@@ -164,10 +189,10 @@ Paddle — продавец для покупателя (merchant of record): о
 
 Когда разделы 2–8 сделаны и sandbox-проверка (раздел 10) прошла:
 
-1. Бэкенд: развернуть живой экземпляр со своими секретами, `api.kinolune.com` отвечает, вебхуки всех четырёх источников доходят (в кабинетах Paddle, RevenueCat и Google есть кнопки «отправить тестовое событие»).
+1. Бэкенд: живой режим сделан и проверен (врезка в конце раздела 7); развернуть живой экземпляр со своими секретами, `api.kinolune.com` отвечает, вебхуки всех четырёх источников доходят (в кабинетах Paddle, RevenueCat и Google есть кнопки «отправить тестовое событие»).
 2. Переменные репозитория → значения столбца «Live» (раздел 7).
 3. Сайт: перезапустить `linux-repo.yml` (`gh workflow run linux-repo.yml --ref main`). Сборка сама откажется публиковать живую страницу с тестовым токеном или без цен.
-4. Приложение: выпустить релиз (`release-app.yml`) и store-сборки с этими переменными. В живом режиме под кнопками нет надписи «Тестовый режим».
+4. Приложение: выпустить релиз (`release-app.yml`, full-сборки → Paddle). Store-сборки — вручную или конвейером PKG-011/PKG-012 (раздел 7, «Store-сборки»), с `KINOLUNE_PLUS_MODE=live`. В живом режиме под кнопками нет надписи «Тестовый режим».
 5. Удалённый конфиг: в `tools/remote-config/remote-config.next.json` поставить `"plus.enabled": true`, перенести в `config/remote-config.json`, увеличить `serial`, подписать и опубликовать ([remote-config.md](remote-config.md)). Через несколько минут у пользователей новых сборок появятся кнопки покупки.
 
 Остановить продажу срочно: `"plus.enabled": false` (или kill-switch `plus.enabled` по версии и платформе), новая `serial`, подпись. Оплаченное продолжает работать.
@@ -182,8 +207,8 @@ Paddle — продавец для покупателя (merchant of record): о
 2. Купить месячный план. Сумма в листе стора или оверлее Paddle — $1,99 (или региональная цена).
 3. В течение минуты Kinolune+ в приложении активен («Kinolune+ активна, продлится …»), значок «Kinolune+» у платных функций пропал, платные функции доступны.
 4. На **втором устройстве** того же аккаунта (другая платформа) Kinolune+ тоже активен — после входа или «Обновить статус».
-5. Аварийный выключатель: опубликовать конфиг с `"plus.enabled": false` → кнопки покупки исчезли, подписка и функции остались; вернуть `true`.
-6. Отменить подписку (App Store — Настройки → Подписки; Google Play — «Платежи и подписки»; Paddle — ссылка управления подпиской из письма Paddle). Права остаются до конца периода и выключаются после него. Для немедленной проверки в Paddle — полный возврат в кабинете: права выключаются сразу.
+5. Аварийный выключатель: опубликовать конфиг с `"plus.enabled": false` → кнопки покупки исчезли, подписка и функции остались; на третьем устройстве (или после выхода и входа) вход в аккаунт и «Восстановить покупки» возвращают подписку; вернуть `true`.
+6. Отменить подписку (App Store — Настройки → Подписки; Google Play — «Платежи и подписки»; Paddle — ссылка управления подпиской из письма Paddle). Права остаются до конца периода и выключаются после него. Для немедленной проверки в Paddle — полный возврат в кабинете: права должны выключиться сразу (событие `adjustment.*`; если нет — это ошибка живого режима бэкенда, продажи не включать).
 7. Записать результат в [test-catalog.md](../qa/test-catalog.md) (строка PLUS-14) с датой.
 
 Когда все три канала прошли — отметить SUB-035 в ROADMAP.

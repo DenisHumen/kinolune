@@ -8,8 +8,9 @@
 // by the release workflow pass `live`, together with the live backend and
 // the live RevenueCat keys. A build whose settings contradict its mode
 // (a live build on a test backend or with a RevenueCat Test Store key, a
-// live mode outside a release build) shows no Kinolune+ at all: a wrong
-// combination never sells anything (see [plusConfigProblems]).
+// live mode outside a release build, a sandbox build on the live backend, a
+// release build with a backend but no explicit mode) shows no Kinolune+ at
+// all: a wrong combination never sells anything (see [plusConfigProblems]).
 //
 // Visibility — two independent switches, both needed:
 //   1. the build has an account backend (`KINOLUNE_ACCOUNT_URL`,
@@ -28,6 +29,7 @@ import 'package:pa_purchases/pa_purchases.dart';
 import '../account/account_backend.dart';
 import '../config.dart';
 import '../endpoints.dart';
+import 'plus_token.dart';
 
 /// Payment mode of this build.
 enum PlusMode {
@@ -49,29 +51,59 @@ const kPlusEnabledFlag = 'plus.enabled';
 PlusMode plusModeOf(String define) =>
     define.trim() == 'live' ? PlusMode.live : PlusMode.sandbox;
 
+/// Whether [url] is exactly the live backend, [KinoluneEndpoints.api]
+/// (HTTPS, same host, no port or credentials; any path).
+bool isLivePlusBackend(Uri? url) {
+  if (url == null) return false;
+  final live = Uri.parse(KinoluneEndpoints.api);
+  var host = url.host.toLowerCase();
+  if (host.endsWith('.')) host = host.substring(0, host.length - 1);
+  return url.scheme == 'https' &&
+      url.userInfo.isEmpty &&
+      !url.hasPort &&
+      host == live.host;
+}
+
 /// What contradicts [mode] in this build's settings; empty = consistent.
 /// Messages are for logs and tests, not for users.
+///
+/// Both directions are closed (SUB-035 review):
+/// - live needs a release build, exactly the live backend
+///   ([KinoluneEndpoints.api] — not a test backend on another subdomain),
+///   the backend's token keys (without them entitlements bought on the site
+///   or on another device never arrive) and no RevenueCat Test Store key;
+/// - sandbox never talks to the live backend, and a release build with a
+///   backend must name its mode explicitly — a forgotten
+///   `KINOLUNE_PLUS_MODE=live` turns Kinolune+ off instead of selling for
+///   real money under a "no money is charged" note.
 List<String> plusConfigProblems({
   required PlusMode mode,
   required String accountUrl,
   StoreBillingConfig billing = const StoreBillingConfig(),
   bool releaseBuild = kReleaseMode,
   String modeDefine = kPlusModeDefine,
+  String tokenKeysDefine = kPlusTokenKeysDefine,
 }) {
   final problems = <String>[];
   final d = modeDefine.trim();
   if (d.isNotEmpty && d != 'sandbox' && d != 'live') {
     problems.add('KINOLUNE_PLUS_MODE must be sandbox or live, not "$d"');
   }
+  final hasUrl = accountUrl.trim().isNotEmpty;
   final url = Uri.tryParse(accountUrl.trim());
-  if (accountUrl.trim().isNotEmpty &&
-      (url == null || !HttpAccountBackend.isAllowedBase(url))) {
+  if (hasUrl && (url == null || !HttpAccountBackend.isAllowedBase(url))) {
     problems.add('KINOLUNE_ACCOUNT_URL must be HTTPS (HTTP only on loopback)');
+  }
+  if (hasUrl && releaseBuild && d.isEmpty) {
+    problems.add('a release build with a backend must set KINOLUNE_PLUS_MODE');
   }
   if (mode == PlusMode.live) {
     if (!releaseBuild) problems.add('live payments need a release build');
-    if (url == null || !KinoluneEndpoints.isOurs(url)) {
-      problems.add('live payments need our HTTPS backend on the domain');
+    if (!hasUrl || !isLivePlusBackend(url)) {
+      problems.add('live payments need exactly the live backend (api host)');
+    }
+    if (plusTokenKeys(tokenKeysDefine).isEmpty) {
+      problems.add('live payments need KINOLUNE_PLUS_TOKEN_KEYS');
     }
     for (final key in [billing.appleApiKey, billing.googleApiKey]) {
       // RevenueCat's Test Store keys never take real money.
@@ -79,6 +111,8 @@ List<String> plusConfigProblems({
         problems.add('live payments cannot use a RevenueCat Test Store key');
       }
     }
+  } else if (isLivePlusBackend(url)) {
+    problems.add('a sandbox build cannot use the live backend');
   }
   return problems;
 }

@@ -13,6 +13,7 @@ export function checkoutModeErrors(html, mode) {
   const pageMode = attr(html, 'data-mode');
   const token = attr(html, 'data-token');
   const badge = html.includes('id="plus-sandbox"');
+  if (!html.includes('id="msg-wrong-mode"')) errors.push('page lacks the app/site mode guard (msg-wrong-mode)');
   if (pageMode !== mode) errors.push(`built for mode "${pageMode}", expected "${mode}"`);
   if (mode === 'live') {
     if (env !== 'production') errors.push(`live page must use Paddle production (data-env="${env}")`);

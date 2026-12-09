@@ -86,9 +86,10 @@ test('a price id must look like Paddle\'s', () => {
   );
 });
 
-const page = ({ env, mode, token, badge }) =>
+const page = ({ env, mode, token, badge, guard = true }) =>
   `<section id="checkout" data-env="${env}" data-mode="${mode}" data-token="${token}">` +
   (badge ? '<p class="badge" id="plus-sandbox">Test mode</p>' : '') +
+  (guard ? '<template id="msg-wrong-mode">Other mode</template>' : '') +
   '</section>';
 
 test('the built page check passes a consistent page in both modes', () => {
@@ -103,4 +104,11 @@ test('the built page check catches a token or badge of the wrong mode', () => {
   assert.ok(checkoutModeErrors(page({ env: 'production', mode: 'live', token: liveToken, badge: true }), 'live').length);
   assert.ok(checkoutModeErrors(page({ env: 'sandbox', mode: 'sandbox', token: sandboxToken, badge: true }), 'live').length);
   assert.ok(checkoutModeErrors(page({ env: 'sandbox', mode: 'live', token: liveToken, badge: false }), 'live').length);
+});
+
+test('the built page check requires the app/site mode guard', () => {
+  assert.ok(
+    checkoutModeErrors(page({ env: 'sandbox', mode: 'sandbox', token: '', badge: true, guard: false }), 'sandbox')
+      .some((e) => /mode guard/.test(e)),
+  );
 });

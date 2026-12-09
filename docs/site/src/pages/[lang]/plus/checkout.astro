@@ -5,7 +5,10 @@
 // SITE_PLUS_MODE picks Paddle's sandbox (default) or live payments (SUB-035).
 //
 // The full desktop app opens this page as
-//   …/plus/checkout/#plan=annual&link=<one-time account-link token>
+//   …/plus/checkout/#plan=annual&mode=sandbox&link=<one-time account-link token>
+// `mode` is the app build's payment mode; the page opens Paddle only when it
+// equals its own (data-mode), so a sandbox app never pays on the live site
+// and a live app never pays on a sandbox page (SUB-035).
 // The fragment never reaches the host; the script reads it, removes it from
 // the address bar and hands the token to Paddle as custom_data, from where
 // the backend's webhook (SUB-024) maps the purchase to the account.
@@ -59,6 +62,7 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
     <p class="muted small">{t('plus.free')}</p>
     <p class="muted small">{t('plus.privacy')}</p>
     <template id="msg-no-link">{t('plus.noLink')}</template>
+    <template id="msg-wrong-mode">{t('plus.wrongMode')}</template>
     <template id="msg-failed">{t('plus.failed')}</template>
     <template id="msg-done">{t('plus.done')}</template>
   </section>
@@ -86,6 +90,13 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
         // A purchase that cannot be tied to an account is not offered.
         pay.disabled = true;
         say('msg-no-link');
+        return;
+      }
+      if (params.get('mode') !== root.dataset.mode) {
+        // The link token comes from the backend of the app's mode; paying in
+        // another mode would charge without granting (or grant without money).
+        pay.disabled = true;
+        say('msg-wrong-mode');
         return;
       }
 

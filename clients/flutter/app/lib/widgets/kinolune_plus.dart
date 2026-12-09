@@ -12,14 +12,16 @@
 // (store_payments.dart, LEGAL-008).
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_purchases/pa_purchases.dart';
 
 import '../account/account_controller.dart';
 import '../account/account_screen.dart';
 import '../billing/plus_checkout.dart';
 import '../branding.dart';
 import '../l10n/l10n.dart';
+import '../plus/account_bound_billing.dart';
 import '../plus/plus_availability.dart';
-import '../plus/plus_entitlements.dart';
+import '../plus/plus_purchase_controller.dart';
 import '../plus/plus_store.dart';
 import '../plus/plus_store_button.dart';
 import '../services/app_services.dart';
@@ -49,10 +51,6 @@ bool get kinolunePlusActive =>
 /// `kPlusFeatures`); false where entitlements do not work in this build.
 bool kinolunePlusAllows(String feature) =>
     kinolunePlusActive && plusEntitlements.allows(feature);
-
-/// Whether this user has a Kinolune+ grant now (store or our backend).
-bool get _hasGrant =>
-    kinolunePlusActive && plusEntitlements.value.source != PlusGrantSource.none;
 
 /// The "Kinolune+" label next to a feature that needs our backend. Shown
 /// only after the launch and only while the feature is not [entitled]
@@ -100,8 +98,11 @@ class KinolunePlusName extends StatelessWidget {
 }
 
 /// Where the account and the subscription live in Settings and About.
-/// Builds nothing while Kinolune+ is not on sale, except for a user who has
-/// a subscription (the account row only, SUB-035). On sale: a row that opens the
+/// Builds nothing without a backend for the build's payment mode. With one
+/// but with selling stopped by the remote flag (SUB-035): the account row
+/// (signing in on a new device or after a reinstall brings back what was
+/// paid for) and, in store builds, "Restore purchases" — never a purchase
+/// button, price or upsell badge. On sale: a row that opens the
 /// cloud account screen (SUB-010) and, below it, the purchase buttons — in
 /// store builds with the store's billing the button to the paywall
 /// (SUB-016, [PlusStoreButton]); in full builds with a signed-in account the
@@ -121,11 +122,12 @@ class KinolunePlusAccountSlot extends StatelessWidget {
   );
 
   Widget _build(BuildContext context) {
-    // SUB-035: on sale — the account and the purchase buttons; sale stopped
-    // by the remote kill-switch — only the account of a user who has paid
-    // (to manage or cancel the subscription), never a purchase button.
+    // SUB-035: on sale — the account and the purchase buttons. Sale stopped
+    // by the remote kill-switch — still the account and restoring store
+    // purchases: the flag never takes away what was paid for, also on a new
+    // device or after signing out (ADR-0233; stores require restore).
     final selling = _launched;
-    if (!selling && !_hasGrant) return const SizedBox.shrink();
+    if (!selling && !kinolunePlusActive) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
     return Padding(
       key: const ValueKey('kinolune-plus-account'),
@@ -164,6 +166,11 @@ class KinolunePlusAccountSlot extends StatelessWidget {
                 ],
               ),
             ),
+          if (!selling)
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: _RestorePlusButton(),
+            ),
           if (selling && plusAvailability.sandbox)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -175,6 +182,52 @@ class KinolunePlusAccountSlot extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// "Restore purchases" while selling is stopped (store builds with the
+/// store's billing only; nothing elsewhere). Restores through the same
+/// account-bound billing as the paywall, so restored purchases are claimed
+/// for the signed-in cloud account too.
+class _RestorePlusButton extends StatefulWidget {
+  const _RestorePlusButton();
+
+  @override
+  State<_RestorePlusButton> createState() => _RestorePlusButtonState();
+}
+
+class _RestorePlusButtonState extends State<_RestorePlusButton> {
+  bool _busy = false;
+
+  Future<void> _restore(PurchaseBackend billing) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final l = context.l10n;
+    final c = plusController(accountBoundBilling(context, billing));
+    setState(() => _busy = true);
+    try {
+      await c.restore();
+    } finally {
+      c.dispose();
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final text = switch (c.notice) {
+      PlusNotice.restored => l.plusPaywallRestored,
+      PlusNotice.nothingToRestore => l.plusPaywallNothingToRestore,
+      _ => l.plusPaywallErrorStore,
+    };
+    messenger?.showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final billing = plusStoreBillingForPaywall();
+    if (billing == null) return const SizedBox.shrink();
+    return TextButton(
+      key: const ValueKey('kinolune-plus-restore'),
+      onPressed: _busy ? null : () => _restore(billing),
+      child: Text(context.l10n.plusPaywallRestore),
     );
   }
 }
