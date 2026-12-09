@@ -64,6 +64,7 @@ import '../twitch/twitch_downloads.dart';
 import '../twitch/twitch_models.dart' show TwitchAccountProfile;
 import '../twitch/twitch_service.dart';
 import '../platform/notice_agent.dart';
+import '../platform/system_transparency.dart';
 import 'anime_db_asset.dart';
 import 'image_cache_control.dart';
 import 'local_profile.dart';
@@ -124,7 +125,9 @@ class AppServices extends ChangeNotifier {
     Haptics? haptics,
     UiSounds? uiSounds,
     Notifier? notifier,
+    SystemTransparency? systemTransparency,
   }) : haptics = haptics ?? Haptics.instance,
+       systemTransparency = systemTransparency ?? SystemTransparency(),
        uiSounds = uiSounds ?? UiSounds.instance,
        _notifierOverride = notifier,
        _filesAppFolderOverride = filesAppFolder,
@@ -152,6 +155,9 @@ class AppServices extends ChangeNotifier {
        systemLocale = systemLocale ?? _platformLocale,
        music =
            music ?? MusicPlayerController(engineFactory: playerEngineFactory) {
+    // DSN-031: the choice or the system flag reaches the glass at once.
+    reduceTransparencyMode.addListener(_applyReduceTransparency);
+    this.systemTransparency.reduce.addListener(_applyReduceTransparency);
     twitch = TwitchService(
       backend: twitchBackend ?? const LocalTwitchBackend(),
       preferences: this.preferences,
@@ -756,9 +762,22 @@ class AppServices extends ChangeNotifier {
   /// can be turned off in Settings.
   final ValueNotifier<bool> sshRsaKeys = ValueNotifier(true);
 
-  /// «Уменьшить прозрачность» (DSN-030): read by `PaGlassSettings` over
-  /// every screen in `app.dart`. Off by default.
+  /// «Уменьшить прозрачность» in effect (DSN-030, DSN-031): the choice
+  /// ([reduceTransparencyMode]) or, «as in the system», the system flag.
+  /// Read by `PaGlassSettings` over every screen in `app.dart`; set it
+  /// through [setReduceTransparencyMode].
   final ValueNotifier<bool> reduceTransparency = ValueNotifier(false);
+
+  /// The «Уменьшить прозрачность» choice (DSN-031): as in the system by
+  /// default.
+  final ValueNotifier<ReduceTransparencyMode> reduceTransparencyMode =
+      ValueNotifier(ReduceTransparencyMode.system);
+
+  /// The system «reduce transparency» flag (iOS, iPadOS, macOS, Windows).
+  final SystemTransparency systemTransparency;
+
+  void _applyReduceTransparency() => reduceTransparency.value =
+      reduceTransparencyMode.value.effective(systemTransparency.reduce.value);
 
   /// Lyrics not found with the track are looked up on LRCLIB (MUS-006).
   /// On by default; off keeps lyrics lookups on the device (privacy).
@@ -1040,8 +1059,10 @@ class AppServices extends ChangeNotifier {
     sourceManager.setSshRsaAllowed(sshRsaKeys.value);
     lyricsOnline.value =
         await preferences.read(Preferences.lyricsOnline) != 'false';
-    reduceTransparency.value =
-        await preferences.read(Preferences.reduceTransparency) == 'true';
+    reduceTransparencyMode.value = ReduceTransparencyMode.fromPreference(
+      await preferences.read(Preferences.reduceTransparency),
+    );
+    await systemTransparency.start();
     haptics.enabled.value =
         await preferences.read(Preferences.hapticsEnabled) != 'false';
     haptics.intensity.value = HapticIntensity.fromName(
@@ -1632,13 +1653,11 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.lyricsOnline, value ? null : 'false');
   }
 
-  /// «Уменьшить прозрачность» (DSN-030); the glass changes at once.
-  Future<void> setReduceTransparency(bool value) async {
-    reduceTransparency.value = value;
-    await preferences.write(
-      Preferences.reduceTransparency,
-      value ? 'true' : null,
-    );
+  /// «Уменьшить прозрачность» (DSN-030, DSN-031); the glass changes at
+  /// once.
+  Future<void> setReduceTransparencyMode(ReduceTransparencyMode mode) async {
+    reduceTransparencyMode.value = mode;
+    await preferences.write(Preferences.reduceTransparency, mode.preference);
   }
 
   Future<void> setContinuousPlayback(bool value) async {
@@ -2030,6 +2049,11 @@ class AppServices extends ChangeNotifier {
     network?.dispose();
     unawaited(library.stopWatching());
     locale.dispose();
+    reduceTransparencyMode.removeListener(_applyReduceTransparency);
+    systemTransparency.reduce.removeListener(_applyReduceTransparency);
+    systemTransparency.dispose();
+    reduceTransparencyMode.dispose();
+    reduceTransparency.dispose();
     showTwitch.dispose();
     liveNotifications.dispose();
     twitch.dispose();
