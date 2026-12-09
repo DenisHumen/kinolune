@@ -397,18 +397,29 @@ fn segments_are_stored_before_the_rest_of_the_season_is_read() {
     };
     let report = analyze_season(&conn, ffmpeg, &opener, 6, &AnalyzeOptions::default()).unwrap();
     assert_eq!((report.analysed, report.failed), (12, 0));
-    let seen = opener.seen.lock().unwrap().take().expect("a fifth file was opened");
+    let seen = opener
+        .seen
+        .lock()
+        .unwrap()
+        .take()
+        .expect("a fifth file was opened");
     let ms = |s: f64| (s * 1000.0) as u64;
     let op = seen
         .iter()
         .find(|s| s.kind == SkipKind::Intro)
         .expect("opening stored after the first batch");
-    assert!(op.start_ms.abs_diff(ms(eps[5].op().0)) <= TOLERANCE_MS, "{seen:?}");
+    assert!(
+        op.start_ms.abs_diff(ms(eps[5].op().0)) <= TOLERANCE_MS,
+        "{seen:?}"
+    );
     let ed = seen
         .iter()
         .find(|s| s.kind == SkipKind::Credits)
         .expect("ending stored after the first batch");
-    assert!(ed.start_ms.abs_diff(ms(eps[5].ed().0)) <= TOLERANCE_MS, "{seen:?}");
+    assert!(
+        ed.start_ms.abs_diff(ms(eps[5].ed().0)) <= TOLERANCE_MS,
+        "{seen:?}"
+    );
 }
 
 /// Writes the episode as a WAV file.
