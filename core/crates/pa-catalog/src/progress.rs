@@ -174,6 +174,10 @@ fn item_progress(
     })
 }
 
+/// The keys an item's progress may be stored under and the alias texts of
+/// its ops ([`progress_keys`]).
+pub(crate) type ProgressKeys = (Vec<MediaKey>, Vec<String>);
+
 /// Every key the progress of `item` may be stored under (its own keys and
 /// the keys other devices linked to them, SYNC-004) and the aliases that go
 /// with its ops; `None` when it has no key (a show, a file not
@@ -181,7 +185,7 @@ fn item_progress(
 pub(crate) fn progress_keys(
     conn: &Connection,
     item: ItemRef,
-) -> Result<Option<(Vec<MediaKey>, Vec<String>)>, Error> {
+) -> Result<Option<ProgressKeys>, Error> {
     let own = crate::matching::own_keys(conn, item)?;
     if own.is_empty() {
         return Ok(None);

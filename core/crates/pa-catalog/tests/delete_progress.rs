@@ -26,7 +26,11 @@ fn device(dir: &Path, device_id: &str) -> Catalog {
     let root = dir.join("media");
     media(&root, "Movies/The Matrix (1999)/The Matrix (1999).mkv", 2);
     media(&root, "Movies/Arrival 2016.mkv", 5);
-    media(&root, "Shows/Dark/Season 1/Dark.S01E01.Secrets.1080p.mkv", 3);
+    media(
+        &root,
+        "Shows/Dark/Season 1/Dark.S01E01.Secrets.1080p.mkv",
+        3,
+    );
     media(&root, "Shows/Dark/Season 1/Dark.S01E02.Lies.1080p.mkv", 4);
     let cat = Catalog::open(dir.join("db/library.db")).unwrap();
     cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
@@ -92,7 +96,8 @@ fn deleted_media_lose_their_progress_on_every_device() {
         .unwrap();
     a.save_progress(arrival_a, 1_000_000, 6_000_000, 1_000, false)
         .unwrap();
-    a.save_progress(eps_a[0], 0, 3_000_000, 1_000, true).unwrap();
+    a.save_progress(eps_a[0], 0, 3_000_000, 1_000, true)
+        .unwrap();
     a.save_progress(eps_a[1], 900_000, 3_000_000, 1_000, false)
         .unwrap();
     pass(&a, &b);
@@ -138,7 +143,8 @@ fn a_whole_show_clears_the_progress_of_its_episodes() {
     let a = device(da.path(), "phone");
     let b = device(db.path(), "tv");
     let eps_a = episodes(&a);
-    a.save_progress(eps_a[0], 0, 3_000_000, 1_000, true).unwrap();
+    a.save_progress(eps_a[0], 0, 3_000_000, 1_000, true)
+        .unwrap();
     a.save_progress(eps_a[1], 900_000, 3_000_000, 1_000, false)
         .unwrap();
     pass(&a, &b);
