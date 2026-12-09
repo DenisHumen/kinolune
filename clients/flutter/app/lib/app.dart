@@ -298,10 +298,16 @@ class _KinoluneAppState extends State<KinoluneApp> {
       // UI-022: the macOS menu bar; its Ctrl shortcuts on Windows and
       // Linux (not on TV: the remote has no Ctrl). DSN-012: glass settings
       // of the device for every screen.
-      return PaGlassSettings(
+      // DSN-030: «Уменьшить прозрачность» from Settings → Interface turns
+      // the glass opaque and the drifting light off on every screen (the
+      // system high-contrast flag does the same inside PaGlassSettings).
+      return ValueListenableBuilder<bool>(
+        valueListenable: _services.reduceTransparency,
+        builder: (context, reduceTransparency, _) => PaGlassSettings(
         // DSN-030: the glass of the active palette (№12 by default).
         scheme: KColors.glass,
         performance: widget.performance,
+        reduceTransparency: reduceTransparency,
         // DSN-030: PaCard / PaCardHover in the palette and this density.
         child: PaCardTheme(
           style: PaCardStyle(
@@ -420,6 +426,7 @@ class _KinoluneAppState extends State<KinoluneApp> {
               ),
             ),
           ),
+        ),
         ),
       );
     },

@@ -756,6 +756,10 @@ class AppServices extends ChangeNotifier {
   /// can be turned off in Settings.
   final ValueNotifier<bool> sshRsaKeys = ValueNotifier(true);
 
+  /// «Уменьшить прозрачность» (DSN-030): read by `PaGlassSettings` over
+  /// every screen in `app.dart`. Off by default.
+  final ValueNotifier<bool> reduceTransparency = ValueNotifier(false);
+
   /// Lyrics not found with the track are looked up on LRCLIB (MUS-006).
   /// On by default; off keeps lyrics lookups on the device (privacy).
   final ValueNotifier<bool> lyricsOnline = ValueNotifier(true);
@@ -1036,6 +1040,8 @@ class AppServices extends ChangeNotifier {
     sourceManager.setSshRsaAllowed(sshRsaKeys.value);
     lyricsOnline.value =
         await preferences.read(Preferences.lyricsOnline) != 'false';
+    reduceTransparency.value =
+        await preferences.read(Preferences.reduceTransparency) == 'true';
     haptics.enabled.value =
         await preferences.read(Preferences.hapticsEnabled) != 'false';
     haptics.intensity.value = HapticIntensity.fromName(
@@ -1624,6 +1630,15 @@ class AppServices extends ChangeNotifier {
   Future<void> setLyricsOnline(bool value) async {
     lyricsOnline.value = value;
     await preferences.write(Preferences.lyricsOnline, value ? null : 'false');
+  }
+
+  /// «Уменьшить прозрачность» (DSN-030); the glass changes at once.
+  Future<void> setReduceTransparency(bool value) async {
+    reduceTransparency.value = value;
+    await preferences.write(
+      Preferences.reduceTransparency,
+      value ? 'true' : null,
+    );
   }
 
   Future<void> setContinuousPlayback(bool value) async {
