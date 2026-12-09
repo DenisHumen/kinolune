@@ -102,7 +102,7 @@ class PlusAvailability extends ChangeNotifier {
       billing: const StoreBillingConfig.fromEnvironment(),
     );
     if (problems.isNotEmpty && AppConfig.accountBackendUrl.isNotEmpty) {
-      debugPrint('Kinolune+ off: ${problems.join('; ')}');
+      debugPrint('Plus off: ${problems.join('; ')}');
     }
     return PlusAvailability(
       mode: mode,

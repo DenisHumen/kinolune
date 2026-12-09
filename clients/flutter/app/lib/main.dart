@@ -803,7 +803,7 @@ Future<core.CoreRemoteConfig?> _openRemoteConfig(String dataDir) async {
 void _applyPlusConfig(core.CoreRemoteConfig config) {
   final on = config.isEnabled(feature: kPlusEnabledFlag);
   plusAvailability.remoteEnabled = on;
-  debugPrint('Kinolune+ ${on ? 'on sale' : 'not on sale'} (remote config)');
+  debugPrint('Plus ${on ? 'on sale' : 'not on sale'} (remote config)');
 }
 
 /// TWI-004/TWI-014: the native playback path when the signed remote
