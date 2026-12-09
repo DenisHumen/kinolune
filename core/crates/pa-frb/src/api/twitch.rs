@@ -42,6 +42,9 @@ const PROFILE: i64 = 1;
 /// File in the data dir with the user id of the signed-in account (not a
 /// secret: the tokens are in the secret store).
 const ACCOUNT_FILE: &str = "twitch-account";
+/// Present while this device shares its Twitch sign-in with a family
+/// (written by `CoreTwitchAuthSync::reconcile`, BUG-108).
+pub(crate) const FAMILY_FILE: &str = "twitch-family";
 
 /// What went wrong; Dart receives it as an exception.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +55,11 @@ pub enum TwitchErrorKind {
     SignedOut,
     /// The sign-in expired: sign in again.
     ReauthRequired,
+    /// Another of the user's devices refreshed the shared sign-in and its
+    /// new pair has not arrived yet (TWI-045): not a network error; the app
+    /// says so and offers to sign in again. After the grace the call
+    /// answers [`TwitchErrorKind::ReauthRequired`] (BUG-108).
+    AwaitingSync,
     /// The user declined on twitch.tv/activate.
     LoginDenied,
     /// The sign-in code expired before it was confirmed.
@@ -76,7 +84,7 @@ pub enum TwitchErrorKind {
 pub struct TwitchApiError {
     pub kind: TwitchErrorKind,
     /// `kind` as a stable code (CORE-009): `not_configured`, `signed_out`,
-    /// `reauth_required`, `login_denied`, `login_expired`, `network`,
+    /// `reauth_required`, `awaiting_sync`, `login_denied`, `login_expired`, `network`,
     /// `rate_limited`, `twitch`, `database`, `invalid`, `restricted`.
     pub code: String,
     pub message: String,
@@ -98,6 +106,7 @@ fn twitch_code(kind: TwitchErrorKind) -> &'static str {
         K::NotConfigured => "not_configured",
         K::SignedOut => "signed_out",
         K::ReauthRequired => "reauth_required",
+        K::AwaitingSync => "awaiting_sync",
         K::LoginDenied => "login_denied",
         K::LoginExpired => "login_expired",
         K::Network => "network",
@@ -135,8 +144,10 @@ impl From<tw::Error> for TwitchApiError {
 impl From<tw::AuthError> for TwitchApiError {
     fn from(e: tw::AuthError) -> Self {
         let kind = match &e {
-            // A family device's new pair is on its way (TWI-045): retry.
-            tw::AuthError::Transport(_) | tw::AuthError::AwaitingSync => TwitchErrorKind::Network,
+            tw::AuthError::Transport(_) => TwitchErrorKind::Network,
+            // A family device's new pair is on its way (TWI-045); BUG-108:
+            // never reported as "no connection".
+            tw::AuthError::AwaitingSync => TwitchErrorKind::AwaitingSync,
             tw::AuthError::NotSignedIn => TwitchErrorKind::SignedOut,
             tw::AuthError::ReauthRequired => TwitchErrorKind::ReauthRequired,
             tw::AuthError::AccessDenied => TwitchErrorKind::LoginDenied,
@@ -719,6 +730,24 @@ impl CoreTwitch {
     }
 
     // ----- sign-in ---------------------------------------------------------
+
+    /// Background work (the Android live check, BUG-108): when this device
+    /// shares the Twitch sign-in with its family, do not spend the shared
+    /// refresh token here, where no family hook can hand the new pair to
+    /// the other devices; a call that would need a refresh answers
+    /// `awaiting_sync`. Returns whether the refresh is held.
+    #[frb(sync)]
+    pub fn hold_shared_refresh(&self) -> bool {
+        let shared = self
+            .data_dir
+            .as_ref()
+            .is_some_and(|d| d.join(FAMILY_FILE).exists());
+        if let (true, Some(Api::Signed(api))) = (shared, &self.api) {
+            api.auth().hold_refresh_without_sync(true);
+            return true;
+        }
+        false
+    }
 
     /// Whether Helix is configured (a client id): sign-in is possible.
     #[frb(sync)]

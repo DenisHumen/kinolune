@@ -26,9 +26,11 @@
 //!   ask the user to sign in again.
 //! - **Validate** on start and hourly ([`TwitchAuth::validate_if_due`]), as
 //!   Twitch requires from apps that use OAuth.
-//! - **Minimal scopes**: [`DEFAULT_SCOPES`]; [`SCOPE_WRITE_CHAT`] only when
-//!   the user enables sending chat messages, [`SCOPE_CLIPS_EDIT`] only on the
-//!   first "Clip" press (TWI-040).
+//! - **One sign-in for follows and chat (BUG-108)**: [`DEFAULT_SCOPES`]
+//!   asks for the followed channels, reading chat and sending chat messages
+//!   in the first Device Code sign-in, so chat works without a second
+//!   authorisation (owner 2026-12-09, ADR-NNNN). [`SCOPE_CLIPS_EDIT`] is still
+//!   asked only on the first "Clip" press (TWI-040).
 //!
 //! - **Family devices (TWI-045, ADR-0205).** With a [`TokenSync`] hook the
 //!   pair is shared with the user's own paired devices over `pa-sync`,
@@ -38,8 +40,19 @@
 //!   race: the loser gets `invalid_grant`, takes the newest pair of the
 //!   family and retries; while the family has not delivered it yet it
 //!   answers [`AuthError::AwaitingSync`] for up to
-//!   [`AuthConfig::peer_grace`] before asking to sign in again. Still never
-//!   in clear text anywhere but the OS secret store and memory.
+//!   [`AuthConfig::peer_grace`] before asking to sign in again. The start
+//!   of that wait is stored with the pair, so a restart does not start it
+//!   again (BUG-108). Still never in clear text anywhere but the OS secret
+//!   store and memory.
+//! - **A pair the family missed (BUG-108).** A refresh whose publish did
+//!   not go out (no family key yet, a process without the hook) leaves
+//!   this device with a newer pair than the family's register. The family's
+//!   older pair never replaces it ([`TwitchAuth::adopt`] answers
+//!   [`Adoption::KeptLocal`] and hands the local pair out again), a pair
+//!   another process of this device stored is picked up
+//!   ([`TwitchAuth::reload_stored`]), and a process without the hook may be
+//!   told not to spend the shared refresh token at all
+//!   ([`TwitchAuth::hold_refresh_without_sync`]).
 //! - **A device removed from the family (BUG-045).** It has opened the
 //!   shared pair before, so a new family key alone does not lock it out:
 //!   the first remaining device rotates the pair ([`TwitchAuth::rotate`]),
@@ -70,12 +83,14 @@ pub const DEFAULT_ID_BASE_URL: &str = "https://id.twitch.tv/oauth2";
 pub const SCOPE_READ_FOLLOWS: &str = "user:read:follows";
 /// Read chat as the user (EventSub `channel.chat.message`, TWI-010).
 pub const SCOPE_READ_CHAT: &str = "user:read:chat";
-/// Send chat messages; request only when the user turns sending on.
+/// Send chat messages; part of [`DEFAULT_SCOPES`] since BUG-108 (accounts
+/// signed in before ask for it once with an upgrade sign-in).
 pub const SCOPE_WRITE_CHAT: &str = "user:write:chat";
 /// Make clips of live streams (TWI-040); request on the first "Clip" press.
 pub const SCOPE_CLIPS_EDIT: &str = "clips:edit";
-/// Scopes requested by default.
-pub const DEFAULT_SCOPES: &[&str] = &[SCOPE_READ_FOLLOWS, SCOPE_READ_CHAT];
+/// Scopes requested by the first sign-in: follows and the whole chat, so
+/// one sign-in is enough (BUG-108).
+pub const DEFAULT_SCOPES: &[&str] = &[SCOPE_READ_FOLLOWS, SCOPE_READ_CHAT, SCOPE_WRITE_CHAT];
 /// Refresh the access token when less than this is left.
 pub const REFRESH_MARGIN: Duration = Duration::from_secs(10 * 60);
 /// How often Twitch wants an app to validate its token.
@@ -83,6 +98,10 @@ pub const VALIDATE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// How long a device whose refresh token another family device spent waits
 /// for that device's new pair before asking to sign in again (TWI-045).
 pub const PEER_GRACE: Duration = Duration::from_secs(2 * 60);
+/// A local pair counts as newer than the family's only when it was
+/// obtained this much later: clocks of two devices may differ a little,
+/// a refresh comes hours after the pair it replaces (BUG-108).
+pub const NEWER_SLACK: Duration = Duration::from_secs(10 * 60);
 
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 /// Extra wait Twitch asks for on `slow_down` (RFC 8628 §3.5).
@@ -114,7 +133,10 @@ pub enum AuthError {
     ReauthRequired,
     /// Another of the user's devices refreshed the shared pair and its new
     /// pair has not arrived yet (TWI-045): try again in a moment; after
-    /// [`AuthConfig::peer_grace`] this becomes [`AuthError::ReauthRequired`].
+    /// [`AuthConfig::peer_grace`] (counted across restarts, BUG-108) this
+    /// becomes [`AuthError::ReauthRequired`]. Also the answer of a process
+    /// told not to refresh the shared pair without the family hook
+    /// ([`TwitchAuth::hold_refresh_without_sync`]). Not a network error.
     #[error("waiting for the Twitch sign-in from another device")]
     AwaitingSync,
     /// Any other answer of the identity service.
@@ -238,6 +260,14 @@ struct Tokens {
     scopes: Vec<String>,
     user_id: String,
     login: String,
+    /// Unix seconds when Twitch handed out the pair (0: unknown, a pair
+    /// stored before BUG-108). Orders pairs of the family.
+    obtained_at: u64,
+    /// Unix seconds since when the refresh token is known to be spent by
+    /// another device and its new pair has not arrived (BUG-108: kept in
+    /// the store so a restart does not restart the wait). Local only:
+    /// never in the shared payload.
+    awaiting_since: Option<u64>,
 }
 
 impl Tokens {
@@ -267,11 +297,23 @@ impl Tokens {
             scopes: stored.scopes,
             user_id: stored.user_id,
             login: stored.login,
+            obtained_at: stored.obtained_at,
+            awaiting_since: stored.awaiting_since,
         }
+    }
+
+    /// Obtained clearly later than `other`. A pair without a time (stored
+    /// by a version before BUG-108) is never older: mixed families keep
+    /// the old "the family's pair wins" rule.
+    fn newer_than(&self, other: &Tokens) -> bool {
+        other.obtained_at != 0
+            && self.obtained_at > other.obtained_at.saturating_add(NEWER_SLACK.as_secs())
     }
 }
 
-fn stored_json(tokens: &Tokens) -> AuthResult<String> {
+/// The JSON of the secret store; `local` adds what only this device keeps
+/// (the start of a wait for the family), never part of a shared payload.
+fn stored_json(tokens: &Tokens, local: bool) -> AuthResult<String> {
     serde_json::to_string(&StoredRef {
         v: STORED_VERSION,
         access_token: tokens.access.secret(),
@@ -280,6 +322,8 @@ fn stored_json(tokens: &Tokens) -> AuthResult<String> {
         scopes: &tokens.scopes,
         user_id: &tokens.user_id,
         login: &tokens.login,
+        obtained_at: tokens.obtained_at,
+        awaiting_since: if local { tokens.awaiting_since } else { None },
     })
     .map_err(|_| AuthError::Decode("tokens".to_owned()))
 }
@@ -327,7 +371,7 @@ impl SharedTokens {
 
     /// The pair as the bytes to seal (the JSON of the secret store).
     pub fn to_payload(&self) -> AuthResult<SecretString> {
-        stored_json(&self.tokens).map(SecretString::new)
+        stored_json(&self.tokens, false).map(SecretString::new)
     }
 
     /// A pair from opened bytes of another device. The tokens are
@@ -335,7 +379,9 @@ impl SharedTokens {
     pub fn from_payload(payload: &[u8]) -> AuthResult<Self> {
         let stored: Stored = serde_json::from_slice(payload)
             .map_err(|_| AuthError::Decode("shared tokens".to_owned()))?;
-        let tokens = Tokens::from_stored(stored);
+        let mut tokens = Tokens::from_stored(stored);
+        // Another device's wait is not ours.
+        tokens.awaiting_since = None;
         tokens.register();
         Ok(Self { tokens })
     }
@@ -345,8 +391,11 @@ impl SharedTokens {
 /// implements it over `pa_sync::twitch_auth`; calls must not block long
 /// (they run on the async workers).
 pub trait TokenSync: Send + Sync {
-    /// This device has a new pair (sign-in or refresh): share it.
-    fn publish(&self, tokens: &SharedTokens);
+    /// This device has a new pair (sign-in or refresh): share it. `true`
+    /// when it went out (recorded for the family); `false` (no family key
+    /// yet, the database failed) keeps it pending:
+    /// [`TwitchAuth::publish_pending`] hands it out again (BUG-108).
+    fn publish(&self, tokens: &SharedTokens) -> bool;
     /// The newest pair the family knows for `user_id`, if any.
     fn latest(&self, user_id: &str) -> Option<SharedTokens>;
 }
@@ -360,6 +409,9 @@ struct StoredRef<'a> {
     scopes: &'a [String],
     user_id: &'a str,
     login: &'a str,
+    obtained_at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    awaiting_since: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -372,6 +424,10 @@ struct Stored {
     user_id: String,
     #[serde(default)]
     login: String,
+    #[serde(default)]
+    obtained_at: u64,
+    #[serde(default)]
+    awaiting_since: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -409,9 +465,21 @@ struct ErrorBody {
 struct State {
     tokens: Option<Tokens>,
     validated_at: Option<SystemTime>,
-    /// Since when the refresh token is spent by another device and its
-    /// new pair has not arrived (TWI-045).
-    spent_since: Option<SystemTime>,
+    /// The current pair was made here (sign-in, refresh) and the family
+    /// hook did not take it (BUG-108).
+    unpublished: bool,
+}
+
+/// What [`TwitchAuth::adopt`] did with a pair of the family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Adoption {
+    /// Stored and used from now on.
+    Taken,
+    /// This device already uses that pair.
+    Same,
+    /// This device's pair is newer (a refresh the family missed): kept and
+    /// handed out to the family again (BUG-108).
+    KeptLocal,
 }
 
 /// What Twitch says about the refresh token of the pair before a
@@ -454,6 +522,8 @@ pub struct TwitchAuth {
     state: Mutex<State>,
     refresh_lock: tokio::sync::Mutex<()>,
     sync: Mutex<Option<Arc<dyn TokenSync>>>,
+    /// Do not spend the shared refresh token without the family hook.
+    hold_refresh: std::sync::atomic::AtomicBool,
 }
 
 impl std::fmt::Debug for TwitchAuth {
@@ -491,6 +561,7 @@ impl TwitchAuth {
             state: Mutex::new(State::default()),
             refresh_lock: tokio::sync::Mutex::new(()),
             sync: Mutex::new(None),
+            hold_refresh: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -628,15 +699,13 @@ impl TwitchAuth {
             },
             user_id: validation.user_id,
             login: validation.login,
+            obtained_at: self.unix_now(),
+            awaiting_since: None,
         };
         self.persist(&tokens).await?;
         let account = tokens.account();
         self.replace(Some(tokens.clone()));
-        {
-            let mut state = self.lock();
-            state.validated_at = Some(self.clock.now());
-            state.spent_since = None;
-        }
+        self.lock().validated_at = Some(self.clock.now());
         self.publish(&tokens);
         Ok(Some(account))
     }
@@ -836,20 +905,76 @@ impl TwitchAuth {
     }
 
     /// Takes a pair another family device published: stores it and uses it
-    /// from now on. The same pair again changes nothing (`Ok(false)`).
-    /// Waits for a running refresh, so it never undoes it.
-    pub async fn adopt(&self, shared: SharedTokens) -> AuthResult<bool> {
+    /// from now on. The same pair again changes nothing
+    /// ([`Adoption::Same`]). Waits for a running refresh, so it never undoes
+    /// it; and a local pair of the same account that is clearly newer (a
+    /// refresh whose publish did not reach the family) is kept and handed
+    /// out again instead ([`Adoption::KeptLocal`], BUG-108).
+    pub async fn adopt(&self, shared: SharedTokens) -> AuthResult<Adoption> {
         let _guard = self.refresh_lock.lock().await;
-        let same = self
-            .lock()
-            .tokens
-            .as_ref()
-            .is_some_and(|t| t.same_pair(&shared.tokens));
-        if same {
-            return Ok(false);
+        let local = self.lock().tokens.clone();
+        if let Some(local) = local {
+            if local.same_pair(&shared.tokens) {
+                return Ok(Adoption::Same);
+            }
+            if local.user_id == shared.tokens.user_id && local.newer_than(&shared.tokens) {
+                self.publish(&local);
+                return Ok(Adoption::KeptLocal);
+            }
         }
         self.install(shared.tokens).await?;
-        Ok(true)
+        Ok(Adoption::Taken)
+    }
+
+    /// Hands the current pair to the family again when its publish did not
+    /// go out (no family key yet, a database error). `true` when it went
+    /// out now (BUG-108).
+    pub fn publish_pending(&self) -> bool {
+        let pending = {
+            let state = self.lock();
+            state.unpublished.then(|| state.tokens.clone()).flatten()
+        };
+        match pending {
+            Some(tokens) if self.token_sync().is_some() => {
+                self.publish(&tokens);
+                !self.lock().unpublished
+            }
+            _ => false,
+        }
+    }
+
+    /// Picks up the pair another process of this device stored meanwhile
+    /// (Android's background live check refreshes on its own): when the
+    /// store holds another pair of the signed-in account, it is used from
+    /// now on. `true` when it changed (BUG-108).
+    pub async fn reload_stored(&self) -> AuthResult<bool> {
+        let _guard = self.refresh_lock.lock().await;
+        let Some(current) = self.lock().tokens.clone() else {
+            return Ok(false);
+        };
+        match self.stored_pair(&current.user_id).await? {
+            // Another pair, not an older one (a refresh of ours whose
+            // store write failed must not be undone).
+            Some(stored)
+                if !stored.same_pair(&current) && stored.obtained_at >= current.obtained_at =>
+            {
+                // Written by another process, which has no family hook.
+                self.replace(Some(stored));
+                self.lock().unpublished = true;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    /// Tells this process not to spend the shared refresh token while no
+    /// family hook is connected: a refresh would hand a new pair to this
+    /// device only and leave the family's devices waiting (BUG-108). For
+    /// background work (the Android live check) on a device with a family;
+    /// such a call answers [`AuthError::AwaitingSync`] instead.
+    pub fn hold_refresh_without_sync(&self, hold: bool) {
+        self.hold_refresh
+            .store(hold, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// "Sign out on this device": deletes the local copy without revoking
@@ -872,18 +997,37 @@ impl TwitchAuth {
     }
 
     fn publish(&self, tokens: &Tokens) {
-        if let Some(sync) = self.token_sync() {
+        let sent = self.token_sync().is_some_and(|sync| {
             sync.publish(&SharedTokens {
                 tokens: tokens.clone(),
-            });
+            })
+        });
+        let mut state = self.lock();
+        if state.tokens.as_ref().is_some_and(|t| t.same_pair(tokens)) {
+            state.unpublished = !sent;
         }
     }
 
     /// Stores and uses a pair of another device.
-    async fn install(&self, tokens: Tokens) -> AuthResult<()> {
+    async fn install(&self, mut tokens: Tokens) -> AuthResult<()> {
+        tokens.awaiting_since = None;
         self.replace(Some(tokens.clone()));
-        self.lock().spent_since = None;
+        self.lock().unpublished = false;
         self.persist(&tokens).await
+    }
+
+    /// The pair the secret store holds for `user_id` (maybe written by
+    /// another process of this device).
+    async fn stored_pair(&self, user_id: &str) -> AuthResult<Option<Tokens>> {
+        let key = secret_key(user_id)?;
+        let Some(value) = self.blocking(move |s| s.get(&key)).await? else {
+            return Ok(None);
+        };
+        let stored: Stored = serde_json::from_str(value.expose())
+            .map_err(|_| AuthError::Decode("stored tokens".to_owned()))?;
+        let tokens = Tokens::from_stored(stored);
+        tokens.register();
+        Ok(Some(tokens))
     }
 
     /// The family's newest pair for the account of `spent`, if it is
@@ -896,13 +1040,25 @@ impl TwitchAuth {
     }
 
     /// The refresh token is spent and the family has nothing newer: wait
-    /// for it a while (with a sync hook), then sign out and ask again.
+    /// for it a while (with a sync hook), then sign out and ask again. The
+    /// start of the wait is stored with the pair, so the grace counts
+    /// across restarts (BUG-108).
     async fn spent(&self, current: &Tokens) -> AuthResult<Tokens> {
         if self.token_sync().is_some() {
-            let now = self.clock.now();
-            let since = *self.lock().spent_since.get_or_insert(now);
-            let waited = now.duration_since(since).unwrap_or(Duration::ZERO);
-            if waited < self.config.peer_grace {
+            let now = self.unix_now();
+            let since = match current.awaiting_since {
+                // A start in the future (the clock went back): start now.
+                Some(since) if since <= now => since,
+                _ => {
+                    let mut waiting = current.clone();
+                    waiting.awaiting_since = Some(now);
+                    self.replace(Some(waiting.clone()));
+                    // Best effort: without the store the wait is per run.
+                    let _ = self.persist(&waiting).await;
+                    now
+                }
+            };
+            if now - since < self.config.peer_grace.as_secs() {
                 return Err(AuthError::AwaitingSync);
             }
         }
@@ -913,23 +1069,49 @@ impl TwitchAuth {
     async fn refresh_if(&self, still_needed: impl Fn(&Tokens) -> bool) -> AuthResult<Tokens> {
         let _guard = self.refresh_lock.lock().await;
         let mut current = self.current()?;
-        // At most: our pair, then the family's newer pair.
-        for _ in 0..2 {
+        // Refresh tokens Twitch refused in this call: each one is tried
+        // once, so at most our pair, the store's and the family's.
+        let mut refused: Vec<SecretString> = Vec::new();
+        loop {
             if !still_needed(&current) {
                 return Ok(current);
             }
+            if self.hold_refresh.load(std::sync::atomic::Ordering::SeqCst)
+                && self.token_sync().is_none()
+            {
+                // Background work: the family's devices would be left with
+                // a spent refresh token (BUG-108).
+                return Err(AuthError::AwaitingSync);
+            }
             match self.refresh_once(&current).await? {
                 Refresh::Fresh(fresh) => return Ok(fresh),
-                Refresh::Spent => match self.newer_from_family(&current) {
-                    Some(newer) => {
-                        self.install(newer.clone()).await?;
-                        current = newer;
+                Refresh::Spent => {
+                    refused.push(current.refresh.clone());
+                    let untried =
+                        |t: &Tokens| !refused.iter().any(|r| r.expose() == t.refresh.expose());
+                    // Another process of this device (the background live
+                    // check) may have refreshed: its pair is in the store.
+                    let stored = self
+                        .stored_pair(&current.user_id)
+                        .await
+                        .ok()
+                        .flatten()
+                        .filter(|t| untried(t));
+                    if let Some(stored) = stored {
+                        self.replace(Some(stored.clone()));
+                        current = stored;
+                        continue;
                     }
-                    None => return self.spent(&current).await,
-                },
+                    match self.newer_from_family(&current).filter(|t| untried(t)) {
+                        Some(newer) => {
+                            self.install(newer.clone()).await?;
+                            current = newer;
+                        }
+                        None => return self.spent(&current).await,
+                    }
+                }
             }
         }
-        self.spent(&current).await
     }
 
     async fn refresh_once(&self, current: &Tokens) -> AuthResult<Refresh> {
@@ -960,11 +1142,12 @@ impl TwitchAuth {
             },
             user_id: current.user_id.clone(),
             login: current.login.clone(),
+            obtained_at: self.unix_now(),
+            awaiting_since: None,
         };
         // The old refresh token is spent: keep the new pair in memory and
         // share it even if the store fails, then report the store error.
         self.replace(Some(fresh.clone()));
-        self.lock().spent_since = None;
         self.publish(&fresh);
         self.persist(&fresh).await?;
         Ok(Refresh::Fresh(fresh))
@@ -995,7 +1178,7 @@ impl TwitchAuth {
 
     async fn persist(&self, tokens: &Tokens) -> AuthResult<()> {
         let key = secret_key(&tokens.user_id)?;
-        let value = SecretString::new(stored_json(tokens)?);
+        let value = SecretString::new(stored_json(tokens, true)?);
         self.blocking(move |s| s.set(&key, &value)).await
     }
 
@@ -1004,7 +1187,7 @@ impl TwitchAuth {
         {
             let mut state = self.lock();
             state.validated_at = None;
-            state.spent_since = None;
+            state.unpublished = false;
         }
         let key = secret_key(&tokens.user_id)?;
         self.blocking(move |s| s.delete(&key)).await.map(|_| ())
@@ -1238,13 +1421,27 @@ mod family_tests {
         assert!(SharedTokens::from_payload(b"{not json").is_err());
     }
 
+    #[test]
+    fn the_wait_for_the_family_stays_on_this_device() {
+        let mut shared = SharedTokens::from_payload(&payload("aaa", "rrr")).unwrap();
+        shared.tokens.awaiting_since = Some(1_764_000_005);
+        let local = stored_json(&shared.tokens, true).unwrap();
+        assert!(local.contains("\"awaiting_since\":1764000005"), "kept in the store");
+        let out = shared.to_payload().unwrap();
+        assert!(!out.expose().contains("awaiting_since"), "never shared");
+        // A payload that carries one (a buggy peer) does not make us wait.
+        let back = SharedTokens::from_payload(local.as_bytes()).unwrap();
+        assert_eq!(back.tokens.awaiting_since, None);
+    }
+
     #[tokio::test]
     async fn adopt_stores_once_and_forget_local_does_not_revoke() {
         let (auth, transport, store) = auth();
         let shared = SharedTokens::from_payload(&payload("aaa", "rrr")).unwrap();
-        assert!(auth.adopt(shared.clone()).await.unwrap());
-        assert!(
-            !auth.adopt(shared.clone()).await.unwrap(),
+        assert_eq!(auth.adopt(shared.clone()).await.unwrap(), Adoption::Taken);
+        assert_eq!(
+            auth.adopt(shared.clone()).await.unwrap(),
+            Adoption::Same,
             "same pair: no-op"
         );
         assert_eq!(auth.export(), Some(shared));
