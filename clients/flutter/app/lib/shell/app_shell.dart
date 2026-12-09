@@ -1078,27 +1078,27 @@ class _SidebarLayout extends StatelessWidget {
                   10 + (isCollapsed ? collapsedWidth : width),
                 );
                 return AnimatedContainer(
-                duration: motion.normal,
-                curve: motion.standard,
-                width: isCollapsed ? collapsedWidth : width,
-                child: PaGlass(
-                  level: PaGlassLevel.thin,
-                  borderRadius: BorderRadius.circular(d.panelRadius),
-                  child: SafeArea(
-                    right: false,
-                    child: ClipRect(
-                      child: LayoutBuilder(
-                        builder: (context, box) => _SidebarPanel(
-                          shell: shell,
-                          iconOnly:
-                              isCollapsed || box.maxWidth < _iconOnlyBelow,
-                          collapsed: isCollapsed,
+                  duration: motion.normal,
+                  curve: motion.standard,
+                  width: isCollapsed ? collapsedWidth : width,
+                  child: PaGlass(
+                    level: PaGlassLevel.thin,
+                    borderRadius: BorderRadius.circular(d.panelRadius),
+                    child: SafeArea(
+                      right: false,
+                      child: ClipRect(
+                        child: LayoutBuilder(
+                          builder: (context, box) => _SidebarPanel(
+                            shell: shell,
+                            iconOnly:
+                                isCollapsed || box.maxWidth < _iconOnlyBelow,
+                            collapsed: isCollapsed,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              );
+                );
               },
             ),
           ),
