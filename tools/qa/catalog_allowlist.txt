@@ -87,6 +87,7 @@ personal-page  # personal media section scaffold
 personal-videos  # scroll view of a personal library
 pin-dots  # PIN pad dots showing how many digits are typed (status)
 player-cursor  # BUG-085: mouse region of the player that hides the cursor with the OSD, not interactive
+poster-plaque-*  # DSN-030: content of the TV poster plaque per title (crossfade key), cited as LIB-66
 profile-section-parental  # section container in the profile editor
 profile-section-pin  # section container in the profile editor
 review-sample-path  # file path text on the review page

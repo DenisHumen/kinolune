@@ -10,6 +10,8 @@ import 'dart:async';
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart'
+    show PaAnimatedSwap, PaGlass, PaGlassLevel;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -25,13 +27,17 @@ import '../shell/breakpoints.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/alphabet_scrubber.dart';
 import '../widgets/artwork.dart';
+import '../widgets/card_preview.dart' show KItemPreview;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/glass_pill.dart';
 import '../widgets/watched_art.dart';
 import 'library_item_menu.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'routes.dart';
+
+export '../widgets/glass_pill.dart' show FilterPill;
 
 /// How long a title counts as "new" after it was added.
 const newBadgeAge = Duration(days: 14);
@@ -103,12 +109,19 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   bool _started = false;
 
+  /// The poster the remote rests on, for the TV plaque (DSN-030).
+  final _selected = ValueNotifier<LibraryItem?>(null);
+
+  /// The plaque's title after a library change, until its page loads again.
+  LibraryItem? _pendingSelected;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _services = Services.of(context);
     if (_started) return;
     _started = true;
+    _scroll.addListener(_placePlaque);
     _badgeSub = _queries
         .badges(widget.kind)
         .listen((b) => setState(() => _badges = b));
@@ -143,6 +156,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _paged?.removeListener(_onPaged);
     _paged?.dispose();
     _pagedGeneration = -1;
+    // The TV plaque must not keep a title the new result may not have.
+    _selected.value = null;
+    _pendingSelected = null;
     _paged = PagedItems(_queries, _query)..addListener(_onPaged);
     _alphabet = const [];
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -157,10 +173,22 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     final gen = p.generation;
     if (gen != _pagedGeneration) {
       _pagedGeneration = gen;
+      _refreshSelected(p);
       unawaited(_loadIndex(p));
       if (_queries.supportsFilters) unawaited(_loadFacets());
     }
     setState(() {});
+  }
+
+  /// A library change: the plaque shows the fresh copy of its title, or
+  /// the first item while that title is not in a loaded page (it was
+  /// removed, or its page loads again when the grid builds it).
+  void _refreshSelected(PagedItems p) {
+    final sel = _selected.value ?? _pendingSelected;
+    if (sel == null) return;
+    final fresh = p.loaded(sel.id);
+    _selected.value = fresh;
+    _pendingSelected = fresh == null ? sel : null;
   }
 
   Future<void> _loadIndex(PagedItems p) async {
@@ -222,11 +250,44 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _paged?.removeListener(_onPaged);
     _paged?.dispose();
     _scroll.dispose();
+    _selected.dispose();
+    _plaqueTop.dispose();
     super.dispose();
   }
 
+  /// The TV plaque takes the right of the page (set in [build]).
+  bool _plaque = false;
+
+  static const double _plaqueWidth = 280;
+  final _toolbarKey = GlobalKey();
+  final _stackKey = GlobalKey();
+
+  /// The plaque's top: under the filter chips, rising with them as the
+  /// page scrolls up to [_plaqueMinTop].
+  final _plaqueTop = ValueNotifier<double>(0);
+  double _plaqueMinTop = 0;
+
+  void _placePlaque() {
+    if (!mounted || !_plaque) return;
+    final stack = _stackKey.currentContext?.findRenderObject();
+    final bar = _toolbarKey.currentContext?.findRenderObject();
+    var top = _plaqueMinTop;
+    if (stack is RenderBox &&
+        bar is RenderBox &&
+        stack.attached &&
+        bar.attached &&
+        bar.hasSize) {
+      final bottom = bar
+          .localToGlobal(Offset(0, bar.size.height), ancestor: stack)
+          .dy;
+      if (bottom + 8 > top) top = bottom + 8;
+    }
+    _plaqueTop.value = top;
+  }
+
   CardGridDelegate _gridDelegate(KDensity d) => CardGridDelegate(
-    minItemWidth: d.posterWidth,
+    // Beside the TV plaque the posters stay as many as they fit.
+    minItemWidth: _plaque ? d.posterWidth * .8 : d.posterWidth,
     mainSpacing: d.isTv ? 22 : 18,
     crossSpacing: d.gap,
     artAspect: 1.5,
@@ -280,9 +341,24 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     final total = paged?.total;
     final showIndex =
         _sort.field == SortField.title && _alphabet.length > 1 && !d.isTv;
+    // DSN-030: on a TV the poster wall gets a glass plaque on its right
+    // with the focused title (the mood references' poster wall).
+    final plaque = d.isTv && !_list && total != null && total > 0;
+    _plaque = plaque;
     // The index is 24 px wide at 4 px from the edge: keep the grid clear of
     // it (it overlapped the last poster column on desktop).
-    final right = showIndex ? d.pageInsets.right + 28 : d.pageInsets.right;
+    final toolbarRight = showIndex
+        ? d.pageInsets.right + 28
+        : d.pageInsets.right;
+    // The plaque sits beside the posters only: the title and the filter
+    // chips above keep the whole width.
+    final right = plaque
+        ? d.pageInsets.right + _plaqueWidth + d.gap + 8
+        : toolbarRight;
+    if (plaque) {
+      _plaqueMinTop = d.safeTop(context) + 8;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _placePlaque());
+    }
 
     final scroll = CustomScrollView(
       controller: _scroll,
@@ -318,10 +394,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             padding: EdgeInsets.fromLTRB(
               d.pageInsets.left,
               0,
-              d.pageInsets.right,
+              toolbarRight,
               d.isTv ? 18 : 20,
             ),
             child: _Toolbar(
+              key: _toolbarKey,
               sort: _sort,
               onSort: _setSort,
               list: _list,
@@ -390,6 +467,33 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       ],
     );
 
+    if (plaque) {
+      return Stack(
+        key: _stackKey,
+        children: [
+          Positioned.fill(child: scroll),
+          ValueListenableBuilder<double>(
+            valueListenable: _plaqueTop,
+            builder: (context, top, child) => Positioned(
+              top: top,
+              right: d.pageInsets.right,
+              bottom: d.pageInsets.bottom + 16,
+              width: _plaqueWidth,
+              child: child!,
+            ),
+            child: ValueListenableBuilder<LibraryItem?>(
+              valueListenable: _selected,
+              builder: (context, item, _) {
+                final shown = item ?? paged?.itemAt(0);
+                return shown == null
+                    ? const SizedBox.shrink()
+                    : PosterPlaque(item: shown);
+              },
+            ),
+          ),
+        ],
+      );
+    }
     if (!showIndex) return scroll;
     return Stack(
       children: [
@@ -416,6 +520,14 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     delegate: SliverChildBuilderDelegate((context, i) {
       final item = paged.itemAt(i);
       if (item == null) return const _LoadingPoster();
+      if (item.id == _pendingSelected?.id) {
+        // Its page is back after a library change: the plaque follows the
+        // poster that still holds the focus.
+        _pendingSelected = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _selected.value == null) _selected.value = item;
+        });
+      }
       final badge = _badges[item.id];
       return LayoutBuilder(
         builder: (context, c) => PosterCard(
@@ -423,8 +535,15 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
           item: item,
           width: c.maxWidth,
           onTap: () => openItem(context, item),
+          onFocus: d.isTv
+              ? (f) {
+                  if (f) _selected.value = item;
+                }
+              : null,
           onContextMenu: (p) => _openMenu(item, p),
           reviewMark: false,
+          // The TV plaque already says what the title is.
+          preview: !d.isTv,
           overlay: _PosterBadges(
             item: item,
             library: _services.library,
@@ -458,6 +577,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 /// Sort, grid/list switch and filter chips.
 class _Toolbar extends StatelessWidget {
   const _Toolbar({
+    super.key,
     required this.sort,
     required this.onSort,
     required this.list,
@@ -575,41 +695,44 @@ class _Toolbar extends StatelessWidget {
     ];
     // The row is wider than the page on desktop: fade its right edge so it
     // reads as scrollable instead of cut off.
+    // One backdrop capture for the whole row of frosted chips.
     return FocusTraversalGroup(
-      child: ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (r) => const LinearGradient(
-          colors: [KColors.onArt, KColors.onArt, Colors.transparent],
-          stops: [0, 0.94, 1],
-        ).createShader(r),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.hardEdge,
-          child: Row(
-            children: [
-              _IconPill(
-                key: const ValueKey('layout-grid'),
-                icon: Icons.grid_view_rounded,
-                label: l.libraryViewGrid,
-                selected: !list,
-                onTap: () => onList(false),
-              ),
-              const SizedBox(width: 4),
-              _IconPill(
-                key: const ValueKey('layout-list'),
-                icon: Icons.view_list_rounded,
-                label: l.libraryViewList,
-                selected: list,
-                onTap: () => onList(true),
-              ),
-              const SizedBox(width: 12),
-              _SortButton(value: sort, onChanged: onSort),
-              if (filters && chips.isNotEmpty) ...[
-                const SizedBox(width: 16),
-                for (final c in chips) ...[c, const SizedBox(width: 8)],
-                const SizedBox(width: 24),
+      child: BackdropGroup(
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) => const LinearGradient(
+            colors: [KColors.onArt, KColors.onArt, Colors.transparent],
+            stops: [0, 0.94, 1],
+          ).createShader(r),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.hardEdge,
+            child: Row(
+              children: [
+                _IconPill(
+                  key: const ValueKey('layout-grid'),
+                  icon: Icons.grid_view_rounded,
+                  label: l.libraryViewGrid,
+                  selected: !list,
+                  onTap: () => onList(false),
+                ),
+                const SizedBox(width: 4),
+                _IconPill(
+                  key: const ValueKey('layout-list'),
+                  icon: Icons.view_list_rounded,
+                  label: l.libraryViewList,
+                  selected: list,
+                  onTap: () => onList(true),
+                ),
+                const SizedBox(width: 12),
+                _SortButton(value: sort, onChanged: onSort),
+                if (filters && chips.isNotEmpty) ...[
+                  const SizedBox(width: 16),
+                  for (final c in chips) ...[c, const SizedBox(width: 8)],
+                  const SizedBox(width: 24),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -643,23 +766,17 @@ class _IconPill extends StatelessWidget {
         light: false,
         focusScale: d.focusScaleButton,
         semanticLabel: label,
-        builder: (context, focused) => AnimatedContainer(
-          duration: KMotion.focus,
+        builder: (context, focused) => GlassPillSurface(
+          focused: focused,
+          selected: selected,
           padding: EdgeInsets.all(d.isTv ? 6 : 7),
-          decoration: BoxDecoration(
-            color: focused
-                ? KColors.onArt
-                : (selected
-                      ? KColors.onArt.withValues(alpha: .2)
-                      : KColors.onArt.withValues(alpha: .06)),
-            shape: BoxShape.circle,
-          ),
           child: Icon(
             icon,
             size: d.type.caption + 6,
-            color: focused
-                ? KColors.sunken
-                : (selected ? KColors.onArt : KColors.textSecondary),
+            color: GlassPillSurface.foreground(
+              focused: focused,
+              selected: selected,
+            ),
           ),
         ),
       ),
@@ -730,7 +847,9 @@ class _SortButton extends StatelessWidget {
           '${_sortLabel(l, value.field)}, '
           '${value.descending ? l.librarySortDescending : l.librarySortAscending}',
         ),
-        selected: true,
+        // A button, not an active filter: the accent stays for the picked
+        // filters and tabs (DSN-028: one main accent per screen).
+        selected: false,
         onTap: () => _open(context),
       ),
     );
@@ -901,15 +1020,19 @@ class _ListRow extends StatelessWidget {
         focusScale: d.focusScaleButton,
         light: false,
         semanticLabel: item.title,
-        builder: (context, focused) => Container(
-          color: focused ? KColors.onArt.withValues(alpha: .08) : null,
-          padding: const EdgeInsets.all(4),
+        builder: (context, focused) => AnimatedContainer(
+          duration: KMotion.focus,
+          decoration: BoxDecoration(
+            color: focused ? KColors.hover : Colors.transparent,
+            borderRadius: BorderRadius.circular(d.controlRadius),
+          ),
+          padding: const EdgeInsets.all(6),
           child: Row(
             children: [
               AspectRatio(
                 aspectRatio: 2 / 3,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(d.cardRadius / 2),
                   child: Artwork(
                     url: item.posterUrl,
                     seed: item.id,
@@ -1005,67 +1128,55 @@ class _LibraryKindSwitch extends StatelessWidget {
   }
 }
 
-class FilterPill extends StatelessWidget {
-  const FilterPill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-    this.semanticLabel,
-  });
+/// The glass plaque of the focused poster on a TV (DSN-030, the poster
+/// wall of the mood references): the still, the title, year · genre ·
+/// runtime and a few lines of the overview — the same content as the card
+/// preview ([KItemPreview]) without its buttons, so it never takes focus.
+class PosterPlaque extends StatelessWidget {
+  const PosterPlaque({super.key, required this.item});
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  /// Read by screen readers instead of [label].
-  final String? semanticLabel;
+  final LibraryItem item;
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
-    return KFocusable(
-      onActivate: onTap,
-      radius: 999,
-      light: false,
-      focusScale: d.focusScaleButton,
-      semanticLabel: semanticLabel ?? label,
-      builder: (context, focused) => AnimatedContainer(
-        duration: KMotion.focus,
-        padding: EdgeInsets.symmetric(horizontal: 14, vertical: d.isTv ? 6 : 7),
-        decoration: BoxDecoration(
-          color: focused
-              ? KColors.onArt
-              : (selected
-                    ? KColors.onArt.withValues(alpha: .2)
-                    : KColors.onArt.withValues(alpha: .06)),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: d.type.caption + 4,
-                color: focused ? KColors.sunken : KColors.onArt,
-              ),
-              const SizedBox(width: 6),
-            ],
-            ExcludeSemantics(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontSize: d.type.caption + 1,
-                  color: focused
-                      ? KColors.sunken
-                      : (selected ? KColors.onArt : KColors.textSecondary),
-                ),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ExcludeFocus(
+        child: PaGlass(
+          key: const ValueKey('poster-plaque'),
+          level: PaGlassLevel.regular,
+          borderRadius: BorderRadius.circular(d.panelRadius),
+          // A large font on a short TV: the overview is cut at the bottom
+          // of the page instead of overflowing it (the plaque never scrolls).
+          child: SingleChildScrollView(
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            child: PaAnimatedSwap(
+              child: Column(
+                key: ValueKey('poster-plaque-${item.id}'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(d.cardRadius),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Artwork(
+                          url: item.backdropUrl ?? item.posterUrl,
+                          seed: item.id,
+                          style: ArtStyle.backdrop,
+                        ),
+                      ),
+                    ),
+                  ),
+                  KItemPreview(item: item),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -38,7 +38,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'detail_sections.dart' show formatSize;
-import 'library_grid_screen.dart' show FilterPill;
+import '../widgets/glass_pill.dart' show FilterPill;
 import 'own_videos.dart' show contentKindsOf;
 import 'playback.dart' show playLooseFile, playTracks, showUnplayable;
 import 'routes.dart';

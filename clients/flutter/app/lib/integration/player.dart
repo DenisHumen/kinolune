@@ -20,6 +20,7 @@ export 'package:pa_player/pa_player.dart'
         // MUS-005 Now Playing and the mini player
         AudioFormat,
         MiniPlayerStyle,
+        MiniPlayerSurface,
         // MUS-003 queue and playlists
         QueueSource,
         SaveQueueCallback,

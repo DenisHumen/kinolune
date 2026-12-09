@@ -12,6 +12,16 @@ import 'artwork.dart';
 import 'music_player_controller.dart';
 import 'now_playing_screen.dart';
 
+/// Paints the background of the mini player under [child], clipped to
+/// [radius] ([NowPlayingBar.surface]).
+typedef MiniPlayerSurface = Widget Function(Widget child, BorderRadius radius);
+
+/// [child] (an InkWell) on [surface], or on the player's opaque surface.
+Widget _onSurface(MiniPlayerSurface? surface, BorderRadius r, Widget child) =>
+    surface == null
+    ? Material(color: PaTokens.surface, child: child)
+    : surface(Material(type: MaterialType.transparency, child: child), r);
+
 /// How the mini player looks (MUS-005, research 01 §4.11).
 enum MiniPlayerStyle {
   /// Phone: a capsule floating above the tab bar.
@@ -40,11 +50,16 @@ class NowPlayingBar extends StatefulWidget {
     this.onOpen,
     this.style = MiniPlayerStyle.capsule,
     this.idleHide = const Duration(minutes: 30),
+    this.surface,
   });
 
   final MusicPlayerController controller;
   final VoidCallback? onOpen;
   final MiniPlayerStyle style;
+
+  /// Draws the background of the bar around its content (the app's liquid
+  /// glass, DSN-030); null — the player's own opaque surface.
+  final MiniPlayerSurface? surface;
 
   /// How long the music may stay paused before the mini player hides.
   final Duration idleHide;
@@ -127,14 +142,17 @@ class _NowPlayingBarState extends State<NowPlayingBar> {
           label: PaPlayerStrings.of(context).miniPlayer,
           child: switch (widget.style) {
             MiniPlayerStyle.capsule => _Capsule(
+              surface: widget.surface,
               controller: controller,
               onOpen: () => _open(context),
             ),
             MiniPlayerStyle.bar => _DesktopBar(
+              surface: widget.surface,
               controller: controller,
               onOpen: () => _open(context),
             ),
             MiniPlayerStyle.tv => _TvPlate(
+              surface: widget.surface,
               controller: controller,
               onOpen: () => _open(context),
             ),
@@ -251,9 +269,14 @@ const _closeFling = 300.0;
 /// Phone: a capsule above the tab bar with the progress along its bottom.
 /// A swipe down or aside closes it (BUG-071).
 class _Capsule extends StatelessWidget {
-  const _Capsule({required this.controller, required this.onOpen});
+  const _Capsule({
+    required this.controller,
+    required this.onOpen,
+    this.surface,
+  });
   final MusicPlayerController controller;
   final VoidCallback onOpen;
+  final MiniPlayerSurface? surface;
 
   @override
   Widget build(BuildContext context) {
@@ -271,9 +294,10 @@ class _Capsule extends StatelessWidget {
       child: ClipRRect(
         key: const ValueKey('mini-player-capsule'),
         borderRadius: BorderRadius.circular(32),
-        child: Material(
-          color: PaTokens.surface,
-          child: InkWell(
+        child: _onSurface(
+          surface,
+          BorderRadius.circular(32),
+          InkWell(
             key: const ValueKey('now-playing-bar'),
             onTap: onOpen,
             child: SizedBox(
@@ -320,9 +344,14 @@ class _Capsule extends StatelessWidget {
 /// Desktop: artwork and titles, the transport over a seek bar with its
 /// times, and the format of the stream.
 class _DesktopBar extends StatelessWidget {
-  const _DesktopBar({required this.controller, required this.onOpen});
+  const _DesktopBar({
+    required this.controller,
+    required this.onOpen,
+    this.surface,
+  });
   final MusicPlayerController controller;
   final VoidCallback onOpen;
+  final MiniPlayerSurface? surface;
 
   @override
   Widget build(BuildContext context) {
@@ -331,9 +360,10 @@ class _DesktopBar extends StatelessWidget {
     return ClipRRect(
       key: const ValueKey('mini-player-bar'),
       borderRadius: BorderRadius.circular(14),
-      child: Material(
-        color: PaTokens.surface,
-        child: InkWell(
+      child: _onSurface(
+        surface,
+        BorderRadius.circular(14),
+        InkWell(
           key: const ValueKey('now-playing-bar'),
           onTap: onOpen,
           child: SizedBox(
@@ -453,9 +483,14 @@ class _DesktopBar extends StatelessWidget {
 /// slight zoom, tvOS style); OK opens Now Playing, play/pause on the
 /// remote plays and pauses.
 class _TvPlate extends StatefulWidget {
-  const _TvPlate({required this.controller, required this.onOpen});
+  const _TvPlate({
+    required this.controller,
+    required this.onOpen,
+    this.surface,
+  });
   final MusicPlayerController controller;
   final VoidCallback onOpen;
+  final MiniPlayerSurface? surface;
 
   @override
   State<_TvPlate> createState() => _TvPlateState();
@@ -527,31 +562,39 @@ class _TvPlateState extends State<_TvPlate> {
             child: AnimatedScale(
               scale: _focused ? 1.06 : 1.0,
               duration: const Duration(milliseconds: 150),
-              child: AnimatedContainer(
-                key: const ValueKey('mini-player-tv'),
-                duration: const Duration(milliseconds: 150),
-                // Taller with the TV's large font size (QA-009).
-                constraints: const BoxConstraints(minHeight: 72),
-                padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
-                decoration: BoxDecoration(
-                  color: _focused ? PaTokens.focusRing : PaTokens.glassStrong,
-                  borderRadius: BorderRadius.circular(PaTokens.radius),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Artwork(request: c.current, size: 52, radius: 8),
-                    const SizedBox(width: 12),
-                    Flexible(
-                      child: _TvTitles(controller: c, focused: _focused),
-                    ),
-                    const SizedBox(width: 12),
-                    Icon(
-                      c.playing ? Icons.equalizer_rounded : Icons.pause_rounded,
-                      key: const ValueKey('tv-state'),
-                      color: _focused ? PaTokens.bg : PaTokens.textSecondary,
-                    ),
-                  ],
+              child: _tvSurface(
+                AnimatedContainer(
+                  key: const ValueKey('mini-player-tv'),
+                  duration: const Duration(milliseconds: 150),
+                  // Taller with the TV's large font size (QA-009).
+                  constraints: const BoxConstraints(minHeight: 72),
+                  padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
+                  decoration: BoxDecoration(
+                    color: _focused
+                        ? PaTokens.focusRing
+                        : (widget.surface == null
+                              ? PaTokens.glassStrong
+                              : Colors.transparent),
+                    borderRadius: BorderRadius.circular(PaTokens.radius),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Artwork(request: c.current, size: 52, radius: 8),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: _TvTitles(controller: c, focused: _focused),
+                      ),
+                      const SizedBox(width: 12),
+                      Icon(
+                        c.playing
+                            ? Icons.equalizer_rounded
+                            : Icons.pause_rounded,
+                        key: const ValueKey('tv-state'),
+                        color: _focused ? PaTokens.bg : PaTokens.textSecondary,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -559,6 +602,14 @@ class _TvPlateState extends State<_TvPlate> {
         ),
       ),
     );
+  }
+
+  /// The plate on the app's surface (glass), when it gives one.
+  Widget _tvSurface(Widget plate) {
+    final surface = widget.surface;
+    return surface == null
+        ? plate
+        : surface(plate, BorderRadius.circular(PaTokens.radius));
   }
 }
 

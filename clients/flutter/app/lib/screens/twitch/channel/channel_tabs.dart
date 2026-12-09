@@ -15,6 +15,7 @@ import 'dart:async';
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../../../l10n/l10n.dart';
 import '../../../services/app_services.dart';
@@ -25,7 +26,7 @@ import '../../../twitch/twitch_service.dart';
 import '../../../widgets/artwork.dart';
 import '../../../widgets/cards.dart';
 import '../../../widgets/focusable.dart';
-import '../../library_grid_screen.dart' show FilterPill;
+import '../../../widgets/glass_pill.dart' show FilterPill;
 import '../../twitch_screen.dart' show formatScheduleTime;
 import '../twitch_play.dart';
 import '../twitch_widgets.dart';
@@ -654,12 +655,10 @@ class ScheduleTile extends StatelessWidget {
       listenable: reminders,
       builder: (context, _) {
         final on = reminders.isSet(channel.login, s.id);
-        return Container(
+        return PaGlass(
+          level: PaGlassLevel.thin,
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: KColors.bgElevated,
-            borderRadius: BorderRadius.circular(12),
-          ),
+          borderRadius: BorderRadius.circular(12),
           child: Row(
             children: [
               Icon(Icons.event_outlined, color: KColors.textSecondary),

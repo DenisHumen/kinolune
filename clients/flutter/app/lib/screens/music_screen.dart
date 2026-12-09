@@ -14,6 +14,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../features/music/music_handoff_ui.dart';
 import '../features/music/smart_playlists.dart';
@@ -23,7 +24,7 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
-import 'library_grid_screen.dart' show FilterPill;
+import '../widgets/glass_pill.dart' show FilterPill;
 import 'library_lists_ui.dart' show libraryListsOf;
 import 'music/music_pages.dart';
 import 'music/music_play.dart';
@@ -631,18 +632,21 @@ class _PillRow extends StatelessWidget {
     );
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      child: FocusTraversalGroup(
-        child: scroll
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: musicPagePadding(d),
-                child: row,
-              )
-            : Padding(
-                padding: musicPagePadding(d),
-                child: Align(alignment: Alignment.centerLeft, child: row),
-              ),
+      // One backdrop capture for the whole row of frosted chips.
+      child: BackdropGroup(
+        child: FocusTraversalGroup(
+          child: scroll
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  padding: musicPagePadding(d),
+                  child: row,
+                )
+              : Padding(
+                  padding: musicPagePadding(d),
+                  child: Align(alignment: Alignment.centerLeft, child: row),
+                ),
+        ),
       ),
     );
   }
@@ -671,18 +675,24 @@ class _TrackColumns extends StatelessWidget {
             ].join(' · '),
           )
         : const SizedBox.shrink();
-    return Column(
-      children: [
-        for (var r = 0; r < rows; r++)
-          Row(
-            children: [
-              for (var c = 0; c < columns; c++) ...[
-                if (c > 0) const SizedBox(width: 16),
-                Expanded(child: cell(c * rows + r)),
+    // DSN-030: the most played tracks sit on a glass panel.
+    return PaGlass(
+      level: PaGlassLevel.thin,
+      borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
+      padding: const EdgeInsets.all(6),
+      child: Column(
+        children: [
+          for (var r = 0; r < rows; r++)
+            Row(
+              children: [
+                for (var c = 0; c < columns; c++) ...[
+                  if (c > 0) const SizedBox(width: 12),
+                  Expanded(child: cell(c * rows + r)),
+                ],
               ],
-            ],
-          ),
-      ],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -713,9 +723,12 @@ class _ListRow extends StatelessWidget {
       builder: (context, focused) => AnimatedContainer(
         duration: KMotion.focus,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        color: focused
-            ? KColors.onArt.withValues(alpha: .09)
-            : Colors.transparent,
+        decoration: BoxDecoration(
+          color: focused ? KColors.hover : Colors.transparent,
+          borderRadius: BorderRadius.circular(
+            KDensity.of(context).controlRadius,
+          ),
+        ),
         child: Row(
           children: [
             Container(

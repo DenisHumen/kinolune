@@ -538,6 +538,53 @@ void main() {
     });
   });
 
+  group('TV poster plaque (DSN-030)', () {
+    Future<void> focusPoster(WidgetTester t, String id) async {
+      final inside = find
+          .descendant(
+            of: find
+                .descendant(of: _poster(id), matching: find.byType(Focus))
+                .first,
+            matching: find.byWidgetPredicate((_) => true),
+          )
+          .first;
+      Focus.of(t.element(inside)).requestFocus();
+      await settle(t, 6);
+    }
+
+    Finder plaqueOf(String id) => find.byKey(ValueKey('poster-plaque-$id'));
+
+    testWidgets('a filter without the focused title moves the plaque', (
+      t,
+    ) async {
+      setSurface(t, const Size(960, 540), dpr: 2);
+      await t.pumpWidget(
+        testApp(
+          await _services(_items, progress: _progress),
+          formFactor: FormFactor.tv,
+          section: Section.movies,
+        ),
+      );
+      await settle(t, 8);
+      // The first title until a poster is focused.
+      expect(plaqueOf('m-alpha'), findsOneWidget);
+      await focusPoster(t, 'm-alpha');
+      expect(plaqueOf('m-alpha'), findsOneWidget);
+      // «Unwatched» drops the watched Alpha Station.
+      await _tapKey(t, 'filter-watch-unwatched');
+      // The plaque crossfades (debounced) to the new first title.
+      await settle(t, 20);
+      expect(_title('Alpha Station'), findsNothing);
+      expect(plaqueOf('m-alpha'), findsNothing);
+      expect(plaqueOf('m-charlie'), findsOneWidget);
+      // The filter chips keep the whole width above the plaque.
+      final bar = t.getRect(find.byKey(const ValueKey('filter-clear')));
+      final plaque = t.getRect(find.byKey(const ValueKey('poster-plaque')));
+      expect(plaque.top, greaterThan(bar.bottom));
+      expect(t.takeException(), isNull);
+    });
+  });
+
   testWidgets('10 000 titles: lazy pages and builders (smoke)', (t) async {
     final items = [
       for (var i = 0; i < 10000; i++)

@@ -22,7 +22,7 @@ import '../../twitch/twitch_downloads.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/settings_tiles.dart';
 import '../../widgets/undo_snack.dart';
-import '../library_grid_screen.dart' show FilterPill;
+import '../../widgets/glass_pill.dart' show FilterPill;
 import 'twitch_archive_library_view.dart';
 
 String archiveSize(int bytes) {
@@ -153,7 +153,6 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
     final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
     return Scaffold(
       key: const ValueKey('twitch-archive-page'),
-      backgroundColor: KColors.bgBase,
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [
@@ -745,7 +744,6 @@ class _TwitchRecordRuleScreenState extends State<TwitchRecordRuleScreen> {
     final rule = _rule;
     return Scaffold(
       key: ValueKey('twitch-rule-page-${widget.userId}'),
-      backgroundColor: KColors.bgBase,
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [
@@ -1072,7 +1070,6 @@ class _TwitchArchiveSettingsScreenState
     final pad = EdgeInsets.symmetric(horizontal: d.pageInsets.left);
     return Scaffold(
       key: const ValueKey('twitch-archive-settings-page'),
-      backgroundColor: KColors.bgBase,
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [
