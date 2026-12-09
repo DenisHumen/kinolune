@@ -246,10 +246,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if (initial != null)
           ListenableBuilder(
             listenable: Listenable.merge([_featured, _continue]),
-            builder: (context, _) => _Hero(
-              pick: _currentPick(initial),
-              mainAction: _mainAction,
-            ),
+            builder: (context, _) =>
+                _Hero(pick: _currentPick(initial), mainAction: _mainAction),
           )
         else
           SizedBox(height: d.safeTop(context)),

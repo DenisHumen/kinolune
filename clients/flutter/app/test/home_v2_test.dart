@@ -7,7 +7,6 @@
 // Home leads to adding a source. TV: the remote starts in the menu and Down
 // lands on the main action (also test/a11y_focus_test.dart).
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -28,6 +27,14 @@ const _desktop = Size(1280, 800);
 Finder _key(String k) => find.byKey(ValueKey(k));
 
 Finder _inHero(Finder f) => find.descendant(of: _key('home-hero'), matching: f);
+
+/// Focuses a card (the remote, or Tab): the hero features its title.
+Future<void> _focus(WidgetTester t, Finder card) async {
+  Focus.of(
+    t.element(find.descendant(of: card, matching: find.byType(Text)).first),
+  ).requestFocus();
+  await settle(t, 4);
+}
 
 Future<void> _end(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
@@ -68,12 +75,7 @@ void main() {
     await settle(t, 6);
     final card = _key('continue-movie-the-quiet-orbit');
     await scrollHomeTo(t, card);
-    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(t.getCenter(card));
-    await settle(t, 4);
-    await mouse.moveTo(Offset.zero);
+    await _focus(t, card);
 
     // Watched further (on another device, or in the player and back).
     final old = (await library.progress('movie-the-quiet-orbit'))!;
@@ -87,7 +89,10 @@ void main() {
     await settle(t, 4);
     final list = t.state<ScrollableState>(
       find
-          .descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable))
+          .descendant(
+            of: find.byType(HomeScreen),
+            matching: find.byType(Scrollable),
+          )
           .first,
     );
     list.position.jumpTo(0);
@@ -151,17 +156,18 @@ void main() {
           .descendant(of: movies, matching: find.byType(Scrollable))
           .first,
     );
-    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(t.getCenter(card));
-    await settle(t, 4);
-    await mouse.moveTo(Offset.zero);
-    t.state<ScrollableState>(
-      find
-          .descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable))
-          .first,
-    ).position.jumpTo(0);
+    await _focus(t, card);
+    t
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(HomeScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .jumpTo(0);
     await settle(t, 4);
     expect(_inHero(find.text('Harbor Lights')), findsOneWidget);
     expect(_inHero(find.text('Resume')), findsOneWidget);
