@@ -18,8 +18,9 @@
 // payments are never published. A sandbox build without them still builds
 // and says that payment is not set up.
 
-/** The modes of the checkout; anything else fails the build. */
-export const plusModes = ['sandbox', 'live'];
+import { plusMode } from './plus-mode.mjs';
+
+export { plusMode, plusModes } from './plus-mode.mjs';
 
 /** Paddle client-side token prefixes by mode (Paddle Billing). */
 const tokenPattern = {
@@ -31,15 +32,6 @@ const tokenPattern = {
  * "Pay", never on page load (the site has no third-party scripts otherwise;
  * scripts/check.mjs allows this origin on the checkout pages only). */
 export const paddleJs = 'https://cdn.paddle.com/paddle/v2/paddle.js';
-
-/** `SITE_PLUS_MODE` of [env]: `sandbox` when unset. Throws on other values. */
-export function plusMode(env = process.env) {
-  const mode = (env.SITE_PLUS_MODE ?? '').trim() || 'sandbox';
-  if (!plusModes.includes(mode)) {
-    throw new Error(`SITE_PLUS_MODE must be one of ${plusModes.join(', ')} (got "${mode}")`);
-  }
-  return mode;
-}
 
 /** The Paddle.js environment of [mode]. */
 export const paddleEnvironmentOf = (mode) => (mode === 'live' ? 'production' : 'sandbox');

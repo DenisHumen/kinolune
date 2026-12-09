@@ -20,7 +20,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { locales, strings } from '../src/i18n/strings.mjs';
-import { plusMode } from '../src/lib/plus.mjs';
+import { plusMode } from '../src/lib/plus-mode.mjs';
 import { checkoutModeErrors } from './plus-check.mjs';
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..');
