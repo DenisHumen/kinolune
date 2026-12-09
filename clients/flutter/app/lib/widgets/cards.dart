@@ -17,6 +17,7 @@ import 'card_preview.dart';
 import 'empty_art.dart';
 import 'focusable.dart';
 import 'watched_art.dart';
+import 'watched_dim.dart';
 
 export 'empty_art.dart' show EmptyArt;
 
@@ -35,10 +36,16 @@ class PosterCard extends StatelessWidget {
     this.reviewMark = true,
     this.preview = true,
     this.onPlay,
+    this.watched,
   });
 
   final LibraryItem item;
   final double width;
+
+  /// Fully watched (UI-068): the poster is muted until focused or hovered
+  /// and the screen reader says «просмотрено». Null — a movie or a show
+  /// asks [AppServices.watchedTitles].
+  final bool? watched;
 
   /// The glass preview after 3 s under the pointer or the remote's focus
   /// (redesign v2, DSN-030); off where the card is not a title.
@@ -64,7 +71,14 @@ class PosterCard extends StatelessWidget {
   final bool reviewMark;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => switch (watched) {
+    final w? => _card(context, w),
+    null when item.kind == ItemKind.movie || item.kind == ItemKind.show =>
+      WatchedTitleBuilder(id: item.id, builder: _card),
+    null => _card(context, false),
+  };
+
+  Widget _card(BuildContext context, bool watched) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final review = reviewMark ? ReviewTileMark(itemId: item.id) : null;
@@ -96,14 +110,22 @@ class PosterCard extends StatelessWidget {
               focusScale: d.focusScalePoster,
               lift: true,
               onHighlightChange: onHighlight,
-              semanticLabel: item.title,
-              builder: (context, _) {
-                final art = Artwork(
-                  url: item.posterUrl,
-                  seed: item.id,
-                  style: ArtStyle.poster,
-                  title: item.title,
-                  subtitle: item.year?.toString(),
+              // UI-068: «просмотрено» not only by colour; an [overlay]
+              // with watch marks says it itself.
+              semanticLabel: watched && overlay == null
+                  ? '${item.title}, ${context.l10n.watchedDone}'
+                  : item.title,
+              builder: (context, active) {
+                final art = WatchedDim(
+                  watched: watched,
+                  highlighted: active,
+                  child: Artwork(
+                    url: item.posterUrl,
+                    seed: item.id,
+                    style: ArtStyle.poster,
+                    title: item.title,
+                    subtitle: item.year?.toString(),
+                  ),
                 );
                 // UI-057: «Новая серия в чт» / «Сериал завершён».
                 final airing = item.kind == ItemKind.show
@@ -163,7 +185,12 @@ class LandscapeCard extends StatelessWidget {
     this.onContextMenu,
     this.previewItem,
     this.onDetails,
+    this.watched = false,
   });
+
+  /// Fully watched (UI-068): the still is muted until focused or hovered
+  /// and the screen reader says «просмотрено».
+  final bool watched;
 
   /// The title of the card for its glass preview after 3 s under the
   /// pointer or the remote's focus (redesign v2, DSN-030); null — no
@@ -225,7 +252,9 @@ class LandscapeCard extends StatelessWidget {
               onContextMenu: onContextMenu,
               lift: true,
               onHighlightChange: onHighlight,
-              semanticLabel: title,
+              semanticLabel: watched
+                  ? '$title, ${context.l10n.watchedDone}'
+                  : title,
               builder: (context, focused) => AspectRatio(
                 aspectRatio: 16 / 9,
                 child: Stack(
@@ -240,13 +269,17 @@ class LandscapeCard extends StatelessWidget {
                         remaining: remaining,
                         dot: false,
                       )
-                    else if (art case final a?)
-                      a
                     else
-                      Artwork(
-                        url: imageUrl,
-                        seed: seed,
-                        style: ArtStyle.backdrop,
+                      WatchedDim(
+                        watched: watched,
+                        highlighted: focused,
+                        child:
+                            art ??
+                            Artwork(
+                              url: imageUrl,
+                              seed: seed,
+                              style: ArtStyle.backdrop,
+                            ),
                       ),
                     if (badge != null)
                       Positioned(
@@ -344,6 +377,7 @@ class AlbumCard extends StatelessWidget {
     required this.width,
     this.onTap,
     this.artUrl,
+    this.onContextMenu,
   });
 
   final String seed;
@@ -352,6 +386,10 @@ class AlbumCard extends StatelessWidget {
   final String subtitle;
   final double width;
   final VoidCallback? onTap;
+
+  /// Long press, right click, the menu key or a held OK: the card menu
+  /// (an album's, LIB-029), at this global position.
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -365,6 +403,7 @@ class AlbumCard extends StatelessWidget {
           KFocusable(
             haptic: HapticEvent.cardTap,
             onActivate: onTap,
+            onContextMenu: onContextMenu,
             focusScale: d.focusScalePoster,
             lift: true,
             semanticLabel: title,

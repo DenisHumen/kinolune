@@ -648,6 +648,9 @@ pub fn delete_media(vfs: &dyn Vfs, base: &VfsPath) {
     assert_eq!(plan.entries.len(), 1, "{plan:?}");
     assert_eq!(plan.entries[0].path, film_dir);
     assert_eq!(plan.entries[0].reason, Reason::EmptyFolder);
+    // The folder frees what it holds: the film, four satellites and the
+    // trickplay picture, one byte each.
+    assert_eq!(plan.size(), 6, "{plan:?}");
     let touched = media_delete::apply(vfs, &plan, false).expect("trash film");
     assert!(!exists(vfs, &film_dir));
     assert!(touched.iter().any(|t| t.dir == movies), "{touched:?}");
@@ -664,6 +667,7 @@ pub fn delete_media(vfs: &dyn Vfs, base: &VfsPath) {
     let plan = media_delete::plan(vfs, std::slice::from_ref(&e1), &lib).expect("plan e1");
     let paths: Vec<_> = plan.entries.iter().map(|e| e.path.clone()).collect();
     assert_eq!(paths, [e1.clone(), at(&s1, "Show S01E01.srt")]);
+    assert_eq!(plan.size(), 2, "{plan:?}");
     media_delete::apply(vfs, &plan, true).expect("delete e1");
     assert_eq!(names(vfs, &s1), ["Show S01E02.mkv", "folder.jpg"]);
 

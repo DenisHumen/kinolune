@@ -586,6 +586,10 @@ class FakeLibrary
   /// Satellites the plan lists next to a media file, by item id (tests).
   final Map<String, List<String>> deleteSatellites = {};
 
+  /// The source of an item in the plan, by item id; 1 when not set (an
+  /// album split between two sources, tests).
+  final Map<String, int> deleteSourceIds = {};
+
   /// A show is its episodes; a movie, an episode or a track itself.
   List<LibraryItem> _deleteItems(Iterable<String> ids) {
     final wanted = ids.toSet();
@@ -606,14 +610,21 @@ class FakeLibrary
   Future<List<DeleteEntry>> deletePlan(List<String> itemIds) async => [
     for (final i in _deleteItems(itemIds)) ...[
       DeleteEntry(
-        sourceId: 1,
+        sourceId: deleteSourceIds[i.id] ?? 1,
         relPath: i.filePath.startsWith('/')
             ? i.filePath.substring(1)
             : i.filePath,
         reason: DeleteReason.media,
+        // A demo size: a lossless track, or a film or episode.
+        sizeBytes: i.kind == ItemKind.track ? 40000000 : 1500000000,
       ),
       for (final s in deleteSatellites[i.id] ?? const <String>[])
-        DeleteEntry(sourceId: 1, relPath: s, reason: DeleteReason.satellite),
+        DeleteEntry(
+          sourceId: deleteSourceIds[i.id] ?? 1,
+          relPath: s,
+          reason: DeleteReason.satellite,
+          sizeBytes: 50000,
+        ),
     ],
   ];
 
