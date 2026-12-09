@@ -24,7 +24,7 @@ import '../../twitch/twitch_service.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
-import '../../widgets/glass_pill.dart' show FilterPill;
+import '../../widgets/liquid_tabs.dart';
 import 'channel/channel_data.dart';
 import 'channel/channel_reminders.dart';
 import 'channel/channel_tabs.dart';
@@ -335,13 +335,17 @@ class _TwitchChannelScreenState extends State<TwitchChannelScreen> {
           ),
         ChannelPills(
           children: [
-            for (final tab in TwitchChannelTab.values)
-              FilterPill(
-                key: ValueKey('twitch-channel-tab-${tab.name}'),
-                label: _tabLabel(l, tab),
-                selected: _tab == tab,
-                onTap: () => _setTab(tab),
-              ),
+            LiquidTabs(
+              children: [
+                for (final tab in TwitchChannelTab.values)
+                  LiquidTab(
+                    key: ValueKey('twitch-channel-tab-${tab.name}'),
+                    label: _tabLabel(l, tab),
+                    selected: _tab == tab,
+                    onTap: () => _setTab(tab),
+                  ),
+              ],
+            ),
           ],
         ),
       ],

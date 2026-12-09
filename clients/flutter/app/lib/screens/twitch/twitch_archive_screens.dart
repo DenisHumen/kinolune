@@ -23,6 +23,7 @@ import '../../widgets/cards.dart';
 import '../../widgets/settings_tiles.dart';
 import '../../widgets/undo_snack.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
+import '../../widgets/liquid_tabs.dart';
 import 'twitch_archive_library_view.dart';
 import '../../widgets/k_overlays.dart';
 
@@ -183,28 +184,31 @@ class _TwitchArchiveScreenState extends State<TwitchArchiveScreen> {
           ),
           Padding(
             padding: pad,
-            child: Wrap(
-              spacing: 8,
-              children: [
-                FilterPill(
-                  key: const ValueKey('twitch-archive-tab-library'),
-                  label: l.twitchArchiveLibrary,
-                  selected: _tab == _Tab.library,
-                  onTap: () => setState(() => _tab = _Tab.library),
-                ),
-                FilterPill(
-                  key: const ValueKey('twitch-archive-tab-recordings'),
-                  label: l.twitchArchiveRecordings,
-                  selected: _tab == _Tab.recordings,
-                  onTap: () => setState(() => _tab = _Tab.recordings),
-                ),
-                FilterPill(
-                  key: const ValueKey('twitch-archive-tab-downloads'),
-                  label: l.twitchArchiveDownloads,
-                  selected: _tab == _Tab.downloads,
-                  onTap: () => setState(() => _tab = _Tab.downloads),
-                ),
-              ],
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: LiquidTabs(
+                wrap: true,
+                children: [
+                  LiquidTab(
+                    key: const ValueKey('twitch-archive-tab-library'),
+                    label: l.twitchArchiveLibrary,
+                    selected: _tab == _Tab.library,
+                    onTap: () => setState(() => _tab = _Tab.library),
+                  ),
+                  LiquidTab(
+                    key: const ValueKey('twitch-archive-tab-recordings'),
+                    label: l.twitchArchiveRecordings,
+                    selected: _tab == _Tab.recordings,
+                    onTap: () => setState(() => _tab = _Tab.recordings),
+                  ),
+                  LiquidTab(
+                    key: const ValueKey('twitch-archive-tab-downloads'),
+                    label: l.twitchArchiveDownloads,
+                    selected: _tab == _Tab.downloads,
+                    onTap: () => setState(() => _tab = _Tab.downloads),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 12),

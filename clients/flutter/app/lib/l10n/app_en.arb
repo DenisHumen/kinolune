@@ -1384,6 +1384,10 @@
   "@commonUndo": {
     "description": "Snack bar action that brings back what was just removed."
   },
+  "detailActionFailed": "That didn't work. Try again.",
+  "@detailActionFailed": {
+    "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
+  },
   "detailCastCrew": "Cast & Crew",
   "detailCollection": "Part of {name}",
   "@detailCollection": {
@@ -1431,6 +1435,10 @@
       }
     }
   },
+  "detailMenuMore": "More actions",
+  "detailMenuSectionEpisodes": "Episodes",
+  "detailMenuSectionLibrary": "Library",
+  "detailMenuSectionWatch": "Watch",
   "detailRatingVotes": "{count, plural, one{{count} vote} other{{count} votes}}",
   "@detailRatingVotes": {
     "placeholders": {
@@ -1555,6 +1563,10 @@
   "detailTranscodeTitle": "Transcode on the server",
   "@detailTranscodeTitle": {
     "description": "Long press on Play for an item of a media server (NET-013): title of the quality choice."
+  },
+  "detailWatched": "Watched",
+  "@detailWatched": {
+    "description": "DSN-038: label of the round watched button of a movie that is watched and cannot be unmarked."
   },
   "devicesAddBody": "Show a code here, then scan it or type it on the other device. Both must be on the same network.",
   "devicesAddTitle": "Add a device",
@@ -4551,6 +4563,26 @@
       }
     }
   },
+  "noticeMediaNext": "Next title",
+  "@noticeMediaNext": {
+    "description": "DSN-032: tooltip of the arrow to the next title of the «New in the library» banner."
+  },
+  "noticeMediaPosition": "{index} of {count}",
+  "@noticeMediaPosition": {
+    "description": "DSN-032: which title of the «New in the library» banner is shown, e.g. «2 of 5».",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeMediaPrevious": "Previous title",
+  "@noticeMediaPrevious": {
+    "description": "DSN-032: tooltip of the arrow to the previous title of the «New in the library» banner."
+  },
   "noticeMore": "{count, plural, one{1 more notice} other{{count} more notices}}",
   "@noticeMore": {
     "description": "UI-026: under the text of a notice card when more cards wait.",
@@ -7545,10 +7577,6 @@
         "type": "int"
       }
     }
-  },
-  "showMore": "More",
-  "@showMore": {
-    "description": "UI-049: button on the show page that opens the menu of the show (watched marks)."
   },
   "showOrderAbsolute": "Absolute order",
   "@showOrderAbsolute": {

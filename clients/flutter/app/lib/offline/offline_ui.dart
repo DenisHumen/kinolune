@@ -279,102 +279,88 @@ Future<void> confirmDeleteDownload(
   await Services.read(context).offline?.deleteItem(itemId);
 }
 
-/// The "Download" button of a movie or an episode page: its label follows
-/// the copy (queued, 45 %, downloaded). Hidden for local files and without
-/// the core.
-class OfflineButton extends StatelessWidget {
-  const OfflineButton({
-    super.key,
-    required this.item,
-    this.versions = const [],
-  });
-
-  final LibraryItem item;
-  final List<MediaVersion> versions;
-
-  @override
-  Widget build(BuildContext context) {
-    final offline = Services.of(context).offline;
-    if (offline == null || !offlineCapable(item)) {
-      return const SizedBox.shrink();
-    }
-    return ListenableBuilder(
-      listenable: offline,
-      builder: (context, _) {
-        final l = context.l10n;
-        final locale = Localizations.localeOf(context);
-        final d = offline.stateOf(item.id);
-        final (IconData icon, String label) = switch (d?.state) {
-          null ||
-          OfflineState.cancelled ||
-          OfflineState.failed => (Icons.download_outlined, l.offlineDownload),
-          OfflineState.done => (
-            Icons.download_done_rounded,
-            l.offlineDownloaded,
-          ),
-          OfflineState.running when d!.preparing != null => (
-            Icons.downloading_rounded,
-            l.offlineStatePreparing,
-          ),
-          OfflineState.running => (
-            Icons.downloading_rounded,
-            l.offlineDownloading(
-              formatOfflinePercent(locale, d!.progress ?? 0),
-            ),
-          ),
-          _ => (
-            Icons.downloading_rounded,
-            offlineStateText(l, d!, wifiOnly: offline.settings.wifiOnly),
-          ),
-        };
-        return KButton(
-          key: const ValueKey('offline-button'),
-          icon: icon,
-          label: label,
-          onPressed: () => switch (d?.state) {
-            null || OfflineState.cancelled => downloadItem(
-              context,
-              item,
-              versions: versions,
-            ),
-            OfflineState.failed => offline.control(d!, OfflineAction.retry),
-            OfflineState.done => confirmDeleteDownload(
-              context,
-              item.id,
-              item.title,
-            ),
-            _ => _activeMenu(context, offline, d!),
-          },
-        );
-      },
-    );
+/// The look of «Скачать» for [item] now: its icon and label, following
+/// the copy (queued, 45 %, paused, waiting, failed, downloaded). Every state
+/// has its own icon, so the movie page's round button (DSN-038,
+/// screens/detail_actions.dart) shows it without its tooltip (a TV has
+/// none); the label is its tooltip, its screen reader name and the note
+/// of the «•••» entry.
+(IconData, String) offlineItemLook(
+  BuildContext context,
+  OfflineController offline,
+  LibraryItem item,
+) {
+  final l = context.l10n;
+  final locale = Localizations.localeOf(context);
+  final d = offline.stateOf(item.id);
+  if (d == null || d.state == OfflineState.cancelled) {
+    return (Icons.download_outlined, l.offlineDownload);
   }
+  final text = offlineStateText(l, d, wifiOnly: offline.settings.wifiOnly);
+  return switch (d.state) {
+    OfflineState.done => (Icons.download_done_rounded, l.offlineDownloaded),
+    OfflineState.running when d.preparing != null => (
+      Icons.downloading_rounded,
+      l.offlineStatePreparing,
+    ),
+    OfflineState.running => (
+      Icons.downloading_rounded,
+      l.offlineDownloading(formatOfflinePercent(locale, d.progress ?? 0)),
+    ),
+    OfflineState.failed => (Icons.error_outline_rounded, text),
+    OfflineState.paused when d.waitingFor == null => (
+      Icons.pause_circle_outline_rounded,
+      text,
+    ),
+    OfflineState.queued => (Icons.schedule_rounded, text),
+    OfflineState.retrying => (Icons.refresh_rounded, text),
+    _ when d.waitingFor == 'network' => (Icons.wifi_off_rounded, text),
+    _ => (Icons.hourglass_top_rounded, text),
+  };
+}
 
-  Future<void> _activeMenu(
-    BuildContext context,
-    OfflineController offline,
-    OfflineDownload d,
-  ) async {
-    final l = context.l10n;
-    final action = await showKSheet<OfflineAction>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final a in d.actions)
-              ListTile(
-                key: ValueKey('offline-sheet-${a.name}'),
-                leading: Icon(offlineActionLook(l, a).$1),
-                title: Text(offlineActionLook(l, a).$2),
-                onTap: () => Navigator.pop(context, a),
-              ),
-          ],
-        ),
+/// What «Скачать» does for [item] now: queues it, retries a failed copy,
+/// offers to delete a finished one, or the actions of a running one.
+Future<void> offlineItemAction(
+  BuildContext context,
+  OfflineController offline,
+  LibraryItem item, {
+  List<MediaVersion> versions = const [],
+}) {
+  final d = offline.stateOf(item.id);
+  return switch (d?.state) {
+    null ||
+    OfflineState.cancelled => downloadItem(context, item, versions: versions),
+    OfflineState.failed => offline.control(d!, OfflineAction.retry),
+    OfflineState.done => confirmDeleteDownload(context, item.id, item.title),
+    _ => _activeMenu(context, offline, d!),
+  };
+}
+
+Future<void> _activeMenu(
+  BuildContext context,
+  OfflineController offline,
+  OfflineDownload d,
+) async {
+  final l = context.l10n;
+  final action = await showKSheet<OfflineAction>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final a in d.actions)
+            ListTile(
+              key: ValueKey('offline-sheet-${a.name}'),
+              leading: Icon(offlineActionLook(l, a).$1),
+              title: Text(offlineActionLook(l, a).$2),
+              onTap: () => Navigator.pop(context, a),
+            ),
+        ],
       ),
-    );
-    if (action != null) await offline.control(d, action);
-  }
+    ),
+  );
+  if (action != null) await offline.control(d, action);
 }
 
 /// A small mark on an episode or track: downloaded, or downloading with

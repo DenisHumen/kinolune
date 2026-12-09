@@ -31,6 +31,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../episode_row.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
+import '../../widgets/liquid_tabs.dart';
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_screens.dart' show archiveDuration;
 import 'twitch_saved_player.dart';
@@ -206,53 +207,64 @@ class _TwitchArchiveLibraryViewState extends State<TwitchArchiveLibraryView> {
                     () => _filter = _filter.copyWith(day: () => null),
                   ),
                 ),
-              if (lib.streamers.length > 1) ...[
-                FilterPill(
-                  key: const ValueKey('twitch-archive-streamer-all'),
-                  label: l.twitchArchiveAllStreamers,
-                  selected: f.userId == null,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(
-                      userId: () => null,
-                      gameId: () => null,
-                    ),
-                  ),
-                ),
-                for (final s in lib.streamers)
-                  FilterPill(
-                    key: ValueKey('twitch-archive-streamer-${s.userId}'),
-                    label: s.channel,
-                    selected: f.userId == s.userId,
-                    onTap: () => setState(
-                      () => _filter = _filter.copyWith(
-                        userId: () => s.userId,
-                        gameId: () => null,
+              // One streamer at a time: the liquid tabs (DSN-039); the day
+              // chip before them is a «remove» action, it stays a pill.
+              if (lib.streamers.length > 1)
+                LiquidTabs(
+                  wrap: true,
+                  children: [
+                    LiquidTab(
+                      key: const ValueKey('twitch-archive-streamer-all'),
+                      label: l.twitchArchiveAllStreamers,
+                      selected: f.userId == null,
+                      onTap: () => setState(
+                        () => _filter = _filter.copyWith(
+                          userId: () => null,
+                          gameId: () => null,
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                    for (final s in lib.streamers)
+                      LiquidTab(
+                        key: ValueKey('twitch-archive-streamer-${s.userId}'),
+                        label: s.channel,
+                        selected: f.userId == s.userId,
+                        onTap: () => setState(
+                          () => _filter = _filter.copyWith(
+                            userId: () => s.userId,
+                            gameId: () => null,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
             ],
           ),
         if (games.length > 1)
           _Pills(
             children: [
-              FilterPill(
-                key: const ValueKey('twitch-archive-game-all'),
-                label: l.twitchArchiveAllGames,
-                selected: f.gameId == null,
-                onTap: () => setState(
-                  () => _filter = _filter.copyWith(gameId: () => null),
-                ),
-              ),
-              for (final (id, name) in games)
-                FilterPill(
-                  key: ValueKey('twitch-archive-game-$id'),
-                  label: name ?? l.twitchArchiveUnknownGame(id),
-                  selected: f.gameId == id,
-                  onTap: () => setState(
-                    () => _filter = _filter.copyWith(gameId: () => id),
+              LiquidTabs(
+                wrap: true,
+                children: [
+                  LiquidTab(
+                    key: const ValueKey('twitch-archive-game-all'),
+                    label: l.twitchArchiveAllGames,
+                    selected: f.gameId == null,
+                    onTap: () => setState(
+                      () => _filter = _filter.copyWith(gameId: () => null),
+                    ),
                   ),
-                ),
+                  for (final (id, name) in games)
+                    LiquidTab(
+                      key: ValueKey('twitch-archive-game-$id'),
+                      label: name ?? l.twitchArchiveUnknownGame(id),
+                      selected: f.gameId == id,
+                      onTap: () => setState(
+                        () => _filter = _filter.copyWith(gameId: () => id),
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
         const SizedBox(height: 4),
