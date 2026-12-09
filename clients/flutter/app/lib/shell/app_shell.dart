@@ -27,6 +27,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
@@ -71,6 +72,7 @@ import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
 import 'breakpoints.dart';
 import 'section_active.dart';
+import 'shell_bleed.dart';
 
 enum Section {
   home(Icons.home_outlined, Icons.home_rounded),
@@ -119,6 +121,9 @@ class AppShellState extends State<AppShell> {
   final _navKeys = {
     for (final s in Section.values) s: GlobalKey<NavigatorState>(),
   };
+
+  /// DSN-040: the heroes' art drawn under the sidebar or rail.
+  final _bleedHost = ShellBleedHost();
   late final _observers = {
     // A push from a link can land after the shell is gone (UI-022).
     for (final s in Section.values)
@@ -446,6 +451,7 @@ class AppShellState extends State<AppShell> {
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();
+    _bleedHost.dispose();
     for (final f in _menuFocus.values) {
       f.dispose();
     }
@@ -1019,6 +1025,69 @@ class _ScanProgress extends StatelessWidget {
   }
 }
 
+/// A row of the glass panel (first) and the page (second) that draws the
+/// page first and the panel over it (DSN-040): the page's art runs on
+/// under the glass. Taps reach the panel first. The children keep their
+/// order, so focus and screen readers go through the panel first as
+/// before.
+class _PanelRow extends Row {
+  const _PanelRow({required super.children});
+
+  @override
+  RenderFlex createRenderObject(BuildContext context) => _RenderPanelRow(
+    direction: direction,
+    mainAxisAlignment: mainAxisAlignment,
+    mainAxisSize: mainAxisSize,
+    crossAxisAlignment: crossAxisAlignment,
+    textDirection: getEffectiveTextDirection(context),
+    verticalDirection: verticalDirection,
+    textBaseline: textBaseline,
+    clipBehavior: clipBehavior,
+    spacing: spacing,
+  );
+}
+
+class _RenderPanelRow extends RenderFlex {
+  _RenderPanelRow({
+    super.direction,
+    super.mainAxisAlignment,
+    super.mainAxisSize,
+    super.crossAxisAlignment,
+    super.textDirection,
+    super.verticalDirection,
+    super.textBaseline,
+    super.clipBehavior,
+    super.spacing,
+  });
+
+  @override
+  void defaultPaint(PaintingContext context, Offset offset) {
+    var child = lastChild;
+    while (child != null) {
+      final data = child.parentData! as FlexParentData;
+      context.paintChild(child, data.offset + offset);
+      child = data.previousSibling;
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    var child = firstChild;
+    while (child != null) {
+      final data = child.parentData! as FlexParentData;
+      final hit = result.addWithPaintOffset(
+        offset: data.offset,
+        position: position,
+        hitTest: (result, transformed) =>
+            child!.hitTest(result, position: transformed),
+      );
+      if (hit) return true;
+      child = data.nextSibling;
+    }
+    return false;
+  }
+}
+
 /// Groups of the sidebar (DSN-035), as in the macOS and iPadOS sidebars:
 /// Home alone on top, the media under a small grey «Медиатека» header,
 /// Twitch under «Онлайн», then Search and Settings after a gap.
@@ -1066,7 +1135,8 @@ class _SidebarLayout extends StatelessWidget {
     final collapsed = Services.of(context).sidebarCollapsed;
     return Scaffold(
       key: const ValueKey('nav-sidebar'),
-      body: Row(
+      // DSN-040: the page is drawn under the panel (see [_PanelRow]).
+      body: _PanelRow(
         children: [
           // A floating glass panel over the page background (DSN-030).
           Padding(
@@ -1103,29 +1173,44 @@ class _SidebarLayout extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: content),
-                const _StatusBarScrim(),
-                // DIST-032: Wi-Fi and network, top right of Home.
-                if (shell.section == Section.home && !shell._nestedCanPop)
-                  Positioned(
-                    right: 20,
-                    top: MediaQuery.paddingOf(context).top + 14,
-                    child: const NetworkStatusButton(),
+            // The strip under the panel follows its width, also when it
+            // shrinks to icons (DSN-035).
+            child: ValueListenableBuilder<bool>(
+              valueListenable: collapsed,
+              builder: (context, isCollapsed, _) {
+                final start = 10 + (isCollapsed ? collapsedWidth : width);
+                return ShellBleed(
+                  start: start,
+                  host: shell._bleedHost,
+                  child: Stack(
+                    // The heroes' art under the panel lies past the page.
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(child: content),
+                      ShellBleedLayer(host: shell._bleedHost, start: start),
+                      const _StatusBarScrim(),
+                      // DIST-032: Wi-Fi and network, top right of Home.
+                      if (shell.section == Section.home && !shell._nestedCanPop)
+                        Positioned(
+                          right: 20,
+                          top: MediaQuery.paddingOf(context).top + 14,
+                          child: const NetworkStatusButton(),
+                        ),
+                      const Positioned(
+                        left: 24,
+                        right: 24,
+                        bottom: 20,
+                        child: Center(
+                          child: _MiniPlayer(
+                            maxWidth: 1040,
+                            style: MiniPlayerStyle.bar,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                const Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 20,
-                  child: Center(
-                    child: _MiniPlayer(
-                      maxWidth: 1040,
-                      style: MiniPlayerStyle.bar,
-                    ),
-                  ),
-                ),
-              ],
+                );
+              },
             ),
           ),
         ],
@@ -1409,7 +1494,8 @@ class _RailLayout extends StatelessWidget {
     final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('nav-rail'),
-      body: Row(
+      // DSN-040: the page is drawn under the rail (see [_PanelRow]).
+      body: _PanelRow(
         children: [
           // A slim floating glass rail (DSN-030).
           Padding(
@@ -1456,29 +1542,36 @@ class _RailLayout extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: content),
-                const _StatusBarScrim(),
-                // DIST-032: Wi-Fi and network, top right of Home.
-                if (shell.section == Section.home && !shell._nestedCanPop)
-                  Positioned(
-                    right: 20,
-                    top: MediaQuery.paddingOf(context).top + 14,
-                    child: const NetworkStatusButton(),
-                  ),
-                const Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 16,
-                  child: Center(
-                    child: _MiniPlayer(
-                      maxWidth: 1040,
-                      style: MiniPlayerStyle.bar,
+            child: ShellBleed(
+              start: 84 + 10,
+              host: shell._bleedHost,
+              child: Stack(
+                // The heroes' art under the panel lies past the page.
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(child: content),
+                  ShellBleedLayer(host: shell._bleedHost, start: 84 + 10),
+                  const _StatusBarScrim(),
+                  // DIST-032: Wi-Fi and network, top right of Home.
+                  if (shell.section == Section.home && !shell._nestedCanPop)
+                    Positioned(
+                      right: 20,
+                      top: MediaQuery.paddingOf(context).top + 14,
+                      child: const NetworkStatusButton(),
+                    ),
+                  const Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
+                    child: Center(
+                      child: _MiniPlayer(
+                        maxWidth: 1040,
+                        style: MiniPlayerStyle.bar,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

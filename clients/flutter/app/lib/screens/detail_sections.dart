@@ -24,6 +24,7 @@ import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../shell/shell_bleed.dart';
 import '../theme/backdrop.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
@@ -34,6 +35,7 @@ import '../widgets/artwork_image.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/hero_art.dart';
 
 // ------------------------------------------------------------------ badges
 
@@ -374,14 +376,20 @@ class _DetailHeroState extends State<DetailHero> {
 
     final hero = Stack(
       key: _stack,
+      // DSN-040: the backdrop runs on under the floating sidebar.
+      clipBehavior: Clip.none,
       children: [
-        Positioned(
+        PositionedDirectional(
           top: 0,
-          left: 0,
-          right: 0,
+          start: -ShellBleed.startOf(context),
+          end: 0,
           height: heroHeight,
+          // Drawn again by the shell in the strip under the panel.
           child: trailer == null
-              ? DetailBackdrop(item: widget.item)
+              ? ShellBleedArt(
+                  under: DetailBackdrop(item: widget.item, still: true),
+                  child: DetailBackdrop(item: widget.item),
+                )
               : ListenableBuilder(
                   listenable: trailer,
                   builder: (context, _) {
@@ -396,14 +404,21 @@ class _DetailHeroState extends State<DetailHero> {
                     );
                     // Phones and desktops: a tap on the banner opens the
                     // trailer (TVs: «вверх»).
-                    if (d.isTv || trailer.trailer == null) return backdrop;
-                    return GestureDetector(
-                      key: const ValueKey('trailer-banner-tap'),
-                      behavior: HitTestBehavior.opaque,
-                      // Screen readers use the «Трейлер» button.
-                      excludeFromSemantics: true,
-                      onTap: () => trailer.openFullScreen(context),
-                      child: backdrop,
+                    final banner = d.isTv || trailer.trailer == null
+                        ? backdrop
+                        : GestureDetector(
+                            key: const ValueKey('trailer-banner-tap'),
+                            behavior: HitTestBehavior.opaque,
+                            // Screen readers use the «Трейлер» button.
+                            excludeFromSemantics: true,
+                            onTap: () => trailer.openFullScreen(context),
+                            child: backdrop,
+                          );
+                    // The trailer's moving picture leaves the still one
+                    // there (the seam hides under the panel's edge).
+                    return ShellBleedArt(
+                      under: DetailBackdrop(item: widget.item, still: true),
+                      child: banner,
                     );
                   },
                 ),
@@ -494,10 +509,15 @@ class DetailBackdrop extends StatelessWidget {
     required this.item,
     this.moving = false,
     this.video,
+    this.still = false,
   });
   final LibraryItem item;
   final bool moving;
   final TrailerSurface? video;
+
+  /// The copy the shell draws under its panel (DSN-040): the picture
+  /// alone, never moving.
+  final bool still;
 
   @override
   Widget build(BuildContext context) {
@@ -505,11 +525,14 @@ class DetailBackdrop extends StatelessWidget {
     // so the scrim stays dark on the right too (a light backdrop left the
     // metadata at about 2:1).
     final phone = KDensity.of(context).isPhone;
-    final art = Artwork(
-      url: item.backdropUrl,
+    // DSN-040: edge to edge at any window shape; a narrower picture is
+    // continued in its own colours (a poster when there is no backdrop).
+    final art = HeroArt(
+      backdropUrl: item.backdropUrl,
+      posterUrl: item.posterUrl,
       seed: item.id,
-      style: ArtStyle.backdrop,
     );
+    final bleed = ShellBleed.startOf(context);
     final bg = KColors.bgBase;
     final v = video;
     return ShaderMask(
@@ -527,7 +550,10 @@ class DetailBackdrop extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          LiveBackdrop(moving: moving, child: art),
+          if (still)
+            ClipRect(child: art)
+          else
+            LiveBackdrop(moving: moving, child: art),
           if (v != null)
             ValueListenableBuilder<bool>(
               valueListenable: v.showing,
@@ -539,19 +565,30 @@ class DetailBackdrop extends StatelessWidget {
               ),
               child: v.build(context),
             ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  bg.withValues(alpha: .9),
-                  bg.withValues(alpha: phone ? .7 : .55),
-                  bg.withValues(alpha: phone ? .6 : .06),
-                ],
-                stops: const [0, .5, 1],
-              ),
-            ),
+          // Under the sidebar the art stays a little lighter than at the
+          // page's start edge, for the glass to pick up its colours.
+          LayoutBuilder(
+            builder: (context, c) {
+              final w = c.maxWidth;
+              final page = w.isFinite && w > bleed ? w - bleed : w;
+              double at(double share) =>
+                  w.isFinite && w > 0 ? (bleed + page * share) / w : share;
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.centerStart,
+                    end: AlignmentDirectional.centerEnd,
+                    colors: [
+                      bg.withValues(alpha: .8),
+                      bg.withValues(alpha: .9),
+                      bg.withValues(alpha: phone ? .7 : .55),
+                      bg.withValues(alpha: phone ? .6 : .06),
+                    ],
+                    stops: [0, at(0), at(.5), 1],
+                  ),
+                ),
+              );
+            },
           ),
           DecoratedBox(
             decoration: BoxDecoration(

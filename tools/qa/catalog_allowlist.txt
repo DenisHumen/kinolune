@@ -51,8 +51,8 @@ found-server-*  # dynamic prefix; card of a Kinolune server found on the LAN; it
 handoff-*  # FutureBuilder container of the Home handoff banner; cited as handoff-banner
 handoff-banner-glass  # glass panel of the handoff banner (DSN-030); its buttons are cited
 health-list  # list of the health screen (UI-044)
-hero-art-narrow  # BUG-083: square or tall art of the Home shelf over its blur (decoration)
-hero-art-picture  # BUG-083: the whole picture on the end side of the Home shelf (decoration)
+hero-art-extended  # DSN-040: hero art narrower than the hero, continued in its edge colours (decoration)
+hero-art-picture  # BUG-083, DSN-040: the picture with feathered sides over its extension (decoration)
 home-hero  # DSN-030: container of the Home hero (its buttons are cited as home-hero-play / home-hero-details in HOME-03, HOME-04)
 home-list  # Home page scroll view
 home-live  # container of the «Сейчас в эфире» row on Home (TWI-046), the row is cited as home-live-shelf in TWI-710

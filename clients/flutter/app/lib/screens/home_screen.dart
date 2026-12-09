@@ -20,6 +20,7 @@ import '../l10n/l10n.dart';
 import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
+import '../shell/shell_bleed.dart';
 import '../sources/server_family.dart';
 import '../sync/family_join.dart' show HomeFamilyBanner;
 import '../sync/handoff_ui.dart';
@@ -997,6 +998,8 @@ class _Hero extends StatelessWidget {
       play = () => playVideo(context, item);
     }
     final wide = !d.isPhone;
+    // DSN-040: the art runs on under the floating sidebar (or rail).
+    final bleed = ShellBleed.startOf(context);
     // At least [heightOf]; taller when large text (QA-009) needs more room,
     // the text staying at the bottom over the backdrop.
     return ConstrainedBox(
@@ -1004,65 +1007,80 @@ class _Hero extends StatelessWidget {
       constraints: BoxConstraints(minHeight: heightOf(context, d)),
       child: Stack(
         alignment: AlignmentDirectional.bottomStart,
+        clipBehavior: Clip.none,
         children: [
           // The picture fades out into the page (its background and
           // ambient light) instead of into a flat colour: no seam.
-          Positioned.fill(
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (r) => LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  KColors.onArt,
-                  KColors.onArt,
-                  KColors.onArt.withValues(alpha: 0),
-                ],
-                stops: const [0, .55, 1],
-              ).createShader(r),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // DSN-013: motion.crossfade-art after the debounce, so
-                  // moving focus quickly along a row does not start a fade
-                  // per card; Reduce Motion swaps at once.
-                  PaAnimatedSwap(
-                    // BUG-083: a square or tall picture is not stretched.
-                    child: HeroArt(
-                      key: ValueKey(item.id),
-                      backdropUrl: item.backdropUrl,
-                      posterUrl: item.posterUrl,
-                      seed: item.id,
+          PositionedDirectional(
+            start: -bleed,
+            top: 0,
+            end: 0,
+            bottom: 0,
+            // Drawn again by the shell in the strip under the panel.
+            child: ShellBleedArt(
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (r) => LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    KColors.onArt,
+                    KColors.onArt,
+                    KColors.onArt.withValues(alpha: 0),
+                  ],
+                  stops: const [0, .55, 1],
+                ).createShader(r),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // DSN-013: motion.crossfade-art after the debounce, so
+                    // moving focus quickly along a row does not start a fade
+                    // per card; Reduce Motion swaps at once.
+                    PaAnimatedSwap(
+                      fit: StackFit.expand,
+                      // BUG-083, DSN-040: a narrower picture is not
+                      // stretched; the hero is continued in its colours.
+                      child: HeroArt(
+                        key: ValueKey(item.id),
+                        backdropUrl: item.backdropUrl,
+                        posterUrl: item.posterUrl,
+                        seed: item.id,
+                      ),
                     ),
-                  ),
-                  // The text side darkens into the page colour; on a phone
-                  // the text sits under the picture's lower part.
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: wide
-                          ? LinearGradient(
-                              begin: AlignmentDirectional.centerStart,
-                              end: AlignmentDirectional.centerEnd,
-                              colors: [
-                                KColors.bgBase.withValues(alpha: .9),
-                                KColors.bgBase.withValues(alpha: .45),
-                                KColors.bgBase.withValues(alpha: 0),
-                              ],
-                              stops: const [0, .45, .8],
-                            )
-                          : LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                KColors.bgBase.withValues(alpha: .35),
-                                KColors.bgBase.withValues(alpha: 0),
-                                KColors.bgBase.withValues(alpha: .55),
-                              ],
-                              stops: const [0, .3, .8],
-                            ),
+                    // The text side darkens into the page colour; on a phone
+                    // the text sits under the picture's lower part. Under
+                    // the sidebar the art stays a little lighter, for the
+                    // glass to pick up its colours.
+                    LayoutBuilder(
+                      builder: (context, c) => DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: wide
+                              ? LinearGradient(
+                                  begin: AlignmentDirectional.centerStart,
+                                  end: AlignmentDirectional.centerEnd,
+                                  colors: [
+                                    KColors.bgBase.withValues(alpha: .8),
+                                    KColors.bgBase.withValues(alpha: .9),
+                                    KColors.bgBase.withValues(alpha: .45),
+                                    KColors.bgBase.withValues(alpha: 0),
+                                  ],
+                                  stops: _textScrimStops(c.maxWidth, bleed),
+                                )
+                              : LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    KColors.bgBase.withValues(alpha: .35),
+                                    KColors.bgBase.withValues(alpha: 0),
+                                    KColors.bgBase.withValues(alpha: .55),
+                                  ],
+                                  stops: const [0, .3, .8],
+                                ),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1171,6 +1189,16 @@ class _Hero extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Stops of the hero's text scrim over [total] px whose first [bleed] px
+/// run under the sidebar: dark from the page's start edge, clear at 80 %
+/// of the page.
+List<double> _textScrimStops(double total, double bleed) {
+  if (!total.isFinite || total <= 0) return const [0, 0, .45, .8];
+  final page = math.max(total - bleed, 1.0);
+  double at(double share) => (bleed + page * share) / total;
+  return [0, at(0), at(.45), at(.8)];
 }
 
 /// A listenable that never changes (no server family).
