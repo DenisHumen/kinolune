@@ -30,6 +30,10 @@ class ContinueEntry {
     this.show,
     this.imageUrl,
     this.subtitle,
+    this.channelName,
+    this.channelAvatarUrl,
+    this.category,
+    this.airedAt,
   });
 
   final ContinueKind kind;
@@ -48,6 +52,13 @@ class ContinueEntry {
 
   /// Caption of a non-library entry (e.g. channel · category).
   final String? subtitle;
+
+  /// A Twitch VOD (DSN-033): its channel's name and round avatar on the
+  /// still, the stream's category and air date under it.
+  final String? channelName;
+  final String? channelAvatarUrl;
+  final String? category;
+  final DateTime? airedAt;
 
   DateTime get updatedAt => progress.updatedAt;
 }

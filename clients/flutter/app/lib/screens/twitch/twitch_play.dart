@@ -184,7 +184,8 @@ Future<void> playTwitchVideo(
   TwitchVideo video, {
   String? gameId,
 }) {
-  final route = Services.read(context).twitch.routeFor(subOnly: video.subOnly);
+  final twitch = Services.read(context).twitch;
+  final route = twitch.routeFor(subOnly: video.subOnly);
   if (video.subOnly && route == TwitchPlayRoute.openOnTwitch) {
     return showOpenOnTwitch(
       context,
@@ -192,6 +193,8 @@ Future<void> playTwitchVideo(
       message: context.l10n.twitchSubOnlyMessage,
     );
   }
+  // DSN-033: Home's Continue card keeps its title, channel and thumbnail.
+  unawaited(twitch.rememberVod(video));
   return playTwitch(
     context,
     TwitchPlayTarget.vod(
