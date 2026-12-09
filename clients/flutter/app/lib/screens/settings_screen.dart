@@ -4,8 +4,8 @@
 // list of groups — Library & sources, Playback, Language & interface,
 // Profile, Devices & sync, Twitch, About. Each group shows its simple
 // sections first; the rare ones wait behind «Дополнительно» at the bottom of
-// the group (one remembered switch for every group, the old «Показать
-// расширенные настройки»). Nothing was removed: every section of the old
+// the group (each group remembers its own switch, ADR-0232; the old single
+// «Показать расширенные настройки» opens every group). Nothing was removed: every section of the old
 // long page lives in exactly one group. A desktop or a wide tablet shows the
 // groups and the chosen group side by side; a phone, a TV and a narrow
 // window push a group page. The search field above the groups finds every
@@ -72,20 +72,10 @@ import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
+import '../services/settings_group.dart';
 import '../widgets/k_overlays.dart';
 
-/// The groups of the top level, in order (DSN-029): what the app shows
-/// first (the library, the main thing to set up), then how it plays and
-/// looks, who watches, other devices, Twitch, and the app itself.
-enum SettingsGroup {
-  library,
-  playback,
-  interface,
-  profile,
-  devices,
-  twitch,
-  about,
-}
+export '../services/settings_group.dart' show SettingsGroup;
 
 extension SettingsGroupText on SettingsGroup {
   IconData get icon => switch (this) {
@@ -646,50 +636,58 @@ class _GroupBody extends StatelessWidget {
       for (final x in rare) x.$2.terms.first,
       for (final x in basic) ...x.$2.advancedParts,
     ];
-    return ListenableBuilder(
-      listenable: services.showAdvancedSettings,
-      builder: (context, _) {
-        final more = services.showAdvancedSettings.value;
+    return ValueListenableBuilder<Set<SettingsGroup>>(
+      valueListenable: services.advancedSettingsGroups,
+      builder: (context, open, _) {
+        // Each group has its own «Дополнительно» (ADR-0232); a group with
+        // rare sections only shows them straight away.
+        final more = hidden.isEmpty || open.contains(group);
         return SettingsPageTitle(
           title: group.title(l),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (header) ...[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    group.title(l),
-                    key: const ValueKey('settings-group-title'),
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(group.subtitle(l), style: theme.textTheme.bodyMedium),
-                SizedBox(height: d.isTv ? 14 : 18),
-              ],
-              for (final (i, e) in basic)
-                KeyedSubtree(key: ValueKey(i), child: e.child),
-              if (hidden.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
-                  child: PaGlass(
-                    borderRadius: BorderRadius.circular(d.panelRadius * .75),
-                    padding: const EdgeInsets.all(6),
-                    child: SettingsSwitchTile(
-                      key: const ValueKey('settings-advanced'),
-                      icon: Icons.tune,
-                      title: l.settingsGroupMore,
-                      subtitle: l.settingsGroupMoreSubtitle(hidden.join(', ')),
-                      value: more,
-                      onChanged: services.setShowAdvancedSettings,
+          child: SettingsAdvancedScope(
+            open: more,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header) ...[
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      group.title(l),
+                      key: const ValueKey('settings-group-title'),
+                      style: theme.textTheme.headlineMedium,
                     ),
                   ),
-                ),
-              if (more)
-                for (final (i, e) in rare)
+                  const SizedBox(height: 4),
+                  Text(group.subtitle(l), style: theme.textTheme.bodyMedium),
+                  SizedBox(height: d.isTv ? 14 : 18),
+                ],
+                for (final (i, e) in basic)
                   KeyedSubtree(key: ValueKey(i), child: e.child),
-            ],
+                if (hidden.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
+                    child: PaGlass(
+                      borderRadius: BorderRadius.circular(d.panelRadius * .75),
+                      padding: const EdgeInsets.all(6),
+                      child: SettingsSwitchTile(
+                        key: const ValueKey('settings-advanced'),
+                        icon: Icons.tune,
+                        title: l.settingsGroupMore,
+                        subtitle: l.settingsGroupMoreSubtitle(
+                          hidden.join(', '),
+                        ),
+                        value: more,
+                        onChanged: (v) =>
+                            services.setAdvancedSettings(group, v),
+                      ),
+                    ),
+                  ),
+                if (more)
+                  for (final (i, e) in rare)
+                    KeyedSubtree(key: ValueKey(i), child: e.child),
+              ],
+            ),
           ),
         );
       },
@@ -730,9 +728,13 @@ class _SearchResults extends StatelessWidget {
         ),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: found,
+    // The search finds every setting: rare rows of a section included.
+    return SettingsAdvancedScope(
+      open: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: found,
+      ),
     );
   }
 }
@@ -806,6 +808,9 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsAppearanceTitle,
         l.settingsReduceTransparency,
         l.settingsReduceTransparencySubtitle,
+        // UI-068.
+        l.settingsDimWatched,
+        l.settingsDimWatchedSubtitle,
       ],
     ),
     // UI-062: haptic feedback, phones only.
