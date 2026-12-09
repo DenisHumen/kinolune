@@ -410,9 +410,8 @@ class _NoticeCardState extends State<_NoticeCard> {
   /// What the primary button opens: the title shown for a media banner
   /// (no button for a page that cannot be opened, like its tap), else the
   /// notice's action.
-  NoticeAction? get _openAction => widget.notice.media.isEmpty
-      ? widget.notice.onAction
-      : _media?.onOpen;
+  NoticeAction? get _openAction =>
+      widget.notice.media.isEmpty ? widget.notice.onAction : _media?.onOpen;
 
   void _onHover(bool v) {
     widget.onHover(v);

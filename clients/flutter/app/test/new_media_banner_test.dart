@@ -393,9 +393,7 @@ void main() {
       await mouse.removePointer();
     });
 
-    testWidgets('a page turned by hand stops the turning by itself', (
-      t,
-    ) async {
+    testWidgets('a page turned by hand stops the turning by itself', (t) async {
       final s = await _app(
         t,
         ff: FormFactor.phone,
@@ -445,12 +443,7 @@ void main() {
       await settle(t, 6);
       expect(find.text(_show.title), findsOneWidget);
       // A newer title comes first now.
-      s.notices.post(
-        _notice([
-          _m(_movie(id: 'm-newer')),
-          ...three,
-        ]),
-      );
+      s.notices.post(_notice([_m(_movie(id: 'm-newer')), ...three]));
       await settle(t, 6);
       expect(find.text(_show.title), findsOneWidget);
       expect(find.text(ru.noticeMediaPosition(3, 4)), findsOneWidget);
