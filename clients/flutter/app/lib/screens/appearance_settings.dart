@@ -7,6 +7,8 @@
 // DSN-031 (ADR-0232 №5): three values — «Как в системе» (default: the
 // system «reduce transparency» flag on iOS, iPadOS, macOS and Windows; off
 // on Android and Linux), «Вкл», «Выкл».
+// «Приглушать просмотренное» (UI-068): cards of watched titles are a little
+// greyer until focused (widgets/watched_dim.dart); on by default.
 
 import 'dart:async';
 
@@ -51,6 +53,17 @@ class AppearanceSettingsSection extends StatelessWidget {
                 onChanged: (m) =>
                     unawaited(services.setReduceTransparencyMode(m)),
               ),
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: services.dimWatched,
+          builder: (context, on, _) => SettingsSwitchTile(
+            key: const ValueKey('settings-dim-watched'),
+            icon: Icons.visibility_outlined,
+            title: l.settingsDimWatched,
+            subtitle: l.settingsDimWatchedSubtitle,
+            value: on,
+            onChanged: services.setDimWatched,
+          ),
         ),
       ],
     );

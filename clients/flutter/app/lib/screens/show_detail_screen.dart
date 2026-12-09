@@ -1119,6 +1119,7 @@ class _EpisodeCard extends StatelessWidget {
               next: next && !hidden,
               hiddenLabel: hidden ? code : null,
               radius: radius,
+              highlighted: focused,
             ),
             if (!hidden)
               Center(
