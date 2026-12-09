@@ -4091,7 +4091,7 @@ dependencies = [
 name = "pa-catalog"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "jpeg-encoder",
  "md4",
  "notify",
@@ -4127,7 +4127,7 @@ name = "pa-cloud"
 version = "0.1.0"
 dependencies = [
  "aes 0.9.4",
- "base64 0.22.1",
+ "base64 0.23.1",
  "ctr 0.10.1",
  "getrandom 0.4.3",
  "num-bigint 0.4.8",
@@ -4215,7 +4215,7 @@ version = "0.1.0"
 name = "pa-frb"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "flutter_rust_bridge",
  "pa-catalog",
  "pa-discovery",
@@ -4455,7 +4455,7 @@ dependencies = [
 name = "pa-plus-token"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "ed25519-dalek",
  "getrandom 0.4.3",
  "proptest",
@@ -4528,7 +4528,7 @@ dependencies = [
 name = "pa-remote-config"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "blake2",
  "ed25519-dalek",
  "getrandom 0.4.3",
@@ -4603,7 +4603,7 @@ name = "pa-server"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "ed25519-dalek",
  "futures-util",
  "getrandom 0.4.3",
@@ -4754,7 +4754,7 @@ dependencies = [
 name = "pa-sync"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "crypto_secretbox",
  "futures-util",
  "getrandom 0.4.3",
@@ -4900,7 +4900,7 @@ dependencies = [
 name = "pa-update"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "blake2",
  "ed25519-dalek",
  "getrandom 0.4.3",
