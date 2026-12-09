@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/branding.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/plus/plus_availability.dart';
 import 'package:kinolune/screens/about_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -37,8 +38,10 @@ void _expectNothingPaid() {
 void main() {
   tearDown(() => debugKinolunePlusLaunched = null);
 
-  test('the subscription has not launched in this build', () {
-    expect(kKinolunePlusLaunched, isFalse);
+  test('Kinolune+ is not on sale in this build (no backend, SUB-035)', () {
+    expect(plusAvailability.backendConfigured, isFalse);
+    expect(kinolunePlusLaunched, isFalse);
+    expect(kinolunePlusActive, isFalse);
   });
 
   testWidgets('before the launch the badge and the account place are empty', (

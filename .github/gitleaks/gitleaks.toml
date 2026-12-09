@@ -33,6 +33,11 @@ regexes = ['''^\s*- key: [a-z0-9-]+$''']
 condition = "AND"
 
 [[allowlists]]
+description = "Made-up Paddle client tokens of the right shape in site checks (SUB-035): `test_`/`live_` + `ci0placeholder` or zeros"
+regexTarget = "match"
+regexes = ['''(test|live)_(ci0placeholder|0{16,})''']
+
+[[allowlists]]
 description = "minisign public keys (`RW…`, 56 base64 chars) and signatures of the signed remote config: public by design"
 regexTarget = "match"
 regexes = ['''RW[A-Za-z0-9+/]{54}''']

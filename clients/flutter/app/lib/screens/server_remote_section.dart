@@ -158,8 +158,13 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
       RemoteRelay.none,
       RemoteRelay.builtin,
       RemoteRelay.custom,
-      // Kinolune+ is hidden until it launches; a stored choice stays shown.
-      if (kinolunePlusLaunched || s.relay == RemoteRelay.plus) RemoteRelay.plus,
+      // Kinolune+ is hidden until it is on sale; a stored choice stays
+      // shown, and so does the relay of a user who has paid for it while
+      // sales are stopped (SUB-035).
+      if (kinolunePlusLaunched ||
+          kinolunePlusAllows('remote_relay') ||
+          s.relay == RemoteRelay.plus)
+        RemoteRelay.plus,
     ];
     return Column(
       key: const ValueKey('server-remote'),
