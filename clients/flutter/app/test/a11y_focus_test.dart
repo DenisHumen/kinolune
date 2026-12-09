@@ -431,6 +431,8 @@ void main() {
     expect(down.node, isNot(same(start!.node)));
     expect(down.node.debugLabel ?? '', isNot(startsWith('menu-')));
     expect(down.name, isNotEmpty, reason: 'focused card without a label');
+    // DSN-030: the first stop in Home is the hero's main action.
+    expect(down.node.debugLabel, 'home-main-action');
     // Back returns to the menu (01 §4.2).
     await pressKey(t, LogicalKeyboardKey.escape);
     expect(_current(t)!.node.debugLabel, 'menu-home');

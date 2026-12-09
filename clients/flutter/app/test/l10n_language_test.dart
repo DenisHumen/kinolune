@@ -23,8 +23,8 @@ void main() {
     await tester.pumpWidget(testApp(await l10nServices(const Locale('ru'))));
     await settle(tester);
     expect(find.text('Продолжить просмотр'), findsOneWidget);
-    await scrollHomeTo(tester, find.text('Недавно добавленные фильмы'));
-    expect(find.text('Недавно добавленные фильмы'), findsOneWidget);
+    await scrollHomeTo(tester, find.text('Недавно добавленные'));
+    expect(find.text('Недавно добавленные'), findsOneWidget);
     expect(find.text('Настройки'), findsOneWidget);
   });
 
@@ -33,8 +33,8 @@ void main() {
     await tester.pumpWidget(testApp(await l10nServices(const Locale('uk'))));
     await settle(tester);
     expect(find.text('Продовжити перегляд'), findsOneWidget);
-    await scrollHomeTo(tester, find.text('Нещодавно додані фільми'));
-    expect(find.text('Нещодавно додані фільми'), findsOneWidget);
+    await scrollHomeTo(tester, find.text('Нещодавно додані'));
+    expect(find.text('Нещодавно додані'), findsOneWidget);
     expect(find.text('Налаштування'), findsOneWidget);
   });
 

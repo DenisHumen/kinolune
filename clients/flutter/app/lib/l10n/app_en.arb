@@ -2942,6 +2942,10 @@
   "@healthUpdatesStore": {
     "description": "Health screen: store builds."
   },
+  "homeAddSource": "Add a source",
+  "@homeAddSource": {
+    "description": "Empty Home: the main button that opens the add-source dialog."
+  },
   "homeBadgeEpisode": "Episode",
   "@homeBadgeEpisode": {
     "description": "Type badge on a Continue Watching or Up Next card."
@@ -2956,7 +2960,7 @@
   },
   "homeContinueWatching": "Continue Watching",
   "homeDetails": "Details",
-  "homeEmptyMessage": "Add a folder or a network share in Settings, then run a scan.",
+  "homeEmptyMessage": "Add a folder with movies and shows — on this device, on the network or on a server. The app does the rest.",
   "homeEmptyTitle": "Your library is empty",
   "homeEpisodes": "Episodes",
   "homeFavorites": "Favorites",
@@ -3010,8 +3014,14 @@
     "description": "Home row and screen title: clips from phones and cameras, never recognized (LIB-025)"
   },
   "homeOwnVideosToPersonal": "Hide the folder in Personal",
-  "homeRecentMovies": "Recently Added Movies",
-  "homeRecentShows": "Recently Added TV Shows",
+  "homeRecentlyAdded": "Recently Added",
+  "@homeRecentlyAdded": {
+    "description": "Home row: recently added movies and shows together, newest first."
+  },
+  "homeResume": "Resume",
+  "@homeResume": {
+    "description": "Home hero: the main button that plays the title from where the user stopped."
+  },
   "homeSources": "Sources",
   "@homeSources": {
     "description": "Home row with the library sources (folders, network shares)."

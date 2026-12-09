@@ -437,7 +437,13 @@ class AppShellState extends State<AppShell> {
   Widget _rootFor(Section s) => switch (s) {
     Section.home => HomeScreen(
       onOpenSection: (i) => select(
-        const [Section.home, Section.movies, Section.shows, Section.music][i],
+        const [
+          Section.home,
+          Section.movies,
+          Section.shows,
+          Section.music,
+          Section.audiobooks,
+        ][i],
       ),
       // TWI-013: started Twitch VODs join the shared Continue row while the
       // section is shown.

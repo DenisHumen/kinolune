@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// Home (UI-007): hero, the shared Continue row, Up Next, recently added,
-// favorites and smart shelves pinned to Home, genre rows, «Мои видео»
-// (LIB-025), music and sources. With the Streams module on, «Сейчас в эфире»
-// (TWI-046) is the first row. Each row follows its own library stream ([HomeFeed]), so a
+// Home (UI-007), one smart Home of redesign v2 (DSN-030, vision-v2): a
+// cinematic hero (what the user was watching, else the focused title) with
+// one main action, then rows instead of separate sections — «Сейчас в
+// эфире» (TWI-046, the first row while Streams is on), Continue, Up Next,
+// recently added, favorites, the Trakt watchlist, Movies, Shows, smart
+// shelves pinned to Home, genres, «Мои видео» (LIB-025), music, audiobooks
+// and sources. Each row follows its own library stream ([HomeFeed]), so a
 // change (saved progress, a watcher rescan) updates that row in place.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaAnimatedSwap, PaMotion;
@@ -26,10 +30,13 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
+import 'add_source_dialog.dart' show showAddSourceDialog;
+import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import 'file_browser_screen.dart';
 import 'home_feed.dart';
 import 'home_live_shelf.dart';
 import 'library_item_menu.dart';
+import 'music/music_widgets.dart' show albumRowHeight;
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'own_videos.dart';
 import 'playback.dart';
@@ -41,19 +48,52 @@ import 'twitch/twitch_play.dart' show playTwitch;
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.onOpenSection, this.continueSources});
 
-  /// Switches the shell to a section (1 = Movies, 2 = Shows, 3 = Music).
+  /// Switches the shell to a section (1 = Movies, 2 = Shows, 3 = Music,
+  /// 4 = Audiobooks).
   final ValueChanged<int>? onOpenSection;
 
   /// Extra Continue entries from outside the library (Twitch VODs, later).
+  ///
+  /// Called once per library (Home keeps one Continue subscription for the
+  /// hero and the row, not one per build of the row), so every source must
+  /// return a reactive stream that emits again when its entries change or
+  /// it is switched on/off; a one-shot snapshot would go stale.
   final List<ContinueSource> Function()? continueSources;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+/// What the hero shows (DSN-030): a title, and how its main button plays
+/// it — from a saved position ([resume]), the next episode ([next]) or
+/// from the start.
+class _HeroPick {
+  const _HeroPick(this.item, {this.resume, this.next});
+
+  /// The movie or the show: artwork, title, overview.
+  final LibraryItem item;
+
+  /// «Продолжить»: the Continue entry the button plays from.
+  final ContinueEntry? resume;
+
+  /// Up Next: the episode the button plays.
+  final LibraryItem? next;
+
+  String get key => '${item.id}|${resume?.id}|${next?.id}';
+}
+
 class _HomeScreenState extends State<HomeScreen> {
-  final _featured = ValueNotifier<LibraryItem?>(null);
+  final _featured = ValueNotifier<_HeroPick?>(null);
+  final _continue = ValueNotifier<List<ContinueEntry>>(const []);
+  final _shelves = ValueNotifier<List<HomeShelf>>(const []);
   final _debounce = Debouncer(const Duration(milliseconds: 200));
+
+  /// The hero's main button, or «Добавить источник» of an empty Home: the
+  /// first stop of the remote in the page (DSN-028 №1; TV starts in the
+  /// menu, 01 §4.2, and Down lands here).
+  final _mainAction = FocusNode(debugLabel: 'home-main-action');
+  StreamSubscription<List<ContinueEntry>>? _continueSub;
+  StreamSubscription<List<HomeShelf>>? _shelvesSub;
   Library? _lib;
   late HomeFeed _feed;
   Stream<List<LibraryItem>>? _movies, _shows, _tracks;
@@ -77,18 +117,33 @@ class _HomeScreenState extends State<HomeScreen> {
       _movies = lib.movies();
       _shows = lib.shows();
       _tracks = lib.tracks();
+      // One subscription for the hero and the Continue row (QA-006: the
+      // row leaves and re-enters the list while scrolling).
+      unawaited(_continueSub?.cancel());
+      _continue.value = const [];
+      _continueSub = _feed
+          .continueRow(extra: widget.continueSources?.call() ?? const [])
+          .listen((v) => _continue.value = v);
+      unawaited(_shelvesSub?.cancel());
+      _shelves.value = const [];
+      _shelvesSub = _feed.shelves().listen((v) => _shelves.value = v);
     }
   }
 
   @override
   void dispose() {
+    unawaited(_continueSub?.cancel());
+    unawaited(_shelvesSub?.cancel());
     _debounce.dispose();
     _featured.dispose();
+    _continue.dispose();
+    _shelves.dispose();
+    _mainAction.dispose();
     super.dispose();
   }
 
-  void _feature(LibraryItem item, bool focused) {
-    if (focused) _debounce(() => _featured.value = item);
+  void _feature(_HeroPick pick, bool focused) {
+    if (focused) _debounce(() => _featured.value = pick);
   }
 
   @override
@@ -136,13 +191,32 @@ class _HomeScreenState extends State<HomeScreen> {
           art: EmptyArt.library,
           title: l.homeEmptyTitle,
           message: l.homeEmptyMessage,
-          // UI-042: back to what was found on the network; SRV-021: a
-          // Kinolune server without an owner, to set up.
-          action: const Column(
+          // DSN-028 №4: one clear way to fix it — add a source; or look
+          // on the network again (UI-042). SRV-021: a Kinolune server
+          // without an owner, to set up.
+          action: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ServerFoundBanner(),
-              FindSourcesButton(key: ValueKey('home-find-sources')),
+              const ServerFoundBanner(),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  KButton(
+                    key: const ValueKey('home-add-source'),
+                    label: l.homeAddSource,
+                    icon: Icons.add_rounded,
+                    primary: true,
+                    focusNode: _mainAction,
+                    onPressed: () => showAddSourceDialog(context),
+                  ),
+                  const FindSourcesButton(
+                    key: ValueKey('home-find-sources'),
+                    primary: false,
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -163,14 +237,17 @@ class _HomeScreenState extends State<HomeScreen> {
         ? movies.first
         : (shows.isNotEmpty ? shows.first : null);
     final feed = _feed;
-    return ListView(
+    final books = Services.of(context).audiobooks;
+    final list = ListView(
+      key: const ValueKey('home-list'),
       padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
       clipBehavior: Clip.none,
       children: [
         if (initial != null)
-          ValueListenableBuilder<LibraryItem?>(
-            valueListenable: _featured,
-            builder: (context, f, _) => _Hero(item: f ?? initial),
+          ListenableBuilder(
+            listenable: Listenable.merge([_featured, _continue]),
+            builder: (context, _) =>
+                _Hero(pick: _currentPick(initial), mainAction: _mainAction),
           )
         else
           SizedBox(height: d.safeTop(context)),
@@ -186,15 +263,13 @@ class _HomeScreenState extends State<HomeScreen> {
         const ServerFoundBanner(),
         // BUG-072: another device of the user's is on the LAN.
         const HomeFamilyBanner(),
-        _Watch<List<ContinueEntry>>(
+        ValueListenableBuilder<List<ContinueEntry>>(
           key: const ValueKey('home-continue'),
-          identity: feed,
-          create: () => feed.continueRow(
-            extra: widget.continueSources?.call() ?? const [],
-          ),
-          builder: (context, cw) => _ContinueRow(
-            entries: cw ?? const [],
-            onFocus: (item, f) => _feature(item, f),
+          valueListenable: _continue,
+          builder: (context, cw, _) => _ContinueRow(
+            entries: cw,
+            onFocus: (e, f) =>
+                _feature(_HeroPick(e.show ?? e.item!, resume: e), f),
           ),
         ),
         _Watch<List<UpNextEntry>>(
@@ -203,8 +278,24 @@ class _HomeScreenState extends State<HomeScreen> {
           create: feed.upNext,
           builder: (context, next) => _UpNextRow(
             entries: next ?? const [],
-            onFocus: (item, f) => _feature(item, f),
+            onFocus: (e, f) => _feature(_HeroPick(e.show, next: e.episode), f),
           ),
+        ),
+        // One «Недавно добавленные» row of movies and shows.
+        ValueListenableBuilder<List<HomeShelf>>(
+          key: const ValueKey('home-shelves-recent'),
+          valueListenable: _shelves,
+          builder: (context, shelves, _) {
+            final recent = homeRecentlyAdded(shelves);
+            return recent.isEmpty
+                ? const SizedBox.shrink()
+                : _PosterShelf(
+                    key: const ValueKey('home-shelf-recent'),
+                    title: l.homeRecentlyAdded,
+                    items: recent,
+                    onFocus: _featureItem,
+                  );
+          },
         ),
         _Watch<List<LibraryItem>>(
           key: const ValueKey('home-favorites'),
@@ -216,7 +307,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   key: const ValueKey('home-shelf-favorites'),
                   title: l.homeFavorites,
                   items: items,
-                  onFocus: _feature,
+                  onFocus: _featureItem,
                 ),
         ),
         // SYNC-011: «Trakt: хочу посмотреть», titles of the watchlist here.
@@ -232,34 +323,42 @@ class _HomeScreenState extends State<HomeScreen> {
                     key: const ValueKey('home-shelf-trakt-watchlist'),
                     title: l.homeTraktWatchlist,
                     items: items,
-                    onFocus: _feature,
+                    onFocus: _featureItem,
                   ),
           ),
-        _Watch<List<HomeShelf>>(
+        // DSN-030: the sections as rows; «Все» opens the section.
+        if (movies.isNotEmpty)
+          _PosterShelf(
+            key: const ValueKey('home-row-movies'),
+            title: l.navMovies,
+            items: movies.take(HomeFeed.rowLimit).toList(),
+            onSeeAll: () => widget.onOpenSection?.call(1),
+            onFocus: _featureItem,
+          ),
+        if (shows.isNotEmpty)
+          _PosterShelf(
+            key: const ValueKey('home-row-shows'),
+            title: l.navShows,
+            items: shows.take(HomeFeed.rowLimit).toList(),
+            onSeeAll: () => widget.onOpenSection?.call(2),
+            onFocus: _featureItem,
+          ),
+        // Smart shelves pinned to Home, then genres.
+        ValueListenableBuilder<List<HomeShelf>>(
           key: const ValueKey('home-shelves'),
-          identity: feed,
-          create: feed.shelves,
-          builder: (context, shelves) => Column(
+          valueListenable: _shelves,
+          builder: (context, shelves, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final s in shelves ?? const <HomeShelf>[])
-                _PosterShelf(
-                  key: ValueKey('home-shelf-${s.key}'),
-                  title: switch (s.kind) {
-                    HomeShelfKind.recentMovies => l.homeRecentMovies,
-                    HomeShelfKind.recentShows => l.homeRecentShows,
-                    HomeShelfKind.smart || HomeShelfKind.genre => s.name ?? '',
-                  },
-                  items: s.items,
-                  onSeeAll: switch (s.kind) {
-                    HomeShelfKind.recentMovies =>
-                      () => widget.onOpenSection?.call(1),
-                    HomeShelfKind.recentShows =>
-                      () => widget.onOpenSection?.call(2),
-                    _ => null,
-                  },
-                  onFocus: _feature,
-                ),
+              for (final s in shelves)
+                if (s.kind == HomeShelfKind.smart ||
+                    s.kind == HomeShelfKind.genre)
+                  _PosterShelf(
+                    key: ValueKey('home-shelf-${s.key}'),
+                    title: s.name ?? '',
+                    items: s.items,
+                    onFocus: _featureItem,
+                  ),
             ],
           ),
         ),
@@ -267,6 +366,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const OwnVideosRow(key: ValueKey('home-own-videos-row')),
         if (albums.isNotEmpty) ...[
           MediaRow(
+            key: const ValueKey('home-row-music'),
             title: l.navMusic,
             itemCount: albums.length,
             height:
@@ -274,6 +374,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
                 (d.isTv ? 12 : 6),
             onSeeAll: () => widget.onOpenSection?.call(3),
+            seeAllTileWidth: d.landscapeWidth,
             itemBuilder: (context, i) => AlbumCard(
               width: d.albumWidth,
               seed: albums[i].artSeed,
@@ -285,8 +386,195 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           SizedBox(height: d.rowGap),
         ],
+        // MUS-018: audiobooks, when there are any.
+        ListenableBuilder(
+          listenable: books,
+          builder: (context, _) => _BooksRow(
+            books: books.books,
+            onSeeAll: () => widget.onOpenSection?.call(4),
+          ),
+        ),
         const _SourcesRow(key: ValueKey('home-sources')),
       ],
+    );
+    // Phone: the profile, Downloads and network buttons float over the
+    // top right corner of Home (shell); a row's header and its «Все»
+    // scrolled up under them fade out instead of hiding behind them.
+    return d.isPhone ? _PhoneTopFade(child: list) : list;
+  }
+
+  void _featureItem(LibraryItem item, bool focused) =>
+      _feature(_HeroPick(item), focused);
+
+  /// The hero before anything is focused: what the user was watching,
+  /// else the first title.
+  _HeroPick _defaultPick(LibraryItem initial) {
+    for (final e in _continue.value) {
+      final item = e.item;
+      if (item != null) return _HeroPick(e.show ?? item, resume: e);
+    }
+    return _HeroPick(initial);
+  }
+
+  /// The hero's pick against the current Continue row: a focused title
+  /// remembers only *which* title it is; its saved position always comes
+  /// from the row. So after watching more the hero resumes from the new
+  /// position, a finished title plays from the start again, and a title
+  /// focused in any row (Recently Added, Movies, a genre…) that has a
+  /// saved position offers «Продолжить» (DSN-028 №1).
+  _HeroPick _currentPick(LibraryItem initial) {
+    final pick = _featured.value;
+    if (pick == null) return _defaultPick(initial);
+    if (pick.next != null) return pick;
+    final entry = _resumeFor(pick);
+    if (identical(entry, pick.resume)) return pick;
+    return _HeroPick(pick.item, resume: entry);
+  }
+
+  /// The fresh Continue entry of [pick]: the same entry if it is still in
+  /// the row, else one of the same title (or of the show's episode).
+  ContinueEntry? _resumeFor(_HeroPick pick) {
+    final entries = [
+      for (final e in _continue.value)
+        if (e.item != null) e,
+    ];
+    final id = pick.resume?.id;
+    if (id != null) {
+      for (final e in entries) {
+        if (e.id == id) return e;
+      }
+    }
+    for (final e in entries) {
+      if (e.item!.id == pick.item.id || e.show?.id == pick.item.id) return e;
+    }
+    return null;
+  }
+}
+
+/// Phone: the page fades out at the top, under the shell's floating
+/// buttons (profile, Downloads, network), once the page is scrolled: a row
+/// header and its «Все» link do not slide behind them half-visible. At the
+/// top of the page the hero is untouched.
+class _PhoneTopFade extends StatefulWidget {
+  const _PhoneTopFade({required this.child});
+
+  final Widget child;
+
+  /// The band under the buttons (they sit 4 px below the status bar and
+  /// are 48 px tall) and the ramp below it.
+  static const _band = 40.0, _ramp = 24.0;
+
+  /// Scrolled this far the fade is at full strength.
+  static const _fullAt = 96.0;
+
+  @override
+  State<_PhoneTopFade> createState() => _PhoneTopFadeState();
+}
+
+class _PhoneTopFadeState extends State<_PhoneTopFade> {
+  final _strength = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _strength.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+      _strength.value = (n.metrics.pixels / _PhoneTopFade._fullAt).clamp(
+        0.0,
+        1.0,
+      );
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: ValueListenableBuilder<double>(
+        valueListenable: _strength,
+        child: widget.child,
+        builder: (context, s, child) => ShaderMask(
+          key: const ValueKey('home-top-fade'),
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) {
+            final h = r.height <= 0 ? 1.0 : r.height;
+            final a = ((top + _PhoneTopFade._band) / h).clamp(0.0, 1.0);
+            final b = ((top + _PhoneTopFade._band + _PhoneTopFade._ramp) / h)
+                .clamp(a, 1.0);
+            final faded = KColors.onArt.withValues(alpha: 1 - s);
+            return LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [faded, faded, KColors.onArt, KColors.onArt],
+              stops: [0, a, b, 1],
+            ).createShader(r);
+          },
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Recently added movies and shows in one row, newest first.
+@visibleForTesting
+List<LibraryItem> homeRecentlyAdded(List<HomeShelf> shelves) {
+  final items = [
+    for (final s in shelves)
+      if (s.kind == HomeShelfKind.recentMovies ||
+          s.kind == HomeShelfKind.recentShows)
+        ...s.items,
+  ];
+  final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+  // A stable sort: titles added at the same time keep their order.
+  final indexed = [for (var i = 0; i < items.length; i++) (i, items[i])]
+    ..sort((a, b) {
+      final c = (b.$2.addedAt ?? epoch).compareTo(a.$2.addedAt ?? epoch);
+      return c != 0 ? c : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, item) in indexed.take(HomeFeed.rowLimit)) item];
+}
+
+/// Audiobooks: books in progress first (MUS-018), «Все» opens the section.
+class _BooksRow extends StatelessWidget {
+  const _BooksRow({required this.books, required this.onSeeAll});
+
+  final List<Audiobook> books;
+  final VoidCallback onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    if (books.isEmpty) return const SizedBox.shrink();
+    final d = KDensity.of(context);
+    final started = [
+      for (final b in books)
+        if (b.inProgress) b,
+    ]..sort((a, b) => b.progress!.updatedAt.compareTo(a.progress!.updatedAt));
+    final list = [
+      ...started,
+      for (final b in books)
+        if (!b.inProgress) b,
+    ].take(HomeFeed.rowLimit).toList();
+    return Padding(
+      padding: EdgeInsets.only(bottom: d.rowGap),
+      child: MediaRow(
+        key: const ValueKey('home-row-audiobooks'),
+        title: context.l10n.navAudiobooks,
+        itemCount: list.length,
+        height: albumRowHeight(d, MediaQuery.textScalerOf(context)),
+        onSeeAll: onSeeAll,
+        seeAllTileWidth: d.landscapeWidth,
+        itemBuilder: (context, i) => BookCard(
+          book: list[i],
+          width: d.albumWidth,
+          onTap: () => openAudiobook(context, list[i]),
+        ),
+      ),
     );
   }
 }
@@ -342,7 +630,7 @@ class _ContinueRow extends StatelessWidget {
   const _ContinueRow({required this.entries, required this.onFocus});
 
   final List<ContinueEntry> entries;
-  final void Function(LibraryItem item, bool focused) onFocus;
+  final void Function(ContinueEntry entry, bool focused) onFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -382,7 +670,7 @@ class _ContinueRow extends StatelessWidget {
             onDetails: item == null
                 ? null
                 : () => openItem(context, e.show ?? item),
-            onFocus: item == null ? null : (f) => onFocus(e.show ?? item, f),
+            onFocus: item == null ? null : (f) => onFocus(e, f),
             onContextMenu: item == null
                 ? null
                 // UI-063: an episode gets its own menu (with its show).
@@ -423,7 +711,7 @@ class _UpNextRow extends StatelessWidget {
   const _UpNextRow({required this.entries, required this.onFocus});
 
   final List<UpNextEntry> entries;
-  final void Function(LibraryItem item, bool focused) onFocus;
+  final void Function(UpNextEntry entry, bool focused) onFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -448,7 +736,7 @@ class _UpNextRow extends StatelessWidget {
             badge: l.homeBadgeEpisode,
             previewItem: e.show,
             onDetails: () => openItem(context, e.show),
-            onFocus: (f) => onFocus(e.show, f),
+            onFocus: (f) => onFocus(e, f),
             onTap: () => playVideo(context, e.episode),
             onContextMenu: (p) => showLibraryItemMenu(
               context,
@@ -491,6 +779,8 @@ class _PosterShelf extends StatelessWidget {
             cardCaptionHeight(d, MediaQuery.textScalerOf(context)) +
             (d.isTv ? 12 : 6),
         onSeeAll: onSeeAll,
+        // TV: «Все» ends the row (no header link there).
+        seeAllTileWidth: d.landscapeWidth,
         itemBuilder: (context, i) => PosterCard(
           item: items[i],
           width: d.posterWidth,
@@ -609,21 +899,41 @@ class _SourceCard extends StatelessWidget {
   }
 }
 
-/// Top shelf: backdrop of the featured (focused) title, crossfading.
+/// The cinematic hero (DSN-030, vision-v2): the artwork of what the user
+/// was watching — or of the focused title — fading into the page light,
+/// its title and a short line about it, and one big main action
+/// («Продолжить» / «Смотреть» / «Серии») next to «Подробнее».
 class _Hero extends StatelessWidget {
-  const _Hero({required this.item});
+  const _Hero({required this.pick, required this.mainAction});
 
-  final LibraryItem item;
+  final _HeroPick pick;
+
+  /// The main button's focus node: the first focus on TV.
+  final FocusNode mainAction;
+
+  /// Height of the hero (with the area under the status bar or the TV
+  /// menu): most of the first screen, the next row peeking below.
+  static double heightOf(BuildContext context, KDensity d) {
+    final screen = MediaQuery.sizeOf(context).height;
+    final top = d.safeTop(context);
+    final base = d.isTv
+        ? screen * .66
+        : d.isPhone
+        ? (screen * .58).clamp(400.0, 560.0)
+        : (screen * .6).clamp(400.0, 640.0);
+    return math.max(base, top + 240);
+  }
 
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final theme = Theme.of(context);
     final l = context.l10n;
+    final item = pick.item;
+    final resume = pick.resume;
+    final next = pick.next;
     // The backdrop runs under the status bar; the text stays below it.
     final top = d.safeTop(context);
-    final height =
-        (d.isTv ? 250.0 : (d.isPhone ? 340.0 : 380.0)) + top - d.pageInsets.top;
     final meta = [
       if (item.year != null) '${item.year}',
       if (item.kind == ItemKind.show)
@@ -631,16 +941,48 @@ class _Hero extends StatelessWidget {
       else
         formatRuntime(l, item.durationMs),
     ].where((s) => s.isNotEmpty).join('  ·  ');
-    // At least [height]; taller when large text (QA-009) needs more room,
+    // The episode the main button plays, under the show's title.
+    final episode = switch ((resume?.item, next)) {
+      (final e?, _) when e.kind == ItemKind.episode => e,
+      (_, final e?) => e,
+      _ => null,
+    };
+    final resumeItem = resume?.item;
+    final String label;
+    final IconData icon;
+    final VoidCallback play;
+    if (resumeItem != null) {
+      label = l.homeResume;
+      icon = Icons.play_arrow_rounded;
+      play = () => playVideo(
+        context,
+        resumeItem,
+        startPositionMs: resume!.progress.positionMs,
+      );
+    } else if (next != null) {
+      label = l.commonPlay;
+      icon = Icons.play_arrow_rounded;
+      play = () => playVideo(context, next);
+    } else if (item.kind == ItemKind.show) {
+      label = l.homeEpisodes;
+      icon = Icons.list;
+      play = () => openItem(context, item);
+    } else {
+      label = l.commonPlay;
+      icon = Icons.play_arrow_rounded;
+      play = () => playVideo(context, item);
+    }
+    final wide = !d.isPhone;
+    // At least [heightOf]; taller when large text (QA-009) needs more room,
     // the text staying at the bottom over the backdrop.
     return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: height),
+      key: const ValueKey('home-hero'),
+      constraints: BoxConstraints(minHeight: heightOf(context, d)),
       child: Stack(
         alignment: AlignmentDirectional.bottomStart,
         children: [
-          // DSN-030: the picture fades out into the page (its background
-          // and ambient light) instead of into a flat colour, so there is
-          // no seam under the hero.
+          // The picture fades out into the page (its background and
+          // ambient light) instead of into a flat colour: no seam.
           Positioned.fill(
             child: ShaderMask(
               blendMode: BlendMode.dstIn,
@@ -652,14 +994,14 @@ class _Hero extends StatelessWidget {
                   KColors.onArt,
                   KColors.onArt.withValues(alpha: 0),
                 ],
-                stops: const [0, .5, 1],
+                stops: const [0, .55, 1],
               ).createShader(r),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // DSN-013: motion.crossfade-art after motion.crossfade-debounce,
-                  // so moving focus quickly along a row does not start a fade per
-                  // card; Reduce Motion swaps at once.
+                  // DSN-013: motion.crossfade-art after the debounce, so
+                  // moving focus quickly along a row does not start a fade
+                  // per card; Reduce Motion swaps at once.
                   PaAnimatedSwap(
                     // BUG-083: a square or tall picture is not stretched.
                     child: HeroArt(
@@ -669,18 +1011,31 @@ class _Hero extends StatelessWidget {
                       seed: item.id,
                     ),
                   ),
-                  const DecoratedBox(
+                  // The text side darkens into the page colour; on a phone
+                  // the text sits under the picture's lower part.
+                  DecoratedBox(
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          Color(0xE60B0B0F),
-                          Color(0x660B0B0F),
-                          Color(0x000B0B0F),
-                        ],
-                        stops: [0, .45, .8],
-                      ),
+                      gradient: wide
+                          ? LinearGradient(
+                              begin: AlignmentDirectional.centerStart,
+                              end: AlignmentDirectional.centerEnd,
+                              colors: [
+                                KColors.bgBase.withValues(alpha: .9),
+                                KColors.bgBase.withValues(alpha: .45),
+                                KColors.bgBase.withValues(alpha: 0),
+                              ],
+                              stops: const [0, .45, .8],
+                            )
+                          : LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                KColors.bgBase.withValues(alpha: .35),
+                                KColors.bgBase.withValues(alpha: 0),
+                                KColors.bgBase.withValues(alpha: .55),
+                              ],
+                              stops: const [0, .3, .8],
+                            ),
                     ),
                   ),
                 ],
@@ -692,18 +1047,18 @@ class _Hero extends StatelessWidget {
               d.pageInsets.left,
               top,
               d.pageInsets.right,
-              d.isTv ? 14 : 24,
+              d.isTv ? 18 : 28,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: d.isTv ? 440 : 560),
+                  constraints: BoxConstraints(maxWidth: d.isTv ? 520 : 600),
                   child: AnimatedSwitcher(
                     duration: PaMotion.of(context).fast,
                     child: Column(
-                      key: ValueKey(item.id),
+                      key: ValueKey(pick.key),
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -712,50 +1067,79 @@ class _Hero extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (episode != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            [
+                              episodeCode(l, episode),
+                              if (episode.title.isNotEmpty) episode.title,
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ],
                         const SizedBox(height: 6),
                         Text(meta, style: theme.textTheme.labelMedium),
                         if (item.overview != null) ...[
                           const SizedBox(height: 8),
                           Text(
                             item.overview!,
-                            maxLines: d.isTv ? 2 : 3,
+                            maxLines: d.isTv || d.isPhone ? 2 : 3,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: KColors.textSecondary,
                             ),
                           ),
                         ],
+                        if (resume != null) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              SizedBox(
+                                width: d.isTv ? 200 : 160,
+                                child: KProgressBar(
+                                  value: resume.progress.fraction,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Flexible(
+                                child: Text(
+                                  formatRemaining(l, resume.progress),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
                 ),
-                if (!d.isTv) ...[
-                  const SizedBox(height: 16),
-                  // Wraps on a narrow phone (long labels in Russian).
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
-                      KButton(
-                        label: item.kind == ItemKind.show
-                            ? l.homeEpisodes
-                            : l.commonPlay,
-                        icon: item.kind == ItemKind.show
-                            ? Icons.list
-                            : Icons.play_arrow_rounded,
-                        primary: true,
-                        onPressed: () => item.kind == ItemKind.show
-                            ? openItem(context, item)
-                            : playVideo(context, item),
-                      ),
-                      KButton(
-                        label: l.homeDetails,
-                        icon: Icons.info_outline,
-                        onPressed: () => openItem(context, item),
-                      ),
-                    ],
-                  ),
-                ],
+                SizedBox(height: d.isTv ? 14 : 18),
+                // Wraps on a narrow phone (long labels in Russian).
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    KButton(
+                      key: const ValueKey('home-hero-play'),
+                      label: label,
+                      icon: icon,
+                      primary: true,
+                      focusNode: mainAction,
+                      onPressed: play,
+                    ),
+                    KButton(
+                      key: const ValueKey('home-hero-details'),
+                      label: l.homeDetails,
+                      icon: Icons.info_outline,
+                      onPressed: () => openItem(context, item),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

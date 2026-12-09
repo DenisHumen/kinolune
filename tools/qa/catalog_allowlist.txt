@@ -49,11 +49,15 @@ handoff-*  # FutureBuilder container of the Home handoff banner; cited as handof
 health-list  # list of the health screen (UI-044)
 hero-art-narrow  # BUG-083: square or tall art of the Home shelf over its blur (decoration)
 hero-art-picture  # BUG-083: the whole picture on the end side of the Home shelf (decoration)
+home-hero  # DSN-030: container of the Home hero (its buttons are cited as home-hero-play / home-hero-details in HOME-03, HOME-04)
+home-list  # Home page scroll view
 home-live  # container of the «Сейчас в эфире» row on Home (TWI-046), the row is cited as home-live-shelf in TWI-710
 home-live-frame-*  # dynamic prefix; live frame image of a Home live card, cited as TWI-711
 home-live-leaving-*  # dynamic prefix; fading copy of a Home live card that went offline, not focusable (TWI-711)
 home-live-uptime-*  # dynamic prefix; time-on-air text of a Home live card (TWI-710)
 home-live-viewers-*  # dynamic prefix; viewer count of a Home live card (TWI-710)
+home-shelves-recent  # DSN-030: container of the «Недавно добавленные» row (the row is cited as home-shelf-recent in HOME-26)
+home-top-fade  # DSN-030: phone fade mask under the floating top buttons on Home (decoration)
 kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M13
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
