@@ -674,7 +674,6 @@ class _TrackColumns extends StatelessWidget {
         : const SizedBox.shrink();
     // DSN-030: the most played tracks sit on a glass panel.
     return PaGlass(
-      key: const ValueKey('music-frequent-glass'),
       level: PaGlassLevel.thin,
       borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
       padding: const EdgeInsets.all(6),

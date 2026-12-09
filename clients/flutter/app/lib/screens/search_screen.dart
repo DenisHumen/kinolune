@@ -240,7 +240,6 @@ class _SearchScreenState extends State<SearchScreen> {
         // light-accent focus rim (UI-021) keep the text legible on the
         // page light.
         builder: (context, _) => TextField(
-          key: const ValueKey('search-field-capsule'),
           controller: _text,
           focusNode: _field,
           autofocus: d.isDesktop,
