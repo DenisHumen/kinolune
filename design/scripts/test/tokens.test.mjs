@@ -132,8 +132,9 @@ test('glass is derived from each palette: swapping one palette file changes it (
   const dir = await mkdtemp(path.join(tmpdir(), 'pa-tokens-'));
   try {
     await cp(TOKENS_DIR, dir, { recursive: true });
-    // A second palette that differs from bordeaux-graphite only in surface and text.
+    // A second palette that differs from bordeaux-graphite only in page, surface and text.
     const src = JSON.parse(await readFile(path.join(dir, 'palettes/bordeaux-graphite.tokens.json'), 'utf8'));
+    src.bg.base.$value = srgb('#0c1016');
     src.bg.elevated.$value = srgb('#121820');
     src.text.primary.$value = srgb('#e6eef7');
     await writeFile(path.join(dir, 'palettes/test-blue.tokens.json'), JSON.stringify(src));
@@ -143,31 +144,32 @@ test('glass is derived from each palette: swapping one palette file changes it (
     const glass = (name) => Object.fromEntries(m.palettes.find((x) => x.name === name).entries.filter((e) => e.p.startsWith('glass.')).map((e) => [e.p, e.value]));
     const red = glass('bordeaux-graphite');
     const blue = glass('test-blue');
-    // tint and fallback = surface @ opacity / @ 85–95 %, edge and sheen = text @ 12–18 %.
-    assert.equal(red['glass.thin.tint'].hex, '#251c1f');
-    assert.equal(blue['glass.thin.tint'].hex, '#121820');
-    assert.equal(blue['glass.thin.tint'].alpha, 0.45);
-    assert.equal(blue['glass.regular.tint'].alpha, 0.5);
+    // tint = page bg @ opacity (DSN-034), fallback = surface @ 85–95 %, rim and sheen = text.
+    assert.equal(red['glass.thin.tint'].hex, '#161214');
+    assert.equal(blue['glass.thin.tint'].hex, '#0c1016');
+    assert.equal(blue['glass.thin.tint'].alpha, 0.38);
+    assert.equal(blue['glass.regular.tint'].alpha, 0.46);
     assert.equal(blue['glass.thick.fallback'].hex, '#121820');
     assert.equal(blue['glass.thick.fallback'].alpha, 0.95);
     assert.equal(red['glass.regular.highlight'].hex, '#efe6e6');
     assert.equal(blue['glass.regular.highlight'].hex, '#e6eef7');
     assert.equal(blue['glass.regular.sheen'].hex, '#e6eef7');
-    // The shadow (a composite) follows its derived colour.
+    // The shadow (a composite) follows its derived colour (bg.sunken, from the page bg).
     assert.equal(red['glass.thick.shadow'].color.hex, '#0e0b0d');
-    // Everything not derived from surface/text is the same in both palettes.
+    assert.notEqual(blue['glass.thick.shadow'].color.hex, '#0e0b0d');
+    // Everything not derived from page/surface/text is the same in both palettes.
     for (const p of Object.keys(red)) {
-      if (/\.(tint|fallback|highlight|sheen)$/.test(p)) assert.notDeepEqual(red[p], blue[p], p);
+      if (/\.(tint|fallback|highlight|sheen|shadow-color|shadow)$/.test(p)) assert.notDeepEqual(red[p], blue[p], p);
       else assert.deepEqual(red[p], blue[p], p);
     }
 
     const dart = emitDart(m);
-    assert.match(dart, /static const bordeauxGraphite = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x73251C1F\)/);
-    assert.match(dart, /static const testBlue = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x73121820\)/);
+    assert.match(dart, /static const bordeauxGraphite = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x61161214\)/);
+    assert.match(dart, /static const testBlue = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x610C1016\)/);
     // Other palettes of the repo (graphite-silver, DSN-036) may sit between them.
     assert.match(dart, /'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, [^}]*'test-blue': testBlue, 'test-blue-light': testBlueLight/);
     const css = emitCss(m);
-    assert.match(css, /\[data-palette="test-blue"\] \{[^}]*--pa-glass-thin-tint: #12182073;/);
+    assert.match(css, /\[data-palette="test-blue"\] \{[^}]*--pa-glass-thin-tint: #0c101661;/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -44,6 +44,31 @@ class ReleaseAsset {
   final int? size;
 }
 
+/// Where the generated part of release notes starts: a «Downloads» /
+/// «Скачать» / «Завантажити» heading or the files table.
+final _downloads = RegExp(
+  r'^(?:#{1,6}\s+.*(?:download|[сС]качать|[зЗ]авантаж).*|\|.*\|\s*)$',
+  multiLine: true,
+  caseSensitive: false,
+  unicode: true,
+);
+
+/// The changelog part of release [notes]: everything before the
+/// generated downloads section («## Downloads», «## Скачать · Download»,
+/// the file table) and licence notes, without the debug-signing warning
+/// block (the app explains that itself). Idempotent: notes saved by older
+/// versions, which cut only at «## Downloads», go through it again.
+String releaseChangelog(String notes) {
+  var text = notes.replaceAll('\r\n', '\n');
+  final cut = _downloads.firstMatch(text);
+  if (cut != null) text = text.substring(0, cut.start);
+  final lines = text
+      .split('\n')
+      .where((l) => !l.startsWith('> '))
+      .where((l) => l.trim() != '>');
+  return lines.join('\n').trim();
+}
+
 /// One app release.
 class AppRelease {
   const AppRelease({
@@ -84,19 +109,10 @@ class AppRelease {
       notes.contains('Android signing: **debug**'); // l10n-ignore
 
   /// The changelog part of [notes]: everything before the generated
-  /// "Downloads" table and licence notes, without the debug-signing
-  /// warning block (the app explains that itself).
-  String get changelog {
-    var text = notes.replaceAll('\r\n', '\n');
-    final cut = text.indexOf('\n## Downloads');
-    if (cut >= 0) text = text.substring(0, cut);
-    if (text.startsWith('## Downloads')) text = '';
-    final lines = text
-        .split('\n')
-        .where((l) => !l.startsWith('> '))
-        .where((l) => l.trim() != '>');
-    return lines.join('\n').trim();
-  }
+  /// downloads section («## Downloads», «## Скачать · Download», the file
+  /// table) and licence notes, without the debug-signing warning block
+  /// (the app explains that itself).
+  String get changelog => releaseChangelog(notes);
 
   /// Parses one entry of the GitHub releases API; null for drafts, tags
   /// that are not app releases and broken entries.

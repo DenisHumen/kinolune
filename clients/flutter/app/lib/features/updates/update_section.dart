@@ -14,8 +14,10 @@ import '../../branding.dart';
 import '../../l10n/l10n.dart';
 import '../../services/external_links.dart';
 import '../../theme/kinolune_theme.dart';
+import '../../widgets/expand_reveal.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/settings_tiles.dart';
+import 'release_notes.dart';
 import 'releases.dart';
 import 'update_controller.dart';
 import 'update_platform.dart';
@@ -413,14 +415,11 @@ class _Changelog extends StatelessWidget {
           ],
           Text(l.updatesWhatsNew, style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 260),
-            child: SingleChildScrollView(
-              child: SelectableText(
-                notes.isEmpty ? l.updatesNoNotes : notes,
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
+          ReleaseNotesView(
+            notes: notes,
+            version: release.version.text,
+            maxHeight: 260,
+            emptyText: l.updatesNoNotes,
           ),
         ],
       ),
@@ -437,10 +436,15 @@ class UpdateBanner extends StatefulWidget {
     required this.controller,
     this.safeTop = true,
     this.showAvailable = true,
+    this.atBottom = false,
   });
 
   final UpdateController controller;
   final bool safeTop;
+
+  /// Floats at the bottom of the screen (TV, DSN-034): pads for the
+  /// bottom inset instead of the status bar.
+  final bool atBottom;
 
   /// Also for a release that is only available (false: the strip appears
   /// once an update runs, needs a restart or failed).
@@ -545,8 +549,9 @@ class _UpdateBannerState extends State<UpdateBanner> {
         actions: actions,
         progress: c.phase == UpdatePhase.downloading,
         progressValue: c.progress,
-        notes: _notes && showsNotes && notes.isNotEmpty ? notes : null,
+        notes: showsNotes && notes.isNotEmpty ? notes : null,
         notesKey: const ValueKey('update-banner-changelog'),
+        version: version,
       );
     },
   );
@@ -573,8 +578,9 @@ class _UpdateBannerState extends State<UpdateBanner> {
           child: Text(l.commonDismiss),
         ),
       ],
-      notes: _notes && notes.isNotEmpty ? notes : null,
+      notes: notes.isNotEmpty ? notes : null,
       notesKey: const ValueKey('update-whats-new-changelog'),
+      version: w.version.text,
     );
   }
 
@@ -587,80 +593,93 @@ class _UpdateBannerState extends State<UpdateBanner> {
     double? progressValue,
     String? notes,
     required Key notesKey,
+    String? version,
   }) {
     final theme = Theme.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 600;
-    // DSN-030: a glass plaque with a margin, not an opaque strip.
+    // DSN-030/DSN-034: a glass plaque that floats over the page (app.dart
+    // stacks it on top, so the glass blurs the page, not an empty black
+    // strip), centred and no wider than a readable line on big screens.
     final d = KDensity.of(context);
     return Material(
       key: key,
       type: MaterialType.transparency,
       child: SafeArea(
         top: widget.safeTop,
-        bottom: false,
+        bottom: widget.atBottom,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             d.isPhone ? 8 : 16,
-            8,
+            widget.atBottom ? 4 : 8,
             d.isPhone ? 8 : 16,
-            4,
+            widget.atBottom ? 16 : 4,
           ),
-          child: PaGlass(
-            key: const ValueKey('update-banner-glass'),
-            level: PaGlassLevel.thick,
-            borderRadius: BorderRadius.circular(d.panelRadius),
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: kUpdateBannerMaxWidth,
+              ),
+              child: PaGlass(
+                key: const ValueKey('update-banner-glass'),
+                level: PaGlassLevel.thick,
+                borderRadius: BorderRadius.circular(d.panelRadius),
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.system_update_alt, color: KColors.accentSoft),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        key: const ValueKey('update-banner-text'),
-                        text,
-                        style: theme.textTheme.titleSmall,
-                      ),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.system_update_alt,
+                          color: KColors.accentSoft,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            key: const ValueKey('update-banner-text'),
+                            text,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ),
+                        if (wide)
+                          Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: actions,
+                          ),
+                      ],
                     ),
-                    if (wide)
-                      Wrap(
-                        spacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: actions,
+                    if (!wide)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: actions,
+                        ),
+                      ),
+                    if (progress)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6, right: 8),
+                        child: LinearProgressIndicator(value: progressValue),
+                      ),
+                    if (notes != null)
+                      ExpandReveal(
+                        expanded: _notes,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(36, 8, 8, 6),
+                          child: ReleaseNotesView(
+                            key: notesKey,
+                            notes: notes,
+                            version: version,
+                            maxHeight: d.isPhone ? 220 : 280,
+                          ),
+                        ),
                       ),
                   ],
                 ),
-                if (!wide)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Wrap(
-                      spacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: actions,
-                    ),
-                  ),
-                if (progress)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, right: 8),
-                    child: LinearProgressIndicator(value: progressValue),
-                  ),
-                if (notes != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(36, 6, 8, 4),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 200),
-                      child: SingleChildScrollView(
-                        child: SelectableText(
-                          key: notesKey,
-                          notes,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),
@@ -668,3 +687,6 @@ class _UpdateBannerState extends State<UpdateBanner> {
     );
   }
 }
+
+/// The widest the update banner gets on big screens (DSN-034).
+const double kUpdateBannerMaxWidth = 880;

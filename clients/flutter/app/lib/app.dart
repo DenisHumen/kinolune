@@ -9,6 +9,7 @@ import 'package:pa_design/pa_design.dart'
         PaCardStyle,
         PaCardTheme,
         PaGlassSettings,
+        PaMotion,
         PaPalette,
         PaPerformanceProfile;
 
@@ -16,6 +17,7 @@ import 'branding.dart';
 import 'fakes/fake_library.dart';
 import 'fakes/fake_personal_media.dart';
 import 'fakes/fake_review_inbox.dart';
+import 'features/updates/update_controller.dart' show UpdateController;
 import 'features/updates/update_section.dart';
 import 'flavor.dart';
 import 'integration/library.dart' show UntitledEpisode;
@@ -48,6 +50,7 @@ import 'twitch/live_notifications.dart';
 import 'twitch/twitch_models.dart';
 import 'twitch/twitch_service.dart' show TwitchPlayTarget;
 import 'widgets/focusable.dart';
+import 'widgets/popup_route_watch.dart';
 import 'widgets/secret_storage_text.dart';
 
 class KinoluneApp extends StatefulWidget {
@@ -95,6 +98,8 @@ class _KinoluneAppState extends State<KinoluneApp> {
 
   /// UI-026: notice buttons act under the app's navigator.
   final _navigatorKey = GlobalKey<NavigatorState>();
+  // DSN-034: dialogs and menus on the root navigator hide the banner.
+  final _popupWatch = PopupRouteWatch();
   late NoticeFeeds _noticeFeeds = NoticeFeeds(_services);
 
   /// UI-027: "Type from your phone" while a phone app is in the background.
@@ -303,9 +308,40 @@ class _KinoluneAppState extends State<KinoluneApp> {
     ),
   );
 
+  /// The update banner (PKG-022), out of the way while a dialog, sheet or
+  /// menu is open (DSN-034): it is drawn above the navigator, so a modal
+  /// barrier would not cover it.
+  Widget _updateBanner(
+    UpdateController updates, {
+    required bool tv,
+    bool safeTop = false,
+  }) => ValueListenableBuilder<int>(
+    valueListenable: PopupRouteWatch.open,
+    builder: (context, popups, banner) {
+      final hidden = popups > 0;
+      return IgnorePointer(
+        ignoring: hidden,
+        child: ExcludeFocus(
+          excluding: hidden,
+          child: ExcludeSemantics(
+            excluding: hidden,
+            child: AnimatedOpacity(
+              key: const ValueKey('update-banner-popup-fade'),
+              opacity: hidden ? 0 : 1,
+              duration: PaMotion.of(context).fast,
+              child: banner,
+            ),
+          ),
+        ),
+      );
+    },
+    child: UpdateBanner(controller: updates, atBottom: tv, safeTop: safeTop),
+  );
+
   Widget _app(bool tv, Locale? locale) => MaterialApp(
     title: kAppName,
     navigatorKey: _navigatorKey,
+    navigatorObservers: [_popupWatch],
     // null = system locale; unsupported system locales fall back to
     // English (the first supported locale).
     locale: locale,
@@ -444,14 +480,58 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 onAction: () =>
                                     unawaited(_services.dismissSecretNotice()),
                               ),
-                            if (updates != null)
-                              // PKG-022: the strip announces a new release too
-                              // (with its changelog), not a notice card.
-                              UpdateBanner(
-                                controller: updates,
-                                safeTop: !_showLibmpvWarning && !secretNotice,
-                              ),
-                            Expanded(child: child!),
+                            Expanded(
+                              child: updates == null
+                                  ? child!
+                                  // DSN-034: on TV the banner takes a slot
+                                  // under the pages, so they end above it:
+                                  // rows scroll into view and focus never
+                                  // goes under the glass. The sections
+                                  // capsule at the top stays reachable.
+                                  : tv
+                                  ? Column(
+                                      children: [
+                                        Expanded(child: child!),
+                                        // The slot is page, not a strip.
+                                        ColoredBox(
+                                          color: KColors.bgBase,
+                                          child: _updateBanner(
+                                            updates,
+                                            tv: true,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  // PKG-022: the strip announces a new
+                                  // release too (with its changelog), not a
+                                  // notice card. DSN-034: it floats over the
+                                  // page, so its glass blurs the page under
+                                  // it and the page does not jump when it
+                                  // shows or grows; centred on the content
+                                  // beside the sidebar or the rail.
+                                  : Stack(
+                                      children: [
+                                        Positioned.fill(child: child!),
+                                        ValueListenableBuilder<double>(
+                                          valueListenable: AppShell.chromeLeft,
+                                          builder: (_, left, banner) =>
+                                              Positioned(
+                                                top: 0,
+                                                left: left,
+                                                right: 0,
+                                                child: banner!,
+                                              ),
+                                          child: _updateBanner(
+                                            updates,
+                                            tv: false,
+                                            safeTop:
+                                                !_showLibmpvWarning &&
+                                                !secretNotice,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
                           ],
                         ),
                       );

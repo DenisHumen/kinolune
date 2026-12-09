@@ -429,7 +429,9 @@ class UpdateController extends ChangeNotifier {
     try {
       final m = jsonDecode(raw) as Map<String, Object?>;
       version = AppVersion.tryParse('${m['version']}');
-      notes = '${m['notes'] ?? ''}';
+      // DSN-034: versions up to alpha.27 saved the «Скачать · Download»
+      // section too (they cut only at «## Downloads»).
+      notes = releaseChangelog('${m['notes'] ?? ''}');
     } on FormatException {
       version = null;
     } on TypeError {

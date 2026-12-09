@@ -152,9 +152,9 @@
     "thin": {
       "tint": { "$type": "color", "$value": "{color.white-alpha.8}", "$description": "OSD, chips." },
       "blur": { "$type": "dimension", "$value": "{blur.sm}" },
-      "saturation": { "$type": "number", "$value": "{number.saturate-120}" },
-      "opacity": { "$type": "number", "$value": 0.45, "$description": "Tint opacity in palettes: tint = surface (bg.elevated) @ this value (palette-v2: 45–55 %). The default themes keep their own tint." },
-      "sheen": { "$type": "color", "$value": "{color.white-alpha.12}", "$description": "Light sheen along the top edge, fading downwards (palette-v2: inner highlight ~16 %)." },
+      "saturation": { "$type": "number", "$value": "{number.saturate-160}" },
+      "opacity": { "$type": "number", "$value": 0.38, "$description": "Tint opacity in palettes: tint = page bg (bg.base) @ this value (DSN-034: 38 / 46 / 54 %, a dark veil over a saturated blur). The default themes keep their own tint." },
+      "sheen": { "$type": "color", "$value": "{color.white-alpha.12}", "$description": "Light sheen along the top edge, fading downwards by ~45 % of the height." },
       "shadow-color": { "$type": "color", "$value": "{color.black-alpha.24}" },
       "shadow": {
         "$type": "shadow",
@@ -177,9 +177,9 @@
     "regular": {
       "tint": { "$type": "color", "$value": "{color.white-alpha.12}", "$description": "Panels, menus." },
       "blur": { "$type": "dimension", "$value": "{blur.md}" },
-      "saturation": { "$type": "number", "$value": "{number.saturate-130}" },
-      "opacity": { "$type": "number", "$value": 0.5, "$description": "Tint opacity in palettes: tint = surface (bg.elevated) @ this value (palette-v2: 45–55 %). The default themes keep their own tint." },
-      "sheen": { "$type": "color", "$value": "{color.white-alpha.16}", "$description": "Light sheen along the top edge, fading downwards (palette-v2: inner highlight ~16 %)." },
+      "saturation": { "$type": "number", "$value": "{number.saturate-170}" },
+      "opacity": { "$type": "number", "$value": 0.46, "$description": "Tint opacity in palettes: tint = page bg (bg.base) @ this value (DSN-034: 38 / 46 / 54 %, a dark veil over a saturated blur). The default themes keep their own tint." },
+      "sheen": { "$type": "color", "$value": "{color.white-alpha.16}", "$description": "Light sheen along the top edge, fading downwards by ~45 % of the height." },
       "shadow-color": { "$type": "color", "$value": "{color.black-alpha.38}" },
       "shadow": {
         "$type": "shadow",
@@ -202,9 +202,9 @@
     "thick": {
       "tint": { "$type": "color", "$value": "{color.white-alpha.16}", "$description": "Modals." },
       "blur": { "$type": "dimension", "$value": "{blur.lg}" },
-      "saturation": { "$type": "number", "$value": "{number.saturate-140}" },
-      "opacity": { "$type": "number", "$value": 0.55, "$description": "Tint opacity in palettes: tint = surface (bg.elevated) @ this value (palette-v2: 45–55 %). The default themes keep their own tint." },
-      "sheen": { "$type": "color", "$value": "{color.white-alpha.16}", "$description": "Light sheen along the top edge, fading downwards (palette-v2: inner highlight ~16 %)." },
+      "saturation": { "$type": "number", "$value": "{number.saturate-180}" },
+      "opacity": { "$type": "number", "$value": 0.54, "$description": "Tint opacity in palettes: tint = page bg (bg.base) @ this value (DSN-034: 38 / 46 / 54 %, a dark veil over a saturated blur). The default themes keep their own tint." },
+      "sheen": { "$type": "color", "$value": "{color.white-alpha.16}", "$description": "Light sheen along the top edge, fading downwards by ~45 % of the height." },
       "shadow-color": { "$type": "color", "$value": "{color.black-alpha.45}" },
       "shadow": {
         "$type": "shadow",
