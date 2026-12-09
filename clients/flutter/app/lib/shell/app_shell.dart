@@ -69,6 +69,7 @@ import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
 import 'breakpoints.dart';
 import 'section_active.dart';
+import 'shell_bleed.dart';
 
 enum Section {
   home(Icons.home_outlined, Icons.home_rounded),
@@ -464,10 +465,14 @@ class AppShellState extends State<AppShell> {
 
   /// The navigator of [s]; Settings and Search behind their locks
   /// (UI-015): a locked section builds none of its pages.
-  Widget _sectionNavigator(Section s) {
+  ///
+  /// DSN-040: with a floating sidebar or rail ([bleed]) the pages are not
+  /// clipped to their box, so a hero's art runs on under the glass panel.
+  Widget _sectionNavigator(Section s, {bool bleed = false}) {
     final nav = HeroControllerScope.none(
       child: Navigator(
         key: _navKeys[s],
+        clipBehavior: bleed ? Clip.none : Clip.hardEdge,
         observers: [_observers[s]!],
         routeDirectionalTraversalEdgeBehavior:
             TraversalEdgeBehavior.parentScope,
@@ -590,7 +595,11 @@ class AppShellState extends State<AppShell> {
             // BUG-015: an inactive section is out of the semantics tree.
             child: HiddenSemantics(
               hidden: s != _section,
-              child: _sectionNavigator(s),
+              child: _sectionNavigator(
+                s,
+                bleed:
+                    layout == NavLayout.sidebar || layout == NavLayout.rail,
+              ),
             ),
           ),
       ],
@@ -991,6 +1000,10 @@ class _ScanProgress extends StatelessWidget {
   }
 }
 
+/// The other text direction: a row in it puts its first child last.
+TextDirection _flipped(TextDirection d) =>
+    d == TextDirection.ltr ? TextDirection.rtl : TextDirection.ltr;
+
 class _SidebarLayout extends StatelessWidget {
   const _SidebarLayout({
     required this.shell,
@@ -1007,8 +1020,41 @@ class _SidebarLayout extends StatelessWidget {
     final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('nav-sidebar'),
+      // DSN-040: the page first and the panel after it, so the panel is
+      // drawn over the page's art running under it (the row is laid out
+      // in the other direction to keep the panel on the start side).
       body: Row(
+        textDirection: _flipped(Directionality.of(context)),
         children: [
+          Expanded(
+            child: ShellBleed(
+              start: width + 12,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: content),
+                  const _StatusBarScrim(),
+                  // DIST-032: Wi-Fi and network, top right of Home.
+                  if (shell.section == Section.home && !shell._nestedCanPop)
+                    Positioned(
+                      right: 20,
+                      top: MediaQuery.paddingOf(context).top + 14,
+                      child: const NetworkStatusButton(),
+                    ),
+                  const Positioned(
+                    left: 24,
+                    right: 24,
+                    bottom: 20,
+                    child: Center(
+                      child: _MiniPlayer(
+                        maxWidth: 1040,
+                        style: MiniPlayerStyle.bar,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           // A floating glass panel over the page background (DSN-030).
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
@@ -1044,32 +1090,6 @@ class _SidebarLayout extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-          ),
-          Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: content),
-                const _StatusBarScrim(),
-                // DIST-032: Wi-Fi and network, top right of Home.
-                if (shell.section == Section.home && !shell._nestedCanPop)
-                  Positioned(
-                    right: 20,
-                    top: MediaQuery.paddingOf(context).top + 14,
-                    child: const NetworkStatusButton(),
-                  ),
-                const Positioned(
-                  left: 24,
-                  right: 24,
-                  bottom: 20,
-                  child: Center(
-                    child: _MiniPlayer(
-                      maxWidth: 1040,
-                      style: MiniPlayerStyle.bar,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
         ],
@@ -1165,8 +1185,39 @@ class _RailLayout extends StatelessWidget {
     final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('nav-rail'),
+      // DSN-040: the page under the rail, as with the sidebar.
       body: Row(
+        textDirection: _flipped(Directionality.of(context)),
         children: [
+          Expanded(
+            child: ShellBleed(
+              start: 84 + 10,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: content),
+                  const _StatusBarScrim(),
+                  // DIST-032: Wi-Fi and network, top right of Home.
+                  if (shell.section == Section.home && !shell._nestedCanPop)
+                    Positioned(
+                      right: 20,
+                      top: MediaQuery.paddingOf(context).top + 14,
+                      child: const NetworkStatusButton(),
+                    ),
+                  const Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
+                    child: Center(
+                      child: _MiniPlayer(
+                        maxWidth: 1040,
+                        style: MiniPlayerStyle.bar,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           // A slim floating glass rail (DSN-030).
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
@@ -1209,32 +1260,6 @@ class _RailLayout extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-          ),
-          Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: content),
-                const _StatusBarScrim(),
-                // DIST-032: Wi-Fi and network, top right of Home.
-                if (shell.section == Section.home && !shell._nestedCanPop)
-                  Positioned(
-                    right: 20,
-                    top: MediaQuery.paddingOf(context).top + 14,
-                    child: const NetworkStatusButton(),
-                  ),
-                const Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 16,
-                  child: Center(
-                    child: _MiniPlayer(
-                      maxWidth: 1040,
-                      style: MiniPlayerStyle.bar,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
         ],

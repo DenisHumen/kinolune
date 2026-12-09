@@ -24,6 +24,7 @@ import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
+import '../shell/shell_bleed.dart';
 import '../theme/backdrop.dart';
 import '../theme/kinolune_theme.dart';
 import '../trailers/trailer_banner.dart';
@@ -34,6 +35,7 @@ import '../widgets/artwork_image.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/hero_art.dart';
 
 // ------------------------------------------------------------------ badges
 
@@ -370,11 +372,13 @@ class _DetailHeroState extends State<DetailHero> {
 
     final hero = Stack(
       key: _stack,
+      // DSN-040: the backdrop runs on under the floating sidebar.
+      clipBehavior: Clip.none,
       children: [
-        Positioned(
+        PositionedDirectional(
           top: 0,
-          left: 0,
-          right: 0,
+          start: -ShellBleed.startOf(context),
+          end: 0,
           height: heroHeight,
           child: trailer == null
               ? DetailBackdrop(item: widget.item)
@@ -501,11 +505,14 @@ class DetailBackdrop extends StatelessWidget {
     // so the scrim stays dark on the right too (a light backdrop left the
     // metadata at about 2:1).
     final phone = KDensity.of(context).isPhone;
-    final art = Artwork(
-      url: item.backdropUrl,
+    // DSN-040: edge to edge at any window shape; a narrower picture is
+    // continued in its own colours (a poster when there is no backdrop).
+    final art = HeroArt(
+      backdropUrl: item.backdropUrl,
+      posterUrl: item.posterUrl,
       seed: item.id,
-      style: ArtStyle.backdrop,
     );
+    final bleed = ShellBleed.startOf(context);
     final bg = KColors.bgBase;
     final v = video;
     return ShaderMask(
@@ -535,19 +542,30 @@ class DetailBackdrop extends StatelessWidget {
               ),
               child: v.build(context),
             ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  bg.withValues(alpha: .9),
-                  bg.withValues(alpha: phone ? .7 : .55),
-                  bg.withValues(alpha: phone ? .6 : .06),
-                ],
-                stops: const [0, .5, 1],
-              ),
-            ),
+          // Under the sidebar the art stays a little lighter than at the
+          // page's start edge, for the glass to pick up its colours.
+          LayoutBuilder(
+            builder: (context, c) {
+              final w = c.maxWidth;
+              final page = w.isFinite && w > bleed ? w - bleed : w;
+              double at(double share) =>
+                  w.isFinite && w > 0 ? (bleed + page * share) / w : share;
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.centerStart,
+                    end: AlignmentDirectional.centerEnd,
+                    colors: [
+                      bg.withValues(alpha: .6),
+                      bg.withValues(alpha: .9),
+                      bg.withValues(alpha: phone ? .7 : .55),
+                      bg.withValues(alpha: phone ? .6 : .06),
+                    ],
+                    stops: [0, at(0), at(.5), 1],
+                  ),
+                ),
+              );
+            },
           ),
           DecoratedBox(
             decoration: BoxDecoration(
