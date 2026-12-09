@@ -7,7 +7,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass;
+import 'package:pa_design/pa_design.dart' show PaGlass, PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -34,6 +34,9 @@ class SettingsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final d = KDensity.of(context);
+    // The page already says it: a section named like its group drops its
+    // own title (DSN-029 review, «Воспроизведение» twice).
+    final headless = SettingsPageTitle.of(context) == title;
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
       child: FocusTraversalGroup(
@@ -43,22 +46,23 @@ class SettingsSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                header: true,
-                child: Row(
-                  children: [
-                    if (icon != null) ...[
-                      Icon(icon, size: 22, color: KColors.accentSoft),
-                      const SizedBox(width: 10),
+              if (!headless)
+                Semantics(
+                  header: true,
+                  child: Row(
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 22, color: KColors.accentSoft),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Text(title, style: theme.textTheme.titleLarge),
+                      ),
                     ],
-                    Expanded(
-                      child: Text(title, style: theme.textTheme.titleLarge),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
               if (subtitle != null) ...[
-                const SizedBox(height: 2),
+                if (!headless) const SizedBox(height: 2),
                 Text(subtitle!, style: theme.textTheme.bodySmall),
               ],
               const SizedBox(height: 12),
@@ -69,6 +73,24 @@ class SettingsSection extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The title the settings page shows above its sections (a group); a
+/// [SettingsSection] with the same title leaves its own out.
+class SettingsPageTitle extends InheritedWidget {
+  const SettingsPageTitle({
+    super.key,
+    required this.title,
+    required super.child,
+  });
+
+  final String title;
+
+  static String? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsPageTitle>()?.title;
+
+  @override
+  bool updateShouldNotify(SettingsPageTitle old) => old.title != title;
 }
 
 /// A focusable row: icon, title, optional subtitle and trailing widget.
@@ -117,6 +139,7 @@ class SettingsTile extends StatelessWidget {
         focusable: onTap != null || trailing == null,
         focusScale: 1.0,
         light: false,
+        shadow: false,
         radius: d.controlRadius,
         semanticLabel: title,
         haptic: haptic,
@@ -126,7 +149,7 @@ class SettingsTile extends StatelessWidget {
           final plaque = focused && d.isTv;
           final ink = plaque ? KColors.focusLabel : null;
           return AnimatedContainer(
-            duration: KMotion.focus,
+            duration: PaMotion.of(context).duration(KMotion.focus),
             padding: EdgeInsets.symmetric(
               horizontal: 12,
               vertical: d.isTv ? 12 : 10,
@@ -217,13 +240,31 @@ class SettingsSwitchTile extends StatelessWidget {
     onTap: () => _toggle(!value),
     trailing: ExcludeFocus(
       child: ExcludeSemantics(
-        child: Switch(value: value, onChanged: _toggle),
+        child: Switch(
+          value: value,
+          onChanged: _toggle,
+          // DSN-029 review: the off state stays readable on the glass
+          // (WCAG 1.4.11): a lighter thumb and outline; on is the theme's.
+          thumbColor: _offOnly(KColors.textSecondary),
+          trackOutlineColor: _offOnly(KColors.textTertiary),
+          trackColor: _offOnly(KColors.overlay(.06)),
+        ),
       ),
     ),
     toggled: value,
     haptic: null,
   );
 }
+
+/// [color] for a switch that is off and enabled; the theme otherwise.
+WidgetStateProperty<Color?> _offOnly(Color color) =>
+    WidgetStateProperty.resolveWith(
+      (states) =>
+          states.contains(WidgetState.selected) ||
+              states.contains(WidgetState.disabled)
+          ? null
+          : color,
+    );
 
 /// A row that shows the current choice and opens a dialog to pick another.
 /// Options get the keys `<key>-<index>` when the tile has a [ValueKey].

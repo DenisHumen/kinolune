@@ -20,6 +20,7 @@ import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/offline/offline_downloads.dart' show OfflineController;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_screen.dart';
+import 'package:kinolune/screens/settings_screen.dart' show SettingsGroup;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/image_cache_control.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -227,8 +228,19 @@ Future<AppServices> demoServices({
 /// on a desktop, on its own page on a phone, a TV or in a narrow window.
 /// Does nothing while a group page already covers the list (phone, TV).
 Future<void> openSettingsGroup(WidgetTester tester, String group) async {
+  if (!SettingsGroup.values.any((g) => g.name == group)) {
+    fail('no settings group "$group"');
+  }
   final tile = find.byKey(ValueKey('settings-group-$group'));
-  if (tile.evaluate().isEmpty) return;
+  if (tile.evaluate().isEmpty) {
+    // A group page already covers the list (phone, TV); anything else is a
+    // missing group, not a page to skip.
+    final onPage =
+        find.byKey(const ValueKey('settings-content')).evaluate().isNotEmpty &&
+        find.byKey(const ValueKey('settings-groups')).evaluate().isEmpty;
+    if (onPage) return;
+    fail('settings group "$group" not found');
+  }
   await tester.ensureVisible(tile);
   await settle(tester, 3);
   await tester.tap(tile);
@@ -248,15 +260,7 @@ Finder settingsContent() => find
 /// until [f] is built and scrolled into view; false when no group has it.
 Future<bool> revealInSettings(WidgetTester tester, Finder f) async {
   if (f.evaluate().isNotEmpty) return true;
-  for (final g in const [
-    'library',
-    'playback',
-    'interface',
-    'profile',
-    'devices',
-    'twitch',
-    'about',
-  ]) {
+  for (final g in SettingsGroup.values.map((g) => g.name)) {
     if (find.byKey(ValueKey('settings-group-$g')).evaluate().isEmpty) {
       continue;
     }

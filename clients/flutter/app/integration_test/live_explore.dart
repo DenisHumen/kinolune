@@ -390,7 +390,11 @@ Future<void> _runExplore(_Driver t) async {
         await t.shot('x-settings-$group-$i');
         _dumpTexts('settings-$group-$i');
         if (list.evaluate().isEmpty) break;
-        await tester.drag(list.last, const Offset(0, -650), warnIfMissed: false);
+        await tester.drag(
+          list.last,
+          const Offset(0, -650),
+          warnIfMissed: false,
+        );
         await t.idle(700);
       }
     }

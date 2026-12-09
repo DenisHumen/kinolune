@@ -20,6 +20,7 @@ import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/fake_trakt.dart';
 import 'support/test_app.dart';
 
 final _en = lookupAppLocalizations(const Locale('en'));
@@ -254,6 +255,94 @@ void main() {
     await settle(t, 6);
     expect(s.showAdvancedSettings.value, isTrue);
     expect(_section('music'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('devices: the own Trakt app sits behind the group switch', (
+    t,
+  ) async {
+    final s = await demoServices(
+      preferences: MemoryPreferences(),
+      trakt: FakeTrakt(),
+    );
+    await _open(t, s);
+    await t.tap(_group('devices'));
+    await settle(t, 6);
+    final ownClient = find.byKey(
+      const ValueKey('settings-trakt-client-id'),
+      skipOffstage: false,
+    );
+    expect(ownClient, findsNothing);
+    // The group has no rare section of its own, yet the switch is here and
+    // names what it opens.
+    expect(_switch, findsOneWidget);
+    expect(
+      find.textContaining(_en.traktOwnClientTitle, skipOffstage: false),
+      findsOneWidget,
+    );
+    await _tapSwitch(t);
+    expect(ownClient, findsOneWidget);
+    s.traktSync?.dispose();
+    await _close(t);
+  });
+
+  testWidgets('a group page does not repeat its title on its section', (
+    t,
+  ) async {
+    final s = await demoServices(preferences: MemoryPreferences());
+    await _open(t, s, ff: FormFactor.phone, size: const Size(390, 844));
+    await t.tap(_group('twitch'));
+    await settle(t, 10);
+    expect(_section('twitch'), findsOneWidget);
+    // The page header only, not the panel's title again.
+    expect(find.text(_en.settingsTwitchTitle), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('narrow window and tablet: one list, group pages, no overflow', (
+    t,
+  ) async {
+    // A desktop window too narrow for a phone-wide right pane.
+    final s = await demoServices(preferences: MemoryPreferences());
+    await _open(t, s, size: const Size(820, 1000));
+    expect(_sections(), isEmpty, reason: 'two panes would be too narrow');
+    await t.tap(_group('library'));
+    await settle(t, 10);
+    expect(_section('library'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await _close(t);
+
+    // A portrait tablet.
+    final tab = await demoServices(preferences: MemoryPreferences());
+    await _open(
+      t,
+      tab,
+      ff: FormFactor.phone,
+      size: const Size(820, 1180),
+      dpr: 2,
+    );
+    await t.tap(_group('library'));
+    await settle(t, 10);
+    expect(_section('library'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
+  testWidgets('first run on a phone: «Add source» above the groups', (t) async {
+    final s = await demoServices(preferences: MemoryPreferences(), empty: true);
+    // Skipped the first-run setup (UI-004) without adding a source.
+    await s.completeOnboarding();
+    await _open(t, s, ff: FormFactor.phone, size: const Size(390, 844));
+    final add = find.byKey(const ValueKey('settings-add-first-source'));
+    expect(s.sources, isEmpty);
+    expect(add, findsOneWidget);
+    expect(t.getTopLeft(add).dy, lessThan(t.getTopLeft(_group('library')).dy));
+    await _close(t);
+
+    final demo = await demoServices(preferences: MemoryPreferences());
+    await _open(t, demo, ff: FormFactor.phone, size: const Size(390, 844));
+    expect(demo.sources, isNotEmpty);
+    expect(add, findsNothing);
     await _close(t);
   });
 

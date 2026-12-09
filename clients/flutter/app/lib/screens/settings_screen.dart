@@ -16,7 +16,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass;
+import 'package:pa_design/pa_design.dart' show PaGlass, PaMotion;
 import 'package:pa_player/pa_player.dart'
     show ReplayGainMode, SkipMode, kSkipStepsSeconds;
 
@@ -125,10 +125,15 @@ class _Entry {
     this.child, {
     required this.terms,
     this.advanced = false,
+    this.advancedParts = const [],
   });
 
   final SettingsGroup group;
   final Widget child;
+
+  /// Rows of a simple section that wait behind «Дополнительно» (Trakt: the
+  /// user's own Trakt app); the group then shows the switch too.
+  final List<String> advancedParts;
 
   /// The section title first, then its rows.
   final List<String> terms;
@@ -229,7 +234,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // Two panes where there is room for both and a pointer or touch to
         // pick a group; the TV remote and a phone get one list and a page
         // per group (DSN-029).
-        final twoPanes = !d.isTv && !d.isPhone && box.maxWidth >= 760;
+        // The right pane gets at least as much room as a phone (DSN-029
+        // review: a portrait tablet of 768 squeezed it to ~290 px).
+        final rightPane =
+            box.maxWidth -
+            (360 + d.pageInsets.left) -
+            d.gap * 1.5 -
+            d.pageInsets.right;
+        final twoPanes = !d.isTv && !d.isPhone && rightPane >= 440;
         return ListenableBuilder(
           listenable: _query,
           builder: (context, _) {
@@ -252,11 +264,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 selected: selected,
                 content:
                     found ??
-                    _GroupBody(
-                      group: selected,
-                      entries: entries,
-                      header: true,
-                    ),
+                    _GroupBody(group: selected, entries: entries, header: true),
               );
             }
             Widget column(Widget child) => Padding(
@@ -280,6 +288,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   // SUB-002: the account place, hidden until M13.
                   column(const KinolunePlusAccountSlot()),
                   column(search),
+                  // First run: the main action stays on the first screen
+                  // (it lives in the Library group otherwise).
+                  if (query.isEmpty && Services.of(context).sources.isEmpty)
+                    column(const _FirstSourceButton()),
                   column(
                     found ??
                         _GroupList(
@@ -439,6 +451,26 @@ class SettingsGroupScreen extends StatelessWidget {
   }
 }
 
+/// «Add source» above the groups while there is no source yet.
+class _FirstSourceButton extends StatelessWidget {
+  const _FirstSourceButton();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: KButton(
+        key: const ValueKey('settings-add-first-source'),
+        label: context.l10n.addSourceTitle,
+        icon: Icons.add,
+        primary: true,
+        onPressed: () => showAddSourceDialog(context),
+      ),
+    ),
+  );
+}
+
 /// The glass list of groups: an icon, the name and what is inside.
 class _GroupList extends StatelessWidget {
   const _GroupList({required this.groups, required this.onOpen, this.selected});
@@ -495,8 +527,11 @@ class _GroupTile extends StatelessWidget {
       child: KFocusable(
         key: ValueKey('settings-group-${group.name}'),
         onActivate: onTap,
-        focusScale: d.isTv ? 1.03 : 1.0,
+        // A flat plaque inside the glass list: no lift and no shadow, the
+        // glass would clip them (DSN-029 review).
+        focusScale: 1.0,
         light: false,
+        shadow: false,
         radius: d.controlRadius,
         semanticLabel: group.title(l),
         builder: (context, focused) {
@@ -505,7 +540,7 @@ class _GroupTile extends StatelessWidget {
           final plaque = focused && d.isTv;
           final ink = plaque ? KColors.focusLabel : null;
           return AnimatedContainer(
-            duration: KMotion.focus,
+            duration: PaMotion.of(context).duration(KMotion.focus),
             padding: EdgeInsets.symmetric(
               horizontal: 12,
               vertical: d.isTv ? 12 : 10,
@@ -573,7 +608,6 @@ class _GroupTile extends StatelessWidget {
 /// this device is simple) shows them straight away.
 class _GroupBody extends StatelessWidget {
   const _GroupBody({
-    super.key,
     required this.group,
     required this.entries,
     required this.header,
@@ -604,50 +638,57 @@ class _GroupBody extends StatelessWidget {
         if (x.$2.advanced) x,
     ];
     if (basic.isEmpty) (basic, rare) = (rare, const []);
+    // What «Дополнительно» opens here: rare sections and rare rows of the
+    // simple ones.
+    final hidden = [
+      for (final x in rare) x.$2.terms.first,
+      for (final x in basic) ...x.$2.advancedParts,
+    ];
     return ListenableBuilder(
       listenable: services.showAdvancedSettings,
       builder: (context, _) {
         final more = services.showAdvancedSettings.value;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (header) ...[
-              Semantics(
-                header: true,
-                child: Text(
-                  group.title(l),
-                  key: const ValueKey('settings-group-title'),
-                  style: theme.textTheme.headlineMedium,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(group.subtitle(l), style: theme.textTheme.bodyMedium),
-              SizedBox(height: d.isTv ? 14 : 18),
-            ],
-            for (final (i, e) in basic)
-              KeyedSubtree(key: ValueKey(i), child: e.child),
-            if (rare.isNotEmpty)
-              Padding(
-                padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
-                child: PaGlass(
-                  borderRadius: BorderRadius.circular(d.panelRadius * .75),
-                  padding: const EdgeInsets.all(6),
-                  child: SettingsSwitchTile(
-                    key: const ValueKey('settings-advanced'),
-                    icon: Icons.tune,
-                    title: l.settingsGroupMore,
-                    subtitle: l.settingsGroupMoreSubtitle(
-                      rare.map((x) => x.$2.terms.first).join(', '),
-                    ),
-                    value: more,
-                    onChanged: services.setShowAdvancedSettings,
+        return SettingsPageTitle(
+          title: group.title(l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (header) ...[
+                Semantics(
+                  header: true,
+                  child: Text(
+                    group.title(l),
+                    key: const ValueKey('settings-group-title'),
+                    style: theme.textTheme.headlineMedium,
                   ),
                 ),
-              ),
-            if (more)
-              for (final (i, e) in rare)
+                const SizedBox(height: 4),
+                Text(group.subtitle(l), style: theme.textTheme.bodyMedium),
+                SizedBox(height: d.isTv ? 14 : 18),
+              ],
+              for (final (i, e) in basic)
                 KeyedSubtree(key: ValueKey(i), child: e.child),
-          ],
+              if (hidden.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
+                  child: PaGlass(
+                    borderRadius: BorderRadius.circular(d.panelRadius * .75),
+                    padding: const EdgeInsets.all(6),
+                    child: SettingsSwitchTile(
+                      key: const ValueKey('settings-advanced'),
+                      icon: Icons.tune,
+                      title: l.settingsGroupMore,
+                      subtitle: l.settingsGroupMoreSubtitle(hidden.join(', ')),
+                      value: more,
+                      onChanged: services.setShowAdvancedSettings,
+                    ),
+                  ),
+                ),
+              if (more)
+                for (final (i, e) in rare)
+                  KeyedSubtree(key: ValueKey(i), child: e.child),
+            ],
+          ),
         );
       },
     );
@@ -931,6 +972,7 @@ List<_Entry> _settingsEntries(BuildContext context) {
       _Entry(
         SettingsGroup.devices,
         const TraktSettingsSection(),
+        advancedParts: [l.traktOwnClientTitle],
         terms: [
           'Trakt',
           l.traktSignIn,
