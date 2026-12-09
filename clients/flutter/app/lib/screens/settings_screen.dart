@@ -252,11 +252,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 selected: selected,
                 content:
                     found ??
-                    _GroupBody(
-                      group: selected,
-                      entries: entries,
-                      header: true,
-                    ),
+                    _GroupBody(group: selected, entries: entries, header: true),
               );
             }
             Widget column(Widget child) => Padding(
