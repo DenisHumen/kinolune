@@ -2049,7 +2049,11 @@ class AppServices extends ChangeNotifier {
     network?.dispose();
     unawaited(library.stopWatching());
     locale.dispose();
+    reduceTransparencyMode.removeListener(_applyReduceTransparency);
+    systemTransparency.reduce.removeListener(_applyReduceTransparency);
     systemTransparency.dispose();
+    reduceTransparencyMode.dispose();
+    reduceTransparency.dispose();
     showTwitch.dispose();
     liveNotifications.dispose();
     twitch.dispose();
