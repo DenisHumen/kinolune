@@ -152,7 +152,55 @@ impl CoreTrickplay {
         rel_path: String,
         duration_ms: Option<u64>,
     ) -> Result<CoreTrickplaySession, TrickplayError> {
-        let path = VfsPath::parse(&rel_path).map_err(err_as("invalid"))?;
+        let media = self.media(source_id, &rel_path, duration_ms)?;
+        Ok(CoreTrickplaySession {
+            inner: self.service.prepare(media),
+        })
+    }
+
+    /// Up to one preview per position of `positions_ms` from the previews
+    /// already on hand for the file (a sidecar BIF or Jellyfin folder, or
+    /// our cache), waiting at most `timeout_ms` for the lookup. Never
+    /// generates and never joins the player's session: the stills of a
+    /// card's hover preview (DSN-037). Equal frames are returned once; an
+    /// empty list if the file has no previews.
+    pub fn peek_frames(
+        &self,
+        source_id: i64,
+        rel_path: String,
+        duration_ms: Option<u64>,
+        positions_ms: Vec<u64>,
+        timeout_ms: u64,
+    ) -> Result<Vec<CoreTrickplayFrame>, TrickplayError> {
+        let media = self.media(source_id, &rel_path, duration_ms)?;
+        let session = self.service.peek(media);
+        let ready = matches!(
+            session.wait(std::time::Duration::from_millis(timeout_ms)),
+            tp::Status::Ready(_)
+        );
+        let mut frames: Vec<CoreTrickplayFrame> = Vec::new();
+        if ready {
+            for position in positions_ms {
+                let Some(f) = frame_of(&session, position) else {
+                    continue;
+                };
+                if !frames.iter().any(|g| g.position_ms == f.position_ms) {
+                    frames.push(f);
+                }
+            }
+        }
+        session.release();
+        Ok(frames)
+    }
+
+    /// The media of the file `rel_path` of source `source_id`.
+    fn media(
+        &self,
+        source_id: i64,
+        rel_path: &str,
+        duration_ms: Option<u64>,
+    ) -> Result<tp::Media, TrickplayError> {
+        let path = VfsPath::parse(rel_path).map_err(err_as("invalid"))?;
         // Through the opener first: it reconnects a stale source (and the
         // player opens the same file anyway).
         self.opener
@@ -171,13 +219,12 @@ impl CoreTrickplay {
             source.size(),
             modified.unwrap_or_default()
         );
-        let session = self.service.prepare(tp::Media {
+        Ok(tp::Media {
             key,
             source,
             sidecar: Some((vfs, path)),
             duration_ms: duration_ms.filter(|d| *d > 0),
-        });
-        Ok(CoreTrickplaySession { inner: session })
+        })
     }
 
     /// Size of the cache.
@@ -256,26 +303,31 @@ impl CoreTrickplaySession {
 
     /// The preview for `position_ms`, or `None` if there is none (yet).
     pub fn frame_at(&self, position_ms: u64) -> Option<CoreTrickplayFrame> {
-        let f = self.inner.frame_at(position_ms)?;
-        let crop = f.crop.unwrap_or(tp::Crop {
-            x: 0,
-            y: 0,
-            width: 0,
-            height: 0,
-        });
-        Some(CoreTrickplayFrame {
-            jpeg: f.image.to_vec(),
-            image_id: f.image_id,
-            crop_x: crop.x,
-            crop_y: crop.y,
-            crop_width: crop.width,
-            crop_height: crop.height,
-            position_ms: f.position_ms,
-        })
+        frame_of(&self.inner, position_ms)
     }
 
     /// Stops an unfinished generation now (nothing is cached).
     pub fn cancel(&self) {
         self.inner.cancel();
     }
+}
+
+/// The preview of `session` for `position_ms`.
+fn frame_of(session: &tp::Session, position_ms: u64) -> Option<CoreTrickplayFrame> {
+    let f = session.frame_at(position_ms)?;
+    let crop = f.crop.unwrap_or(tp::Crop {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+    });
+    Some(CoreTrickplayFrame {
+        jpeg: f.image.to_vec(),
+        image_id: f.image_id,
+        crop_x: crop.x,
+        crop_y: crop.y,
+        crop_width: crop.width,
+        crop_height: crop.height,
+        position_ms: f.position_ms,
+    })
 }

@@ -446,6 +446,30 @@ impl Trickplay {
         session
     }
 
+    /// Looks for previews already on hand for `media` — a sidecar BIF or
+    /// Jellyfin folder, or our cache — and returns at once; the lookup runs
+    /// on a background thread. Never generates, and the session is not
+    /// shared: a glance (the stills of a card's hover preview, DSN-037)
+    /// neither starts FFmpeg nor keeps the player of the same file from
+    /// generating. [`Session::release`] it when done.
+    #[must_use]
+    pub fn peek(&self, media: Media) -> Arc<Session> {
+        let session = Arc::new(Session::new(media.key.clone()));
+        let worker = Arc::clone(&session);
+        let cache = Arc::clone(&self.cache);
+        let options = TrickplayOptions {
+            generate: false,
+            ..self.options()
+        };
+        let spawned = std::thread::Builder::new()
+            .name("trickplay-peek".into())
+            .spawn(move || fill(&worker, &media, &cache, &options, None));
+        if let Err(e) = spawned {
+            session.set_status(Status::Unavailable(format!("no thread: {e}")));
+        }
+        session
+    }
+
     /// Prepares `media` and waits for the result, at most `timeout`: for a
     /// background job (the server generates ahead of playback).
     #[must_use]

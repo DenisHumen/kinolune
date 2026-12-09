@@ -55,3 +55,17 @@ abstract interface class LibraryTrickplay {
   bool get trickplayGenerate;
   set trickplayGenerate(bool value);
 }
+
+/// A library that can show a few frames of a video from the previews it
+/// already has (DSN-037: the stills of a card's hover preview).
+abstract interface class LibraryPreviewFrames {
+  /// One preview per position of [positionsMs] (equal frames once) from a
+  /// BIF or Jellyfin folder next to the file of [item] or previews
+  /// generated earlier; never generates any. Empty if there are none or
+  /// the lookup takes longer than [timeout].
+  Future<List<TrickplayPreview>> previewFrames(
+    LibraryItem item,
+    List<int> positionsMs, {
+    Duration timeout = const Duration(seconds: 3),
+  });
+}

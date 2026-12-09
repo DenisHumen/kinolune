@@ -149,3 +149,43 @@ fn serves_the_cache_and_reports_missing_previews() {
     again.release();
     assert_eq!(service.usage().files, 1);
 }
+
+/// DSN-037: a peek reads a sidecar or the cache, never generates, and does
+/// not join the sessions of the player.
+#[test]
+fn peek_reads_previews_on_hand_and_never_generates() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("a.mkv"), b"video").unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    // Generation on: a peek still must not start it.
+    let service = Trickplay::open(cache.path(), TrickplayOptions::default()).unwrap();
+
+    let peek = service.peek(media(root.path(), "/a.mkv", None));
+    assert_eq!(
+        peek.wait(Duration::from_secs(10)),
+        Status::Unavailable("generation is off".into())
+    );
+    assert_eq!(peek.frame_at(0), None);
+    peek.release();
+
+    let thumb = jpeg_of(32, 18, 7);
+    service
+        .cache()
+        .store("test:/a.mkv", &bif::write(5_000, &[(0, &thumb), (1, &thumb)]))
+        .unwrap();
+    let peek = service.peek(media(root.path(), "/a.mkv", None));
+    assert_eq!(
+        peek.wait(Duration::from_secs(10)),
+        Status::Ready(Origin::Cache)
+    );
+    assert_eq!(peek.frame_at(7_000).unwrap().position_ms, 5_000);
+    // A session of the player is its own, not the peek's.
+    let player = service.prepare(media(root.path(), "/a.mkv", None));
+    assert!(!Arc::ptr_eq(&player, &peek));
+    peek.release();
+    assert_eq!(
+        player.wait(Duration::from_secs(10)),
+        Status::Ready(Origin::Cache)
+    );
+    player.release();
+}

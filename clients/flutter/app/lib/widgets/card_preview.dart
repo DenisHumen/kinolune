@@ -4,7 +4,8 @@
 // окошко при наведении»): when the pointer or the remote's focus rests on a
 // poster or a still for 3 s, a small panel beside it says what the title is
 // — name, year · genre · runtime · rating, two or three lines of the
-// overview, the watched part — with «Смотреть» and «Подробнее». PaCardHover
+// overview, the watched part — with «Смотреть» and «Подробнее», and above
+// them a strip of stills (DSN-037, preview_stills.dart). PaCardHover
 // (pa_design) opens it on glass; this file is only its content.
 
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import 'format.dart';
+import 'preview_stills.dart';
 
 /// Content of the preview popup of [item].
 class KItemPreview extends StatefulWidget {
@@ -101,6 +103,8 @@ class _KItemPreviewState extends State<KItemPreview> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // DSN-037: stills of the title, if the device has two or more.
+          PreviewStillsStrip(item: item),
           Text(
             item.title,
             maxLines: 2,

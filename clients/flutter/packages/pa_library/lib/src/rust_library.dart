@@ -2,7 +2,7 @@
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data' show Uint8List;
+import 'dart:typed_data' show Uint8List, Uint64List;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary, Int64List;
@@ -77,6 +77,7 @@ class RustLibrary
         LibraryRemoteAccess,
         LibraryEpisodes,
         LibraryTrickplay,
+        LibraryPreviewFrames,
         LibraryAnimeDb,
         LibraryProfiles,
         LibrarySkipSegments,
@@ -2300,17 +2301,20 @@ class RustLibrary
     _trickplay?.setGenerate(generate: value);
   }
 
+  Future<CoreTrickplay> _trickplayService() async =>
+      _trickplay ??= await CoreTrickplay.open(
+        library_: _core,
+        cacheDir: p.join(p.dirname(_metadataCacheDir), 'trickplay'),
+        maxBytes: BigInt.from(trickplayCacheBytes),
+        generate: _trickplayGenerate,
+      );
+
   @override
   Future<TrickplayPreviews?> trickplay(LibraryItem item) async {
     final file = fileOf(item.playbackUri);
     if (file == null || _closed) return null;
     final (sourceId, relPath) = file;
-    final service = _trickplay ??= await CoreTrickplay.open(
-      library_: _core,
-      cacheDir: p.join(p.dirname(_metadataCacheDir), 'trickplay'),
-      maxBytes: BigInt.from(trickplayCacheBytes),
-      generate: _trickplayGenerate,
-    );
+    final service = await _trickplayService();
     final duration = item.durationMs;
     final session = await service.prepare(
       sourceId: sourceId,
@@ -2320,6 +2324,42 @@ class RustLibrary
           : BigInt.from(duration),
     );
     return _CoreTrickplayPreviews(session);
+  }
+
+  @override
+  Future<List<TrickplayPreview>> previewFrames(
+    LibraryItem item,
+    List<int> positionsMs, {
+    Duration timeout = const Duration(seconds: 3),
+  }) async {
+    final file = fileOf(item.playbackUri);
+    if (file == null || _closed || positionsMs.isEmpty) return const [];
+    final (sourceId, relPath) = file;
+    final service = await _trickplayService();
+    final duration = item.durationMs;
+    final frames = await service.peekFrames(
+      sourceId: sourceId,
+      relPath: relPath,
+      durationMs: duration == null || duration <= 0
+          ? null
+          : BigInt.from(duration),
+      positionsMs: Uint64List.fromList([
+        for (final p in positionsMs) p < 0 ? 0 : p,
+      ]),
+      timeoutMs: BigInt.from(timeout.inMilliseconds),
+    );
+    return [
+      for (final f in frames)
+        TrickplayPreview(
+          jpeg: f.jpeg,
+          imageId: f.imageId.toInt(),
+          positionMs: f.positionMs.toInt(),
+          cropX: f.cropX,
+          cropY: f.cropY,
+          cropWidth: f.cropWidth,
+          cropHeight: f.cropHeight,
+        ),
+    ];
   }
 
   // -------------------------------------------------------------------------

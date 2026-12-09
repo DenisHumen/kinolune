@@ -186,6 +186,8 @@ export 'package:pa_library/pa_library.dart'
         AnimeDbStatus,
         TrickplayPreview,
         TrickplayPreviews,
+        // DSN-037 stills of the hover preview
+        LibraryPreviewFrames,
         // PLAY-011 skip intro and credits
         LibrarySkipSegments,
         MediaSkipKind,
