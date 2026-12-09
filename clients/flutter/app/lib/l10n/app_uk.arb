@@ -727,6 +727,7 @@
   "libraryDeleteNothing": "Файлів для видалення не знайдено.",
   "libraryDeletePermanent": "Видалити назавжди",
   "libraryDeleteReadOnly": "Джерело лише для читання — видалити не можна",
+  "libraryDeleteReadOnlyNote": "лише читання",
   "libraryDeleteSatellites": "Субтитри, обкладинки та інші файли поруч",
   "libraryDeleteSeason": "Видалити сезон",
   "libraryDeleteSize": "Звільниться {size}",

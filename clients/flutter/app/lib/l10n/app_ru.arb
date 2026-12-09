@@ -727,6 +727,7 @@
   "libraryDeleteNothing": "Файлов для удаления не нашлось.",
   "libraryDeletePermanent": "Удалить насовсем",
   "libraryDeleteReadOnly": "Источник только для чтения — удалить нельзя",
+  "libraryDeleteReadOnlyNote": "только чтение",
   "libraryDeleteSatellites": "Субтитры, обложки и другие файлы рядом",
   "libraryDeleteSeason": "Удалить сезон",
   "libraryDeleteSize": "Освободится {size}",

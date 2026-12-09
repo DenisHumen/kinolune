@@ -87,8 +87,9 @@ Widget musicTrackRow(
 }
 
 /// The track menu: Play Next, Add to Queue, Add to playlist when the
-/// library keeps playlists and «Удалить» (LIB-029) when the source of the
-/// track can be written (not on a kid profile).
+/// library keeps playlists and «Удалить» (LIB-029), not on a kid profile:
+/// greyed out with «только чтение» when the source of the track cannot be
+/// written.
 Future<void> showTrackMenu(
   BuildContext context,
   LibraryMusic music,
@@ -96,9 +97,9 @@ Future<void> showTrackMenu(
 ) async {
   final l = context.l10n;
   final services = Services.read(context);
-  final deletable =
-      !services.profileControl.restricted &&
-      await canDeleteMedia(services.library, track.item);
+  final delete = services.profileControl.restricted
+      ? MediaDeleteOffer.none
+      : await mediaDeleteOffer(services.library, [track.item]);
   if (!context.mounted) return;
   final choice = await showKDialog<String>(
     context: context,
@@ -130,7 +131,7 @@ Future<void> showTrackMenu(
               title: Text(l.musicAddToPlaylist),
             ),
           ),
-        if (deletable)
+        if (delete == MediaDeleteOffer.offered)
           SimpleDialogOption(
             key: const ValueKey('track-menu-delete'),
             onPressed: () => Navigator.pop(context, 'delete'),
@@ -143,6 +144,16 @@ Future<void> showTrackMenu(
                 l.libraryDeleteAction,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            ),
+          )
+        else if (delete == MediaDeleteOffer.readOnly)
+          SimpleDialogOption(
+            key: const ValueKey('track-menu-delete'),
+            child: ListTile(
+              enabled: false,
+              leading: const Icon(Icons.delete_forever_outlined),
+              title: Text(l.libraryDeleteAction),
+              subtitle: Text(l.libraryDeleteReadOnlyNote),
             ),
           ),
       ],

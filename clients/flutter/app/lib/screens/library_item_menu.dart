@@ -105,9 +105,9 @@ Future<void> showLibraryItemMenu(
   // awaited last, so it runs alongside the other lookups (it is cached
   // per source and bounded by a short wait).
   final kid = services.profileControl.restricted;
-  final deletableCheck = kid
-      ? Future.value(false)
-      : canDeleteMedia(services.library, item);
+  final deleteCheck = kid
+      ? Future.value(MediaDeleteOffer.none)
+      : mediaDeleteOffer(services.library, [item]);
   final favorite = await _isFavorite(lists, item);
   if (!context.mounted) return;
   // NET-019: a copy of a network item (a show: every episode) when the
@@ -132,7 +132,11 @@ Future<void> showLibraryItemMenu(
   // The preview: how far a movie is, where a show goes on.
   final peek = await _peek(services.library, item, badge);
   if (!context.mounted) return;
-  final deletable = await deletableCheck;
+  final delete = await deleteCheck;
+  // A read-only source: «Удалить» greyed out with «только чтение».
+  if (delete == MediaDeleteOffer.readOnly) {
+    soon.add(LibraryItemAction.deleteMedia);
+  }
   if (!context.mounted) return;
   // UI-063: «Trailer» where something can find one (the core or the media
   // server), for movies and shows; nothing is looked up before it is
@@ -158,7 +162,11 @@ Future<void> showLibraryItemMenu(
           started: started,
         ),
         enabled: !soon.contains(a),
-        note: soon.contains(a) ? l.libraryMenuSoon : null,
+        note: !soon.contains(a)
+            ? null
+            : a == LibraryItemAction.deleteMedia
+            ? l.libraryDeleteReadOnlyNote
+            : l.libraryMenuSoon,
         destructive:
             a == LibraryItemAction.deleteDownload ||
             a == LibraryItemAction.deleteMedia,
@@ -233,7 +241,7 @@ Future<void> showLibraryItemMenu(
       group([LibraryItemAction.copyLink]),
       group([
         if (downloaded) LibraryItemAction.deleteDownload,
-        if (deletable) LibraryItemAction.deleteMedia,
+        if (delete != MediaDeleteOffer.none) LibraryItemAction.deleteMedia,
       ]),
     ],
   );

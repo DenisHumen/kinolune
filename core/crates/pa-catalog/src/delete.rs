@@ -158,16 +158,22 @@ impl Catalog {
     /// they leave empty: to the trash of each source (30 days), or for good
     /// with `permanent`; then the library forgets them, and the items that
     /// left it lose their progress here and, through sync, on the other
-    /// devices of the profile. A source that cannot be written fails the
-    /// call before anything of it goes.
+    /// devices of the profile. Every source is connected and checked for
+    /// writing first: when one of them cannot be written (an album with
+    /// tracks on a laptop folder and on a read-only share), the call fails
+    /// before anything goes from any source.
     pub fn delete_items(&self, items: &[ItemRef], permanent: bool) -> Result<DeleteReport, Error> {
         let plans = self.plan_delete(items)?;
+        let mut sources = Vec::with_capacity(plans.len());
+        for SourceDeletion { source_id, plan } in plans {
+            let vfs = self.connect(source_id)?;
+            pa_vfs::files::writer(vfs.as_ref())?;
+            sources.push((source_id, vfs, plan));
+        }
         let progressed = progressed(&self.lock(), items)?;
         let mut report = DeleteReport::default();
         let deleted = || -> Result<(), Error> {
-            for SourceDeletion { source_id, plan } in plans {
-                let vfs = self.connect(source_id)?;
-                pa_vfs::files::writer(vfs.as_ref())?;
+            for (source_id, vfs, plan) in sources {
                 let touched = media_delete::apply(vfs.as_ref(), &plan, permanent)?;
                 report.entries += u64::try_from(plan.entries.len()).unwrap_or(u64::MAX);
                 let r = self.refresh_after_write(source_id, &touched, &CancelToken::new())?;
@@ -176,9 +182,14 @@ impl Catalog {
             Ok(())
         };
         // A source that failed half way: what went from the others still
-        // loses its progress.
+        // loses its progress. The delete's own result is what the call
+        // returns: a progress that could not be cleared is only logged (the
+        // files are gone either way).
         let outcome = deleted();
-        report.progress_cleared = self.forget_progress(progressed)?;
+        match self.forget_progress(progressed) {
+            Ok(n) => report.progress_cleared = n,
+            Err(e) => tracing::warn!("delete: progress of deleted items not cleared: {e}"),
+        }
         outcome.map(|()| report)
     }
 

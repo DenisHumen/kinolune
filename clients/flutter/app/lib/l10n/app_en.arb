@@ -3198,6 +3198,10 @@
   "@libraryDeleteReadOnly": {
     "description": "LIB-029: the source cannot be written."
   },
+  "libraryDeleteReadOnlyNote": "read-only",
+  "@libraryDeleteReadOnlyNote": {
+    "description": "Mark after a greyed-out «Delete» in a menu: the source of the item cannot be written (LIB-029)."
+  },
   "libraryDeleteSatellites": "Subtitles, posters and other files next to them",
   "@libraryDeleteSatellites": {
     "description": "LIB-029: group of the satellite files in the delete confirmation."

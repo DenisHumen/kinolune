@@ -7,8 +7,8 @@
 // Shuffle), the queue entries, «Go to artist» and, at the bottom in red,
 // «Удалить»: every track of the album leaves its source (to the source's
 // trash by default) after the confirmation that lists the files
-// (media_delete_ui.dart). A read-only source or a kid profile gets no
-// «Удалить».
+// (media_delete_ui.dart). A kid profile gets no «Удалить»; an album with
+// a track on a read-only source gets it greyed out with «только чтение».
 
 import 'package:material_ui/material_ui.dart';
 
@@ -28,15 +28,25 @@ enum AlbumMenuAction { play, shuffle, playNext, addToQueue, artist, delete }
 /// Key of the album page's «Удалить альбом» (tests, test-catalog).
 const albumDeleteKey = ValueKey('music-album-delete');
 
-/// Whether «Удалить» is offered for [album]: not on a kid profile, and the
-/// source of its tracks can be written.
-Future<bool> canDeleteAlbum(BuildContext context, MusicAlbum album) {
+/// How «Удалить» is offered for [album]: not on a kid profile; every
+/// source its tracks lie on (an album may span a laptop folder and a NAS)
+/// must be writable.
+Future<MediaDeleteOffer> albumDeleteOffer(
+  BuildContext context,
+  MusicAlbum album,
+) {
   final services = Services.read(context);
   if (album.tracks.isEmpty || services.profileControl.restricted) {
-    return Future.value(false);
+    return Future.value(MediaDeleteOffer.none);
   }
-  return canDeleteMedia(services.library, album.first.item);
+  return mediaDeleteOffer(services.library, [
+    for (final t in album.tracks) t.item,
+  ]);
 }
+
+/// Whether «Удалить» is offered for [album] (see [albumDeleteOffer]).
+Future<bool> canDeleteAlbum(BuildContext context, MusicAlbum album) async =>
+    await albumDeleteOffer(context, album) == MediaDeleteOffer.offered;
 
 /// The confirmation and the delete of every track of [album]. True when
 /// something was deleted.
@@ -59,10 +69,11 @@ Future<void> showAlbumMenu(
   required Offset position,
 }) async {
   final l = context.l10n;
-  final deletable = await canDeleteAlbum(context, album);
+  final delete = await albumDeleteOffer(context, album);
   if (!context.mounted) return;
   final artist = album.artist == null ? null : index.artistNamed(album.artist!);
   final title = albumTitle(l, album);
+  final readOnly = delete == MediaDeleteOffer.readOnly;
   LongPressMenuAction<AlbumMenuAction> entry(
     AlbumMenuAction a,
     IconData icon,
@@ -73,6 +84,10 @@ Future<void> showAlbumMenu(
     icon: icon,
     label: label,
     destructive: a == AlbumMenuAction.delete,
+    enabled: !(a == AlbumMenuAction.delete && readOnly),
+    note: a == AlbumMenuAction.delete && readOnly
+        ? l.libraryDeleteReadOnlyNote
+        : null,
   );
   final chosen = await showLongPressMenu<AlbumMenuAction>(
     context,
@@ -119,7 +134,7 @@ Future<void> showAlbumMenu(
           ),
       ],
       [
-        if (deletable)
+        if (delete != MediaDeleteOffer.none)
           entry(
             AlbumMenuAction.delete,
             Icons.delete_forever_outlined,
