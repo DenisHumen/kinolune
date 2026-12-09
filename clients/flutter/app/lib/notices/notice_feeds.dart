@@ -141,6 +141,11 @@ class NoticeFeeds {
   int _batchSeq = 0;
   final Map<String, LibraryItem?> _shows = {};
 
+  /// What [_enrich] read for the titles of the current batch, by item id:
+  /// a batch posted again (it grew) keeps its ratings and counts until
+  /// they are read again.
+  final Map<String, NoticeMedia> _rich = {};
+
   void _followLibrary() {
     for (final kind in const [ItemKind.movie, ItemKind.episode]) {
       _subs.add(
@@ -168,6 +173,7 @@ class NoticeFeeds {
     if (_batchId == null || !notices.contains(_batchId!)) {
       _batchId = 'library-${++_batchSeq}';
       _batch.clear();
+      _rich.clear();
     }
     _batch.addAll(fresh);
     unawaited(_postBatch(_batchId!, List.of(_batch)));
@@ -209,7 +215,17 @@ class NoticeFeeds {
     };
     if (_disposed || id != _batchId || seq != _postSeq) return;
     String showName(LibraryItem e) => shows[e.showId]?.title ?? e.title;
-    final media = _media(movies, episodes, shows);
+    final media = [
+      for (final m in _media(movies, episodes, shows))
+        switch (_rich[m.item.id]) {
+          null => m,
+          final r => m.copyWith(
+            ratings: r.ratings,
+            seasonCount: r.seasonCount,
+            episodeCount: r.episodeCount,
+          ),
+        },
+    ];
     NoticeAction? openFirst;
     if (media.isNotEmpty) openFirst = media.first.onOpen;
     final duration = _durationFor(media.length);
@@ -265,6 +281,9 @@ class NoticeFeeds {
     final rich = await _enrich(media);
     if (_disposed || id != _batchId || seq != _postSeq) return;
     if (!notices.contains(id)) return;
+    for (final m in rich) {
+      _rich[m.item.id] = m;
+    }
     _post(build(rich));
   }
 

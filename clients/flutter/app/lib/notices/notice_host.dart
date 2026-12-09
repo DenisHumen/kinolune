@@ -382,8 +382,21 @@ class _NoticeCardState extends State<_NoticeCard> {
   final _page = FocusNode(debugLabel: 'notice media');
   double _drag = 0;
 
-  /// The page of a media banner shown (DSN-032).
-  int _mediaIndex = 0;
+  /// The title of the media banner page shown (DSN-032), by identity: a
+  /// batch posted again (with ratings, or re-sorted with more titles)
+  /// keeps it.
+  String? _shownId;
+
+  /// The focus or the pointer is anywhere on the card (its buttons
+  /// included): the banner's pages stay put.
+  bool _focusIn = false;
+  bool _hoverIn = false;
+
+  int get _mediaIndex {
+    final media = widget.notice.media;
+    final at = media.indexWhere((m) => m.item.id == _shownId);
+    return at < 0 ? 0 : at;
+  }
 
   bool contains(FocusNode node) =>
       node == _scope || node.ancestors.contains(_scope);
@@ -391,11 +404,25 @@ class _NoticeCardState extends State<_NoticeCard> {
   NoticeMedia? get _media {
     final media = widget.notice.media;
     if (media.isEmpty) return null;
-    return media[_mediaIndex.clamp(0, media.length - 1)];
+    return media[_mediaIndex];
   }
 
-  /// What the primary button opens.
-  NoticeAction? get _openAction => _media?.onOpen ?? widget.notice.onAction;
+  /// What the primary button opens: the title shown for a media banner
+  /// (no button for a page that cannot be opened, like its tap), else the
+  /// notice's action.
+  NoticeAction? get _openAction => widget.notice.media.isEmpty
+      ? widget.notice.onAction
+      : _media?.onOpen;
+
+  void _onHover(bool v) {
+    widget.onHover(v);
+    if (_hoverIn != v) setState(() => _hoverIn = v);
+  }
+
+  void _onFocus(bool v) {
+    widget.onFocusChange(v);
+    if (_focusIn != v) setState(() => _focusIn = v);
+  }
 
   void focusFirst() {
     if (_media != null) {
@@ -488,7 +515,8 @@ class _NoticeCardState extends State<_NoticeCard> {
             compact: widget.compact,
             tv: widget.tv,
             pageFocus: _page,
-            onPage: (i) => setState(() => _mediaIndex = i),
+            paused: _focusIn || _hoverIn,
+            onPage: (i) => setState(() => _shownId = media[i].item.id),
             onOpen: (m) => widget.onActivate(m.onOpen),
           ),
           Padding(
@@ -606,11 +634,11 @@ class _NoticeCardState extends State<_NoticeCard> {
       );
     }
     return MouseRegion(
-      onEnter: (_) => widget.onHover(true),
-      onExit: (_) => widget.onHover(false),
+      onEnter: (_) => _onHover(true),
+      onExit: (_) => _onHover(false),
       child: FocusScope(
         node: _scope,
-        onFocusChange: widget.onFocusChange,
+        onFocusChange: _onFocus,
         onKeyEvent: _onKey,
         child: FocusTraversalGroup(child: out),
       ),

@@ -7,7 +7,8 @@
 // what is new (a movie, an episode, three episodes) with the number of
 // seasons and episodes, two lines of the overview. Several titles are pages:
 // they turn by themselves every few seconds (not under Reduce Motion, not
-// while the pointer or the focus is on the banner), by a swipe, by the
+// while the pointer or the focus is anywhere on the card, and never again
+// once the user turned a page himself), by a swipe, by the
 // arrows over the art or by Left/Right of the remote on the focused page.
 // A tap, a click or OK opens the title's page. The card around it (buttons,
 // focus, auto-hide) is notice_host.dart; the pages come from
@@ -47,6 +48,7 @@ class NoticeMediaBanner extends StatefulWidget {
     required this.onOpen,
     this.onPage,
     this.pageFocus,
+    this.paused = false,
   });
 
   final List<NoticeMedia> media;
@@ -57,6 +59,10 @@ class NoticeMediaBanner extends StatefulWidget {
 
   /// Focus of the page: the remote lands here when it enters the card.
   final FocusNode? pageFocus;
+
+  /// The card is held (the focus or the pointer is on it, its buttons
+  /// included): the pages stay put, so «Open» opens the title shown.
+  final bool paused;
 
   @override
   State<NoticeMediaBanner> createState() => NoticeMediaBannerState();
@@ -70,6 +76,9 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
   Timer? _auto;
   bool _hovered = false;
   bool _focused = false;
+
+  /// The user turned a page himself: no more turning by itself.
+  bool _stopped = false;
 
   /// The page shown.
   int get index => _index;
@@ -85,7 +94,14 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
   @override
   void didUpdateWidget(NoticeMediaBanner oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // The feed posts the batch again with ratings, or with more titles.
+    // The feed posts the batch again with ratings, or with more titles
+    // (re-sorted, newest first): the title shown stays shown.
+    final old = oldWidget.media;
+    if (_index < old.length) {
+      final id = old[_index].item.id;
+      final at = widget.media.indexWhere((m) => m.item.id == id);
+      if (at >= 0) _index = at;
+    }
     if (_index >= _count) _index = _count - 1;
     if (_index < 0) _index = 0;
     _schedule();
@@ -103,7 +119,15 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
   void _schedule() {
     _auto?.cancel();
     _auto = null;
-    if (!mounted || _count < 2 || _hovered || _focused || _reduce) return;
+    if (!mounted ||
+        _count < 2 ||
+        _hovered ||
+        _focused ||
+        _stopped ||
+        widget.paused ||
+        _reduce) {
+      return;
+    }
     _auto = Timer(noticeMediaPage, () => _go(_index + 1, wrap: true));
   }
 
@@ -126,9 +150,16 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
     _schedule();
   }
 
-  void next() => _go(_index + 1);
+  /// A page turned by the user (arrow, swipe, remote) stops the auto-turn.
+  void next() {
+    _stopped = true;
+    _go(_index + 1);
+  }
 
-  void previous() => _go(_index - 1);
+  void previous() {
+    _stopped = true;
+    _go(_index - 1);
+  }
 
   void _setHovered(bool v) {
     if (_hovered == v) return;
@@ -168,8 +199,11 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
   Widget build(BuildContext context) {
     final motion = PaMotion.of(context);
     final m = widget.media[_index];
+    // Keyed by the title, not the position: a re-sorted batch does not
+    // play a page turn for the same title.
+    final pageKey = ValueKey('notice-media-page-${m.item.id}');
     final page = KeyedSubtree(
-      key: ValueKey('notice-media-page-$_index'),
+      key: pageKey,
       child: _MediaPage(
         media: m,
         index: _index,
@@ -189,7 +223,7 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
         children: [...previous, ?current],
       ),
       transitionBuilder: (child, animation) {
-        final incoming = child.key == ValueKey('notice-media-page-$_index');
+        final incoming = child.key == pageKey;
         final dx = (incoming ? .12 : -.12) * _direction;
         return FadeTransition(
           opacity: animation,
@@ -330,15 +364,17 @@ class _MediaPage extends StatelessWidget {
     final pad = tv ? 18.0 : 14.0;
     final overview = item.overview?.trim();
     final counts = _counts(l);
-    final art = SizedBox(
+    // The art is at least [artHeight] and grows with a long title and a
+    // second line of ratings, so the title never runs over the labels.
+    final labelSpace = tv ? 42.0 : 38.0;
+    final art = Stack(
       key: const ValueKey('notice-media-art'),
-      height: artHeight,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
           // The art melts into the glass at the bottom (no hard edge), a
           // scrim keeps the title on it readable.
-          ShaderMask(
+          child: ShaderMask(
             blendMode: BlendMode.dstIn,
             shaderCallback: (r) => LinearGradient(
               begin: Alignment.topCenter,
@@ -375,57 +411,69 @@ class _MediaPage extends StatelessWidget {
               ],
             ),
           ),
-          Positioned(
-            top: 10,
-            left: 10,
-            child: _Label(text: l.noticeNewInLibrary, tv: tv),
-          ),
-          if (count > 1)
-            Positioned(
-              top: 10,
-              right: 10,
-              child: _Label(
-                key: const ValueKey('notice-media-position'),
-                text: l.noticeMediaPosition(index + 1, count),
-                tv: tv,
+        ),
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: artHeight),
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(pad, labelSpace, pad, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.title,
+                    key: const ValueKey('notice-media-title'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: KColors.onArt,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                      shadows: [
+                        Shadow(
+                          color: KColors.sunken.withValues(alpha: .6),
+                          blurRadius: 10,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (media.ratings.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    _Ratings(ratings: media.ratings),
+                  ],
+                ],
               ),
             ),
+          ),
+        ),
+        Positioned(
+          top: 10,
+          left: 10,
+          child: _Label(
+            key: const ValueKey('notice-media-label'),
+            text: l.noticeNewInLibrary,
+            tv: tv,
+          ),
+        ),
+        if (count > 1)
           Positioned(
-            left: pad,
-            right: pad,
-            bottom: 10,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  item.title,
-                  key: const ValueKey('notice-media-title'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: KColors.onArt,
-                    fontWeight: FontWeight.w700,
-                    height: 1.15,
-                    shadows: [
-                      Shadow(
-                        color: KColors.sunken.withValues(alpha: .6),
-                        blurRadius: 10,
-                      ),
-                    ],
-                  ),
-                ),
-                if (media.ratings.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  _Ratings(ratings: media.ratings),
-                ],
-              ],
+            top: 10,
+            right: 10,
+            child: _Label(
+              key: const ValueKey('notice-media-position'),
+              text: l.noticeMediaPosition(index + 1, count),
+              tv: tv,
             ),
           ),
-          if (count > 1 && !tv) ...[
-            if (onPrevious != null)
-              Align(
-                alignment: Alignment.centerLeft,
+        if (count > 1 && !tv) ...[
+          if (onPrevious != null)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Center(
                 child: _Arrow(
                   key: const ValueKey('notice-media-previous'),
                   icon: Icons.chevron_left_rounded,
@@ -433,9 +481,13 @@ class _MediaPage extends StatelessWidget {
                   onTap: onPrevious!,
                 ),
               ),
-            if (onNext != null)
-              Align(
-                alignment: Alignment.centerRight,
+            ),
+          if (onNext != null)
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              child: Center(
                 child: _Arrow(
                   key: const ValueKey('notice-media-next'),
                   icon: Icons.chevron_right_rounded,
@@ -443,9 +495,9 @@ class _MediaPage extends StatelessWidget {
                   onTap: onNext!,
                 ),
               ),
-          ],
+            ),
         ],
-      ),
+      ],
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -538,7 +590,27 @@ class _Ratings extends StatelessWidget {
   }
 }
 
-/// A small glass label on the art.
+/// A small tinted chip on the art: no BackdropFilter of its own (the card is
+/// glass already and the pages fade and slide every few seconds), the
+/// tokens' sunken tint with a hairline rim.
+class _ArtChip extends StatelessWidget {
+  const _ArtChip({required this.child, this.padding = EdgeInsets.zero});
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: KColors.sunken.withValues(alpha: .55),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: KColors.overlay(.16)),
+    ),
+    child: Padding(padding: padding, child: child),
+  );
+}
+
+/// A small label on the art.
 class _Label extends StatelessWidget {
   const _Label({super.key, required this.text, required this.tv});
 
@@ -548,9 +620,7 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return PaGlass(
-      level: PaGlassLevel.thin,
-      borderRadius: BorderRadius.circular(999),
+    return _ArtChip(
       padding: EdgeInsets.symmetric(horizontal: tv ? 10 : 8, vertical: 3),
       child: Text(
         text,
@@ -565,7 +635,7 @@ class _Label extends StatelessWidget {
   }
 }
 
-/// A round glass arrow over the art (pointer and touch; the remote uses
+/// A round arrow over the art (pointer and touch; the remote uses
 /// Left and Right on the page). No tooltip: the card sits above the
 /// navigator's overlay.
 class _Arrow extends StatelessWidget {
@@ -591,9 +661,7 @@ class _Arrow extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
-            child: PaGlass(
-              level: PaGlassLevel.thin,
-              borderRadius: BorderRadius.circular(999),
+            child: _ArtChip(
               child: SizedBox(
                 width: 32,
                 height: 32,

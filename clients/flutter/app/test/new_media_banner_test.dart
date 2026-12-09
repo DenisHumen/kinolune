@@ -358,6 +358,107 @@ void main() {
       expect(_card, findsNothing);
     });
 
+    testWidgets('TV: the pages stay put while the focus is on the buttons; '
+        'OK on «Open» opens the page shown', (t) async {
+      final s = await _app(t, ff: FormFactor.tv, size: const Size(960, 540));
+      s.notices.post(_notice(_three()));
+      await settle(t, 6);
+      await pressKey(t, LogicalKeyboardKey.f6);
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      await settle(t, 6);
+      expect(find.text(_show.title), findsOneWidget);
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+      if (_focusLabel != 'notice action') {
+        await pressKey(t, LogicalKeyboardKey.arrowRight);
+      }
+      expect(_focusLabel, 'notice action');
+      await t.pump(noticeMediaPage * 2);
+      await settle(t, 6);
+      expect(find.text(_show.title), findsOneWidget);
+      await pressKey(t, LogicalKeyboardKey.enter);
+      await settle(t, 6);
+      expect(_opened, ['s-frieren']);
+    });
+
+    testWidgets('the pointer on the buttons holds the page too', (t) async {
+      final s = await _app(t);
+      s.notices.post(_notice(_three()));
+      await settle(t, 6);
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: t.getCenter(_action));
+      await t.pump();
+      await t.pump(noticeMediaPage * 2);
+      await settle(t, 6);
+      expect(find.text('Dune: Part Two'), findsOneWidget);
+      await mouse.removePointer();
+    });
+
+    testWidgets('a page turned by hand stops the turning by itself', (
+      t,
+    ) async {
+      final s = await _app(
+        t,
+        ff: FormFactor.phone,
+        size: const Size(390, 844),
+        dpr: 2,
+      );
+      s.notices.post(_notice(_three()));
+      await settle(t, 6);
+      await t.fling(_title, const Offset(-200, 0), 1000);
+      await settle(t, 6);
+      expect(find.text(_show.title), findsOneWidget);
+      await t.pump(noticeMediaPage * 2);
+      await settle(t, 6);
+      expect(find.text(_show.title), findsOneWidget);
+    });
+
+    testWidgets('a page that cannot be opened has no «Open»', (t) async {
+      final s = await _app(t);
+      s.notices.post(
+        InAppNotice(
+          id: 'library-1',
+          kind: InAppNoticeKind.library,
+          title: (l) => l.noticeNewInLibrary,
+          duration: const Duration(seconds: 60),
+          onAction: (_) => _opened.add('notice'),
+          media: [
+            _m(_movie()),
+            _m(_show, episodes: [_episode], open: false),
+          ],
+        ),
+      );
+      await settle(t, 6);
+      expect(_action, findsOneWidget);
+      await t.tap(_next);
+      await settle(t, 6);
+      expect(find.text(_show.title), findsOneWidget);
+      expect(_action, findsNothing);
+      expect(_opened, isEmpty);
+    });
+
+    testWidgets('a grown batch, re-sorted, keeps the title shown', (t) async {
+      final s = await _app(t);
+      final three = _three();
+      s.notices.post(_notice(three));
+      await settle(t, 6);
+      await t.tap(_next);
+      await settle(t, 6);
+      expect(find.text(_show.title), findsOneWidget);
+      // A newer title comes first now.
+      s.notices.post(
+        _notice([
+          _m(_movie(id: 'm-newer')),
+          ...three,
+        ]),
+      );
+      await settle(t, 6);
+      expect(find.text(_show.title), findsOneWidget);
+      expect(find.text(ru.noticeMediaPosition(3, 4)), findsOneWidget);
+      await t.tap(_action);
+      await settle(t, 6);
+      expect(_opened, ['s-frieren']);
+    });
+
     testWidgets('a second post with ratings keeps the page shown', (t) async {
       final s = await _app(t);
       final plain = [
@@ -379,6 +480,50 @@ void main() {
       expect(find.text(_show.title), findsOneWidget);
       expect(_counts, findsOneWidget);
     });
+  });
+
+  testWidgets('phone: a long title and four ratings stay under the labels', (
+    t,
+  ) async {
+    final s = await _app(
+      t,
+      ff: FormFactor.phone,
+      size: const Size(390, 844),
+      dpr: 2,
+    );
+    const long = LibraryItem(
+      id: 's-long',
+      kind: ItemKind.show,
+      title:
+          'The Apothecary Diaries: Whispers of the Rear Palace and '
+          'the Moon Over the Jade Gate', // l10n-ignore
+      year: 2023,
+      filePath: '',
+      backdropUrl: 'demo:backdrop',
+    );
+    s.notices.post(
+      _notice([
+        _m(
+          long,
+          ratings: const [..._ratingsAll, ..._ratingsAnime],
+          seasons: 2,
+          eps: 48,
+        ),
+        ..._three(),
+      ]),
+    );
+    await settle(t, 6);
+    final label = t.getRect(find.byKey(const ValueKey('notice-media-label')));
+    final position = t.getRect(
+      find.byKey(const ValueKey('notice-media-position')),
+    );
+    final title = t.getRect(_title);
+    expect(title.top, greaterThanOrEqualTo(label.bottom));
+    expect(title.top, greaterThanOrEqualTo(position.bottom));
+    final art = t.getRect(find.byKey(const ValueKey('notice-media-art')));
+    expect(t.getRect(_ratings).bottom, lessThanOrEqualTo(art.bottom));
+    expect(t.takeException(), isNull);
+    await capture(t, 'after-long-title-phone');
   });
 
   group('feed', () {
