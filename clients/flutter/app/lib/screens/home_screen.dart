@@ -110,11 +110,12 @@ class _HomeScreenState extends State<HomeScreen> {
       final family = services.serverFamily;
       // SRV-025: the servers' titles join the rows.
       _feed = family == null
-          ? HomeFeed(lib)
+          ? HomeFeed(lib, watchedLast: services.watchedLast)
           : HomeFeed(
               lib,
               catalog: FamilyHomeCatalog(homeCatalogFor(lib), family),
               extraChanges: family.changes,
+              watchedLast: services.watchedLast,
             );
       _movies = lib.movies();
       _shows = lib.shows();

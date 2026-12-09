@@ -11,6 +11,8 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 import '../fakes/fake_home_catalog.dart';
 import '../fakes/fake_library.dart';
 import '../integration/library.dart';
@@ -107,8 +109,12 @@ abstract interface class HomeCatalog {
   /// Movies and shows of [genre], recently added first.
   Future<List<LibraryItem>> genreItems(String genre, int limit);
 
-  /// Smart shelves pinned to Home with their first items.
-  Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(int limit);
+  /// Smart shelves pinned to Home with their first items; with
+  /// [watchedLast] the fully watched titles last (UI-069).
+  Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(
+    int limit, {
+    bool watchedLast = false,
+  });
 
   /// Recently added movies or shows.
   Future<List<LibraryItem>> recentlyAdded(ItemKind kind, int limit);
@@ -132,7 +138,12 @@ class HomeFeed {
     HomeCatalog? catalog,
     this.continueSources = const [],
     this.extraChanges,
+    this.watchedLast,
   }) : catalog = catalog ?? homeCatalogFor(library);
+
+  /// «Просмотренное в конце списка» (UI-069) for the smart shelves; the
+  /// rows follow its changes.
+  final ValueListenable<bool>? watchedLast;
 
   /// Changes outside the library that the rows follow too (SRV-025: the
   /// user's servers).
@@ -152,13 +163,19 @@ class HomeFeed {
   Stream<void> _changes() {
     final library = this.library.continueWatching().map((_) {});
     final extra = extraChanges;
-    if (extra == null) return library;
+    final setting = watchedLast;
+    if (extra == null && setting == null) return library;
     return Stream.multi((c) {
+      void changed() => c.add(null);
+      setting?.addListener(changed);
       final subs = [
         library.listen(c.add, onError: c.addError),
-        extra().listen(c.add, onError: c.addError),
+        if (extra != null) extra().listen(c.add, onError: c.addError),
       ];
-      c.onCancel = () => Future.wait([for (final s in subs) s.cancel()]);
+      c.onCancel = () async {
+        setting?.removeListener(changed);
+        await Future.wait([for (final s in subs) s.cancel()]);
+      };
     });
   }
 
@@ -269,7 +286,10 @@ class HomeFeed {
       if (items.isNotEmpty) out.add(HomeShelf(kind: shelf, items: items));
     }
     final pinned = await _safe(
-      () => catalog.pinnedShelves(rowLimit),
+      () => catalog.pinnedShelves(
+        rowLimit,
+        watchedLast: watchedLast?.value ?? false,
+      ),
       const <(SmartShelf, List<LibraryItem>)>[],
     );
     for (final (s, items) in pinned) {
@@ -413,10 +433,20 @@ class RustHomeCatalog implements HomeCatalog {
 
   @override
   Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(
-    int limit,
-  ) async => [
+    int limit, {
+    bool watchedLast = false,
+  }) async => [
     for (final s in await library.shelves(pinnedOnly: true))
-      (s, (await library.shelfItems(s.id, limit: limit)).items),
+      (
+        s,
+        (watchedLast
+                ? await library.query(
+                    s.query.withWatchedLast(true),
+                    limit: limit,
+                  )
+                : await library.shelfItems(s.id, limit: limit))
+            .items,
+      ),
   ];
 
   @override
@@ -454,8 +484,9 @@ class BasicHomeCatalog implements HomeCatalog {
 
   @override
   Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(
-    int limit,
-  ) async => const [];
+    int limit, {
+    bool watchedLast = false,
+  }) async => const [];
 
   @override
   Future<List<LibraryItem>> recentlyAdded(ItemKind kind, int limit) =>

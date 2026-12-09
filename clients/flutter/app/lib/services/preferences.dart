@@ -51,6 +51,11 @@ abstract class Preferences {
   /// (UI-068, «Приглушать просмотренное»); absent = on.
   static const dimWatched = 'library_dim_watched';
 
+  /// 'true' lists fully watched movies and shows after the others in the
+  /// sections and smart shelves (UI-069, «Просмотренное в конце списка»);
+  /// absent = off.
+  static const watchedLast = 'library_watched_last';
+
   /// Legacy (UI-041 … DSN-029 first cut): 'true' showed the advanced
   /// sections of every Settings group. Read once and moved to
   /// [settingsAdvancedGroups] (ADR-0232): 'true' opens every group.

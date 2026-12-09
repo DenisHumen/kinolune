@@ -369,7 +369,12 @@ class MemoryLibraryQueries implements LibraryQueries {
             query.sort.field == SortField.title && query.sort.descending,
       ),
     );
-    return alphabetOf(_apply(byTitle, all, b));
+    final index = alphabetOf(_apply(byTitle, all, b));
+    if (!query.watchedLast) return index;
+    return regroupedAlphabet(
+      index,
+      _apply(byTitle.withWatchedLast(true), all, b),
+    );
   }
 
   @override
@@ -490,7 +495,41 @@ List<LibraryItem> applyQuery(
     final c = s.descending ? kb.compareTo(ka) : ka.compareTo(kb);
     return c != 0 ? c : byTitle(a, b);
   });
-  return items;
+  if (!query.watchedLast) return items;
+  return watchedAfter(items, (i) => badges[i.id]?.state == WatchState.watched);
+}
+
+/// [items] with those [watched] after the others, both groups in their
+/// order (UI-069).
+List<LibraryItem> watchedAfter(
+  List<LibraryItem> items,
+  bool Function(LibraryItem item) watched,
+) {
+  final rest = <LibraryItem>[], seen = <LibraryItem>[];
+  for (final i in items) {
+    (watched(i) ? seen : rest).add(i);
+  }
+  return seen.isEmpty ? items : [...rest, ...seen];
+}
+
+/// [byTitle] index letters with their offsets in [grouped], the same items
+/// with the watched ones last (UI-069): a letter jumps to its first title.
+List<AlphabetEntry> regroupedAlphabet(
+  List<AlphabetEntry> byTitle,
+  List<LibraryItem> grouped,
+) {
+  final first = <String, int>{};
+  for (var i = 0; i < grouped.length; i++) {
+    first.putIfAbsent(indexLetter(grouped[i].title), () => i);
+  }
+  return [
+    for (final e in byTitle)
+      AlphabetEntry(
+        letter: e.letter,
+        offset: first[e.letter] ?? e.offset,
+        count: e.count,
+      ),
+  ];
 }
 
 /// Index letter of a title: its first letter upper-cased, `#` for digits

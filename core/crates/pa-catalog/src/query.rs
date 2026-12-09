@@ -23,7 +23,7 @@
 //! an ICU build of SQLite.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use pa_library::rusqlite::Connection;
 use pa_library::views;
@@ -220,6 +220,11 @@ pub struct LibraryQuery {
     pub filter: LibraryFilter,
     #[serde(default)]
     pub sort: LibrarySort,
+    /// Fully watched titles (a movie watched, a show with every episode
+    /// watched) after all the others, each group in [`sort`](Self::sort)
+    /// order (UI-069).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub watched_last: bool,
 }
 
 impl LibraryQuery {
@@ -229,6 +234,7 @@ impl LibraryQuery {
             kind,
             filter: LibraryFilter::default(),
             sort: LibrarySort::default(),
+            watched_last: false,
         }
     }
 
@@ -432,6 +438,7 @@ pub(crate) fn alphabet(index: &Index, query: &LibraryQuery) -> Result<Vec<Alphab
             field: SortField::Title,
             descending: query.sort.field == SortField::Title && query.sort.descending,
         },
+        watched_last: false,
     };
     let mut out: Vec<AlphabetEntry> = Vec::new();
     for (n, (_, key)) in index.select(&title_query).iter().enumerate() {
@@ -443,6 +450,21 @@ pub(crate) fn alphabet(index: &Index, query: &LibraryQuery) -> Result<Vec<Alphab
                 offset: n,
                 count: 1,
             }),
+        }
+    }
+    if query.watched_last {
+        // Unwatched titles come first, then the watched ones from the top of
+        // the alphabet again: a letter jumps to its first title in the list.
+        let mut first: HashMap<String, usize> = HashMap::new();
+        let grouped = index.select(&LibraryQuery {
+            watched_last: true,
+            ..title_query
+        });
+        for (n, (_, key)) in grouped.iter().enumerate() {
+            first.entry(index_letter(key)).or_insert(n);
+        }
+        for e in &mut out {
+            e.offset = first.get(&e.letter).copied().unwrap_or(e.offset);
         }
     }
     Ok(out)
@@ -785,8 +807,15 @@ mod tests {
                 field: SortField::Added,
                 descending: true,
             },
+            watched_last: false,
         };
+        assert!(!q.to_json().contains("watched_last"), "{}", q.to_json());
         assert_eq!(LibraryQuery::from_json(&q.to_json()).unwrap(), q);
+        let last = LibraryQuery {
+            watched_last: true,
+            ..q.clone()
+        };
+        assert_eq!(LibraryQuery::from_json(&last.to_json()).unwrap(), last);
         let minimal = LibraryQuery::from_json(r#"{"kind":"movie"}"#).unwrap();
         assert_eq!(minimal, LibraryQuery::new(ItemKind::Movie));
         assert!(LibraryQuery::from_json("{").is_err());

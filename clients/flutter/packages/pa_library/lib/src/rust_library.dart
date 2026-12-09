@@ -1150,12 +1150,14 @@ class RustLibrary
     kind: _workKind(q.kind),
     filter: _coreFilter(q.filter),
     sort: _coreSort(q.sort),
+    watchedLast: q.watchedLast,
   );
 
   static LibraryQuery _query(CoreLibraryQuery q) => LibraryQuery(
     _kindOf(q.kind),
     filter: _filter(q.filter),
     sort: _sort(q.sort),
+    watchedLast: q.watchedLast,
   );
 
   LibraryPage _page(CoreItemPage p) => LibraryPage(

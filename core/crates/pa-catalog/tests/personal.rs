@@ -138,6 +138,7 @@ impl Lib {
             kind,
             filter: LibraryFilter::default(),
             sort: LibrarySort::default(),
+            watched_last: false,
         };
         let mut t: Vec<String> = self
             .cat

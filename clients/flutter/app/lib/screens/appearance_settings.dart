@@ -9,6 +9,8 @@
 // on Android and Linux), «Вкл», «Выкл».
 // «Приглушать просмотренное» (UI-068): cards of watched titles are a little
 // greyer until focused (widgets/watched_dim.dart); on by default.
+// «Просмотренное в конце списка» (UI-069): the sections and smart shelves
+// list fully watched titles last (the core sorts); off by default.
 
 import 'dart:async';
 
@@ -65,6 +67,17 @@ class AppearanceSettingsSection extends StatelessWidget {
             subtitle: l.settingsDimWatchedSubtitle,
             value: on,
             onChanged: services.setDimWatched,
+          ),
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: services.watchedLast,
+          builder: (context, on, _) => SettingsSwitchTile(
+            key: const ValueKey('settings-watched-last'),
+            icon: Icons.low_priority_rounded,
+            title: l.settingsWatchedLast,
+            subtitle: l.settingsWatchedLastSubtitle,
+            value: on,
+            onChanged: services.setWatchedLast,
           ),
         ),
         // DSN-036: palettes side by side, only with «Дополнительно» of the

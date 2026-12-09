@@ -128,6 +128,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
         .listen((b) => setState(() => _badges = b));
     // LIB-028: the empty state gives way to the first card on its way.
     _services.liveUploads.addListener(_onLive);
+    // UI-069: «Просмотренное в конце списка» re-sorts the open grid.
+    _services.watchedLast.addListener(_onWatchedLast);
     unawaited(_loadPrefs());
   }
 
@@ -150,8 +152,16 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _requery();
   }
 
-  LibraryQuery get _query =>
-      LibraryQuery(widget.kind, filter: _filter, sort: _sort);
+  LibraryQuery get _query => LibraryQuery(
+    widget.kind,
+    filter: _filter,
+    sort: _sort,
+    watchedLast: _services.watchedLast.value,
+  );
+
+  void _onWatchedLast() {
+    if (_prefs != null) _requery();
+  }
 
   void _requery() {
     _paged?.removeListener(_onPaged);
@@ -247,6 +257,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   @override
   void dispose() {
     _services.liveUploads.removeListener(_onLive);
+    _services.watchedLast.removeListener(_onWatchedLast);
     _badgeSub?.cancel();
     _paged?.removeListener(_onPaged);
     _paged?.dispose();

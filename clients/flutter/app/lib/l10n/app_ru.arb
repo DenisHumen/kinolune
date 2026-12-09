@@ -1958,6 +1958,8 @@
   "settingsUiSoundsSwitchSubtitle": "Во время видео их нет. Выключены в системных настройках звука — выключены и здесь.",
   "settingsUiSoundsTitle": "Звуки интерфейса",
   "settingsUpdatesAboutTitle": "Обновления и о программе",
+  "settingsWatchedLast": "Просмотренное в конце списка",
+  "settingsWatchedLastSubtitle": "В разделах «Фильмы» и «Сериалы» и в подборках полностью просмотренное идёт после остального — при любой сортировке. «Продолжить просмотр» и поиск не меняются.",
   "shellScanningLibrary": "Сканирование медиатеки…",
   "showAllEpisodes": "Серии",
   "showEpisodeActions": "Действия с серией",

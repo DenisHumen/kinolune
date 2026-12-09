@@ -30216,12 +30216,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreLibraryQuery dco_decode_core_library_query(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return CoreLibraryQuery(
       kind: dco_decode_core_item_kind(arr[0]),
       filter: dco_decode_core_library_filter(arr[1]),
       sort: dco_decode_core_library_sort(arr[2]),
+      watchedLast: dco_decode_bool(arr[3]),
     );
   }
 
@@ -38488,7 +38489,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_core_item_kind(deserializer);
     var var_filter = sse_decode_core_library_filter(deserializer);
     var var_sort = sse_decode_core_library_sort(deserializer);
-    return CoreLibraryQuery(kind: var_kind, filter: var_filter, sort: var_sort);
+    var var_watchedLast = sse_decode_bool(deserializer);
+    return CoreLibraryQuery(
+      kind: var_kind,
+      filter: var_filter,
+      sort: var_sort,
+      watchedLast: var_watchedLast,
+    );
   }
 
   @protected
@@ -48674,6 +48681,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_core_item_kind(self.kind, serializer);
     sse_encode_core_library_filter(self.filter, serializer);
     sse_encode_core_library_sort(self.sort, serializer);
+    sse_encode_bool(self.watchedLast, serializer);
   }
 
   @protected

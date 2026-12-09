@@ -470,18 +470,31 @@ class FamilyLibraryQueries implements LibraryQueries {
     );
   }
 
-  List<LibraryItem> _merge(LibraryQuery q, List<LibraryItem> all) {
+  /// [all] of [base] with the servers' titles. With [LibraryQuery.watchedLast]
+  /// the [watched] ids of [base] go last again after the re-sort (UI-069);
+  /// the servers' titles have no watch state here.
+  List<LibraryItem> _merge(
+    LibraryQuery q,
+    List<LibraryItem> all, [
+    Set<String> watched = const {},
+  ]) {
     final kept = family.visible(all);
     final extra = _extra(q, all);
     if (extra.isEmpty) return kept;
     final merged = [...kept, ...extra];
     // Sorts the core keeps alone (last played, rating) keep its order.
     final s = q.sort;
-    if (s.field == SortField.lastWatched || s.field == SortField.userRating) {
-      return merged;
-    }
-    return applyQuery(LibraryQuery(q.kind, sort: s), merged, const {});
+    final sorted =
+        s.field == SortField.lastWatched || s.field == SortField.userRating
+        ? merged
+        : applyQuery(LibraryQuery(q.kind, sort: s), merged, const {});
+    if (!q.watchedLast) return sorted;
+    return watchedAfter(sorted, (i) => watched.contains(i.id));
   }
+
+  /// Watched ids of [base] for [q], when it puts them last.
+  Stream<Set<String>> _watched(LibraryQuery q) =>
+      q.watchedLast ? base.watchedIds(q.kind) : Stream.value(const <String>{});
 
   LibraryPage _page(List<LibraryItem> items, int offset, int limit) {
     final start = offset.clamp(0, items.length);
@@ -503,7 +516,8 @@ class FamilyLibraryQueries implements LibraryQueries {
       return base.query(query, offset: offset, limit: limit);
     }
     final all = await base.query(query, limit: _all);
-    return _page(_merge(query, all.items), offset, limit);
+    final watched = await _watched(query).first;
+    return _page(_merge(query, all.items, watched), offset, limit);
   }
 
   @override
@@ -512,12 +526,13 @@ class FamilyLibraryQueries implements LibraryQueries {
     int offset = 0,
     int limit = 100,
   }) => Stream.multi((c) {
-    List<LibraryItem>? last;
+    (List<LibraryItem>, Set<String>)? last;
     var passThrough = _passThrough(query);
-    StreamSubscription<LibraryPage>? sub;
+    StreamSubscription<Object?>? sub;
     void emit() {
-      final l = last;
-      if (l != null) c.add(_page(_merge(query, l), offset, limit));
+      if (last case (final l, final w)) {
+        c.add(_page(_merge(query, l, w), offset, limit));
+      }
     }
 
     void listen() {
@@ -526,8 +541,12 @@ class FamilyLibraryQueries implements LibraryQueries {
           ? base
                 .watchQuery(query, offset: offset, limit: limit)
                 .listen(c.add, onError: c.addError)
-          : base.watchQuery(query, limit: _all).listen((p) {
-              last = p.items;
+          : combineLatest2(
+              base.watchQuery(query, limit: _all),
+              _watched(query),
+              (p, w) => (p.items, w),
+            ).listen((v) {
+              last = v;
               emit();
             }, onError: c.addError);
     }
@@ -554,28 +573,24 @@ class FamilyLibraryQueries implements LibraryQueries {
   @override
   Future<List<AlphabetEntry>> alphabetIndex(LibraryQuery query) async {
     if (_passThrough(query)) return base.alphabetIndex(query);
-    final all = await base.query(
-      LibraryQuery(
-        query.kind,
-        filter: query.filter,
-        sort: LibrarySort(
-          descending:
-              query.sort.field == SortField.title && query.sort.descending,
-        ),
+    final byTitle = LibraryQuery(
+      query.kind,
+      filter: query.filter,
+      sort: LibrarySort(
+        descending:
+            query.sort.field == SortField.title && query.sort.descending,
       ),
-      limit: _all,
     );
-    return alphabetOf(
+    final all = await base.query(byTitle, limit: _all);
+    final index = alphabetOf(_merge(byTitle, all.items));
+    if (!query.watchedLast) return index;
+    final grouped = byTitle.withWatchedLast(true);
+    return regroupedAlphabet(
+      index,
       _merge(
-        LibraryQuery(
-          query.kind,
-          filter: query.filter,
-          sort: LibrarySort(
-            descending:
-                query.sort.field == SortField.title && query.sort.descending,
-          ),
-        ),
-        all.items,
+        grouped,
+        (await base.query(grouped, limit: _all)).items,
+        await _watched(grouped).first,
       ),
     );
   }
@@ -625,9 +640,13 @@ class FamilyHomeCatalog implements HomeCatalog {
 
   @override
   Future<List<(SmartShelf, List<LibraryItem>)>> pinnedShelves(
-    int limit,
-  ) async => [
-    for (final (s, items) in await base.pinnedShelves(limit))
+    int limit, {
+    bool watchedLast = false,
+  }) async => [
+    for (final (s, items) in await base.pinnedShelves(
+      limit,
+      watchedLast: watchedLast,
+    ))
       (s, family.visible(items)),
   ];
 

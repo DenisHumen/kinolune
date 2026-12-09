@@ -304,14 +304,20 @@ class CoreLibraryQuery {
   final CoreLibraryFilter filter;
   final CoreLibrarySort sort;
 
+  /// Fully watched titles after the others, each group in sort order
+  /// (UI-069).
+  final bool watchedLast;
+
   const CoreLibraryQuery({
     required this.kind,
     required this.filter,
     required this.sort,
+    required this.watchedLast,
   });
 
   @override
-  int get hashCode => kind.hashCode ^ filter.hashCode ^ sort.hashCode;
+  int get hashCode =>
+      kind.hashCode ^ filter.hashCode ^ sort.hashCode ^ watchedLast.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -320,7 +326,8 @@ class CoreLibraryQuery {
           runtimeType == other.runtimeType &&
           kind == other.kind &&
           filter == other.filter &&
-          sort == other.sort;
+          sort == other.sort &&
+          watchedLast == other.watchedLast;
 }
 
 /// Sort: missing values last in both directions, ties by title A→Z.
