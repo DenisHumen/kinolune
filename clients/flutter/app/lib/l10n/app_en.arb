@@ -3153,6 +3153,10 @@
   "@libraryDeleteAction": {
     "description": "LIB-029: the menu entry and detail button that deletes media files from the source."
   },
+  "libraryDeleteAlbum": "Delete album",
+  "@libraryDeleteAlbum": {
+    "description": "LIB-029: delete every track of the album on the album page."
+  },
   "libraryDeleteDenied": "The source refused access: check the sign-in details in the source settings.",
   "@libraryDeleteDenied": {
     "description": "LIB-029: the source refused the sign-in or the access."
@@ -3724,6 +3728,10 @@
   "musicGenreLabel": "GENRE",
   "@musicGenreLabel": {
     "description": "Overline above the genre name (all caps)."
+  },
+  "musicGoToArtist": "Go to artist",
+  "@musicGoToArtist": {
+    "description": "LIB-029: album menu (UI-063) entry that opens the album artist."
   },
   "musicHandoffContinueOn": "Continue on {name}",
   "@musicHandoffContinueOn": {

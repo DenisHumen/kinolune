@@ -26,6 +26,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
 import 'library_lists_ui.dart' show libraryListsOf;
+import 'music/album_menu.dart';
 import 'music/music_pages.dart';
 import 'music/music_play.dart';
 import 'music/music_widgets.dart';
@@ -222,6 +223,8 @@ class _MusicScreenState extends State<MusicScreen> {
                 title: l.musicRecentlyPlayed,
                 albums: recent,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           if (frequent.isNotEmpty)
@@ -289,6 +292,8 @@ class _MusicScreenState extends State<MusicScreen> {
                 title: l.musicRecentlyAdded,
                 albums: added,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           if (artists.isNotEmpty)
@@ -388,6 +393,7 @@ class _MusicScreenState extends State<MusicScreen> {
       MusicSection.albums => AlbumGrid(
         albums: index.albums,
         onOpen: (a) => openAlbum(context, all, a),
+        onMenu: (a, at) => showAlbumMenu(context, all, a, position: at),
       ),
       MusicSection.artists => SliverGrid(
         gridDelegate: CardGridDelegate(
