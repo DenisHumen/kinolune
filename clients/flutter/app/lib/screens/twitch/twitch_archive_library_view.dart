@@ -30,7 +30,7 @@ import '../../twitch/twitch_source_pick.dart' show twitchLinkedResume;
 import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../episode_row.dart';
-import '../library_grid_screen.dart' show FilterPill;
+import '../../widgets/glass_pill.dart' show FilterPill;
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_screens.dart' show archiveDuration;
 import 'twitch_saved_player.dart';
@@ -700,8 +700,7 @@ class _TwitchPlaythroughScreenState extends State<TwitchPlaythroughScreen> {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     return Scaffold(
       key: const ValueKey('twitch-playthrough-page'),
-      backgroundColor: KColors.bgBase,
-      appBar: AppBar(backgroundColor: KColors.bgBase),
+      appBar: AppBar(),
       body: ListView(
         padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
         children: [

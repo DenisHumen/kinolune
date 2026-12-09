@@ -132,6 +132,8 @@ Future<void> _openFamily(WidgetTester t) async {
 }
 
 Future<void> _openSources(WidgetTester t, AppLocalizations l) async {
+  // DSN-029: in the «library» group of Settings.
+  await openSettingsGroup(t, 'library');
   await t.ensureVisible(find.text(l.sourcesManage));
   await t.tap(find.text(l.sourcesManage));
   await settle(t, 8);

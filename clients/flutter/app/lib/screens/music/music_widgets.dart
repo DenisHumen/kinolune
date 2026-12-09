@@ -70,9 +70,12 @@ class TrackTile extends StatelessWidget {
           builder: (context, focused) => AnimatedContainer(
             duration: KMotion.focus,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            color: focused
-                ? KColors.onArt.withValues(alpha: .09)
-                : Colors.transparent,
+            decoration: BoxDecoration(
+              color: focused ? KColors.hover : Colors.transparent,
+              borderRadius: BorderRadius.circular(
+                KDensity.of(context).controlRadius,
+              ),
+            ),
             child: Row(
               children: [
                 SizedBox(
@@ -205,6 +208,7 @@ class ArtistCard extends StatelessWidget {
             onActivate: onTap,
             focusScale: d.focusScalePoster,
             radius: 999,
+            lift: true,
             semanticLabel: artist.name,
             builder: (context, _) => ClipOval(
               child: AspectRatio(

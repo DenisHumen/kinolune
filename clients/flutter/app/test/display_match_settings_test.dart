@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/player.dart';
 import 'package:kinolune/platform/form_factor.dart';
-import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/services/secure_store.dart';
@@ -30,14 +29,11 @@ Future<AppServices> _services(MemoryPreferences prefs) async {
   return s;
 }
 
-Finder _page() => find
-    .descendant(
-      of: find.byType(SettingsScreen),
-      matching: find.byType(Scrollable),
-    )
-    .first;
+Finder _page() => settingsContent();
 
 Future<bool> _shows(WidgetTester t, Key key) async {
+  // DSN-029: the player settings live in «Воспроизведение».
+  await openSettingsGroup(t, 'playback');
   final f = find.byKey(key);
   if (f.evaluate().isEmpty) {
     try {

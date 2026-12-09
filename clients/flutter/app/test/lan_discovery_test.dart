@@ -174,6 +174,8 @@ void main() {
         testApp(services, formFactor: ff, section: Section.settings),
       );
       await settle(t);
+      // DSN-029: in the «library» group of Settings.
+      await openSettingsGroup(t, 'library');
       await t.tap(find.text(ru.addSourceTitle).first);
       await settle(t, 6);
       await capture(t, '01-found-$name');

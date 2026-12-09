@@ -258,6 +258,7 @@ class _MediaCard extends StatelessWidget {
           KFocusable(
             onActivate: onTap,
             onContextMenu: onContextMenu,
+            lift: true,
             semanticLabel: title,
             builder: (context, focused) => AspectRatio(
               aspectRatio: 16 / 9,

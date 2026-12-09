@@ -66,6 +66,16 @@ class PagedItems extends ChangeNotifier {
     return i < items.length ? items[i] : null;
   }
 
+  /// The loaded item with [id], or null when it is not in a loaded page.
+  LibraryItem? loaded(String id) {
+    for (final items in _pages.values) {
+      for (final i in items) {
+        if (i.id == id) return i;
+      }
+    }
+    return null;
+  }
+
   void _load(int page) {
     if (!_loading.add(page)) return;
     final gen = _generation;

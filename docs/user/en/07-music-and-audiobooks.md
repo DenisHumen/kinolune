@@ -66,7 +66,7 @@ The devices must be paired (Settings → Devices), and the tracks must be in the
 
 ### Music settings
 
-The music settings are among the advanced settings: Settings → "Show advanced settings" → Music.
+The music settings: Settings → Playback → "More options" → Music.
 
 - **Gapless playback** — live and mixed albums play without gaps between tracks.
 - **Volume levelling (ReplayGain)** — per track, per album or automatic.
@@ -77,7 +77,7 @@ The music settings are among the advanced settings: Settings → "Show advanced 
 
 Scrobbling sends what you listen to into your own account. Kinolune sends nothing until you connect a service yourself.
 
-Where: Settings → "Show advanced settings" → Scrobbling.
+Where: Settings → Playback → "More options" → Scrobbling.
 
 - **Last.fm.** Connect opens a Last.fm page in the browser. Allow Kinolune there and press Done. If Kinolune asks for an API key, create one at `last.fm/api/account/create` and enter its key and shared secret.
 - **ListenBrainz.** Paste the user token from `listenbrainz.org/settings`. Listens on ListenBrainz are public.

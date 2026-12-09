@@ -349,15 +349,24 @@ void main() {
           await _tap(t, find.text(l.sourcesTypeSmb));
         },
       ),
-      'devices': (Section.settings, (t, l) => openSetting(t, l.devicesTitle)),
+      'devices': (
+        Section.settings,
+        (t, l) async {
+          await openSettingsGroup(t, 'devices');
+          await openSetting(t, l.devicesTitle);
+        },
+      ),
       'about': (
         Section.settings,
-        (t, l) => openSetting(t, l.settingsAboutApp('Kinolune')),
+        (t, l) async {
+          await openSettingsGroup(t, 'about');
+          await openSetting(t, l.settingsAboutApp('Kinolune'));
+        },
       ),
       'subtitle style': (
         Section.settings,
         (t, l) async {
-          await openAdvancedSettings(t);
+          await openSettingsGroup(t, 'playback');
           await openSetting(t, l.subtitlesStyleTitle);
         },
       ),

@@ -36,8 +36,6 @@ const _legacy = <String, int>{
   'lib/profiles/just_watch_screen.dart': 1,
   'lib/review/review_inbox_screen.dart': 6,
   'lib/screens/about_screen.dart': 1,
-  'lib/screens/detail_layout.dart': 8,
-  'lib/screens/detail_sections.dart': 9,
   'lib/screens/devices_screen.dart': 1,
   'lib/screens/file_browser_screen.dart': 5,
   'lib/screens/onboarding_screen.dart': 2,

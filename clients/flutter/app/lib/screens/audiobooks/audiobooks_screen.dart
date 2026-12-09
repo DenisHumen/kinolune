@@ -6,6 +6,7 @@
 // a book page with its chapters; the mini bar of the open book.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../../features/audiobooks/audiobook_service.dart';
 import '../../integration/library.dart';
@@ -365,85 +366,92 @@ class BookMiniBar extends StatelessWidget {
         final chapter = chapters.isEmpty
             ? null
             : chapters[i].title ?? l.audiobookChapter(i + 1);
-        return Material(
-          color: KColors.bgElevated,
-          child: InkWell(
-            key: const ValueKey('book-mini-bar'),
-            onTap: () => openBookPlayer(context),
-            child: SizedBox(
-              height: 68,
-              child: Column(
-                children: [
-                  LinearProgressIndicator(
-                    value: f,
-                    minHeight: 2,
-                    backgroundColor: KColors.stroke,
-                    color: KColors.textPrimary,
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: SizedBox.square(
-                              dimension: 48,
-                              child: Artwork(
-                                url: b.artworkUri,
-                                seed: b.key ?? b.title,
-                                style: ArtStyle.album,
+        // DSN-030: the docked bar is a capsule of glass, like the chrome.
+        return PaGlass(
+          level: PaGlassLevel.thin,
+          borderRadius: BorderRadius.circular(14),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: const ValueKey('book-mini-bar'),
+              onTap: () => openBookPlayer(context),
+              child: SizedBox(
+                height: 68,
+                child: Column(
+                  children: [
+                    LinearProgressIndicator(
+                      value: f,
+                      minHeight: 2,
+                      backgroundColor: KColors.stroke,
+                      color: KColors.textPrimary,
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: SizedBox.square(
+                                dimension: 48,
+                                child: Artwork(
+                                  url: b.artworkUri,
+                                  seed: b.key ?? b.title,
+                                  style: ArtStyle.album,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  b.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                                if (chapter != null)
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                                   Text(
-                                    chapter,
+                                    b.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: Theme.of(context)
                                         .textTheme
-                                        .labelSmall,
+                                        .titleSmall,
                                   ),
-                              ],
+                                  if (chapter != null)
+                                    Text(
+                                      chapter,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall,
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                          IconButton(
-                            key: const ValueKey('book-bar-back30'),
-                            tooltip: l.audiobookBack30,
-                            icon: const Icon(Icons.replay_30_rounded),
-                            onPressed: player.back,
-                          ),
-                          IconButton(
-                            key: const ValueKey('book-bar-play'),
-                            tooltip: player.playing
-                                ? l.audiobookPause
-                                : l.audiobookListen,
-                            icon: Icon(
-                              player.playing
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
+                            IconButton(
+                              key: const ValueKey('book-bar-back30'),
+                              tooltip: l.audiobookBack30,
+                              icon: const Icon(Icons.replay_30_rounded),
+                              onPressed: player.back,
                             ),
-                            iconSize: 32,
-                            onPressed: player.togglePlay,
-                          ),
-                        ],
+                            IconButton(
+                              key: const ValueKey('book-bar-play'),
+                              tooltip: player.playing
+                                  ? l.audiobookPause
+                                  : l.audiobookListen,
+                              icon: Icon(
+                                player.playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                              ),
+                              iconSize: 32,
+                              onPressed: player.togglePlay,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

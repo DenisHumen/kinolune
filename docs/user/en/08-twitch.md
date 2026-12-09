@@ -8,8 +8,8 @@ The Streams section shows live streams, videos and clips of Twitch channels. Kin
 
 The section is hidden by default. To turn it on:
 
-1. Open Settings and turn on **Show advanced settings**.
-2. Open **Twitch streams** and turn on **Show Twitch**.
+1. Open Settings → **Twitch streams**.
+2. Turn on **Show Twitch**.
 
 Streams then appears in the menu. For kid profiles and profiles with restrictions it is hidden by default.
 

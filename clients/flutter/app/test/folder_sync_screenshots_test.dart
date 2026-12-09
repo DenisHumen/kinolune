@@ -46,6 +46,8 @@ void main() {
         testApp(services, formFactor: ff, section: Section.settings),
       );
       await settle(t);
+      // DSN-029: in the «devices» group of Settings.
+      await openSettingsGroup(t, 'devices');
       await t.ensureVisible(find.text(ru.devicesTitle).last);
       await settle(t, 4);
       await t.tap(find.text(ru.devicesTitle).last);
