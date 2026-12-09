@@ -73,6 +73,11 @@ abstract class Preferences {
   /// (UI-016); absent = on.
   static const continuousPlayback = 'playback_continuous';
 
+  /// 'true': «Уменьшить прозрачность» (DSN-030) — liquid glass becomes
+  /// opaque panels without blur and the drifting light under pages goes
+  /// out; absent = off (the system high-contrast flag still applies).
+  static const reduceTransparency = 'reduce_transparency';
+
   /// 'false' turns off haptic feedback on phones (UI-062); absent = on.
   static const hapticsEnabled = 'haptics_enabled';
 

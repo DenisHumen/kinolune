@@ -6566,6 +6566,14 @@
   "settingsAnimeDbUpdatesSubtitle": "Once a day, straight from GitHub, without identifiers.",
   "settingsAnimeFrameSearch": "Recognise anime by its frames",
   "settingsAnimeFrameSearchSubtitle": "Up to 10 frames of an unrecognised episode go to trace.moe",
+  "settingsAppearanceSubtitle": "How panels and the background look",
+  "@settingsAppearanceSubtitle": {
+    "description": "Subtitle of the appearance section."
+  },
+  "settingsAppearanceTitle": "Appearance",
+  "@settingsAppearanceTitle": {
+    "description": "Settings \u2192 Interface: title of the appearance section (DSN-030)."
+  },
   "settingsAudioOutput": "Sound",
   "@settingsAudioOutput": {
     "description": "Playback settings on Android: passthrough of Dolby/DTS to a receiver or always decode (PLAY-AND-004), a choice of two."
@@ -6908,6 +6916,14 @@
         "type": "int"
       }
     }
+  },
+  "settingsReduceTransparency": "Reduce transparency",
+  "@settingsReduceTransparency": {
+    "description": "Switch: make liquid-glass panels opaque (no blur, no drifting background light)."
+  },
+  "settingsReduceTransparencySubtitle": "Panels become solid, without blur or background light — easier to read and lighter on slow devices.",
+  "@settingsReduceTransparencySubtitle": {
+    "description": "Explanation under the \u00abReduce transparency\u00bb switch."
   },
   "settingsRemove": "Remove",
   "settingsRemoveSource": "Remove source",

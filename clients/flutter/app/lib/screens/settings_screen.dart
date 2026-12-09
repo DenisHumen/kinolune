@@ -53,6 +53,7 @@ import 'about_screen.dart';
 import 'add_source_dialog.dart';
 import 'connection_status_screen.dart';
 import 'anime_db_settings.dart';
+import 'appearance_settings.dart';
 import 'devices_screen.dart';
 import 'audio_output_settings.dart';
 import 'playback_media3.dart';
@@ -794,6 +795,16 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsLanguagesSound,
         l.tracksAudioLanguage,
         l.tracksSubtitleLanguage,
+      ],
+    ),
+    // DSN-030: «Уменьшить прозрачность» for the v2 glass.
+    _Entry(
+      SettingsGroup.interface,
+      const AppearanceSettingsSection(),
+      terms: [
+        l.settingsAppearanceTitle,
+        l.settingsReduceTransparency,
+        l.settingsReduceTransparencySubtitle,
       ],
     ),
     // UI-062: haptic feedback, phones only.
