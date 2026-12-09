@@ -72,6 +72,40 @@ void main() {
     expect(lib.analyzed, ['e1']);
   });
 
+  test('an Up Next episode queues its season once it plays', () async {
+    // The S1 finale's countdown opens S2E1: its request was built without
+    // queuing S2, so the player's first refresh does.
+    final lib = _SkipLibrary();
+    final next = LibraryItem(
+      id: 's2e1',
+      kind: ItemKind.episode,
+      title: 'S2E1',
+      filePath: '/m/s2/e1.mkv',
+    );
+    await skipSegmentsOf(lib, next, analyze: false);
+    expect(lib.analyzed, isEmpty);
+    final refresh = skipSegmentsRefresher(lib, next, analyzeFirst: true);
+    expect(await refresh(), isEmpty);
+    expect(lib.analyzed, ['s2e1']);
+    lib.segments = const [
+      MediaSkipSegment(kind: MediaSkipKind.intro, startMs: 0, endMs: 90000),
+    ];
+    expect(await refresh(), hasLength(1));
+    expect(lib.analyzed, ['s2e1'], reason: 'queued once, not every poll');
+  });
+
+  test('an episode opened by hand does not queue its season again', () async {
+    final lib = _SkipLibrary();
+    final refresh = skipSegmentsRefresher(
+      lib,
+      _item(ItemKind.episode),
+      analyzeFirst: false,
+    );
+    await refresh();
+    await refresh();
+    expect(lib.analyzed, isEmpty);
+  });
+
   test('an anime file gives opening and ending segments', () {
     final out = playerSegments(const [
       MediaSkipSegment(

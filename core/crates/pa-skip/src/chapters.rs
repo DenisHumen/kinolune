@@ -45,7 +45,10 @@ const PHRASES: &[(SkipKind, &[&str])] = &[
             "интро",
             "начальные титры",
             "опенінг",
+            "вступ",
+            "початкові титри",
             "オープニング",
+            "オープニング曲",
         ],
     ),
     (
@@ -66,7 +69,10 @@ const PHRASES: &[(SkipKind, &[&str])] = &[
             "эндинг",
             "ендінг",
             "титри",
+            "кінцеві титри",
+            "фінальні титри",
             "エンディング",
+            "エンディング曲",
         ],
     ),
     (
@@ -191,6 +197,12 @@ mod tests {
         assert_eq!(kind_of("Опенинг"), Some(SkipKind::Intro));
         assert_eq!(kind_of("Ендінг"), Some(SkipKind::Credits));
         assert_eq!(kind_of("次回予告"), Some(SkipKind::Preview));
+        assert_eq!(kind_of("Вступ"), Some(SkipKind::Intro));
+        assert_eq!(kind_of("Початкові титри"), Some(SkipKind::Intro));
+        assert_eq!(kind_of("Кінцеві титри"), Some(SkipKind::Credits));
+        assert_eq!(kind_of("Фінальні титри"), Some(SkipKind::Credits));
+        assert_eq!(kind_of("オープニング曲"), Some(SkipKind::Intro));
+        assert_eq!(kind_of("エンディング曲"), Some(SkipKind::Credits));
         assert_eq!(kind_of("Edition"), None);
         assert_eq!(kind_of("Preview"), Some(SkipKind::Preview));
         assert_eq!(kind_of("Chapter 3"), None);

@@ -20,8 +20,11 @@ use crate::fingerprint::Fingerprint;
 pub const JOB_KIND: &str = "skip_segments";
 
 /// Version of the analysis stored in `skip_analysis`; raising it makes
-/// every file be analysed again.
-pub const ANALYSIS_VERSION: i64 = 1;
+/// every file be analysed again. 2 (BUG-084): anime chapter names
+/// (NCOP/NCED, Opening/Ending Song, Japanese and Ukrainian titles) — the
+/// chapter segments are stored only when a file is read, so files read
+/// before would never get them.
+pub const ANALYSIS_VERSION: i64 = 2;
 
 /// A failed analysis is retried after this long (a network source that
 /// was away).

@@ -225,6 +225,12 @@ impl Opener for Memory {
 /// match, no chapters: the folder is the season).
 fn library(names: &[String], sizes: &[u64]) -> Connection {
     let conn = pa_library::open_in_memory().unwrap();
+    fill(&conn, names, sizes);
+    conn
+}
+
+/// Adds the source and the season's files to `conn`.
+fn fill(conn: &Connection, names: &[String], sizes: &[u64]) {
     conn.execute(
         "INSERT INTO sources (id, kind, name, uri, created_at_ms) VALUES (1, 'local', 'L', 'file:///m', 0)",
         [],
@@ -237,7 +243,6 @@ fn library(names: &[String], sizes: &[u64]) -> Connection {
         )
         .unwrap();
     }
-    conn
 }
 
 fn ffmpeg() -> Option<&'static Ffmpeg> {
@@ -348,6 +353,62 @@ fn first_batch_gives_the_watched_episode_its_opening() {
     assert!(op.start_ms.abs_diff((eps[5].op().0 * 1000.0) as u64) <= TOLERANCE_MS);
     let ed = segs.iter().find(|s| s.kind == SkipKind::Credits).unwrap();
     assert!(ed.start_ms.abs_diff((eps[5].ed().0 * 1000.0) as u64) <= TOLERANCE_MS);
+}
+
+#[test]
+fn segments_are_stored_before_the_rest_of_the_season_is_read() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    // The user starts episode 6. When the fifth file is opened, a second
+    // connection to the same library (the player asking every 15 s) must
+    // already see episode 6's opening and ending: they come from the first
+    // four files, not after the whole season was read.
+    struct Watching {
+        eps: Memory,
+        db: PathBuf,
+        opened: std::sync::atomic::AtomicUsize,
+        seen: std::sync::Mutex<Option<Vec<skip::SkipSegment>>>,
+    }
+    impl Opener for Watching {
+        fn open(&self, source_id: i64, path: &str) -> Result<Arc<dyn ByteSource>, String> {
+            let n = self
+                .opened
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if n == pa_skip::FIRST_BATCH {
+                let player = pa_library::open(&self.db).unwrap();
+                *self.seen.lock().unwrap() = Some(skip::effective_segments(&player, 6).unwrap());
+            }
+            self.eps.open(source_id, path)
+        }
+    }
+    let eps = season();
+    let names: Vec<String> = (1..=eps.len())
+        .map(|n| format!("Show E{n:02}.mkv"))
+        .collect();
+    let sizes: Vec<u64> = eps.iter().map(|e| WavEpisode::new(*e).size()).collect();
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let conn = pa_library::open(&db).unwrap();
+    fill(&conn, &names, &sizes);
+    let opener = Watching {
+        eps: Memory(eps.clone()),
+        db,
+        opened: std::sync::atomic::AtomicUsize::new(0),
+        seen: std::sync::Mutex::new(None),
+    };
+    let report = analyze_season(&conn, ffmpeg, &opener, 6, &AnalyzeOptions::default()).unwrap();
+    assert_eq!((report.analysed, report.failed), (12, 0));
+    let seen = opener.seen.lock().unwrap().take().expect("a fifth file was opened");
+    let ms = |s: f64| (s * 1000.0) as u64;
+    let op = seen
+        .iter()
+        .find(|s| s.kind == SkipKind::Intro)
+        .expect("opening stored after the first batch");
+    assert!(op.start_ms.abs_diff(ms(eps[5].op().0)) <= TOLERANCE_MS, "{seen:?}");
+    let ed = seen
+        .iter()
+        .find(|s| s.kind == SkipKind::Credits)
+        .expect("ending stored after the first batch");
+    assert!(ed.start_ms.abs_diff(ms(eps[5].ed().0)) <= TOLERANCE_MS, "{seen:?}");
 }
 
 /// Writes the episode as a WAV file.

@@ -292,9 +292,10 @@ Future<PlayRequest> _request(
         ? await skipSegmentsOf(services.library, item, analyze: eager)
         : const [],
     // BUG-084: the season is analysed while the episode plays; the player
-    // picks up the opening and ending as soon as they are stored.
+    // picks up the opening and ending as soon as they are stored. An Up
+    // Next episode (not eager) queues its season once it really plays.
     refreshSkipSegments: skips && item.kind == ItemKind.episode
-        ? () => skipSegmentsOf(services.library, item, analyze: false)
+        ? skipSegmentsRefresher(services.library, item, analyzeFirst: !eager)
         : null,
     chapters: title == null || title.chaptersMs.length < 2
         ? null

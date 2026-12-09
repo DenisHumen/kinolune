@@ -36,7 +36,7 @@ pub mod season;
 
 pub use analyze::{AnalyzeOptions, FileAnalysis, Found, analyze_file, season_segments};
 pub use import::{ImportReport, import_markers, import_season};
-pub use job::{ANALYSIS_VERSION, JOB_KIND, Opener, SeasonReport, analyze_season};
+pub use job::{ANALYSIS_VERSION, FIRST_BATCH, JOB_KIND, Opener, SeasonReport, analyze_season};
 
 /// Error of the library job.
 #[derive(Debug, thiserror::Error)]
