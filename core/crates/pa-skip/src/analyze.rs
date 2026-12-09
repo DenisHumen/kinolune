@@ -307,6 +307,16 @@ fn credits_of(f: &FileAnalysis, song: Option<season::Agreed>) -> Option<Found> {
         _ => end,
     };
     match (f.video_credits, song) {
+        // The picture saw something away from the song the whole season
+        // shares (a dark scene, the next-episode preview of an anime): the
+        // song is the better witness.
+        (Some((vs, ve)), Some(a)) if ve < a.start_ms || vs > a.end_ms => Some(Found {
+            kind: SkipKind::Credits,
+            origin: SkipOrigin::Audio,
+            start_ms: a.start_ms,
+            end_ms: snap_end(a.end_ms),
+            confidence: a.confidence,
+        }),
         (Some((vs, ve)), Some(a)) => Some(Found {
             kind: SkipKind::Credits,
             origin: SkipOrigin::Video,
@@ -368,6 +378,18 @@ mod tests {
         assert_eq!(
             (c.origin, c.start_ms, c.end_ms),
             (SkipOrigin::Video, 1_310_000, 1_400_000)
+        );
+        // Picture credits after the ending song (an anime's preview on
+        // a dark background): the song wins.
+        let anime = FileAnalysis {
+            duration_ms: Some(1_420_000),
+            video_credits: Some((1_395_000, 1_410_000)),
+            ..FileAnalysis::default()
+        };
+        let c = credits_of(&anime, Some(song)).unwrap();
+        assert_eq!(
+            (c.origin, c.start_ms, c.end_ms),
+            (SkipOrigin::Audio, 1_300_000, 1_390_000)
         );
         let c = credits_of(&FileAnalysis::default(), Some(song)).unwrap();
         assert_eq!((c.origin, c.start_ms), (SkipOrigin::Audio, 1_300_000));
