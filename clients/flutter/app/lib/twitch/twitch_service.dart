@@ -865,6 +865,7 @@ class TwitchService extends ChangeNotifier {
         out.add(v);
       }
     }
+    await _fillBareVods(out);
     return out;
   }
 
@@ -901,13 +902,15 @@ class TwitchService extends ChangeNotifier {
   }
 
   Future<List<TwitchVideo>> _continueVideos() async => [
-    for (final c in await _continueCards()) c.video,
+    for (final c in await _continueCards(withCategory: false)) c.video,
   ];
 
   /// The started VODs with what Home's Continue card shows of them
   /// (DSN-033): the core cache first, else the snapshot [rememberVod]
-  /// kept on this device, else only the id and the position.
-  Future<List<_ContinueVod>> _continueCards() async {
+  /// kept on this device, else only the id and the position. With
+  /// [withCategory] the category comes from the stored chapters, once
+  /// per VOD and session.
+  Future<List<_ContinueVod>> _continueCards({bool withCategory = true}) async {
     final List<TwitchProgressEntry> rows;
     try {
       rows = await backend.continueVods();
@@ -916,10 +919,24 @@ class TwitchService extends ChangeNotifier {
       return const [];
     }
     final meta = await _readVodMeta();
+    if (withCategory) {
+      await Future.wait([
+        for (final r in rows)
+          if (r.video != null && !_vodCategory.containsKey(r.videoId))
+            _loadVodCategory(r.videoId),
+      ]);
+    }
     final out = <_ContinueVod>[];
+    final lookups = <String>{};
     for (final r in rows) {
       final m = _VodMeta.of(meta[r.videoId]);
       final cached = r.video;
+      if (cached == null && m == null) {
+        // Known only by its position: filled in once the VOD shows up in a
+        // loaded list ([_withChapters]), or now from its channel's VODs.
+        _bareVods.add(r.videoId);
+        if (r.channel?.userId case final id?) lookups.add(id);
+      }
       final login = cached?.login ?? r.channel?.login ?? m?.login ?? '';
       final video =
           cached ??
@@ -934,39 +951,85 @@ class TwitchService extends ChangeNotifier {
                 m?.duration ?? Duration(milliseconds: r.progress.durationMs),
             thumbnailUrl: m?.thumbnailUrl,
           );
-      String? category = m?.category;
-      if (cached != null) {
-        try {
-          final chapters = await backend.chapters(r.videoId);
-          category =
-              chapters.map((c) => c.gameName).nonNulls.firstOrNull ?? category;
-        } catch (e) {
-          debugPrint('Twitch Continue chapters: $e');
-        }
-      }
-      final favorite = _favorites.where((f) => f.login == login).firstOrNull;
+      final channelAvatar = login.isEmpty ? null : channelOf(login).avatarUrl;
       out.add(
         _ContinueVod(
           video: video.copyWith(progress: r.progress),
-          avatarUrl:
-              r.channel?.avatarUrl ?? favorite?.avatarUrl ?? m?.avatarUrl,
-          category: category,
+          avatarUrl: r.channel?.avatarUrl ?? channelAvatar ?? m?.avatarUrl,
+          category: _vodCategory[r.videoId] ?? m?.category,
           airedAt: cached?.publishedAt ?? m?.publishedAt,
         ),
       );
     }
+    lookups.removeAll(_bareLookups);
+    if (lookups.isNotEmpty && account != null) {
+      _bareLookups.addAll(lookups);
+      unawaited(_lookUpBareVods(lookups));
+    }
     return out;
   }
 
-  /// Snapshots of played VODs by video id, oldest first (DSN-033).
-  Map<String, Map<String, Object?>>? _vodMeta;
+  /// The category of a cached VOD from its chapters; a finished VOD's
+  /// chapters do not change, so one look per session.
+  Future<void> _loadVodCategory(String videoId) async {
+    try {
+      final chapters = await backend.chapters(videoId);
+      _vodCategory[videoId] = chapters
+          .map((c) => c.gameName)
+          .nonNulls
+          .firstOrNull;
+    } catch (e) {
+      debugPrint('Twitch Continue chapters: $e');
+    }
+  }
+
+  final _vodCategory = <String, String?>{};
+
+  /// Continue VODs known only by id and position (DSN-033).
+  final _bareVods = <String>{};
+
+  /// Channels whose VODs were already asked for a bare Continue VOD.
+  final _bareLookups = <String>{};
+
+  Future<void> _lookUpBareVods(Set<String> userIds) async {
+    for (final id in userIds) {
+      try {
+        await _withChapters(
+          await backend.videos(id, type: TwitchVideoType.archive),
+        );
+      } catch (e) {
+        debugPrint('Twitch Continue VODs of $id: $e');
+      }
+    }
+  }
+
+  /// Keeps a snapshot of every listed VOD that Continue knows only by its
+  /// position (DSN-033): a VOD resumed from Home, never opened from a list
+  /// since, gets its title, channel and thumbnail back.
+  Future<void> _fillBareVods(List<TwitchVideo> vods) async {
+    if (_bareVods.isEmpty) return;
+    var filled = false;
+    for (final v in vods) {
+      if (!_bareVods.contains(v.id)) continue;
+      if (v.title.isEmpty && v.displayName.isEmpty) continue;
+      _bareVods.remove(v.id);
+      await rememberVod(v);
+      filled = true;
+    }
+    if (filled) notifyListeners();
+  }
+
+  /// Snapshots of played VODs by video id, oldest first (DSN-033); one
+  /// read shared by every caller.
+  Future<Map<String, Map<String, Object?>>>? _vodMeta;
 
   /// How many VOD snapshots this device keeps.
   static const vodMetaLimit = 40;
 
-  Future<Map<String, Map<String, Object?>>> _readVodMeta() async {
-    final known = _vodMeta;
-    if (known != null) return known;
+  Future<Map<String, Map<String, Object?>>> _readVodMeta() =>
+      _vodMeta ??= _loadVodMeta();
+
+  Future<Map<String, Map<String, Object?>>> _loadVodMeta() async {
     final out = <String, Map<String, Object?>>{};
     try {
       final raw = await preferences.read(Preferences.twitchVodMeta);
@@ -979,19 +1042,18 @@ class TwitchService extends ChangeNotifier {
     } catch (e) {
       debugPrint('Twitch VOD snapshots: $e');
     }
-    return _vodMeta = out;
+    return out;
   }
 
   /// Remembers what Home's Continue card shows of [video] (DSN-033): its
   /// title, channel, avatar, thumbnail, category and air date, so a VOD
   /// the core cache does not know (played without a Twitch sign-in, from
-  /// a link) is still a readable card. Called when a VOD starts playing.
+  /// a link, from the start of a live stream) is still a readable card.
+  /// Called when a VOD starts playing and when a listed VOD fills a bare
+  /// Continue card.
   Future<void> rememberVod(TwitchVideo video) async {
     if (video.title.isEmpty && video.displayName.isEmpty) return;
     final meta = await _readVodMeta();
-    final favorite = _favorites
-        .where((f) => f.login == video.login)
-        .firstOrNull;
     final category = video.chapters.map((c) => c.gameName).nonNulls;
     meta
       ..remove(video.id)
@@ -1001,7 +1063,9 @@ class TwitchService extends ChangeNotifier {
         userId: video.userId,
         name: video.displayName,
         thumbnailUrl: video.thumbnailUrl,
-        avatarUrl: favorite?.avatarUrl,
+        avatarUrl: video.login.isEmpty
+            ? null
+            : channelOf(video.login).avatarUrl,
         category: category.firstOrNull,
         publishedAt: video.publishedAt,
         duration: video.duration,
@@ -1154,6 +1218,9 @@ class TwitchService extends ChangeNotifier {
 
   Future<TwitchChannelPage> channelPage(TwitchChannel channel) async {
     var c = _channels[channel.login] ?? channel;
+    // DSN-033: a VOD played from here keeps the channel's avatar on Home's
+    // Continue card, favourite or not.
+    if (c.avatarUrl != null) _channels.putIfAbsent(c.login, () => c);
     if (account != null) {
       try {
         if (c.userId == null) {

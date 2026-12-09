@@ -65,18 +65,19 @@ class ContinueVodArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final avatar = entry.channelAvatarUrl;
+    final hasAvatar = avatar != null && avatar.isNotEmpty;
     return LayoutBuilder(
       key: ValueKey('continue-vod-art-${entry.id}'),
       builder: (context, c) => Stack(
         fit: StackFit.expand,
         children: [
-          if (avatar != null && avatar.isNotEmpty) ...[
+          if (hasAvatar) ...[
             BlurredArt(url: avatar, seed: 'avatar-${entry.id}'),
             ColoredBox(color: KColors.sunken.withValues(alpha: .35)),
           ] else
             ColoredBox(color: KColors.sunken),
           Center(
-            child: entry.channelName == null
+            child: !hasAvatar && entry.channelName == null
                 ? Icon(
                     Icons.video_library_outlined,
                     size: c.maxHeight * .3,

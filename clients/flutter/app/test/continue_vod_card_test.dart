@@ -41,6 +41,42 @@ FakeTwitchBackend _uncached(String id) => FakeTwitchBackend(
   progress: [TwitchProgressEntry(videoId: id, progress: _progress(id))],
 );
 
+/// A backend whose Continue row knows VOD [id] only by its position (and
+/// [channel], when given), while Helix lists the VOD on its channel.
+class _BareBackend extends FakeTwitchBackend {
+  _BareBackend(this.id, {this.channel})
+    : super(
+        now: demoNow,
+        channels: const [
+          TwitchChannel(
+            login: 'calmheron',
+            displayName: 'CalmHeron',
+            userId: '7001',
+          ),
+        ],
+        videos: [_speedrun(id)],
+      );
+
+  final String id;
+  final TwitchChannel? channel;
+
+  @override
+  Future<List<TwitchProgressEntry>> continueVods() async => [
+    TwitchProgressEntry(videoId: id, progress: _progress(id), channel: channel),
+  ];
+}
+
+TwitchVideo _speedrun(String id) => TwitchVideo(
+  id: id,
+  userId: '7001',
+  login: 'calmheron',
+  displayName: 'CalmHeron',
+  title: 'Speedrun night',
+  publishedAt: DateTime(2026, 12, 3, 20),
+  duration: const Duration(hours: 1),
+  thumbnailUrl: kDemoArtScheme,
+);
+
 ContinueEntry _entry({
   String id = 'twitch:vod:1',
   String? image,
@@ -192,6 +228,65 @@ void main() {
       expect(e.title, 'Speedrun night');
     });
 
+    test('a bare VOD is filled when a list shows it, with the avatar '
+        'of a channel that is not a favourite', () async {
+      final s = await demoServices(twitch: _BareBackend('42'));
+      var e = (await s.twitch.continueEntries().first).single;
+      expect(e.title, isEmpty);
+      expect(e.channelName, isNull);
+
+      // The channel page of a channel that is not a favourite lists it.
+      await s.twitch.channelPage(
+        const TwitchChannel(
+          login: 'calmheron',
+          displayName: 'CalmHeron',
+          userId: '7001',
+          avatarUrl: '${kDemoArtScheme}heron',
+        ),
+      );
+      e = (await s.twitch.continueEntries().first).single;
+      expect(e.title, 'Speedrun night');
+      expect(e.channelName, 'CalmHeron');
+      expect(e.channelAvatarUrl, '${kDemoArtScheme}heron');
+      expect(e.imageUrl, isNotNull);
+    });
+
+    test('a bare VOD of a known channel is looked up among its VODs', () async {
+      final s = await demoServices(
+        twitch: _BareBackend(
+          '42',
+          channel: const TwitchChannel(
+            login: 'calmheron',
+            displayName: 'CalmHeron',
+            userId: '7001',
+          ),
+        ),
+      );
+      var e = (await s.twitch.continueEntries().first).single;
+      expect(e.title, 'CalmHeron');
+      await pumpEventQueue();
+      e = (await s.twitch.continueEntries().first).single;
+      expect(e.title, 'Speedrun night');
+      expect(e.imageUrl, isNotNull);
+    });
+
+    test('a snapshot kept while Continue reads them is not lost', () async {
+      final s = await demoServices(twitch: _uncached('42'));
+      // Both read the snapshots for the first time at once.
+      await Future.wait([
+        s.twitch.rememberVod(_speedrun('42')),
+        s.twitch.continueEntries().first,
+      ]);
+      var e = (await s.twitch.continueEntries().first).single;
+      expect(e.title, 'Speedrun night');
+      final again = await demoServices(
+        twitch: _uncached('42'),
+        preferences: s.preferences,
+      );
+      e = (await again.twitch.continueEntries().first).single;
+      expect(e.title, 'Speedrun night');
+    });
+
     test('snapshots are capped, the oldest goes first', () async {
       final s = await demoServices(twitch: _uncached('0'));
       const cap = TwitchService.vodMetaLimit;
@@ -273,6 +368,25 @@ void main() {
       // «Starfall Tactics · 3 дек. · осталось 4 ч 40 мин» under each card.
       expect(find.textContaining('Starfall Tactics · '), findsNWidgets(3));
     });
+  });
+
+  testWidgets('an avatar without a channel name shows the avatar, not a glyph', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 320,
+            height: 180,
+            child: ContinueVodArt(
+              entry: _entry(channel: null, avatar: '${kDemoArtScheme}heron'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t, 4);
+    expect(find.byType(ContinueVodAvatar), findsOneWidget);
+    expect(find.byIcon(Icons.video_library_outlined), findsNothing);
   });
 
   testWidgets('the screen reader hears the share and the time left', (t) async {
