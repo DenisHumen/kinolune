@@ -27,6 +27,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
+import 'support/v0_library.dart';
 
 final _now = DateTime(2026, 12, 9, 12);
 
@@ -142,19 +143,19 @@ List<String> _entries(WidgetTester t, List<String> keys) {
 
 const _movieEntries = [
   'detail-start-over',
-  'detail-menu-watched',
   'detail-fix-match',
+  'detail-menu-watched',
   'detail-delete',
 ];
 
 const _showEntries = [
   'show-start-over',
   'show-order',
+  'detail-fix-match',
   'mark-menu-seasonWatched',
   'mark-menu-seasonUnwatched',
   'mark-menu-showWatched',
   'mark-menu-showUnwatched',
-  'detail-fix-match',
   'show-delete-season',
   'detail-delete',
 ];
@@ -234,17 +235,7 @@ void main() {
 
       await _openMore(t);
       // Season 1 is started: it can be marked both ways; the show too.
-      expect(_entries(t, _showEntries), [
-        'show-start-over',
-        'show-order',
-        'mark-menu-seasonWatched',
-        'mark-menu-seasonUnwatched',
-        'mark-menu-showWatched',
-        'mark-menu-showUnwatched',
-        'detail-fix-match',
-        'show-delete-season',
-        'detail-delete',
-      ]);
+      expect(_entries(t, _showEntries), _showEntries);
       expect(find.text(l.detailMenuSectionEpisodes), findsOneWidget);
       // The order entry says which order is on.
       expect(
@@ -286,6 +277,103 @@ void main() {
     await settle(t, 6);
     expect(await lib.isFavorite(_movie.id), isTrue);
     expect(selected(detailFavoriteKey), isTrue);
+    await _close(t);
+  });
+
+  testWidgets('phone: the main button takes the width, the rest is one '
+      'row under it', (t) async {
+    final (s, _) = await _services();
+    for (final page in [
+      MovieDetailScreen(item: _movie),
+      ShowDetailScreen(show: _show, initialSeason: 1),
+    ]) {
+      await _open(t, s, _Device.phone, page);
+      final row = t.getRect(find.byKey(const ValueKey('detail-actions')));
+      final play = t.getRect(
+        find.byKey(page is MovieDetailScreen ? detailPlayKey : showPlayKey),
+      );
+      expect(play.width, closeTo(row.width, 1), reason: 'play $play');
+      final round = [
+        for (final k in [detailFavoriteKey, detailWatchedKey, detailMoreKey])
+          t.getRect(find.byKey(k)),
+      ];
+      for (final r in round) {
+        expect(r.top, greaterThan(play.bottom), reason: '$r');
+        expect(r.center.dy, closeTo(round.first.center.dy, 1), reason: '$r');
+      }
+      expect(round.last.right, lessThanOrEqualTo(row.right + .5));
+      await _close(t);
+    }
+  });
+
+  testWidgets('the movie\'s «Просмотрено» follows the library', (t) async {
+    final (s, lib) = await _services();
+    await _open(t, s, _Device.desktop, MovieDetailScreen(item: _movie));
+    bool selected() =>
+        t.widget<DetailRoundButton>(find.byKey(detailWatchedKey)).selected ??
+        false;
+    expect(selected(), isFalse);
+    // Marked elsewhere (a card menu, the player's end, Trakt, sync).
+    await lib.saveProgress(
+      Progress(
+        itemId: _movie.id,
+        positionMs: 100 * 60000,
+        durationMs: 100 * 60000,
+        updatedAt: _now,
+        watched: true,
+      ),
+    );
+    await settle(t, 6);
+    expect(selected(), isTrue);
+    await _openMore(t);
+    expect(
+      find.descendant(
+        of: find.byKey(detailMenuWatchedKey),
+        matching: find.text(l.libraryMenuMarkUnwatched),
+      ),
+      findsOneWidget,
+    );
+    await _close(t);
+  });
+
+  testWidgets('TV, a library without watch marks: «Просмотрено» keeps the '
+      'focus once the film is watched', (t) async {
+    final (_, fake) = await _services();
+    final s = AppServices(
+      library: V0Library(fake),
+      secureStore: MemorySecureStore(),
+      playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
+      clock: () => _now,
+    );
+    await s.init();
+    s.locale.value = const Locale('en');
+    await _open(t, s, _Device.tv, MovieDetailScreen(item: _movie));
+    final watched = find.byKey(detailWatchedKey);
+    bool focused() {
+      final ctx = FocusManager.instance.primaryFocus?.context;
+      if (ctx == null) return false;
+      final target = watched.evaluate().single;
+      if (ctx == target) return true;
+      var found = false;
+      ctx.visitAncestorElements((e) {
+        found = e == target;
+        return !found;
+      });
+      return found;
+    }
+
+    for (var i = 0; i < 8 && !focused(); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowRight);
+      await settle(t, 3);
+    }
+    expect(focused(), isTrue);
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 8);
+    expect((await fake.progress(_movie.id))?.watched, isTrue);
+    expect(watched, findsOneWidget);
+    expect(t.widget<DetailRoundButton>(watched).selected, isTrue);
+    expect(t.widget<DetailRoundButton>(watched).label, l.detailWatched);
+    expect(focused(), isTrue);
     await _close(t);
   });
 

@@ -251,8 +251,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
   Future<void> _toggleFavorite(LibraryLists lists) async {
     final on = !(_favorite ?? false);
-    await setFavorite(context, lists, _show, on);
-    if (mounted) setState(() => _favorite = on);
+    final ok = await runDetailAction(
+      context,
+      'Favorite of ${_show.id}',
+      () => setFavorite(context, lists, _show, on),
+    );
+    if (ok && mounted) setState(() => _favorite = on);
   }
 
   /// LIB-029: the whole show, or the episodes of one season ([season]).
@@ -517,6 +521,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             }(),
         ]),
         DetailMenuSection(title: l.detailMenuSectionLibrary, [
+          DetailMenuEntry(
+            key: detailFixMatchKey,
+            icon: Icons.manage_search,
+            label: l.commonFixMatch,
+            onPick: () => showFixMatchDialog(context, show),
+          ),
           // UI-049: the season of the tab or the whole show watched or not.
           if (canMark) ...[
             if (inSeason.any((e) => !e.watched))
@@ -528,12 +538,6 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             if (eps.episodes.any((e) => !e.unseen))
               mark(EpisodeMarkAction.showUnwatched, allItems),
           ],
-          DetailMenuEntry(
-            key: detailFixMatchKey,
-            icon: Icons.manage_search,
-            label: l.commonFixMatch,
-            onPick: () => showFixMatchDialog(context, show),
-          ),
         ]),
         // LIB-029: a season (when there are several) and the whole show.
         DetailMenuSection([
@@ -566,6 +570,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             key: showPlayKey,
             autofocus: !d.isPhone,
             primary: true,
+            expand: d.isPhone,
             icon: Icons.play_arrow_rounded,
             label: t.resume
                 ? l.showResumeEpisode(_code(l, eps.order, t.episode.item))

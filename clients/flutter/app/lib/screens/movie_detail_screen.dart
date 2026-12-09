@@ -17,6 +17,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_library/pa_library.dart' show watchMarksOf;
 
+import '../cast/cast_controller.dart';
+import '../cast/cast_platform.dart' show CastDevice;
 import '../cast/cast_play.dart';
 import '../cast/cast_ui.dart';
 import '../integration/library.dart';
@@ -58,7 +60,9 @@ class MovieDetailScreen extends StatefulWidget {
 }
 
 class _MovieDetailScreenState extends State<MovieDetailScreen> {
-  Stream<List<(LibraryItem, Progress)>>? _cw;
+  /// The film's progress in «Continue watching»; each change of it (the
+  /// player, a card menu, Trakt, Jellyfin, sync) also re-reads [_watched].
+  Stream<Progress?>? _cw;
   LibraryItem get _item => widget.item;
   ItemDetails _details = ItemDetails.empty;
 
@@ -67,7 +71,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   List<MediaVersion> _versions = const [];
   bool? _favorite;
 
-  /// DSN-038: the round «Просмотрено»; null until read.
+  /// DSN-038: the round «Просмотрено»; null until read. Follows the
+  /// library: re-read whenever [_cw] fires, set at once by its button.
   bool? _watched;
 
   /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
@@ -86,7 +91,15 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_cw != null) return;
-    _cw = Services.of(context).library.continueWatching();
+    final library = Services.of(context).library;
+    _cw = library.continueWatching().asyncMap((cw) async {
+      Progress? progress;
+      for (final (i, p) in cw) {
+        if (i.id == _item.id) progress = p;
+      }
+      _watched = await _readWatched(library) ?? _watched;
+      return progress;
+    });
     unawaited(_load());
     unawaited(_trailer.load(context));
   }
@@ -133,12 +146,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
         debugPrint('Lists of $id not read: $e');
       }
     }
-    bool? watched;
-    try {
-      watched = (await library.progress(id))?.watched ?? false;
-    } catch (e) {
-      debugPrint('Progress of $id not read: $e');
-    }
     // PLAY-017: the other playlists of a disc are extras of the film.
     final disc = await discOf(library, _item);
     if (!mounted) return;
@@ -151,7 +158,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       _discExtras = disc?.extraCards ?? const [];
       _versions = versions;
       _favorite = favorite;
-      _watched = watched;
       _deletable = deletable;
       _collection = collection;
       _probes = library is LibraryDetails;
@@ -169,35 +175,50 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
 
   Future<void> _toggleFavorite(LibraryLists lists) async {
     final on = !(_favorite ?? false);
-    await setFavorite(context, lists, _item, on);
-    if (mounted) setState(() => _favorite = on);
+    final ok = await runDetailAction(
+      context,
+      'Favorite of ${_item.id}',
+      () => setFavorite(context, lists, _item, on),
+    );
+    if (ok && mounted) setState(() => _favorite = on);
+  }
+
+  /// Whether the film is watched now; null when it can't be read.
+  Future<bool?> _readWatched(Library library) async {
+    try {
+      return (await library.progress(_item.id))?.watched ?? false;
+    } catch (e) {
+      debugPrint('Progress of ${_item.id} not read: $e');
+      return null;
+    }
   }
 
   /// DSN-038: «Просмотрено» on and off. Off needs a library that clears
-  /// marks (not the v0 one).
+  /// marks (not the v0 one). A failure shows the usual snack.
   Future<void> _toggleWatched() async {
     final services = Services.read(context);
     final on = !(_watched ?? false);
     final marks = watchMarksOf(services.library);
-    if (on) {
-      await markWatched(
-        services.library,
-        _item,
-        server: services.jellyfin,
-        trakt: services.trakt,
-      );
-    } else if (marks != null) {
-      await markUnwatched(
-        services.library,
-        marks,
-        _item,
-        server: services.jellyfin,
-        trakt: services.trakt,
-      );
-    } else {
-      return;
-    }
-    if (mounted) setState(() => _watched = on);
+    if (!on && marks == null) return;
+    final ok = await runDetailAction(
+      context,
+      'Watched mark of ${_item.id}',
+      () => on
+          ? markWatched(
+              services.library,
+              _item,
+              server: services.jellyfin,
+              trakt: services.trakt,
+            )
+          : markUnwatched(
+              services.library,
+              marks!,
+              _item,
+              server: services.jellyfin,
+              trakt: services.trakt,
+            ),
+    );
+    if (ok && mounted) setState(() => _watched = on);
   }
 
   void _openCollectionItem(LibraryItem item) {
@@ -208,15 +229,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<(LibraryItem, Progress)>>(
+    return StreamBuilder<Progress?>(
       stream: _cw,
-      builder: (context, snap) {
-        Progress? progress;
-        for (final (i, p) in snap.data ?? const <(LibraryItem, Progress)>[]) {
-          if (i.id == _item.id) progress = p;
-        }
-        return _page(context, progress);
-      },
+      builder: (context, snap) => _page(context, snap.data),
     );
   }
 
@@ -248,6 +263,15 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     void fixMatch() => showFixMatchDialog(context, item).then((_) {
       if (mounted) setState(() {});
     });
+    // PLAY-012: «На телевизор» — a round button, on a phone an entry of
+    // «•••» (no room in the row).
+    Future<void> cast(CastDevice device, Rect? anchor) => castItem(
+      context,
+      item,
+      device,
+      startPositionMs: progress?.positionMs ?? 0,
+      anchor: anchor,
+    );
     // DSN-038: the «•••» menu, read when it opens.
     List<DetailMenuSection> menu() => [
       DetailMenuSection(title: l.detailMenuSectionWatch, [
@@ -258,8 +282,18 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             label: l.detailFromBeginning,
             onPick: () => playVideo(context, item, fromStart: true),
           ),
+        // NET-019: the copy's state in words (a TV has no tooltips).
+        ?offlineMenuEntry(context, item, versions: _versions),
+        if (d.isPhone && CastController.instance.hasDevices)
+          castMenuEntry(context, cast),
       ]),
       DetailMenuSection(title: l.detailMenuSectionLibrary, [
+        DetailMenuEntry(
+          key: detailFixMatchKey,
+          icon: Icons.manage_search,
+          label: l.commonFixMatch,
+          onPick: fixMatch,
+        ),
         if (watched != null && (!watched || canUnmark))
           DetailMenuEntry(
             key: detailMenuWatchedKey,
@@ -269,12 +303,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                 : l.libraryMenuMarkWatched,
             onPick: _toggleWatched,
           ),
-        DetailMenuEntry(
-          key: detailFixMatchKey,
-          icon: Icons.manage_search,
-          label: l.commonFixMatch,
-          onPick: fixMatch,
-        ),
       ]),
       DetailMenuSection([
         if (_deletable)
@@ -292,6 +320,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       key: detailPlayKey,
       autofocus: !d.isPhone,
       primary: true,
+      expand: d.isPhone,
       icon: Icons.play_arrow_rounded,
       label: progress != null
           ? l.detailResumeAt(formatTimecode(progress.positionMs))
@@ -315,16 +344,20 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           label: _favorite! ? l.detailFavoriteOn : l.detailFavorite,
           onPressed: () => _toggleFavorite(lists),
         ),
-      if (watched != null && (!watched || canUnmark))
+      // Stays in the row once watched even where marks can't be cleared
+      // (v0): a TV remote's focus is never left on a button that is gone.
+      if (watched != null)
         DetailRoundButton(
           key: detailWatchedKey,
           icon: Icons.check_circle_outline_rounded,
           selectedIcon: Icons.check_circle_rounded,
           selected: watched,
-          label: watched
+          label: !watched
+              ? l.libraryMenuMarkWatched
+              : canUnmark
               ? l.libraryMenuMarkUnwatched
-              : l.libraryMenuMarkWatched,
-          onPressed: _toggleWatched,
+              : l.detailWatched,
+          onPressed: !watched || canUnmark ? _toggleWatched : null,
         ),
       // NET-019: a copy on the device; not for local files.
       if (Services.of(context).offline != null && offlineCapable(item))
@@ -388,20 +421,12 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                       round: round(),
                     )
                   : CastWatch(
-                      builder: (context, cast) => DetailActionRow(
+                      builder: (context, c) => DetailActionRow(
                         primary: play,
                         secondary: secondary,
                         round: round(
-                          cast: cast.hasDevices
-                              ? CastRoundButton(
-                                  onPick: (device, anchor) => castItem(
-                                    context,
-                                    item,
-                                    device,
-                                    startPositionMs: progress?.positionMs ?? 0,
-                                    anchor: anchor,
-                                  ),
-                                )
+                          cast: c.hasDevices && !d.isPhone
+                              ? CastRoundButton(onPick: cast)
                               : null,
                         ),
                       ),

@@ -280,8 +280,11 @@ Future<void> confirmDeleteDownload(
 }
 
 /// The look of «Скачать» for [item] now: its icon and label, following
-/// the copy (queued, 45 %, downloaded). The movie page's round button
-/// (DSN-038, screens/detail_actions.dart) shows it.
+/// the copy (queued, 45 %, paused, waiting, failed, downloaded). Every state
+/// has its own icon, so the movie page's round button (DSN-038,
+/// screens/detail_actions.dart) shows it without its tooltip (a TV has
+/// none); the label is its tooltip, its screen reader name and the note
+/// of the «•••» entry.
 (IconData, String) offlineItemLook(
   BuildContext context,
   OfflineController offline,
@@ -290,23 +293,29 @@ Future<void> confirmDeleteDownload(
   final l = context.l10n;
   final locale = Localizations.localeOf(context);
   final d = offline.stateOf(item.id);
-  return switch (d?.state) {
-    null ||
-    OfflineState.cancelled ||
-    OfflineState.failed => (Icons.download_outlined, l.offlineDownload),
+  if (d == null || d.state == OfflineState.cancelled) {
+    return (Icons.download_outlined, l.offlineDownload);
+  }
+  final text = offlineStateText(l, d, wifiOnly: offline.settings.wifiOnly);
+  return switch (d.state) {
     OfflineState.done => (Icons.download_done_rounded, l.offlineDownloaded),
-    OfflineState.running when d!.preparing != null => (
+    OfflineState.running when d.preparing != null => (
       Icons.downloading_rounded,
       l.offlineStatePreparing,
     ),
     OfflineState.running => (
       Icons.downloading_rounded,
-      l.offlineDownloading(formatOfflinePercent(locale, d!.progress ?? 0)),
+      l.offlineDownloading(formatOfflinePercent(locale, d.progress ?? 0)),
     ),
-    _ => (
-      Icons.downloading_rounded,
-      offlineStateText(l, d!, wifiOnly: offline.settings.wifiOnly),
+    OfflineState.failed => (Icons.error_outline_rounded, text),
+    OfflineState.paused when d.waitingFor == null => (
+      Icons.pause_circle_outline_rounded,
+      text,
     ),
+    OfflineState.queued => (Icons.schedule_rounded, text),
+    OfflineState.retrying => (Icons.refresh_rounded, text),
+    _ when d.waitingFor == 'network' => (Icons.wifi_off_rounded, text),
+    _ => (Icons.hourglass_top_rounded, text),
   };
 }
 

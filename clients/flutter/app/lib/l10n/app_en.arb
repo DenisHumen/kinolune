@@ -1384,6 +1384,10 @@
   "@commonUndo": {
     "description": "Snack bar action that brings back what was just removed."
   },
+  "detailActionFailed": "That didn't work. Try again.",
+  "@detailActionFailed": {
+    "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
+  },
   "detailCastCrew": "Cast & Crew",
   "detailCollection": "Part of {name}",
   "@detailCollection": {
@@ -1559,6 +1563,10 @@
   "detailTranscodeTitle": "Transcode on the server",
   "@detailTranscodeTitle": {
     "description": "Long press on Play for an item of a media server (NET-013): title of the quality choice."
+  },
+  "detailWatched": "Watched",
+  "@detailWatched": {
+    "description": "DSN-038: label of the round watched button of a movie that is watched and cannot be unmarked."
   },
   "devicesAddBody": "Show a code here, then scan it or type it on the other device. Both must be on the same network.",
   "devicesAddTitle": "Add a device",
@@ -7499,10 +7507,6 @@
         "type": "int"
       }
     }
-  },
-  "showMore": "More",
-  "@showMore": {
-    "description": "UI-049: button on the show page that opens the menu of the show (watched marks)."
   },
   "showOrderAbsolute": "Absolute order",
   "@showOrderAbsolute": {

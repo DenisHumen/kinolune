@@ -664,11 +664,16 @@ class KButton extends StatefulWidget {
     this.primary = false,
     this.autofocus = false,
     this.focusNode,
+    this.expand = false,
   });
 
   final String label;
   final IconData? icon;
   final VoidCallback? onPressed;
+
+  /// Takes the width it is given, the label in the middle (DSN-038: the
+  /// main button of a phone's detail page).
+  final bool expand;
 
   /// Long press, right click, the menu key or holding OK on a remote
   /// (NET-013: more ways to play).
@@ -726,7 +731,12 @@ class _KButtonState extends State<KButton> {
           // TalkBack read "Play, Play").
           child: ExcludeSemantics(
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: widget.expand
+                  ? MainAxisSize.max
+                  : MainAxisSize.min,
+              mainAxisAlignment: widget.expand
+                  ? MainAxisAlignment.center
+                  : MainAxisAlignment.start,
               children: [
                 if (widget.icon != null) ...[
                   Icon(widget.icon, color: fg, size: d.type.callout + 6),

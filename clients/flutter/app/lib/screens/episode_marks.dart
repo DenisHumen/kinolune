@@ -84,6 +84,7 @@ Future<int> setEpisodesWatched(
     ], watched: watched);
   } catch (e) {
     debugPrint('Watched marks of ${items.length} items not saved: $e');
+    messenger?.showSnackBar(SnackBar(content: Text(l.detailActionFailed)));
     return 0;
   }
   final server = services.jellyfin;

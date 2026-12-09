@@ -2,16 +2,19 @@
 //
 // The buttons of a movie and a show page (DSN-038, the owner's note 8 of
 // 2026-12-09; Apple TV app): one row — the main «Смотреть» / «Продолжить»,
-// «Трейлер», round icon buttons «В избранное» and «Просмотрено» (and «На
-// телевизор» while a cast device is found) and «•••». The «•••» is the
-// UI-063 glass menu without a preview: under the button on a phone, a
-// tablet or a computer, a glass sheet in the middle of the screen on a TV.
-// Its sections, in the same order on every page: «Просмотр» («С начала»,
-// «Скачать»), «Серии» (episode order, «Скачать сезон»), «Медиатека»
-// (watched marks, «Исправить распознавание»), then the red «Удалить
-// сезон» / «Удалить» last. Nothing the two rows of buttons had is gone:
-// every action is a button of the row or an entry of the menu, with the
-// key it had (tests, the test catalog).
+// «Трейлер», round icon buttons «В избранное» and «Просмотрено» (on the
+// movie also «Скачать», and «На телевизор» while a cast device is found)
+// and «•••». On a phone the main button takes the whole width and the rest
+// is one row under it. The «•••» is the UI-063 glass menu without a
+// preview: under the button on a phone, a tablet or a computer, a glass
+// sheet in the middle of the screen on a TV. Its sections, in the same
+// order on every page: «Просмотр» («С начала»; the movie's download in
+// words while there is a copy; «На телевизор» on a phone), «Серии»
+// (episode order, «Скачать сезон»), «Медиатека» («Исправить
+// распознавание», then the watched marks), then the red «Удалить сезон» /
+// «Удалить» last. Nothing the two rows of buttons had is gone: every
+// action is a button of the row or an entry of the menu, with the key it
+// had (tests, the test catalog).
 
 import 'dart:async';
 
@@ -81,6 +84,25 @@ class DetailMenuSection {
 
   final String? title;
   final List<DetailMenuEntry> entries;
+}
+
+/// Runs [action] of a page's button; a failure is logged and shown as the
+/// usual snack («Не получилось…»). True when it went through.
+Future<bool> runDetailAction(
+  BuildContext context,
+  String what,
+  Future<void> Function() action,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final failed = context.l10n.detailActionFailed;
+  try {
+    await action();
+    return true;
+  } catch (e) {
+    debugPrint('$what failed: $e');
+    messenger?.showSnackBar(SnackBar(content: Text(failed)));
+    return false;
+  }
 }
 
 /// The global box of [context], where the menu of a button opens.
@@ -296,6 +318,45 @@ class OfflineRoundButton extends StatelessWidget {
   }
 }
 
+/// The entry of the movie's download in the «•••» menu while there is a
+/// copy (queued, downloading, paused, waiting, failed, done): its state in
+/// words as the note (OFF-13), so it reads on a TV too, where the round
+/// button has no tooltip. Null without a copy, for a local file or
+/// without the core.
+DetailMenuEntry? offlineMenuEntry(
+  BuildContext context,
+  LibraryItem item, {
+  List<MediaVersion> versions = const [],
+}) {
+  final offline = Services.read(context).offline;
+  if (offline == null || !offlineCapable(item)) return null;
+  final d = offline.stateOf(item.id);
+  if (d == null || d.state == OfflineState.cancelled) return null;
+  final (icon, note) = offlineItemLook(context, offline, item);
+  return DetailMenuEntry(
+    key: const ValueKey('detail-menu-download'),
+    icon: icon,
+    label: context.l10n.offlineDownload,
+    note: note,
+    onPick: () =>
+        offlineItemAction(context, offline, item, versions: versions),
+  );
+}
+
+/// Picks where to cast (the only device, else the picker) and runs
+/// [onPick] with it; [anchor] places the picker.
+Future<void> pickCastAndRun(
+  BuildContext context,
+  Rect? anchor,
+  Future<void> Function(CastDevice device, Rect? anchor) onPick,
+) async {
+  final c = CastController.instance;
+  final device = c.session == null && c.devices.length == 1
+      ? c.devices.single
+      : await pickCastDevice(context, c);
+  if (device != null) await onPick(device, anchor);
+}
+
 /// «На телевизор» as a round button of the row (PLAY-012), while a cast
 /// device is found.
 class CastRoundButton extends StatelessWidget {
@@ -313,22 +374,35 @@ class CastRoundButton extends StatelessWidget {
             ? Icons.cast_connected_rounded
             : Icons.cast_rounded,
         label: context.l10n.castDetailButton,
-        onPressed: () async {
-          final anchor = anchorOf(context);
-          final device = c.session == null && c.devices.length == 1
-              ? c.devices.single
-              : await pickCastDevice(context, c);
-          if (device != null) await onPick(device, anchor);
-        },
+        onPressed: () => pickCastAndRun(context, anchorOf(context), onPick),
       ),
     );
   }
 }
 
+/// «На телевизор» as an entry of the «•••» menu: on a phone, where the
+/// row has no room for it.
+DetailMenuEntry castMenuEntry(
+  BuildContext context,
+  Future<void> Function(CastDevice device, Rect? anchor) onPick,
+) {
+  final c = CastController.instance;
+  return DetailMenuEntry(
+    key: const ValueKey('detail-menu-cast'),
+    icon: c.session != null
+        ? Icons.cast_connected_rounded
+        : Icons.cast_rounded,
+    label: context.l10n.castDetailButton,
+    onPick: () => pickCastAndRun(context, null, onPick),
+  );
+}
+
 /// The row of a page's buttons: [primary] first, then the pill buttons of
 /// [secondary] («Трейлер»), then the round ones of [round] («•••» last).
-/// One row where it fits; on a phone the round buttons go on to a second
-/// line when the first is full.
+/// One row on a tablet, a computer and a TV (it wraps only when the window
+/// is too narrow). On a phone [primary] takes the whole width and the
+/// rest is one row under it (DSN-038: not two uneven rows); pass the
+/// primary button with `expand: d.isPhone`.
 class DetailActionRow extends StatelessWidget {
   const DetailActionRow({
     super.key,
@@ -345,6 +419,22 @@ class DetailActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final gap = d.isPhone ? 10.0 : 12.0;
+    if (d.isPhone) {
+      return Column(
+        key: const ValueKey('detail-actions'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (primary case final p?) ...[p, SizedBox(height: gap + 4)],
+          Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [...secondary, ...round],
+          ),
+        ],
+      );
+    }
     return Wrap(
       key: const ValueKey('detail-actions'),
       spacing: gap,
