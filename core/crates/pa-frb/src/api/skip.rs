@@ -74,6 +74,9 @@ pub struct CoreSkipSegment {
     /// For `import`: the sidecar file next to the video they were read
     /// from (its name); `None` when the app handed them over.
     pub provider_file: Option<String>,
+    /// The file plays an anime (BUG-084): the player says «опенинг» and
+    /// «эндинг» instead of «заставка» and «титры».
+    pub anime: bool,
 }
 
 /// Skip segments of one library.
@@ -114,6 +117,7 @@ impl CoreSkip {
             return Ok(Vec::new());
         };
         let conn = pa_library::open(&self.db).map_err(err)?;
+        let anime = skip::is_anime(&conn, file_id).map_err(err)?;
         Ok(skip::effective_segments(&conn, file_id)
             .map_err(err)?
             .into_iter()
@@ -130,6 +134,7 @@ impl CoreSkip {
                 confidence: s.confidence,
                 provider: s.provider.map(|p| p.as_str().to_owned()),
                 provider_file: s.provider_ref,
+                anime,
             })
             .collect())
     }

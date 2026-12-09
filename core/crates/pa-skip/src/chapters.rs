@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-//! Segments from chapter names: "Opening", "OP", "Intro", "Credits",
-//! "ED", "Recap", "Preview" and their Russian equivalents. Fansub and
-//! Blu-ray releases often mark them; generic names ("Chapter 3") say
-//! nothing and are ignored.
+//! Segments from chapter names: "Opening", "OP", "NCOP", "Intro",
+//! "Credits", "ED", "Recap", "Preview" and their Russian, Ukrainian and
+//! Japanese equivalents. Fansub and Blu-ray releases often mark them;
+//! generic names ("Chapter 3") say nothing and are ignored.
 
 use pa_library::skip::SkipKind;
 
@@ -28,7 +28,9 @@ const PHRASES: &[(SkipKind, &[&str])] = &[
         SkipKind::Intro,
         &[
             "op",
+            "ncop",
             "opening",
+            "opening song",
             "intro",
             "introduction",
             "title sequence",
@@ -42,13 +44,17 @@ const PHRASES: &[(SkipKind, &[&str])] = &[
             "опенинг",
             "интро",
             "начальные титры",
+            "опенінг",
+            "オープニング",
         ],
     ),
     (
         SkipKind::Credits,
         &[
             "ed",
+            "nced",
             "ending",
+            "ending song",
             "end credits",
             "end titles",
             "closing credits",
@@ -58,6 +64,9 @@ const PHRASES: &[(SkipKind, &[&str])] = &[
             "финальные титры",
             "конечные титры",
             "эндинг",
+            "ендінг",
+            "титри",
+            "エンディング",
         ],
     ),
     (
@@ -79,6 +88,8 @@ const PHRASES: &[(SkipKind, &[&str])] = &[
             "превью",
             "анонс",
             "в следующей серии",
+            "予告",
+            "次回予告",
         ],
     ),
 ];
@@ -169,6 +180,18 @@ mod tests {
         assert_eq!(kind_of("Заставка"), Some(SkipKind::Intro));
         assert_eq!(kind_of("Титры"), Some(SkipKind::Credits));
         assert_eq!(kind_of("Previously on..."), Some(SkipKind::Recap));
+        // Anime releases (BUG-084).
+        assert_eq!(kind_of("NCOP1"), Some(SkipKind::Intro));
+        assert_eq!(kind_of("OP1 「Song」"), Some(SkipKind::Intro));
+        assert_eq!(kind_of("Opening Song"), Some(SkipKind::Intro));
+        assert_eq!(kind_of("オープニング"), Some(SkipKind::Intro));
+        assert_eq!(kind_of("ED2"), Some(SkipKind::Credits));
+        assert_eq!(kind_of("Ending Song"), Some(SkipKind::Credits));
+        assert_eq!(kind_of("エンディング"), Some(SkipKind::Credits));
+        assert_eq!(kind_of("Опенинг"), Some(SkipKind::Intro));
+        assert_eq!(kind_of("Ендінг"), Some(SkipKind::Credits));
+        assert_eq!(kind_of("次回予告"), Some(SkipKind::Preview));
+        assert_eq!(kind_of("Edition"), None);
         assert_eq!(kind_of("Preview"), Some(SkipKind::Preview));
         assert_eq!(kind_of("Chapter 3"), None);
         assert_eq!(kind_of("Part A"), None);
