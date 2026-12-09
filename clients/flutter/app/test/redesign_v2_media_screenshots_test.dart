@@ -69,6 +69,12 @@ void main() {
         ),
       );
       await settle(t, 20);
+      if (ff == FormFactor.tv) {
+        // Into the content (the first row), not the top menu.
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+        await pressKey(t, LogicalKeyboardKey.arrowDown);
+        await settle(t, 6);
+      }
       await capture(t, 'list-$name');
       await done(t);
     });
@@ -88,6 +94,11 @@ void main() {
         ),
       );
       await settle(t, 20);
+      if (ff == FormFactor.tv) {
+        // The search field holds the focus, not the top menu.
+        await t.showKeyboard(find.byType(TextField));
+        await settle(t, 6);
+      }
       await capture(t, 'search-$name');
       await done(t);
     });

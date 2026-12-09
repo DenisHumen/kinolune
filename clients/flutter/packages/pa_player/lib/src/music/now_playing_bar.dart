@@ -577,7 +577,7 @@ class _TvPlateState extends State<_TvPlate> {
                         ? PaTokens.focusRing
                         : (widget.surface == null
                               ? PaTokens.glassStrong
-                              : const Color(0x00000000)),
+                              : Colors.transparent),
                     borderRadius: BorderRadius.circular(PaTokens.radius),
                   ),
                   child: Row(

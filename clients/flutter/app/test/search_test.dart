@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
+import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
 import 'package:kinolune/screens/search_model.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -214,6 +215,45 @@ void main() {
       );
       expect(find.text('Recent searches'), findsOneWidget);
     });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('history: a long query fits a phone at ${scale * 100}%', (
+        tester,
+      ) async {
+        setSurface(tester, const Size(390, 844), dpr: 2);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        const long =
+            'the lord of the rings the return of the king extended edition';
+        expect(long.length, greaterThanOrEqualTo(60));
+        final prefs = MemoryPreferences();
+        await prefs.write(Preferences.searchHistory, '["$long","orbit"]');
+        await tester.pumpWidget(
+          testApp(
+            await _services(prefs),
+            formFactor: FormFactor.phone,
+            section: Section.search,
+          ),
+        );
+        await settle(tester, 4);
+        // Cut with an ellipsis inside the page, the «×» still on screen.
+        final chip = tester.getRect(
+          find.byKey(const ValueKey('search-history-$long')),
+        );
+        expect(chip.right, lessThanOrEqualTo(390));
+        final remove = find.byTooltip('Remove “$long” from history');
+        expect(remove, findsOneWidget);
+        expect(tester.getRect(remove).right, lessThanOrEqualTo(chip.right));
+        expect(tester.takeException(), isNull);
+        await tester.tap(remove);
+        await settle(tester, 2);
+        expect(
+          find.byKey(const ValueKey('search-history-$long')),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey('search-history-orbit')), findsOne);
+      });
+    }
 
     testWidgets('history: submit saves, an entry searches, clear empties', (
       tester,

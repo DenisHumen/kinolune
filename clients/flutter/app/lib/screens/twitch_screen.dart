@@ -35,7 +35,7 @@ import '../twitch/twitch_models.dart';
 import '../twitch/twitch_service.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
-import 'library_grid_screen.dart' show FilterPill;
+import '../widgets/glass_pill.dart' show FilterPill;
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_browse.dart';
 import 'twitch/twitch_channel_screen.dart';
@@ -396,21 +396,24 @@ class _Pills extends StatelessWidget {
     final d = KDensity.of(context);
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      child: FocusTraversalGroup(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          padding: EdgeInsets.only(
-            left: d.pageInsets.left,
-            right: d.pageInsets.right,
-          ),
-          child: Row(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                children[i],
+      // One backdrop capture for the whole row of frosted chips.
+      child: BackdropGroup(
+        child: FocusTraversalGroup(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: EdgeInsets.only(
+              left: d.pageInsets.left,
+              right: d.pageInsets.right,
+            ),
+            child: Row(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  children[i],
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

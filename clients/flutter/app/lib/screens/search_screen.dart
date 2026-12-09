@@ -26,7 +26,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
-import 'library_grid_screen.dart' show GlassPillSurface;
+import '../widgets/glass_pill.dart' show FrostedSurface, GlassPillSurface;
 import 'music/music_pages.dart' show openAlbum, openArtist;
 import 'music/music_widgets.dart'
     show ArtistCard, TrackTile, albumArtist, albumRowHeight, albumTitle;
@@ -806,68 +806,136 @@ class _HistoryList extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              // DSN-030: recent searches are glass chips, one tap away.
-              Wrap(
-                spacing: 6,
-                runSpacing: 10,
-                children: [
-                  for (final q in entries)
-                    Row(
-                      key: ValueKey('search-history-$q'),
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        KFocusable(
-                          onActivate: () => onPick(q),
-                          radius: 999,
-                          light: false,
-                          focusScale: d.focusScaleButton,
-                          semanticLabel: q,
-                          builder: (context, focused) {
-                            final fg = GlassPillSurface.foreground(
-                              focused: focused,
-                              selected: false,
-                            );
-                            return GlassPillSurface(
-                              focused: focused,
-                              selected: false,
-                              padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.history, size: 18, color: fg),
-                                  const SizedBox(width: 8),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 280,
-                                    ),
-                                    child: ExcludeSemantics(
-                                      child: Text(
-                                        q,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(color: fg),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
+              // DSN-030: recent searches are glass chips, one tap away;
+              // the «×» sits inside the capsule. A long query is cut to
+              // the width of the page (a phone is 358 px wide here).
+              LayoutBuilder(
+                builder: (context, c) => BackdropGroup(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 10,
+                    children: [
+                      for (final q in entries)
+                        ConstrainedBox(
+                          key: ValueKey('search-history-$q'),
+                          constraints: BoxConstraints(maxWidth: c.maxWidth),
+                          child: _HistoryChip(
+                            query: q,
+                            onPick: () => onPick(q),
+                            onRemove: () => onRemove(q),
+                          ),
                         ),
-                        IconButton(
-                          tooltip: l.searchHistoryRemove(q),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => onRemove(q),
-                          icon: const Icon(Icons.close, size: 16),
-                        ),
-                      ],
-                    ),
-                ],
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A recent search: the query (tap to search again) and its «×» in one
+/// frosted capsule. Both are focusable on their own (the remote reaches
+/// the «×» with Right).
+class _HistoryChip extends StatelessWidget {
+  const _HistoryChip({
+    required this.query,
+    required this.onPick,
+    required this.onRemove,
+  });
+
+  final String query;
+  final VoidCallback onPick;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final l = context.l10n;
+    final theme = Theme.of(context);
+    return FrostedSurface(
+      borderRadius: BorderRadius.circular(999),
+      stroke: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: KFocusable(
+              onActivate: onPick,
+              radius: 999,
+              light: false,
+              focusScale: d.focusScaleButton,
+              semanticLabel: query,
+              builder: (context, focused) {
+                final fg = GlassPillSurface.foreground(
+                  focused: focused,
+                  selected: false,
+                );
+                return AnimatedContainer(
+                  duration: KMotion.focus,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                  decoration: BoxDecoration(
+                    color: focused ? KColors.focusFill : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.history, size: 18, color: fg),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 280),
+                          child: ExcludeSemantics(
+                            child: Text(
+                              query,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: fg,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          Tooltip(
+            message: l.searchHistoryRemove(query),
+            child: KFocusable(
+              onActivate: onRemove,
+              radius: 999,
+              light: false,
+              focusScale: d.focusScaleButton,
+              semanticLabel: l.searchHistoryRemove(query),
+              builder: (context, focused) => AnimatedContainer(
+                duration: KMotion.focus,
+                // 40 px: a comfortable target for a finger or a pointer.
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: focused ? KColors.focusFill : Colors.transparent,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.close,
+                  size: 16,
+                  color: GlassPillSurface.foreground(
+                    focused: focused,
+                    selected: false,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -7,18 +7,11 @@
 // v0 fallback (Rust core off) the filters are hidden.
 
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
-    show
-        PaAnimatedSwap,
-        PaGlass,
-        PaGlassLevel,
-        PaGlassMode,
-        PaGlassSchemeLevel,
-        PaGlassSettings;
+    show PaAnimatedSwap, PaGlass, PaGlassLevel;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -38,10 +31,13 @@ import '../widgets/card_preview.dart' show KItemPreview;
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/glass_pill.dart';
 import '../widgets/watched_art.dart';
 import 'library_item_menu.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'routes.dart';
+
+export '../widgets/glass_pill.dart' show FilterPill;
 
 /// How long a title counts as "new" after it was added.
 const newBadgeAge = Duration(days: 14);
@@ -116,12 +112,16 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
   /// The poster the remote rests on, for the TV plaque (DSN-030).
   final _selected = ValueNotifier<LibraryItem?>(null);
 
+  /// The plaque's title after a library change, until its page loads again.
+  LibraryItem? _pendingSelected;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _services = Services.of(context);
     if (_started) return;
     _started = true;
+    _scroll.addListener(_placePlaque);
     _badgeSub = _queries
         .badges(widget.kind)
         .listen((b) => setState(() => _badges = b));
@@ -156,6 +156,9 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _paged?.removeListener(_onPaged);
     _paged?.dispose();
     _pagedGeneration = -1;
+    // The TV plaque must not keep a title the new result may not have.
+    _selected.value = null;
+    _pendingSelected = null;
     _paged = PagedItems(_queries, _query)..addListener(_onPaged);
     _alphabet = const [];
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -170,10 +173,22 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     final gen = p.generation;
     if (gen != _pagedGeneration) {
       _pagedGeneration = gen;
+      _refreshSelected(p);
       unawaited(_loadIndex(p));
       if (_queries.supportsFilters) unawaited(_loadFacets());
     }
     setState(() {});
+  }
+
+  /// A library change: the plaque shows the fresh copy of its title, or
+  /// the first item while that title is not in a loaded page (it was
+  /// removed, or its page loads again when the grid builds it).
+  void _refreshSelected(PagedItems p) {
+    final sel = _selected.value ?? _pendingSelected;
+    if (sel == null) return;
+    final fresh = p.loaded(sel.id);
+    _selected.value = fresh;
+    _pendingSelected = fresh == null ? sel : null;
   }
 
   Future<void> _loadIndex(PagedItems p) async {
@@ -236,11 +251,39 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _paged?.dispose();
     _scroll.dispose();
     _selected.dispose();
+    _plaqueTop.dispose();
     super.dispose();
   }
 
   /// The TV plaque takes the right of the page (set in [build]).
   bool _plaque = false;
+
+  static const double _plaqueWidth = 280;
+  final _toolbarKey = GlobalKey();
+  final _stackKey = GlobalKey();
+
+  /// The plaque's top: under the filter chips, rising with them as the
+  /// page scrolls up to [_plaqueMinTop].
+  final _plaqueTop = ValueNotifier<double>(0);
+  double _plaqueMinTop = 0;
+
+  void _placePlaque() {
+    if (!mounted || !_plaque) return;
+    final stack = _stackKey.currentContext?.findRenderObject();
+    final bar = _toolbarKey.currentContext?.findRenderObject();
+    var top = _plaqueMinTop;
+    if (stack is RenderBox &&
+        bar is RenderBox &&
+        stack.attached &&
+        bar.attached &&
+        bar.hasSize) {
+      final bottom = bar
+          .localToGlobal(Offset(0, bar.size.height), ancestor: stack)
+          .dy;
+      if (bottom + 8 > top) top = bottom + 8;
+    }
+    _plaqueTop.value = top;
+  }
 
   CardGridDelegate _gridDelegate(KDensity d) => CardGridDelegate(
     // Beside the TV plaque the posters stay as many as they fit.
@@ -304,9 +347,18 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     _plaque = plaque;
     // The index is 24 px wide at 4 px from the edge: keep the grid clear of
     // it (it overlapped the last poster column on desktop).
-    final right = showIndex
+    final toolbarRight = showIndex
         ? d.pageInsets.right + 28
-        : (plaque ? d.gap + 8 : d.pageInsets.right);
+        : d.pageInsets.right;
+    // The plaque sits beside the posters only: the title and the filter
+    // chips above keep the whole width.
+    final right = plaque
+        ? d.pageInsets.right + _plaqueWidth + d.gap + 8
+        : toolbarRight;
+    if (plaque) {
+      _plaqueMinTop = d.safeTop(context) + 8;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _placePlaque());
+    }
 
     final scroll = CustomScrollView(
       controller: _scroll,
@@ -342,10 +394,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             padding: EdgeInsets.fromLTRB(
               d.pageInsets.left,
               0,
-              right,
+              toolbarRight,
               d.isTv ? 18 : 20,
             ),
             child: _Toolbar(
+              key: _toolbarKey,
               sort: _sort,
               onSort: _setSort,
               list: _list,
@@ -415,28 +468,27 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     );
 
     if (plaque) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      return Stack(
+        key: _stackKey,
         children: [
-          Expanded(child: scroll),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              0,
-              d.safeTop(context) + 8,
-              d.pageInsets.right,
-              d.pageInsets.bottom + 16,
+          Positioned.fill(child: scroll),
+          ValueListenableBuilder<double>(
+            valueListenable: _plaqueTop,
+            builder: (context, top, child) => Positioned(
+              top: top,
+              right: d.pageInsets.right,
+              bottom: d.pageInsets.bottom + 16,
+              width: _plaqueWidth,
+              child: child!,
             ),
-            child: SizedBox(
-              width: 280,
-              child: ValueListenableBuilder<LibraryItem?>(
-                valueListenable: _selected,
-                builder: (context, item, _) {
-                  final shown = item ?? paged?.itemAt(0);
-                  return shown == null
-                      ? const SizedBox.shrink()
-                      : PosterPlaque(item: shown);
-                },
-              ),
+            child: ValueListenableBuilder<LibraryItem?>(
+              valueListenable: _selected,
+              builder: (context, item, _) {
+                final shown = item ?? paged?.itemAt(0);
+                return shown == null
+                    ? const SizedBox.shrink()
+                    : PosterPlaque(item: shown);
+              },
             ),
           ),
         ],
@@ -468,6 +520,14 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     delegate: SliverChildBuilderDelegate((context, i) {
       final item = paged.itemAt(i);
       if (item == null) return const _LoadingPoster();
+      if (item.id == _pendingSelected?.id) {
+        // Its page is back after a library change: the plaque follows the
+        // poster that still holds the focus.
+        _pendingSelected = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _selected.value == null) _selected.value = item;
+        });
+      }
       final badge = _badges[item.id];
       return LayoutBuilder(
         builder: (context, c) => PosterCard(
@@ -517,6 +577,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 /// Sort, grid/list switch and filter chips.
 class _Toolbar extends StatelessWidget {
   const _Toolbar({
+    super.key,
     required this.sort,
     required this.onSort,
     required this.list,
@@ -634,41 +695,44 @@ class _Toolbar extends StatelessWidget {
     ];
     // The row is wider than the page on desktop: fade its right edge so it
     // reads as scrollable instead of cut off.
+    // One backdrop capture for the whole row of frosted chips.
     return FocusTraversalGroup(
-      child: ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (r) => const LinearGradient(
-          colors: [KColors.onArt, KColors.onArt, Colors.transparent],
-          stops: [0, 0.94, 1],
-        ).createShader(r),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.hardEdge,
-          child: Row(
-            children: [
-              _IconPill(
-                key: const ValueKey('layout-grid'),
-                icon: Icons.grid_view_rounded,
-                label: l.libraryViewGrid,
-                selected: !list,
-                onTap: () => onList(false),
-              ),
-              const SizedBox(width: 4),
-              _IconPill(
-                key: const ValueKey('layout-list'),
-                icon: Icons.view_list_rounded,
-                label: l.libraryViewList,
-                selected: list,
-                onTap: () => onList(true),
-              ),
-              const SizedBox(width: 12),
-              _SortButton(value: sort, onChanged: onSort),
-              if (filters && chips.isNotEmpty) ...[
-                const SizedBox(width: 16),
-                for (final c in chips) ...[c, const SizedBox(width: 8)],
-                const SizedBox(width: 24),
+      child: BackdropGroup(
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) => const LinearGradient(
+            colors: [KColors.onArt, KColors.onArt, Colors.transparent],
+            stops: [0, 0.94, 1],
+          ).createShader(r),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.hardEdge,
+            child: Row(
+              children: [
+                _IconPill(
+                  key: const ValueKey('layout-grid'),
+                  icon: Icons.grid_view_rounded,
+                  label: l.libraryViewGrid,
+                  selected: !list,
+                  onTap: () => onList(false),
+                ),
+                const SizedBox(width: 4),
+                _IconPill(
+                  key: const ValueKey('layout-list'),
+                  icon: Icons.view_list_rounded,
+                  label: l.libraryViewList,
+                  selected: list,
+                  onTap: () => onList(true),
+                ),
+                const SizedBox(width: 12),
+                _SortButton(value: sort, onChanged: onSort),
+                if (filters && chips.isNotEmpty) ...[
+                  const SizedBox(width: 16),
+                  for (final c in chips) ...[c, const SizedBox(width: 8)],
+                  const SizedBox(width: 24),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -783,7 +847,10 @@ class _SortButton extends StatelessWidget {
           '${_sortLabel(l, value.field)}, '
           '${value.descending ? l.librarySortDescending : l.librarySortAscending}',
         ),
-        selected: true,
+        // A button, not an active filter: the accent stays for the picked
+        // filters and tabs (DSN-028: one main accent per screen).
+        selected: false,
+        prominent: true,
         onTap: () => _open(context),
       ),
     );
@@ -1057,154 +1124,6 @@ class _LibraryKindSwitch extends StatelessWidget {
             onTap: () => shell?.select(Section.shows),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class FilterPill extends StatelessWidget {
-  const FilterPill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-    this.semanticLabel,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  /// Read by screen readers instead of [label].
-  final String? semanticLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    return KFocusable(
-      onActivate: onTap,
-      radius: 999,
-      light: false,
-      focusScale: d.focusScaleButton,
-      semanticLabel: semanticLabel ?? label,
-      builder: (context, focused) {
-        final fg = GlassPillSurface.foreground(
-          focused: focused,
-          selected: selected,
-        );
-        return GlassPillSurface(
-          focused: focused,
-          selected: selected,
-          padding: EdgeInsets.symmetric(
-            horizontal: d.isTv ? 16 : 14,
-            vertical: d.isTv ? 6 : 7,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: d.type.caption + 4, color: fg),
-                const SizedBox(width: 6),
-              ],
-              ExcludeSemantics(
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: d.type.caption + 1,
-                    color: fg,
-                    fontWeight: selected ? FontWeight.w600 : null,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// The capsule of a chip in redesign v2 (DSN-030): thin liquid glass at
-/// rest, the accent when selected, the focus fill under the pointer or
-/// the remote's focus. Filters, sort, tabs and toggles use it, so the
-/// chips of every page look alike ([FilterPill]).
-class GlassPillSurface extends StatelessWidget {
-  const GlassPillSurface({
-    super.key,
-    required this.focused,
-    required this.selected,
-    required this.padding,
-    required this.child,
-  });
-
-  final bool focused;
-  final bool selected;
-  final EdgeInsetsGeometry padding;
-  final Widget child;
-
-  /// Text and icon colour on the capsule.
-  static Color foreground({required bool focused, required bool selected}) =>
-      focused
-      ? KColors.focusLabel
-      : (selected ? KColors.onAccent : KColors.textSecondary);
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = BorderRadius.circular(999);
-    return FrostedSurface(
-      borderRadius: shape,
-      child: AnimatedContainer(
-        duration: KMotion.focus,
-        padding: padding,
-        decoration: BoxDecoration(
-          color: focused
-              ? KColors.focusFill
-              : (selected ? KColors.accent : Colors.transparent),
-          borderRadius: shape,
-        ),
-        child: child,
-      ),
-    );
-  }
-}
-
-/// Frosted glass for small controls with text (chips, the search field):
-/// the blur and tint of the `glass.<level>` tokens like [PaGlass], without
-/// its rim and sheen — on a 30 px chip they outweigh the label (and the
-/// contrast check reads them as the text colour). Opaque where [PaGlass] is
-/// (weak device, «Уменьшить прозрачность», high contrast).
-class FrostedSurface extends StatelessWidget {
-  const FrostedSurface({
-    super.key,
-    required this.borderRadius,
-    required this.child,
-    this.level = PaGlassLevel.thin,
-  });
-
-  final BorderRadius borderRadius;
-  final PaGlassLevel level;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = PaGlassSettings.schemeOf(context).level(level);
-    final opaque = PaGlassSettings.modeOf(context) == PaGlassMode.opaque;
-    final box = DecoratedBox(
-      decoration: BoxDecoration(
-        color: opaque ? t.fallback : t.tint,
-        borderRadius: borderRadius,
-      ),
-      child: child,
-    );
-    if (opaque) return box;
-    final sigma = PaGlass.sigmaOf(t.blur);
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-        child: box,
       ),
     );
   }

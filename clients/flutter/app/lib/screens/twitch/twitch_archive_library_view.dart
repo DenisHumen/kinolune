@@ -30,7 +30,7 @@ import '../../twitch/twitch_source_pick.dart' show twitchLinkedResume;
 import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../episode_row.dart';
-import '../library_grid_screen.dart' show FilterPill;
+import '../../widgets/glass_pill.dart' show FilterPill;
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_screens.dart' show archiveDuration;
 import 'twitch_saved_player.dart';

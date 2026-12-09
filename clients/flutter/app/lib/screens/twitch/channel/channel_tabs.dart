@@ -26,7 +26,7 @@ import '../../../twitch/twitch_service.dart';
 import '../../../widgets/artwork.dart';
 import '../../../widgets/cards.dart';
 import '../../../widgets/focusable.dart';
-import '../../library_grid_screen.dart' show FilterPill;
+import '../../../widgets/glass_pill.dart' show FilterPill;
 import '../../twitch_screen.dart' show formatScheduleTime;
 import '../twitch_play.dart';
 import '../twitch_widgets.dart';

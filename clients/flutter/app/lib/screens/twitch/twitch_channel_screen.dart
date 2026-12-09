@@ -24,7 +24,7 @@ import '../../twitch/twitch_service.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
-import '../library_grid_screen.dart' show FilterPill;
+import '../../widgets/glass_pill.dart' show FilterPill;
 import 'channel/channel_data.dart';
 import 'channel/channel_reminders.dart';
 import 'channel/channel_tabs.dart';

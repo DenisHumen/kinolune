@@ -24,7 +24,7 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
-import 'library_grid_screen.dart' show FilterPill;
+import '../widgets/glass_pill.dart' show FilterPill;
 import 'library_lists_ui.dart' show libraryListsOf;
 import 'music/music_pages.dart';
 import 'music/music_play.dart';
@@ -632,18 +632,21 @@ class _PillRow extends StatelessWidget {
     );
     return Padding(
       padding: EdgeInsets.only(bottom: d.isTv ? 12 : 16),
-      child: FocusTraversalGroup(
-        child: scroll
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: musicPagePadding(d),
-                child: row,
-              )
-            : Padding(
-                padding: musicPagePadding(d),
-                child: Align(alignment: Alignment.centerLeft, child: row),
-              ),
+      // One backdrop capture for the whole row of frosted chips.
+      child: BackdropGroup(
+        child: FocusTraversalGroup(
+          child: scroll
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  padding: musicPagePadding(d),
+                  child: row,
+                )
+              : Padding(
+                  padding: musicPagePadding(d),
+                  child: Align(alignment: Alignment.centerLeft, child: row),
+                ),
+        ),
       ),
     );
   }
