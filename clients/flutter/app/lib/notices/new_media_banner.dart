@@ -83,8 +83,8 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
   }
 
   @override
-  void didUpdateWidget(NoticeMediaBanner old) {
-    super.didUpdateWidget(old);
+  void didUpdateWidget(NoticeMediaBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
     // The feed posts the batch again with ratings, or with more titles.
     if (_index >= _count) _index = _count - 1;
     if (_index < 0) _index = 0;
@@ -326,7 +326,7 @@ class _MediaPage extends StatelessWidget {
     final theme = Theme.of(context);
     final d = KDensity.of(context);
     final item = media.item;
-    final artHeight = compact ? 116.0 : (tv ? 168.0 : 156.0);
+    final artHeight = compact ? 108.0 : (tv ? 136.0 : 140.0);
     final pad = tv ? 18.0 : 14.0;
     final overview = item.overview?.trim();
     final counts = _counts(l);
@@ -336,24 +336,43 @@ class _MediaPage extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Artwork(
-            url: item.backdropUrl ?? item.posterUrl,
-            seed: item.id,
-            style: ArtStyle.backdrop,
-          ),
-          // The art melts into the glass, the title reads on it.
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0, .45, 1],
-                colors: [
-                  KColors.sunken.withValues(alpha: .25),
-                  KColors.sunken.withValues(alpha: .05),
-                  KColors.sunken.withValues(alpha: .82),
-                ],
-              ),
+          // The art melts into the glass at the bottom (no hard edge), a
+          // scrim keeps the title on it readable.
+          ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (r) => LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: const [0, .62, 1],
+              colors: [
+                KColors.onArt,
+                KColors.onArt,
+                KColors.onArt.withValues(alpha: 0),
+              ],
+            ).createShader(r),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Artwork(
+                  url: item.backdropUrl ?? item.posterUrl,
+                  seed: item.id,
+                  style: ArtStyle.backdrop,
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0, .4, 1],
+                      colors: [
+                        KColors.sunken.withValues(alpha: .3),
+                        KColors.sunken.withValues(alpha: 0),
+                        KColors.sunken.withValues(alpha: .7),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
           Positioned(
@@ -388,6 +407,12 @@ class _MediaPage extends StatelessWidget {
                     color: KColors.onArt,
                     fontWeight: FontWeight.w700,
                     height: 1.15,
+                    shadows: [
+                      Shadow(
+                        color: KColors.sunken.withValues(alpha: .6),
+                        blurRadius: 10,
+                      ),
+                    ],
                   ),
                 ),
                 if (media.ratings.isNotEmpty) ...[
@@ -541,7 +566,8 @@ class _Label extends StatelessWidget {
 }
 
 /// A round glass arrow over the art (pointer and touch; the remote uses
-/// Left and Right on the page).
+/// Left and Right on the page). No tooltip: the card sits above the
+/// navigator's overlay.
 class _Arrow extends StatelessWidget {
   const _Arrow({
     super.key,
@@ -559,22 +585,19 @@ class _Arrow extends StatelessWidget {
     return ExcludeFocus(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Tooltip(
-          message: tooltip,
-          child: Semantics(
-            button: true,
-            label: tooltip,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: PaGlass(
-                level: PaGlassLevel.thin,
-                borderRadius: BorderRadius.circular(999),
-                child: SizedBox(
-                  width: 32,
-                  height: 32,
-                  child: Icon(icon, size: 22, color: KColors.onArt),
-                ),
+        child: Semantics(
+          button: true,
+          label: tooltip,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: PaGlass(
+              level: PaGlassLevel.thin,
+              borderRadius: BorderRadius.circular(999),
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: Icon(icon, size: 22, color: KColors.onArt),
               ),
             ),
           ),

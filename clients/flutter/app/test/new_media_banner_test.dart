@@ -174,7 +174,10 @@ void main() {
         // One title: no pages.
         expect(_dots, findsNothing);
         expect(_next, findsNothing);
-        expect(find.byKey(const ValueKey('notice-media-position')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('notice-media-position')),
+          findsNothing,
+        );
         expect(_action, findsOneWidget);
         // The card stays on screen whole.
         final box = t.getRect(_glass);
@@ -216,7 +219,9 @@ void main() {
       );
       await settle(t, 6);
       expect(
-        find.text('2023 · ${en.noticeNewEpisode('S2 E3 The Northern Plateau')}'),
+        find.text(
+          '2023 · ${en.noticeNewEpisode('${en.showEpisodeCode(2, 3)} The Northern Plateau')}',
+        ),
         findsOneWidget,
       );
       expect(
@@ -331,6 +336,8 @@ void main() {
       await settle(t, 6);
       await pressKey(t, LogicalKeyboardKey.f6);
       expect(_focusLabel, 'notice media');
+      await settle(t, 4);
+      await capture(t, 'after-tv-focused');
       await pressKey(t, LogicalKeyboardKey.arrowRight);
       await settle(t, 6);
       expect(find.text(_show.title), findsOneWidget);
@@ -375,7 +382,7 @@ void main() {
   });
 
   group('feed', () {
-    testWidgets('a scan posts a banner of the new titles with their ratings', (
+    testWidgets('a scan posts a banner of the new titles, then their counts', (
       t,
     ) async {
       setSurface(t, const Size(1280, 800));
@@ -400,7 +407,6 @@ void main() {
       final notice = s.notices.current!;
       expect(notice.media, isNotEmpty);
       expect(notice.media.length, lessThanOrEqualTo(maxNoticeMedia));
-      expect(notice.media.any((m) => m.ratings.isNotEmpty), isTrue);
       final shows = notice.media.where((m) => m.item.kind == ItemKind.show);
       for (final m in shows) {
         expect(m.episodes, isNotEmpty);

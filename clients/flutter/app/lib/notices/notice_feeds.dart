@@ -290,8 +290,11 @@ class NoticeFeeds {
             episodes: eps,
             onOpen: switch (shows[showId]) {
               null => null,
-              final show when eps.length == 1 =>
-                (ctx) => openItem(ctx, eps.single, show: show),
+              final show when eps.length == 1 => (ctx) => openItem(
+                ctx,
+                eps.single,
+                show: show,
+              ),
               final show => (ctx) => openItem(ctx, show),
             },
           ),

@@ -513,7 +513,10 @@ class _NoticeCardState extends State<_NoticeCard> {
                 const SizedBox(width: 8),
                 Expanded(
                   flex: 2,
-                  child: Align(alignment: Alignment.centerRight, child: buttons),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: buttons,
+                  ),
                 ),
               ],
             ),
