@@ -20,6 +20,43 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneKeychainSecrets") {
       KeychainSecrets.shared.attach(registrar.messenger())
     }
+    // DSN-031: the system «Reduce Transparency» flag for the glass.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "KinoluneTransparency") {
+      SystemTransparency.shared.attach(registrar.messenger())
+    }
+  }
+}
+
+/// DSN-031 (ADR-0232 №5): Settings → Accessibility → Display & Text Size →
+/// «Reduce Transparency» on the channel `app.kinolune/transparency`
+/// (lib/platform/system_transparency.dart): `get` answers the flag,
+/// `changed` sends a new one while the app runs.
+final class SystemTransparency: NSObject {
+  static let shared = SystemTransparency()
+
+  private var channel: FlutterMethodChannel?
+  private var observer: NSObjectProtocol?
+
+  func attach(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "app.kinolune/transparency", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "get" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(UIAccessibility.isReduceTransparencyEnabled)
+    }
+    self.channel = channel
+    if observer == nil {
+      observer = NotificationCenter.default.addObserver(
+        forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification,
+        object: nil, queue: .main
+      ) { [weak self] _ in
+        self?.channel?.invokeMethod(
+          "changed", arguments: UIAccessibility.isReduceTransparencyEnabled)
+      }
+    }
   }
 }
 

@@ -19,6 +19,7 @@ import 'package:kinolune/network/network_controller.dart';
 import 'package:kinolune/notices/notifier.dart';
 import 'package:kinolune/offline/offline_downloads.dart' show OfflineController;
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/platform/system_transparency.dart';
 import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/screens/settings_screen.dart' show SettingsGroup;
 import 'package:kinolune/services/app_services.dart';
@@ -158,6 +159,8 @@ Future<AppServices> demoServices({
   // BUG-096: the device folder and the app's folder in «Files» (iOS).
   Future<String> Function()? deviceFolder,
   bool filesAppFolder = false,
+  // DSN-031: the system «reduce transparency» flag, when a test fakes it.
+  SystemTransparency? systemTransparency,
 }) async {
   library ??= empty
       ? FakeLibrary(scanStepDelay: Duration.zero)
@@ -217,6 +220,7 @@ Future<AppServices> demoServices({
     liveUploadLink: liveUploadLink,
     offline: offline,
     notifier: notifier,
+    systemTransparency: systemTransparency,
   );
   await s.init();
   if (advancedSettings) await s.setShowAdvancedSettings(true);

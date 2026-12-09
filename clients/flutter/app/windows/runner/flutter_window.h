@@ -39,6 +39,14 @@ class FlutterWindow : public Win32Window {
       links_channel_;
   // Arguments Dart has not taken yet (it was not listening).
   std::vector<std::string> pending_links_;
+
+  // DSN-031: the system "Transparency effects" switch for Dart
+  // (`app.kinolune/transparency`): `get`, and `changed` when it flips.
+  void CheckTransparency();
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      transparency_channel_;
+  // The value Dart has last got: true when transparency effects are off.
+  bool reduce_transparency_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
