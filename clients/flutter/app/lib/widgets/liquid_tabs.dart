@@ -93,6 +93,12 @@ class LiquidTabsState extends State<LiquidTabs>
   Rect? _fromRect;
   bool _crossFade = false;
 
+  /// The cross-fade (Reduce Motion): the bubbles fading out with their
+  /// opacity when it began, and the opacity the new one starts from — a
+  /// switch during a fade picks every bubble up where it is, nothing pops.
+  List<(Rect, double)> _fadeOut = const [];
+  double _fadeInFrom = 0;
+
   /// The bubble as last painted (where a new travel starts from).
   Rect? _shown;
 
@@ -113,6 +119,8 @@ class LiquidTabsState extends State<LiquidTabs>
     final next = _selected;
     if (next == _to) return;
     final from = _to;
+    // The bubble as it is drawn at this moment (mid-travel or mid-fade).
+    final now = _frame();
     _to = next;
     if (from == null || next == null || _shown == null) {
       _fromRect = null;
@@ -122,6 +130,20 @@ class LiquidTabsState extends State<LiquidTabs>
     _fromRect = _shown;
     _jumps = (next - from).abs();
     _crossFade = PaMotion.of(context).reduceMotion;
+    if (_crossFade) {
+      final target = _rectOf(next);
+      final out = <(Rect, double)>[];
+      var start = 0.0;
+      for (final (r, o) in now) {
+        if (r == target) {
+          start = math.max(start, o);
+        } else if (o > 0) {
+          out.add((r, o));
+        }
+      }
+      _fadeOut = out;
+      _fadeInFrom = start;
+    }
     _anim.duration = _crossFade ? LiquidTabs.fade : LiquidTabs.travel;
     _anim.forward(from: 0);
   }
@@ -172,8 +194,13 @@ class LiquidTabsState extends State<LiquidTabs>
       return [(to, 1)];
     }
     if (_crossFade) {
-      _shown = to;
-      return [(from, 1 - t), (to, t)];
+      final frame = [
+        for (final (r, o) in _fadeOut) (r, o * (1 - t)),
+        (to, _fadeInFrom + (1 - _fadeInFrom) * t),
+      ];
+      // A travel that interrupts the fade starts from the clearest bubble.
+      _shown = frame.reduce((a, b) => b.$2 >= a.$2 ? b : a).$1;
+      return frame;
     }
     final seconds = t * LiquidTabs.travel.inMicroseconds / 1e6;
     final r = LiquidBubble.at(from, to, seconds, jumps: _jumps);

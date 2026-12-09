@@ -34,6 +34,7 @@ import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/long_press_menu.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
+import '../../widgets/liquid_tabs.dart';
 import 'twitch_channel_screen.dart';
 import 'twitch_follow.dart';
 import 'twitch_play.dart';
@@ -545,30 +546,33 @@ class _TwitchCategoryStreamsState extends State<TwitchCategoryStreams> {
           padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
           child: Row(
             children: [
-              FilterPill(
-                key: ValueKey('twitch-language-$ui'),
-                label: twitchLanguageName(ui),
-                icon: Icons.translate,
-                selected: current == ui,
-                onTap: () => _setLanguage(ui),
+              // One language at a time: the liquid tabs (DSN-039); «Другой
+              // язык» next to them is a menu, not a tab.
+              LiquidTabs(
+                children: [
+                  LiquidTab(
+                    key: ValueKey('twitch-language-$ui'),
+                    label: twitchLanguageName(ui),
+                    icon: Icons.translate,
+                    selected: current == ui,
+                    onTap: () => _setLanguage(ui),
+                  ),
+                  LiquidTab(
+                    key: const ValueKey('twitch-language-all'),
+                    label: l.twitchLanguageAll,
+                    icon: Icons.public,
+                    selected: current == null,
+                    onTap: () => _setLanguage(null),
+                  ),
+                  if (other != null)
+                    LiquidTab(
+                      key: ValueKey('twitch-language-$other'),
+                      label: twitchLanguageName(other),
+                      selected: true,
+                      onTap: () {},
+                    ),
+                ],
               ),
-              const SizedBox(width: 8),
-              FilterPill(
-                key: const ValueKey('twitch-language-all'),
-                label: l.twitchLanguageAll,
-                icon: Icons.public,
-                selected: current == null,
-                onTap: () => _setLanguage(null),
-              ),
-              if (other != null) ...[
-                const SizedBox(width: 8),
-                FilterPill(
-                  key: ValueKey('twitch-language-$other'),
-                  label: twitchLanguageName(other),
-                  selected: true,
-                  onTap: () {},
-                ),
-              ],
               const SizedBox(width: 8),
               PopupMenuButton<String>(
                 key: const ValueKey('twitch-language-other'),

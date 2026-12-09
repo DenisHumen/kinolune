@@ -923,45 +923,52 @@ class _ChannelsTabState extends State<_ChannelsTab> {
       children: [
         _Pills(
           children: [
-            FilterPill(
-              key: const ValueKey('twitch-channels-favorites'),
-              label: l.twitchFavorites,
-              icon: Icons.star_outline,
-              selected: !following,
-              onTap: () => setState(() => _following = false),
+            LiquidTabs(
+              children: [
+                LiquidTab(
+                  key: const ValueKey('twitch-channels-favorites'),
+                  label: l.twitchFavorites,
+                  icon: Icons.star_outline,
+                  selected: !following,
+                  onTap: () => setState(() => _following = false),
+                ),
+                if (signedIn || twitch.canSignIn)
+                  LiquidTab(
+                    key: const ValueKey('twitch-channels-following'),
+                    label: l.twitchFollowing,
+                    icon: Icons.people_outline,
+                    selected: following,
+                    onTap: () async {
+                      if (!signedIn) {
+                        await showTwitchSignIn(context);
+                        if (twitch.account == null) return;
+                      }
+                      setState(() {
+                        _following = true;
+                        _loadFollowing();
+                      });
+                    },
+                  ),
+              ],
             ),
-            if (signedIn || twitch.canSignIn)
-              FilterPill(
-                key: const ValueKey('twitch-channels-following'),
-                label: l.twitchFollowing,
-                icon: Icons.people_outline,
-                selected: following,
-                onTap: () async {
-                  if (!signedIn) {
-                    await showTwitchSignIn(context);
-                    if (twitch.account == null) return;
-                  }
-                  setState(() {
-                    _following = true;
-                    _loadFollowing();
-                  });
-                },
-              ),
-            const SizedBox(width: 8),
-            for (final (f, label) in [
-              (TwitchFavoriteFilter.all, l.twitchFilterAll),
-              (TwitchFavoriteFilter.live, l.twitchFilterLive),
-              (TwitchFavoriteFilter.offline, l.twitchFilterOffline),
-            ])
-              FilterPill(
-                key: ValueKey('twitch-filter-${f.name}'),
-                label: label,
-                selected: twitch.filter == f,
-                onTap: () async {
-                  await twitch.setFilter(f);
-                  if (following) setState(_loadFollowing);
-                },
-              ),
+            LiquidTabs(
+              children: [
+                for (final (f, label) in [
+                  (TwitchFavoriteFilter.all, l.twitchFilterAll),
+                  (TwitchFavoriteFilter.live, l.twitchFilterLive),
+                  (TwitchFavoriteFilter.offline, l.twitchFilterOffline),
+                ])
+                  LiquidTab(
+                    key: ValueKey('twitch-filter-${f.name}'),
+                    label: label,
+                    selected: twitch.filter == f,
+                    onTap: () async {
+                      await twitch.setFilter(f);
+                      if (following) setState(_loadFollowing);
+                    },
+                  ),
+              ],
+            ),
             PopupMenuButton<TwitchFavoriteSort>(
               key: const ValueKey('twitch-sort'),
               tooltip: l.twitchSort,

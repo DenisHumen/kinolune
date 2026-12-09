@@ -206,6 +206,61 @@ void main() {
     expect(s.debugFrame, [(tab3, 1.0)]);
   });
 
+  testWidgets('Reduce Motion: a second switch mid-fade does not pop', (
+    t,
+  ) async {
+    setSurface(t, const Size(900, 300));
+    await t.pumpWidget(_harness(const _Tabs(), reduceMotion: true));
+    await t.pump();
+    final s = _state(t);
+    final tab0 = s.debugTabRect(0)!;
+    final tab1 = s.debugTabRect(1)!;
+    final tab2 = s.debugTabRect(2)!;
+
+    // A → B, then B → C half-way through the fade.
+    await t.tap(find.byKey(const ValueKey('tab-1')));
+    await t.pump();
+    await t.pump(LiquidTabs.fade ~/ 2);
+    final mid = {for (final (r, o) in s.debugFrame) r: o};
+    await t.tap(find.byKey(const ValueKey('tab-2')));
+    await t.pump();
+    // Right after the second tap every bubble is where it was: the half
+    // faded A and B go on fading from there, C starts from nothing.
+    final f = {for (final (r, o) in s.debugFrame) r: o};
+    expect(f[tab0], closeTo(mid[tab0]!, .1));
+    expect(f[tab1], closeTo(mid[tab1]!, .1));
+    expect(f[tab2] ?? 0, lessThan(.1));
+    for (final o in f.values) {
+      expect(o, lessThan(.7));
+    }
+
+    await t.pump(LiquidTabs.fade);
+    expect(s.debugFrame, [(tab2, 1.0)]);
+  });
+
+  testWidgets('Reduce Motion: back to the fading tab picks it up', (t) async {
+    setSurface(t, const Size(900, 300));
+    await t.pumpWidget(_harness(const _Tabs(), reduceMotion: true));
+    await t.pump();
+    final s = _state(t);
+    final tab0 = s.debugTabRect(0)!;
+    final tab1 = s.debugTabRect(1)!;
+
+    await t.tap(find.byKey(const ValueKey('tab-1')));
+    await t.pump();
+    await t.pump(LiquidTabs.fade ~/ 2);
+    final mid = {for (final (r, o) in s.debugFrame) r: o};
+    await t.tap(find.byKey(const ValueKey('tab-0')));
+    await t.pump();
+    final f = {for (final (r, o) in s.debugFrame) r: o};
+    // A is still half there and grows back from it, B fades out from it.
+    expect(f[tab0], closeTo(mid[tab0]!, .1));
+    expect(f[tab1], closeTo(mid[tab1]!, .1));
+
+    await t.pump(LiquidTabs.fade);
+    expect(s.debugFrame, [(tab0, 1.0)]);
+  });
+
   testWidgets('TV: the D-pad moves the focus, OK moves the bubble', (t) async {
     setSurface(t, const Size(960, 540), dpr: 2);
     await t.pumpWidget(_harness(const _Tabs(), ff: FormFactor.tv));

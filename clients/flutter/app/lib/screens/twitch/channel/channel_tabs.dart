@@ -590,13 +590,17 @@ class ChannelClipsTab extends StatelessWidget {
       children: [
         ChannelPills(
           children: [
-            for (final p in TwitchClipPeriod.values)
-              FilterPill(
-                key: ValueKey('twitch-clips-period-${p.name}'),
-                label: clipPeriodLabel(l, p),
-                selected: data.clipPeriod == p,
-                onTap: () => data.setClipPeriod(p),
-              ),
+            LiquidTabs(
+              children: [
+                for (final p in TwitchClipPeriod.values)
+                  LiquidTab(
+                    key: ValueKey('twitch-clips-period-${p.name}'),
+                    label: clipPeriodLabel(l, p),
+                    selected: data.clipPeriod == p,
+                    onTap: () => data.setClipPeriod(p),
+                  ),
+              ],
+            ),
           ],
         ),
         if (clips == null)
