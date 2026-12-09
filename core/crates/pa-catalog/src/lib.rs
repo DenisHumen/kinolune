@@ -175,7 +175,7 @@ pub mod watch;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pa_library::rusqlite::Connection;
 
@@ -216,6 +216,7 @@ pub use music_metadata::{
     MusicArtistInfo, MusicMetadataOptions, MusicMetadataReport, MusicProviders,
 };
 pub use pa_anime_mappings;
+pub use pa_library::RepairReport;
 pub use pa_library::fingerprints::Ed2kPolicy;
 pub use pa_library::profiles::{
     Certification, FolderAccess, PinAttempts, Profile, ProfileSettings,
@@ -283,7 +284,24 @@ pub struct Catalog {
     folder_sync: Mutex<()>,
     /// The connection to the sync folder kept between rounds (SYNC-014).
     folder_vfs: Mutex<folder_probe::FolderVfs>,
+    /// When the database was last checked for damage and last repaired
+    /// while open (BUG-076, [`Catalog::check_integrity`]).
+    integrity: Mutex<Integrity>,
 }
+
+/// State of [`Catalog::check_integrity`].
+#[derive(Debug)]
+struct Integrity {
+    checked: Instant,
+    repaired: Option<Instant>,
+}
+
+/// How often the open database is checked for damage (BUG-076).
+pub const INTEGRITY_CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// The shortest time between two repairs of the open database: a damage
+/// the repair cannot fix must not turn into a repair loop.
+const MIN_REPAIR_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 impl Catalog {
     /// Opens (creating and migrating) the library database at `path`.
@@ -302,20 +320,7 @@ impl Catalog {
         // (BUG-076); the next scan recomputes what was lost.
         let (conn, repair) = pa_library::open_repairing(&path)?;
         if let Some(r) = &repair {
-            let damaged: Vec<&str> = r
-                .tables
-                .iter()
-                .filter(|t| t.damaged)
-                .map(|t| t.name.as_str())
-                .collect();
-            tracing::warn!(
-                target: "pa_catalog::repair",
-                problems = ?r.problems,
-                kept = %r.kept.display(),
-                damaged = ?damaged,
-                orphans_dropped = r.orphans_dropped,
-                "library database was damaged and is rebuilt; the damaged file is kept"
-            );
+            log_repair(r, "on open");
         }
         Ok(Self {
             path,
@@ -329,7 +334,67 @@ impl Catalog {
             personal: Mutex::new(personal::PersonalSession::default()),
             folder_sync: Mutex::new(()),
             folder_vfs: Mutex::new(folder_probe::FolderVfs::default()),
+            // `open_repairing` has just checked it.
+            integrity: Mutex::new(Integrity {
+                checked: Instant::now(),
+                repaired: None,
+            }),
         })
+    }
+
+    /// Checks the open database for damage (`PRAGMA quick_check`, on a
+    /// connection of its own) and repairs it in place if it is damaged
+    /// (BUG-076, [`pa_library::repair_open`]): the damaged file is kept as
+    /// `<name>.corrupt-<unix ms>`, the readable rows come over, the next
+    /// scan recomputes what was lost. Returns the report of the repair.
+    ///
+    /// Without `force` the check runs only when the last one is
+    /// [`INTEGRITY_CHECK_INTERVAL`] old (scans call it so; the app may call
+    /// it as often as it likes). With `force` (a call failed with
+    /// [`Error::is_corrupt`]) it runs now, but a repair is not repeated
+    /// within ten minutes of the last one.
+    ///
+    /// Do not call it while holding the scan lock: a running scan is
+    /// waited for.
+    pub fn check_integrity(&self, force: bool) -> Result<Option<RepairReport>, Error> {
+        {
+            let mut state = self.integrity.lock().unwrap_or_else(|e| e.into_inner());
+            if !force && state.checked.elapsed() < INTEGRITY_CHECK_INTERVAL {
+                return Ok(None);
+            }
+            if force
+                && state
+                    .repaired
+                    .is_some_and(|t| t.elapsed() < MIN_REPAIR_INTERVAL)
+            {
+                return Ok(None);
+            }
+            state.checked = Instant::now();
+        }
+        let problems = pa_library::file_problems(&self.path);
+        if problems.is_empty() {
+            tracing::info!(target: "pa_catalog::repair", force, "library database checked: ok");
+            return Ok(None);
+        }
+        tracing::warn!(target: "pa_catalog::repair", ?problems, "library database is damaged");
+        // No scan writes while the file is rebuilt; queries wait on `conn`.
+        let _serial = self.scan_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut conn = self.lock();
+        let report = pa_library::repair_open(&mut conn, &self.path, problems);
+        drop(conn);
+        self.integrity
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .repaired = Some(Instant::now());
+        let report = report.inspect_err(|e| {
+            tracing::error!(
+                target: "pa_catalog::repair",
+                "library database could not be repaired while open (the next start tries again): {e}"
+            );
+        })?;
+        *self.index.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        log_repair(&report, "while open");
+        Ok(Some(report))
     }
 
     /// Path of the database file.
@@ -362,6 +427,26 @@ impl Catalog {
         // (transactions roll back on drop), so a poisoned lock is usable.
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// The diagnostics line of a repair (CORE-016): what was damaged and where
+/// the damaged file is kept.
+fn log_repair(r: &RepairReport, when: &str) {
+    let damaged: Vec<&str> = r
+        .tables
+        .iter()
+        .filter(|t| t.damaged)
+        .map(|t| t.name.as_str())
+        .collect();
+    tracing::warn!(
+        target: "pa_catalog::repair",
+        when,
+        problems = ?r.problems,
+        kept = %r.kept.display(),
+        damaged = ?damaged,
+        orphans_dropped = r.orphans_dropped,
+        "library database was damaged and is rebuilt; the damaged file is kept"
+    );
 }
 
 /// `true` if the file at `path` is a `pa_library` v0 database.

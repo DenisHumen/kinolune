@@ -49,7 +49,10 @@ use std::path::Path;
 use std::time::Duration;
 
 pub use migrations::{MIGRATIONS, MigrationFile};
-pub use repair::{RepairReport, open_repairing, quick_check};
+pub use repair::{
+    RepairReport, file_problems, open_repairing, pre_migration_copy, quick_check, repair_file,
+    repair_open, restore_pre_migration,
+};
 pub use rusqlite;
 
 use rusqlite::{Connection, OpenFlags};

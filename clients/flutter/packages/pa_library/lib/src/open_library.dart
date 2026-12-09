@@ -4,7 +4,12 @@ import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
-import 'package:pa_core/pa_core.dart' show CoreV0Source;
+import 'package:pa_core/pa_core.dart'
+    show
+        CoreRepairMode,
+        CoreV0Source,
+        libraryHasPreMigrationCopy,
+        repairLibraryFile;
 import 'package:path/path.dart' as p;
 
 import 'library.dart';
@@ -127,6 +132,8 @@ Future<OpenedLibrary> openAppLibrary(
     lib.musicMetadata = true;
     // UI-057: when the next episodes of ongoing shows air.
     lib.airingRefresh = true;
+    // BUG-076: the daily check of the database for damage.
+    lib.integrityChecks = true;
     final report = await lib.importLegacyV0(v0Path);
     return OpenedLibrary._(
       lib,
@@ -155,6 +162,56 @@ Future<OpenedLibrary> openAppLibrary(
       fallbackReason: e,
     );
   }
+}
+
+/// How «Восстановить» on «Не удалось открыть медиатеку» repairs the core
+/// database (BUG-078).
+enum LibraryRepairMode {
+  /// Rebuild it from what is readable; the old file is kept next to it.
+  rebuild,
+
+  /// Put back the copy made before the last update's migrations; changes
+  /// made since then are lost, the current file is kept next to it.
+  preMigrationCopy,
+}
+
+/// True when «Восстановить» can offer [LibraryRepairMode.preMigrationCopy]:
+/// a readable copy of the core database from before the last migrations is
+/// in [dataDir]. False when the native core cannot be loaded.
+Future<bool> canRestorePreMigrationCopy(
+  String dataDir, {
+  ExternalLibrary? externalLibrary,
+}) async {
+  try {
+    await RustLibrary.ensureInitialized(externalLibrary: externalLibrary);
+    return await libraryHasPreMigrationCopy(
+      path: p.join(dataDir, coreDbFileName),
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+/// «Восстановить» (BUG-078, BUG-076): repairs the core database in
+/// [dataDir] while it is not open. Nothing is deleted; returns the path of
+/// the old file kept next to the database. Open the library again
+/// afterwards ([openAppLibrary]); its first scan recomputes what the
+/// repair lost. Throws when the core cannot be loaded or there is nothing
+/// to repair.
+Future<String> repairAppLibrary(
+  String dataDir,
+  LibraryRepairMode mode, {
+  ExternalLibrary? externalLibrary,
+}) async {
+  await RustLibrary.ensureInitialized(externalLibrary: externalLibrary);
+  final summary = await repairLibraryFile(
+    path: p.join(dataDir, coreDbFileName),
+    mode: switch (mode) {
+      LibraryRepairMode.rebuild => CoreRepairMode.rebuild,
+      LibraryRepairMode.preMigrationCopy => CoreRepairMode.preMigrationCopy,
+    },
+  );
+  return summary.keptPath;
 }
 
 Future<Library> _openV0(String v0Path) async {

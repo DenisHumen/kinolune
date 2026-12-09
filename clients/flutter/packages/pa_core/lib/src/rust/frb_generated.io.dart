@@ -964,6 +964,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreRemoteInput dco_decode_box_autoadd_core_remote_input(dynamic raw);
 
   @protected
+  CoreRepairSummary dco_decode_box_autoadd_core_repair_summary(dynamic raw);
+
+  @protected
   CoreResumeHint dco_decode_box_autoadd_core_resume_hint(dynamic raw);
 
   @protected
@@ -1598,6 +1601,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreRenameTarget dco_decode_core_rename_target(dynamic raw);
+
+  @protected
+  CoreRepairMode dco_decode_core_repair_mode(dynamic raw);
+
+  @protected
+  CoreRepairSummary dco_decode_core_repair_summary(dynamic raw);
 
   @protected
   CoreReplayChunk dco_decode_core_replay_chunk(dynamic raw);
@@ -2586,6 +2595,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreRemoteInput? dco_decode_opt_box_autoadd_core_remote_input(dynamic raw);
+
+  @protected
+  CoreRepairSummary? dco_decode_opt_box_autoadd_core_repair_summary(
+    dynamic raw,
+  );
 
   @protected
   CoreResumeHint? dco_decode_opt_box_autoadd_core_resume_hint(dynamic raw);
@@ -3643,6 +3657,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreRepairSummary sse_decode_box_autoadd_core_repair_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreResumeHint sse_decode_box_autoadd_core_resume_hint(
     SseDeserializer deserializer,
   );
@@ -4441,6 +4460,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreRenameTarget sse_decode_core_rename_target(SseDeserializer deserializer);
+
+  @protected
+  CoreRepairMode sse_decode_core_repair_mode(SseDeserializer deserializer);
+
+  @protected
+  CoreRepairSummary sse_decode_core_repair_summary(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreReplayChunk sse_decode_core_replay_chunk(SseDeserializer deserializer);
@@ -5821,6 +5848,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreRepairSummary? sse_decode_opt_box_autoadd_core_repair_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreResumeHint? sse_decode_opt_box_autoadd_core_resume_hint(
     SseDeserializer deserializer,
   );
@@ -7091,6 +7123,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_core_repair_summary(
+    CoreRepairSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_core_resume_hint(
     CoreResumeHint self,
     SseSerializer serializer,
@@ -8179,6 +8217,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_rename_target(
     CoreRenameTarget self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_repair_mode(
+    CoreRepairMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_repair_summary(
+    CoreRepairSummary self,
     SseSerializer serializer,
   );
 
@@ -9973,6 +10023,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_remote_input(
     CoreRemoteInput? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_repair_summary(
+    CoreRepairSummary? self,
     SseSerializer serializer,
   );
 

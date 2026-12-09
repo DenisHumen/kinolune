@@ -30,12 +30,29 @@ import 'trailers.dart';
 import 'twitch_sources.dart';
 import 'watch_marks.dart';
 
-// These functions are ignored because they are not marked as `pub`: `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed`, `small`, `twitch_vod_key`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
 Future<bool> isLegacyV0Library({required String path}) =>
     RustLib.instance.api.crateApiLibraryIsLegacyV0Library(path: path);
+
+/// `true` if a readable copy of the database at `path` from before the
+/// last migrations is there (BUG-078: «Восстановить» can offer it).
+Future<bool> libraryHasPreMigrationCopy({required String path}) =>
+    RustLib.instance.api.crateApiLibraryLibraryHasPreMigrationCopy(path: path);
+
+/// «Восстановить» on «Не удалось открыть медиатеку» (BUG-078): repairs the
+/// database at `path`, which must not be open. Nothing is deleted: the old
+/// file stays next to the database. Open the library again afterwards; the
+/// next scan recomputes what the repair lost.
+Future<CoreRepairSummary> repairLibraryFile({
+  required String path,
+  required CoreRepairMode mode,
+}) => RustLib.instance.api.crateApiLibraryRepairLibraryFile(
+  path: path,
+  mode: mode,
+);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreLibrary>>
 abstract class CoreLibrary implements RustOpaqueInterface {
@@ -126,6 +143,14 @@ abstract class CoreLibrary implements RustOpaqueInterface {
 
   /// Content ratings of a movie or show, the parent's own first.
   Future<List<CoreCertification>> certifications({required String itemId});
+
+  /// Checks the database for damage and repairs it in place if it is
+  /// damaged (BUG-076). Without `force` only when the last check is a day
+  /// old: call it as often as you like (on start, on a timer). With
+  /// `force` — after a call failed with `database_corrupt` — now, but a
+  /// repair is not repeated within ten minutes. Returns what a repair
+  /// did; rescan the sources afterwards to recompute what it lost.
+  Future<CoreRepairSummary?> checkIntegrity({required bool force});
 
   /// Scans the followed sources not scanned in the last `min_age_secs`
   /// (and those a killed scan left unfinished) right away: the app came
@@ -1791,6 +1816,57 @@ class CoreProviderWait {
           providerAsked == other.providerAsked;
 }
 
+/// How «Восстановить» repairs a library that could not be opened (BUG-078).
+enum CoreRepairMode {
+  /// Rebuild the database from what is readable (also when the check
+  /// finds no damage); the damaged file is kept aside.
+  rebuild,
+
+  /// Put back the copy made before the last migrations; the current file
+  /// is kept aside.
+  preMigrationCopy,
+}
+
+/// What a repair of the library database did (BUG-076, BUG-078).
+class CoreRepairSummary {
+  /// Where the damaged (or replaced) file is kept, untouched.
+  final String keptPath;
+
+  /// What `quick_check` found (a few lines; empty for a rollback).
+  final List<String> problems;
+
+  /// Tables that could not be read whole: some of their rows are lost
+  /// until the next scan recomputes them.
+  final List<String> damagedTables;
+
+  /// Rows dropped because their parent row was lost.
+  final BigInt orphansDropped;
+
+  const CoreRepairSummary({
+    required this.keptPath,
+    required this.problems,
+    required this.damagedTables,
+    required this.orphansDropped,
+  });
+
+  @override
+  int get hashCode =>
+      keptPath.hashCode ^
+      problems.hashCode ^
+      damagedTables.hashCode ^
+      orphansDropped.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreRepairSummary &&
+          runtimeType == other.runtimeType &&
+          keptPath == other.keptPath &&
+          problems == other.problems &&
+          damagedTables == other.damagedTables &&
+          orphansDropped == other.orphansDropped;
+}
+
 /// Stage of a scan.
 enum CoreScanPhase {
   connecting,
@@ -2065,6 +2141,8 @@ class CoreWatchSettings {
 class LibraryError implements FrbException {
   /// Stable code (CORE-009, ADR-0121): `not_found`, `invalid`, `denied`,
   /// `io`, `unreachable`, `database`, `database_version`,
+  /// `database_corrupt` (a damaged page: call
+  /// [`CoreLibrary::check_integrity`] with `force`, BUG-076),
   /// `foreign_database`, `sync`, `provider`, `secrets`, `internal`; file
   /// operations add `exists`, `full`, `cancelled`, `unavailable`,
   /// `read_only`, `other`. The app shows text by the code.

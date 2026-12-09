@@ -36,8 +36,11 @@ export 'src/open_library.dart'
     show
         OpenedLibrary,
         LibraryOpenFailure,
+        LibraryRepairMode,
+        canRestorePreMigrationCopy,
         defaultOpenRetryDelays,
         openAppLibrary,
+        repairAppLibrary,
         coreDbFileName,
         legacyV0DbFileName,
         freeLegacyV0BackupPath,

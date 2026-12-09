@@ -317,9 +317,24 @@ class Diagnostics extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// The last crash saved and when: the same error again within
+  /// [_repeatWindow] is a log line, not one more report (BUG-076: a damaged
+  /// database made «Продолжить просмотр» fail twenty times a second).
+  String? _lastCrash;
+  DateTime _lastCrashAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _repeatWindow = Duration(minutes: 1);
+
   /// A crash; saved only with the opt-in.
   void recordCrash(String kind, Object error, StackTrace? stack) {
     try {
+      final key = '$kind\n$error';
+      final now = DateTime.now();
+      if (key == _lastCrash && now.difference(_lastCrashAt) < _repeatWindow) {
+        log('error', kind, 'again: $error'); // l10n-ignore
+        return;
+      }
+      _lastCrash = key;
+      _lastCrashAt = now;
       if (_backend?.recordCrash(kind, '$error', '${stack ?? ''}') ?? false) {
         _refresh();
         notifyListeners();
