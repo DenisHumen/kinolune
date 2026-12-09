@@ -33,6 +33,11 @@ Finder _row(String text) => find
     .ancestor(of: _inSidebar(text), matching: find.byType(AnimatedContainer))
     .first;
 
+/// A collapsed row's hover tooltip: the widget, as it stays out of the
+/// semantics tree (the row already says its name).
+Finder _tooltip(String message) =>
+    find.byWidgetPredicate((w) => w is Tooltip && w.message == message);
+
 void main() {
   final targets = <(String, FormFactor, Size, double)>[
     ('desktop', FormFactor.desktop, const Size(1280, 800), 34),
@@ -88,7 +93,7 @@ void main() {
     expect(_inSidebar('Movies'), findsNothing);
     expect(_inSidebar('Library'), findsNothing);
     expect(
-      find.descendant(of: _panel(), matching: find.byTooltip('Movies')),
+      find.descendant(of: _panel(), matching: _tooltip('Movies')),
       findsOneWidget,
     );
     expect(await prefs.read(Preferences.sidebarCollapsed), 'true');
@@ -98,9 +103,7 @@ void main() {
     );
 
     // An icon still opens its section.
-    await t.tap(
-      find.descendant(of: _panel(), matching: find.byTooltip('Movies')),
-    );
+    await t.tap(find.descendant(of: _panel(), matching: _tooltip('Movies')));
     await settle(t, 6);
     expect(find.byKey(const ValueKey('nav-sidebar')), findsOneWidget);
 

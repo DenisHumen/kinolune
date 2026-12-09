@@ -286,10 +286,7 @@ void main() {
       expect(_title('E title 0'), findsOneWidget);
 
       // List mode jumps too (the toolbar is at the top).
-      t
-          .state<ScrollableState>(pageScrollables().first)
-          .position
-          .jumpTo(0);
+      t.state<ScrollableState>(pageScrollables().first).position.jumpTo(0);
       await settle(t, 2);
       await _tapKey(t, 'layout-list');
       await t.tap(find.byKey(const ValueKey('alpha-W')));
