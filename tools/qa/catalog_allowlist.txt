@@ -75,6 +75,7 @@ live-upload-detail-*  # bytes, speed and time left inside a grey card (LIB-028, 
 live-upload-guess-text  # text of the guess snack bar (LIB-028); the snack bar is cited as OFF-37
 live-upload-status-*  # status line inside a grey card (LIB-028); the card is cited as OFF-39
 liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-390)
+media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
 music-header-details  # album/artist header text line (MusicBrainz details)
 network-icon-*  # the icon glyph inside the network button (HOME-15)
 network-message  # outcome text of the network panel
