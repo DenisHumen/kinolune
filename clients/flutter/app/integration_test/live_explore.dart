@@ -97,6 +97,12 @@ Future<void> _pop(_Driver t) async {
 Future<void> _runExplore(_Driver t) async {
   final tester = t.tester;
 
+  // The explore pass visits rare settings rows of every group (SSH RSA
+  // keys, extra providers, secret storage, the anime database). Since
+  // ADR-0232 «Дополнительно» is per group and the settings step opens
+  // only «О приложении», so open every group's rare sections here.
+  await t.services.setShowAdvancedSettings(true);
+
   await t.step('explore: recognition state', () async {
     return _dumpRecognition(t, 'late');
   });
