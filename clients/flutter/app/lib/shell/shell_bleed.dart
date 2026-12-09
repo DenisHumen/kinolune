@@ -13,6 +13,8 @@ import 'dart:async';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'section_active.dart';
+
 /// The room on the start side under the shell's floating panel, and the
 /// shell's layer the heroes' art is continued in.
 class ShellBleed extends InheritedWidget {
@@ -45,10 +47,10 @@ class ShellBleed extends InheritedWidget {
 
 /// One hero's art drawn under the panel.
 class _BleedEntry {
-  _BleedEntry(this.child);
+  _BleedEntry(this.link, this.size, this.child);
 
-  final link = LayerLink();
-  final size = ValueNotifier<Size>(Size.zero);
+  final LayerLink link;
+  final ValueNotifier<Size> size;
   final ValueNotifier<Widget> child;
 }
 
@@ -104,46 +106,59 @@ class ShellBleedArt extends StatefulWidget {
 }
 
 class _ShellBleedArtState extends State<ShellBleedArt> {
+  final _link = LayerLink();
+  final _size = ValueNotifier<Size>(Size.zero);
+  late final _child = ValueNotifier<Widget>(_under);
+
+  /// The shell's layer, when there is a panel to run under.
   ShellBleedHost? _host;
+
+  /// Registered with [_entryHost] (only while the hero is on screen: its
+  /// section is shown and no page covers it).
   _BleedEntry? _entry;
+  ShellBleedHost? _entryHost;
 
   Widget get _under => widget.under ?? widget.child;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final host = ShellBleed.startOf(context) > 0
-        ? ShellBleed.hostOf(context)
-        : null;
-    if (host == _host) return;
-    _detach();
-    _host = host;
-    if (host != null) {
-      final e = _BleedEntry(ValueNotifier(_under));
-      _entry = e;
-      // Not during build: the shell's layer is outside this subtree.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_entry == e && _host == host) host._add(e);
-      });
-    }
+    _host = ShellBleed.startOf(context) > 0 ? ShellBleed.hostOf(context) : null;
+    final shown =
+        _host != null &&
+        SectionActive.of(context) &&
+        TickerMode.valuesOf(context).enabled;
+    if (!shown || _entryHost != _host) _detach();
+    if (shown) _attach();
+  }
+
+  void _attach() {
+    final host = _host!;
+    if (_entry != null) return;
+    final e = _BleedEntry(_link, _size, _child);
+    _entry = e;
+    _entryHost = host;
+    // Not during build: the shell's layer is outside this subtree.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_entry == e && _host == host) host._add(e);
+    });
   }
 
   @override
   void didUpdateWidget(ShellBleedArt old) {
     super.didUpdateWidget(old);
-    final e = _entry;
-    if (e == null) return;
     final under = _under;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_entry == e) e.child.value = under;
+      if (mounted) _child.value = under;
     });
   }
 
   void _detach() {
-    final e = _entry, host = _host;
+    final e = _entry, host = _entryHost;
     _entry = null;
-    if (e == null || host == null) return;
-    host._remove(e);
+    _entryHost = null;
+    // Not added yet: the pending callback sees [_entry] changed.
+    if (e != null) host?._remove(e);
   }
 
   @override
@@ -154,16 +169,11 @@ class _ShellBleedArtState extends State<ShellBleedArt> {
 
   @override
   Widget build(BuildContext context) {
-    final e = _entry;
-    if (e == null) return widget.child;
+    // The same structure whether shown or not, so the art keeps its state.
+    if (_host == null) return widget.child;
     return CompositedTransformTarget(
-      link: e.link,
-      child: _SizeTap(
-        onSize: (s) {
-          if (_entry == e) e.size.value = s;
-        },
-        child: widget.child,
-      ),
+      link: _link,
+      child: _SizeTap(onSize: (s) => _size.value = s, child: widget.child),
     );
   }
 }

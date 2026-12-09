@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/shell/section_active.dart';
 import 'package:kinolune/shell/shell_bleed.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -129,6 +130,17 @@ void main() {
     await t.pump();
     expect(host.length, 0);
     expect(await _pixel(t, const Offset(50, 50)), _bg);
+  });
+
+  testWidgets('a hero of a hidden section is not drawn twice', (t) async {
+    final host = ShellBleedHost();
+    addTearDown(host.dispose);
+    await t.pumpWidget(SectionActive(active: false, child: _shell(host)));
+    await t.pump();
+    expect(host.length, 0);
+    await t.pumpWidget(SectionActive(active: true, child: _shell(host)));
+    await t.pump();
+    expect(host.length, 1);
   });
 
   testWidgets('without a panel the art is drawn once', (t) async {
