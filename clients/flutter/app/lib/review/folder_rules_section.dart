@@ -429,7 +429,7 @@ class _Choice extends StatelessWidget {
           fg = KColors.focusLabel;
         } else if (selected) {
           bg = KColors.accent;
-          fg = KColors.onArt;
+          fg = KColors.onAccent;
         } else {
           bg = KColors.onArt.withValues(alpha: .12);
           fg = KColors.onArt;

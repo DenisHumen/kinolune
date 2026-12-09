@@ -215,7 +215,7 @@ class AiringPosterLabel extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: KColors.onArt,
+                    color: ended ? KColors.onArt : KColors.onAccent,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
