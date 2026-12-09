@@ -53,6 +53,9 @@ void main() {
       await tester.tap(find.text('The Quiet Orbit'));
       await settle(tester);
       expect(find.textContaining('Resume'), findsOneWidget);
+      // DSN-038: «Fix match» is an entry of the page's «•••» menu.
+      await tester.tap(find.byKey(const ValueKey('detail-more')));
+      await settle(tester, 4);
       expect(find.text('Fix match'), findsOneWidget);
     });
 
@@ -65,6 +68,8 @@ void main() {
       await tester.tap(find.text('Midnight Cartographer'));
       await settle(tester);
       expect(find.textContaining('Uncertain match'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('detail-more')));
+      await settle(tester, 4);
       await tester.tap(find.text('Fix match'));
       await settle(tester, 4);
       await tester.enterText(
