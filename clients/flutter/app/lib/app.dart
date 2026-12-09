@@ -418,16 +418,21 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                   // card. DSN-034: it floats over the page, so
                                   // its glass blurs the page under it and the
                                   // page does not jump when it shows or grows.
+                                  // On TV it sits at the bottom: the sections
+                                  // capsule at the top stays reachable.
                                   : Stack(
                                       children: [
                                         Positioned.fill(child: child!),
                                         Positioned(
-                                          top: 0,
+                                          top: tv ? null : 0,
+                                          bottom: tv ? 0 : null,
                                           left: 0,
                                           right: 0,
                                           child: UpdateBanner(
                                             controller: updates,
+                                            atBottom: tv,
                                             safeTop:
+                                                !tv &&
                                                 !_showLibmpvWarning &&
                                                 !secretNotice,
                                           ),

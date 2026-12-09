@@ -258,7 +258,11 @@ class _ReleaseNotesViewState extends State<ReleaseNotesView> {
       version: widget.version,
     );
     final body = theme.textTheme.bodyMedium;
-    final heading = theme.textTheme.titleSmall;
+    // Headings as large as the text, only bolder: a calm list, not a page.
+    final heading = theme.textTheme.titleSmall?.copyWith(
+      fontSize: body?.fontSize,
+      height: body?.height,
+    );
     final children = <Widget>[];
     for (final b in blocks) {
       switch (b) {

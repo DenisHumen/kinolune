@@ -436,10 +436,15 @@ class UpdateBanner extends StatefulWidget {
     required this.controller,
     this.safeTop = true,
     this.showAvailable = true,
+    this.atBottom = false,
   });
 
   final UpdateController controller;
   final bool safeTop;
+
+  /// Floats at the bottom of the screen (TV, DSN-034): pads for the
+  /// bottom inset instead of the status bar.
+  final bool atBottom;
 
   /// Also for a release that is only available (false: the strip appears
   /// once an update runs, needs a restart or failed).
@@ -601,13 +606,13 @@ class _UpdateBannerState extends State<UpdateBanner> {
       type: MaterialType.transparency,
       child: SafeArea(
         top: widget.safeTop,
-        bottom: false,
+        bottom: widget.atBottom,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             d.isPhone ? 8 : 16,
-            8,
+            widget.atBottom ? 4 : 8,
             d.isPhone ? 8 : 16,
-            4,
+            widget.atBottom ? 16 : 4,
           ),
           child: Center(
             heightFactor: 1,
