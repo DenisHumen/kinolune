@@ -17,6 +17,11 @@
 // The menu is shared: library cards (screens/library_item_menu.dart) and
 // Twitch stream cards (screens/twitch/twitch_browse.dart) use it; the same
 // component is meant for episodes, music and other cards.
+//
+// DSN-038: without a preview it is the «•••» menu of a button (the detail
+// pages): the glass panel alone, next to the button on a phone, tablet or
+// computer (a popover), in the middle of the screen on a TV (a glass
+// sheet); sections may carry a small grey title («Серии», «Медиатека»).
 
 import 'dart:ui' show ImageFilter;
 
@@ -82,19 +87,28 @@ class LongPressMenuAction<T> {
 ///
 /// [preview] is the lifted card (see [LongPressMenuPreview]); [quick] are up
 /// to four icon buttons on top of the panel (Watch, Favourite …); [sections]
-/// are the groups of rows under them, separated by a thin gap. [origin] is
-/// where the gesture was (global): the preview grows out of it. [label]
-/// names the menu for screen readers. Completes with the picked entry's
-/// value, or null when the menu was closed.
+/// are the groups of rows under them, separated by a thin gap, and
+/// [sectionTitles] (by index, null for none) name them. [origin] is where
+/// the gesture was (global): the preview grows out of it. Without a
+/// [preview] the panel opens next to [anchor], the global box of the button
+/// that opened it (DSN-038; in the middle on a TV). [label] names the menu for screen readers.
+/// Completes with the picked entry's value, or null when the menu was
+/// closed.
 Future<T?> showLongPressMenu<T>(
   BuildContext context, {
-  required Widget preview,
+  Widget? preview,
   required String label,
   List<LongPressMenuAction<T>> quick = const [],
   List<List<LongPressMenuAction<T>>> sections = const [],
+  List<String?> sectionTitles = const [],
   Offset? origin,
+  Rect? anchor,
   VoidCallback? onPreviewTap,
 }) {
+  final kept = [
+    for (final (i, s) in sections.indexed)
+      if (s.isNotEmpty) (s, i < sectionTitles.length ? sectionTitles[i] : null),
+  ];
   final motion = PaMotion.of(context);
   // UI-062: a distinct tap when the menu opens (KFocusable plays it for the
   // long press already; the throttle drops the repeat).
@@ -106,11 +120,10 @@ Future<T?> showLongPressMenu<T>(
       preview: preview,
       label: label,
       quick: quick,
-      sections: [
-        for (final s in sections)
-          if (s.isNotEmpty) s,
-      ],
-      origin: origin,
+      sections: [for (final (s, _) in kept) s],
+      sectionTitles: [for (final (_, t) in kept) t],
+      origin: origin ?? anchor?.center,
+      anchor: anchor,
       onPreviewTap: onPreviewTap,
       inDuration: motion.previewIn.duration,
       outDuration: motion.previewOut.duration,
@@ -163,7 +176,9 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
     required this.label,
     required this.quick,
     required this.sections,
+    required this.sectionTitles,
     required this.origin,
+    required this.anchor,
     required this.onPreviewTap,
     required this.inDuration,
     required this.outDuration,
@@ -172,11 +187,13 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
     required this.capturedThemes,
   });
 
-  final Widget preview;
+  final Widget? preview;
   final String label;
   final List<LongPressMenuAction<T>> quick;
   final List<List<LongPressMenuAction<T>>> sections;
+  final List<String?> sectionTitles;
   final Offset? origin;
+  final Rect? anchor;
   final VoidCallback? onPreviewTap;
   final Duration inDuration;
   final Duration outDuration;
@@ -217,7 +234,9 @@ class _LongPressMenuRoute<T> extends PopupRoute<T> {
         label: label,
         quick: quick,
         sections: sections,
+        sectionTitles: sectionTitles,
         origin: origin,
+        anchor: anchor,
         onPreviewTap: onPreviewTap,
         dismissLabel: dismissLabel,
       ),
@@ -232,17 +251,21 @@ class _LongPressMenuView<T> extends StatefulWidget {
     required this.label,
     required this.quick,
     required this.sections,
+    required this.sectionTitles,
     required this.origin,
+    required this.anchor,
     required this.onPreviewTap,
     required this.dismissLabel,
   });
 
   final Animation<double> animation;
-  final Widget preview;
+  final Widget? preview;
   final String label;
   final List<LongPressMenuAction<T>> quick;
   final List<List<LongPressMenuAction<T>>> sections;
+  final List<String?> sectionTitles;
   final Offset? origin;
+  final Rect? anchor;
   final VoidCallback? onPreviewTap;
   final String dismissLabel;
 
@@ -356,35 +379,102 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
             (origin.dx / size.width * 2 - 1).clamp(-1, 1),
             (origin.dy / size.height * 2 - 1).clamp(-1, 1),
           );
+    final menuOnly = widget.preview == null;
+    // DSN-038: the «•••» menu of a button opens next to it (a popover);
+    // on a TV it is a glass sheet in the middle of the screen.
+    final anchor = menuOnly && !d.isTv && !size.isEmpty ? widget.anchor : null;
     final previewWidth = wide
         ? (size.width * .42).clamp(260.0, d.isTv ? 640.0 : 480.0)
         : (size.width - 32).clamp(200.0, 440.0);
-    final panelWidth = wide
+    final panelWidth = menuOnly
+        ? (d.isTv ? 460.0 : (size.width - 32).clamp(200.0, 320.0))
+        : wide
         ? (size.width * .3).clamp(280.0, d.isTv ? 460.0 : 360.0)
         : previewWidth;
 
-    final preview = ScaleTransition(
-      scale: Tween<double>(begin: .86, end: 1).animate(a),
-      alignment: align,
-      child: FadeTransition(
-        opacity: a,
-        child: SizedBox(
-          width: previewWidth,
-          child: GestureDetector(
-            key: const ValueKey('long-press-menu-preview'),
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onPreviewTap == null
-                ? () {}
-                : () {
-                    _closing = true;
-                    Navigator.of(context).pop();
-                    widget.onPreviewTap!();
-                  },
-            child: widget.preview,
-          ),
+    final previewChild = widget.preview;
+    final preview = previewChild == null
+        ? null
+        : ScaleTransition(
+            scale: Tween<double>(begin: .86, end: 1).animate(a),
+            alignment: align,
+            child: FadeTransition(
+              opacity: a,
+              child: SizedBox(
+                width: previewWidth,
+                child: GestureDetector(
+                  key: const ValueKey('long-press-menu-preview'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onPreviewTap == null
+                      ? () {}
+                      : () {
+                          _closing = true;
+                          Navigator.of(context).pop();
+                          widget.onPreviewTap!();
+                        },
+                  child: previewChild,
+                ),
+              ),
+            ),
+          );
+    final panelBox = SizedBox(
+      width: panelWidth,
+      child: Listener(
+        onPointerDown: _onPointerDown,
+        onPointerMove: _onPointerMove,
+        onPointerUp: _onPointerUp,
+        onPointerCancel: _onPointerCancel,
+        child: _Panel<T>(
+          quick: widget.quick,
+          sections: widget.sections,
+          sectionTitles: widget.sectionTitles,
+          slide: _slide,
+          keyOf: _keyOf,
+          onPick: _pick,
         ),
       ),
     );
+    final insets = EdgeInsets.fromLTRB(
+      16 + mq.padding.left,
+      16 + mq.padding.top,
+      16 + mq.padding.right,
+      16 + mq.padding.bottom,
+    );
+    if (anchor != null) {
+      final layout = _AnchorLayout(anchor: anchor, insets: insets);
+      final popover = FadeTransition(
+        opacity: a,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: .9, end: 1).animate(a),
+          alignment: layout.growFrom(size),
+          child: FocusTraversalGroup(
+            child: FocusScope(
+              autofocus: true,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: (size.height - insets.vertical).clamp(
+                    0.0,
+                    double.infinity,
+                  ),
+                ),
+                child: SingleChildScrollView(child: panelBox),
+              ),
+            ),
+          ),
+        ),
+      );
+      return _shell(
+        context,
+        opaque: opaque,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _barrier(const SizedBox.expand()),
+            CustomSingleChildLayout(delegate: layout, child: popover),
+          ],
+        ),
+      );
+    }
     final panel = FadeTransition(
       opacity: a,
       child: SlideTransition(
@@ -392,26 +482,13 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
           begin: Offset(wide ? -.04 : 0, wide ? 0 : -.04),
           end: Offset.zero,
         ).animate(a),
-        child: SizedBox(
-          width: panelWidth,
-          child: Listener(
-            onPointerDown: _onPointerDown,
-            onPointerMove: _onPointerMove,
-            onPointerUp: _onPointerUp,
-            onPointerCancel: _onPointerCancel,
-            child: _Panel<T>(
-              quick: widget.quick,
-              sections: widget.sections,
-              slide: _slide,
-              keyOf: _keyOf,
-              onPick: _pick,
-            ),
-          ),
-        ),
+        child: panelBox,
       ),
     );
     final gap = SizedBox(width: d.gap * 1.5, height: d.isTv ? 18 : 14);
-    final content = wide
+    final Widget content = preview == null
+        ? panel
+        : wide
         ? Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -422,6 +499,59 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
             children: [preview, gap, panel],
           );
 
+    return _shell(
+      context,
+      opaque: opaque,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: ClampingScrollPhysics(),
+            ),
+            child: _barrier(
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: box.maxWidth,
+                  minHeight: box.maxHeight,
+                ),
+                child: Padding(
+                  padding: insets,
+                  child: Center(
+                    child: FocusTraversalGroup(
+                      child: FocusScope(autofocus: true, child: content),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A tap beside the menu closes it (the barrier).
+  Widget _barrier(Widget child) => Semantics(
+    onTap: _close,
+    label: widget.dismissLabel,
+    child: GestureDetector(
+      key: const ValueKey('long-press-menu-barrier'),
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: _close,
+      child: child,
+    ),
+  );
+
+  /// Keys that close the menu, its semantics and the blurred, darkened
+  /// screen behind [child].
+  Widget _shell(
+    BuildContext context, {
+    required bool opaque,
+    required Widget child,
+  }) {
+    final a = widget.animation;
     return Shortcuts(
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
@@ -471,49 +601,7 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
                   );
                 },
               ),
-              NotificationListener<ScrollNotification>(
-                onNotification: _onScroll,
-                child: LayoutBuilder(
-                  builder: (context, box) => SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: ClampingScrollPhysics(),
-                    ),
-                    child: Semantics(
-                      // Tap beside the menu: closes it (the barrier).
-                      onTap: _close,
-                      label: widget.dismissLabel,
-                      child: GestureDetector(
-                        key: const ValueKey('long-press-menu-barrier'),
-                        behavior: HitTestBehavior.opaque,
-                        excludeFromSemantics: true,
-                        onTap: _close,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minWidth: box.maxWidth,
-                            minHeight: box.maxHeight,
-                          ),
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              16 + mq.padding.left,
-                              16 + mq.padding.top,
-                              16 + mq.padding.right,
-                              16 + mq.padding.bottom,
-                            ),
-                            child: Center(
-                              child: FocusTraversalGroup(
-                                child: FocusScope(
-                                  autofocus: true,
-                                  child: content,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              child,
             ],
           ),
         ),
@@ -522,11 +610,66 @@ class _LongPressMenuViewState<T> extends State<_LongPressMenuView<T>> {
   }
 }
 
+/// Places the menu of a button (DSN-038) under [anchor], or above it when
+/// there is no room below; its right edge under the button's right edge
+/// when the button is in the right half of the screen, else its left edge
+/// under the button's left edge; always inside [insets].
+class _AnchorLayout extends SingleChildLayoutDelegate {
+  const _AnchorLayout({required this.anchor, required this.insets});
+
+  final Rect anchor;
+  final EdgeInsets insets;
+
+  static const _gap = 8.0;
+
+  bool _right(Size size) => anchor.center.dx > size.width / 2;
+
+  /// The corner the menu grows out of, for its scale transition.
+  Alignment growFrom(Size size) {
+    final below = anchor.center.dy < size.height * .6;
+    return switch ((below, _right(size))) {
+      (true, true) => Alignment.topRight,
+      (true, false) => Alignment.topLeft,
+      (false, true) => Alignment.bottomRight,
+      (false, false) => Alignment.bottomLeft,
+    };
+  }
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.loose(
+        Size(
+          (constraints.maxWidth - insets.horizontal).clamp(0, double.infinity),
+          (constraints.maxHeight - insets.vertical).clamp(0, double.infinity),
+        ),
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final roomBelow = size.height - insets.bottom - anchor.bottom - _gap;
+    final roomAbove = anchor.top - _gap - insets.top;
+    final below = child.height <= roomBelow || roomBelow >= roomAbove;
+    final y = below ? anchor.bottom + _gap : anchor.top - _gap - child.height;
+    final x = _right(size) ? anchor.right - child.width : anchor.left;
+    final maxX = size.width - insets.right - child.width;
+    final maxY = size.height - insets.bottom - child.height;
+    return Offset(
+      x.clamp(insets.left, maxX < insets.left ? insets.left : maxX),
+      y.clamp(insets.top, maxY < insets.top ? insets.top : maxY),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_AnchorLayout old) =>
+      old.anchor != anchor || old.insets != insets;
+}
+
 /// The glass panel: the quick row, then the sections.
 class _Panel<T> extends StatelessWidget {
   const _Panel({
     required this.quick,
     required this.sections,
+    required this.sectionTitles,
     required this.slide,
     required this.keyOf,
     required this.onPick,
@@ -534,12 +677,15 @@ class _Panel<T> extends StatelessWidget {
 
   final List<LongPressMenuAction<T>> quick;
   final List<List<LongPressMenuAction<T>>> sections;
+  final List<String?> sectionTitles;
   final LongPressMenuAction<T>? slide;
   final GlobalKey Function(LongPressMenuAction<T>) keyOf;
   final ValueChanged<LongPressMenuAction<T>> onPick;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tv = KDensity.of(context).isTv;
     var first = true;
     bool takeFirst() {
       final f = first;
@@ -572,6 +718,21 @@ class _Panel<T> extends StatelessWidget {
       for (final (i, section) in sections.indexed) ...[
         if (i > 0 || quick.isNotEmpty)
           Divider(height: 9, thickness: 1, color: KColors.stroke),
+        // DSN-038: a small grey title over a section («Серии»).
+        if (i < sectionTitles.length && sectionTitles[i] != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(18, tv ? 8 : 6, 18, 2),
+            child: Text(
+              sectionTitles[i]!,
+              key: ValueKey('long-press-menu-section-$i'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: KColors.textTertiary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         for (final a in section)
           LongPressMenuEntry(
             key: a.key,

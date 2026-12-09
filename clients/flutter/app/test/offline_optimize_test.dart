@@ -15,6 +15,7 @@ import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/offline/offline_downloads.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart' show DetailRoundButton;
 import 'package:kinolune/screens/downloads_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -87,6 +88,17 @@ Future<void> _close(WidgetTester t) async {
   await settle(t, 2);
 }
 
+/// DSN-038: the movie page's «Скачать» is a round button; its label (the
+/// tooltip, screen readers) follows the copy.
+String _offlineLabel(WidgetTester t) => t
+    .widget<DetailRoundButton>(
+      find.descendant(
+        of: find.byKey(const ValueKey('offline-button')),
+        matching: find.byType(DetailRoundButton),
+      ),
+    )
+    .label;
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -118,25 +130,13 @@ void main() {
         expect(backend.requested.single.optimizeKbps, 4000);
 
         // The server prepares the copy, then it downloads.
-        expect(
-          find.descendant(
-            of: button,
-            matching: find.text(l.offlineStatePreparing),
-          ),
-          findsOne,
-        );
+        expect(_offlineLabel(t), l.offlineStatePreparing);
         backend.advance(.5);
         await settle(t, 4);
-        expect(
-          find.descendant(of: button, matching: find.textContaining('50')),
-          findsOne,
-        );
+        expect(_offlineLabel(t), contains('50'));
         backend.advance(1);
         await settle(t, 4);
-        expect(
-          find.descendant(of: button, matching: find.text(l.offlineDownloaded)),
-          findsOne,
-        );
+        expect(_offlineLabel(t), l.offlineDownloaded);
         await _close(t);
       });
     }

@@ -33,6 +33,7 @@ connection-status-page  # UI-053: «Состояние подключений» 
 connection-status-sync  # UI-053: section container
 connection-status-targets  # UI-053: section container
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
+detail-round-progress  # DSN-038: download ring inside the round «Скачать» (decoration), cited in OFF-13
 downloads-page  # page scaffold of the Downloads screen
 downloads-unavailable  # empty-state text of Downloads without offline support (DSN-030)
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
@@ -74,13 +75,16 @@ live-frame-shown  # the live frame on screen under a fading new one (TWI-711)
 live-upload-detail-*  # bytes, speed and time left inside a grey card (LIB-028, OFF-39)
 live-upload-guess-text  # text of the guess snack bar (LIB-028); the snack bar is cited as OFF-37
 live-upload-status-*  # status line inside a grey card (LIB-028); the card is cited as OFF-39
+long-press-menu-section-*  # DSN-038: grey section title of the «•••» menu (text), cited in CARD-60
 media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
 music-header-details  # album/artist header text line (MusicBrainz details)
+nav-sidebar-panel  # DSN-035: focus group of the sidebar panel (container); tests tell its scroll view from the page
 network-icon-*  # the icon glyph inside the network button (HOME-15)
 network-message  # outcome text of the network panel
 network-panel  # container of the Wi-Fi and network panel (DIST-032); its controls cited as HOME-15 – HOME-24
 network-status  # status text of the network panel (Wi-Fi name, address)
 network-wired  # cable status text of the network panel
+notice-media-page-*  # DSN-032: switcher child of one page of the banner, the page is cited as NAV-33
 np-history  # history list view container
 np-queue  # queue list scroll view container
 osd-bar  # DSN-030: glass container of the player controls; controls cited as PLAY rows
