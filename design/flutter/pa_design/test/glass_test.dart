@@ -89,7 +89,7 @@ Widget _board({
             height: 200,
             child: Stack(
               children: [
-                const Positioned.fill(
+                Positioned.fill(
                   child: CustomPaint(painter: _Backdrop(backdrop)),
                 ),
                 Padding(
