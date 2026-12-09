@@ -731,9 +731,7 @@ class _KButtonState extends State<KButton> {
           // TalkBack read "Play, Play").
           child: ExcludeSemantics(
             child: Row(
-              mainAxisSize: widget.expand
-                  ? MainAxisSize.max
-                  : MainAxisSize.min,
+              mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
               mainAxisAlignment: widget.expand
                   ? MainAxisAlignment.center
                   : MainAxisAlignment.start,

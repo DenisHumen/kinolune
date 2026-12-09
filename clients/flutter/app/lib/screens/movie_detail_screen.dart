@@ -177,7 +177,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     final on = !(_favorite ?? false);
     final ok = await runDetailAction(
       context,
-      'Favorite of ${_item.id}',
+      'Favorite of ${_item.id}', // l10n-ignore
       () => setFavorite(context, lists, _item, on),
     );
     if (ok && mounted) setState(() => _favorite = on);
@@ -202,7 +202,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     if (!on && marks == null) return;
     final ok = await runDetailAction(
       context,
-      'Watched mark of ${_item.id}',
+      'Watched mark of ${_item.id}', // l10n-ignore
       () => on
           ? markWatched(
               services.library,
@@ -265,7 +265,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     });
     // PLAY-012: «На телевизор» — a round button, on a phone an entry of
     // «•••» (no room in the row).
-    Future<void> cast(CastDevice device, Rect? anchor) => castItem(
+    Future<void> castTo(CastDevice device, Rect? anchor) => castItem(
       context,
       item,
       device,
@@ -285,7 +285,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
         // NET-019: the copy's state in words (a TV has no tooltips).
         ?offlineMenuEntry(context, item, versions: _versions),
         if (d.isPhone && CastController.instance.hasDevices)
-          castMenuEntry(context, cast),
+          castMenuEntry(context, castTo),
       ]),
       DetailMenuSection(title: l.detailMenuSectionLibrary, [
         DetailMenuEntry(
@@ -426,7 +426,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                         secondary: secondary,
                         round: round(
                           cast: c.hasDevices && !d.isPhone
-                              ? CastRoundButton(onPick: cast)
+                              ? CastRoundButton(onPick: castTo)
                               : null,
                         ),
                       ),

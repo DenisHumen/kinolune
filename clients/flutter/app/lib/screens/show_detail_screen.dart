@@ -253,7 +253,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     final on = !(_favorite ?? false);
     final ok = await runDetailAction(
       context,
-      'Favorite of ${_show.id}',
+      'Favorite of ${_show.id}', // l10n-ignore
       () => setFavorite(context, lists, _show, on),
     );
     if (ok && mounted) setState(() => _favorite = on);

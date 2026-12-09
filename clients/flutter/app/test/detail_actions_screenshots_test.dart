@@ -43,9 +43,7 @@ void main() {
       testWidgets('$kind buttons, $name', skip: _skip, (t) async {
         setSurface(t, size, dpr: dpr);
         final services = await demoServices();
-        await t.pumpWidget(
-          testApp(services, formFactor: ff, section: section),
-        );
+        await t.pumpWidget(testApp(services, formFactor: ff, section: section));
         await settle(t, 20);
         await t.tap(find.byType(PosterCard).first);
         await settle(t, 20);

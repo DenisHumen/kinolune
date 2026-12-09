@@ -23,6 +23,7 @@ import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/secure_store.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/theme/kinolune_theme.dart' show KColors;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
@@ -221,9 +222,7 @@ void main() {
       await _close(t);
     });
 
-    testWidgets('${d.name}: the show row and every action of «•••»', (
-      t,
-    ) async {
+    testWidgets('${d.name}: the show row and every action of «•••»', (t) async {
       final (s, _) = await _services();
       await _open(t, s, d, ShowDetailScreen(show: _show, initialSeason: 1));
       expect(find.byKey(showPlayKey), findsOneWidget);
@@ -397,9 +396,7 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('«Исправить распознавание» from «•••» opens its page', (
-    t,
-  ) async {
+  testWidgets('«Исправить распознавание» from «•••» opens its page', (t) async {
     final (s, _) = await _services();
     await _open(t, s, _Device.desktop, MovieDetailScreen(item: _movie));
     await _openMore(t);

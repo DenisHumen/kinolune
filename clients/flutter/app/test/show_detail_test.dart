@@ -7,6 +7,7 @@
 // test/movie_detail_test.dart. Refresh deliberately:
 //   flutter test --update-goldens test/show_detail_test.dart
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -189,6 +190,24 @@ Future<void> _openMore(WidgetTester t) async {
   await settle(t, 6);
 }
 
+/// DSN-038: the episode order is the note of its entry in «•••».
+Future<String?> _orderShown(WidgetTester t) async {
+  await _scrollTop(t);
+  await _openMore(t);
+  String? shown;
+  for (final name in ['TMDB order', 'Absolute order', 'AniDB order']) {
+    if (find
+        .descendant(of: find.byKey(showOrderKey), matching: find.text(name))
+        .evaluate()
+        .isNotEmpty) {
+      shown = name;
+    }
+  }
+  await t.sendKeyEvent(LogicalKeyboardKey.escape);
+  await settle(t, 8);
+  return shown;
+}
+
 Future<void> _pickOrder(WidgetTester t, EpisodeOrder o) async {
   await _scrollTop(t);
   await _openMore(t);
@@ -302,7 +321,7 @@ void main() {
   ) async {
     final (s, lib) = await _services(progress: _progress);
     await _open(t, s);
-    expect(find.text('TMDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'TMDB order');
     await _tapSeason(t, 1);
     expect(_cards(t), ['e-1-1', 'e-1-2', 'e-1-3']);
     await _tapSeason(t, 2);
@@ -310,7 +329,7 @@ void main() {
 
     await _pickOrder(t, EpisodeOrder.anidb);
     expect(lib.storedEpisodeOrder(_showId), EpisodeOrder.anidb);
-    expect(find.text('AniDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'AniDB order');
     // TMDB S2E1 is AniDB entry 2, episode 2.
     expect(_playLabel(t), 'Resume S2 · E2');
     expect(_cards(t), ['e-1-3', 'e-2-1', 'e-2-2']);
@@ -321,7 +340,7 @@ void main() {
     // The stored order is used when the page opens again.
     await _close(t);
     await _open(t, s);
-    expect(find.text('AniDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'AniDB order');
     expect(_cards(t), ['e-1-3', 'e-2-1', 'e-2-2']);
     await _close(t);
   });
@@ -333,7 +352,7 @@ void main() {
     expect(prefs.values[Preferences.defaultEpisodeOrder], 'anidb');
     await _open(t, s);
     // Applied without being stored for the show.
-    expect(find.text('AniDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'AniDB order');
     expect(_cards(t), ['e-1-3', 'e-2-1', 'e-2-2']);
     expect(lib.storedEpisodeOrder(_showId), isNull);
 
@@ -343,7 +362,7 @@ void main() {
     expect(prefs.values[Preferences.showEpisodeOrderSet(_showId)], 'true');
     await _close(t);
     await _open(t, s);
-    expect(find.text('TMDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'TMDB order');
     await _close(t);
 
     final again = AppServices(

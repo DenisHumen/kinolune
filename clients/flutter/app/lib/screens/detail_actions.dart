@@ -338,8 +338,7 @@ DetailMenuEntry? offlineMenuEntry(
     icon: icon,
     label: context.l10n.offlineDownload,
     note: note,
-    onPick: () =>
-        offlineItemAction(context, offline, item, versions: versions),
+    onPick: () => offlineItemAction(context, offline, item, versions: versions),
   );
 }
 
@@ -389,9 +388,7 @@ DetailMenuEntry castMenuEntry(
   final c = CastController.instance;
   return DetailMenuEntry(
     key: const ValueKey('detail-menu-cast'),
-    icon: c.session != null
-        ? Icons.cast_connected_rounded
-        : Icons.cast_rounded,
+    icon: c.session != null ? Icons.cast_connected_rounded : Icons.cast_rounded,
     label: context.l10n.castDetailButton,
     onPick: () => pickCastAndRun(context, null, onPick),
   );
