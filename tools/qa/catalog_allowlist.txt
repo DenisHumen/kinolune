@@ -57,6 +57,7 @@ home-live-leaving-*  # dynamic prefix; fading copy of a Home live card that went
 home-live-uptime-*  # dynamic prefix; time-on-air text of a Home live card (TWI-710)
 home-live-viewers-*  # dynamic prefix; viewer count of a Home live card (TWI-710)
 home-shelves-recent  # DSN-030: container of the «Недавно добавленные» row (the row is cited as home-shelf-recent in HOME-26)
+home-top-fade  # DSN-030: phone fade mask under the floating top buttons on Home (decoration)
 kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M13
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
