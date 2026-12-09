@@ -55,9 +55,8 @@ void main() {
         final s = await demoServices(
           // The hidden «Палитра (сравнение)» row shows in Appearance.
           advancedSettings: true,
-          engineFactory: ({bool video = true}) => FakePlayerEngine(
-            loadedDuration: const Duration(minutes: 118),
-          ),
+          engineFactory: ({bool video = true}) =>
+              FakePlayerEngine(loadedDuration: const Duration(minutes: 118)),
         );
         await s.setDesignPalette(pick);
         await t.pumpWidget(testApp(s, formFactor: ff, section: section));
@@ -68,7 +67,8 @@ void main() {
       testWidgets('$palette: home, $name', skip: _skip, (t) async {
         await open(t, Section.home);
         // TV: Down from the menu lands on the main action.
-        if (ff == FormFactor.tv) await pressKey(t, LogicalKeyboardKey.arrowDown);
+        if (ff == FormFactor.tv)
+          await pressKey(t, LogicalKeyboardKey.arrowDown);
         await capture(t, '$palette/home-$name');
         await t.pumpWidget(const SizedBox());
         await settle(t, 2);

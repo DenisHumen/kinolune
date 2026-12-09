@@ -20,12 +20,11 @@ class PaletteCompareTile extends StatelessWidget {
 
   /// The name of [palette] in the UI language; an unknown file keeps its
   /// file name.
-  static String nameOf(AppLocalizations l, String palette) =>
-      switch (palette) {
-        'bordeaux-graphite' => l.settingsPaletteBordeauxGraphite,
-        'graphite-silver' => l.settingsPaletteGraphiteSilver,
-        _ => palette,
-      };
+  static String nameOf(AppLocalizations l, String palette) => switch (palette) {
+    'bordeaux-graphite' => l.settingsPaletteBordeauxGraphite,
+    'graphite-silver' => l.settingsPaletteGraphiteSilver,
+    _ => palette,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +43,7 @@ class PaletteCompareTile extends StatelessWidget {
         label: (p) => p == fallback
             ? l.settingsPaletteDefault(nameOf(l, p))
             : nameOf(l, p),
-        onChanged: (p) =>
-            services.setDesignPalette(p == fallback ? null : p),
+        onChanged: (p) => services.setDesignPalette(p == fallback ? null : p),
       ),
     );
   }

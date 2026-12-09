@@ -39,9 +39,8 @@ class AppearanceSettingsSection extends StatelessWidget {
         // DSN-036: palettes side by side, only with the advanced settings.
         ValueListenableBuilder<bool>(
           valueListenable: services.showAdvancedSettings,
-          builder: (context, advanced, _) => advanced
-              ? const PaletteCompareTile()
-              : const SizedBox.shrink(),
+          builder: (context, advanced, _) =>
+              advanced ? const PaletteCompareTile() : const SizedBox.shrink(),
         ),
       ],
     );
