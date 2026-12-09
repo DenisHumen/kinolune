@@ -858,7 +858,6 @@ class _HistoryChip extends StatelessWidget {
     final theme = Theme.of(context);
     return FrostedSurface(
       borderRadius: BorderRadius.circular(999),
-      stroke: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

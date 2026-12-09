@@ -850,7 +850,6 @@ class _SortButton extends StatelessWidget {
         // A button, not an active filter: the accent stays for the picked
         // filters and tabs (DSN-028: one main accent per screen).
         selected: false,
-        prominent: true,
         onTap: () => _open(context),
       ),
     );
@@ -1148,28 +1147,34 @@ class PosterPlaque extends StatelessWidget {
           key: const ValueKey('poster-plaque'),
           level: PaGlassLevel.regular,
           borderRadius: BorderRadius.circular(d.panelRadius),
-          child: PaAnimatedSwap(
-            child: Column(
-              key: ValueKey('poster-plaque-${item.id}'),
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(d.cardRadius),
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: Artwork(
-                        url: item.backdropUrl ?? item.posterUrl,
-                        seed: item.id,
-                        style: ArtStyle.backdrop,
+          // A large font on a short TV: the overview is cut at the bottom
+          // of the page instead of overflowing it (the plaque never scrolls).
+          child: SingleChildScrollView(
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            child: PaAnimatedSwap(
+              child: Column(
+                key: ValueKey('poster-plaque-${item.id}'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(d.cardRadius),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Artwork(
+                          url: item.backdropUrl ?? item.posterUrl,
+                          seed: item.id,
+                          style: ArtStyle.backdrop,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                KItemPreview(item: item),
-              ],
+                  KItemPreview(item: item),
+                ],
+              ),
             ),
           ),
         ),

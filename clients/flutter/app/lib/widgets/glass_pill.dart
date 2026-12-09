@@ -28,7 +28,6 @@ class FilterPill extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.semanticLabel,
-    this.prominent = false,
   });
 
   final String label;
@@ -38,10 +37,6 @@ class FilterPill extends StatelessWidget {
 
   /// Read by screen readers instead of [label].
   final String? semanticLabel;
-
-  /// A button rather than a filter (the sort menu): the primary text colour
-  /// at rest, never the accent fill.
-  final bool prominent;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +51,6 @@ class FilterPill extends StatelessWidget {
         final fg = GlassPillSurface.foreground(
           focused: focused,
           selected: selected,
-          prominent: prominent,
         );
         return GlassPillSurface(
           focused: focused,
@@ -93,7 +87,7 @@ class FilterPill extends StatelessWidget {
   }
 }
 
-/// The capsule of a chip: frosted glass with a thin stroke at rest, the
+/// The capsule of a chip: frosted glass at rest, the
 /// accent when selected, the focus fill under the pointer or the remote's
 /// focus.
 class GlassPillSurface extends StatelessWidget {
@@ -111,22 +105,18 @@ class GlassPillSurface extends StatelessWidget {
   final Widget child;
 
   /// Text and icon colour on the capsule.
-  static Color foreground({
-    required bool focused,
-    required bool selected,
-    bool prominent = false,
-  }) => focused
+  /// At rest the primary text colour: the frosted capsule is faint on the
+  /// dark backdrop, the label is what reads as a chip.
+  static Color foreground({required bool focused, required bool selected}) =>
+      focused
       ? KColors.focusLabel
-      : (selected
-            ? KColors.onAccent
-            : (prominent ? KColors.textPrimary : KColors.textSecondary));
+      : (selected ? KColors.onAccent : KColors.textPrimary);
 
   @override
   Widget build(BuildContext context) {
     final shape = BorderRadius.circular(999);
     return FrostedSurface(
       borderRadius: shape,
-      stroke: !selected && !focused,
       child: AnimatedContainer(
         duration: KMotion.focus,
         padding: padding,
@@ -145,10 +135,9 @@ class GlassPillSurface extends StatelessWidget {
 /// Frosted glass for small controls with text (chips, the search field):
 /// the blur and tint of the `glass.<level>` tokens like [PaGlass], without
 /// its rim and sheen — on a 30 px chip they outweigh the label (and the
-/// contrast check reads them as the text colour). [stroke] draws a thin
-/// hairline at the very edge instead, outside the text, so the capsule keeps
-/// its shape on a dark backdrop. Opaque where [PaGlass] is (weak device,
-/// «Уменьшить прозрачность», high contrast).
+/// contrast check reads them as the text colour; so would a hairline
+/// border). Opaque where [PaGlass] is (weak device, «Уменьшить
+/// прозрачность», high contrast).
 ///
 /// The blur is [BackdropFilter.grouped]: put a [BackdropGroup] above a row
 /// of chips and the engine captures the backdrop once for the whole row.
@@ -157,13 +146,11 @@ class FrostedSurface extends StatelessWidget {
     super.key,
     required this.borderRadius,
     required this.child,
-    this.level = PaGlassLevel.regular,
-    this.stroke = false,
+    this.level = PaGlassLevel.thin,
   });
 
   final BorderRadius borderRadius;
   final PaGlassLevel level;
-  final bool stroke;
   final Widget child;
 
   @override
@@ -174,7 +161,6 @@ class FrostedSurface extends StatelessWidget {
       decoration: BoxDecoration(
         color: opaque ? t.fallback : t.tint,
         borderRadius: borderRadius,
-        border: stroke ? Border.all(color: KColors.stroke) : null,
       ),
       child: child,
     );
