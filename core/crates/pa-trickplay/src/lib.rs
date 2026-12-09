@@ -92,3 +92,9 @@ pub enum Error {
     #[error("cancelled")]
     Cancelled,
 }
+
+impl From<bif::BifError> for Error {
+    fn from(e: bif::BifError) -> Self {
+        Self::Invalid(e.to_string())
+    }
+}

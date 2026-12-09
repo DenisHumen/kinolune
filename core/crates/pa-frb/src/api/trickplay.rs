@@ -152,7 +152,49 @@ impl CoreTrickplay {
         rel_path: String,
         duration_ms: Option<u64>,
     ) -> Result<CoreTrickplaySession, TrickplayError> {
-        let path = VfsPath::parse(&rel_path).map_err(err_as("invalid"))?;
+        let media = self.media(source_id, &rel_path, duration_ms)?;
+        Ok(CoreTrickplaySession {
+            inner: self.service.prepare(media),
+        })
+    }
+
+    /// Up to one preview per position of `positions_ms` (equal frames once)
+    /// from the previews already on hand for the file — a sidecar BIF or
+    /// Jellyfin folder, or our cache — read only as far as needed (of a
+    /// BIF its index and those images). Never generates, never waits for
+    /// a background job and joins no session of the player: the stills of
+    /// a card's hover preview (DSN-037). A sheet shared by several tiles is
+    /// sent once: a frame whose `image_id` came earlier in the list has an
+    /// empty `jpeg`. Empty if the file has no previews.
+    pub fn peek_frames(
+        &self,
+        source_id: i64,
+        rel_path: String,
+        duration_ms: Option<u64>,
+        positions_ms: Vec<u64>,
+    ) -> Result<Vec<CoreTrickplayFrame>, TrickplayError> {
+        let media = self.media(source_id, &rel_path, duration_ms)?;
+        let mut sent: Vec<u64> = Vec::new();
+        Ok(self
+            .service
+            .peek_frames(&media, &positions_ms)
+            .into_iter()
+            .map(|f| {
+                let repeat = sent.contains(&f.image_id);
+                sent.push(f.image_id);
+                core_frame(f, !repeat)
+            })
+            .collect())
+    }
+
+    /// The media of the file `rel_path` of source `source_id`.
+    fn media(
+        &self,
+        source_id: i64,
+        rel_path: &str,
+        duration_ms: Option<u64>,
+    ) -> Result<tp::Media, TrickplayError> {
+        let path = VfsPath::parse(rel_path).map_err(err_as("invalid"))?;
         // Through the opener first: it reconnects a stale source (and the
         // player opens the same file anyway).
         self.opener
@@ -171,13 +213,12 @@ impl CoreTrickplay {
             source.size(),
             modified.unwrap_or_default()
         );
-        let session = self.service.prepare(tp::Media {
+        Ok(tp::Media {
             key,
             source,
             sidecar: Some((vfs, path)),
             duration_ms: duration_ms.filter(|d| *d > 0),
-        });
-        Ok(CoreTrickplaySession { inner: session })
+        })
     }
 
     /// Size of the cache.
@@ -256,26 +297,39 @@ impl CoreTrickplaySession {
 
     /// The preview for `position_ms`, or `None` if there is none (yet).
     pub fn frame_at(&self, position_ms: u64) -> Option<CoreTrickplayFrame> {
-        let f = self.inner.frame_at(position_ms)?;
-        let crop = f.crop.unwrap_or(tp::Crop {
-            x: 0,
-            y: 0,
-            width: 0,
-            height: 0,
-        });
-        Some(CoreTrickplayFrame {
-            jpeg: f.image.to_vec(),
-            image_id: f.image_id,
-            crop_x: crop.x,
-            crop_y: crop.y,
-            crop_width: crop.width,
-            crop_height: crop.height,
-            position_ms: f.position_ms,
-        })
+        frame_of(&self.inner, position_ms)
     }
 
     /// Stops an unfinished generation now (nothing is cached).
     pub fn cancel(&self) {
         self.inner.cancel();
+    }
+}
+
+/// The preview of `session` for `position_ms`.
+fn frame_of(session: &tp::Session, position_ms: u64) -> Option<CoreTrickplayFrame> {
+    session.frame_at(position_ms).map(|f| core_frame(f, true))
+}
+
+/// `f` for Dart, its image bytes only `with_image`.
+fn core_frame(f: tp::Frame, with_image: bool) -> CoreTrickplayFrame {
+    let crop = f.crop.unwrap_or(tp::Crop {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+    });
+    CoreTrickplayFrame {
+        jpeg: if with_image {
+            f.image.to_vec()
+        } else {
+            Vec::new()
+        },
+        image_id: f.image_id,
+        crop_x: crop.x,
+        crop_y: crop.y,
+        crop_width: crop.width,
+        crop_height: crop.height,
+        position_ms: f.position_ms,
     }
 }
