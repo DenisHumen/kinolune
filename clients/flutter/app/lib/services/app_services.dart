@@ -760,6 +760,11 @@ class AppServices extends ChangeNotifier {
   /// every screen in `app.dart`. Off by default.
   final ValueNotifier<bool> reduceTransparency = ValueNotifier(false);
 
+  /// Palette picked to compare palettes (DSN-036): a file name of
+  /// `design/tokens/palettes`, null = the app's default palette. `app.dart`
+  /// applies it to every screen at once; the default is not changed by it.
+  final ValueNotifier<String?> designPalette = ValueNotifier(null);
+
   /// Lyrics not found with the track are looked up on LRCLIB (MUS-006).
   /// On by default; off keeps lyrics lookups on the device (privacy).
   final ValueNotifier<bool> lyricsOnline = ValueNotifier(true);
@@ -1042,6 +1047,7 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.lyricsOnline) != 'false';
     reduceTransparency.value =
         await preferences.read(Preferences.reduceTransparency) == 'true';
+    designPalette.value = await preferences.read(Preferences.designPalette);
     haptics.enabled.value =
         await preferences.read(Preferences.hapticsEnabled) != 'false';
     haptics.intensity.value = HapticIntensity.fromName(
@@ -1632,6 +1638,13 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.lyricsOnline, value ? null : 'false');
   }
 
+  /// Palette for comparison (DSN-036); null = the default palette. Every
+  /// screen is redrawn with it at once.
+  Future<void> setDesignPalette(String? name) async {
+    designPalette.value = name;
+    await preferences.write(Preferences.designPalette, name);
+  }
+
   /// «Уменьшить прозрачность» (DSN-030); the glass changes at once.
   Future<void> setReduceTransparency(bool value) async {
     reduceTransparency.value = value;
@@ -2040,6 +2053,7 @@ class AppServices extends ChangeNotifier {
     smartPlaylists.dispose();
     hideSpoilers.dispose();
     showAdvancedSettings.dispose();
+    designPalette.dispose();
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
     lyricsOnline.dispose();
