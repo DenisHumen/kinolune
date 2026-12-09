@@ -476,6 +476,8 @@ void main() {
     await t.pumpWidget(testApp(s, section: Section.settings));
     await settle(t, 10);
     final tile = find.byKey(const ValueKey('settings-hide-spoilers'));
+    // DSN-029: in the «playback» group of Settings.
+    await openSettingsGroup(t, 'playback');
     await t.ensureVisible(tile);
     await settle(t, 4);
     await t.tap(tile);

@@ -245,6 +245,8 @@ void main() {
     await _select(t, Section.settings);
     expect(_settingsGate, findsNothing);
     expect(find.byType(SettingsScreen), findsOneWidget);
+    // DSN-029: in the «Профиль» group of Settings.
+    await openSettingsGroup(t, 'profile');
     expect(
       find.byKey(const ValueKey('settings-section-profiles')),
       findsOneWidget,
@@ -444,6 +446,7 @@ void main() {
     final s = await _services(profiles: store);
     await _open(t, s);
     await _select(t, Section.settings);
+    await openSettingsGroup(t, 'profile');
     await t.tap(find.byKey(const ValueKey('settings-profiles-manage')));
     await settle(t, 6);
     // The parent PIN first.

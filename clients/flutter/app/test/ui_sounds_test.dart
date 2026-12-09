@@ -10,7 +10,6 @@ import 'package:kinolune/errors/error_view.dart';
 import 'package:kinolune/errors/friendly_errors.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
-import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/settings_tiles.dart';
@@ -66,12 +65,7 @@ Widget _buttons() => Column(
   ],
 );
 
-Finder _page() => find
-    .descendant(
-      of: find.byType(SettingsScreen),
-      matching: find.byType(Scrollable),
-    )
-    .first;
+Finder _page() => settingsContent();
 
 void main() {
   group('TV remote', () {
@@ -257,6 +251,8 @@ void main() {
         );
         await settle(t, 8);
         const tile = ValueKey('settings-ui-sounds');
+        // DSN-029: in the «interface» group of Settings.
+        await openSettingsGroup(t, 'interface');
         await t.scrollUntilVisible(
           find.byKey(tile),
           200,

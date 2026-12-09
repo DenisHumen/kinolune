@@ -256,11 +256,7 @@ void main() {
       await settle(tester);
       await openAdvancedSettings(tester);
       final tile = find.byKey(const ValueKey('settings-server-family'));
-      await tester.scrollUntilVisible(
-        tile,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.scrollUntilVisible(tile, 300, scrollable: settingsContent());
       await _tap(tester, tile);
       expect(find.byType(ServerFamilyScreen), findsOneWidget);
       expect(find.text(l.familyIntro), findsOneWidget);

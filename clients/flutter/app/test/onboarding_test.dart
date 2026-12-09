@@ -455,6 +455,8 @@ void main() {
     await tester.pumpWidget(testApp(services, section: Section.settings));
     await settle(tester);
     final tile = find.byKey(const ValueKey('settings-onboarding'));
+    // DSN-029: in the «about» group of Settings.
+    await openSettingsGroup(tester, 'about');
     await tester.ensureVisible(tile);
     await settle(tester, 4);
     await tester.tap(tile);

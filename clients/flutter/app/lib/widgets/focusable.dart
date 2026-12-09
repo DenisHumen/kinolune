@@ -39,6 +39,7 @@ class KFocusable extends StatefulWidget {
     this.haptic = HapticEvent.tap,
     this.lift = false,
     this.onHighlightChange,
+    this.shadow = true,
   });
 
   final Widget Function(BuildContext context, bool focused) builder;
@@ -51,6 +52,10 @@ class KFocusable extends StatefulWidget {
   /// The card is highlighted or no longer: a mouse pointer over it, or its
   /// focus shown by a remote or keyboard (not by a tap or click).
   final ValueChanged<bool>? onHighlightChange;
+
+  /// Cast the focus shadow and glow; off for flat rows inside a glass panel
+  /// (settings), where the panel clips them into a dark band (DSN-029).
+  final bool shadow;
   final VoidCallback? onActivate;
 
   /// Long press, right click or the menu key (UI-008), or holding OK /
@@ -208,9 +213,10 @@ class _KFocusableState extends State<KFocusable>
         : 1.0;
     final scale = motion.scale(rawScale);
     final radius = BorderRadius.circular(widget.radius ?? d.cardRadius);
-    final showGlow = _focused && (d.isTv || d.isDesktop);
+    final showGlow = widget.shadow && _focused && (d.isTv || d.isDesktop);
     // DSN-030: a lifted card casts the token shadow (`card.focus.shadow`).
-    final showShadow = showGlow || (widget.lift && _hovered && !d.isPhone);
+    final showShadow =
+        showGlow || (widget.shadow && widget.lift && _hovered && !d.isPhone);
 
     final content = AnimatedBuilder(
       animation: _breath,

@@ -99,7 +99,7 @@ class OsdFeedbackPill extends StatelessWidget {
                         key: const ValueKey('osd-feedback-label'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: PaTokens.text,
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
@@ -148,7 +148,7 @@ class HoldSpeedBadge extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.fast_forward_rounded,
                           color: PaTokens.text,
                           size: 20,
@@ -156,7 +156,7 @@ class HoldSpeedBadge extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text(
                           l.holdSpeed,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: PaTokens.text,
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -320,7 +320,7 @@ class StatsOverlay extends StatelessWidget {
                       children: [
                         TextSpan(
                           text: '$k  ',
-                          style: const TextStyle(color: PaTokens.textSecondary),
+                          style: TextStyle(color: PaTokens.textSecondary),
                         ),
                         TextSpan(
                           text: v,
@@ -349,7 +349,7 @@ class StatsOverlay extends StatelessWidget {
                     children: [
                       Text(
                         l.statistics,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: PaTokens.text,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,

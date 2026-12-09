@@ -76,10 +76,7 @@ class SleepTimerMenu extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
                 child: Text(
                   l.askSection,
-                  style: const TextStyle(
-                    color: PaTokens.textSecondary,
-                    fontSize: 13,
-                  ),
+                  style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
                 ),
               ),
               _AskStepper(controller: controller, strings: l),
@@ -110,7 +107,7 @@ class _AskStepper extends StatelessWidget {
               l.askAfter,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: PaTokens.text, fontSize: 15),
+              style: TextStyle(color: PaTokens.text, fontSize: 15),
             ),
           ),
           FocusIconButton(
@@ -130,7 +127,7 @@ class _AskStepper extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: PaTokens.text, fontSize: 15),
+              style: TextStyle(color: PaTokens.text, fontSize: 15),
             ),
           ),
           FocusIconButton(
@@ -167,7 +164,7 @@ class SleepTimerWarning extends StatelessWidget {
         return _Pill(
           key: const ValueKey('sleep-warning'),
           children: [
-            const Icon(Icons.bedtime_outlined, color: PaTokens.text, size: 20),
+            Icon(Icons.bedtime_outlined, color: PaTokens.text, size: 20),
             const SizedBox(width: 10),
             Flexible(
               child: Text(
@@ -175,7 +172,7 @@ class SleepTimerWarning extends StatelessWidget {
                 key: const ValueKey('sleep-warning-text'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: PaTokens.text, fontSize: 15),
+                style: TextStyle(color: PaTokens.text, fontSize: 15),
               ),
             ),
             const SizedBox(width: 8),
@@ -232,7 +229,7 @@ class StillWatchingPrompt extends StatelessWidget {
             children: [
               Text(
                 l.stillWatching,
-                style: const TextStyle(
+                style: TextStyle(
                   color: PaTokens.text,
                   fontSize: 20,
                   fontWeight: FontWeight.w600,
@@ -242,10 +239,7 @@ class StillWatchingPrompt extends StatelessWidget {
               Text(
                 l.askDetail(l.episodes(controller.autoplaysInRow), seconds),
                 key: const ValueKey('still-watching-detail'),
-                style: const TextStyle(
-                  color: PaTokens.textSecondary,
-                  fontSize: 14,
-                ),
+                style: TextStyle(color: PaTokens.textSecondary, fontSize: 14),
               ),
               const SizedBox(height: 14),
               Wrap(

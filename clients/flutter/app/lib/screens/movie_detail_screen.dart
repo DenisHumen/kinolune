@@ -199,7 +199,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       else
         formatRuntime(l, details.runtimeMs ?? item.durationMs),
       if (details.genres.isNotEmpty) details.genres.take(3).join(', '),
-    ].where((s) => s.isNotEmpty).join('  ·  ');
+    ].where((s) => s.isNotEmpty).toList();
     final badges = techBadges(details.tech, _defaultVersion);
 
     final actions = <Widget>[
@@ -289,30 +289,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               details.logoUrl == null)
             Text(item.originalTitle!, style: theme.textTheme.bodySmall),
           SizedBox(height: d.isTv ? 10 : 12),
-          if (meta.isNotEmpty)
-            Text(
-              meta,
-              key: const ValueKey('detail-meta'),
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontSize: d.type.caption + 1,
-                color: KColors.textSecondaryOnArt,
-              ),
-            ),
-          if (badges.isNotEmpty || details.ratings.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final b in badges) TechBadge(b),
-                if (details.ratings.isNotEmpty) ...[
-                  if (badges.isNotEmpty) const SizedBox(width: 6),
-                  RatingsRow(ratings: details.ratings),
-                ],
-              ],
-            ),
-          ],
+          // DSN-030: year, runtime, genres, quality and ratings as chips.
+          DetailFacts(
+            factsKey: const ValueKey('detail-meta'),
+            facts: meta,
+            badges: badges,
+            ratings: details.ratings,
+          ),
           SizedBox(height: d.isTv ? 18 : 20),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
@@ -374,53 +357,60 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
 
     final cast = details.credits;
     final collection = _collection;
-    return Scaffold(
-      backgroundColor: KColors.bgBase,
-      body: CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(child: hero),
-          if (cast.isNotEmpty)
-            SliverToBoxAdapter(
-              child: DetailSection(
-                title: l.detailCastCrew,
-                // People pages are P1 (UI-009): no onPerson yet.
-                child: CreditsRow(credits: cast),
+    // DSN-030: the page's ambient light takes the poster's colour; the
+    // scaffold is clear, the backdrop of the route shows through.
+    return DetailArtTint(
+      item: item,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: hero),
+            if (cast.isNotEmpty)
+              SliverToBoxAdapter(
+                child: DetailSection(
+                  title: l.detailCastCrew,
+                  // People pages are P1 (UI-009): no onPerson yet.
+                  child: CreditsRow(credits: cast),
+                ),
               ),
-            ),
-          if (details.extras.isNotEmpty || _discExtras.isNotEmpty)
+            if (details.extras.isNotEmpty || _discExtras.isNotEmpty)
+              SliverToBoxAdapter(
+                child: DetailSection(
+                  title: l.detailExtras,
+                  child: ExtrasRow(
+                    item: item,
+                    extras: [...details.extras, ..._discExtras],
+                  ),
+                ),
+              ),
+            if (collection != null)
+              SliverToBoxAdapter(
+                child: DetailSection(
+                  title: l.detailCollection(collection.$1.name),
+                  child: CollectionRow(
+                    items: collection.$2,
+                    current: item.id,
+                    onOpen: _openCollectionItem,
+                  ),
+                ),
+              ),
             SliverToBoxAdapter(
               child: DetailSection(
-                title: l.detailExtras,
-                child: ExtrasRow(
+                title: l.detailTechInfo,
+                child: TechInfoSection(
                   item: item,
-                  extras: [...details.extras, ..._discExtras],
+                  tech: details.tech,
+                  version: _defaultVersion,
+                  notProbedHint: _probes && details.tech == null,
                 ),
               ),
             ),
-          if (collection != null)
             SliverToBoxAdapter(
-              child: DetailSection(
-                title: l.detailCollection(collection.$1.name),
-                child: CollectionRow(
-                  items: collection.$2,
-                  current: item.id,
-                  onOpen: _openCollectionItem,
-                ),
-              ),
+              child: SizedBox(height: d.pageInsets.bottom + 24),
             ),
-          SliverToBoxAdapter(
-            child: DetailSection(
-              title: l.detailTechInfo,
-              child: TechInfoSection(
-                item: item,
-                tech: details.tech,
-                version: _defaultVersion,
-                notProbedHint: _probes && details.tech == null,
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(child: SizedBox(height: d.pageInsets.bottom + 24)),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -58,6 +58,8 @@ void main() {
     // System locale ru-RU → Russian, metadata too (UI-024).
     expect(find.text('Настройки'), findsWidgets);
     expect(lib.metadataLanguage, 'ru-RU');
+    // DSN-029: in the «interface» group of Settings.
+    await openSettingsGroup(tester, 'interface');
     await tester.ensureVisible(find.text('English'));
     await settle(tester, 4);
     await tester.tap(find.text('English'));

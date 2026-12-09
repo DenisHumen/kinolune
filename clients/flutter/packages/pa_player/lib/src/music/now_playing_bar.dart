@@ -163,7 +163,7 @@ class _NowPlayingBarState extends State<NowPlayingBar> {
   }
 }
 
-const _timeStyle = TextStyle(
+TextStyle get _timeStyle => TextStyle(
   color: PaTokens.textSecondary,
   fontSize: 11,
   fontFeatures: [FontFeature.tabularFigures()],
@@ -195,7 +195,7 @@ class _Titles extends StatelessWidget {
             key: const ValueKey('bar-title'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               color: PaTokens.text,
               fontSize: 15,
               fontWeight: FontWeight.w600,
@@ -206,10 +206,7 @@ class _Titles extends StatelessWidget {
               t.artist!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: PaTokens.textSecondary,
-                fontSize: 13,
-              ),
+              style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
             ),
         ],
       ),

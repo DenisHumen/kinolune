@@ -6465,9 +6465,6 @@
     }
   },
   "settingsAboutTitle": "About",
-  "settingsAdvancedHeader": "Advanced",
-  "settingsAdvancedShow": "Show advanced settings",
-  "settingsAdvancedShowSubtitle": "Metadata and keys, player, network, cache, Twitch, diagnostics. Everything works without them.",
   "settingsAndroidPlayer": "Player",
   "@settingsAndroidPlayer": {
     "description": "Playback settings on Android: which player plays videos (PLAY-AND-003), a choice of two."
@@ -6719,6 +6716,29 @@
   "@settingsFrameRateOff": {
     "description": "Frame rate choice: never switch the TV (PLAY-AND-005)."
   },
+  "settingsGroupAbout": "About",
+  "settingsGroupAboutSubtitle": "Version, updates, health check, storage and diagnostics",
+  "settingsGroupDevices": "Devices & sync",
+  "settingsGroupDevicesSubtitle": "Other screens, downloads, Trakt",
+  "settingsGroupInterface": "Language & interface",
+  "settingsGroupInterfaceSubtitle": "App language, audio and subtitle languages",
+  "settingsGroupLibrary": "Library & sources",
+  "settingsGroupLibrarySubtitle": "Folders and servers, scanning, recognition",
+  "settingsGroupMore": "More options",
+  "settingsGroupMoreSubtitle": "{sections}. Rarely needed: everything works without them.",
+  "@settingsGroupMoreSubtitle": {
+    "description": "DSN-029: the «More options» switch at the bottom of a settings group; {sections} lists the rare sections of the group it shows.",
+    "placeholders": {
+      "sections": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsGroupPlayback": "Playback",
+  "settingsGroupPlaybackSubtitle": "Player, subtitles, skipping, shows, trailers, music",
+  "settingsGroupProfile": "Profile",
+  "settingsGroupProfileSubtitle": "Who is watching, parental controls, privacy",
+  "settingsGroupTwitchSubtitle": "Streams, chat, notifications, archive",
   "settingsHapticsIntensity": "Strength",
   "@settingsHapticsIntensity": {
     "description": "UI-062: how strong the haptic feedback is."

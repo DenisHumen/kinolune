@@ -449,7 +449,7 @@ class _TopBar extends StatelessWidget {
             child: Text(
               l.nowPlaying,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: PaTokens.textSecondary,
                 fontSize: 13,
                 letterSpacing: 1.2,
@@ -514,7 +514,7 @@ class _Info extends StatelessWidget {
           key: const ValueKey('np-title'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             color: PaTokens.text,
             fontSize: 24,
             fontWeight: FontWeight.w700,
@@ -525,7 +525,7 @@ class _Info extends StatelessWidget {
             sub,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: PaTokens.textSecondary, fontSize: 16),
+            style: TextStyle(color: PaTokens.textSecondary, fontSize: 16),
           ),
         if (controller.formatLine case final format?) ...[
           const SizedBox(height: 10),

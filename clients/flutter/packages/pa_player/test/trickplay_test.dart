@@ -122,4 +122,67 @@ void main() {
     expect(find.byType(PlayerScreen), findsNothing);
     expect(source.disposed, isTrue);
   });
+  testWidgets('the preview above the glass bar of the player is not clipped', (
+    t,
+  ) async {
+    // DSN-030 review: in the blur mode PaGlass clips its child, so the
+    // bar's glass is a background and the bubble rising above it stays
+    // whole (phone drag, desktop hover).
+    t.view.physicalSize = const Size(1440, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final source = _FakeTrickplay();
+    final engine = FakePlayerEngine(
+      loadedDuration: const Duration(minutes: 100),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: PlayerScreen(
+          request: PlayRequest(
+            uri: '/media/movie.mkv',
+            title: 'Movie',
+            trickplay: source,
+          ),
+          onProgress: (_, _) {},
+          engineFactory: ({bool video = true}) => engine,
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 300));
+    // The glass is in its blur mode (a ClipRRect around a BackdropFilter).
+    final bar = find.byKey(const ValueKey('osd-bar'));
+    expect(
+      find.descendant(of: bar, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+
+    final scrubber = t.getRect(find.byType(Scrubber));
+    final gesture = await t.startGesture(
+      Offset(scrubber.left + 40, scrubber.top + 14),
+    );
+    await gesture.moveBy(const Offset(30, 0));
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await t.pump();
+
+    final preview = find.byKey(const ValueKey('trickplay-preview'));
+    expect(preview, findsOneWidget);
+    expect(
+      find.ancestor(of: preview, matching: find.byType(ClipRRect)),
+      findsNothing,
+      reason: 'no glass clip around the bubble',
+    );
+    final box = t.getRect(preview);
+    expect(box.top, lessThan(t.getRect(bar).top), reason: 'above the bar');
+    expect(const Offset(0, 0) & const Size(1440, 900), _contains(box));
+    await gesture.up();
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
 }
+
+Matcher _contains(Rect inner) => predicate<Rect>(
+  (outer) => outer.intersect(inner) == inner,
+  'contains $inner',
+);

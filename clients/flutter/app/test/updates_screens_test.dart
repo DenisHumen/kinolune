@@ -109,6 +109,8 @@ void main() {
     await t.pumpWidget(testApp(s, formFactor: ff, section: Section.settings));
     await settle(t);
     final about = find.text((l ?? ru).settingsAboutApp(kAppName));
+    // DSN-029: in the «about» group of Settings.
+    await openSettingsGroup(t, 'about');
     await t.ensureVisible(about);
     await t.tap(about);
     await settle(t, 8);

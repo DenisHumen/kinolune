@@ -55,6 +55,8 @@ void main() {
       );
       await settle(t);
       final tile = find.byKey(const ValueKey('settings-anime-frame-search'));
+      // DSN-029: in the «library» group of Settings.
+      await openSettingsGroup(t, 'library');
       await t.ensureVisible(tile);
       await settle(t, 2);
       Scrollable.ensureVisible(
