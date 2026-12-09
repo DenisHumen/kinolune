@@ -806,6 +806,9 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsAppearanceTitle,
         l.settingsReduceTransparency,
         l.settingsReduceTransparencySubtitle,
+        // UI-068.
+        l.settingsDimWatched,
+        l.settingsDimWatchedSubtitle,
       ],
     ),
     // UI-062: haptic feedback, phones only.

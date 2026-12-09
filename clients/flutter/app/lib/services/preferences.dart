@@ -47,6 +47,10 @@ abstract class Preferences {
   /// Spoilers); absent = off.
   static const hideSpoilers = 'library_hide_spoilers';
 
+  /// 'false' stops muting the cards of watched movies, shows and episodes
+  /// (UI-068, «Приглушать просмотренное»); absent = on.
+  static const dimWatched = 'library_dim_watched';
+
   /// 'true' shows the advanced sections of Settings (UI-041); absent =
   /// only the basic ones.
   static const settingsAdvanced = 'settings_advanced';

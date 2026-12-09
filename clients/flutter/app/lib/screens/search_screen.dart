@@ -23,6 +23,7 @@ import '../shell/section_active.dart';
 import '../theme/kinolune_theme.dart';
 import '../twitch/twitch_models.dart' show TwitchChannel;
 import '../widgets/cards.dart';
+import '../widgets/watched_dim.dart' show WatchedEpisodeBuilder;
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
@@ -419,14 +420,18 @@ Widget _card(
       );
     case SearchSection.episodes:
       final e = item as LibraryItem;
-      return LandscapeCard(
+      return WatchedEpisodeBuilder(
         key: ValueKey('search-${e.id}'),
-        width: width ?? d.landscapeWidth,
-        seed: e.id,
-        imageUrl: e.backdropUrl ?? e.posterUrl,
-        title: e.title,
-        subtitle: episodeCode(l, e),
-        onTap: () => remember(() => _openEpisode(context, e)),
+        id: e.id,
+        builder: (context, watched) => LandscapeCard(
+          width: width ?? d.landscapeWidth,
+          seed: e.id,
+          imageUrl: e.backdropUrl ?? e.posterUrl,
+          title: e.title,
+          subtitle: episodeCode(l, e),
+          watched: watched,
+          onTap: () => remember(() => _openEpisode(context, e)),
+        ),
       );
     case SearchSection.artists:
       final a = item as MusicArtist;

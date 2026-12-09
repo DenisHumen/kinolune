@@ -34,6 +34,7 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/library_queries.dart';
+import '../library/watched_titles.dart';
 import '../library/live_uploads.dart';
 import '../network/network_controller.dart';
 import '../notices/in_app_notices.dart';
@@ -743,6 +744,15 @@ class AppServices extends ChangeNotifier {
   /// episodes not started yet. Off by default; toggled in Settings.
   final ValueNotifier<bool> hideSpoilers = ValueNotifier(false);
 
+  /// «Приглушать просмотренное» (UI-068): cards of watched movies, shows
+  /// and episodes are a little greyer until focused or hovered. On by
+  /// default; toggled in Settings → Interface → «Оформление».
+  final ValueNotifier<bool> dimWatched = ValueNotifier(true);
+
+  /// Ids of the fully watched movies and shows (UI-068), for the cards of
+  /// every grid and row; the queries start with the first card.
+  late final WatchedTitles watchedTitles = WatchedTitles(queries.badges);
+
   /// «Показать расширенные настройки» (UI-041): Settings show only the
   /// basic sections until this is switched on; remembered.
   final ValueNotifier<bool> showAdvancedSettings = ValueNotifier(false);
@@ -1029,6 +1039,8 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.twitchChatPauseAnimations) == 'true';
     hideSpoilers.value =
         await preferences.read(Preferences.hideSpoilers) == 'true';
+    dimWatched.value =
+        await preferences.read(Preferences.dimWatched) != 'false';
     showAdvancedSettings.value =
         await preferences.read(Preferences.settingsAdvanced) == 'true';
     handoff.pauseOnTakeover.value =
@@ -1621,6 +1633,12 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
   }
 
+  /// «Приглушать просмотренное» (UI-068); the cards change at once.
+  Future<void> setDimWatched(bool value) async {
+    dimWatched.value = value;
+    await preferences.write(Preferences.dimWatched, value ? null : 'false');
+  }
+
   Future<void> setSshRsaKeys(bool value) async {
     sshRsaKeys.value = value;
     sourceManager.setSshRsaAllowed(value);
@@ -2039,6 +2057,8 @@ class AppServices extends ChangeNotifier {
     scrobbling.dispose();
     smartPlaylists.dispose();
     hideSpoilers.dispose();
+    dimWatched.dispose();
+    watchedTitles.dispose();
     showAdvancedSettings.dispose();
     continuousPlayback.dispose();
     sshRsaKeys.dispose();

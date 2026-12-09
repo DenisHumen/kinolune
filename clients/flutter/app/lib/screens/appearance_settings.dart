@@ -4,6 +4,8 @@
 // opaque panels without blur and the drifting light under pages goes out,
 // on every screen at once (app.dart passes it to PaGlassSettings). The
 // system high-contrast flag does the same without this switch.
+// «Приглушать просмотренное» (UI-068): cards of watched titles are a little
+// greyer until focused (widgets/watched_dim.dart); on by default.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -33,6 +35,17 @@ class AppearanceSettingsSection extends StatelessWidget {
             subtitle: l.settingsReduceTransparencySubtitle,
             value: on,
             onChanged: services.setReduceTransparency,
+          ),
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: services.dimWatched,
+          builder: (context, on, _) => SettingsSwitchTile(
+            key: const ValueKey('settings-dim-watched'),
+            icon: Icons.visibility_outlined,
+            title: l.settingsDimWatched,
+            subtitle: l.settingsDimWatchedSubtitle,
+            value: on,
+            onChanged: services.setDimWatched,
           ),
         ),
       ],

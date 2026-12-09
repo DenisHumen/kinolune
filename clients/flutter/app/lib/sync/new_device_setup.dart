@@ -63,6 +63,7 @@ final Set<String> setupSettingKeys = {
   Preferences.showTwitch,
   Preferences.twitchChatPauseAnimations,
   Preferences.hideSpoilers,
+  Preferences.dimWatched,
   Preferences.settingsAdvanced,
   Preferences.browserShowFileNames,
   Preferences.sshRsaKeys,
