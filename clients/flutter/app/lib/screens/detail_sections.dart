@@ -204,9 +204,13 @@ class DetailFacts extends StatelessWidget {
 
 // ----------------------------------------------------------------- ratings
 
-String _ratingSource(String source) => switch (source) {
+/// The service of a rating as people write it (`TMDB`, `IMDb`…).
+String ratingSourceLabel(String source) => switch (source) {
   'tmdb' => 'TMDB', // l10n-ignore
   'imdb' => 'IMDb', // l10n-ignore
+  'shikimori' => 'Shikimori', // l10n-ignore
+  'anilist' => 'AniList', // l10n-ignore
+  'kitsu' => 'Kitsu', // l10n-ignore
   _ => source.toUpperCase(),
 };
 
@@ -223,7 +227,7 @@ List<Widget> ratingChips(BuildContext context, List<ExternalRating> ratings) {
         key: i == 0 ? const ValueKey('detail-ratings') : null,
         label: r.votes == null ? null : l.detailRatingVotes(r.votes!),
         child: FactChip(
-          '${_ratingSource(r.source)} ${f.format(r.value)}',
+          '${ratingSourceLabel(r.source)} ${f.format(r.value)}',
           icon: Icons.star_rounded,
         ),
       ),

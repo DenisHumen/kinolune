@@ -752,6 +752,10 @@ class AppServices extends ChangeNotifier {
   /// episodes not started yet. Off by default; toggled in Settings.
   final ValueNotifier<bool> hideSpoilers = ValueNotifier(false);
 
+  /// The desktop and tablet sidebar shrunk to icons (DSN-035); remembered
+  /// on this device.
+  final ValueNotifier<bool> sidebarCollapsed = ValueNotifier(false);
+
   /// «Приглушать просмотренное» (UI-068): cards of watched movies, shows
   /// and episodes are a little greyer until focused or hovered. On by
   /// default; toggled in Settings → Interface → «Оформление».
@@ -1074,6 +1078,8 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.twitchChatPauseAnimations) == 'true';
     hideSpoilers.value =
         await preferences.read(Preferences.hideSpoilers) == 'true';
+    sidebarCollapsed.value =
+        await preferences.read(Preferences.sidebarCollapsed) == 'true';
     dimWatched.value =
         await preferences.read(Preferences.dimWatched) != 'false';
     await _loadAdvancedSettingsGroups();
@@ -1703,6 +1709,14 @@ class AppServices extends ChangeNotifier {
     await _writeAdvancedSettingsGroups(next);
   }
 
+  Future<void> setSidebarCollapsed(bool value) async {
+    sidebarCollapsed.value = value;
+    await preferences.write(
+      Preferences.sidebarCollapsed,
+      value ? 'true' : null,
+    );
+  }
+
   Future<void> setHideSpoilers(bool value) async {
     hideSpoilers.value = value;
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
@@ -2135,6 +2149,7 @@ class AppServices extends ChangeNotifier {
     scrobbling.dispose();
     smartPlaylists.dispose();
     hideSpoilers.dispose();
+    sidebarCollapsed.dispose();
     dimWatched.dispose();
     watchedTitles.dispose();
     watchedEpisodes.dispose();

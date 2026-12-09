@@ -149,3 +149,65 @@ fn serves_the_cache_and_reports_missing_previews() {
     again.release();
     assert_eq!(service.usage().files, 1);
 }
+
+/// DSN-037: a peek reads a sidecar or the cache, never generates, and does
+/// not join the sessions of the player.
+#[test]
+fn peek_reads_previews_on_hand_and_never_generates() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("a.mkv"), b"video").unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    // Generation on: a peek still must not start it.
+    let service = Trickplay::open(cache.path(), TrickplayOptions::default()).unwrap();
+
+    assert!(
+        service
+            .peek_frames(&media(root.path(), "/a.mkv", None), &[0, 7_000])
+            .is_empty()
+    );
+    assert_eq!(service.usage().files, 0);
+
+    let thumb = jpeg_of(32, 18, 7);
+    service
+        .cache()
+        .store(
+            "test:/a.mkv",
+            &bif::write(5_000, &[(0, &thumb), (1, &thumb)]),
+        )
+        .unwrap();
+    let frames = service.peek_frames(&media(root.path(), "/a.mkv", None), &[7_000, 9_000, 1_000]);
+    let positions: Vec<u64> = frames.iter().map(|f| f.position_ms).collect();
+    assert_eq!(positions, [5_000, 0]);
+    // A session of the player is not started by it.
+    let player = service.prepare(media(root.path(), "/a.mkv", None));
+    assert_eq!(
+        player.wait(Duration::from_secs(10)),
+        Status::Ready(Origin::Cache)
+    );
+    player.release();
+}
+
+/// DSN-037: a peek at a sidecar BIF returns the frames asked for.
+#[test]
+fn peek_reads_a_sidecar_bif() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("b.mkv"), b"video").unwrap();
+    let frames: Vec<Vec<u8>> = (0..4).map(|i| jpeg_of(32, 18, i * 50)).collect();
+    let list: Vec<(u32, &[u8])> = frames
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (i as u32, f.as_slice()))
+        .collect();
+    fs::write(root.path().join("b.bif"), bif::write(10_000, &list)).unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let service = Trickplay::open(cache.path(), no_generation()).unwrap();
+    let got = service.peek_frames(
+        &media(root.path(), "/b.mkv", None),
+        &[25_000, 5_000, 29_000],
+    );
+    assert_eq!(got.len(), 2);
+    assert_eq!(&*got[0].image, frames[2].as_slice());
+    assert_eq!(got[0].position_ms, 20_000);
+    assert_eq!(got[0].crop, None);
+    assert_eq!(&*got[1].image, frames[0].as_slice());
+}

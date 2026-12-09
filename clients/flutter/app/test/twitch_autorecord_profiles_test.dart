@@ -273,7 +273,7 @@ void main() {
       await t.scrollUntilVisible(
         card,
         300,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: pageScrollables().first,
       );
       expect(card, findsOneWidget);
       await capture(t, 'twi-019-kid/01-parent-streams-with-recordings');
