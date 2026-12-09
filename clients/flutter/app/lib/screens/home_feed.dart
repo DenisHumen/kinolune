@@ -172,9 +172,9 @@ class HomeFeed {
         library.listen(c.add, onError: c.addError),
         if (extra != null) extra().listen(c.add, onError: c.addError),
       ];
-      c.onCancel = () {
+      c.onCancel = () async {
         setting?.removeListener(changed);
-        return Future.wait([for (final s in subs) s.cancel()]);
+        await Future.wait([for (final s in subs) s.cancel()]);
       };
     });
   }
