@@ -127,7 +127,7 @@ SPDX-License-Identifier = "BSD-3-Clause AND MPL-2.0"
 
 # Screenshots and generated images in docs and design (project-authored).
 [[annotations]]
-path = ["docs/screenshots/**", "docs/qa/live/**/*.png", "docs/qa/live/**/*.jpg", "docs/qa/live/**/*.txt", "docs/qa/redesign-*/**/*.png", "design/**/*.png", "design/**/*.webp", "**/assets/**/*.png", "**/test/goldens/**/*.png"]
+path = ["docs/screenshots/**", "docs/qa/live/**/*.png", "docs/qa/live/**/*.jpg", "docs/qa/live/**/*.txt", "docs/qa/redesign-*/**/*.png", "docs/qa/redesign-*/**/*.webp", "design/**/*.png", "design/**/*.webp", "**/assets/**/*.png", "**/test/goldens/**/*.png"]
 precedence = "closest"
 SPDX-FileCopyrightText = "project_alpha contributors"
 SPDX-License-Identifier = "MPL-2.0"
