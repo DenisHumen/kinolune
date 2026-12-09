@@ -36,6 +36,7 @@ import '../twitch/twitch_service.dart';
 import '../widgets/format.dart';
 import 'availability_notices.dart';
 import 'in_app_notices.dart';
+import 'new_media_banner.dart' show maxNoticeMedia, noticeMediaPage;
 import 'notifier.dart';
 
 /// How often the Twitch download and recording queues are read.
@@ -140,6 +141,11 @@ class NoticeFeeds {
   int _batchSeq = 0;
   final Map<String, LibraryItem?> _shows = {};
 
+  /// What [_enrich] read for the titles of the current batch, by item id:
+  /// a batch posted again (it grew) keeps its ratings and counts until
+  /// they are read again.
+  final Map<String, NoticeMedia> _rich = {};
+
   void _followLibrary() {
     for (final kind in const [ItemKind.movie, ItemKind.episode]) {
       _subs.add(
@@ -167,6 +173,7 @@ class NoticeFeeds {
     if (_batchId == null || !notices.contains(_batchId!)) {
       _batchId = 'library-${++_batchSeq}';
       _batch.clear();
+      _rich.clear();
     }
     _batch.addAll(fresh);
     unawaited(_postBatch(_batchId!, List.of(_batch)));
@@ -208,49 +215,170 @@ class NoticeFeeds {
     };
     if (_disposed || id != _batchId || seq != _postSeq) return;
     String showName(LibraryItem e) => shows[e.showId]?.title ?? e.title;
-    final InAppNotice n;
-    if (episodes.isEmpty && movies.length == 1) {
-      final m = movies.single;
-      n = InAppNotice(
-        id: id,
-        kind: InAppNoticeKind.library,
-        itemId: m.id,
-        title: (_) => m.year == null ? m.title : '${m.title} (${m.year})',
-        body: (l) => l.noticeNewMovie,
-        onAction: (ctx) => openItem(ctx, m),
-      );
-    } else if (movies.isEmpty && showIds.length == 1) {
-      final show = shows[episodes.first.showId];
-      final e = episodes.first;
-      n = InAppNotice(
-        id: id,
-        kind: InAppNoticeKind.library,
-        itemId: episodes.length == 1 ? e.id : show?.id,
-        title: (_) => showName(e),
-        body: (l) => episodes.length == 1
-            ? l.noticeNewEpisode('${episodeCode(l, e)} ${e.title}')
-            : l.noticeNewEpisodes(episodes.length),
-        onAction: show == null
-            ? null
-            : (ctx) => episodes.length == 1
-                  ? openItem(ctx, e, show: show)
-                  : openItem(ctx, show),
-      );
-    } else {
+    final media = [
+      for (final m in _media(movies, episodes, shows))
+        switch (_rich[m.item.id]) {
+          null => m,
+          final r => m.copyWith(
+            ratings: r.ratings,
+            seasonCount: r.seasonCount,
+            episodeCount: r.episodeCount,
+          ),
+        },
+    ];
+    NoticeAction? openFirst;
+    if (media.isNotEmpty) openFirst = media.first.onOpen;
+    final duration = _durationFor(media.length);
+    InAppNotice build(List<NoticeMedia> media) {
+      if (episodes.isEmpty && movies.length == 1) {
+        final m = movies.single;
+        return InAppNotice(
+          id: id,
+          kind: InAppNoticeKind.library,
+          itemId: m.id,
+          title: (_) => m.year == null ? m.title : '${m.title} (${m.year})',
+          body: (l) => l.noticeNewMovie,
+          onAction: (ctx) => openItem(ctx, m),
+          duration: duration,
+          media: media,
+        );
+      }
+      if (movies.isEmpty && showIds.length == 1) {
+        final show = shows[episodes.first.showId];
+        final e = episodes.first;
+        return InAppNotice(
+          id: id,
+          kind: InAppNoticeKind.library,
+          itemId: episodes.length == 1 ? e.id : show?.id,
+          title: (_) => showName(e),
+          body: (l) => episodes.length == 1
+              ? l.noticeNewEpisode('${episodeCode(l, e)} ${e.title}')
+              : l.noticeNewEpisodes(episodes.length),
+          onAction: openFirst,
+          duration: duration,
+          media: media,
+        );
+      }
       final names = <String>{
         for (final i in batch)
           i.kind == ItemKind.episode ? showName(i) : i.title,
       }.toList();
-      n = InAppNotice(
+      return InAppNotice(
         id: id,
         kind: InAppNoticeKind.library,
         title: (l) => l.noticeNewInLibrary,
         body: (l) => names.length > 3
             ? l.noticeNamesMore(names.take(3).join(', '), names.length - 3)
             : names.join(', '),
+        onAction: openFirst,
+        duration: duration,
+        media: media,
       );
     }
-    _post(n);
+
+    _post(build(media));
+    // DSN-032: then the ratings and the seasons and episodes of the shows.
+    final rich = await _enrich(media);
+    if (_disposed || id != _batchId || seq != _postSeq) return;
+    if (!notices.contains(id)) return;
+    for (final m in rich) {
+      _rich[m.item.id] = m;
+    }
+    _post(build(rich));
+  }
+
+  /// The pages of a «new in the library» banner (DSN-032): one per movie
+  /// and one per show, the newest first.
+  List<NoticeMedia> _media(
+    List<LibraryItem> movies,
+    List<LibraryItem> episodes,
+    Map<String?, LibraryItem?> shows,
+  ) {
+    final byShow = <String?, List<LibraryItem>>{};
+    for (final e in episodes) {
+      (byShow[e.showId] ??= []).add(e);
+    }
+    final pages = <(DateTime?, NoticeMedia)>[
+      for (final m in movies)
+        (m.addedAt, NoticeMedia(item: m, onOpen: (ctx) => openItem(ctx, m))),
+      for (final MapEntry(key: showId, value: eps) in byShow.entries)
+        (
+          _newest(eps),
+          NoticeMedia(
+            item: shows[showId] ?? eps.first,
+            episodes: eps,
+            onOpen: switch (shows[showId]) {
+              null => null,
+              final show when eps.length == 1 => (ctx) => openItem(
+                ctx,
+                eps.single,
+                show: show,
+              ),
+              final show => (ctx) => openItem(ctx, show),
+            },
+          ),
+        ),
+    ];
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+    pages.sort((a, b) => (b.$1 ?? epoch).compareTo(a.$1 ?? epoch));
+    return [for (final (_, m) in pages.take(maxNoticeMedia)) m];
+  }
+
+  static DateTime? _newest(List<LibraryItem> items) {
+    DateTime? out;
+    for (final i in items) {
+      final at = i.addedAt;
+      if (at != null && (out == null || at.isAfter(out))) out = at;
+    }
+    return out;
+  }
+
+  /// Longer for a banner with several titles: a few seconds per page.
+  static Duration _durationFor(int pages) {
+    if (pages < 2) return InAppNotice.defaultDuration;
+    final d = InAppNotice.defaultDuration + noticeMediaPage * (pages - 1);
+    return d > _maxDuration ? _maxDuration : d;
+  }
+
+  static const _maxDuration = Duration(seconds: 30);
+
+  /// Ratings of every title and the number of seasons and episodes of the
+  /// shows; what cannot be read stays out.
+  Future<List<NoticeMedia>> _enrich(List<NoticeMedia> media) async {
+    final library = services.library;
+    return Future.wait([
+      for (final m in media)
+        () async {
+          var out = m;
+          if (library case final LibraryDetails d
+              when m.item.kind != ItemKind.episode) {
+            try {
+              final details = await d
+                  .details(m.item.id)
+                  .timeout(const Duration(seconds: 5));
+              out = out.copyWith(ratings: details.ratings);
+            } catch (_) {}
+          }
+          if (m.item.kind == ItemKind.show) {
+            try {
+              final eps = await library
+                  .episodes(m.item.id)
+                  .first
+                  .timeout(const Duration(seconds: 5));
+              // Specials (season 0) are not a season of their own.
+              final seasons = {
+                for (final e in eps)
+                  if ((e.season ?? 0) > 0) e.season,
+              };
+              out = out.copyWith(
+                seasonCount: seasons.isEmpty ? null : seasons.length,
+                episodeCount: eps.isEmpty ? null : eps.length,
+              );
+            } catch (_) {}
+          }
+          return out;
+        }(),
+    ]);
   }
 
   // -------------------------------------------------------------- handoff

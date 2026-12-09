@@ -4551,6 +4551,26 @@
       }
     }
   },
+  "noticeMediaNext": "Next title",
+  "@noticeMediaNext": {
+    "description": "DSN-032: tooltip of the arrow to the next title of the «New in the library» banner."
+  },
+  "noticeMediaPosition": "{index} of {count}",
+  "@noticeMediaPosition": {
+    "description": "DSN-032: which title of the «New in the library» banner is shown, e.g. «2 of 5».",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeMediaPrevious": "Previous title",
+  "@noticeMediaPrevious": {
+    "description": "DSN-032: tooltip of the arrow to the previous title of the «New in the library» banner."
+  },
   "noticeMore": "{count, plural, one{1 more notice} other{{count} more notices}}",
   "@noticeMore": {
     "description": "UI-026: under the text of a notice card when more cards wait.",
