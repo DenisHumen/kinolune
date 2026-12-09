@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/billing/plus_checkout.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/plus/plus_availability.dart';
 import 'package:kinolune/services/external_links.dart';
 import 'package:kinolune/widgets/kinolune_plus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,7 +59,9 @@ void main() {
       // Nothing in the query: the site's host never sees the token.
       expect(url.query, isEmpty);
       final fragment = Uri.splitQueryString(url.fragment);
-      expect(fragment, {'plan': 'annual', 'link': _token});
+      // Sandbox unless the build says live (SUB-035): the page compares it
+      // with its own mode and refuses a mismatch.
+      expect(fragment, {'plan': 'annual', 'mode': 'sandbox', 'link': _token});
 
       final monthly = plusCheckoutUri(
         linkToken: _token,
@@ -67,6 +70,18 @@ void main() {
       )!;
       expect(monthly.path, endsWith('/en/plus/checkout/'));
       expect(Uri.splitQueryString(monthly.fragment)['plan'], 'monthly');
+    });
+
+    test('the fragment carries the payment mode of the build', () {
+      if (!AppFlavor.isFull) return;
+      for (final mode in PlusMode.values) {
+        final url = plusCheckoutUri(
+          linkToken: _token,
+          languageCode: 'en',
+          mode: mode,
+        )!;
+        expect(Uri.splitQueryString(url.fragment)['mode'], mode.name);
+      }
     });
 
     test('a token the backend would not issue is refused', () {
