@@ -281,8 +281,8 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
     final visible = stills.length < previewStillsVisible
         ? stills.length
         : previewStillsVisible;
-    final tile = (width - gap * (previewStillsVisible - 1)) /
-        previewStillsVisible;
+    final tile =
+        (width - gap * (previewStillsVisible - 1)) / previewStillsVisible;
     final height = tile * 9 / 16;
     final loops = stills.length > previewStillsVisible;
     final count = loops ? visible + 1 : visible;
@@ -375,10 +375,7 @@ class _FrameImage extends StatelessWidget {
             maxWidth: double.infinity,
             maxHeight: double.infinity,
             child: Transform.translate(
-              offset: Offset(
-                -frame.cropX.toDouble(),
-                -frame.cropY.toDouble(),
-              ),
+              offset: Offset(-frame.cropX.toDouble(), -frame.cropY.toDouble()),
               child: Image.memory(
                 frame.jpeg,
                 gaplessPlayback: true,

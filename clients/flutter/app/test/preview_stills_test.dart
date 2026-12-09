@@ -80,7 +80,10 @@ Widget _host(Widget child, {bool reduceMotion = false}) => MaterialApp(
 List<String> _seeds(WidgetTester t) {
   final tiles = t
       .widgetList<Positioned>(
-        find.descendant(of: find.byKey(_strip), matching: find.byType(Positioned)),
+        find.descendant(
+          of: find.byKey(_strip),
+          matching: find.byType(Positioned),
+        ),
       )
       .toList();
   final arts = t
