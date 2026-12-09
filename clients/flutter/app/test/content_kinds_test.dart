@@ -157,11 +157,7 @@ void main() {
     testWidgets('«Мои видео» on Home and in full on $name', (t) async {
       await _open(t, size: size, formFactor: ff, dpr: dpr);
       final row = _key('home-own-videos');
-      await t.scrollUntilVisible(
-        row,
-        300,
-        scrollable: pageScrollables().first,
-      );
+      await t.scrollUntilVisible(row, 300, scrollable: pageScrollables().first);
       await settle(t, 4);
       expect(find.text(ru.homeOwnVideosTitle), findsWidgets);
       expect(find.text('VID_20240612_183000'), findsOneWidget);
