@@ -255,20 +255,20 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
     final motion = PaMotion.of(context);
     final show = stills != null && stills.length >= 2;
     final Widget child = !show
-          ? const SizedBox(width: double.infinity)
-          : Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: MouseRegion(
-                onEnter: (_) => _setHover(true),
-                onExit: (_) => _setHover(false),
-                // The pictures are decoration: the preview names the title.
-                child: ExcludeSemantics(
-                  child: LayoutBuilder(
-                    builder: (context, c) => _strip(stills, c.maxWidth),
-                  ),
+        ? const SizedBox(width: double.infinity)
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: MouseRegion(
+              onEnter: (_) => _setHover(true),
+              onExit: (_) => _setHover(false),
+              // The pictures are decoration: the preview names the title.
+              child: ExcludeSemantics(
+                child: LayoutBuilder(
+                  builder: (context, c) => _strip(stills, c.maxWidth),
                 ),
               ),
-            );
+            ),
+          );
     // Under Reduce Motion the strip appears at once (and a zero-length
     // AnimatedSize re-lays itself out during layout).
     if (motion.reduceMotion) return child;
