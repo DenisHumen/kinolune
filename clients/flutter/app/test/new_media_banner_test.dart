@@ -496,10 +496,7 @@ void main() {
     );
     s.notices.post(
       _notice([
-        _m(
-          long,
-          ratings: const [..._ratingsAll, ..._ratingsAnime],
-        ),
+        _m(long, ratings: const [..._ratingsAll, ..._ratingsAnime]),
         ..._three(),
       ]),
     );
