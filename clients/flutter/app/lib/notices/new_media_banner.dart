@@ -214,7 +214,7 @@ class NoticeMediaBannerState extends State<NoticeMediaBanner> {
       light: false,
       shadow: false,
       haptic: null,
-      radius: 0,
+      radius: KDensity.of(context).panelRadius,
       semanticLabel: [
         m.item.title,
         if (_count > 1) l.noticeMediaPosition(_index + 1, _count),
@@ -453,7 +453,7 @@ class _MediaPage extends StatelessWidget {
       children: [
         art,
         Padding(
-          padding: EdgeInsets.fromLTRB(pad, 10, pad, 0),
+          padding: EdgeInsets.fromLTRB(pad, 10, pad, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,

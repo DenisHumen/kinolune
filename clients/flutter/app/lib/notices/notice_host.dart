@@ -492,7 +492,7 @@ class _NoticeCardState extends State<_NoticeCard> {
             onOpen: (m) => widget.onActivate(m.onOpen),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(pad, widget.tv ? 14 : 12, pad, pad),
+            padding: EdgeInsets.fromLTRB(pad, widget.tv ? 6 : 4, pad, pad),
             child: Row(
               children: [
                 if (media.length > 1)
