@@ -5,7 +5,9 @@
 // file on mobile data) and how the strip behaves (three in view, moves on
 // every 2 s in a loop, stops under the pointer and under Reduce Motion).
 
+import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +37,52 @@ class _FramesLibrary extends FakeLibrary implements LibraryPreviewFrames {
         TrickplayPreview(jpeg: Uint8List(0), imageId: p, positionMs: p),
     ];
   }
+}
+
+/// Seek previews that never come in time.
+class _SlowLibrary extends FakeLibrary implements LibraryPreviewFrames {
+  _SlowLibrary.demo() : super.demo(scanStepDelay: Duration.zero);
+
+  @override
+  Future<List<TrickplayPreview>> previewFrames(
+    LibraryItem item,
+    List<int> positionsMs, {
+    Duration timeout = const Duration(seconds: 3),
+  }) async => throw TimeoutException('slow share');
+}
+
+/// A 400 × 200 PNG sheet of 2 × 2 tiles: red, green / blue, white.
+Future<Uint8List> _sheet() async {
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  const colors = [
+    Color(0xFFFF0000),
+    Color(0xFF00FF00),
+    Color(0xFF0000FF),
+    Color(0xFFFFFFFF),
+  ];
+  for (var i = 0; i < 4; i++) {
+    canvas.drawRect(
+      Rect.fromLTWH((i % 2) * 200.0, (i ~/ 2) * 100.0, 200, 100),
+      Paint()..color = colors[i],
+    );
+  }
+  final image = await recorder.endRecording().toImage(400, 200);
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return data!.buffer.asUint8List();
+}
+
+/// Size and the colour of the middle pixel of the picture [bytes].
+Future<(int, int, int)> _probe(Uint8List bytes) async {
+  final codec = await ui.instantiateImageCodec(bytes);
+  final image = (await codec.getNextFrame()).image;
+  final rgba = (await image.toByteData())!;
+  final at = ((image.height ~/ 2) * image.width + image.width ~/ 2) * 4;
+  final rgb = rgba.getUint32(at) >> 8;
+  final out = (image.width, image.height, rgb);
+  image.dispose();
+  return out;
 }
 
 class _NoArtCache implements ArtworkCache {
@@ -170,6 +218,118 @@ void main() {
     );
     expect(stills.single, isA<PreviewArt>());
     expect(library.asked, isEmpty);
+  });
+
+  test('frames that ran out of time: the answer is incomplete', () async {
+    var incomplete = false;
+    final stills = await loadPreviewStills(
+      _SlowLibrary.demo(),
+      _movie(),
+      onIncomplete: () => incomplete = true,
+    );
+    expect(incomplete, isTrue);
+    expect(stills.single, isA<PreviewArt>());
+  });
+
+  testWidgets('a tile of a sheet: a small picture of the tile alone', (
+    t,
+  ) async {
+    final out = await t.runAsync(() async {
+      final sheet = await _sheet();
+      final small = await previewTileThumbnails([
+        TrickplayPreview(
+          jpeg: sheet,
+          imageId: 3,
+          positionMs: 10000,
+          cropX: 200,
+          cropWidth: 200,
+          cropHeight: 100,
+        ),
+        // The same sheet: its bytes came with the first tile.
+        TrickplayPreview(
+          jpeg: Uint8List(0),
+          imageId: 3,
+          positionMs: 20000,
+          cropY: 100,
+          cropWidth: 200,
+          cropHeight: 100,
+        ),
+        // No bytes for this sheet at all: left out.
+        TrickplayPreview(
+          jpeg: Uint8List(0),
+          imageId: 4,
+          positionMs: 30000,
+          cropWidth: 200,
+          cropHeight: 100,
+        ),
+      ], width: 100);
+      return [
+        for (final f in small) (f.isTile, f.positionMs, await _probe(f.jpeg)),
+      ];
+    });
+    expect(out, [
+      (false, 10000, (100, 50, 0x00FF00)),
+      (false, 20000, (100, 50, 0x0000FF)),
+    ]);
+  });
+
+  testWidgets('TV: the stills are looked up once the focus rests', (t) async {
+    var calls = 0;
+    Future<List<PreviewStill>> load(LibraryItem _) async {
+      calls++;
+      return _art(3);
+    }
+
+    await t.pumpWidget(
+      _host(
+        PreviewStillsStrip(
+          item: _movie(),
+          delay: previewStillsRestDelay,
+          loader: load,
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 1000));
+    // The focus moves on: nothing was looked up.
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 2));
+    expect(calls, 0);
+    await t.pumpWidget(
+      _host(
+        PreviewStillsStrip(
+          item: _movie(),
+          delay: previewStillsRestDelay,
+          loader: load,
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 1600));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(calls, 1);
+    expect(find.byKey(_strip), findsOneWidget);
+  });
+
+  testWidgets('a failed lookup is not remembered', (t) async {
+    var calls = 0;
+    Future<List<PreviewStill>> load(LibraryItem _) async {
+      if (calls++ == 0) throw TimeoutException('cold share');
+      return _art(3);
+    }
+
+    await t.pumpWidget(
+      _host(PreviewStillsStrip(item: _movie(), loader: load)),
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(_strip), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(
+      _host(PreviewStillsStrip(item: _movie(), loader: load)),
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(calls, 2);
+    expect(find.byKey(_strip), findsOneWidget);
   });
 
   testWidgets('one still: no strip', (t) async {

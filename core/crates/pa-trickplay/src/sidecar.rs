@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use pa_vfs::{ByteSource, EntryKind, Vfs, VfsPath};
 
-use crate::{Error, bif::Bif, jpeg};
+use crate::{Error, bif::Bif, jpeg, service::Frame};
 
 /// Thumbnail width we look for among several variants.
 const PREFERRED_WIDTH: u32 = 320;
@@ -70,6 +70,80 @@ pub fn find(
         return JellyfinSheets::open(Arc::clone(vfs), &trick.path, duration_ms);
     }
     Ok(None)
+}
+
+/// The previews next to `media` for `positions_ms`, read as sparingly as
+/// the format allows: of a BIF only its index and those images, of a
+/// Jellyfin folder only the sheets holding them. `Ok(None)` if there is no
+/// sidecar (DSN-037: the stills of a card's hover preview).
+///
+/// # Errors
+///
+/// [`Error::Source`] if the folder cannot be listed or a file read,
+/// [`Error::Invalid`] for a damaged BIF.
+pub fn peek(
+    vfs: &Arc<dyn Vfs>,
+    media: &VfsPath,
+    duration_ms: Option<u64>,
+    positions_ms: &[u64],
+) -> Result<Option<Vec<Frame>>, Error> {
+    let (Some(dir), Some(name)) = (media.parent(), media.file_name()) else {
+        return Ok(None);
+    };
+    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+    let entries = vfs.list(&dir)?;
+    let mut bifs: Vec<(u8, &pa_vfs::DirEntry)> = entries
+        .iter()
+        .filter(|e| e.metadata.kind == EntryKind::File)
+        .filter_map(|e| bif_rank(stem, &e.name).map(|r| (r, e)))
+        .collect();
+    bifs.sort_by_key(|(rank, e)| (*rank, e.name.clone()));
+    if let Some((_, entry)) = bifs.first() {
+        let source = vfs.open(&entry.path)?;
+        let images = crate::bif::read_frames(source.size(), positions_ms, |at, buf| {
+            source.read_exact_at(at, buf).map_err(Error::from)
+        });
+        // A damaged BIF: perhaps a Jellyfin folder is there too.
+        if let Ok(images) = images {
+            return Ok(Some(
+                images
+                    .into_iter()
+                    .map(|f| Frame {
+                        image: f.jpeg.into(),
+                        crop: None,
+                        image_id: f.index as u64,
+                        position_ms: f.position_ms,
+                    })
+                    .collect(),
+            ));
+        }
+    }
+    let folder = format!("{stem}.trickplay");
+    let Some(trick) = entries
+        .iter()
+        .find(|e| e.metadata.kind == EntryKind::Dir && e.name.eq_ignore_ascii_case(&folder))
+    else {
+        return Ok(None);
+    };
+    let Some(Sidecar::Jellyfin(sheets)) = JellyfinSheets::open(Arc::clone(vfs), &trick.path, duration_ms)? else {
+        return Ok(None);
+    };
+    let mut frames: Vec<Frame> = Vec::new();
+    for &position in positions_ms {
+        let Some(tile) = sheets.tile_at(position)? else {
+            continue;
+        };
+        if frames.iter().any(|f| f.position_ms == tile.position_ms) {
+            continue;
+        }
+        frames.push(Frame {
+            image: tile.image,
+            crop: Some(tile.crop),
+            image_id: tile.sheet as u64,
+            position_ms: tile.position_ms,
+        });
+    }
+    Ok(Some(frames))
 }
 
 /// Preference of a BIF named `file` for media `stem` (lower is better), or

@@ -446,28 +446,42 @@ impl Trickplay {
         session
     }
 
-    /// Looks for previews already on hand for `media` — a sidecar BIF or
-    /// Jellyfin folder, or our cache — and returns at once; the lookup runs
-    /// on a background thread. Never generates, and the session is not
-    /// shared: a glance (the stills of a card's hover preview, DSN-037)
-    /// neither starts FFmpeg nor keeps the player of the same file from
-    /// generating. [`Session::release`] it when done.
+    /// Up to one preview per position of `positions_ms` (each once) from
+    /// those already on hand for `media` — a sidecar BIF or Jellyfin
+    /// folder, or our cache — read on the calling thread and only as much
+    /// as needed: of a BIF its index and those images, not the whole file.
+    /// Never generates and joins no session, so a glance (the stills of a
+    /// card's hover preview, DSN-037) neither starts FFmpeg nor keeps the
+    /// player of the same file from generating. Empty if there are none.
     #[must_use]
-    pub fn peek(&self, media: Media) -> Arc<Session> {
-        let session = Arc::new(Session::new(media.key.clone()));
-        let worker = Arc::clone(&session);
-        let cache = Arc::clone(&self.cache);
-        let options = TrickplayOptions {
-            generate: false,
-            ..self.options()
-        };
-        let spawned = std::thread::Builder::new()
-            .name("trickplay-peek".into())
-            .spawn(move || fill(&worker, &media, &cache, &options, None));
-        if let Err(e) = spawned {
-            session.set_status(Status::Unavailable(format!("no thread: {e}")));
+    pub fn peek_frames(&self, media: &Media, positions_ms: &[u64]) -> Vec<Frame> {
+        if let Some((vfs, path)) = &media.sidecar {
+            // A folder that cannot be listed does not stop us.
+            if let Ok(Some(frames)) = sidecar::peek(vfs, path, media.duration_ms, positions_ms) {
+                return frames;
+            }
         }
-        session
+        let Some(bif) = self.cache.load(&media.key).and_then(|d| Bif::parse(d).ok()) else {
+            return Vec::new();
+        };
+        let mut frames: Vec<Frame> = Vec::new();
+        for &position in positions_ms {
+            let Some(i) = bif.index_at(position) else {
+                continue;
+            };
+            let Some((jpeg, position_ms)) = bif.frame(i) else {
+                continue;
+            };
+            if frames.iter().all(|f| f.position_ms != position_ms) {
+                frames.push(Frame {
+                    image: jpeg.into(),
+                    crop: None,
+                    image_id: i as u64,
+                    position_ms,
+                });
+            }
+        }
+        frames
     }
 
     /// Prepares `media` and waits for the result, at most `timeout`: for a

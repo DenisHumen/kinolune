@@ -158,39 +158,33 @@ impl CoreTrickplay {
         })
     }
 
-    /// Up to one preview per position of `positions_ms` from the previews
-    /// already on hand for the file (a sidecar BIF or Jellyfin folder, or
-    /// our cache), waiting at most `timeout_ms` for the lookup. Never
-    /// generates and never joins the player's session: the stills of a
-    /// card's hover preview (DSN-037). Equal frames are returned once; an
-    /// empty list if the file has no previews.
+    /// Up to one preview per position of `positions_ms` (equal frames once)
+    /// from the previews already on hand for the file — a sidecar BIF or
+    /// Jellyfin folder, or our cache — read only as far as needed (of a
+    /// BIF its index and those images). Never generates, never waits for
+    /// a background job and joins no session of the player: the stills of
+    /// a card's hover preview (DSN-037). A sheet shared by several tiles is
+    /// sent once: a frame whose `image_id` came earlier in the list has an
+    /// empty `jpeg`. Empty if the file has no previews.
     pub fn peek_frames(
         &self,
         source_id: i64,
         rel_path: String,
         duration_ms: Option<u64>,
         positions_ms: Vec<u64>,
-        timeout_ms: u64,
     ) -> Result<Vec<CoreTrickplayFrame>, TrickplayError> {
         let media = self.media(source_id, &rel_path, duration_ms)?;
-        let session = self.service.peek(media);
-        let ready = matches!(
-            session.wait(std::time::Duration::from_millis(timeout_ms)),
-            tp::Status::Ready(_)
-        );
-        let mut frames: Vec<CoreTrickplayFrame> = Vec::new();
-        if ready {
-            for position in positions_ms {
-                let Some(f) = frame_of(&session, position) else {
-                    continue;
-                };
-                if !frames.iter().any(|g| g.position_ms == f.position_ms) {
-                    frames.push(f);
-                }
-            }
-        }
-        session.release();
-        Ok(frames)
+        let mut sent: Vec<u64> = Vec::new();
+        Ok(self
+            .service
+            .peek_frames(&media, &positions_ms)
+            .into_iter()
+            .map(|f| {
+                let repeat = sent.contains(&f.image_id);
+                sent.push(f.image_id);
+                core_frame(f, !repeat)
+            })
+            .collect())
     }
 
     /// The media of the file `rel_path` of source `source_id`.
@@ -314,20 +308,24 @@ impl CoreTrickplaySession {
 
 /// The preview of `session` for `position_ms`.
 fn frame_of(session: &tp::Session, position_ms: u64) -> Option<CoreTrickplayFrame> {
-    let f = session.frame_at(position_ms)?;
+    session.frame_at(position_ms).map(|f| core_frame(f, true))
+}
+
+/// `f` for Dart, its image bytes only `with_image`.
+fn core_frame(f: tp::Frame, with_image: bool) -> CoreTrickplayFrame {
     let crop = f.crop.unwrap_or(tp::Crop {
         x: 0,
         y: 0,
         width: 0,
         height: 0,
     });
-    Some(CoreTrickplayFrame {
-        jpeg: f.image.to_vec(),
+    CoreTrickplayFrame {
+        jpeg: if with_image { f.image.to_vec() } else { Vec::new() },
         image_id: f.image_id,
         crop_x: crop.x,
         crop_y: crop.y,
         crop_width: crop.width,
         crop_height: crop.height,
         position_ms: f.position_ms,
-    })
+    }
 }

@@ -2326,40 +2326,66 @@ class RustLibrary
     return _CoreTrickplayPreviews(session);
   }
 
+  /// The latest glance asked for ([previewFrames]); older waiting ones
+  /// are dropped.
+  int _peekTicket = 0;
+
+  /// Done when the lookup in flight is: one at a time, so glances along a
+  /// poster wall never fill the core's thread pool.
+  Future<void> _peekTail = Future<void>.value();
+
   @override
   Future<List<TrickplayPreview>> previewFrames(
     LibraryItem item,
     List<int> positionsMs, {
     Duration timeout = const Duration(seconds: 3),
-  }) async {
+  }) {
     final file = fileOf(item.playbackUri);
-    if (file == null || _closed || positionsMs.isEmpty) return const [];
-    final (sourceId, relPath) = file;
-    final service = await _trickplayService();
-    final duration = item.durationMs;
-    final frames = await service.peekFrames(
-      sourceId: sourceId,
-      relPath: relPath,
-      durationMs: duration == null || duration <= 0
-          ? null
-          : BigInt.from(duration),
-      positionsMs: Uint64List.fromList([
-        for (final p in positionsMs) p < 0 ? 0 : p,
-      ]),
-      timeoutMs: BigInt.from(timeout.inMilliseconds),
-    );
-    return [
-      for (final f in frames)
-        TrickplayPreview(
-          jpeg: f.jpeg,
-          imageId: f.imageId.toInt(),
-          positionMs: f.positionMs.toInt(),
-          cropX: f.cropX,
-          cropY: f.cropY,
-          cropWidth: f.cropWidth,
-          cropHeight: f.cropHeight,
-        ),
-    ];
+    if (file == null || _closed || positionsMs.isEmpty) {
+      return Future.value(const []);
+    }
+    final ticket = ++_peekTicket;
+    final previous = _peekTail;
+    final done = Completer<void>();
+    _peekTail = done.future;
+    Future<List<TrickplayPreview>> run() async {
+      try {
+        await previous;
+        if (ticket != _peekTicket || _closed) {
+          throw TimeoutException('a newer preview was asked for');
+        }
+        final (sourceId, relPath) = file;
+        final service = await _trickplayService();
+        final duration = item.durationMs;
+        final frames = await service.peekFrames(
+          sourceId: sourceId,
+          relPath: relPath,
+          durationMs: duration == null || duration <= 0
+              ? null
+              : BigInt.from(duration),
+          positionsMs: Uint64List.fromList([
+            for (final p in positionsMs) p < 0 ? 0 : p,
+          ]),
+        );
+        return [
+          for (final f in frames)
+            TrickplayPreview(
+              jpeg: f.jpeg,
+              imageId: f.imageId.toInt(),
+              positionMs: f.positionMs.toInt(),
+              cropX: f.cropX,
+              cropY: f.cropY,
+              cropWidth: f.cropWidth,
+              cropHeight: f.cropHeight,
+            ),
+        ];
+      } finally {
+        done.complete();
+      }
+    }
+
+    // The lookup goes on after a timeout and keeps the next one waiting.
+    return run().timeout(timeout);
   }
 
   // -------------------------------------------------------------------------

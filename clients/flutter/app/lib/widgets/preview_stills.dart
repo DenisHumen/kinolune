@@ -10,9 +10,13 @@
 // earlier; none are made for a glance), spread over the runtime without
 // its first and last 10 % (logos, credits). Fewer than two — no strip. On
 // mobile data only art already in the disk cache is shown and the file is
-// not opened.
+// not opened. A tile of a Jellyfin sheet is cut out and scaled down here,
+// once per sheet, so only small pictures are kept; on a TV the strip is
+// looked up only once the focus rests on a poster.
 
 import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
@@ -33,6 +37,14 @@ const previewStillsVisible = 3;
 /// Time each position of the strip stays.
 const previewStillsInterval = Duration(seconds: 2);
 
+/// How long the focus rests on a poster before the TV plaque looks up its
+/// stills: moving along the wall with the remote opens no file.
+const previewStillsRestDelay = Duration(milliseconds: 1500);
+
+/// How long a lookup that ran out of time or failed is remembered before
+/// the next glance tries again.
+const previewStillsRetryAfter = Duration(seconds: 30);
+
 /// One picture of the strip.
 sealed class PreviewStill {
   const PreviewStill();
@@ -47,7 +59,8 @@ final class PreviewArt extends PreviewStill {
   final String seed;
 }
 
-/// A frame of the seek previews.
+/// A frame of the seek previews: a whole small picture (a tile of a sheet
+/// is cut out by [loadPreviewStills]).
 final class PreviewFrame extends PreviewStill {
   const PreviewFrame(this.frame);
 
@@ -70,7 +83,8 @@ List<T> spreadOver<T>(List<T> list, int max) {
 /// The stills of [item] from [library] (without its own backdrop unless
 /// [withBackdrop]: the TV plaque shows it above). On a [metered] network remote art
 /// counts only if [cache] has it for [width] pixels, and no file is
-/// opened for frames.
+/// opened for frames. [onIncomplete] is called if the frames could not be
+/// looked up (no time, an error): the answer is worth asking again later.
 Future<List<PreviewStill>> loadPreviewStills(
   Library library,
   LibraryItem item, {
@@ -78,6 +92,7 @@ Future<List<PreviewStill>> loadPreviewStills(
   bool metered = false,
   ArtworkCache? cache,
   int? width,
+  void Function()? onIncomplete,
 }) async {
   final art = <PreviewArt>[];
   final seen = <String>{};
@@ -124,12 +139,103 @@ Future<List<PreviewStill>> loadPreviewStills(
         item,
         previewFramePositions(duration, want),
       );
-      out.addAll(frames.take(want).map(PreviewFrame.new));
+      final small = await previewTileThumbnails(
+        frames.take(want).toList(),
+        width: width ?? 256,
+      );
+      out.addAll(small.map(PreviewFrame.new));
     } catch (e) {
+      onIncomplete?.call();
       debugPrint('Preview stills: no frames: $e');
     }
   }
   return out;
+}
+
+/// [frames] with each tile of a sheet replaced by a picture of the tile
+/// alone, at most [width] pixels wide: a sheet (Jellyfin: 10 × 10 tiles,
+/// some 3200 px wide) is decoded once, already scaled down, and freed at
+/// once, so a preview keeps a few small pictures instead of whole sheets.
+/// A frame with empty bytes uses those of the earlier frame of its sheet;
+/// a tile that cannot be decoded is left out.
+Future<List<TrickplayPreview>> previewTileThumbnails(
+  List<TrickplayPreview> frames, {
+  int width = 256,
+}) async {
+  final bytes = <int, Uint8List>{};
+  for (final f in frames) {
+    if (f.jpeg.isNotEmpty) bytes.putIfAbsent(f.imageId, () => f.jpeg);
+  }
+  final out = <TrickplayPreview>[];
+  final sheets = <int, ui.Image?>{};
+  try {
+    for (final f in frames) {
+      if (!f.isTile) {
+        if (f.jpeg.isNotEmpty) out.add(f);
+        continue;
+      }
+      final data = bytes[f.imageId];
+      if (data == null) continue;
+      final scale = f.cropWidth > width ? width / f.cropWidth : 1.0;
+      final sheet = sheets.containsKey(f.imageId)
+          ? sheets[f.imageId]
+          : sheets[f.imageId] = await _decodeScaled(data, scale);
+      if (sheet == null) continue;
+      final png = await _cut(sheet, f, scale);
+      if (png == null) continue;
+      out.add(
+        TrickplayPreview(jpeg: png, imageId: f.imageId, positionMs: f.positionMs),
+      );
+    }
+  } finally {
+    for (final image in sheets.values) {
+      image?.dispose();
+    }
+  }
+  return out;
+}
+
+/// The image of [data] decoded at [scale] of its size; null if it cannot
+/// be decoded.
+Future<ui.Image?> _decodeScaled(Uint8List data, double scale) async {
+  try {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(data);
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    final codec = await descriptor.instantiateCodec(
+      targetWidth: (descriptor.width * scale).round().clamp(1, 1 << 15),
+      targetHeight: (descriptor.height * scale).round().clamp(1, 1 << 15),
+    );
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    descriptor.dispose();
+    buffer.dispose();
+    return frame.image;
+  } catch (e) {
+    debugPrint('Preview stills: a sheet cannot be decoded: $e');
+    return null;
+  }
+}
+
+/// The tile [f] of [sheet] (decoded at [scale]) as a PNG.
+Future<Uint8List?> _cut(ui.Image sheet, TrickplayPreview f, double scale) async {
+  final w = (f.cropWidth * scale).round().clamp(1, sheet.width);
+  final h = (f.cropHeight * scale).round().clamp(1, sheet.height);
+  final recorder = ui.PictureRecorder();
+  ui.Canvas(recorder).drawImageRect(
+    sheet,
+    Rect.fromLTWH(f.cropX * scale, f.cropY * scale, w.toDouble(), h.toDouble()),
+    Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+    Paint()..filterQuality = FilterQuality.medium,
+  );
+  final picture = recorder.endRecording();
+  final tile = await picture.toImage(w, h);
+  picture.dispose();
+  try {
+    final data = await tile.toByteData(format: ui.ImageByteFormat.png);
+    return data?.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  } finally {
+    tile.dispose();
+  }
 }
 
 bool _onDevice(String url, ArtworkCache? cache, int? width) {
@@ -145,6 +251,7 @@ class PreviewStillsStrip extends StatefulWidget {
     super.key,
     required this.item,
     this.withBackdrop = true,
+    this.delay = Duration.zero,
     this.loader,
   });
 
@@ -154,12 +261,28 @@ class PreviewStillsStrip extends StatefulWidget {
   /// page shows it already).
   final bool withBackdrop;
 
+  /// Time to wait before looking the stills up, unless they are known
+  /// already ([previewStillsRestDelay] on the TV plaque, which follows the
+  /// focus at once).
+  final Duration delay;
+
   /// Loads the stills (tests); by default [loadPreviewStills] over the
   /// app's library.
   final Future<List<PreviewStill>> Function(LibraryItem item)? loader;
 
-  /// Stills of the last titles previewed.
-  static final _cache = <String, List<PreviewStill>>{};
+  /// Stills of the last titles previewed; an answer that may be
+  /// incomplete only until its time is up.
+  static final _cache = <String, ({List<PreviewStill> stills, DateTime? until})>{};
+
+  static List<PreviewStill>? _cached(String key) {
+    final entry = _cache[key];
+    if (entry == null) return null;
+    if (entry.until case final until? when DateTime.now().isAfter(until)) {
+      _cache.remove(key);
+      return null;
+    }
+    return entry.stills;
+  }
 
   /// Forgets the stills loaded so far (tests).
   @visibleForTesting
@@ -175,6 +298,7 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
   late final AnimationController _slide = AnimationController(vsync: this)
     ..addStatusListener(_slid);
   Timer? _timer;
+  Timer? _rest;
   int _start = 0;
   bool _hover = false;
   bool _loading = false;
@@ -182,7 +306,7 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
   @override
   void initState() {
     super.initState();
-    _stills = PreviewStillsStrip._cache[_key];
+    _stills = PreviewStillsStrip._cached(_key);
   }
 
   String get _key => '${widget.item.id}#${widget.withBackdrop}';
@@ -192,7 +316,13 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
     super.didChangeDependencies();
     if (_stills == null && !_loading) {
       _loading = true;
-      unawaited(_load());
+      if (widget.delay > Duration.zero) {
+        _rest = Timer(widget.delay, () {
+          if (mounted) unawaited(_load());
+        });
+      } else {
+        unawaited(_load());
+      }
     }
     _schedule();
   }
@@ -200,6 +330,8 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
   Future<void> _load() async {
     final id = _key;
     List<PreviewStill> stills = const [];
+    var incomplete = false;
+    var failed = false;
     try {
       if (widget.loader case final load?) {
         stills = await load(widget.item);
@@ -215,15 +347,24 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
             metered: app.offline?.network == OfflineNetwork.metered,
             cache: appArtworkCache,
             width: ((width + 63) ~/ 64) * 64,
+            onIncomplete: () => incomplete = true,
           );
         }
       }
     } catch (e) {
+      failed = true;
       debugPrint('Preview stills unavailable: $e');
     }
-    final cache = PreviewStillsStrip._cache;
-    if (cache.length >= 32) cache.remove(cache.keys.first);
-    cache[id] = stills;
+    // A failure is not remembered; an answer that ran out of time only
+    // for a while (the lookup may be done by the next glance).
+    if (!failed) {
+      final cache = PreviewStillsStrip._cache..remove(id);
+      if (cache.length >= 32) cache.remove(cache.keys.first);
+      cache[id] = (
+        stills: stills,
+        until: incomplete ? DateTime.now().add(previewStillsRetryAfter) : null,
+      );
+    }
     if (!mounted) return;
     setState(() => _stills = stills);
     _schedule();
@@ -263,6 +404,7 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
   @override
   void dispose() {
     _timer?.cancel();
+    _rest?.cancel();
     _slide.dispose();
     super.dispose();
   }
@@ -368,45 +510,19 @@ class _StillTile extends StatelessWidget {
   }
 }
 
-/// A seek preview: the whole JPEG, or its tile of a sheet.
+/// A seek preview: a small whole picture (see [previewTileThumbnails]).
 class _FrameImage extends StatelessWidget {
   const _FrameImage({required this.frame});
 
   final TrickplayPreview frame;
 
   @override
-  Widget build(BuildContext context) {
-    final image = Image.memory(
+  Widget build(BuildContext context) => SizedBox.expand(
+    child: Image.memory(
       frame.jpeg,
       fit: BoxFit.cover,
       gaplessPlayback: true,
       excludeFromSemantics: true,
-    );
-    if (!frame.isTile) return SizedBox.expand(child: image);
-    return FittedBox(
-      fit: BoxFit.cover,
-      clipBehavior: Clip.hardEdge,
-      child: SizedBox(
-        width: frame.cropWidth.toDouble(),
-        height: frame.cropHeight.toDouble(),
-        child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topLeft,
-            minWidth: 0,
-            minHeight: 0,
-            maxWidth: double.infinity,
-            maxHeight: double.infinity,
-            child: Transform.translate(
-              offset: Offset(-frame.cropX.toDouble(), -frame.cropY.toDouble()),
-              child: Image.memory(
-                frame.jpeg,
-                gaplessPlayback: true,
-                excludeFromSemantics: true,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }
