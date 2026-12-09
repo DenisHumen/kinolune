@@ -2371,6 +2371,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreTrashEntry> dco_decode_list_core_trash_entry(dynamic raw);
 
   @protected
+  List<CoreTrickplayFrame> dco_decode_list_core_trickplay_frame(dynamic raw);
+
+  @protected
   List<CoreTwitchCategory> dco_decode_list_core_twitch_category(dynamic raw);
 
   @protected
@@ -2454,6 +2457,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
+  Uint64List dco_decode_list_prim_u_64_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -5504,6 +5510,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreTrickplayFrame> sse_decode_list_core_trickplay_frame(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreTwitchCategory> sse_decode_list_core_twitch_category(
     SseDeserializer deserializer,
   );
@@ -5633,6 +5644,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint64List sse_decode_list_prim_u_64_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -9579,6 +9593,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_trickplay_frame(
+    List<CoreTrickplayFrame> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_twitch_category(
     List<CoreTwitchCategory> self,
     SseSerializer serializer,
@@ -9737,6 +9757,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_64_strict(
+    Uint64List self,
     SseSerializer serializer,
   );
 
