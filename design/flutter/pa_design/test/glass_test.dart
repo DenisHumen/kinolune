@@ -194,8 +194,7 @@ void main() {
       expect(g.regular.tint.a, lessThan(g.thick.tint.a));
     });
 
-    test('text stays legible over bright content (worst case, computed)',
-        () {
+    test('text stays legible over bright content (worst case, computed)', () {
       // DSN-034 review: the veil is thinner and the blur more saturated,
       // so check the worst case by numbers: text.primary on the veil over
       // a flat grey backdrop (what a blurred bright poster becomes;
@@ -226,8 +225,8 @@ void main() {
       expect(brightestGrey(g.thick, text), greaterThanOrEqualTo(200));
       // The opaque fallback is AA on its own.
       for (final t in [g.thin, g.regular, g.thick]) {
-        final under = Color.alphaBlend(
-            t.fallback, PaColorScheme.bordeauxGraphite.bgBase);
+        final under =
+            Color.alphaBlend(t.fallback, PaColorScheme.bordeauxGraphite.bgBase);
         expect(contrast(text, under), greaterThanOrEqualTo(4.5));
       }
     });
