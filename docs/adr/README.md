@@ -233,6 +233,7 @@
 | [0229](0229-tvos-profiles-pin-app-lock.md) | Профили на Apple TV: выбор при запуске, PIN-пад для пульта, App Lock, «Состояние», Kinolune+ через `Entitlements` | Предложен | TV-011 |
 | [0230](0230-ios-app-libmpv-media-kit.md) | iOS-сборка приложения: media_kit с нашим LGPL-2.1 libmpv как `Mpv.xcframework`; без libmpv — экран «воспроизведение недоступно» | Предложен | BUG-094 |
 | [0231](0231-tvos-player-osd.md) | Плеер Apple TV: файлы через прокси ядра в процессе, `play_target`/`save_progress` в `CoreLibraryBrowser`, OSD в стиле редизайна v2, пароли источников в Keychain | Предложен | TV-009, TV-008 |
+| [0232](0232-redesign-v2-owner-decisions.md) | Редизайн v2 — открытые вопросы после DSN-030: «Дополнительно» по группам, сетка ТВ с плашкой, арт всегда под тёмным скримом, прозрачность как в системе, палитра №12 | Принят | DSN-029, DSN-031 |
 
 ## Запланированные ADR
 
