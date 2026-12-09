@@ -693,8 +693,15 @@ class OfflineController extends ChangeNotifier {
     return n;
   }
 
-  Future<void> setNetwork(OfflineNetwork network) =>
-      backend.setNetwork(network);
+  /// The network last reported by [setNetwork] (DSN-037: no frames and no
+  /// downloads for a card preview on mobile data).
+  OfflineNetwork get network => _network;
+  OfflineNetwork _network = OfflineNetwork.unmetered;
+
+  Future<void> setNetwork(OfflineNetwork network) {
+    _network = network;
+    return backend.setNetwork(network);
+  }
 
   @override
   void dispose() {
