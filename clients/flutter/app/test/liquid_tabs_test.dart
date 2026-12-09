@@ -234,7 +234,7 @@ void main() {
       expect(o, lessThan(.7));
     }
 
-    await t.pump(LiquidTabs.fade);
+    await t.pump(LiquidTabs.fade * 2);
     expect(s.debugFrame, [(tab2, 1.0)]);
   });
 
@@ -257,7 +257,7 @@ void main() {
     expect(f[tab0], closeTo(mid[tab0]!, .1));
     expect(f[tab1], closeTo(mid[tab1]!, .1));
 
-    await t.pump(LiquidTabs.fade);
+    await t.pump(LiquidTabs.fade * 2);
     expect(s.debugFrame, [(tab0, 1.0)]);
   });
 

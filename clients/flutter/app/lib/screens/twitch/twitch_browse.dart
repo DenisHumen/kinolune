@@ -33,7 +33,6 @@ import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/long_press_menu.dart';
-import '../../widgets/glass_pill.dart' show FilterPill;
 import '../../widgets/liquid_tabs.dart';
 import 'twitch_channel_screen.dart';
 import 'twitch_follow.dart';
