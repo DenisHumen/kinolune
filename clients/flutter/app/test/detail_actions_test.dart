@@ -13,6 +13,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
+import 'package:kinolune/flavor.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
@@ -461,18 +462,24 @@ void main() {
     await _close(t);
   });
 
+  // The full build has more actions (download, …): its own goldens.
+  final flavorSuffix = AppFlavor.isFull ? '_full' : '';
   for (final d in _Device.values) {
     testWidgets('golden: the row and the open menu, ${d.name}', (t) async {
       final (s, _) = await _services();
       await _open(t, s, d, ShowDetailScreen(show: _show, initialSeason: 1));
       await expectLater(
         find.byKey(const ValueKey('detail-actions')),
-        matchesGoldenFile('goldens/detail_actions_row_${d.name}.png'),
+        matchesGoldenFile(
+          'goldens/detail_actions_row_${d.name}$flavorSuffix.png',
+        ),
       );
       await _openMore(t);
       await expectLater(
         find.byKey(screenshotKey),
-        matchesGoldenFile('goldens/detail_actions_menu_${d.name}.png'),
+        matchesGoldenFile(
+          'goldens/detail_actions_menu_${d.name}$flavorSuffix.png',
+        ),
       );
       await _close(t);
     });
