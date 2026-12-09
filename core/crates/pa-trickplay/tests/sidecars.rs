@@ -171,7 +171,10 @@ fn peek_reads_previews_on_hand_and_never_generates() {
     let thumb = jpeg_of(32, 18, 7);
     service
         .cache()
-        .store("test:/a.mkv", &bif::write(5_000, &[(0, &thumb), (1, &thumb)]))
+        .store(
+            "test:/a.mkv",
+            &bif::write(5_000, &[(0, &thumb), (1, &thumb)]),
+        )
         .unwrap();
     let peek = service.peek(media(root.path(), "/a.mkv", None));
     assert_eq!(
