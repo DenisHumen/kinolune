@@ -89,10 +89,9 @@ class PlusAvailability extends ChangeNotifier {
     required this.mode,
     required String accountUrl,
     List<String> problems = const [],
-    bool remoteEnabled = false,
+    this._remoteEnabled = false,
   }) : backendConfigured = accountUrl.trim().isNotEmpty && problems.isEmpty,
-       problems = List.unmodifiable(problems),
-       _remoteEnabled = remoteEnabled;
+       problems = List.unmodifiable(problems);
 
   /// From this build's defines.
   factory PlusAvailability.fromBuild() {

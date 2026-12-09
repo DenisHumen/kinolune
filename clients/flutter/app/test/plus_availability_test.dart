@@ -201,7 +201,10 @@ void main() {
       expect(_account, findsOneWidget);
       expect(_badge, findsWidgets);
       expect(_sandbox, findsOneWidget);
-      expect(find.text('Тестовый режим: деньги не списываются.'), findsOneWidget);
+      expect(
+        find.text('Тестовый режим: деньги не списываются.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a live build shows no test-mode note', (t) async {

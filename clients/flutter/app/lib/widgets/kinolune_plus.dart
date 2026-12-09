@@ -42,7 +42,8 @@ bool get kinolunePlusLaunched => _launched;
 /// Whether entitlements of Kinolune+ work in this build (a backend for the
 /// payment mode). Not affected by the remote kill-switch: what the user paid
 /// for keeps working while selling is stopped.
-bool get kinolunePlusActive => debugKinolunePlusLaunched ?? plusAvailability.active;
+bool get kinolunePlusActive =>
+    debugKinolunePlusLaunched ?? plusAvailability.active;
 
 /// Whether this user's Kinolune+ grant allows [feature] now (a name from
 /// `kPlusFeatures`); false where entitlements do not work in this build.
@@ -149,18 +150,20 @@ class KinolunePlusAccountSlot extends StatelessWidget {
           ),
           if (selling)
             Align(
-            alignment: Alignment.centerLeft,
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const PlusStoreButton(), // store builds: IAP (SUB-016)
-                if (plusWebCheckoutAllowed && issuer != null)
-                  _GetPlusButton(issuer: issuer), // full builds: site checkout
-              ],
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const PlusStoreButton(), // store builds: IAP (SUB-016)
+                  if (plusWebCheckoutAllowed && issuer != null)
+                    _GetPlusButton(
+                      issuer: issuer,
+                    ), // full builds: site checkout
+                ],
+              ),
             ),
-          ),
           if (selling && plusAvailability.sandbox)
             Padding(
               padding: const EdgeInsets.only(top: 8),
