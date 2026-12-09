@@ -58,7 +58,9 @@ void main() {
         await pressKey(t, LogicalKeyboardKey.arrowDown);
         await pressKey(t, LogicalKeyboardKey.arrowRight);
       }
-      await settle(t, 40);
+      // The TV plaque shows at once, the desktop popup after 3 s; both
+      // captured between two steps of the strip.
+      await settle(t, ff == FormFactor.tv ? 30 : 40);
       expect(find.byKey(const ValueKey('card-preview')), findsOneWidget);
       if (!before) {
         expect(
