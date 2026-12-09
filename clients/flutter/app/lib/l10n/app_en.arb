@@ -6941,11 +6941,23 @@
   },
   "settingsReduceTransparency": "Reduce transparency",
   "@settingsReduceTransparency": {
-    "description": "Switch: make liquid-glass panels opaque (no blur, no drifting background light)."
+    "description": "Setting: make liquid-glass panels opaque (no blur, no drifting background light)."
+  },
+  "settingsReduceTransparencyOff": "Off",
+  "@settingsReduceTransparencyOff": {
+    "description": "«Reduce transparency» choice: always off (liquid glass)."
+  },
+  "settingsReduceTransparencyOn": "On",
+  "@settingsReduceTransparencyOn": {
+    "description": "«Reduce transparency» choice: always on (opaque panels)."
   },
   "settingsReduceTransparencySubtitle": "Panels become solid, without blur or background light — easier to read and lighter on slow devices.",
   "@settingsReduceTransparencySubtitle": {
-    "description": "Explanation under the \u00abReduce transparency\u00bb switch."
+    "description": "Explanation in the \u00abReduce transparency\u00bb choice dialog."
+  },
+  "settingsReduceTransparencySystem": "As in the system",
+  "@settingsReduceTransparencySystem": {
+    "description": "«Reduce transparency» choice (DSN-031): follow the system accessibility setting (iOS, macOS, Windows); off where the system has none."
   },
   "settingsRemove": "Remove",
   "settingsRemoveSource": "Remove source",
