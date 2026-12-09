@@ -239,4 +239,38 @@ void main() {
     expect(find.byKey(_strip), findsOneWidget);
     expect(_seeds(t), ['seed-0', 'seed-1', 'seed-2']);
   });
+
+  testWidgets('two stills: both in view, standing still', (t) async {
+    await t.pumpWidget(
+      _host(PreviewStillsStrip(item: _movie(), loader: (_) async => _art(2))),
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(_strip), findsOneWidget);
+    expect(_seeds(t), ['seed-0', 'seed-1']);
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    expect(_seeds(t), ['seed-0', 'seed-1']);
+  });
+
+  testWidgets('golden: the strip of six', (t) async {
+    await t.pumpWidget(
+      _host(
+        RepaintBoundary(
+          child: PreviewStillsStrip(
+            item: _movie(),
+            loader: (_) async => _art(6),
+          ),
+        ),
+        reduceMotion: true,
+      ),
+    );
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    await expectLater(
+      find.byKey(_strip),
+      matchesGoldenFile('goldens/preview_stills_strip.png'),
+    );
+  });
 }
