@@ -205,10 +205,13 @@ void main() {
         final panel = t.getRect(find.byKey(detailFixMatchKey));
         expect(panel.center.dx, closeTo(d.size.width / 2, 40));
       } else {
-        // A popover under its button.
+        // A popover by its button: under it, or above it without room.
+        final first = t.getRect(find.byKey(detailStartOverKey));
+        final last = t.getRect(find.byKey(detailDeleteKey));
         expect(
-          t.getRect(find.byKey(const ValueKey('detail-start-over'))).top,
-          greaterThan(more.bottom),
+          first.top > more.bottom || last.bottom < more.top,
+          isTrue,
+          reason: 'more $more, menu ${first.top}..${last.bottom}',
         );
       }
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
