@@ -114,6 +114,11 @@ void main() {
         'twitch-$name',
         tv: ff == FormFactor.tv,
       );
+      // The channel filters of that tab are the liquid tabs too.
+      final live = find.byKey(const ValueKey('twitch-filter-live'));
+      if (live.evaluate().isNotEmpty) {
+        await travel(t, live, 'twitch-filter-$name', tv: ff == FormFactor.tv);
+      }
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
