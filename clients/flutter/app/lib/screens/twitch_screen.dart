@@ -36,6 +36,7 @@ import '../twitch/twitch_service.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
+import '../widgets/liquid_tabs.dart';
 import 'twitch/twitch_archive_screens.dart';
 import 'twitch/twitch_browse.dart';
 import 'twitch/twitch_channel_screen.dart';
@@ -317,25 +318,29 @@ class _TwitchScreenState extends State<TwitchScreen> {
         SliverToBoxAdapter(
           child: _Pills(
             children: [
-              for (final (tab, label) in [
-                (TwitchTab.home, l.twitchTabHome),
-                if (railTab)
-                  (
-                    TwitchTab.followed,
-                    twitch.followedChannels?.isNotEmpty ?? false
-                        ? l.twitchFollowing
-                        : l.twitchFavorites,
-                  ),
-                (TwitchTab.browse, l.twitchTabBrowse),
-                (TwitchTab.channels, l.twitchTabChannels),
-                (TwitchTab.search, l.twitchTabSearch),
-              ])
-                FilterPill(
-                  key: ValueKey('twitch-tab-${tab.name}'),
-                  label: label,
-                  selected: shown == tab,
-                  onTap: () => _select(tab),
-                ),
+              LiquidTabs(
+                children: [
+                  for (final (tab, label) in [
+                    (TwitchTab.home, l.twitchTabHome),
+                    if (railTab)
+                      (
+                        TwitchTab.followed,
+                        twitch.followedChannels?.isNotEmpty ?? false
+                            ? l.twitchFollowing
+                            : l.twitchFavorites,
+                      ),
+                    (TwitchTab.browse, l.twitchTabBrowse),
+                    (TwitchTab.channels, l.twitchTabChannels),
+                    (TwitchTab.search, l.twitchTabSearch),
+                  ])
+                    LiquidTab(
+                      key: ValueKey('twitch-tab-${tab.name}'),
+                      label: label,
+                      selected: shown == tab,
+                      onTap: () => _select(tab),
+                    ),
+                ],
+              ),
             ],
           ),
         ),

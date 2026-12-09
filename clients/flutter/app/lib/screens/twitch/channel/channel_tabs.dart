@@ -27,6 +27,7 @@ import '../../../widgets/artwork.dart';
 import '../../../widgets/cards.dart';
 import '../../../widgets/focusable.dart';
 import '../../../widgets/glass_pill.dart' show FilterPill;
+import '../../../widgets/liquid_tabs.dart';
 import '../../twitch_screen.dart' show formatScheduleTime;
 import '../twitch_play.dart';
 import '../twitch_widgets.dart';
@@ -494,31 +495,39 @@ class ChannelVideosTab extends StatelessWidget {
         ChannelPills(
           bottom: 8,
           children: [
-            for (final (type, label) in [
-              (TwitchVideoType.archive, l.twitchChannelFilterArchive),
-              (TwitchVideoType.highlight, l.twitchTabHighlights),
-              (TwitchVideoType.upload, l.twitchChannelFilterUpload),
-            ])
-              FilterPill(
-                key: ValueKey('twitch-videos-type-${type.name}'),
-                label: label,
-                selected: data.videoType == type,
-                onTap: () => data.setVideoType(type),
-              ),
+            LiquidTabs(
+              children: [
+                for (final (type, label) in [
+                  (TwitchVideoType.archive, l.twitchChannelFilterArchive),
+                  (TwitchVideoType.highlight, l.twitchTabHighlights),
+                  (TwitchVideoType.upload, l.twitchChannelFilterUpload),
+                ])
+                  LiquidTab(
+                    key: ValueKey('twitch-videos-type-${type.name}'),
+                    label: label,
+                    selected: data.videoType == type,
+                    onTap: () => data.setVideoType(type),
+                  ),
+              ],
+            ),
           ],
         ),
         ChannelPills(
           children: [
-            for (final (sort, label) in [
-              (TwitchVideoSort.time, l.twitchChannelSortNew),
-              (TwitchVideoSort.views, l.twitchChannelSortPopular),
-            ])
-              FilterPill(
-                key: ValueKey('twitch-videos-sort-${sort.name}'),
-                label: label,
-                selected: data.videoSort == sort,
-                onTap: () => data.setVideoSort(sort),
-              ),
+            LiquidTabs(
+              children: [
+                for (final (sort, label) in [
+                  (TwitchVideoSort.time, l.twitchChannelSortNew),
+                  (TwitchVideoSort.views, l.twitchChannelSortPopular),
+                ])
+                  LiquidTab(
+                    key: ValueKey('twitch-videos-sort-${sort.name}'),
+                    label: label,
+                    selected: data.videoSort == sort,
+                    onTap: () => data.setVideoSort(sort),
+                  ),
+              ],
+            ),
             if (gameName != null)
               FilterPill(
                 key: const ValueKey('twitch-videos-game'),

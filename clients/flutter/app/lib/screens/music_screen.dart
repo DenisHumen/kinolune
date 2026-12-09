@@ -25,6 +25,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/glass_pill.dart' show FilterPill;
+import '../widgets/liquid_tabs.dart';
 import 'library_lists_ui.dart' show libraryListsOf;
 import 'music/music_pages.dart';
 import 'music/music_play.dart';
@@ -151,17 +152,21 @@ class _MusicScreenState extends State<MusicScreen> {
               SliverToBoxAdapter(
                 child: _PillRow(
                   children: [
-                    FilterPill(
-                      key: const ValueKey('music-tab-home'),
-                      label: l.musicTabHome,
-                      selected: !_library,
-                      onTap: () => setState(() => _library = false),
-                    ),
-                    FilterPill(
-                      key: const ValueKey('music-tab-library'),
-                      label: l.musicTabLibrary,
-                      selected: _library,
-                      onTap: () => setState(() => _library = true),
+                    LiquidTabs(
+                      children: [
+                        LiquidTab(
+                          key: const ValueKey('music-tab-home'),
+                          label: l.musicTabHome,
+                          selected: !_library,
+                          onTap: () => setState(() => _library = false),
+                        ),
+                        LiquidTab(
+                          key: const ValueKey('music-tab-library'),
+                          label: l.musicTabLibrary,
+                          selected: _library,
+                          onTap: () => setState(() => _library = true),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -334,13 +339,17 @@ class _MusicScreenState extends State<MusicScreen> {
       child: _PillRow(
         scroll: true,
         children: [
-          for (final s in MusicSection.values)
-            FilterPill(
-              key: ValueKey('music-section-${s.name}'),
-              label: _sectionLabel(l, s),
-              selected: _section == s,
-              onTap: () => setState(() => _section = s),
-            ),
+          LiquidTabs(
+            children: [
+              for (final s in MusicSection.values)
+                LiquidTab(
+                  key: ValueKey('music-section-${s.name}'),
+                  label: _sectionLabel(l, s),
+                  selected: _section == s,
+                  onTap: () => setState(() => _section = s),
+                ),
+            ],
+          ),
         ],
       ),
     );
