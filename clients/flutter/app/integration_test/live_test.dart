@@ -48,6 +48,7 @@ import 'package:kinolune/screens/onboarding_screen.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/screens/sources_screen.dart';
 import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/services/settings_group.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/pa_player.dart'
@@ -570,10 +571,11 @@ void main() {
         isEmpty,
         reason: 'advanced sections shown on a fresh install',
       );
-      expect(t.services.showAdvancedSettings.value, isFalse);
+      expect(t.services.advancedSettingsGroups.value, isEmpty);
       await t.tap(adv);
       await t.idle(800);
-      expect(t.services.showAdvancedSettings.value, isTrue);
+      // ADR-0232: only this group's «Дополнительно» opens.
+      expect(t.services.advancedSettingsGroups.value, {SettingsGroup.about});
       await t.waitFor(diagnostics, 'the advanced Diagnostics section');
       await t.shot('settings-advanced');
       return 'groups; simple by default; «Дополнительно» shows the rare ones';

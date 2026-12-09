@@ -125,12 +125,9 @@ class _TraktSettingsSectionState extends State<TraktSettingsSection> {
             );
           },
         ),
-        ValueListenableBuilder<bool>(
-          valueListenable: services.showAdvancedSettings,
-          builder: (context, advanced, _) => advanced
-              ? _OwnClient(trakt: trakt, onSaved: () => setState(() {}))
-              : const SizedBox.shrink(),
-        ),
+        // Rare: behind «Дополнительно» of its group (or found by search).
+        if (SettingsAdvancedScope.of(context))
+          _OwnClient(trakt: trakt, onSaved: () => setState(() {})),
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(

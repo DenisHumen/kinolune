@@ -392,3 +392,27 @@ Future<void> copyLink(BuildContext context, String url) async {
   Haptics.play(HapticEvent.success);
   messenger?.showSnackBar(SnackBar(content: Text(copied)));
 }
+
+/// Whether the rare rows of a Settings section are on screen (DSN-029,
+/// ADR-0232): inside a group, when that group's «Дополнительно» is open;
+/// in the search results, always — the search finds every setting. A
+/// section with rare rows of its own (the own Trakt app) asks this instead
+/// of the stored switch. Outside Settings: off.
+class SettingsAdvancedScope extends InheritedWidget {
+  const SettingsAdvancedScope({
+    super.key,
+    required this.open,
+    required super.child,
+  });
+
+  final bool open;
+
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<SettingsAdvancedScope>()
+          ?.open ??
+      false;
+
+  @override
+  bool updateShouldNotify(SettingsAdvancedScope old) => open != old.open;
+}

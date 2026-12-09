@@ -130,7 +130,7 @@ abstract class DiagnosticsBackend {
 const diagnosticsConfigKeys = [
   Preferences.locale,
   Preferences.appMode,
-  Preferences.settingsAdvanced,
+  Preferences.settingsAdvancedGroups,
   Preferences.onboardingDone,
   Preferences.showTwitch,
   Preferences.hideSpoilers,
