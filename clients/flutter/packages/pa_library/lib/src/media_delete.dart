@@ -32,6 +32,7 @@ class DeleteEntry {
     required this.relPath,
     required this.reason,
     this.isFolder = false,
+    this.sizeBytes = 0,
   });
 
   final int sourceId;
@@ -40,6 +41,9 @@ class DeleteEntry {
   final String relPath;
   final bool isFolder;
   final DeleteReason reason;
+
+  /// Bytes it frees: a file's size, everything a folder holds; 0 unknown.
+  final int sizeBytes;
 
   /// The last part of [relPath].
   String get name {
@@ -185,6 +189,7 @@ class _RustMediaDelete implements LibraryMediaDelete {
             relPath: e.relPath,
             isFolder: e.isFolder,
             reason: _reason(e.reason),
+            sizeBytes: e.sizeBytes.toInt(),
           ),
       ];
     } on LibraryError catch (e) {

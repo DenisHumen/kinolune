@@ -3206,6 +3206,16 @@
   "@libraryDeleteSeason": {
     "description": "LIB-029: delete the episodes of the season tab on the show page."
   },
+  "libraryDeleteSize": "Frees {size}",
+  "@libraryDeleteSize": {
+    "description": "LIB-029: the space a delete frees, under the list of files in the confirmation.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "4.2 GB"
+      }
+    }
+  },
   "libraryDeleteTitle": "Delete “{title}”?",
   "@libraryDeleteTitle": {
     "description": "LIB-029: title of the delete confirmation.",

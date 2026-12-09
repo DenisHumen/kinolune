@@ -12,11 +12,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
+import 'package:kinolune/files/file_size.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/media_delete_ui.dart';
 import 'package:kinolune/screens/music/album_menu.dart';
+import 'package:kinolune/services/app_services.dart';
+import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_app.dart';
@@ -102,6 +105,16 @@ void main() {
       // Every track file is in the plan.
       expect(
         find.text('${l.libraryDeleteMedia} · ${ids.length}'),
+        findsOneWidget,
+      );
+      // And the space it frees: 40 MB a track.
+      expect(find.byKey(mediaDeleteSizeKey), findsOneWidget);
+      expect(
+        find.text(
+          l.libraryDeleteSize(
+            fileSize(l, const Locale('en'), ids.length * 40000000),
+          ),
+        ),
         findsOneWidget,
       );
       if (d == _Device.tv) {

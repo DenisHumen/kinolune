@@ -84,6 +84,9 @@ fn films_episodes_and_shows_leave_the_source_and_the_library() {
     // A film next to others: the file and its subtitles, the folder stays.
     let beta = cat.movies().unwrap();
     let beta = beta.iter().find(|m| m.title == "Beta Film").unwrap();
+    let plan = cat.plan_delete(&[id(beta)]).unwrap();
+    // The film and its subtitles, in bytes.
+    assert_eq!(plan[0].plan.size(), 150_001);
     let r = cat.delete_items(&[id(beta)], true).unwrap();
     assert_eq!((r.entries, r.removed), (2, 1), "{r:?}");
     assert!(root.join("Movies").is_dir());

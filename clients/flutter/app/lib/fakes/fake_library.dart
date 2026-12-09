@@ -611,9 +611,16 @@ class FakeLibrary
             ? i.filePath.substring(1)
             : i.filePath,
         reason: DeleteReason.media,
+        // A demo size: a lossless track, or a film or episode.
+        sizeBytes: i.kind == ItemKind.track ? 40000000 : 1500000000,
       ),
       for (final s in deleteSatellites[i.id] ?? const <String>[])
-        DeleteEntry(sourceId: 1, relPath: s, reason: DeleteReason.satellite),
+        DeleteEntry(
+          sourceId: 1,
+          relPath: s,
+          reason: DeleteReason.satellite,
+          sizeBytes: 50000,
+        ),
     ],
   ];
 

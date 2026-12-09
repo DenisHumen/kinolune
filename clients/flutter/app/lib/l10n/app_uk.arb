@@ -729,6 +729,7 @@
   "libraryDeleteReadOnly": "Джерело лише для читання — видалити не можна",
   "libraryDeleteSatellites": "Субтитри, обкладинки та інші файли поруч",
   "libraryDeleteSeason": "Видалити сезон",
+  "libraryDeleteSize": "Звільниться {size}",
   "libraryDeleteTitle": "Видалити «{title}»?",
   "libraryDeleteToTrash": "До кошика",
   "libraryDeleteTrashNote": "«До кошика» — файли потраплять до кошика джерела й лежатимуть там 30 днів. «Видалити назавжди» — без кошика, повернути не вийде.",

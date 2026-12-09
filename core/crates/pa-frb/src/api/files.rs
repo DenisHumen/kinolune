@@ -836,6 +836,8 @@ pub struct CoreDeleteEntry {
     pub is_folder: bool,
     /// `media`, `satellite` or `folder`.
     pub reason: String,
+    /// Bytes it frees: a file's size, everything a folder holds.
+    pub size_bytes: u64,
 }
 
 /// After [`CoreLibrary::library_delete`].
@@ -867,6 +869,7 @@ impl CoreLibrary {
                         pa_vfs::media_delete::Reason::EmptyFolder => "folder",
                     }
                     .to_owned(),
+                    size_bytes: e.size,
                 })
             })
             .collect())

@@ -3,14 +3,16 @@
 // «Удалить» of a movie, an episode, a show, a season (its episodes) or an
 // album (its tracks), LIB-029: the item menu (UI-063) and the detail
 // pages ask the library for the plan (the media files, the files next to
-// them and the folders they leave empty), show it in a confirmation and
-// delete to the trash of the source (30 days, the default) or for good.
+// them and the folders they leave empty, and the space it frees), show
+// it in a confirmation and delete to the trash of the source (30 days, the
+// default) or for good.
 // A source the app cannot write gets no entry; when that is only found
 // out on delete, a snackbar says so and nothing is deleted. On TV the
 // remote starts on «Отмена».
 
 import 'package:material_ui/material_ui.dart';
 
+import '../files/file_size.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
@@ -24,6 +26,7 @@ const mediaDeleteDialogKey = ValueKey('media-delete-dialog');
 const mediaDeleteCancelKey = ValueKey('media-delete-cancel');
 const mediaDeleteTrashKey = ValueKey('media-delete-trash');
 const mediaDeletePermanentKey = ValueKey('media-delete-permanent');
+const mediaDeleteSizeKey = ValueKey('media-delete-size');
 
 /// Entries of a group shown before «и ещё N».
 const _shownPerGroup = 5;
@@ -104,6 +107,8 @@ class _DeleteDialog extends StatelessWidget {
     final l = context.l10n;
     final theme = Theme.of(context);
     final tv = KDensity.of(context).isTv;
+    // The bytes the whole delete frees (LIB-029: «Освободится 4,2 ГБ»).
+    final size = plan.fold<int>(0, (sum, e) => sum + e.sizeBytes);
     List<DeleteEntry> of(DeleteReason r) => [
       for (final e in plan)
         if (e.reason == r) e,
@@ -151,6 +156,17 @@ class _DeleteDialog extends StatelessWidget {
                       style: theme.textTheme.bodySmall,
                     ),
                 ],
+              if (size > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    l.libraryDeleteSize(
+                      fileSize(l, Localizations.localeOf(context), size),
+                    ),
+                    key: mediaDeleteSizeKey,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
               const SizedBox(height: 12),
               Text(l.libraryDeleteTrashNote),
             ],

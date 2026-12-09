@@ -729,6 +729,7 @@
   "libraryDeleteReadOnly": "Источник только для чтения — удалить нельзя",
   "libraryDeleteSatellites": "Субтитры, обложки и другие файлы рядом",
   "libraryDeleteSeason": "Удалить сезон",
+  "libraryDeleteSize": "Освободится {size}",
   "libraryDeleteTitle": "Удалить «{title}»?",
   "libraryDeleteToTrash": "В корзину",
   "libraryDeleteTrashNote": "«В корзину» — файлы попадут в корзину источника и пролежат там 30 дней. «Удалить насовсем» — без корзины, вернуть будет нельзя.",
