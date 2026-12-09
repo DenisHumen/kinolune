@@ -276,6 +276,18 @@ jobs:
         run: |
           sudo apt-get install -y -qq --no-install-recommends ffmpeg
           cargo nextest run --locked -p pa-audio --test gapless_ffmpeg
+      # PLAY-011, BUG-084: intro and ending detection on generated seasons
+      # (an anime season without chapters among them) through the same
+      # prebuilt LGPL FFmpeg; the distribution's ffmpeg command only
+      # encodes the AAC/Matroska variant of the fixtures.
+      - name: pa-skip seasons against the prebuilt FFmpeg
+        if: ${{ steps.libs.outputs.lib != '' && (needs.plan.outputs.full == 'true' || contains(format(' {0} ', needs.plan.outputs.packages), ' pa-skip ')) }}
+        env:
+          PA_FFMPEG_LIB_DIR: ${{ steps.libs.outputs.lib }}
+          LD_LIBRARY_PATH: ${{ steps.libs.outputs.lib }}
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          cargo nextest run --locked -p pa-skip --test season_wav --test anime_season
       # pa-secrets against a real Secret Service: a throwaway gnome-keyring
       # in its own D-Bus session (no desktop on the runner).
       - name: pa-secrets with Secret Service

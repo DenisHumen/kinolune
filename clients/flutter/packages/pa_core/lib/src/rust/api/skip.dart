@@ -69,6 +69,10 @@ class CoreSkipSegment {
   /// from (its name); `None` when the app handed them over.
   final String? providerFile;
 
+  /// The file plays an anime (BUG-084): the player says «опенинг» and
+  /// «эндинг» instead of «заставка» and «титры».
+  final bool anime;
+
   const CoreSkipSegment({
     required this.kind,
     required this.startMs,
@@ -77,6 +81,7 @@ class CoreSkipSegment {
     required this.confidence,
     this.provider,
     this.providerFile,
+    required this.anime,
   });
 
   @override
@@ -87,7 +92,8 @@ class CoreSkipSegment {
       origin.hashCode ^
       confidence.hashCode ^
       provider.hashCode ^
-      providerFile.hashCode;
+      providerFile.hashCode ^
+      anime.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -100,7 +106,8 @@ class CoreSkipSegment {
           origin == other.origin &&
           confidence == other.confidence &&
           provider == other.provider &&
-          providerFile == other.providerFile;
+          providerFile == other.providerFile &&
+          anime == other.anime;
 }
 
 /// Error of a skip call; Dart receives it as an exception.

@@ -4,8 +4,9 @@
 // computer and a TV: the entry of the item menu, the confirmation that
 // lists the files (a long group collapsed into «и ещё N»), «В корзину»
 // and «Удалить насовсем» calling the library with the right flag, the
-// library refreshed and the page of a gone item closed, no entry for a
-// read-only source or a kid profile, focus on «Отмена» on a TV.
+// library refreshed and the page of a gone item closed, a greyed-out
+// entry with «read-only» (and no page button) for a read-only source, no
+// entry for a kid profile, focus on «Отмена» on a TV.
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -241,13 +242,19 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a read-only source: no entry, no button', (t) async {
+  testWidgets('a read-only source: a greyed-out entry, no button', (t) async {
     final (s, lib) = await _services();
     lib.readOnlyItems.add('m-alpha');
     await _pump(t, s, _Device.desktop);
     await _openMenu(t, _movie);
     expect(_key('item-menu-play'), findsOneWidget);
-    expect(_key('item-menu-deleteMedia'), findsNothing);
+    // The entry stays, greyed out, with the hint; picking it does nothing.
+    expect(_key('item-menu-deleteMedia'), findsOneWidget);
+    expect(find.textContaining(l.libraryDeleteReadOnlyNote), findsOneWidget);
+    await t.tap(_key('item-menu-deleteMedia'), warnIfMissed: false);
+    await settle(t, 6);
+    expect(find.byKey(mediaDeleteDialogKey), findsNothing);
+    expect(lib.deleteCalls, isEmpty);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(t, 6);
     await _push(t, MovieDetailScreen(item: _movie));

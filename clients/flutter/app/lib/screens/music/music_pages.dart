@@ -5,6 +5,9 @@
 // and a track list (genre, composer, folder, mix, playlist). Albums and
 // playlists of network tracks can be downloaded for offline (NET-019);
 // playlists of a music server (MUS-012) are marked and not edited here.
+// An album and a track can be deleted from their source (LIB-029): the
+// album menu (album_menu.dart), «Удалить альбом» on the album page and
+// «Удалить» in the track menu.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -16,10 +19,12 @@ import '../../theme/kinolune_theme.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/focusable.dart';
 import '../../widgets/format.dart';
+import 'album_menu.dart';
 import 'music_play.dart';
 import 'playlist_io.dart';
 import 'music_widgets.dart';
 import '../../widgets/k_overlays.dart';
+import '../media_delete_ui.dart';
 
 void openAlbum(BuildContext context, MusicIndex index, MusicAlbum album) =>
     Navigator.of(context).push(
@@ -81,14 +86,21 @@ Widget musicTrackRow(
   );
 }
 
-/// The track menu: Play Next, Add to Queue and, when the library keeps
-/// playlists, Add to playlist.
+/// The track menu: Play Next, Add to Queue, Add to playlist when the
+/// library keeps playlists and «Удалить» (LIB-029), not on a kid profile:
+/// greyed out with «только чтение» when the source of the track cannot be
+/// written.
 Future<void> showTrackMenu(
   BuildContext context,
   LibraryMusic music,
   MusicTrack track,
 ) async {
   final l = context.l10n;
+  final services = Services.read(context);
+  final delete = services.profileControl.restricted
+      ? MediaDeleteOffer.none
+      : await mediaDeleteOffer(services.library, [track.item]);
+  if (!context.mounted) return;
   final choice = await showKDialog<String>(
     context: context,
     builder: (context) => SimpleDialog(
@@ -119,6 +131,31 @@ Future<void> showTrackMenu(
               title: Text(l.musicAddToPlaylist),
             ),
           ),
+        if (delete == MediaDeleteOffer.offered)
+          SimpleDialogOption(
+            key: const ValueKey('track-menu-delete'),
+            onPressed: () => Navigator.pop(context, 'delete'),
+            child: ListTile(
+              leading: Icon(
+                Icons.delete_forever_outlined,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              title: Text(
+                l.libraryDeleteAction,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          )
+        else if (delete == MediaDeleteOffer.readOnly)
+          SimpleDialogOption(
+            key: const ValueKey('track-menu-delete'),
+            child: ListTile(
+              enabled: false,
+              leading: const Icon(Icons.delete_forever_outlined),
+              title: Text(l.libraryDeleteAction),
+              subtitle: Text(l.libraryDeleteReadOnlyNote),
+            ),
+          ),
       ],
     ),
   );
@@ -130,6 +167,8 @@ Future<void> showTrackMenu(
       await queueMusic(context, [track], next: false);
     case 'playlist':
       await showAddToMusicPlaylist(context, music, track);
+    case 'delete':
+      await confirmDeleteMedia(context, track.item);
   }
 }
 
@@ -313,6 +352,8 @@ class AlbumScreen extends StatelessWidget {
                   label: l.offlineDownloadAlbum,
                   items: [for (final t in tracks) t.item],
                 ),
+                // LIB-029: every track of the album, after a confirmation.
+                _AlbumDeleteButton(album: album),
               ],
             ),
           ),
@@ -371,6 +412,8 @@ class AlbumScreen extends StatelessWidget {
                 title: l.musicMoreBy(artist!.name),
                 albums: more,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           ),
@@ -461,6 +504,8 @@ class ArtistScreen extends StatelessWidget {
                 title: l.musicSectionAlbums,
                 albums: artist.albums,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           ),
@@ -472,6 +517,8 @@ class ArtistScreen extends StatelessWidget {
                 title: l.musicAppearsOn,
                 albums: artist.appearsOn,
                 onOpen: (a) => openAlbum(context, index, a),
+                onMenu: (a, at) =>
+                    showAlbumMenu(context, index, a, position: at),
               ),
             ),
           ),
@@ -599,6 +646,47 @@ class MusicPlaylistScreen extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// «Удалить альбом» on the album page (LIB-029): shown once the source of
+/// the tracks is known to be writable (not on a kid profile); after the
+/// delete the page closes.
+class _AlbumDeleteButton extends StatefulWidget {
+  const _AlbumDeleteButton({required this.album});
+
+  final MusicAlbum album;
+
+  @override
+  State<_AlbumDeleteButton> createState() => _AlbumDeleteButtonState();
+}
+
+class _AlbumDeleteButtonState extends State<_AlbumDeleteButton> {
+  bool _deletable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    canDeleteAlbum(context, widget.album).then((ok) {
+      if (mounted && ok) setState(() => _deletable = true);
+    });
+  }
+
+  Future<void> _delete() async {
+    if (await confirmDeleteAlbum(context, widget.album) && mounted) {
+      await Navigator.of(context).maybePop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_deletable) return const SizedBox.shrink();
+    return KButton(
+      key: albumDeleteKey,
+      icon: Icons.delete_forever_outlined,
+      label: context.l10n.libraryDeleteAlbum,
+      onPressed: _delete,
     );
   }
 }
