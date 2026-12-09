@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.1.0-alpha.27](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.26...app-v0.1.0-alpha.27) (2026-12-09)
+
+
+### Новое · Features
+
+* **dsn:** bring the remaining screens to the v2 style [DSN-030] ([#750](https://github.com/DenisHumen/kinolune/issues/750)) ([45fa42a](https://github.com/DenisHumen/kinolune/commit/45fa42affd40a3d187bbc94a7d8d77236e03c195))
+* **dsn:** detail pages and player controls in the v2 style [DSN-030] ([#747](https://github.com/DenisHumen/kinolune/issues/747)) ([acb6ec4](https://github.com/DenisHumen/kinolune/commit/acb6ec47ef59ed890a4d7e1bf8d1452dcd59038e))
+* **dsn:** one smart Home in the v2 style [DSN-030] ([#748](https://github.com/DenisHumen/kinolune/issues/748)) ([6ad653d](https://github.com/DenisHumen/kinolune/commit/6ad653de2db81b38e341df66cf664023c08570f3))
+* **dsn:** redesign v2 foundation — palette, background, glass chrome, cards [DSN-030] ([#743](https://github.com/DenisHumen/kinolune/issues/743)) ([ceb9942](https://github.com/DenisHumen/kinolune/commit/ceb99420c748b1e04b3dc2edccad57bd32e11613))
+* **dsn:** settings v2 — simpler, grouped, glass [DSN-029] ([#745](https://github.com/DenisHumen/kinolune/issues/745)) ([5498948](https://github.com/DenisHumen/kinolune/commit/54989485a3e29dbec907854baa3e6aec472e5cde))
+* **dsn:** Twitch, music, search and library grids in the v2 style [DSN-030] ([#746](https://github.com/DenisHumen/kinolune/issues/746)) ([789ad4e](https://github.com/DenisHumen/kinolune/commit/789ad4e88f7f4f35dc9fc34b4487303eeaa9689e))
+* **ui:** delete media from the app menu [LIB-029] ([#716](https://github.com/DenisHumen/kinolune/issues/716)) ([46dd69f](https://github.com/DenisHumen/kinolune/commit/46dd69fd962f8fbaa422e24aa1c8f494b5b80771))
+* **ui:** iOS and iPadOS runner for the Flutter app [UI-038] ([#719](https://github.com/DenisHumen/kinolune/issues/719)) ([e96665c](https://github.com/DenisHumen/kinolune/commit/e96665c18457e94168ee3d16dd9d5d43398cc0a4))
+
+
+### Исправления · Bug Fixes
+
+* **dsn:** redesign v2 integration fixes [DSN-030] ([#749](https://github.com/DenisHumen/kinolune/issues/749)) ([4367547](https://github.com/DenisHumen/kinolune/commit/43675471f56971cc21fe3a89176e922ec6a6f083))
+* **lib:** never swap an existing core library for an empty v0 one [BUG-078] ([#703](https://github.com/DenisHumen/kinolune/issues/703)) ([c95fc25](https://github.com/DenisHumen/kinolune/commit/c95fc2581ebc4bc7618dea00396728007c167745))
+* **play:** LGPL libmpv for media_kit on iOS and a clear no-player screen [BUG-094] ([#725](https://github.com/DenisHumen/kinolune/issues/725)) ([c790d46](https://github.com/DenisHumen/kinolune/commit/c790d46019f6a4ddbf6312c938dae0915f650588))
+* **ui:** a kid profile is entered without a PIN [BUG-082] ([#711](https://github.com/DenisHumen/kinolune/issues/711)) ([7c33e13](https://github.com/DenisHumen/kinolune/commit/7c33e13b86640d56f33987fe42f8254af8a81d6e))
+* **ui:** Home offers to join the user's other devices [BUG-072] ([#713](https://github.com/DenisHumen/kinolune/issues/713)) ([557cb21](https://github.com/DenisHumen/kinolune/commit/557cb2110dc4ca3d3b6c055f21aee8c0e1632212))
+* **ui:** square art fits the Home shelf [BUG-083] ([#707](https://github.com/DenisHumen/kinolune/issues/707)) ([7b6eeda](https://github.com/DenisHumen/kinolune/commit/7b6eeda388145d85dfe63bd29019a04dfb551a06))
+
 ## [0.1.0-alpha.26](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.25...app-v0.1.0-alpha.26) (2026-12-04)
 
 
