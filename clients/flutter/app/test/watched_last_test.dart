@@ -88,14 +88,15 @@ Finder _title(String s) => find.byWidgetPredicate(
 
 /// Titles on screen in reading order.
 List<String> _order(WidgetTester t) {
-  final shown = [
-    for (final i in _items)
-      if (_title(i.title).evaluate().isNotEmpty)
-        (i.title, t.getTopLeft(_title(i.title).first)),
-  ]..sort((a, b) {
-      final dy = a.$2.dy.compareTo(b.$2.dy);
-      return dy != 0 ? dy : a.$2.dx.compareTo(b.$2.dx);
-    });
+  final shown =
+      [
+        for (final i in _items)
+          if (_title(i.title).evaluate().isNotEmpty)
+            (i.title, t.getTopLeft(_title(i.title).first)),
+      ]..sort((a, b) {
+        final dy = a.$2.dy.compareTo(b.$2.dy);
+        return dy != 0 ? dy : a.$2.dx.compareTo(b.$2.dx);
+      });
   return [for (final (title, _) in shown) title];
 }
 
@@ -153,9 +154,7 @@ void main() {
       final s = await _services(preferences: prefs);
       expect(s.watchedLast.value, isFalse, reason: 'off by default');
       setSurface(t, size, dpr: ff == FormFactor.phone ? 2 : 1);
-      await t.pumpWidget(
-        testApp(s, formFactor: ff, section: Section.settings),
-      );
+      await t.pumpWidget(testApp(s, formFactor: ff, section: Section.settings));
       await settle(t, 8);
       await openSettingsGroup(t, 'interface');
       const tile = ValueKey('settings-watched-last');
@@ -203,9 +202,7 @@ void main() {
     ('desktop', FormFactor.desktop, const Size(1280, 800)),
     ('tv', FormFactor.tv, const Size(1920, 1080)),
   ]) {
-    testWidgets('$name: the section grid lists watched titles last', (
-      t,
-    ) async {
+    testWidgets('$name: the section grid lists watched titles last', (t) async {
       final s = await _services();
       setSurface(t, size, dpr: ff == FormFactor.phone ? 2 : 1);
       await t.pumpWidget(testApp(s, formFactor: ff, section: Section.movies));

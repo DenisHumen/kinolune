@@ -371,7 +371,10 @@ class MemoryLibraryQueries implements LibraryQueries {
     );
     final index = alphabetOf(_apply(byTitle, all, b));
     if (!query.watchedLast) return index;
-    return regroupedAlphabet(index, _apply(byTitle.withWatchedLast(true), all, b));
+    return regroupedAlphabet(
+      index,
+      _apply(byTitle.withWatchedLast(true), all, b),
+    );
   }
 
   @override
@@ -493,10 +496,7 @@ List<LibraryItem> applyQuery(
     return c != 0 ? c : byTitle(a, b);
   });
   if (!query.watchedLast) return items;
-  return watchedAfter(
-    items,
-    (i) => badges[i.id]?.state == WatchState.watched,
-  );
+  return watchedAfter(items, (i) => badges[i.id]?.state == WatchState.watched);
 }
 
 /// [items] with those [watched] after the others, both groups in their

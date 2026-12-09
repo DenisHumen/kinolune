@@ -440,7 +440,10 @@ class RustHomeCatalog implements HomeCatalog {
       (
         s,
         (watchedLast
-                ? await library.query(s.query.withWatchedLast(true), limit: limit)
+                ? await library.query(
+                    s.query.withWatchedLast(true),
+                    limit: limit,
+                  )
                 : await library.shelfItems(s.id, limit: limit))
             .items,
       ),

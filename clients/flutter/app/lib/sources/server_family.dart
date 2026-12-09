@@ -493,9 +493,8 @@ class FamilyLibraryQueries implements LibraryQueries {
   }
 
   /// Watched ids of [base] for [q], when it puts them last.
-  Stream<Set<String>> _watched(LibraryQuery q) => q.watchedLast
-      ? base.watchedIds(q.kind)
-      : Stream.value(const <String>{});
+  Stream<Set<String>> _watched(LibraryQuery q) =>
+      q.watchedLast ? base.watchedIds(q.kind) : Stream.value(const <String>{});
 
   LibraryPage _page(List<LibraryItem> items, int offset, int limit) {
     final start = offset.clamp(0, items.length);
@@ -578,7 +577,8 @@ class FamilyLibraryQueries implements LibraryQueries {
       query.kind,
       filter: query.filter,
       sort: LibrarySort(
-        descending: query.sort.field == SortField.title && query.sort.descending,
+        descending:
+            query.sort.field == SortField.title && query.sort.descending,
       ),
     );
     final all = await base.query(byTitle, limit: _all);
