@@ -5100,6 +5100,7 @@
       }
     }
   },
+  "plusSandboxNote": "Test mode: no money is charged.",
   "profilesActive": "Current",
   "@profilesActive": {
     "description": "Badge of the active profile in the list."
@@ -6726,6 +6727,14 @@
   "settingsDiagnosticsShareFailed": "Couldn't open sharing",
   "settingsDiagnosticsSubtitle": "For bug reports. Nothing is sent: you attach the report to a GitHub issue yourself.",
   "settingsDiagnosticsTitle": "Diagnostics",
+  "settingsDimWatched": "Dim watched",
+  "@settingsDimWatched": {
+    "description": "Switch (UI-068): cards of fully watched movies, shows and episodes are a little greyer until focused."
+  },
+  "settingsDimWatchedSubtitle": "Watched movies, shows and episodes look a little greyer, so it's easy to see what's left. In full colour when selected.",
+  "@settingsDimWatchedSubtitle": {
+    "description": "Explanation under the \u00abDim watched\u00bb switch."
+  },
   "settingsDynamicRangeMatch": "Match dynamic range",
   "@settingsDynamicRangeMatch": {
     "description": "Playback settings on TV: send Dolby Vision and HDR to the TV as they are (PLAY-AND-005)."

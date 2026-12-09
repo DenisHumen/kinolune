@@ -47,13 +47,22 @@ abstract class Preferences {
   /// Spoilers); absent = off.
   static const hideSpoilers = 'library_hide_spoilers';
 
-  /// 'true' shows the advanced sections of Settings (UI-041); absent =
-  /// only the basic ones.
+  /// 'false' stops muting the cards of watched movies, shows and episodes
+  /// (UI-068, «Приглушать просмотренное»); absent = on.
+  static const dimWatched = 'library_dim_watched';
+
+  /// Legacy (UI-041 … DSN-029 first cut): 'true' showed the advanced
+  /// sections of every Settings group. Read once and moved to
+  /// [settingsAdvancedGroups] (ADR-0232): 'true' opens every group.
   static const settingsAdvanced = 'settings_advanced';
 
   /// 'true' shrinks the desktop and tablet sidebar to icons (DSN-035);
   /// absent = the full sidebar. Kept per device, not synced.
   static const sidebarCollapsed = 'sidebar_collapsed';
+
+  /// Settings groups whose «Дополнительно» is open (ADR-0232): their
+  /// `SettingsGroup` names, comma-separated; absent = none.
+  static const settingsAdvancedGroups = 'settings_advanced_groups';
 
   /// Recent search queries (UI-011), a JSON list, newest first.
   static const searchHistory = 'search_history';

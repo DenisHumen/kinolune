@@ -240,6 +240,12 @@ jobs:
           # Public Twitch client id (TWI-013), owner-registered app; a secret
           # only so it stays out of git (DEC-006).
           KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
+          # Kinolune+ (SUB-035, docs/dev/kinolune-plus-go-live.md): repository
+          # variables (public values: backend URL, mode, token public keys).
+          # Unset = no backend, Kinolune+ hidden, as in every build so far.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
+          KINOLUNE_PLUS_MODE: ${{ vars.KINOLUNE_PLUS_MODE }}
+          KINOLUNE_PLUS_TOKEN_KEYS: ${{ vars.KINOLUNE_PLUS_TOKEN_KEYS }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           # media_kit_video finds libmpv with pkg-config: ours, never the system one.
@@ -247,7 +253,7 @@ jobs:
           pkg-config --modversion mpv
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           flutter build linux --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
-            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID"
+            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS"
       - name: Package tar.gz and AppImage (with our libmpv and libsmb2)
         env:
           PA_LIBMPV_DIR: ${{ runner.temp }}/libmpv
@@ -418,13 +424,19 @@ jobs:
           # Public Twitch client id (TWI-013), owner-registered app; a secret
           # only so it stays out of git (DEC-006).
           KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
+          # Kinolune+ (SUB-035, docs/dev/kinolune-plus-go-live.md): repository
+          # variables (public values: backend URL, mode, token public keys).
+          # Unset = no backend, Kinolune+ hidden, as in every build so far.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
+          KINOLUNE_PLUS_MODE: ${{ vars.KINOLUNE_PLUS_MODE }}
+          KINOLUNE_PLUS_TOKEN_KEYS: ${{ vars.KINOLUNE_PLUS_TOKEN_KEYS }}
           # Monotonic versionCode; split APKs get +1000*ABI on top (Flutter).
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           common=(--release --target-platform "android-arm,android-arm64,android-x64"
                   --build-name "$VERSION" --build-number "$BUILD_NUMBER"
-                  --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID")
+                  --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS")
           out="$GITHUB_WORKSPACE/dist"
           mkdir -p "$out"
           apks=build/app/outputs/flutter-apk
@@ -579,12 +591,18 @@ jobs:
           # Public Twitch client id (TWI-013), owner-registered app; a secret
           # only so it stays out of git (DEC-006).
           KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
+          # Kinolune+ (SUB-035, docs/dev/kinolune-plus-go-live.md): repository
+          # variables (public values: backend URL, mode, token public keys).
+          # Unset = no backend, Kinolune+ hidden, as in every build so far.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
+          KINOLUNE_PLUS_MODE: ${{ vars.KINOLUNE_PLUS_MODE }}
+          KINOLUNE_PLUS_TOKEN_KEYS: ${{ vars.KINOLUNE_PLUS_TOKEN_KEYS }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           xcodebuild -version
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           flutter build macos --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
-            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID"
+            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS"
           # What CocoaPods and SwiftPM wrote into the runner project; commit it
           # when it changes (uploaded with the smoke results).
           mkdir -p "$RUNNER_TEMP/smoke"
@@ -759,11 +777,17 @@ jobs:
           # Public Twitch client id (TWI-013), owner-registered app; a secret
           # only so it stays out of git (DEC-006).
           KINOLUNE_TWITCH_CLIENT_ID: ${{ secrets.KINOLUNE_TWITCH_CLIENT_ID }}
+          # Kinolune+ (SUB-035, docs/dev/kinolune-plus-go-live.md): repository
+          # variables (public values: backend URL, mode, token public keys).
+          # Unset = no backend, Kinolune+ hidden, as in every build so far.
+          KINOLUNE_ACCOUNT_URL: ${{ vars.KINOLUNE_ACCOUNT_URL }}
+          KINOLUNE_PLUS_MODE: ${{ vars.KINOLUNE_PLUS_MODE }}
+          KINOLUNE_PLUS_TOKEN_KEYS: ${{ vars.KINOLUNE_PLUS_TOKEN_KEYS }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           if [ -f pubspec.lock ]; then flutter pub get --enforce-lockfile; else flutter pub get; fi
           flutter build windows --release --build-name "$VERSION" --build-number "$BUILD_NUMBER" \
-            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID"
+            --dart-define=KINOLUNE_VERSION="$VERSION" --dart-define=KINOLUNE_BUILD_NUMBER="$BUILD_NUMBER" --dart-define=KINOLUNE_FLAVOR="$KINOLUNE_FLAVOR" --dart-define=KINOLUNE_TWITCH_CLIENT_ID="$KINOLUNE_TWITCH_CLIENT_ID" --dart-define=KINOLUNE_ACCOUNT_URL="$KINOLUNE_ACCOUNT_URL" --dart-define=KINOLUNE_PLUS_MODE="$KINOLUNE_PLUS_MODE" --dart-define=KINOLUNE_PLUS_TOKEN_KEYS="$KINOLUNE_PLUS_TOKEN_KEYS"
           ls -l build/windows/x64/runner/Release
           # The bundled anime database and its licence (BUG-077).
           db=build/windows/x64/runner/Release/data/flutter_assets/assets/anime-db

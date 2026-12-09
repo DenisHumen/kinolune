@@ -677,4 +677,7 @@ class _CountingQueries implements LibraryQueries {
 
   @override
   Stream<Map<String, ItemBadge>> badges(ItemKind kind) => inner.badges(kind);
+
+  @override
+  Stream<Set<String>> watchedIds(ItemKind kind) => inner.watchedIds(kind);
 }
