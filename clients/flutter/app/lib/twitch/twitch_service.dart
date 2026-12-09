@@ -930,7 +930,8 @@ class TwitchService extends ChangeNotifier {
             displayName: r.channel?.displayName ?? m?.name ?? '',
             title: m?.title ?? '',
             publishedAt: m?.publishedAt ?? r.progress.updatedAt,
-            duration: m?.duration ?? Duration(milliseconds: r.progress.durationMs),
+            duration:
+                m?.duration ?? Duration(milliseconds: r.progress.durationMs),
             thumbnailUrl: m?.thumbnailUrl,
           );
       String? category = m?.category;
@@ -1498,9 +1499,8 @@ class _VodMeta {
 
   static _VodMeta? of(Map<String, Object?>? j) {
     if (j == null) return null;
-    String? str(String k) => j[k] is String && (j[k] as String).isNotEmpty
-        ? j[k] as String
-        : null;
+    String? str(String k) =>
+        j[k] is String && (j[k] as String).isNotEmpty ? j[k] as String : null;
     final published = j['published'];
     final duration = j['duration'];
     return _VodMeta(

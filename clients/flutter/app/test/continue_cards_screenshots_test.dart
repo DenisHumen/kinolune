@@ -70,6 +70,10 @@ void main() {
       await settle(t, 20);
       final row = find.byKey(const ValueKey('home-continue'));
       await scrollHomeTo(t, row);
+      // The row a little below the top, with its title in view.
+      await t.runAsync(
+        () => Scrollable.ensureVisible(t.element(row), alignment: .15),
+      );
       await settle(t, 10);
       expect(row, findsOneWidget);
       await capture(t, '$prefix-continue-$name');

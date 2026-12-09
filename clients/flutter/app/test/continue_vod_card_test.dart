@@ -275,9 +275,7 @@ void main() {
     });
   });
 
-  testWidgets('the screen reader hears the share and the time left', (
-    t,
-  ) async {
+  testWidgets('the screen reader hears the share and the time left', (t) async {
     final semantics = t.ensureSemantics();
     setSurface(t, const Size(1600, 500));
     await t.pumpWidget(_cards(FormFactor.desktop));
