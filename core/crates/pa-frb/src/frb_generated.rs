@@ -24045,7 +24045,6 @@ fn wire__crate__api__trickplay__CoreTrickplay_peek_frames_impl(
             let api_rel_path = <String>::sse_decode(&mut deserializer);
             let api_duration_ms = <Option<u64>>::sse_decode(&mut deserializer);
             let api_positions_ms = <Vec<u64>>::sse_decode(&mut deserializer);
-            let api_timeout_ms = <u64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::trickplay::TrickplayError>((move || {
@@ -24069,7 +24068,6 @@ fn wire__crate__api__trickplay__CoreTrickplay_peek_frames_impl(
                         api_rel_path,
                         api_duration_ms,
                         api_positions_ms,
-                        api_timeout_ms,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })(

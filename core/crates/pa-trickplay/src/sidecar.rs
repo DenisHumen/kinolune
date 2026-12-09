@@ -125,7 +125,9 @@ pub fn peek(
     else {
         return Ok(None);
     };
-    let Some(Sidecar::Jellyfin(sheets)) = JellyfinSheets::open(Arc::clone(vfs), &trick.path, duration_ms)? else {
+    let Some(Sidecar::Jellyfin(sheets)) =
+        JellyfinSheets::open(Arc::clone(vfs), &trick.path, duration_ms)?
+    else {
         return Ok(None);
     };
     let mut frames: Vec<Frame> = Vec::new();

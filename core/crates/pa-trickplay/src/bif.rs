@@ -27,7 +27,7 @@ pub struct BifError(&'static str);
 pub struct Bif {
     interval_ms: u64,
     /// Timestamp (interval units) and byte range of each image, sorted.
-    frames: Vec<(u32, Range<usize>)>,
+    frames: Images,
     data: Vec<u8>,
 }
 
@@ -124,6 +124,9 @@ pub fn write(interval_ms: u32, frames: &[(u32, &[u8])]) -> Vec<u8> {
     out
 }
 
+/// Timestamp (interval units) and byte range of each image.
+type Images = Vec<(u32, Range<usize>)>;
+
 /// Bytes of the header and the index of a BIF of `count` images.
 fn index_len(count: usize) -> Option<usize> {
     count
@@ -134,7 +137,7 @@ fn index_len(count: usize) -> Option<usize> {
 
 /// The interval and the sorted images of a BIF from `head` — at least its
 /// header and index — of a file of `file_len` bytes.
-fn parse_index(head: &[u8], file_len: usize) -> Result<(u64, Vec<(u32, Range<usize>)>), BifError> {
+fn parse_index(head: &[u8], file_len: usize) -> Result<(u64, Images), BifError> {
     if head.len() < HEADER || head[..8] != MAGIC {
         return Err(BifError("magic"));
     }

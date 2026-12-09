@@ -171,7 +171,18 @@ Future<List<TrickplayPreview>> previewTileThumbnails(
   try {
     for (final f in frames) {
       if (!f.isTile) {
-        if (f.jpeg.isNotEmpty) out.add(f);
+        // A whole picture is small already (a BIF frame).
+        if (bytes[f.imageId] case final data?) {
+          out.add(
+            f.jpeg.isNotEmpty
+                ? f
+                : TrickplayPreview(
+                    jpeg: data,
+                    imageId: f.imageId,
+                    positionMs: f.positionMs,
+                  ),
+          );
+        }
         continue;
       }
       final data = bytes[f.imageId];
@@ -184,7 +195,11 @@ Future<List<TrickplayPreview>> previewTileThumbnails(
       final png = await _cut(sheet, f, scale);
       if (png == null) continue;
       out.add(
-        TrickplayPreview(jpeg: png, imageId: f.imageId, positionMs: f.positionMs),
+        TrickplayPreview(
+          jpeg: png,
+          imageId: f.imageId,
+          positionMs: f.positionMs,
+        ),
       );
     }
   } finally {
@@ -217,7 +232,11 @@ Future<ui.Image?> _decodeScaled(Uint8List data, double scale) async {
 }
 
 /// The tile [f] of [sheet] (decoded at [scale]) as a PNG.
-Future<Uint8List?> _cut(ui.Image sheet, TrickplayPreview f, double scale) async {
+Future<Uint8List?> _cut(
+  ui.Image sheet,
+  TrickplayPreview f,
+  double scale,
+) async {
   final w = (f.cropWidth * scale).round().clamp(1, sheet.width);
   final h = (f.cropHeight * scale).round().clamp(1, sheet.height);
   final recorder = ui.PictureRecorder();
@@ -272,7 +291,8 @@ class PreviewStillsStrip extends StatefulWidget {
 
   /// Stills of the last titles previewed; an answer that may be
   /// incomplete only until its time is up.
-  static final _cache = <String, ({List<PreviewStill> stills, DateTime? until})>{};
+  static final _cache =
+      <String, ({List<PreviewStill> stills, DateTime? until})>{};
 
   static List<PreviewStill>? _cached(String key) {
     final entry = _cache[key];

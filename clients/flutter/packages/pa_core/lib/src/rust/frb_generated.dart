@@ -2533,7 +2533,6 @@ abstract class RustLibApi extends BaseApi {
     required String relPath,
     BigInt? durationMs,
     required Uint64List positionsMs,
-    required BigInt timeoutMs,
   });
 
   Future<CoreTrickplaySession> crateApiTrickplayCoreTrickplayPrepare({
@@ -20924,7 +20923,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String relPath,
     BigInt? durationMs,
     required Uint64List positionsMs,
-    required BigInt timeoutMs,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -20938,7 +20936,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(relPath, serializer);
           sse_encode_opt_box_autoadd_u_64(durationMs, serializer);
           sse_encode_list_prim_u_64_strict(positionsMs, serializer);
-          sse_encode_u_64(timeoutMs, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -20951,14 +20948,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_trickplay_error,
         ),
         constMeta: kCrateApiTrickplayCoreTrickplayPeekFramesConstMeta,
-        argValues: [
-          that,
-          sourceId,
-          relPath,
-          durationMs,
-          positionsMs,
-          timeoutMs,
-        ],
+        argValues: [that, sourceId, relPath, durationMs, positionsMs],
         apiImpl: this,
       ),
     );
@@ -20967,14 +20957,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiTrickplayCoreTrickplayPeekFramesConstMeta =>
       const TaskConstMeta(
         debugName: "CoreTrickplay_peek_frames",
-        argNames: [
-          "that",
-          "sourceId",
-          "relPath",
-          "durationMs",
-          "positionsMs",
-          "timeoutMs",
-        ],
+        argNames: ["that", "sourceId", "relPath", "durationMs", "positionsMs"],
       );
 
   @override
@@ -58114,25 +58097,25 @@ class CoreTrickplayImpl extends RustOpaque implements CoreTrickplay {
   Future<void> clear() =>
       RustLib.instance.api.crateApiTrickplayCoreTrickplayClear(that: this);
 
-  /// Up to one preview per position of `positions_ms` from the previews
-  /// already on hand for the file (a sidecar BIF or Jellyfin folder, or
-  /// our cache), waiting at most `timeout_ms` for the lookup. Never
-  /// generates and never joins the player's session: the stills of a
-  /// card's hover preview (DSN-037). Equal frames are returned once; an
-  /// empty list if the file has no previews.
+  /// Up to one preview per position of `positions_ms` (equal frames once)
+  /// from the previews already on hand for the file — a sidecar BIF or
+  /// Jellyfin folder, or our cache — read only as far as needed (of a
+  /// BIF its index and those images). Never generates, never waits for
+  /// a background job and joins no session of the player: the stills of
+  /// a card's hover preview (DSN-037). A sheet shared by several tiles is
+  /// sent once: a frame whose `image_id` came earlier in the list has an
+  /// empty `jpeg`. Empty if the file has no previews.
   Future<List<CoreTrickplayFrame>> peekFrames({
     required PlatformInt64 sourceId,
     required String relPath,
     BigInt? durationMs,
     required Uint64List positionsMs,
-    required BigInt timeoutMs,
   }) => RustLib.instance.api.crateApiTrickplayCoreTrickplayPeekFrames(
     that: this,
     sourceId: sourceId,
     relPath: relPath,
     durationMs: durationMs,
     positionsMs: positionsMs,
-    timeoutMs: timeoutMs,
   );
 
   /// Starts the previews of the file `rel_path` of source `source_id` (as

@@ -201,7 +201,10 @@ fn peek_reads_a_sidecar_bif() {
     fs::write(root.path().join("b.bif"), bif::write(10_000, &list)).unwrap();
     let cache = tempfile::tempdir().unwrap();
     let service = Trickplay::open(cache.path(), no_generation()).unwrap();
-    let got = service.peek_frames(&media(root.path(), "/b.mkv", None), &[25_000, 5_000, 29_000]);
+    let got = service.peek_frames(
+        &media(root.path(), "/b.mkv", None),
+        &[25_000, 5_000, 29_000],
+    );
     assert_eq!(got.len(), 2);
     assert_eq!(&*got[0].image, frames[2].as_slice());
     assert_eq!(got[0].position_ms, 20_000);

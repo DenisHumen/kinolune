@@ -34,7 +34,11 @@ class _FramesLibrary extends FakeLibrary implements LibraryPreviewFrames {
     asked.add(positionsMs);
     return [
       for (final p in positionsMs)
-        TrickplayPreview(jpeg: Uint8List(0), imageId: p, positionMs: p),
+        TrickplayPreview(
+          jpeg: Uint8List.fromList([1, 2, 3]),
+          imageId: p,
+          positionMs: p,
+        ),
     ];
   }
 }
@@ -316,16 +320,12 @@ void main() {
       return _art(3);
     }
 
-    await t.pumpWidget(
-      _host(PreviewStillsStrip(item: _movie(), loader: load)),
-    );
+    await t.pumpWidget(_host(PreviewStillsStrip(item: _movie(), loader: load)));
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
     expect(find.byKey(_strip), findsNothing);
     await t.pumpWidget(const SizedBox());
-    await t.pumpWidget(
-      _host(PreviewStillsStrip(item: _movie(), loader: load)),
-    );
+    await t.pumpWidget(_host(PreviewStillsStrip(item: _movie(), loader: load)));
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
     expect(calls, 2);

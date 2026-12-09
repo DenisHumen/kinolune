@@ -58,8 +58,9 @@ void main() {
         await pressKey(t, LogicalKeyboardKey.arrowDown);
         await pressKey(t, LogicalKeyboardKey.arrowRight);
       }
-      // The TV plaque shows at once, the desktop popup after 3 s; both
-      // captured between two steps of the strip.
+      // The TV plaque shows at once and its strip once the focus has
+      // rested 1.5 s, the desktop popup after 3 s; both captured between
+      // two steps of the strip.
       await settle(t, ff == FormFactor.tv ? 30 : 40);
       expect(find.byKey(const ValueKey('card-preview')), findsOneWidget);
       if (!before) {
@@ -71,7 +72,7 @@ void main() {
       await capture(t, '$prefix-preview-$name');
       if (!before) {
         // 2 s later the strip has moved on by one.
-        await settle(t, 25);
+        await settle(t, 20);
         await capture(t, '$prefix-preview-$name-next');
       }
       await t.pumpWidget(const SizedBox());

@@ -320,7 +320,11 @@ fn core_frame(f: tp::Frame, with_image: bool) -> CoreTrickplayFrame {
         height: 0,
     });
     CoreTrickplayFrame {
-        jpeg: if with_image { f.image.to_vec() } else { Vec::new() },
+        jpeg: if with_image {
+            f.image.to_vec()
+        } else {
+            Vec::new()
+        },
         image_id: f.image_id,
         crop_x: crop.x,
         crop_y: crop.y,
