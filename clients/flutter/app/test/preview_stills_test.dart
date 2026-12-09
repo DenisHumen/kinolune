@@ -123,6 +123,20 @@ void main() {
     expect(library.asked, isEmpty);
   });
 
+  test('the TV plaque shows the backdrop itself: not in the strip', () async {
+    final library = _FramesLibrary.demo();
+    final show = (await library.shows().first).first;
+    final stills = await loadPreviewStills(library, show, withBackdrop: false);
+    expect(stills, isNotEmpty);
+    expect(stills.whereType<PreviewArt>().any((a) => a.seed == show.id), isFalse);
+    final movie = await loadPreviewStills(
+      library,
+      _movie(),
+      withBackdrop: false,
+    );
+    expect(movie.every((s) => s is PreviewFrame), isTrue);
+  });
+
   test('a movie: the backdrop topped up with frames of its file', () async {
     final library = _FramesLibrary.demo();
     final stills = await loadPreviewStills(library, _movie());

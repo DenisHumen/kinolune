@@ -26,6 +26,7 @@ class KItemPreview extends StatefulWidget {
     this.onDetails,
     this.progress,
     this.subtitle,
+    this.backdropShown = false,
   });
 
   final LibraryItem item;
@@ -41,6 +42,10 @@ class KItemPreview extends StatefulWidget {
 
   /// A line under the title instead of the item's own (an episode's show).
   final String? subtitle;
+
+  /// The page shows the item's backdrop above (the TV plaque): the stills
+  /// leave it out.
+  final bool backdropShown;
 
   @override
   State<KItemPreview> createState() => _KItemPreviewState();
@@ -104,7 +109,10 @@ class _KItemPreviewState extends State<KItemPreview> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // DSN-037: stills of the title, if the device has two or more.
-          PreviewStillsStrip(item: item),
+          PreviewStillsStrip(
+            item: item,
+            withBackdrop: !widget.backdropShown,
+          ),
           Text(
             item.title,
             maxLines: 2,

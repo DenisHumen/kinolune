@@ -1172,7 +1172,7 @@ class PosterPlaque extends StatelessWidget {
                       ),
                     ),
                   ),
-                  KItemPreview(item: item),
+                  KItemPreview(item: item, backdropShown: true),
                 ],
               ),
             ),

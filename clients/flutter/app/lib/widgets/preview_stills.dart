@@ -67,12 +67,14 @@ List<T> spreadOver<T>(List<T> list, int max) {
   return [for (var i = 0; i < max; i++) list[(i * list.length) ~/ max]];
 }
 
-/// The stills of [item] from [library]. On a [metered] network remote art
+/// The stills of [item] from [library] (without its own backdrop unless
+/// [withBackdrop]: the TV plaque shows it above). On a [metered] network remote art
 /// counts only if [cache] has it for [width] pixels, and no file is
 /// opened for frames.
 Future<List<PreviewStill>> loadPreviewStills(
   Library library,
   LibraryItem item, {
+  bool withBackdrop = true,
   bool metered = false,
   ArtworkCache? cache,
   int? width,
@@ -87,7 +89,11 @@ Future<List<PreviewStill>> loadPreviewStills(
     art.add(PreviewArt(url, seed));
   }
 
-  add(item.backdropUrl, item.id);
+  if (withBackdrop) {
+    add(item.backdropUrl, item.id);
+  } else if (item.backdropUrl case final b?) {
+    seen.add(b.startsWith(kDemoArtScheme) ? '$b#${item.id}' : b);
+  }
   if (item.kind == ItemKind.show) {
     try {
       final episodes = await library
@@ -135,9 +141,18 @@ bool _onDevice(String url, ArtworkCache? cache, int? width) {
 /// The strip of stills of [item] in its glass preview; nothing until they
 /// are loaded, and nothing if there are fewer than two.
 class PreviewStillsStrip extends StatefulWidget {
-  const PreviewStillsStrip({super.key, required this.item, this.loader});
+  const PreviewStillsStrip({
+    super.key,
+    required this.item,
+    this.withBackdrop = true,
+    this.loader,
+  });
 
   final LibraryItem item;
+
+  /// Whether the item's own backdrop is one of the stills (not where the
+  /// page shows it already).
+  final bool withBackdrop;
 
   /// Loads the stills (tests); by default [loadPreviewStills] over the
   /// app's library.
@@ -167,8 +182,10 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
   @override
   void initState() {
     super.initState();
-    _stills = PreviewStillsStrip._cache[widget.item.id];
+    _stills = PreviewStillsStrip._cache[_key];
   }
+
+  String get _key => '${widget.item.id}#${widget.withBackdrop}';
 
   @override
   void didChangeDependencies() {
@@ -181,7 +198,7 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
   }
 
   Future<void> _load() async {
-    final id = widget.item.id;
+    final id = _key;
     List<PreviewStill> stills = const [];
     try {
       if (widget.loader case final load?) {
@@ -194,6 +211,7 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
           stills = await loadPreviewStills(
             app.library,
             widget.item,
+            withBackdrop: widget.withBackdrop,
             metered: app.offline?.network == OfflineNetwork.metered,
             cache: appArtworkCache,
             width: ((width + 63) ~/ 64) * 64,
