@@ -16,6 +16,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'pin_limiter.dart';
 import 'profile_controller.dart' show PinCheck;
+import '../widgets/k_overlays.dart';
 
 /// `m:ss` of a wait.
 String formatPinWait(Duration d) {
@@ -439,7 +440,7 @@ Future<bool> showPinDialog(
   required Future<PinCheck> Function(String pin) check,
   PinAttemptLimiter? limiter,
 }) async {
-  final ok = await showDialog<bool>(
+  final ok = await showKDialog<bool>(
     context: context,
     builder: (c) => _PinDialog(
       child: PinPad(
@@ -464,7 +465,7 @@ Future<String?> showNewPinDialog(
   BuildContext context, {
   required String title,
   String? subtitle,
-}) => showDialog<String>(
+}) => showKDialog<String>(
   context: context,
   builder: (c) => _PinDialog(
     child: _NewPin(title: title, subtitle: subtitle),

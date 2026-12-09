@@ -17,6 +17,7 @@ import '../sources/server_admin.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'server_setup_screen.dart';
+import '../widgets/k_overlays.dart';
 
 /// `true` when [address] reaches the server over plain HTTP on another
 /// machine: the server refuses the AniDB password there.
@@ -137,7 +138,7 @@ class _ServerAnidbSectionState extends State<ServerAnidbSection> {
 
   Future<void> _signOut() async {
     final l = context.l10n;
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
         content: Text(l.ui064AnidbSignOutConfirm),

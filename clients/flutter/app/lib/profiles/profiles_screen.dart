@@ -20,6 +20,7 @@ import 'pin_pad.dart';
 import 'profile_avatar.dart';
 import 'profile_controller.dart';
 import 'profile_flows.dart';
+import '../widgets/k_overlays.dart';
 
 /// Rating limits offered, as minimum viewer ages; null = no limit.
 const kProfileAgeLimits = <int?>[null, 0, 6, 12, 16, 18];
@@ -245,7 +246,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   }
 
   Future<void> _addFolder() async {
-    final f = await showDialog<ProfileFolder>(
+    final f = await showKDialog<ProfileFolder>(
       context: context,
       builder: (_) => const _FolderPickerDialog(),
     );
@@ -335,7 +336,7 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   Future<void> _delete() async {
     final l = context.l10n;
     final p = widget.profile!;
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.profilesDeleteTitle(profileName(l, p))),

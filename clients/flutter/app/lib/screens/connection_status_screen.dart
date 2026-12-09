@@ -65,9 +65,7 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
     final availability = services.availability;
     return Scaffold(
       key: const ValueKey('connection-status-page'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           l.availabilityScreenTitle,
           style: Theme.of(context).textTheme.titleLarge,

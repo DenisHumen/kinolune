@@ -20,6 +20,7 @@ import '../services/app_services.dart';
 import '../sources/server_family.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/k_overlays.dart';
 
 class ServerFamilyScreen extends StatefulWidget {
   const ServerFamilyScreen({super.key});
@@ -109,7 +110,7 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
       }
     }
     if (!mounted) return null;
-    final signed = await showDialog<FamilyAdmin>(
+    final signed = await showKDialog<FamilyAdmin>(
       context: context,
       builder: (_) => _OwnerDialog(family: _family, server: r.server),
     );
@@ -199,7 +200,7 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
 
   Future<void> _remove(_Row gone) async {
     final l = context.l10n;
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         content: Text(l.familyRemoveConfirm(gone.server.name)),

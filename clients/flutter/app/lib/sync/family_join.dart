@@ -22,6 +22,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/stable_semantics_slot.dart';
 import 'device_sync.dart';
+import '../widgets/k_overlays.dart';
 
 /// The kind of a device in a sentence.
 String familyJoinKindName(AppLocalizations l, SyncDeviceKind kind) =>
@@ -130,7 +131,7 @@ class _FamilyJoinHostState extends State<FamilyJoinHost> {
     _shown = request.id;
     _seen.add(request.id);
     unawaited(
-      showDialog<void>(
+      showKDialog<void>(
         context: ctx,
         builder: (_) => FamilyJoinDialog(
           request: request,

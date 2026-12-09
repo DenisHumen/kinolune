@@ -71,6 +71,7 @@ import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
+import '../widgets/k_overlays.dart';
 
 /// The groups of the top level, in order (DSN-029): what the app shows
 /// first (the library, the main thing to set up), then how it plays and
@@ -1248,7 +1249,7 @@ class _SourceTile extends StatelessWidget {
           IconButton(
             tooltip: l.settingsRemoveSource,
             onPressed: () async {
-              final ok = await showDialog<bool>(
+              final ok = await showKDialog<bool>(
                 context: context,
                 builder: (c) => AlertDialog(
                   title: Text(l.settingsRemoveSourceTitle),

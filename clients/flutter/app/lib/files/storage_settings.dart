@@ -13,6 +13,7 @@ import '../services/app_services.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../widgets/settings_tiles.dart';
 import 'files_controller.dart';
+import '../widgets/k_overlays.dart';
 
 class PersonalStorageSettingsSection extends StatefulWidget {
   const PersonalStorageSettingsSection({super.key});
@@ -64,7 +65,7 @@ class _PersonalStorageSettingsSectionState
   Future<void> _pick() async {
     final f = _files;
     if (f == null) return;
-    final picked = await showDialog<StorageChoice>(
+    final picked = await showKDialog<StorageChoice>(
       context: context,
       builder: (_) => _StorageDialog(files: f, current: _choice),
     );

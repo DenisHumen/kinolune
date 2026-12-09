@@ -33,6 +33,7 @@ import '../../widgets/qr_code.dart';
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_library_view.dart' show playArchiveFile;
 import 'twitch_widgets.dart';
+import '../../widgets/k_overlays.dart';
 
 /// How long a stream opened right after start waits for the player
 /// registrations (BUG-061); then the route is decided with what is there.
@@ -215,7 +216,7 @@ Future<TwitchAccount?> showTwitchSignIn(
   BuildContext context, {
   bool chat = false,
   bool clips = false,
-}) => showDialog<TwitchAccount>(
+}) => showKDialog<TwitchAccount>(
   context: context,
   builder: (_) => _SignInDialog(chat: chat, clips: clips),
 );

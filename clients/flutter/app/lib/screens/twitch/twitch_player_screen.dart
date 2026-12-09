@@ -86,6 +86,7 @@ import 'twitch_clip.dart';
 import 'twitch_follow.dart';
 import 'twitch_record_live.dart';
 import 'twitch_widgets.dart';
+import '../../widgets/k_overlays.dart';
 
 /// Creates the player engine: [live] is the latency mode of a live stream,
 /// null for a VOD.
@@ -1288,7 +1289,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     // null: the whole VOD.
     TwitchChapter? part;
     if (chapters.length > 1) {
-      final choice = await showDialog<(TwitchChapter?,)>(
+      final choice = await showKDialog<(TwitchChapter?,)>(
         context: context,
         builder: (context) => SimpleDialog(
           title: Text(l.twitchDownload),
@@ -1335,7 +1336,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     final stream = _stream;
     if (stream == null) return;
     final l = context.l10n;
-    final picked = await showDialog<TwitchQuality>(
+    final picked = await showKDialog<TwitchQuality>(
       context: context,
       builder: (context) => SimpleDialog(
         key: const ValueKey('twitch-quality-dialog'),
@@ -1366,7 +1367,7 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
 
   Future<void> _chooseMode(BuildContext context) async {
     final l = context.l10n;
-    final picked = await showDialog<LiveLatencyMode>(
+    final picked = await showKDialog<LiveLatencyMode>(
       context: context,
       builder: (context) => SimpleDialog(
         key: const ValueKey('twitch-mode-dialog'),

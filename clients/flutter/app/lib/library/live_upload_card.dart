@@ -15,6 +15,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
 import 'live_uploads.dart';
+import '../widgets/k_overlays.dart';
 
 /// «Копируется с …» and the line below it of a card in [p].
 (String, String?) liveUploadStatus(
@@ -503,7 +504,7 @@ class _GuessContent extends StatelessWidget {
 /// «Не то»: search by title and year and pick what it is.
 Future<void> showLiveUploadPicker(BuildContext context, LiveUpload u) async {
   final live = Services.read(context).liveUploads;
-  final picked = await showDialog<LiveUploadCandidate>(
+  final picked = await showKDialog<LiveUploadCandidate>(
     context: context,
     builder: (_) => _PickerDialog(upload: u, live: live),
   );

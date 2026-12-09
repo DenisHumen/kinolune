@@ -46,6 +46,7 @@ import '../../widgets/error_boundary.dart';
 import 'twitch_embed_screen.dart'
     show TwitchEmbedSurfaceFactory, WebViewTwitchSurface, TwitchEmbedSurface;
 import 'twitch_player_screen.dart'
+import '../../widgets/k_overlays.dart';
     show TwitchChatFactory, TwitchEngineFactory, defaultTwitchChat;
 
 // ----- What plays the tiles ------------------------------------------------
@@ -193,7 +194,7 @@ PlayerEngine _defaultEngine(AppServices services, LiveLatencyMode? live) {
   );
 }
 
-Future<void> _explain(BuildContext context, String text) => showDialog<void>(
+Future<void> _explain(BuildContext context, String text) => showKDialog<void>(
   context: context,
   builder: (context) => AlertDialog(
     key: const ValueKey('twitch-multiview-unavailable'),
@@ -441,7 +442,7 @@ Future<List<String>> showMultiviewPicker(
   required int max,
   Set<String> exclude = const {},
 }) async =>
-    await showDialog<List<String>>(
+    await showKDialog<List<String>>(
       context: context,
       builder: (_) => _Picker(
         live: [
@@ -702,7 +703,7 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
   Future<void> _tileMenu(String login) async {
     final l = context.l10n;
     final name = Services.read(context).twitch.channelOf(login).displayName;
-    final remove = await showDialog<bool>(
+    final remove = await showKDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const ValueKey('twitch-multiview-tile-menu'),

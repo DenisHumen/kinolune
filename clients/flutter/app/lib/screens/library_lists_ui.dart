@@ -11,6 +11,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/k_overlays.dart';
 
 /// The lists of the app's library, or null if it has none.
 LibraryLists? libraryListsOf(BuildContext context) =>
@@ -60,7 +61,7 @@ Future<void> showAddToPlaylistDialog(
       if (!p.fromServer) p,
   ];
   if (!context.mounted) return;
-  final chosen = await showDialog<_PlaylistChoice>(
+  final chosen = await showKDialog<_PlaylistChoice>(
     context: context,
     builder: (_) => _PlaylistDialog(playlists: playlists),
   );
@@ -201,7 +202,7 @@ Future<LibraryItem?> chooseVersion(
     return item;
   }
   if (versions.length < 2 || !context.mounted) return item;
-  final picked = await showDialog<MediaVersion>(
+  final picked = await showKDialog<MediaVersion>(
     context: context,
     builder: (_) =>
         _VersionDialog(item: item, lists: lists, versions: versions),

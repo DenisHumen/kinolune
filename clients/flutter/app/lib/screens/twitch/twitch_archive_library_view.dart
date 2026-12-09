@@ -34,6 +34,7 @@ import '../../widgets/glass_pill.dart' show FilterPill;
 import '../playback.dart' show ProgressWriter;
 import 'twitch_archive_screens.dart' show archiveDuration;
 import 'twitch_saved_player.dart';
+import '../../widgets/k_overlays.dart';
 
 /// The title of a playthrough: «Прохождение X», «Прохождение X (2)».
 String playthroughTitle(AppLocalizations l, TwitchPlaythrough p) {
@@ -606,7 +607,7 @@ Future<DateTime?> showArchiveCalendar(
   final initial = selected != null && days.contains(selected)
       ? selected
       : sorted.last;
-  return showDialog<DateTime>(
+  return showKDialog<DateTime>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('twitch-archive-calendar-dialog'),

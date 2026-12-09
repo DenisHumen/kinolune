@@ -54,6 +54,7 @@ import 'episode_row.dart';
 import 'fix_match_dialog.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
+import '../widgets/k_overlays.dart';
 
 /// Key of the Resume/Play button (tests: initial focus).
 const showPlayKey = ValueKey('show-play');
@@ -289,7 +290,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
   Future<void> _pickOrder(ShowEpisodes eps) async {
     final l = context.l10n;
-    final picked = await showDialog<EpisodeOrder>(
+    final picked = await showKDialog<EpisodeOrder>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(l.showEpisodeOrder),

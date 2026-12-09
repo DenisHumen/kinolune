@@ -25,6 +25,7 @@ import '../../widgets/qr_code.dart';
 import '../../widgets/rolling_count.dart';
 import '../../widgets/round_photo.dart';
 import '../../widgets/settings_tiles.dart' show copyLink;
+import '../../widgets/k_overlays.dart';
 
 /// `18.4K` in the UI language.
 String compactCount(BuildContext context, int n) => NumberFormat.compact(
@@ -946,7 +947,7 @@ Future<void> showOpenOnTwitch(
   String? message,
 }) {
   final l = context.l10n;
-  return showDialog<void>(
+  return showKDialog<void>(
     context: context,
     builder: (context) {
       final theme = Theme.of(context);

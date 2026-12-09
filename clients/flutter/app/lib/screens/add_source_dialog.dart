@@ -36,6 +36,7 @@ import 'kinolune_source_form.dart';
 import 'nextcloud_source_form.dart';
 import 'plex_source_form.dart';
 import 'smb_setup.dart';
+import '../widgets/k_overlays.dart';
 
 /// Opens the add flow. With [type] the kind chooser is skipped; with
 /// [discovered] (a share from [SourceKindList]) the form is prefilled.
@@ -48,7 +49,7 @@ Future<MediaSource?> showAddSourceDialog(
   DiscoveredSource? discovered,
 }) async {
   final services = Services.read(context);
-  final added = await showDialog<ManagedSource>(
+  final added = await showKDialog<ManagedSource>(
     context: context,
     builder: (_) => AddSourceDialog(
       initialType: type ?? discovered?.type,
@@ -156,7 +157,7 @@ Future<void> _checkQuietly(AppServices services, String id) async {
 Future<ManagedSource?> showEditSourceDialog(
   BuildContext context,
   ManagedSource source,
-) => showDialog<ManagedSource>(
+) => showKDialog<ManagedSource>(
   context: context,
   builder: (_) => _FormDialog(
     child: source.type.mediaServer
@@ -183,7 +184,7 @@ Future<MediaSource?> addFoundKinoluneServer(
   String? password,
 }) async {
   final services = Services.read(context);
-  final added = await showDialog<ManagedSource>(
+  final added = await showKDialog<ManagedSource>(
     context: context,
     builder: (_) => _FormDialog(
       child: KinoluneSourceForm(

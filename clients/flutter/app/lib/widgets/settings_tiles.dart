@@ -14,6 +14,7 @@ import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import 'focusable.dart';
+import 'k_overlays.dart';
 
 /// A titled panel of settings rows.
 class SettingsSection extends StatelessWidget {
@@ -293,7 +294,7 @@ class SettingsChoiceTile<T> extends StatelessWidget {
   Future<void> _pick(BuildContext context) async {
     final k = key;
     final prefix = k is ValueKey<String> ? k.value : null;
-    final picked = await showDialog<(T,)>(
+    final picked = await showKDialog<(T,)>(
       context: context,
       builder: (context) => SimpleDialog(
         title: Text(title),

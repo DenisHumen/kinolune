@@ -15,6 +15,7 @@ import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/k_overlays.dart';
 
 /// Keys of the confirmation (tests, docs/qa/test-catalog.md).
 const detailDeleteKey = ValueKey('detail-delete');
@@ -65,7 +66,7 @@ Future<bool> confirmDeleteMedia(
     return false;
   }
   if (!context.mounted) return false;
-  final permanent = await showDialog<bool>(
+  final permanent = await showKDialog<bool>(
     context: context,
     builder: (context) => _DeleteDialog(title: title ?? item.title, plan: plan),
   );

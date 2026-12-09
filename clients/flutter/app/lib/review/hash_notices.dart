@@ -17,6 +17,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/k_overlays.dart';
 
 /// One line on the home screen while there are unseen hash notices.
 class HashNoticesBanner extends StatefulWidget {
@@ -64,7 +65,7 @@ class _HashNoticesBannerState extends State<HashNoticesBanner> {
     final lib = _library;
     final notices = _notices;
     if (lib == null || notices.isEmpty) return;
-    final seen = await showDialog<bool>(
+    final seen = await showKDialog<bool>(
       context: context,
       builder: (context) => HashNoticesDialog(notices: notices),
     );

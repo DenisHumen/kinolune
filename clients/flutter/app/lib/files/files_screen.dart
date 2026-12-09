@@ -28,6 +28,7 @@ import 'files_dialogs.dart';
 import 'file_size.dart';
 import 'files_trash_screen.dart';
 import 'uploads_panel.dart';
+import '../widgets/k_overlays.dart';
 
 /// Picks local files to upload: `media` (gallery: photos and videos) or
 /// any file. Tests replace it.
@@ -205,7 +206,7 @@ class _FilesScreenState extends State<FilesScreen> {
       return _upload(media: false);
     }
     final l = context.l10n;
-    final media = await showModalBottomSheet<bool>(
+    final media = await showKSheet<bool>(
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -311,7 +312,7 @@ class _FilesScreenState extends State<FilesScreen> {
     final progress = ValueNotifier<double?>(null);
     final task = 'tr-${DateTime.now().microsecondsSinceEpoch}';
     final l = context.l10n;
-    final dialog = showDialog<void>(
+    final dialog = showKDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
@@ -448,9 +449,7 @@ class _FilesScreenState extends State<FilesScreen> {
     }
     return Scaffold(
       key: const ValueKey('files-page'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         leading: IconButton(
           key: const ValueKey('files-back'),
           tooltip: l.commonBack,

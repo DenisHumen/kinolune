@@ -29,6 +29,7 @@ import 'add_source_dialog.dart';
 import 'file_browser_screen.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'smb_setup.dart';
+import '../widgets/k_overlays.dart';
 
 class SourcesScreen extends StatefulWidget {
   const SourcesScreen({super.key, this.checkOnOpen = true});
@@ -74,7 +75,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
-  void _showError(SourceException e) => showDialog<void>(
+  void _showError(SourceException e) => showKDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
       content: SizedBox(
@@ -542,7 +543,7 @@ class _SourceCard extends StatelessWidget {
   Future<void> _remove(BuildContext context) async {
     final l = context.l10n;
     final services = Services.read(context);
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(l.settingsRemoveSourceTitle),
@@ -567,7 +568,7 @@ class _SourceCard extends StatelessWidget {
     }
   }
 
-  Future<void> _speedTest(BuildContext context) => showDialog<void>(
+  Future<void> _speedTest(BuildContext context) => showKDialog<void>(
     context: context,
     builder: (_) => SpeedTestDialog(source: source),
   );

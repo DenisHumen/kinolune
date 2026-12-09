@@ -12,6 +12,7 @@ import '../services/app_services.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../sources/source_text.dart' show SourceTypeIcon;
 import 'files_controller.dart';
+import '../widgets/k_overlays.dart';
 
 /// The text of a failed file operation.
 String filesErrorText(AppLocalizations l, Object e) {
@@ -36,7 +37,7 @@ Future<String?> askFileName(
   required String label,
   String initial = '',
 }) async {
-  final name = await showDialog<String>(
+  final name = await showKDialog<String>(
     context: context,
     builder: (_) => _NameDialog(title: title, label: label, initial: initial),
   );
@@ -113,7 +114,7 @@ Future<NameConflict?> askNameConflict(
   bool allowReplace = true,
 }) {
   final l = context.l10n;
-  return showDialog<NameConflict>(
+  return showKDialog<NameConflict>(
     context: context,
     builder: (c) => AlertDialog(
       key: const ValueKey('files-conflict'),
@@ -187,7 +188,7 @@ Future<FolderPick?> pickFolder(
   required int sourceId,
   required String dir,
   String? moving,
-}) => showDialog<FolderPick>(
+}) => showKDialog<FolderPick>(
   context: context,
   builder: (_) =>
       _FolderPicker(move: move, sourceId: sourceId, dir: dir, moving: moving),

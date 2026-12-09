@@ -420,9 +420,7 @@ class _HealthScreenState extends State<HealthScreen> {
     final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('health-page'),
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           l.healthTitle,
           style: Theme.of(context).textTheme.titleLarge,

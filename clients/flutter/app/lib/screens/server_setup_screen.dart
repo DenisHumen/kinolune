@@ -35,6 +35,7 @@ import '../widgets/focusable.dart';
 import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
 import 'server_compat_notice.dart';
+import '../widgets/k_overlays.dart';
 
 /// Steps of the setup after the server answered.
 enum ServerSetupStep { owner, folders, scan }
@@ -125,7 +126,7 @@ IconData serverFolderKindIcon(ServerFolderKind k) => switch (k) {
 Future<ServerFolderKind?> askServerFolderKind(
   BuildContext context,
   String name,
-) => showDialog<ServerFolderKind>(
+) => showKDialog<ServerFolderKind>(
   context: context,
   builder: (context) {
     final l = context.l10n;

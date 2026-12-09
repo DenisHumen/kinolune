@@ -34,6 +34,7 @@ import '../../../widgets/focusable.dart';
 import '../../../widgets/qr_code.dart';
 import '../../../widgets/settings_tiles.dart' show copyLink;
 import '../twitch_widgets.dart' show showOpenOnTwitch;
+import '../../../widgets/k_overlays.dart';
 
 /// A link the app may open: http(s), a host with a dot, no user info.
 @immutable
@@ -315,7 +316,7 @@ Future<void> openChannelLink(BuildContext context, ChannelLink link) async {
 /// The QR dialog of [link] (TV, or nothing could open it).
 Future<void> showChannelLinkQr(BuildContext context, ChannelLink link) {
   final l = context.l10n;
-  return showDialog<void>(
+  return showKDialog<void>(
     context: context,
     builder: (context) {
       final theme = Theme.of(context);

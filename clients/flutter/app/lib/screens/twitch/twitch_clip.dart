@@ -30,6 +30,7 @@ import 'twitch_embed_desktop.dart' show twitchEmbedCovered;
 import 'twitch_play.dart' show showTwitchSignIn;
 import 'twitch_widgets.dart' show formatLength, showOpenOnTwitch;
 import '../../theme/kinolune_theme.dart';
+import '../../widgets/k_overlays.dart';
 
 /// Alt+X: a clip on a computer, as on twitch.tv.
 bool isTwitchClipShortcut(KeyEvent event) =>
@@ -192,7 +193,7 @@ class TwitchClipButton extends StatelessWidget {
 
 /// The «Клип готов» card: phone, computer and TV.
 Future<void> showTwitchClipReady(BuildContext context, TwitchNewClip clip) =>
-    showDialog<void>(
+    showKDialog<void>(
       context: context,
       builder: (_) => TwitchClipReadyCard(clip: clip),
     );

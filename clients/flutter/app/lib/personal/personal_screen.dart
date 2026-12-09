@@ -46,6 +46,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
+import '../widgets/k_overlays.dart';
 
 /// The «Личные медиа» section root.
 class PersonalScreen extends StatefulWidget {
@@ -158,7 +159,6 @@ class _PersonalScreenState extends State<PersonalScreen> {
     }
     return Scaffold(
       key: const ValueKey('personal-page'),
-      backgroundColor: KColors.bgBase,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -255,7 +255,7 @@ Future<bool> unlockPersonalLibrary(
         check: (pin) async => _check(await personal.unlock(library.id, pin)),
       );
     case PersonalLock.password:
-      final ok = await showDialog<bool>(
+      final ok = await showKDialog<bool>(
         context: context,
         builder: (_) => _PasswordDialog(library: library, personal: personal),
       );
@@ -342,7 +342,7 @@ Future<PersonalLibrary?> showCreatePersonalLibraryDialog(
   BuildContext context,
   PersonalMedia personal,
 ) async {
-  final choice = await showDialog<(String, PersonalLock, String?)>(
+  final choice = await showKDialog<(String, PersonalLock, String?)>(
     context: context,
     builder: (_) => const _LockDialog(askName: true),
   );
@@ -672,7 +672,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
           await personal.renameLibrary(_library.id, name.trim());
         }
       case 'lock-change':
-        final choice = await showDialog<(String, PersonalLock, String?)>(
+        final choice = await showKDialog<(String, PersonalLock, String?)>(
           context: context,
           builder: (_) => const _LockDialog(askName: false),
         );
@@ -684,7 +684,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         }
         await personal.setLock(_library.id, lock, secret: secret);
       case 'delete':
-        final ok = await showDialog<bool>(
+        final ok = await showKDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
             titleTextStyle: Theme.of(context).textTheme.titleLarge,
@@ -865,9 +865,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     return PersonalSecureScope(
       child: Scaffold(
         key: ValueKey('personal-library-page-${_library.id}'),
-        backgroundColor: KColors.bgBase,
         appBar: AppBar(
-          backgroundColor: KColors.bgBase,
           title: Text(
             _library.name,
             style: Theme.of(context).textTheme.titleLarge,
@@ -982,7 +980,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final l = context.l10n;
     final media = FormFactorScope.of(context) == FormFactor.desktop
         ? false
-        : await showModalBottomSheet<bool>(
+        : await showKSheet<bool>(
             context: context,
             builder: (c) => SafeArea(
               child: Column(
@@ -1013,9 +1011,8 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final l = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final labelId = v.labelId;
-    final action = await showModalBottomSheet<String>(
+    final action = await showKSheet<String>(
       context: context,
-      backgroundColor: KColors.bgElevated,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -1115,7 +1112,7 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     }
     if (action == 'categories' && labelId != null) {
       if (!mounted) return;
-      return showDialog<void>(
+      return showKDialog<void>(
         context: context,
         builder: (_) =>
             _CategoriesDialog(personal: personal, libraryId: id, video: v),
@@ -1423,7 +1420,7 @@ Future<String?> _askText(
   String initial = '',
 }) {
   final controller = TextEditingController(text: initial);
-  return showDialog<String>(
+  return showKDialog<String>(
     context: context,
     builder: (c) => AlertDialog(
       titleTextStyle: Theme.of(context).textTheme.titleLarge,
@@ -1468,7 +1465,7 @@ Future<void> showAddPersonalFolderDialog(
         ?.showSnackBar(SnackBar(content: Text(l.personalNoSources)));
     return;
   }
-  final result = await showDialog<(int, String)>(
+  final result = await showKDialog<(int, String)>(
     context: context,
     builder: (_) => PersonalFolderPicker(sources: sources),
   );
@@ -1667,7 +1664,7 @@ Future<PersonalLibrary?> pickPersonalLibrary(BuildContext context) async {
   }
   final target = libraries.length == 1
       ? libraries.single
-      : await showDialog<PersonalLibrary>(
+      : await showKDialog<PersonalLibrary>(
           context: context,
           builder: (c) => SimpleDialog(
             titleTextStyle: Theme.of(context).textTheme.titleLarge,

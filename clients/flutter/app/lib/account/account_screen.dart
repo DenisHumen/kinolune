@@ -20,6 +20,7 @@ import '../widgets/qr_code.dart';
 import '../widgets/settings_tiles.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
+import '../widgets/k_overlays.dart';
 
 /// Saves the exported data; returns whether it was saved.
 typedef AccountExportSaver = Future<bool> Function(
@@ -97,7 +98,7 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _delete() async {
     final l = context.l10n;
-    final sure = await showDialog<bool>(
+    final sure = await showKDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l.accountDeleteTitle),

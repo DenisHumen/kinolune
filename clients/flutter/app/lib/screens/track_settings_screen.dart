@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/k_overlays.dart';
 
 /// Languages and sound (PLAY-004, design 01 §1.4 "Language" and "Audio"),
 /// per profile: the audio and subtitle languages the player picks (Auto,
@@ -280,7 +281,7 @@ String languageName(String code) {
 Future<List<String>?> pickLanguages(
   BuildContext context,
   List<String> current,
-) => showDialog<List<String>>(
+) => showKDialog<List<String>>(
   context: context,
   builder: (context) => _LanguagesDialog(initial: current),
 );

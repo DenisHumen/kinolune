@@ -21,6 +21,7 @@ import '../sources/discovery.dart';
 import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
+import '../widgets/k_overlays.dart';
 
 /// A plain sentence with the next step for an error of the SMB setup.
 String sourcesSmbErrorText(
@@ -1150,7 +1151,7 @@ Future<SmbPlace?> showSmbFolderPicker(
   required SmbLogin login,
   String hintShare = '',
   String hintFolder = '',
-}) => showDialog<SmbPlace>(
+}) => showKDialog<SmbPlace>(
   context: context,
   builder: (c) => Dialog(
     child: ConstrainedBox(

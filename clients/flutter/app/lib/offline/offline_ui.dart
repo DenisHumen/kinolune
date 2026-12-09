@@ -13,6 +13,7 @@ import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'offline_downloads.dart';
+import '../widgets/k_overlays.dart';
 
 /// `700 MB`, `4.2 GB`: binary units.
 String formatOfflineSize(AppLocalizations l, Locale locale, int bytes) {
@@ -120,7 +121,7 @@ Future<int?> chooseOfflineQuality(
 }) {
   final l = context.l10n;
   final locale = Localizations.localeOf(context);
-  return showModalBottomSheet<int>(
+  return showKSheet<int>(
     context: context,
     builder: (context) => SafeArea(
       child: Column(
@@ -187,7 +188,7 @@ Future<void> downloadItem(
   int? version;
   final playable = versions.where((v) => v.unplayable == null).toList();
   if (playable.length > 1) {
-    final chosen = await showDialog<MediaVersion>(
+    final chosen = await showKDialog<MediaVersion>(
       context: context,
       builder: (context) => SimpleDialog(
         key: const ValueKey('offline-version-dialog'),
@@ -255,7 +256,7 @@ Future<void> confirmDeleteDownload(
   String title,
 ) async {
   final l = context.l10n;
-  final ok = await showDialog<bool>(
+  final ok = await showKDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('offline-delete-dialog'),
@@ -355,7 +356,7 @@ class OfflineButton extends StatelessWidget {
     OfflineDownload d,
   ) async {
     final l = context.l10n;
-    final action = await showModalBottomSheet<OfflineAction>(
+    final action = await showKSheet<OfflineAction>(
       context: context,
       builder: (context) => SafeArea(
         child: Column(

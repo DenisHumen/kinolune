@@ -47,9 +47,7 @@ class _TwitchChatSettingsPageState extends State<TwitchChatSettingsPage> {
     final l = context.l10n;
     final caption = TextStyle(color: KColors.textSecondary);
     return Scaffold(
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(l.twitchChatSettings),
       ),
       body: ListView(

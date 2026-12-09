@@ -316,6 +316,13 @@ ThemeData buildKinoluneTheme(
   final tertiary = KColors.tertiaryOf(c);
   final caption = KColors.captionOf(c);
   Color overlay(double alpha) => c.textPrimary.withValues(alpha: alpha);
+  // DSN-030 polish: windows over a screen (dialogs, sheets, menus, snack
+  // bars) are glass. Material cannot blur behind them, so the theme gives
+  // them the opaque fallback of the glass with its rim; showKDialog and
+  // showKSheet (widgets/k_overlays.dart) add the blur.
+  final glass = KColors.palette.glass(brightness);
+  final rim = BorderSide(color: glass.thick.highlight);
+  final wide = formFactor != FormFactor.phone;
   // The roles not set here keep Material's defaults for the brightness.
   final base = brightness == Brightness.dark
       ? const ColorScheme.dark()
@@ -410,12 +417,72 @@ ThemeData buildKinoluneTheme(
       ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: c.bgElevated,
+      backgroundColor: glass.thick.fallback,
       surfaceTintColor: Colors.transparent,
+      shadowColor: glass.thick.shadowColor,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(d.panelRadius),
+        side: rim,
       ),
       titleTextStyle: textTheme.headlineSmall,
+      barrierColor: c.bgSunken.withValues(alpha: .55),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: glass.thick.fallback,
+      modalBackgroundColor: glass.thick.fallback,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: glass.thick.shadowColor,
+      showDragHandle: true,
+      dragHandleColor: overlay(.32),
+      modalBarrierColor: c.bgSunken.withValues(alpha: .45),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(d.panelRadius),
+        ),
+      ),
+      constraints: const BoxConstraints(maxWidth: 640),
+    ),
+    // The material of the card menu (UI-063): glass, the preview radius.
+    popupMenuTheme: PopupMenuThemeData(
+      color: glass.regular.fallback,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: glass.regular.shadowColor,
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(PaTokens.cardPreviewRadius * .66),
+        side: BorderSide(color: glass.regular.highlight),
+      ),
+      textStyle: textTheme.bodyMedium,
+      labelTextStyle: WidgetStatePropertyAll(textTheme.bodyMedium),
+      menuPadding: const EdgeInsets.symmetric(vertical: 6),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(glass.regular.fallback),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shadowColor: WidgetStatePropertyAll(glass.regular.shadowColor),
+        elevation: const WidgetStatePropertyAll(8),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(
+              PaTokens.cardPreviewRadius * .66,
+            ),
+            side: BorderSide(color: glass.regular.highlight),
+          ),
+        ),
+      ),
+    ),
+    dropdownMenuTheme: DropdownMenuThemeData(
+      menuStyle: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(glass.regular.fallback),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(d.controlRadius),
+            side: BorderSide(color: glass.regular.highlight),
+          ),
+        ),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -465,10 +532,20 @@ ThemeData buildKinoluneTheme(
       color: KColors.accent,
       linearTrackColor: overlay(.2),
     ),
+    // DSN-030 polish: the toast is a glass plaque of a panel, not a bar
+    // across the whole window; on a computer and a TV it keeps a readable
+    // width in the middle. The action («Отменить») takes the light accent:
+    // Material's default (inversePrimary → onPrimary) was dark on dark.
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: c.bgElevated2,
+      backgroundColor: glass.thick.fallback,
+      elevation: 6,
+      actionTextColor: c.textLink,
+      disabledActionTextColor: tertiary,
+      closeIconColor: c.textSecondary,
+      width: wide ? (formFactor == FormFactor.tv ? 480 : 560) : null,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(d.controlRadius),
+        borderRadius: BorderRadius.circular(d.panelRadius),
+        side: rim,
       ),
       // The raw text theme has no family (ThemeData.fontFamily only goes
       // into its own text theme): the message was in the fallback font.

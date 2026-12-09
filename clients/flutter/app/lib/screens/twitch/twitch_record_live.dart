@@ -29,6 +29,7 @@ import '../../twitch/twitch_downloads.dart';
 import '../../twitch/twitch_live_recordings.dart';
 import 'twitch_archive_screens.dart' show confirmRecordWarning;
 import 'twitch_widgets.dart' show formatLength;
+import '../../widgets/k_overlays.dart';
 
 /// Time recorded so far: since the job was queued, else the media length.
 Duration recordingElapsed(TwitchRecordingItem r, DateTime now) {
@@ -177,7 +178,7 @@ class _TwitchRecordLiveButtonState extends State<TwitchRecordLiveButton>
     final m = model;
     if (m == null) return;
     final l = context.l10n;
-    final ok = await showDialog<bool>(
+    final ok = await showKDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const ValueKey('twitch-record-live-stop-dialog'),

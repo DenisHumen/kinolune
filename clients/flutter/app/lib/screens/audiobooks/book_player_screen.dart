@@ -14,6 +14,7 @@ import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/format.dart';
+import '../../widgets/k_overlays.dart';
 
 /// Opens the book player over everything.
 void openBookPlayer(BuildContext context) {
@@ -335,9 +336,8 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
   Future<void> _speed(BuildContext context) async {
     final service = Services.read(context).audiobooks;
     final l = context.l10n;
-    await showModalBottomSheet<void>(
+    await showKSheet<void>(
       context: context,
-      backgroundColor: KColors.bgElevated,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -382,9 +382,8 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
         Navigator.of(context).pop();
       },
     );
-    await showModalBottomSheet<void>(
+    await showKSheet<void>(
       context: context,
-      backgroundColor: KColors.bgElevated,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -422,10 +421,9 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
     final l = context.l10n;
     final chapters = player.chapters;
     final current = player.chapterIndex;
-    await showModalBottomSheet<void>(
+    await showKSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: KColors.bgElevated,
       builder: (context) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(

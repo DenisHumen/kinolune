@@ -23,6 +23,7 @@ import '../l10n/l10n.dart';
 import '../notices/in_app_notices.dart';
 import '../notices/notifier.dart';
 import 'device_sync.dart';
+import '../widgets/k_overlays.dart';
 
 /// Id of the TV's notice card.
 const remoteInputNoticeId = 'remote-input';
@@ -719,7 +720,7 @@ class _RemoteInputHostState extends State<RemoteInputHost>
     if (ctx == null) return;
     _shown = r.session;
     unawaited(
-      showModalBottomSheet<void>(
+      showKSheet<void>(
         context: ctx,
         isScrollControlled: true,
         useSafeArea: true,

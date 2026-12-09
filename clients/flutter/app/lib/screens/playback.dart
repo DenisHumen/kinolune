@@ -26,6 +26,7 @@ import 'playback_media3.dart';
 import 'playback_skip.dart';
 import 'playback_trickplay.dart';
 import '../theme/kinolune_theme.dart';
+import '../widgets/k_overlays.dart';
 
 /// Opens the fullscreen player (pa_player) on the root navigator and saves
 /// progress to the library (PLAY-005, SYNC-014: every second, on pause,
@@ -437,7 +438,7 @@ Future<void> playWithServerTranscode(
   }
   if (!server || !context.mounted) return;
   final l = context.l10n;
-  final choice = await showDialog<ServerTranscode>(
+  final choice = await showKDialog<ServerTranscode>(
     context: context,
     builder: (context) => SimpleDialog(
       key: const ValueKey('server-transcode-dialog'),
@@ -511,7 +512,7 @@ Future<String> playbackUriOf(Library library, LibraryItem item) async {
 /// player.
 Future<void> showUnplayable(BuildContext context, Unplayable reason) {
   final l = context.l10n;
-  return showDialog<void>(
+  return showKDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('unplayable-dialog'),

@@ -308,9 +308,7 @@ class _ReviewInboxScreenState extends State<ReviewInboxScreen> {
     final l = context.l10n;
     final entries = _entries;
     return Scaffold(
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(
           l.reviewInboxTitle,
           style: Theme.of(context).textTheme.titleLarge,
@@ -637,9 +635,7 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
     final shown = _e.current;
     final found = _found;
     return Scaffold(
-      backgroundColor: KColors.bgBase,
       appBar: AppBar(
-        backgroundColor: KColors.bgBase,
         title: Text(_e.title, style: theme.textTheme.titleLarge),
       ),
       body: ListView(

@@ -21,6 +21,7 @@ import '../widgets/focusable.dart';
 import 'network_backend.dart';
 import 'network_controller.dart';
 import 'uplink_probe.dart';
+import '../widgets/k_overlays.dart';
 
 /// The icon and its label for [s].
 ({IconData icon, String label}) networkStatus(
@@ -139,18 +140,17 @@ Future<void> showNetworkPanel(BuildContext context, NetworkController net) {
   net.panelOpened();
   final Future<void> f;
   if (d.isPhone || narrow) {
-    f = showModalBottomSheet<void>(
+    f = showKSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: KColors.bgElevated,
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * .88,
       ),
       builder: (_) => NetworkPanel(controller: net),
     );
   } else {
-    f = showDialog<void>(
+    f = showKDialog<void>(
       context: context,
       builder: (_) => Dialog(
         alignment: d.isTv ? Alignment.center : Alignment.topRight,
@@ -234,13 +234,13 @@ class _NetworkPanelState extends State<NetworkPanel> {
   }
 
   Future<String?> _askPassword(String ssid, {bool wrong = false}) =>
-      showDialog<String>(
+      showKDialog<String>(
         context: context,
         builder: (_) => _PasswordDialog(ssid: ssid, wrong: wrong),
       );
 
   Future<void> _hidden() async {
-    final r = await showDialog<_HiddenRequest>(
+    final r = await showKDialog<_HiddenRequest>(
       context: context,
       builder: (_) => const _HiddenDialog(),
     );
@@ -254,7 +254,7 @@ class _NetworkPanelState extends State<NetworkPanel> {
   }
 
   Future<void> _details(WifiNetwork n) async {
-    final forget = await showDialog<bool>(
+    final forget = await showKDialog<bool>(
       context: context,
       builder: (_) => _DetailsDialog(net: net, ssid: n.ssid),
     );
