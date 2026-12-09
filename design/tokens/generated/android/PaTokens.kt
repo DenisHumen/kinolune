@@ -88,21 +88,21 @@ object PaTokens {
     /** `glass.thin.blur` */
     val glassThinBlur: Float = 30f
     /** `glass.thin.saturation` */
-    val glassThinSaturation: Float = 1.2f
+    val glassThinSaturation: Float = 1.6f
     /** `glass.thin.opacity` */
-    val glassThinOpacity: Float = 0.45f
+    val glassThinOpacity: Float = 0.38f
     /** `glass.regular.blur` */
     val glassRegularBlur: Float = 45f
     /** `glass.regular.saturation` */
-    val glassRegularSaturation: Float = 1.3f
+    val glassRegularSaturation: Float = 1.7f
     /** `glass.regular.opacity` */
-    val glassRegularOpacity: Float = 0.5f
+    val glassRegularOpacity: Float = 0.46f
     /** `glass.thick.blur` */
     val glassThickBlur: Float = 60f
     /** `glass.thick.saturation` */
-    val glassThickSaturation: Float = 1.4f
+    val glassThickSaturation: Float = 1.8f
     /** `glass.thick.opacity` */
-    val glassThickOpacity: Float = 0.55f
+    val glassThickOpacity: Float = 0.54f
     /** `motion.duration.instant` */
     val motionDurationInstant: Long = 100L
     /** `motion.duration.fast` */

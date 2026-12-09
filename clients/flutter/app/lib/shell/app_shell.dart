@@ -66,6 +66,7 @@ import '../twitch/twitch_mini_player.dart';
 import '../widgets/focusable.dart';
 import '../widgets/hidden_semantics.dart';
 import '../widgets/logo.dart';
+import '../widgets/popup_route_watch.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
 import 'breakpoints.dart';
@@ -104,6 +105,11 @@ class AppShell extends StatefulWidget {
 
   final Section initialSection;
 
+  /// How far the sidebar or the rail reaches into the window from the
+  /// left (0: tabs, TV menu, no shell). Things floating over the pages
+  /// (the update banner, DSN-034) centre on the content beside it.
+  static final ValueNotifier<double> chromeLeft = ValueNotifier<double>(0);
+
   @override
   State<AppShell> createState() => AppShellState();
 }
@@ -120,6 +126,8 @@ class AppShellState extends State<AppShell> {
         if (mounted) setState(() {});
       }),
   };
+  // DSN-034: sheets and menus of a section count as open popups too.
+  final _popupWatch = {for (final s in Section.values) s: PopupRouteWatch()};
   final _menuFocus = {
     for (final s in Section.values) s: FocusNode(debugLabel: 'menu-${s.name}'),
   };
@@ -416,6 +424,14 @@ class AppShellState extends State<AppShell> {
     });
   }
 
+  /// Updates [AppShell.chromeLeft] after this frame, when it changed.
+  void _setChromeLeft(double left) {
+    if (AppShell.chromeLeft.value == left) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppShell.chromeLeft.value = left;
+    });
+  }
+
   @override
   void dispose() {
     _services?.twitchShown.removeListener(_onShowTwitch);
@@ -426,6 +442,7 @@ class AppShellState extends State<AppShell> {
     _links?.dispose();
     AppLinkQueue.instance.detach(_takeLink);
     twitchMini.dispose();
+    AppShell.chromeLeft.value = 0;
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();
@@ -469,7 +486,7 @@ class AppShellState extends State<AppShell> {
     final nav = HeroControllerScope.none(
       child: Navigator(
         key: _navKeys[s],
-        observers: [_observers[s]!],
+        observers: [_observers[s]!, _popupWatch[s]!],
         routeDirectionalTraversalEdgeBehavior:
             TraversalEdgeBehavior.parentScope,
         onGenerateRoute: (_) =>
@@ -617,12 +634,17 @@ class AppShellState extends State<AppShell> {
         _section == Section.home &&
         !_nestedCanPop &&
         !(d.isTv && !_menuFocus[Section.home]!.hasFocus);
+    final sidebar = size == WindowSize.large ? 220.0 : 204.0;
+    // The sidebar reports its own edge: it can shrink to icons (DSN-035).
+    if (layout != NavLayout.sidebar) {
+      _setChromeLeft(layout == NavLayout.rail ? 10 + 84.0 : 0.0);
+    }
     final Widget body = switch (layout) {
       NavLayout.topMenu => _TvLayout(shell: this, content: content),
       NavLayout.sidebar => _SidebarLayout(
         shell: this,
         content: content,
-        width: size == WindowSize.large ? 220 : 204,
+        width: sidebar,
       ),
       NavLayout.rail => _RailLayout(shell: this, content: content),
       NavLayout.tabs => _PhoneLayout(shell: this, content: content),
@@ -1051,28 +1073,33 @@ class _SidebarLayout extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
             child: ValueListenableBuilder<bool>(
               valueListenable: collapsed,
-              builder: (context, isCollapsed, _) => AnimatedContainer(
-                duration: motion.normal,
-                curve: motion.standard,
-                width: isCollapsed ? collapsedWidth : width,
-                child: PaGlass(
-                  level: PaGlassLevel.thin,
-                  borderRadius: BorderRadius.circular(d.panelRadius),
-                  child: SafeArea(
-                    right: false,
-                    child: ClipRect(
-                      child: LayoutBuilder(
-                        builder: (context, box) => _SidebarPanel(
-                          shell: shell,
-                          iconOnly:
-                              isCollapsed || box.maxWidth < _iconOnlyBelow,
-                          collapsed: isCollapsed,
+              builder: (context, isCollapsed, _) {
+                shell._setChromeLeft(
+                  10 + (isCollapsed ? collapsedWidth : width),
+                );
+                return AnimatedContainer(
+                  duration: motion.normal,
+                  curve: motion.standard,
+                  width: isCollapsed ? collapsedWidth : width,
+                  child: PaGlass(
+                    level: PaGlassLevel.thin,
+                    borderRadius: BorderRadius.circular(d.panelRadius),
+                    child: SafeArea(
+                      right: false,
+                      child: ClipRect(
+                        child: LayoutBuilder(
+                          builder: (context, box) => _SidebarPanel(
+                            shell: shell,
+                            iconOnly:
+                                isCollapsed || box.maxWidth < _iconOnlyBelow,
+                            collapsed: isCollapsed,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
           Expanded(
