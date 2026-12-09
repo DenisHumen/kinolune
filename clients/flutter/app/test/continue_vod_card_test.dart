@@ -370,24 +370,27 @@ void main() {
     });
   });
 
-  testWidgets('an avatar without a channel name shows the avatar, not a glyph', (t) async {
-    await t.pumpWidget(
-      MaterialApp(
-        home: Center(
-          child: SizedBox(
-            width: 320,
-            height: 180,
-            child: ContinueVodArt(
-              entry: _entry(channel: null, avatar: '${kDemoArtScheme}heron'),
+  testWidgets(
+    'an avatar without a channel name shows the avatar, not a glyph',
+    (t) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 320,
+              height: 180,
+              child: ContinueVodArt(
+                entry: _entry(channel: null, avatar: '${kDemoArtScheme}heron'),
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await settle(t, 4);
-    expect(find.byType(ContinueVodAvatar), findsOneWidget);
-    expect(find.byIcon(Icons.video_library_outlined), findsNothing);
-  });
+      );
+      await settle(t, 4);
+      expect(find.byType(ContinueVodAvatar), findsOneWidget);
+      expect(find.byIcon(Icons.video_library_outlined), findsNothing);
+    },
+  );
 
   testWidgets('the screen reader hears the share and the time left', (t) async {
     final semantics = t.ensureSemantics();
