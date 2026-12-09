@@ -212,6 +212,13 @@ abstract class Preferences {
   static const twitchBrowseLanguage = 'twitch_browse_language';
   static const twitchRecentSearches = 'twitch_recent_searches';
 
+  /// DSN-033: what Home's «Продолжить просмотр» shows of a played VOD —
+  /// title, channel, avatar, thumbnail, category, air date (JSON map by
+  /// video id, the most recent 40, this device only). The core cache
+  /// knows only VODs Helix listed; one played without a sign-in or by a
+  /// link would show an empty card otherwise.
+  static const twitchVodMeta = 'twitch_vod_meta';
+
   /// Offline downloads (NET-019): Wi-Fi only (`false` = also over mobile
   /// data; on by default).
   static const offlineWifiOnly = 'offline_wifi_only';

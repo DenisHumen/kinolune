@@ -33,6 +33,7 @@ import '../widgets/hero_art.dart';
 import 'add_source_dialog.dart' show showAddSourceDialog;
 import 'audiobooks/audiobooks_screen.dart' show BookCard, openAudiobook;
 import 'file_browser_screen.dart';
+import 'home_continue_vod.dart';
 import 'home_feed.dart';
 import 'home_live_shelf.dart';
 import 'library_item_menu.dart';
@@ -624,8 +625,9 @@ String _kindBadge(AppLocalizations l, ContinueKind k) => switch (k) {
   ContinueKind.twitchVod => l.homeBadgeTwitchVod,
 };
 
-/// The shared Continue row: movies and episodes (later Twitch VODs) with a
-/// type badge, most recently played first.
+/// The shared Continue row: movies, episodes and Twitch VODs with a type
+/// badge, most recently played first. A still is sharp whole with a bar;
+/// the time left is said once, under the card (DSN-033).
 class _ContinueRow extends StatelessWidget {
   const _ContinueRow({required this.entries, required this.onFocus});
 
@@ -647,22 +649,44 @@ class _ContinueRow extends StatelessWidget {
           final e = entries[i];
           final item = e.item;
           final remaining = formatRemaining(l, e.progress);
+          final vod = e.kind == ContinueKind.twitchVod;
+          // A VOD known only by its position, or titled as its channel,
+          // is «Запись Twitch»: the channel's name is on the still.
+          final vodTitle = !vod
+              ? null
+              : (e.title.isEmpty || e.title == e.channelName)
+              ? l.homeBadgeTwitchVod
+              : e.title;
           return LandscapeCard(
             key: ValueKey('continue-${e.id}'),
             width: d.landscapeWidth,
             seed: e.id,
             imageUrl: e.imageUrl,
-            title: e.title,
+            art: vod && (e.imageUrl ?? '').isEmpty
+                ? ContinueVodArt(entry: e)
+                : null,
+            title: vodTitle ?? e.title,
             subtitle: switch (e.kind) {
               ContinueKind.episode when item != null =>
                 '${episodeCode(l, item)} · $remaining',
-              ContinueKind.twitchVod when e.subtitle != null =>
-                '${e.subtitle} · $remaining',
+              ContinueKind.twitchVod => continueVodCaption(context, e),
               // UI-056: the same formula as the movie page.
               ContinueKind.movie => formatMovieProgress(l, e.progress),
               _ => remaining,
             },
-            badge: _kindBadge(l, e.kind),
+            badge: vod
+                ? (e.channelName ??
+                      (vodTitle == l.homeBadgeTwitchVod
+                          ? null
+                          : l.homeBadgeTwitchVod))
+                : _kindBadge(l, e.kind),
+            badgeLeading: vod && e.channelName != null
+                ? ContinueVodAvatar(
+                    key: ValueKey('continue-vod-avatar-${e.id}'),
+                    entry: e,
+                    size: d.isTv ? 26 : 20,
+                  )
+                : null,
             progress: e.progress.fraction,
             remaining: watchedLeft(l, e.progress),
             // DSN-030: the glass preview after 3 s on desktop and TV.

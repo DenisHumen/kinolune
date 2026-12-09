@@ -16,6 +16,7 @@ import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/episode_row.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/cards.dart' show ProgressStill;
 import 'package:kinolune/widgets/watched_art.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -76,10 +77,11 @@ void main() {
       );
       services.locale.value = const Locale('ru');
 
-      // Home: the Continue row splits its stills.
+      // Home: the Continue row shows whole stills with a bar (DSN-033).
       await t.pumpWidget(testApp(services, formFactor: ff));
       await settle(t);
-      expect(find.byKey(watchedBlurKey), findsWidgets);
+      expect(find.byKey(watchedBlurKey), findsNothing);
+      expect(find.byType(ProgressStill), findsWidgets);
       await capture(t, '01-home-continue-$name');
 
       // Shows: unwatched episode counts.
