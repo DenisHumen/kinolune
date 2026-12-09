@@ -34500,10 +34500,12 @@ impl SseDecode for crate::api::library_query::CoreLibraryQuery {
         let mut var_filter =
             <crate::api::library_query::CoreLibraryFilter>::sse_decode(deserializer);
         let mut var_sort = <crate::api::library_query::CoreLibrarySort>::sse_decode(deserializer);
+        let mut var_watchedLast = <bool>::sse_decode(deserializer);
         return crate::api::library_query::CoreLibraryQuery {
             kind: var_kind,
             filter: var_filter,
             sort: var_sort,
+            watched_last: var_watchedLast,
         };
     }
 }
@@ -47280,6 +47282,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::library_query::CoreLibraryQue
             self.kind.into_into_dart().into_dart(),
             self.filter.into_into_dart().into_dart(),
             self.sort.into_into_dart().into_dart(),
+            self.watched_last.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -54964,6 +54967,7 @@ impl SseEncode for crate::api::library_query::CoreLibraryQuery {
         <crate::api::library::CoreItemKind>::sse_encode(self.kind, serializer);
         <crate::api::library_query::CoreLibraryFilter>::sse_encode(self.filter, serializer);
         <crate::api::library_query::CoreLibrarySort>::sse_encode(self.sort, serializer);
+        <bool>::sse_encode(self.watched_last, serializer);
     }
 }
 
