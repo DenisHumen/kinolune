@@ -115,6 +115,11 @@ const _contrastArtefacts = {
   // above the glass tab bar; the guideline measures the node's whole box.
   'Interface, audio and subtitles. By default the interface follows the '
       'system.',
+  // DSN-035: the narrower sidebar brings this chip of the Shows filter row
+  // into the faded right edge (a ShaderMask that tells the row scrolls);
+  // the guideline measures the half-transparent glyphs. Scrolled into
+  // view, the chip has the colours of its neighbours.
+  'Sci-Fi',
 };
 
 /// Evaluates every guideline (not only up to the first failure) and fails

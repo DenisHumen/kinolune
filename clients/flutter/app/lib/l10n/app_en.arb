@@ -4054,11 +4054,27 @@
     "description": "Tooltip of the avatar button on the phone Home screen."
   },
   "navSearch": "Search",
+  "navSectionLibrary": "Library",
+  "@navSectionLibrary": {
+    "description": "Small grey section header in the desktop sidebar above Movies, TV Shows, Music, Books and Personal."
+  },
+  "navSectionOnline": "Online",
+  "@navSectionOnline": {
+    "description": "Small grey section header in the desktop sidebar above Streams (Twitch)."
+  },
   "navSettings": "Settings",
   "navShows": "TV Shows",
   "navShowsShort": "Shows",
   "@navShowsShort": {
     "description": "TV Shows in the narrow phone tab bar."
+  },
+  "navSidebarCollapse": "Collapse sidebar",
+  "@navSidebarCollapse": {
+    "description": "Tooltip of the button that shrinks the desktop sidebar to icons."
+  },
+  "navSidebarExpand": "Expand sidebar",
+  "@navSidebarExpand": {
+    "description": "Tooltip of the button that widens the icon-only desktop sidebar back."
   },
   "navTwitch": "Streams",
   "@navTwitch": {
