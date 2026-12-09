@@ -230,7 +230,7 @@ class OsdSidePanel extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: PaTokens.text,
                       fontSize: 20,
                       fontWeight: FontWeight.w600,
@@ -450,7 +450,7 @@ class OsdSidePanel extends StatelessWidget {
                 l.audioDelayLabel(delay),
                 key: const ValueKey('audio-delay-value'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: PaTokens.text, fontSize: 15),
+                style: TextStyle(color: PaTokens.text, fontSize: 15),
               ),
             ),
             FocusIconButton(
@@ -525,7 +525,7 @@ class OsdSidePanel extends StatelessWidget {
                 l.percent(boost),
                 key: const ValueKey('audio-boost-value'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: PaTokens.text, fontSize: 15),
+                style: TextStyle(color: PaTokens.text, fontSize: 15),
               ),
             ),
             FocusIconButton(
@@ -609,7 +609,7 @@ class OsdSidePanel extends StatelessWidget {
                 l.delayLabel(delay),
                 key: const ValueKey('sub-delay-value'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: PaTokens.text, fontSize: 15),
+                style: TextStyle(color: PaTokens.text, fontSize: 15),
               ),
             ),
             FocusIconButton(
@@ -757,7 +757,7 @@ class OsdSidePanel extends StatelessWidget {
                 : s.videoWidth != null && s.videoHeight != null
                 ? '${s.videoWidth}×${s.videoHeight}'
                 : tl.noVideoInfo,
-            style: const TextStyle(color: PaTokens.text, fontSize: 15),
+            style: TextStyle(color: PaTokens.text, fontSize: 15),
           ),
         ),
       ..._angles(tl),
@@ -897,16 +897,13 @@ class OsdSidePanel extends StatelessWidget {
                 width: 120,
                 child: Text(
                   e.key,
-                  style: const TextStyle(
-                    color: PaTokens.textSecondary,
-                    fontSize: 14,
-                  ),
+                  style: TextStyle(color: PaTokens.textSecondary, fontSize: 14),
                 ),
               ),
               Expanded(
                 child: Text(
                   e.value,
-                  style: const TextStyle(color: PaTokens.text, fontSize: 14),
+                  style: TextStyle(color: PaTokens.text, fontSize: 14),
                 ),
               ),
             ],
@@ -944,7 +941,7 @@ class _Empty extends StatelessWidget {
     padding: const EdgeInsets.all(14),
     child: Text(
       text,
-      style: const TextStyle(color: PaTokens.textSecondary, fontSize: 15),
+      style: TextStyle(color: PaTokens.textSecondary, fontSize: 15),
     ),
   );
 }
@@ -1017,7 +1014,7 @@ class _SubtitleFileBrowserState extends State<SubtitleFileBrowser> {
             _dir.path,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: PaTokens.textSecondary, fontSize: 13),
+            style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
           ),
         ),
         if (parent.path != _dir.path)
@@ -1064,7 +1061,7 @@ class _Caption extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
     child: Text(
       text,
-      style: const TextStyle(color: PaTokens.textSecondary, fontSize: 13),
+      style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
     ),
   );
 }
@@ -1104,7 +1101,7 @@ class _Stepper extends StatelessWidget {
             label,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: PaTokens.text, fontSize: 15),
+            style: TextStyle(color: PaTokens.text, fontSize: 15),
           ),
         ),
         FocusIconButton(
@@ -1122,7 +1119,7 @@ class _Stepper extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: PaTokens.text, fontSize: 15),
+            style: TextStyle(color: PaTokens.text, fontSize: 15),
           ),
         ),
         FocusIconButton(

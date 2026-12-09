@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import 'package:flutter/material.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../trickplay.dart';
@@ -168,6 +169,8 @@ class _ScrubberState extends State<Scrubber> {
     final active = _focused || _hovered || _drag != null;
     final shown = _drag != null ? _at(_drag!) : widget.position;
     final remaining = widget.duration - shown;
+    // Reduce Motion zeroes these durations.
+    final motion = PaMotion.of(context);
     final bar = LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
@@ -189,7 +192,8 @@ class _ScrubberState extends State<Scrubber> {
             height: 28,
             child: Center(
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
+                duration: motion.instant,
+                curve: motion.standard,
                 width: w,
                 height: h,
                 decoration: BoxDecoration(
@@ -236,9 +240,7 @@ class _ScrubberState extends State<Scrubber> {
                             top: 0,
                             bottom: 0,
                             width: 3,
-                            child: const ColoredBox(
-                              color: PaTokens.chapterMark,
-                            ),
+                            child: ColoredBox(color: PaTokens.chapterMark),
                           ),
                   ],
                 ),
@@ -249,29 +251,36 @@ class _ScrubberState extends State<Scrubber> {
         // DSN-030: a knob at the playhead while the bar is focused,
         // hovered or dragged — the clear «you are here» of the remote.
         final knob = _focused ? 22.0 : (active ? 18.0 : 0.0);
+        // A box of the largest size stays centred on the playhead; only
+        // the scale animates, so the knob grows from its centre.
+        const knobBox = 22.0;
         final knobbed = Stack(
           clipBehavior: Clip.none,
           children: [
             gesture,
             Positioned(
-              left: (w * f - knob / 2).clamp(-knob / 2, w - knob / 2),
-              top: 14 - knob / 2,
+              left: (w * f - knobBox / 2).clamp(-knobBox / 2, w - knobBox / 2),
+              top: 14 - knobBox / 2,
+              width: knobBox,
+              height: knobBox,
               child: IgnorePointer(
-                child: AnimatedContainer(
+                child: AnimatedScale(
                   key: const ValueKey('scrubber-knob'),
-                  duration: const Duration(milliseconds: 120),
-                  width: knob,
-                  height: knob,
-                  decoration: BoxDecoration(
-                    color: PaTokens.text,
-                    shape: BoxShape.circle,
-                    // The remote's focus: a ring in the accent.
-                    border: _focused
-                        ? Border.all(color: PaTokens.accent, width: 3)
-                        : null,
-                    boxShadow: const [
-                      BoxShadow(color: PaTokens.chapterMark, blurRadius: 6),
-                    ],
+                  scale: knob / knobBox,
+                  duration: motion.instant,
+                  curve: motion.standard,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: PaTokens.text,
+                      shape: BoxShape.circle,
+                      // The remote's focus: a ring in the accent.
+                      border: _focused
+                          ? Border.all(color: PaTokens.accent, width: 3)
+                          : null,
+                      boxShadow: [
+                        BoxShadow(color: PaTokens.shadow, blurRadius: 6),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -408,9 +417,7 @@ class _TrickplayBubble extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: _timeStyle.copyWith(
                       color: PaTokens.text,
-                      shadows: const [
-                        Shadow(color: PaTokens.chapterMark, blurRadius: 4),
-                      ],
+                      shadows: [Shadow(color: PaTokens.shadow, blurRadius: 4)],
                     ),
                   ),
                 ),
@@ -434,7 +441,7 @@ class _NoListenable implements Listenable {
   void removeListener(VoidCallback listener) {}
 }
 
-const _timeStyle = TextStyle(
+TextStyle get _timeStyle => TextStyle(
   color: PaTokens.textSecondary,
   fontSize: 14,
   fontFeatures: [FontFeature.tabularFigures()],

@@ -108,9 +108,13 @@ class TechBadge extends StatelessWidget {
 
 /// One fact of a Detail page (year, runtime, genres, a rating, a quality
 /// badge) as a quiet capsule over the artwork (DSN-030). [outlined] chips
-/// are the technical badges; the others sit on a light veil of the text
-/// colour, like glass without the cost of a blur per chip.
+/// are the technical badges. Every chip sits on a dark veil (a frosted
+/// look without the cost of a blur per chip), so its text keeps its
+/// contrast over light posters (DSN-028 §8).
 class FactChip extends StatelessWidget {
+  /// Opacity of the dark veil: white text keeps ≥ 4.5:1 even over white.
+  static const _veil = .65;
+
   const FactChip(this.text, {super.key, this.icon, this.outlined = false});
   final String text;
   final IconData? icon;
@@ -132,7 +136,10 @@ class FactChip extends StatelessWidget {
         vertical: d.isTv ? 5 : 4,
       ),
       decoration: BoxDecoration(
-        color: outlined ? null : KColors.onArt.withValues(alpha: .1),
+        // A dark veil of `bg.sunken` under every chip keeps the white
+        // text readable (≥ 4.5:1) over the lightest artwork: the scrim of
+        // the hero fades out towards the right, the chips do not.
+        color: KColors.sunken.withValues(alpha: _veil),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
           color: KColors.onArt.withValues(alpha: outlined ? .55 : .14),

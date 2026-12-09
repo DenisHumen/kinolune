@@ -129,7 +129,7 @@ void main() {
       (box.decoration! as BoxDecoration).color,
       // DSN-030: the focus fill of the player palette (№12).
       const Color(0xFFEFE6E6),
-      reason: 'the focused plate is drawn white',
+      reason: "the focused plate is the palette's focus fill",
     );
     await capture(t, 'mus-005-mini-player-tv');
 

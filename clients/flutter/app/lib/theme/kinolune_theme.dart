@@ -7,6 +7,7 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart';
+import 'package:pa_player/pa_player.dart' as player show PaTokens;
 
 import '../platform/form_factor.dart';
 import 'backdrop.dart';
@@ -45,6 +46,8 @@ abstract final class KColors {
   static set palette(PaPalette p) {
     _palette = p;
     _c = schemeFor(_brightness);
+    // The player (always dark) draws with the same palette.
+    player.PaTokens.palette = p;
   }
 
   /// The active token scheme.

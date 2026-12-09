@@ -8,7 +8,8 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerDownEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
+import 'package:pa_design/pa_design.dart'
+    show PaGlass, PaGlassLevel, PaGlassSettings, PaPerformanceProfile;
 import 'package:pa_haptics/pa_haptics.dart';
 
 import '../engine/audio_processing.dart';
@@ -1879,103 +1880,113 @@ class PlayerScreenState extends State<PlayerScreen>
         onBack: () => Navigator.of(context).maybePop(),
       );
     }
+    // DSN-030: the player is always dark, so its glass is the dark glass of
+    // the palette even under a light app; blur and transparency settings
+    // come from the app's PaGlassSettings.
+    final glass = PaGlassSettings.maybeOf(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) handleBack();
       },
-      child: Theme(
-        data: ThemeData.dark(useMaterial3: true),
-        child: Focus(
-          focusNode: _rootFocus,
-          autofocus: true,
-          onKeyEvent: _onKey,
-          child: Scaffold(
-            backgroundColor: const Color(0xFF000000),
-            body: Listener(
-              // PLAY-022: a click or a tap counts as someone watching.
-              // BUG-066: and takes focus back to the player.
-              onPointerDown: _onPointerDown,
-              // BUG-085: the mouse cursor hides with the OSD and comes back
-              // with it when the mouse moves.
-              child: ListenableBuilder(
-                listenable: osd,
-                builder: (context, child) => MouseRegion(
-                  key: const ValueKey('player-cursor'),
-                  onHover: (_) => osd.show(),
-                  cursor: osd.visible
-                      ? SystemMouseCursors.basic
-                      : SystemMouseCursors.none,
-                  child: child,
-                ),
-                child: ValueListenableBuilder<bool>(
-                  valueListenable: pip.active,
-                  builder: (context, inPip, _) => Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Semantics(
-                        label: PaPlayerStrings.of(context).toggleControls,
-                        onTap: osd.toggle,
-                        child: GestureDetector(
-                          key: const ValueKey('osd-video'),
-                          excludeFromSemantics: true,
-                          behavior: HitTestBehavior.opaque,
+      child: PaGlassSettings(
+        scheme: PaTokens.glassScheme,
+        performance: glass?.performance ?? PaPerformanceProfile.full,
+        reduceTransparency: glass?.reduceTransparency ?? false,
+        child: Theme(
+          data: ThemeData.dark(useMaterial3: true),
+          child: Focus(
+            focusNode: _rootFocus,
+            autofocus: true,
+            onKeyEvent: _onKey,
+            child: Scaffold(
+              backgroundColor: const Color(0xFF000000),
+              body: Listener(
+                // PLAY-022: a click or a tap counts as someone watching.
+                // BUG-066: and takes focus back to the player.
+                onPointerDown: _onPointerDown,
+                // BUG-085: the mouse cursor hides with the OSD and comes back
+                // with it when the mouse moves.
+                child: ListenableBuilder(
+                  listenable: osd,
+                  builder: (context, child) => MouseRegion(
+                    key: const ValueKey('player-cursor'),
+                    onHover: (_) => osd.show(),
+                    cursor: osd.visible
+                        ? SystemMouseCursors.basic
+                        : SystemMouseCursors.none,
+                    child: child,
+                  ),
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: pip.active,
+                    builder: (context, inPip, _) => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Semantics(
+                          label: PaPlayerStrings.of(context).toggleControls,
                           onTap: osd.toggle,
-                          onDoubleTapDown: (d) =>
-                              _doubleTapAt = d.localPosition,
-                          onDoubleTap: _onDoubleTap,
-                          onLongPressStart: (_) => startHold(),
-                          onLongPressEnd: (_) => endHold(),
-                          onLongPressCancel: endHold,
-                          onScaleStart: _onScaleStart,
-                          onScaleUpdate: _onScaleUpdate,
-                          onScaleEnd: _onScaleEnd,
-                          child: _ZoomedVideo(state: this),
-                        ),
-                      ),
-                      _DimLayer(state: this),
-                      ValueListenableBuilder<EngineState>(
-                        valueListenable: engine.state,
-                        builder: (context, s, _) => SubtitleOverlay(
-                          // Styled ASS and bitmaps are in the video (PLAY-006).
-                          lines:
-                              s.subtitleTrack?.isOff == true ||
-                                  s.subtitleRenderer == SubtitleRenderer.engine
-                              ? const []
-                              : s.subtitleLines,
-                          appearance: subtitleAppearance,
-                        ),
-                      ),
-                      _BufferingIndicator(engine: engine),
-                      // In a PiP window: the picture and subtitles only.
-                      if (!inPip) ...[
-                        ValueListenableBuilder<bool>(
-                          valueListenable: statsVisible,
-                          builder: (context, on, _) => on
-                              ? StatsOverlay(engine: engine, zoom: zoom)
-                              : const SizedBox.shrink(),
-                        ),
-                        OsdFeedbackPill(feedback: feedback),
-                        HoldSpeedBadge(holding: holding),
-                        ListenableBuilder(
-                          listenable: osd,
-                          builder: (context, _) => _Osd(
-                            state: this,
-                            visible: osd.visible,
-                            panel: osd.panel,
+                          child: GestureDetector(
+                            key: const ValueKey('osd-video'),
+                            excludeFromSemantics: true,
+                            behavior: HitTestBehavior.opaque,
+                            onTap: osd.toggle,
+                            onDoubleTapDown: (d) =>
+                                _doubleTapAt = d.localPosition,
+                            onDoubleTap: _onDoubleTap,
+                            onLongPressStart: (_) => startHold(),
+                            onLongPressEnd: (_) => endHold(),
+                            onLongPressCancel: endHold,
+                            onScaleStart: _onScaleStart,
+                            onScaleUpdate: _onScaleUpdate,
+                            onScaleEnd: _onScaleEnd,
+                            child: _ZoomedVideo(state: this),
                           ),
                         ),
-                        _SkipButtonLayer(state: this),
-                        ListenableBuilder(
-                          listenable: upNext,
-                          builder: (context, _) => upNext.visible
-                              ? _UpNextCard(controller: upNext)
-                              : const SizedBox.shrink(),
+                        _DimLayer(state: this),
+                        ValueListenableBuilder<EngineState>(
+                          valueListenable: engine.state,
+                          builder: (context, s, _) => SubtitleOverlay(
+                            // Styled ASS and bitmaps are in the video (PLAY-006).
+                            lines:
+                                s.subtitleTrack?.isOff == true ||
+                                    s.subtitleRenderer ==
+                                        SubtitleRenderer.engine
+                                ? const []
+                                : s.subtitleLines,
+                            appearance: subtitleAppearance,
+                          ),
                         ),
-                        _SleepTimerLayer(state: this),
-                        _PlaybackErrorLayer(state: this),
+                        _BufferingIndicator(engine: engine),
+                        // In a PiP window: the picture and subtitles only.
+                        if (!inPip) ...[
+                          ValueListenableBuilder<bool>(
+                            valueListenable: statsVisible,
+                            builder: (context, on, _) => on
+                                ? StatsOverlay(engine: engine, zoom: zoom)
+                                : const SizedBox.shrink(),
+                          ),
+                          OsdFeedbackPill(feedback: feedback),
+                          HoldSpeedBadge(holding: holding),
+                          ListenableBuilder(
+                            listenable: osd,
+                            builder: (context, _) => _Osd(
+                              state: this,
+                              visible: osd.visible,
+                              panel: osd.panel,
+                            ),
+                          ),
+                          _SkipButtonLayer(state: this),
+                          ListenableBuilder(
+                            listenable: upNext,
+                            builder: (context, _) => upNext.visible
+                                ? _UpNextCard(controller: upNext)
+                                : const SizedBox.shrink(),
+                          ),
+                          _SleepTimerLayer(state: this),
+                          _PlaybackErrorLayer(state: this),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -2214,10 +2225,7 @@ class _UpNextCard extends StatelessWidget {
               children: [
                 Text(
                   l.upNext,
-                  style: const TextStyle(
-                    color: PaTokens.textSecondary,
-                    fontSize: 13,
-                  ),
+                  style: TextStyle(color: PaTokens.textSecondary, fontSize: 13),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -2225,7 +2233,7 @@ class _UpNextCard extends StatelessWidget {
                   key: const ValueKey('up-next-title'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: PaTokens.text,
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
@@ -2236,7 +2244,7 @@ class _UpNextCard extends StatelessWidget {
                   Text(
                     l.upNextIn(seconds),
                     key: const ValueKey('up-next-countdown'),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: PaTokens.textSecondary,
                       fontSize: 13,
                     ),
@@ -2331,7 +2339,7 @@ class _PlaybackErrorLayer extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.error_outline_rounded,
                           size: 48,
                           color: PaTokens.text,
@@ -2449,7 +2457,7 @@ class _BufferingIndicator extends StatelessWidget {
       child: ValueListenableBuilder<EngineState>(
         valueListenable: engine.state,
         builder: (context, s, _) => s.buffering
-            ? const Center(
+            ? Center(
                 child: SizedBox(
                   width: 56,
                   height: 56,
@@ -2499,7 +2507,7 @@ class _Osd extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   // scrims
-                  const Positioned(
+                  Positioned(
                     left: 0,
                     right: 0,
                     top: 0,
@@ -2510,13 +2518,16 @@ class _Osd extends StatelessWidget {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           // DSN-030: a calm veil of the palette's
-                          // deepest tone behind the title.
-                          colors: [Color(0x990E0B0D), Color(0x000E0B0D)],
+                          // deepest tone (`bg.sunken`) behind the title.
+                          colors: [
+                            PaTokens.sunken.withValues(alpha: .6),
+                            PaTokens.sunken.withValues(alpha: 0),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  const Positioned(
+                  Positioned(
                     left: 0,
                     right: 0,
                     bottom: 0,
@@ -2526,7 +2537,10 @@ class _Osd extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.bottomCenter,
                           end: Alignment.topCenter,
-                          colors: [Color(0x8C0E0B0D), Color(0x000E0B0D)],
+                          colors: [
+                            PaTokens.sunken.withValues(alpha: .55),
+                            PaTokens.sunken.withValues(alpha: 0),
+                          ],
                         ),
                       ),
                     ),
@@ -2558,7 +2572,7 @@ class _Osd extends StatelessWidget {
                                     key: const ValueKey('osd-title'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: PaTokens.text,
                                       fontSize: 22,
                                       fontWeight: FontWeight.w600,
@@ -2588,23 +2602,35 @@ class _Osd extends StatelessWidget {
                           compact ? 12 : 20,
                         ),
                         // DSN-030: the controls on one bar of liquid glass.
-                        child: PaGlass(
-                          key: const ValueKey('osd-bar'),
-                          level: PaGlassLevel.thin,
-                          borderRadius: BorderRadius.circular(
-                            PaTokens.panelRadius,
-                          ),
-                          padding: EdgeInsets.fromLTRB(
-                            compact ? 12 : 20,
-                            compact ? 10 : 14,
-                            compact ? 12 : 20,
-                            compact ? 6 : 10,
-                          ),
-                          child: _BottomBar(
-                            state: state,
-                            engine: engine,
-                            compact: compact,
-                          ),
+                        // The glass is a background, not a wrapper: in the
+                        // blur mode PaGlass clips its child, and the
+                        // scrubber's preview bubble rises above the bar.
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Positioned.fill(
+                              child: PaGlass(
+                                key: const ValueKey('osd-bar'),
+                                level: PaGlassLevel.thin,
+                                borderRadius: BorderRadius.circular(
+                                  PaTokens.panelRadius,
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                compact ? 12 : 20,
+                                compact ? 10 : 14,
+                                compact ? 12 : 20,
+                                compact ? 6 : 10,
+                              ),
+                              child: _BottomBar(
+                                state: state,
+                                engine: engine,
+                                compact: compact,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -2911,7 +2937,7 @@ class _ChapterLine extends StatelessWidget {
           key: const ValueKey('osd-chapter'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: PaTokens.textSecondary, fontSize: 15),
+          style: TextStyle(color: PaTokens.textSecondary, fontSize: 15),
         );
       },
     );

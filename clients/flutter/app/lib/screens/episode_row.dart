@@ -652,17 +652,30 @@ class SeasonTabs extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
     final pad = d.isTv ? 6.0 : 4.0;
+    final radius = BorderRadius.circular(d.isTv ? 26 : 22);
     return Align(
       alignment: AlignmentDirectional.centerStart,
-      child: PaGlass(
-        key: const ValueKey('season-tabs'),
-        level: PaGlassLevel.thin,
-        // A capsule around one line of tabs (half the tab height + pad).
-        borderRadius: BorderRadius.circular(d.isTv ? 26 : 22),
-        padding: EdgeInsets.all(pad),
-        child: FocusTraversalGroup(
-          child: Wrap(spacing: 4, runSpacing: 4, children: children),
-        ),
+      // The glass is a background, not a wrapper: in the blur mode PaGlass
+      // clips its child, and a focused tab grows past the panel (TV).
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: PaGlass(
+              key: const ValueKey('season-tabs'),
+              level: PaGlassLevel.thin,
+              // A capsule around one line of tabs (half the tab height +
+              // pad).
+              borderRadius: radius,
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(pad),
+            child: FocusTraversalGroup(
+              child: Wrap(spacing: 4, runSpacing: 4, children: children),
+            ),
+          ),
+        ],
       ),
     );
   }
