@@ -836,8 +836,11 @@ mod tests {
         conn.execute("UPDATE works SET kind = 'anime' WHERE id = 1", [])
             .unwrap();
         assert!(is_anime(&conn, 1).unwrap());
-        conn.execute("UPDATE matches SET state = 'rejected' WHERE file_id = 1", [])
-            .unwrap();
+        conn.execute(
+            "UPDATE matches SET state = 'rejected' WHERE file_id = 1",
+            [],
+        )
+        .unwrap();
         assert!(!is_anime(&conn, 1).unwrap());
         // A file without a match is not.
         add_file(&conn, 4, "d/w.mkv");

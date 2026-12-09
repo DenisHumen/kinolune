@@ -115,8 +115,7 @@ fn story(seed: u64, t: f64, i: u64) -> f64 {
     let note = (t * 3.7).floor() as i64;
     let s = seed as i64;
     let semi = (note * (5 + 2 * s) + s * 3).rem_euclid(23) as f64;
-    0.25 * (std::f64::consts::TAU * 140.0 * 2f64.powf(semi / 12.0) * t).sin()
-        + 0.2 * noise(seed, i)
+    0.25 * (std::f64::consts::TAU * 140.0 * 2f64.powf(semi / 12.0) * t).sin() + 0.2 * noise(seed, i)
 }
 
 /// The season: cold opens from none to three minutes, previews of 0, 15
@@ -191,11 +190,8 @@ impl ByteSource for WavEpisode {
         while i < n {
             // Whole samples at once where aligned.
             if at >= HEADER as u64 && (at - HEADER as u64).is_multiple_of(2) && i + 1 < n {
-                let v = (self
-                    .ep
-                    .sample((at - HEADER as u64) / 2)
-                    .clamp(-1.0, 1.0)
-                    * 32_000.0) as i16;
+                let v =
+                    (self.ep.sample((at - HEADER as u64) / 2).clamp(-1.0, 1.0) * 32_000.0) as i16;
                 buf[i..i + 2].copy_from_slice(&v.to_le_bytes());
                 i += 2;
                 at += 2;
@@ -297,7 +293,9 @@ fn ninety(n: usize) -> usize {
 fn anime_season_without_chapters() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let eps = season();
-    let names: Vec<String> = (1..=eps.len()).map(|n| format!("Show E{n:02}.mkv")).collect();
+    let names: Vec<String> = (1..=eps.len())
+        .map(|n| format!("Show E{n:02}.mkv"))
+        .collect();
     let sizes: Vec<u64> = eps.iter().map(|e| WavEpisode::new(*e).size()).collect();
     let conn = library(&names, &sizes);
     let opener = Memory(eps.clone());
@@ -331,7 +329,9 @@ fn first_batch_gives_the_watched_episode_its_opening() {
         }
     }
     let eps = season();
-    let names: Vec<String> = (1..=eps.len()).map(|n| format!("Show E{n:02}.mkv")).collect();
+    let names: Vec<String> = (1..=eps.len())
+        .map(|n| format!("Show E{n:02}.mkv"))
+        .collect();
     let sizes: Vec<u64> = eps.iter().map(|e| WavEpisode::new(*e).size()).collect();
     let conn = library(&names, &sizes);
     let report = analyze_season(
@@ -397,8 +397,21 @@ fn anime_season_encoded() {
             .arg("-i")
             .arg(&wav)
             .args([
-                "-map", "0:v", "-map", "1:a", "-c:v", "mpeg4", "-g", "4", "-q:v", "8", "-c:a",
-                "aac", "-b:a", "48k", "-shortest",
+                "-map",
+                "0:v",
+                "-map",
+                "1:a",
+                "-c:v",
+                "mpeg4",
+                "-g",
+                "4",
+                "-q:v",
+                "8",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "48k",
+                "-shortest",
             ])
             .arg(&out)
             .status()
