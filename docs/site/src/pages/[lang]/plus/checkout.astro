@@ -1,10 +1,14 @@
 ---
 // SPDX-License-Identifier: MPL-2.0
 // Kinolune+ checkout (SUB-010, ADR-0218): /uk/plus/checkout/, /en/…, /ru/….
-// Built only with SITE_PLUS=1 (hidden until the launch, src/lib/plus.mjs).
+// Built only with SITE_PLUS=1 (hidden until the launch, src/lib/plus.mjs);
+// SITE_PLUS_MODE picks Paddle's sandbox (default) or live payments (SUB-035).
 //
 // The full desktop app opens this page as
-//   …/plus/checkout/#plan=annual&link=<one-time account-link token>
+//   …/plus/checkout/#plan=annual&mode=sandbox&link=<one-time account-link token>
+// `mode` is the app build's payment mode; the page opens Paddle only when it
+// equals its own (data-mode), so a sandbox app never pays on the live site
+// and a live app never pays on a sandbox page (SUB-035).
 // The fragment never reaches the host; the script reads it, removes it from
 // the address bar and hands the token to Paddle as custom_data, from where
 // the backend's webhook (SUB-024) maps the purchase to the account.
@@ -24,7 +28,7 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
 ---
 <Base lang={lang} title={t('plus.meta.title')} description={t('plus.meta.description')} path="plus/checkout/">
   <section class="hero">
-    <p class="badge">{t('plus.sandbox')}</p>
+    {checkout.mode === 'sandbox' && <p class="badge" id="plus-sandbox">{t('plus.sandbox')}</p>}
     <h1>{t('plus.title')}</h1>
     <p class="lead">{t('plus.lead')}</p>
   </section>
@@ -34,6 +38,7 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
     id="checkout"
     data-paddle-js={paddleJs}
     data-env={checkout.environment}
+    data-mode={checkout.mode}
     data-token={checkout.token}
     data-lang={lang}
   >
@@ -57,6 +62,7 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
     <p class="muted small">{t('plus.free')}</p>
     <p class="muted small">{t('plus.privacy')}</p>
     <template id="msg-no-link">{t('plus.noLink')}</template>
+    <template id="msg-wrong-mode">{t('plus.wrongMode')}</template>
     <template id="msg-failed">{t('plus.failed')}</template>
     <template id="msg-done">{t('plus.done')}</template>
   </section>
@@ -86,6 +92,13 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
         say('msg-no-link');
         return;
       }
+      if (params.get('mode') !== root.dataset.mode) {
+        // The link token comes from the backend of the app's mode; paying in
+        // another mode would charge without granting (or grant without money).
+        pay.disabled = true;
+        say('msg-wrong-mode');
+        return;
+      }
 
       let paddle = null;
       const load = () => paddle ?? (paddle = new Promise((resolve, reject) => {
@@ -96,7 +109,8 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
         s.onerror = reject;
         document.head.appendChild(s);
       }).then((P) => {
-        P.Environment.set(root.dataset.env);
+        // Paddle.js talks to production unless told otherwise.
+        if (root.dataset.env === 'sandbox') P.Environment.set('sandbox');
         P.Initialize({
           token: root.dataset.token,
           eventCallback: (e) => { if (e && e.name === 'checkout.completed') say('msg-done'); },
