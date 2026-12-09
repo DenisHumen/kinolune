@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
 
 import '../../branding.dart';
 import '../../l10n/l10n.dart';
@@ -400,9 +401,10 @@ class _Changelog extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: KColors.bgElevated2,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: KColors.stroke),
+        color: KColors.overlay(.05),
+        borderRadius: BorderRadius.circular(
+          KDensity.of(context).controlRadius,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -590,13 +592,25 @@ class _UpdateBannerState extends State<UpdateBanner> {
   }) {
     final theme = Theme.of(context);
     final wide = MediaQuery.sizeOf(context).width >= 600;
+    // DSN-030: a glass plaque with a margin, not an opaque strip.
+    final d = KDensity.of(context);
     return Material(
       key: key,
-      color: KColors.bgElevated2,
+      type: MaterialType.transparency,
       child: SafeArea(
         top: widget.safeTop,
         bottom: false,
         child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            d.isPhone ? 8 : 16,
+            8,
+            d.isPhone ? 8 : 16,
+            4,
+          ),
+          child: PaGlass(
+          key: const ValueKey('update-banner-glass'),
+          level: PaGlassLevel.thick,
+          borderRadius: BorderRadius.circular(d.panelRadius),
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -649,6 +663,7 @@ class _UpdateBannerState extends State<UpdateBanner> {
                   ),
                 ),
             ],
+          ),
           ),
         ),
       ),

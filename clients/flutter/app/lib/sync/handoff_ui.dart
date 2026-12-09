@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
@@ -167,15 +168,18 @@ class HandoffToast extends StatelessWidget {
     final theme = Theme.of(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
-      child: Material(
-        color: const Color(0xE6101014),
-        borderRadius: BorderRadius.circular(12),
+      child: PaGlass(
+        key: const ValueKey('handoff-banner-glass'),
+        level: PaGlassLevel.thick,
+        borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
+        child: Material(
+        type: MaterialType.transparency,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.devices, color: Colors.white70, size: 20),
+              Icon(Icons.devices, color: KColors.accentSoft, size: 20),
               const SizedBox(width: 12),
               Flexible(
                 child: Column(
@@ -186,18 +190,14 @@ class HandoffToast extends StatelessWidget {
                       title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: KColors.onArt,
-                      ),
+                      style: theme.textTheme.titleSmall,
                     ),
                     if (subtitle != null)
                       Text(
                         subtitle!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.white70,
-                        ),
+                        style: theme.textTheme.bodySmall,
                       ),
                   ],
                 ),
@@ -215,11 +215,12 @@ class HandoffToast extends StatelessWidget {
                   key: const ValueKey('handoff-close'),
                   tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                   onPressed: onClose,
-                  icon: const Icon(Icons.close, color: Colors.white70),
+                  icon: Icon(Icons.close, color: KColors.textSecondary),
                 ),
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -307,12 +308,9 @@ class _BannerCard extends StatelessWidget {
         d.pageInsets.right,
         4,
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: KColors.bgElevated,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: KColors.stroke),
-        ),
+      child: PaGlass(
+        level: PaGlassLevel.regular,
+        borderRadius: BorderRadius.circular(d.panelRadius),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: LayoutBuilder(

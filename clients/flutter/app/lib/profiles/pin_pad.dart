@@ -528,7 +528,6 @@ class _PinDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Dialog(
-    backgroundColor: KColors.bgElevated,
     child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       child: child,

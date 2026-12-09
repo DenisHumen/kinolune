@@ -6,6 +6,7 @@
 // asks for the parent PIN.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaMotion;
 
 import '../integration/library.dart' show LibraryProfile;
 import '../l10n/l10n.dart';
@@ -40,9 +41,11 @@ class ProfilePickerScreen extends StatelessWidget {
               Text(
                 l.profilesWhoIsWatching,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium,
+                style: d.isPhone
+                    ? Theme.of(context).textTheme.headlineMedium
+                    : Theme.of(context).textTheme.displayMedium,
               ),
-              SizedBox(height: d.isTv ? 24 : 32),
+              SizedBox(height: d.isTv ? 28 : 40),
               ProfileGrid(
                 onPicked: () {
                   if (!atStart && context.mounted) Navigator.of(context).pop();
@@ -74,7 +77,7 @@ class ProfileGrid extends StatelessWidget {
       listenable: ctl,
       builder: (context, _) => Wrap(
         alignment: WrapAlignment.center,
-        spacing: 24,
+        spacing: KDensity.of(context).isPhone ? 16 : 32,
         runSpacing: 24,
         children: [
           for (final p in ctl.all)
@@ -106,35 +109,55 @@ class _ProfileTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final d = KDensity.of(context);
-    final size = d.isTv ? 96.0 : 104.0;
+    // DSN-030: large avatars on a computer and a TV; the focused one lifts
+    // (×1.08) with a soft ring and glow, the name under it brightens.
+    final size = d.isTv ? 120.0 : (d.isPhone ? 104.0 : 148.0);
     final name = profileName(l, profile);
+    final motion = PaMotion.of(context);
     return KFocusable(
       key: ValueKey('profile-pick-${profile.id}'),
       onActivate: onTap,
       autofocus: active,
-      radius: 16,
+      radius: size,
       light: false,
-      focusScale: 1.06,
+      shadow: false,
+      lift: true,
+      focusScale: d.isPhone ? 1.0 : 1.08,
       semanticLabel: name,
-      builder: (context, focused) => Container(
+      builder: (context, focused) => SizedBox(
         width: size + 32,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: focused ? KColors.focusFill : Colors.transparent,
-        ),
         child: Column(
           children: [
-            ProfileAvatar.of(profile, size: size),
-            const SizedBox(height: 10),
+            AnimatedContainer(
+              duration: motion.duration(KMotion.focus),
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: focused ? KColors.focusRing : Colors.transparent,
+                  width: 3,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: focused ? KColors.focusGlow : Colors.transparent,
+                    blurRadius: 28,
+                  ),
+                ],
+              ),
+              child: ProfileAvatar.of(profile, size: size),
+            ),
+            const SizedBox(height: 12),
             ExcludeSemantics(
               child: Text(
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: focused ? KColors.focusLabel : null),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: focused || active
+                      ? KColors.textPrimary
+                      : KColors.textSecondary,
+                ),
               ),
             ),
             const SizedBox(height: 4),
@@ -145,9 +168,7 @@ class _ProfileTile extends StatelessWidget {
                       Icons.lock_outline,
                       size: 16,
                       semanticLabel: l.profilesHasPin,
-                      color: focused
-                          ? KColors.focusLabel
-                          : KColors.textSecondary,
+                      color: KColors.textSecondary,
                     )
                   : null,
             ),

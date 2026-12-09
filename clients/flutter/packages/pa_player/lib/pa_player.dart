@@ -51,6 +51,7 @@ export 'src/system/pip.dart';
 export 'src/system/window_fullscreen.dart';
 export 'src/tracks/track_policy.dart';
 export 'src/trickplay.dart';
+export 'src/ui/focus_button.dart' show FocusIconButton;
 export 'src/ui/min_tap_target.dart';
 export 'src/ui/tokens.dart' show PaTokens, formatDuration;
 export 'src/video/osd_controller.dart';

@@ -187,7 +187,7 @@ class LiveUploadCard extends StatelessWidget {
                                     ? Icons.pause_circle_outline
                                     : Icons.cloud_upload_outlined,
                                 size: d.isTv ? 44 : 32,
-                                color: Colors.white70,
+                                color: KColors.onArt.withValues(alpha: .7),
                               ),
                             ),
                           Positioned(
@@ -201,7 +201,7 @@ class LiveUploadCard extends StatelessWidget {
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
                                   colors: [
-                                    Color(0x00000000),
+                                    Colors.transparent,
                                     KColors.scrimStrong,
                                   ],
                                 ),
@@ -325,7 +325,7 @@ class LiveUploadBar extends StatelessWidget {
                 value: v,
                 minHeight: 4,
                 color: color,
-                backgroundColor: Colors.white24,
+                backgroundColor: KColors.overlay(.24),
               ),
             ),
     );

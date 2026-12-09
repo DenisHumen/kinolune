@@ -107,9 +107,13 @@ class SettingsTile extends StatelessWidget {
     this.selected,
     this.toggled,
     this.haptic = HapticEvent.tap,
+    this.leading,
   });
 
   final IconData icon;
+
+  /// Drawn instead of [icon] (an avatar in the list of profiles).
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final int subtitleLines;
@@ -165,7 +169,7 @@ class SettingsTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(icon, color: ink ?? KColors.textSecondary),
+                leading ?? Icon(icon, color: ink ?? KColors.textSecondary),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(

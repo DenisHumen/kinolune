@@ -114,7 +114,7 @@ class NetworkStatusButton extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: focused
                     ? KColors.focusFill
-                    : Colors.black.withValues(alpha: .35),
+                    : KColors.sunken.withValues(alpha: .35),
               ),
               child: Icon(
                 st.icon,
@@ -122,7 +122,7 @@ class NetworkStatusButton extends StatelessWidget {
                 size: size,
                 color: focused
                     ? KColors.focusLabel
-                    : (warn ? KColors.statusWarning : Colors.white),
+                    : (warn ? KColors.statusWarning : KColors.onArt),
               ),
             ),
           ),
@@ -157,11 +157,6 @@ Future<void> showNetworkPanel(BuildContext context, NetworkController net) {
         insetPadding: d.isTv
             ? const EdgeInsets.all(48)
             : const EdgeInsets.fromLTRB(24, 64, 24, 24),
-        backgroundColor: KColors.bgElevated,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(d.panelRadius * .75),
-          side: BorderSide(color: KColors.stroke),
-        ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: d.isTv ? 620 : 440,
@@ -513,7 +508,7 @@ class _Row extends StatelessWidget {
           duration: KMotion.focus,
           decoration: BoxDecoration(
             color: focused
-                ? Colors.white.withValues(alpha: .09)
+                ? KColors.overlay(.09)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),

@@ -140,12 +140,8 @@ Future<void> _openSources(WidgetTester t, AppLocalizations l) async {
 }
 
 Future<void> _editSource(WidgetTester t, AppLocalizations l, String id) async {
-  final edit = find.descendant(
-    of: _key('source-card-$id'),
-    matching: find.text(l.sourcesEdit),
-  );
-  await t.ensureVisible(edit);
-  await settle(t, 2);
+  await openSourceMenu(t, id);
+  final edit = find.byKey(const ValueKey('source-menu-edit'));
   await t.tap(edit);
   await settle(t, 6);
 }

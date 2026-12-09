@@ -45,8 +45,8 @@ import '../../twitch/twitch_service.dart';
 import '../../widgets/error_boundary.dart';
 import 'twitch_embed_screen.dart'
     show TwitchEmbedSurfaceFactory, WebViewTwitchSurface, TwitchEmbedSurface;
-import 'twitch_player_screen.dart'
 import '../../widgets/k_overlays.dart';
+import 'twitch_player_screen.dart'
     show TwitchChatFactory, TwitchEngineFactory, defaultTwitchChat;
 
 // ----- What plays the tiles ------------------------------------------------

@@ -1021,7 +1021,7 @@ class _DeviceTile extends StatelessWidget {
                         color: device.clockDiverged
                             ? KColors.statusWarning
                             : device.online || device.thisDevice
-                            ? const Color(0xFF3FB950)
+                            ? KColors.statusOk
                             : KColors.textTertiary,
                       ),
                     ),

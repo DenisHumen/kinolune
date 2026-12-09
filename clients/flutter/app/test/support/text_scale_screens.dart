@@ -428,7 +428,8 @@ final _screens = <String, _Screen>{
     step: (t, l, _) async {
       await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.sourcesManage));
-      await _tap(t, find.text(l.sourcesEdit));
+      await openSourceMenu(t);
+      await _tap(t, find.text(l.sourcesEdit).last);
     },
   ),
   'source-remove': _Screen(
@@ -436,7 +437,8 @@ final _screens = <String, _Screen>{
     step: (t, l, _) async {
       await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.sourcesManage));
-      await _tap(t, find.text(l.settingsRemove));
+      await openSourceMenu(t);
+      await _tap(t, find.text(l.settingsRemove).last);
     },
   ),
   'source-speed': _Screen(
@@ -444,7 +446,8 @@ final _screens = <String, _Screen>{
     step: (t, l, _) async {
       await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.sourcesManage));
-      await _tap(t, find.text(l.sourcesSpeedTest));
+      await openSourceMenu(t);
+      await _tap(t, find.text(l.sourcesSpeedTest).last);
     },
   ),
 

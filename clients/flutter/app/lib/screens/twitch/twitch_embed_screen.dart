@@ -497,7 +497,6 @@ class TwitchEmbedScreenState extends State<TwitchEmbedScreen>
         context: context,
         builder: (context) => Dialog(
           key: const ValueKey('twitch-embed-sleep-dialog'),
-          backgroundColor: const Color(0xFF202029),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: SingleChildScrollView(

@@ -787,7 +787,7 @@ class _LogViewState extends State<LogView> {
                           color: line.contains(' ERROR ')
                               ? error
                               : line.contains(' WARN ')
-                              ? const Color(0xFFE0B252)
+                              ? KColors.statusWarning
                               : KColors.textSecondary,
                         ),
                       ),

@@ -18,6 +18,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart';
 
 import '../branding.dart';
 import '../l10n/l10n.dart';
@@ -27,8 +28,8 @@ import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../sync/family_join.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/artwork.dart';
 import '../widgets/focusable.dart';
+import '../widgets/glass_pill.dart';
 import '../widgets/logo.dart';
 import '../widgets/scan_status.dart';
 import 'add_source_dialog.dart';
@@ -108,17 +109,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       OnboardingStep.sources => _SourcesStep(onServerReady: widget.onFinish),
       OnboardingStep.done => const _DoneStep(),
     };
+    // DSN-030: the palette background and its light come from KBackdrop
+    // under every page; only a soft vignette here keeps the text calm.
+    final wide = !d.isPhone && MediaQuery.sizeOf(context).width >= 840;
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const BrandPlaceholder(style: ArtStyle.backdrop),
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [Color(0xF20B0B0F), Color(0xB30B0B0F)],
+              gradient: RadialGradient(
+                center: const Alignment(-.4, -.3),
+                radius: 1.25,
+                colors: [
+                  Colors.transparent,
+                  KColors.bgBase.withValues(alpha: .6),
+                ],
               ),
             ),
           ),
@@ -159,18 +165,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ),
                   Expanded(
+                    // Centred on a computer and a TV (the right half was
+                    // empty); the hello is two columns there, so the main
+                    // action and the demo fit without scrolling.
                     child: Align(
                       alignment: d.isPhone
                           ? Alignment.topLeft
-                          : Alignment.centerLeft,
+                          : Alignment.center,
                       child: SingleChildScrollView(
                         key: ValueKey(_step),
                         padding: EdgeInsets.symmetric(
                           horizontal: d.pageInsets.left,
-                          vertical: 16,
+                          vertical: d.isTv ? 8 : 16,
                         ),
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 640),
+                          constraints: BoxConstraints(
+                            maxWidth: _step == OnboardingStep.welcome && wide
+                                ? 1040
+                                : 640,
+                          ),
                           child: content,
                         ),
                       ),
@@ -269,11 +282,9 @@ class _WelcomeStep extends StatelessWidget {
     final l = context.l10n;
     final services = Services.of(context);
     final demo = onTryDemo;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        KinoluneLogo(size: d.isTv ? 48 : 56),
-        SizedBox(height: d.isTv ? 20 : 28),
+    final intro = <Widget>[
+        KinoluneLogo(size: d.isTv ? 40 : 56),
+        SizedBox(height: d.isTv ? 14 : 28),
         // UI-059: headings, so Orca on Linux says «heading», not «panel»
         // (the Linux embedder gives plain text the role «panel»).
         Semantics(
@@ -292,12 +303,16 @@ class _WelcomeStep extends StatelessWidget {
             color: KColors.textSecondary,
           ),
         ),
-        const SizedBox(height: 28),
-        // UI-046: the phone sets this device up; nothing once paired.
-        NewDeviceQrPanel(onDone: onSetupDone, gapAfter: 24),
-        // SYNC-015: the user's devices in the LAN let this one in with one
-        // tap; nothing while none is in sight.
-        const FamilyJoinOffer(gapAfter: 24),
+    ];
+    final demoButton = demo == null
+        ? null
+        : KButton(
+            key: const ValueKey('onboarding-demo'),
+            icon: Icons.auto_awesome_outlined,
+            label: l.onboardingTryDemo,
+            onPressed: demo,
+          );
+    final language = <Widget>[
         Semantics(
           header: true,
           child: Text(
@@ -306,43 +321,86 @@ class _WelcomeStep extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
+        // DSN-030: the v2 chips (glass capsules), one blur for the row.
         ValueListenableBuilder<Locale?>(
           valueListenable: services.locale,
-          builder: (context, current, _) => Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (locale, name) in <(Locale?, String)>[
-                (null, l.settingsLanguageSystem),
-                (const Locale('en'), l.settingsLanguageEnglish),
-                (const Locale('ru'), l.settingsLanguageRussian),
-                (const Locale('uk'), l.settingsLanguageUkrainian),
-              ])
-                ChoiceChip(
-                  key: ValueKey('onboarding-language-${locale ?? 'system'}'),
-                  label: Text(
-                    name,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: current == locale
-                          ? KColors.focusLabel
-                          : KColors.textPrimary,
-                    ),
+          builder: (context, current, _) => BackdropGroup(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (locale, name) in <(Locale?, String)>[
+                  (null, l.settingsLanguageSystem),
+                  (const Locale('en'), l.settingsLanguageEnglish),
+                  (const Locale('ru'), l.settingsLanguageRussian),
+                  (const Locale('uk'), l.settingsLanguageUkrainian),
+                ])
+                  FilterPill(
+                    key: ValueKey('onboarding-language-${locale ?? 'system'}'),
+                    label: name,
+                    selected: current == locale,
+                    onTap: () => services.setLocale(locale),
                   ),
-                  selected: current == locale,
-                  onSelected: (_) => services.setLocale(locale),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
-        if (demo != null) ...[
-          const SizedBox(height: 28),
-          KButton(
-            icon: Icons.auto_awesome_outlined,
-            label: l.onboardingTryDemo,
-            onPressed: demo,
-          ),
-        ],
-      ],
+    ];
+    // UI-046: the phone sets this device up; nothing once paired.
+    // SYNC-015: the user's devices in the LAN let this one in with one
+    // tap; nothing while none is in sight.
+    final setUp = <Widget>[
+      NewDeviceQrPanel(onDone: onSetupDone, gapAfter: 24),
+      const FamilyJoinOffer(gapAfter: 24),
+    ];
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (d.isPhone || c.maxWidth < 800) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...intro,
+              const SizedBox(height: 28),
+              ...setUp,
+              ...language,
+              if (demoButton != null) ...[
+                const SizedBox(height: 28),
+                demoButton,
+              ],
+            ],
+          );
+        }
+        // Computer and TV: the hello and the demo on the left, setting
+        // the device up (QR, family, language) on the right.
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              flex: 5,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ...intro,
+                  if (demoButton != null) ...[
+                    SizedBox(height: d.isTv ? 18 : 28),
+                    demoButton,
+                  ],
+                ],
+              ),
+            ),
+            SizedBox(width: d.isTv ? 32 : 56),
+            Expanded(
+              flex: 5,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [...setUp, ...language],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -557,16 +615,11 @@ class _Panel extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: KColors.bgElevated.withValues(alpha: .92),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: KColors.stroke),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: child,
-    ),
+  Widget build(BuildContext context) => PaGlass(
+    level: PaGlassLevel.regular,
+    borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: child,
   );
 }
 
@@ -709,7 +762,7 @@ class _AddedSources extends StatelessWidget {
         if (services.scanning && p != null) ...[
           const SizedBox(height: 8),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(999),
             child: SizedBox(
               width: double.infinity,
               child: LinearProgressIndicator(

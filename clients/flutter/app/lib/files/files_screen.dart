@@ -670,7 +670,7 @@ class _Crumbs extends StatelessWidget {
         children: [
           for (final (i, (name, path)) in crumbs.indexed) ...[
             if (i > 0)
-              const Icon(Icons.chevron_right, size: 18, color: Colors.white54),
+              Icon(Icons.chevron_right, size: 18, color: KColors.textTertiary),
             _crumb(context, name, path, i == crumbs.length - 1),
           ],
         ],
