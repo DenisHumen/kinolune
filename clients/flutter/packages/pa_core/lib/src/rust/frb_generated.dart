@@ -31839,8 +31839,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreSkipSegment dco_decode_core_skip_segment(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return CoreSkipSegment(
       kind: dco_decode_core_skip_kind(arr[0]),
       startMs: dco_decode_u_64(arr[1]),
@@ -31849,6 +31849,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       confidence: dco_decode_f_64(arr[4]),
       provider: dco_decode_opt_String(arr[5]),
       providerFile: dco_decode_opt_String(arr[6]),
+      anime: dco_decode_bool(arr[7]),
     );
   }
 
@@ -40418,6 +40419,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_confidence = sse_decode_f_64(deserializer);
     var var_provider = sse_decode_opt_String(deserializer);
     var var_providerFile = sse_decode_opt_String(deserializer);
+    var var_anime = sse_decode_bool(deserializer);
     return CoreSkipSegment(
       kind: var_kind,
       startMs: var_startMs,
@@ -40426,6 +40428,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       confidence: var_confidence,
       provider: var_provider,
       providerFile: var_providerFile,
+      anime: var_anime,
     );
   }
 
@@ -50099,6 +50102,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.confidence, serializer);
     sse_encode_opt_String(self.provider, serializer);
     sse_encode_opt_String(self.providerFile, serializer);
+    sse_encode_bool(self.anime, serializer);
   }
 
   @protected

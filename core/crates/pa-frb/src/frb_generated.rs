@@ -36583,6 +36583,7 @@ impl SseDecode for crate::api::skip::CoreSkipSegment {
         let mut var_confidence = <f64>::sse_decode(deserializer);
         let mut var_provider = <Option<String>>::sse_decode(deserializer);
         let mut var_providerFile = <Option<String>>::sse_decode(deserializer);
+        let mut var_anime = <bool>::sse_decode(deserializer);
         return crate::api::skip::CoreSkipSegment {
             kind: var_kind,
             start_ms: var_startMs,
@@ -36591,6 +36592,7 @@ impl SseDecode for crate::api::skip::CoreSkipSegment {
             confidence: var_confidence,
             provider: var_provider,
             provider_file: var_providerFile,
+            anime: var_anime,
         };
     }
 }
@@ -49938,6 +49940,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::skip::CoreSkipSegment {
             self.confidence.into_into_dart().into_dart(),
             self.provider.into_into_dart().into_dart(),
             self.provider_file.into_into_dart().into_dart(),
+            self.anime.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -56311,6 +56314,7 @@ impl SseEncode for crate::api::skip::CoreSkipSegment {
         <f64>::sse_encode(self.confidence, serializer);
         <Option<String>>::sse_encode(self.provider, serializer);
         <Option<String>>::sse_encode(self.provider_file, serializer);
+        <bool>::sse_encode(self.anime, serializer);
     }
 }
 
