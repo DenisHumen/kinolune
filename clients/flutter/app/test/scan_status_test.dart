@@ -142,6 +142,8 @@ void main() {
         await settle(t, 4);
         expect(services.scanning, isTrue);
         final l = await _ru();
+        // DSN-029: in the «library» group of Settings.
+        await openSettingsGroup(t, 'library');
         expect(find.textContaining(scanStepText(l, p)), findsWidgets);
         if (p.waiting.isNotEmpty) {
           expect(find.textContaining('AniList просит подождать'), findsWidgets);

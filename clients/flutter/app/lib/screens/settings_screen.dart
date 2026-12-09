@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // Settings v2 (DSN-029; before: UI-016, UI-041). The top level is a short
-// list of groups — Profile, Library & sources, Playback, Language &
-// interface, Devices & sync, Twitch, About. Each group shows its simple
+// list of groups — Library & sources, Playback, Language & interface,
+// Profile, Devices & sync, Twitch, About. Each group shows its simple
 // sections first; the rare ones wait behind «Дополнительно» at the bottom of
 // the group (one remembered switch for every group, the old «Показать
 // расширенные настройки»). Nothing was removed: every section of the old
@@ -72,12 +72,14 @@ import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
 
-/// The groups of the top level, in order (DSN-029).
+/// The groups of the top level, in order (DSN-029): what the app shows
+/// first (the library, the main thing to set up), then how it plays and
+/// looks, who watches, other devices, Twitch, and the app itself.
 enum SettingsGroup {
-  profile,
   library,
   playback,
   interface,
+  profile,
   devices,
   twitch,
   about,
@@ -251,7 +253,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 content:
                     found ??
                     _GroupBody(
-                      key: ValueKey('settings-pane-${selected.name}'),
                       group: selected,
                       entries: entries,
                       header: true,
@@ -347,22 +348,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SizedBox(width: d.gap * 1.5),
         Expanded(
           child: FocusTraversalGroup(
-            child: SingleChildScrollView(
-              key: PageStorageKey(
-                'settings-pane-scroll-'
-                '${_query.text.isEmpty ? selected.name : 'search'}',
-              ),
-              padding: EdgeInsets.fromLTRB(
-                0,
-                d.safeTop(context) + 6,
-                d.pageInsets.right,
-                bottom,
-              ),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: content,
+            // A new group or the search starts at the top.
+            child: KeyedSubtree(
+              key: ValueKey<Object>(_query.text.isEmpty ? selected : 0),
+              child: SingleChildScrollView(
+                key: const ValueKey('settings-content'),
+                padding: EdgeInsets.fromLTRB(
+                  0,
+                  d.safeTop(context) + 6,
+                  d.pageInsets.right,
+                  bottom,
+                ),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: content,
+                  ),
                 ),
               ),
             ),
@@ -386,6 +388,7 @@ class SettingsGroupScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
+          key: const ValueKey('settings-content'),
           padding: EdgeInsets.fromLTRB(
             d.pageInsets.left,
             d.pageInsets.top,

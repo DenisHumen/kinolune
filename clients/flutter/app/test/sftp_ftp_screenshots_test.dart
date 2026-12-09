@@ -45,6 +45,8 @@ void main() {
         await settle(t, 2);
         await capture(t, '01-rsa-setting-$name');
       }
+      // DSN-029: in the «library» group of Settings.
+      await openSettingsGroup(t, 'library');
       await t.ensureVisible(find.text(ru.addSourceTitle).first);
       await t.tap(find.text(ru.addSourceTitle).first);
       await settle(t, 6);
@@ -60,8 +62,9 @@ void main() {
         await capture(t, '04-sftp-form-$name');
         return;
       }
-      await t.ensureVisible(find.text(ru.sourcesFormAdvanced));
-      await t.tap(find.text(ru.sourcesFormAdvanced));
+      // The form's «Дополнительно» (Settings has one of its own below).
+      await t.ensureVisible(find.text(ru.sourcesFormAdvanced).last);
+      await t.tap(find.text(ru.sourcesFormAdvanced).last);
       await settle(t, 4);
       await _enter(
         t,

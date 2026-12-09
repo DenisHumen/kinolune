@@ -7,6 +7,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
+import 'package:kinolune/screens/settings_screen.dart' show SettingsGroup;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -30,6 +31,19 @@ List<String> _titles() => [
     (e.widget as SettingsSection).title,
 ];
 
+/// DSN-029: the titles of every section, group by group.
+Future<List<String>> _allTitles(WidgetTester t) async {
+  final all = <String>{};
+  for (final g in SettingsGroup.values) {
+    if (find.byKey(ValueKey('settings-group-${g.name}')).evaluate().isEmpty) {
+      continue;
+    }
+    await openSettingsGroup(t, g.name);
+    all.addAll(_titles());
+  }
+  return all.toList();
+}
+
 Future<AppServices> _open(WidgetTester t, String locale) async {
   final s = await demoServices(preferences: MemoryPreferences());
   s.locale.value = Locale(locale);
@@ -51,8 +65,8 @@ void main() {
   for (final locale in _locales) {
     testWidgets('$locale: every section is found by its own title', (t) async {
       await _open(t, locale);
-      final titles = _titles();
-      // Basic and advanced sections are all on the page.
+      final titles = await _allTitles(t);
+      // Simple and rare sections of every group.
       expect(titles.length, greaterThanOrEqualTo(12), reason: '$titles');
       final missed = <String>[];
       for (final title in titles) {

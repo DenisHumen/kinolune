@@ -14,7 +14,6 @@ import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/profiles/profile_avatar.dart';
-import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_models.dart';
@@ -288,12 +287,9 @@ void main() {
       await t.pumpWidget(testApp(services, section: Section.settings));
       await settle(t, 8);
       final card = find.byKey(const ValueKey('settings-twitch-account'));
-      final page = find
-          .descendant(
-            of: find.byType(SettingsScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first;
+      final page = settingsContent();
+      // DSN-029: in the «twitch» group of Settings.
+      await openSettingsGroup(t, 'twitch');
       await t.scrollUntilVisible(card, 200, scrollable: page);
       await settle(t, 3);
       expect(

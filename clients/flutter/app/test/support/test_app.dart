@@ -222,7 +222,62 @@ Future<AppServices> demoServices({
   return s;
 }
 
-/// UI-041: turns «Показать расширенные настройки» on in the open Settings.
+/// DSN-029: opens a group of Settings v2 (`library`, `playback`,
+/// `interface`, `profile`, `devices`, `twitch`, `about`) — beside the list
+/// on a desktop, on its own page on a phone, a TV or in a narrow window.
+/// Does nothing while a group page already covers the list (phone, TV).
+Future<void> openSettingsGroup(WidgetTester tester, String group) async {
+  final tile = find.byKey(ValueKey('settings-group-$group'));
+  if (tile.evaluate().isEmpty) return;
+  await tester.ensureVisible(tile);
+  await settle(tester, 3);
+  await tester.tap(tile);
+  await settle(tester, 8);
+}
+
+/// DSN-029: the scrolling content of the open Settings group (the right
+/// pane, or the group's own page).
+Finder settingsContent() => find
+    .descendant(
+      of: find.byKey(const ValueKey('settings-content')).last,
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
+/// DSN-029: on two panes (desktop), opens group after group of Settings
+/// until [f] is built and scrolled into view; false when no group has it.
+Future<bool> revealInSettings(WidgetTester tester, Finder f) async {
+  if (f.evaluate().isNotEmpty) return true;
+  for (final g in const [
+    'library',
+    'playback',
+    'interface',
+    'profile',
+    'devices',
+    'twitch',
+    'about',
+  ]) {
+    if (find.byKey(ValueKey('settings-group-$g')).evaluate().isEmpty) {
+      continue;
+    }
+    await openSettingsGroup(tester, g);
+    try {
+      await tester.scrollUntilVisible(
+        f,
+        200,
+        scrollable: settingsContent(),
+        maxScrolls: 60,
+      );
+    } on StateError {
+      // Not in this group.
+    }
+    if (f.evaluate().isNotEmpty) return true;
+  }
+  return false;
+}
+
+/// UI-041, DSN-029: turns «Дополнительно» on in the open Settings group
+/// (remembered for every group).
 Future<void> openAdvancedSettings(WidgetTester tester) async {
   final toggle = find.byKey(const ValueKey('settings-advanced'));
   await tester.ensureVisible(toggle);

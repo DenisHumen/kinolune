@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// UI-041: Settings show only the basic sections on a fresh install; the
-// «Показать расширенные настройки» switch (remembered) adds the advanced
-// ones; the search finds advanced sections with the switch off; the TV
-// reaches the switch with the remote. With KINOLUNE_SCREENSHOTS_DIR set the
-// frames are written to docs/screenshots/progress/ui-041:
-//   KINOLUNE_SCREENSHOTS_DIR=$PWD/../../../docs/screenshots/progress/ui-041 \
+// Settings v2 (DSN-029; before: UI-041): the top level is a short list of
+// groups; every section of the old long page lives in exactly one group;
+// a group shows its simple sections first and the rare ones behind
+// «Дополнительно» (one remembered switch for all groups); the search finds
+// every section, simple or rare; a desktop shows two panes, a phone and a TV
+// push a group page; the TV remote reaches everything. With
+// KINOLUNE_SCREENSHOTS_DIR set the frames are written there:
+//   KINOLUNE_SCREENSHOTS_DIR=/tmp/shots \
 //     flutter test test/settings_basic_advanced_test.dart
 
 import 'package:flutter/services.dart';
@@ -23,26 +25,23 @@ import 'support/test_app.dart';
 final _en = lookupAppLocalizations(const Locale('en'));
 final _ru = lookupAppLocalizations(const Locale('ru'));
 
-const _basic = {
-  'profiles',
-  'library',
-  'language',
-  'devices',
-  'downloads',
-  'about',
+/// Every section of the demo build, by group: the simple ones, then the
+/// rare ones behind «Дополнительно». The demo has no profiles (core-less),
+/// no Trakt, no server, no haptics/sounds on desktop.
+const _simple = {
+  'library': ['library'],
+  'playback': ['playback'],
+  'interface': ['language'],
+  'profile': ['privacy'],
+  'devices': ['devices'],
+  'twitch': ['twitch'],
+  'about': ['about'],
 };
-
-const _advanced = [
-  'playback',
-  'shows',
-  'trailers',
-  'music',
-  'metadata',
-  'network',
-  'twitch',
-  'storage',
-  'privacy',
-];
+const _rare = {
+  'library': ['metadata', 'network', 'connections'],
+  'playback': ['shows', 'trailers', 'music', 'scrobble'],
+  'about': ['storage'],
+};
 
 /// Every `settings-section-*` on the page, built or not yet scrolled to.
 Set<String> _sections() => {
@@ -64,6 +63,8 @@ Set<String> _sections() => {
 
 Finder _section(String name) =>
     find.byKey(ValueKey('settings-section-$name'), skipOffstage: false);
+
+Finder _group(String name) => find.byKey(ValueKey('settings-group-$name'));
 
 Finder get _switch =>
     find.byKey(const ValueKey('settings-advanced'), skipOffstage: false);
@@ -95,69 +96,78 @@ Future<void> _tapSwitch(WidgetTester t) async {
 void main() {
   setUpAll(loadAppFonts);
 
-  testWidgets('fresh install: at most 7 basic sections, advanced hidden', (
+  testWidgets('desktop: the groups and the first group side by side', (
     t,
   ) async {
-    final prefs = MemoryPreferences();
-    final s = await demoServices(preferences: prefs);
+    final s = await demoServices(preferences: MemoryPreferences());
     await _open(t, s);
-    final shown = _sections();
-    expect(shown.length, lessThanOrEqualTo(7), reason: '$shown');
-    expect(shown.difference(_basic), isEmpty, reason: '$shown');
-    for (final name in ['library', 'language', 'devices', 'about']) {
-      expect(shown, contains(name));
-    }
-    for (final name in _advanced) {
-      expect(_section(name), findsNothing, reason: name);
-    }
+    final groups = [
+      for (final g in SettingsGroup.values)
+        if (_group(g.name).evaluate().isNotEmpty) g.name,
+    ];
+    expect(groups, _simple.keys.toList());
+    expect(groups.length, lessThanOrEqualTo(8));
+    // Library & sources first and open: the main thing to set up.
+    expect(_sections(), {'library'});
+    expect(find.byKey(const ValueKey('settings-group-title')), findsOneWidget);
     expect(_switch, findsOneWidget);
     expect(s.showAdvancedSettings.value, isFalse);
-    // Audio and subtitle languages are basic, next to the UI language.
-    expect(
-      find.descendant(
-        of: _section('language'),
-        matching: find.byKey(
-          const ValueKey('settings-languages-sound'),
-          skipOffstage: false,
-        ),
-      ),
-      findsOneWidget,
-    );
     await _close(t);
   });
 
-  testWidgets('the switch shows the advanced sections and is remembered', (
+  testWidgets('every section lives in one group; rare ones behind the switch', (
     t,
   ) async {
     final prefs = MemoryPreferences();
     final s = await demoServices(preferences: prefs);
     await _open(t, s);
+    final seen = <String>{};
+    for (final g in _simple.keys) {
+      await t.tap(_group(g));
+      await settle(t, 6);
+      expect(_sections(), _simple[g]!.toSet(), reason: g);
+      seen.addAll(_sections());
+      expect(_switch, _rare.containsKey(g) ? findsOneWidget : findsNothing);
+    }
+    // The switch, in one group, opens the rare sections of every group.
+    await t.tap(_group('about'));
+    await settle(t, 6);
     await _tapSwitch(t);
     expect(s.showAdvancedSettings.value, isTrue);
     expect(await prefs.read(Preferences.settingsAdvanced), 'true');
-    for (final name in _advanced) {
-      expect(_section(name), findsOneWidget, reason: name);
+    for (final g in _simple.keys) {
+      await t.tap(_group(g));
+      await settle(t, 6);
+      final all = {..._simple[g]!, ...?_rare[g]};
+      expect(_sections(), all, reason: g);
+      seen.addAll(_sections());
+      if (_rare.containsKey(g)) {
+        // The rare sections come after the switch.
+        final switchY = t.getTopLeft(_switch).dy;
+        for (final r in _rare[g]!) {
+          expect(t.getTopLeft(_section(r)).dy, greaterThan(switchY), reason: r);
+        }
+      }
     }
-    // The advanced sections come after the switch.
-    final switchY = t.getTopLeft(_switch).dy;
-    expect(t.getTopLeft(_section('playback')).dy, greaterThan(switchY));
-    expect(t.getTopLeft(_section('about')).dy, lessThan(switchY));
+    // Nothing lost: every section of the old page (demo build) is reachable.
+    expect(seen, {
+      for (final v in _simple.values) ...v,
+      for (final v in _rare.values) ...v,
+    });
     await _close(t);
 
     // A new start with the same preferences keeps them open.
     final again = await demoServices(preferences: prefs);
     expect(again.showAdvancedSettings.value, isTrue);
     await _open(t, again);
-    expect(_section('storage'), findsOneWidget);
+    expect(_section('metadata'), findsOneWidget);
     await _tapSwitch(t);
-    expect(_section('storage'), findsNothing);
+    expect(_section('metadata'), findsNothing);
     expect(await prefs.read(Preferences.settingsAdvanced), isNull);
     await _close(t);
   });
 
-  testWidgets('search finds an advanced setting with the switch off', (
-    t,
-  ) async {
+  testWidgets('search finds a rare setting with the switch off', (t) async {
     final s = await demoServices(preferences: MemoryPreferences());
     await _open(t, s);
     final field = find.byKey(const ValueKey('settings-search'));
@@ -168,23 +178,26 @@ void main() {
     expect(_switch, findsNothing);
     expect(s.showAdvancedSettings.value, isFalse);
 
-    // Another advanced row, by a word of its title.
+    // Another rare row, by a word of its title.
     await t.enterText(field, 'RSA');
     await settle(t, 4);
     expect(_section('network'), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-ssh-rsa-keys')), findsOneWidget);
 
-    // Basic sections are found too.
+    // Simple sections are found too, and a group by its name.
     await t.enterText(field, _en.settingsLanguagesSound);
     await settle(t, 4);
     expect(_section('language'), findsOneWidget);
+    await t.enterText(field, _en.settingsGroupPlayback);
+    await settle(t, 4);
+    expect(_sections(), containsAll(['playback', 'shows', 'music']));
 
     await t.enterText(field, 'zzzz-no-such-setting');
     await settle(t, 4);
     expect(find.byKey(const ValueKey('settings-search-empty')), findsOneWidget);
     expect(_sections(), isEmpty);
 
-    // Clearing the field brings the basic page back.
+    // Clearing the field brings the group back.
     await t.tap(find.byKey(const ValueKey('settings-search-clear')));
     await settle(t, 4);
     expect(_section('library'), findsOneWidget);
@@ -193,30 +206,54 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('TV: the remote reaches the switch and turns it on', (t) async {
+  testWidgets('phone: a group opens on its own page, Back returns', (t) async {
+    final s = await demoServices(preferences: MemoryPreferences());
+    await _open(t, s, ff: FormFactor.phone, size: const Size(390, 844));
+    expect(_sections(), isEmpty);
+    expect(_group('library'), findsOneWidget);
+    await t.tap(_group('playback'));
+    await settle(t, 10);
+    expect(find.byType(SettingsGroupScreen), findsOneWidget);
+    expect(_section('playback'), findsOneWidget);
+    await t.tap(find.byTooltip(_en.commonBack));
+    await settle(t, 10);
+    expect(find.byType(SettingsGroupScreen), findsNothing);
+    expect(_group('playback'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('TV: the remote opens a group and turns the switch on', (
+    t,
+  ) async {
     final s = await demoServices(preferences: MemoryPreferences());
     await _open(t, s, ff: FormFactor.tv, size: const Size(1920, 1080));
-    expect(_sections().length, lessThanOrEqualTo(7));
-    bool onSwitch() {
+    bool on(Finder f) {
       final ctx = FocusManager.instance.primaryFocus?.context;
       if (ctx == null) return false;
       return find
-          .descendant(of: _switch, matching: find.byWidget(ctx.widget))
+          .descendant(of: f, matching: find.byWidget(ctx.widget))
           .evaluate()
           .isNotEmpty;
     }
 
-    // From the search field (↓ leaves it) down to the switch.
+    // From the search field (↓ leaves it) down to Playback.
     await t.tap(find.byKey(const ValueKey('settings-search')));
     await settle(t, 3);
-    for (var i = 0; i < 60 && !onSwitch(); i++) {
+    for (var i = 0; i < 20 && !on(_group('playback')); i++) {
       await pressKey(t, LogicalKeyboardKey.arrowDown);
     }
-    expect(onSwitch(), isTrue, reason: 'focus never reached the switch');
+    expect(on(_group('playback')), isTrue, reason: 'never reached Playback');
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 10);
+    expect(find.byType(SettingsGroupScreen), findsOneWidget);
+    for (var i = 0; i < 60 && !on(_switch); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowDown);
+    }
+    expect(on(_switch), isTrue, reason: 'focus never reached the switch');
     await pressKey(t, LogicalKeyboardKey.select);
     await settle(t, 6);
     expect(s.showAdvancedSettings.value, isTrue);
-    expect(_section('playback'), findsOneWidget);
+    expect(_section('music'), findsOneWidget);
     await _close(t);
   });
 
@@ -229,32 +266,15 @@ void main() {
       final s = await demoServices(preferences: MemoryPreferences());
       s.locale.value = const Locale('ru');
       await _open(t, s, ff: ff, size: size, dpr: dpr);
-      expect(find.text(_ru.settingsAdvancedShow), findsOneWidget);
-      await capture(t, '01-basic-$name');
-      await t.ensureVisible(_switch);
-      await settle(t, 4);
-      await capture(t, '02-basic-bottom-$name');
+      expect(find.text(_ru.settingsGroupLibrary), findsWidgets);
+      await capture(t, '01-groups-$name');
+      await t.ensureVisible(_group('about'));
+      await settle(t, 3);
+      await t.tap(_group('about'));
+      await settle(t, 10);
+      await capture(t, '02-group-$name');
       await _tapSwitch(t);
-      await t.ensureVisible(
-        find.byKey(const ValueKey('settings-advanced-header')),
-      );
-      await settle(t, 4);
-      await capture(t, '03-advanced-$name');
-      // Off again: the search still finds the advanced image cache.
-      await _tapSwitch(t);
-      final scroll = find.descendant(
-        of: find.byType(SettingsScreen),
-        matching: find.byType(Scrollable),
-      );
-      t.state<ScrollableState>(scroll.first).position.jumpTo(0);
-      await settle(t, 4);
-      await t.enterText(
-        find.byKey(const ValueKey('settings-search')),
-        _ru.settingsImageCache.toLowerCase(),
-      );
-      await settle(t, 6);
-      expect(_section('storage'), findsOneWidget);
-      await capture(t, '04-search-$name');
+      await capture(t, '03-more-$name');
       await _close(t);
     });
   }

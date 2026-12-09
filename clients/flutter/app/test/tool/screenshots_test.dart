@@ -44,6 +44,8 @@ Future<void> _tapText(WidgetTester tester, String text) async {
 /// the tile is the last one once scrolled into view.
 Future<void> _openDevices(WidgetTester tester) async {
   for (var i = 0; i < 2; i++) {
+    // DSN-029: in the «devices» group of Settings.
+    await openSettingsGroup(tester, 'devices');
     await tester.ensureVisible(find.text('Devices').last);
     await settle(tester, 4);
   }
@@ -53,6 +55,8 @@ Future<void> _openDevices(WidgetTester tester) async {
 
 /// Settings → About, the last section.
 Future<void> _openAbout(WidgetTester tester, [AppServices? _]) async {
+  // DSN-029: in the «about» group of Settings.
+  await openSettingsGroup(tester, 'about');
   await tester.ensureVisible(find.text('About Kinolune'));
   await settle(tester, 4);
   await _tapText(tester, 'About Kinolune');
@@ -77,6 +81,8 @@ Future<void> _openStreams(WidgetTester tester, AppServices services) async {
 
 /// UI-006: Settings → Manage sources → Browse files, then into [dirs].
 _Setup _fileBrowser(List<String> dirs) => (t, _) async {
+  // DSN-029: in the «library» group of Settings.
+  await openSettingsGroup(t, 'library');
   await t.ensureVisible(find.text('Manage sources'));
   await settle(t, 4);
   await _tapText(t, 'Manage sources');
@@ -206,6 +212,7 @@ final _desktopShots = <_Shot>[
   }),
   const _Shot('settings', Section.settings),
   _Shot('add-source', Section.settings, (t, _) async {
+    await openSettingsGroup(t, 'library');
     await _tapText(t, 'Add source');
     await _tapText(t, 'SMB share (Windows, NAS)');
     // UI-028: server first, then sign in, then pick the folder.
@@ -218,6 +225,7 @@ final _desktopShots = <_Shot>[
   _Shot('about', Section.settings, _openAbout),
   // UI-016: the lower Settings sections and About's licences.
   _Shot('settings-storage', Section.settings, (t, _) async {
+    await openSettingsGroup(t, 'about');
     await openAdvancedSettings(t);
     await t.ensureVisible(find.text('Storage'));
     await settle(t, 4);

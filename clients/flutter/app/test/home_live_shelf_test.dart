@@ -20,7 +20,6 @@ import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/screens/home_live_shelf.dart';
 import 'package:kinolune/screens/twitch/twitch_channel_screen.dart';
-import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/twitch/twitch_models.dart';
@@ -281,12 +280,9 @@ void main() {
       await t.pumpWidget(testApp(services, section: Section.settings));
       await settle(t, 8);
       final tile = find.byKey(const ValueKey('settings-home-live-refresh'));
-      final page = find
-          .descendant(
-            of: find.byType(SettingsScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first;
+      final page = settingsContent();
+      // DSN-029: in the «twitch» group of Settings.
+      await openSettingsGroup(t, 'twitch');
       await t.scrollUntilVisible(tile, 200, scrollable: page);
       await settle(t, 3);
       expect(find.text('Every minute'), findsOneWidget);

@@ -257,6 +257,8 @@ void main() {
       await settle(t);
       // The switch, the status and the hint in one frame.
       final updates = find.byKey(const ValueKey('settings-anime-db-updates'));
+      // DSN-029: in the «library» group of Settings.
+      await openSettingsGroup(t, 'library');
       await t.ensureVisible(updates);
       await settle(t, 2);
       Scrollable.ensureVisible(
@@ -270,6 +272,8 @@ void main() {
       if (name == 'desktop') {
         // About → attribution: the ODbL notice.
         final about = find.text(ru.settingsAboutApp(kAppName));
+        // DSN-029: in the «about» group of Settings.
+        await openSettingsGroup(t, 'about');
         await t.ensureVisible(about);
         await settle(t, 2);
         await t.tap(about);

@@ -192,6 +192,7 @@ Future<void> _runExplore(_Driver t) async {
     await t.shot('x-download-30s');
     _dumpTexts('download-30s');
     await t.goTo(Section.settings);
+    await t.settingsGroup('devices');
     final open = find.byKey(const ValueKey('settings-downloads-open'));
     if (await t.scrollTo(open)) {
       await t.tap(open);
@@ -361,6 +362,7 @@ Future<void> _runExplore(_Driver t) async {
   await t.step('explore: «Состояние и журнал»', () async {
     await t.goTo(Section.settings);
     await t.idle(800);
+    await t.settingsGroup('about');
     final f = find.text(t.l10n.statusSettingsTile);
     if (!await t.scrollTo(f)) return 'no row';
     await t.tap(f);
@@ -378,36 +380,29 @@ Future<void> _runExplore(_Driver t) async {
     return 'opened';
   });
 
-  await t.step('explore: settings top to bottom', () async {
-    await t.goTo(Section.settings);
-    await t.idle(1200);
-    final list = find.byType(Scrollable);
-    for (var i = 0; i < 14; i++) {
-      await t.shot('x-settings-$i');
-      _dumpTexts('settings-$i');
-      await tester.drag(list.first, const Offset(0, -650), warnIfMissed: false);
-      await t.idle(700);
+  await t.step('explore: settings group by group', () async {
+    for (final group in _settingsGroups.values.toSet()) {
+      await t.goTo(Section.settings);
+      await t.idle(800);
+      await t.settingsGroup(group);
+      final list = find.byKey(const ValueKey('settings-content'));
+      for (var i = 0; i < 4; i++) {
+        await t.shot('x-settings-$group-$i');
+        _dumpTexts('settings-$group-$i');
+        if (list.evaluate().isEmpty) break;
+        await tester.drag(list.last, const Offset(0, -650), warnIfMissed: false);
+        await t.idle(700);
+      }
     }
     return 'scrolled';
   });
 
   // Rows of settings that open a page or a dialog.
-  for (final key in [
-    'settings-health',
-    'settings-review-inbox',
-    'settings-recognition-status',
-    'settings-profiles-manage',
-    'settings-downloads-open',
-    'settings-image-cache-usage',
-    'settings-languages-sound',
-    'settings-ssh-rsa-keys',
-    'settings-secret-storage',
-    'settings-twitch-archive',
-    'settings-extra-providers',
-  ]) {
+  for (final MapEntry(:key, value: group) in _settingsGroups.entries) {
     await t.step('explore: $key', () async {
       await t.goTo(Section.settings);
       await t.idle(800);
+      await t.settingsGroup(group);
       final f = find.byKey(ValueKey(key));
       if (!await t.scrollTo(f)) return 'not on the page';
       final before = find.byType(Scaffold).evaluate().length;
@@ -436,6 +431,7 @@ Future<void> _runExplore(_Driver t) async {
   await t.step('explore: anime database «Проверить сейчас»', () async {
     await t.goTo(Section.settings);
     await t.idle(800);
+    await t.settingsGroup('library');
     final check = find.byKey(const ValueKey('settings-anime-db-check'));
     if (!await t.scrollTo(check)) return 'no check button';
     final status = find.byKey(const ValueKey('settings-anime-db-status'));
@@ -459,6 +455,7 @@ Future<void> _runExplore(_Driver t) async {
   await t.step('explore: turn Twitch on', () async {
     await t.goTo(Section.settings);
     await t.idle(800);
+    await t.settingsGroup('twitch');
     final sw = find.byKey(const ValueKey('settings-show-twitch'));
     if (!await t.scrollTo(sw)) return 'no switch';
     await t.tap(sw);
@@ -573,3 +570,18 @@ Future<void> _runExplore(_Driver t) async {
     return 'shown';
   });
 }
+
+/// DSN-029: rows of Settings that open a page or a dialog, and their group.
+const _settingsGroups = {
+  'settings-health': 'about',
+  'settings-review-inbox': 'library',
+  'settings-recognition-status': 'library',
+  'settings-profiles-manage': 'profile',
+  'settings-downloads-open': 'devices',
+  'settings-image-cache-usage': 'about',
+  'settings-languages-sound': 'interface',
+  'settings-ssh-rsa-keys': 'library',
+  'settings-secret-storage': 'profile',
+  'settings-twitch-archive': 'twitch',
+  'settings-extra-providers': 'library',
+};
