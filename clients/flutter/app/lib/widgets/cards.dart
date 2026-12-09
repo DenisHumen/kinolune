@@ -377,6 +377,7 @@ class AlbumCard extends StatelessWidget {
     required this.width,
     this.onTap,
     this.artUrl,
+    this.onContextMenu,
   });
 
   final String seed;
@@ -385,6 +386,10 @@ class AlbumCard extends StatelessWidget {
   final String subtitle;
   final double width;
   final VoidCallback? onTap;
+
+  /// Long press, right click, the menu key or a held OK: the card menu
+  /// (an album's, LIB-029), at this global position.
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -398,6 +403,7 @@ class AlbumCard extends StatelessWidget {
           KFocusable(
             haptic: HapticEvent.cardTap,
             onActivate: onTap,
+            onContextMenu: onContextMenu,
             focusScale: d.focusScalePoster,
             lift: true,
             semanticLabel: title,

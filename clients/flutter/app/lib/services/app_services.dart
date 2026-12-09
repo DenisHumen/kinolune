@@ -67,6 +67,7 @@ import '../twitch/twitch_models.dart' show TwitchAccountProfile;
 import '../twitch/twitch_service.dart';
 import '../platform/notice_agent.dart';
 import '../platform/system_transparency.dart';
+import 'settings_group.dart';
 import 'anime_db_asset.dart';
 import 'image_cache_control.dart';
 import 'local_profile.dart';
@@ -772,9 +773,11 @@ class AppServices extends ChangeNotifier {
     },
   );
 
-  /// «Показать расширенные настройки» (UI-041): Settings show only the
-  /// basic sections until this is switched on; remembered.
-  final ValueNotifier<bool> showAdvancedSettings = ValueNotifier(false);
+  /// Settings groups whose «Дополнительно» is open (DSN-029, ADR-0232):
+  /// a group shows only its simple sections until its own switch is on;
+  /// switching it in one group does not open the others; remembered.
+  final ValueNotifier<Set<SettingsGroup>> advancedSettingsGroups =
+      ValueNotifier(const {});
 
   /// Continuous playback (UI-016): Up Next offers the next episode at the
   /// end of one. On by default.
@@ -1073,8 +1076,7 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.hideSpoilers) == 'true';
     dimWatched.value =
         await preferences.read(Preferences.dimWatched) != 'false';
-    showAdvancedSettings.value =
-        await preferences.read(Preferences.settingsAdvanced) == 'true';
+    await _loadAdvancedSettingsGroups();
     handoff.pauseOnTakeover.value =
         await preferences.read(Preferences.takeoverPause) != 'false';
     continuousPlayback.value =
@@ -1654,12 +1656,51 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  /// Reads the open «Дополнительно» groups. The old single switch
+  /// (UI-041) moves over once: 'true' opens every group, so nothing the
+  /// user saw disappears; 'false' or absent opens none (ADR-0232). Runs on
+  /// every start, so a value a phone of an older build hands over with the
+  /// new-device setup is moved too.
+  Future<void> _loadAdvancedSettingsGroups() async {
+    final names = SettingsGroup.values.asNameMap();
+    final stored = await preferences.read(Preferences.settingsAdvancedGroups);
+    var open = {for (final n in (stored ?? '').split(',')) ?names[n.trim()]};
+    final legacy = await preferences.read(Preferences.settingsAdvanced);
+    if (legacy != null) {
+      if (legacy == 'true') open = SettingsGroup.values.toSet();
+      await preferences.write(Preferences.settingsAdvanced, null);
+      await _writeAdvancedSettingsGroups(open);
+    }
+    advancedSettingsGroups.value = Set.unmodifiable(open);
+  }
+
+  Future<void> _writeAdvancedSettingsGroups(Set<SettingsGroup> open) =>
+      preferences.write(
+        Preferences.settingsAdvancedGroups,
+        open.isEmpty
+            ? null
+            : [
+                for (final g in SettingsGroup.values)
+                  if (open.contains(g)) g.name,
+              ].join(','),
+      );
+
+  /// Opens or closes «Дополнительно» of one Settings group; the others
+  /// stay as they are (ADR-0232).
+  Future<void> setAdvancedSettings(SettingsGroup group, bool open) async {
+    final next = {...advancedSettingsGroups.value};
+    open ? next.add(group) : next.remove(group);
+    advancedSettingsGroups.value = Set.unmodifiable(next);
+    await _writeAdvancedSettingsGroups(next);
+  }
+
+  /// Opens or closes «Дополнительно» in every group at once (what the old
+  /// single switch did): for tests and the developer paths that need every
+  /// rare section on screen.
   Future<void> setShowAdvancedSettings(bool value) async {
-    showAdvancedSettings.value = value;
-    await preferences.write(
-      Preferences.settingsAdvanced,
-      value ? 'true' : null,
-    );
+    final next = value ? SettingsGroup.values.toSet() : <SettingsGroup>{};
+    advancedSettingsGroups.value = Set.unmodifiable(next);
+    await _writeAdvancedSettingsGroups(next);
   }
 
   Future<void> setHideSpoilers(bool value) async {
@@ -2097,7 +2138,7 @@ class AppServices extends ChangeNotifier {
     dimWatched.dispose();
     watchedTitles.dispose();
     watchedEpisodes.dispose();
-    showAdvancedSettings.dispose();
+    advancedSettingsGroups.dispose();
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
     lyricsOnline.dispose();

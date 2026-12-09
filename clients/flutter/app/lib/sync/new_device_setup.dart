@@ -64,6 +64,8 @@ final Set<String> setupSettingKeys = {
   Preferences.twitchChatPauseAnimations,
   Preferences.hideSpoilers,
   Preferences.dimWatched,
+  Preferences.settingsAdvancedGroups,
+  // An older phone still sends the single switch; moved on next start.
   Preferences.settingsAdvanced,
   Preferences.browserShowFileNames,
   Preferences.sshRsaKeys,
