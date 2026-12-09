@@ -54,6 +54,7 @@ import '../trailers/trailer_controller.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import '../widgets/liquid_tabs.dart';
 import '../widgets/watched_art.dart';
 import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
@@ -734,7 +735,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                   child: SeasonTabs(
                     children: [
                       for (final s in seasons)
-                        ShowChip(
+                        LiquidTab(
                           key: ValueKey('show-season-$s'),
                           focusNode: s == season ? _seasonNode : null,
                           label: _seasonLabel(l, eps.order, s),
