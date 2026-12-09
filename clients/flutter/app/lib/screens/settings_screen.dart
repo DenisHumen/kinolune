@@ -72,6 +72,7 @@ import 'twitch/twitch_play.dart' show showTwitchSignIn;
 import 'twitch/twitch_widgets.dart' show TwitchAccountAvatar;
 import 'ui_sounds_settings.dart';
 import '../twitch/twitch_service.dart' show TwitchService;
+import '../services/settings_group.dart';
 import '../widgets/k_overlays.dart';
 
 export '../services/settings_group.dart' show SettingsGroup;
@@ -646,44 +647,47 @@ class _GroupBody extends StatelessWidget {
           child: SettingsAdvancedScope(
             open: more,
             child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (header) ...[
-                Semantics(
-                  header: true,
-                  child: Text(
-                    group.title(l),
-                    key: const ValueKey('settings-group-title'),
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(group.subtitle(l), style: theme.textTheme.bodyMedium),
-                SizedBox(height: d.isTv ? 14 : 18),
-              ],
-              for (final (i, e) in basic)
-                KeyedSubtree(key: ValueKey(i), child: e.child),
-              if (hidden.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
-                  child: PaGlass(
-                    borderRadius: BorderRadius.circular(d.panelRadius * .75),
-                    padding: const EdgeInsets.all(6),
-                    child: SettingsSwitchTile(
-                      key: const ValueKey('settings-advanced'),
-                      icon: Icons.tune,
-                      title: l.settingsGroupMore,
-                      subtitle: l.settingsGroupMoreSubtitle(hidden.join(', ')),
-                      value: more,
-                      onChanged: (v) => services.setAdvancedSettings(group, v),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (header) ...[
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      group.title(l),
+                      key: const ValueKey('settings-group-title'),
+                      style: theme.textTheme.headlineMedium,
                     ),
                   ),
-                ),
-              if (more)
-                for (final (i, e) in rare)
+                  const SizedBox(height: 4),
+                  Text(group.subtitle(l), style: theme.textTheme.bodyMedium),
+                  SizedBox(height: d.isTv ? 14 : 18),
+                ],
+                for (final (i, e) in basic)
                   KeyedSubtree(key: ValueKey(i), child: e.child),
-            ],
-          ),
+                if (hidden.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: d.isTv ? 18 : 24),
+                    child: PaGlass(
+                      borderRadius: BorderRadius.circular(d.panelRadius * .75),
+                      padding: const EdgeInsets.all(6),
+                      child: SettingsSwitchTile(
+                        key: const ValueKey('settings-advanced'),
+                        icon: Icons.tune,
+                        title: l.settingsGroupMore,
+                        subtitle: l.settingsGroupMoreSubtitle(
+                          hidden.join(', '),
+                        ),
+                        value: more,
+                        onChanged: (v) =>
+                            services.setAdvancedSettings(group, v),
+                      ),
+                    ),
+                  ),
+                if (more)
+                  for (final (i, e) in rare)
+                    KeyedSubtree(key: ValueKey(i), child: e.child),
+              ],
+            ),
           ),
         );
       },

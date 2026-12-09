@@ -1618,10 +1618,7 @@ class AppServices extends ChangeNotifier {
   Future<void> _loadAdvancedSettingsGroups() async {
     final names = SettingsGroup.values.asNameMap();
     final stored = await preferences.read(Preferences.settingsAdvancedGroups);
-    var open = {
-      for (final n in (stored ?? '').split(','))
-        if (names[n.trim()] case final g?) g,
-    };
+    var open = {for (final n in (stored ?? '').split(',')) ?names[n.trim()]};
     final legacy = await preferences.read(Preferences.settingsAdvanced);
     if (legacy != null) {
       if (legacy == 'true') open = SettingsGroup.values.toSet();

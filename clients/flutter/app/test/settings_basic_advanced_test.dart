@@ -293,6 +293,9 @@ void main() {
     await _tapSwitch(t);
     expect(_section('music'), findsOneWidget);
     expect(s.advancedSettingsGroups.value, {SettingsGroup.playback});
+    // The bar scrolled away with the switch: back to the top first.
+    await t.ensureVisible(find.byTooltip(_en.commonBack));
+    await settle(t, 3);
     await t.tap(find.byTooltip(_en.commonBack));
     await settle(t, 10);
     expect(find.byType(SettingsGroupScreen), findsNothing);
