@@ -109,10 +109,7 @@ class _KItemPreviewState extends State<KItemPreview> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // DSN-037: stills of the title, if the device has two or more.
-          PreviewStillsStrip(
-            item: item,
-            withBackdrop: !widget.backdropShown,
-          ),
+          PreviewStillsStrip(item: item, withBackdrop: !widget.backdropShown),
           Text(
             item.title,
             maxLines: 2,

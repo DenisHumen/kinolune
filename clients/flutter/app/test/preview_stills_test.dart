@@ -128,7 +128,10 @@ void main() {
     final show = (await library.shows().first).first;
     final stills = await loadPreviewStills(library, show, withBackdrop: false);
     expect(stills, isNotEmpty);
-    expect(stills.whereType<PreviewArt>().any((a) => a.seed == show.id), isFalse);
+    expect(
+      stills.whereType<PreviewArt>().any((a) => a.seed == show.id),
+      isFalse,
+    );
     final movie = await loadPreviewStills(
       library,
       _movie(),
