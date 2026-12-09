@@ -53,6 +53,11 @@ class HomeScreen extends StatefulWidget {
   final ValueChanged<int>? onOpenSection;
 
   /// Extra Continue entries from outside the library (Twitch VODs, later).
+  ///
+  /// Called once per library (Home keeps one Continue subscription for the
+  /// hero and the row, not one per build of the row), so every source must
+  /// return a reactive stream that emits again when its entries change or
+  /// it is switched on/off; a one-shot snapshot would go stale.
   final List<ContinueSource> Function()? continueSources;
 
   @override
@@ -233,7 +238,7 @@ class _HomeScreenState extends State<HomeScreen> {
         : (shows.isNotEmpty ? shows.first : null);
     final feed = _feed;
     final books = Services.of(context).audiobooks;
-    return ListView(
+    final list = ListView(
       key: const ValueKey('home-list'),
       padding: EdgeInsets.only(bottom: d.pageInsets.bottom + 24),
       clipBehavior: Clip.none,
@@ -242,7 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ListenableBuilder(
             listenable: Listenable.merge([_featured, _continue]),
             builder: (context, _) => _Hero(
-              pick: _featured.value ?? _defaultPick(initial),
+              pick: _currentPick(initial),
               mainAction: _mainAction,
             ),
           )
@@ -394,6 +399,10 @@ class _HomeScreenState extends State<HomeScreen> {
         const _SourcesRow(key: ValueKey('home-sources')),
       ],
     );
+    // Phone: the profile, Downloads and network buttons float over the
+    // top right corner of Home (shell); a row's header and its «Все»
+    // scrolled up under them fade out instead of hiding behind them.
+    return d.isPhone ? _PhoneTopFade(child: list) : list;
   }
 
   void _featureItem(LibraryItem item, bool focused) =>
@@ -407,6 +416,110 @@ class _HomeScreenState extends State<HomeScreen> {
       if (item != null) return _HeroPick(e.show ?? item, resume: e);
     }
     return _HeroPick(initial);
+  }
+
+  /// The hero's pick against the current Continue row: a focused title
+  /// remembers only *which* title it is; its saved position always comes
+  /// from the row. So after watching more the hero resumes from the new
+  /// position, a finished title plays from the start again, and a title
+  /// focused in any row (Recently Added, Movies, a genre…) that has a
+  /// saved position offers «Продолжить» (DSN-028 №1).
+  _HeroPick _currentPick(LibraryItem initial) {
+    final pick = _featured.value;
+    if (pick == null) return _defaultPick(initial);
+    if (pick.next != null) return pick;
+    final entry = _resumeFor(pick);
+    if (identical(entry, pick.resume)) return pick;
+    return _HeroPick(pick.item, resume: entry);
+  }
+
+  /// The fresh Continue entry of [pick]: the same entry if it is still in
+  /// the row, else one of the same title (or of the show's episode).
+  ContinueEntry? _resumeFor(_HeroPick pick) {
+    final entries = [
+      for (final e in _continue.value)
+        if (e.item != null) e,
+    ];
+    final id = pick.resume?.id;
+    if (id != null) {
+      for (final e in entries) {
+        if (e.id == id) return e;
+      }
+    }
+    for (final e in entries) {
+      if (e.item!.id == pick.item.id || e.show?.id == pick.item.id) return e;
+    }
+    return null;
+  }
+}
+
+/// Phone: the page fades out at the top, under the shell's floating
+/// buttons (profile, Downloads, network), once the page is scrolled: a row
+/// header and its «Все» link do not slide behind them half-visible. At the
+/// top of the page the hero is untouched.
+class _PhoneTopFade extends StatefulWidget {
+  const _PhoneTopFade({required this.child});
+
+  final Widget child;
+
+  /// The band under the buttons (they sit 4 px below the status bar and
+  /// are 48 px tall) and the ramp below it.
+  static const _band = 40.0, _ramp = 24.0;
+
+  /// Scrolled this far the fade is at full strength.
+  static const _fullAt = 96.0;
+
+  @override
+  State<_PhoneTopFade> createState() => _PhoneTopFadeState();
+}
+
+class _PhoneTopFadeState extends State<_PhoneTopFade> {
+  final _strength = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _strength.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+      _strength.value = (n.metrics.pixels / _PhoneTopFade._fullAt).clamp(
+        0.0,
+        1.0,
+      );
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: ValueListenableBuilder<double>(
+        valueListenable: _strength,
+        child: widget.child,
+        builder: (context, s, child) => ShaderMask(
+          key: const ValueKey('home-top-fade'),
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) {
+            final h = r.height <= 0 ? 1.0 : r.height;
+            final a = ((top + _PhoneTopFade._band) / h).clamp(0.0, 1.0);
+            final b = ((top + _PhoneTopFade._band + _PhoneTopFade._ramp) / h)
+                .clamp(a, 1.0);
+            final faded = KColors.onArt.withValues(alpha: 1 - s);
+            return LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [faded, faded, KColors.onArt, KColors.onArt],
+              stops: [0, a, b, 1],
+            ).createShader(r);
+          },
+          child: child,
+        ),
+      ),
+    );
   }
 }
 

@@ -7,6 +7,7 @@
 // Home leads to adding a source. TV: the remote starts in the menu and Down
 // lands on the main action (also test/a11y_focus_test.dart).
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
@@ -52,6 +53,122 @@ void main() {
     await settle(t, 6);
     final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
     expect(player.request.startPositionMs, progress.positionMs);
+    await _end(t);
+  });
+
+  // Review of #748: a title the user pointed at keeps no stale position —
+  // the hero always resumes from the Continue row as it is now.
+  testWidgets('the hero follows the saved position of a pointed title', (
+    t,
+  ) async {
+    setSurface(t, _desktop);
+    final s = await demoServices();
+    final library = s.library as FakeLibrary;
+    await t.pumpWidget(testApp(s));
+    await settle(t, 6);
+    final card = _key('continue-movie-the-quiet-orbit');
+    await scrollHomeTo(t, card);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(t.getCenter(card));
+    await settle(t, 4);
+    await mouse.moveTo(Offset.zero);
+
+    // Watched further (on another device, or in the player and back).
+    final old = (await library.progress('movie-the-quiet-orbit'))!;
+    final newer = Progress(
+      itemId: old.itemId,
+      positionMs: old.positionMs + 1800000,
+      durationMs: old.durationMs,
+      updatedAt: DateTime(2031),
+    );
+    await library.saveProgress(newer);
+    await settle(t, 4);
+    final list = t.state<ScrollableState>(
+      find
+          .descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable))
+          .first,
+    );
+    list.position.jumpTo(0);
+    await settle(t, 4);
+    expect(_inHero(find.text('Resume')), findsOneWidget);
+    await t.tap(_key('home-hero-play'));
+    await settle(t, 6);
+    final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
+    expect(player.request.startPositionMs, newer.positionMs);
+    Navigator.of(t.element(find.byType(PlayerScreen))).pop();
+    await settle(t, 6);
+
+    // Finished: the hero plays it from the start, not from the middle.
+    await library.saveProgress(
+      Progress(
+        itemId: old.itemId,
+        positionMs: old.durationMs,
+        durationMs: old.durationMs,
+        updatedAt: DateTime(2032),
+        watched: true,
+      ),
+    );
+    await settle(t, 6);
+    expect(_inHero(find.text('The Quiet Orbit')), findsOneWidget);
+    expect(_inHero(find.text('Resume')), findsNothing);
+    expect(_inHero(find.text('Play')), findsOneWidget);
+    expect(_inHero(find.byType(KProgressBar)), findsNothing);
+    await _end(t);
+  });
+
+  testWidgets('a title with a saved position resumes from any row', (t) async {
+    setSurface(t, _desktop);
+    final s = await demoServices();
+    final library = s.library as FakeLibrary;
+    await t.pumpWidget(testApp(s));
+    await settle(t, 6);
+    const id = 'movie-harbor-lights';
+    await library.saveProgress(
+      Progress(
+        itemId: id,
+        positionMs: 1200000,
+        durationMs: 6000000,
+        // The oldest entry: not what the hero starts on.
+        updatedAt: DateTime(2000),
+      ),
+    );
+    await settle(t, 4);
+    final movies = _key('home-row-movies');
+    await scrollHomeTo(t, movies);
+    expect(_inHero(find.text('Harbor Lights')), findsNothing);
+    final card = find
+        .descendant(
+          of: movies,
+          matching: find.widgetWithText(PosterCard, 'Harbor Lights'),
+        )
+        .first;
+    await t.scrollUntilVisible(
+      card,
+      200,
+      scrollable: find
+          .descendant(of: movies, matching: find.byType(Scrollable))
+          .first,
+    );
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(t.getCenter(card));
+    await settle(t, 4);
+    await mouse.moveTo(Offset.zero);
+    t.state<ScrollableState>(
+      find
+          .descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable))
+          .first,
+    ).position.jumpTo(0);
+    await settle(t, 4);
+    expect(_inHero(find.text('Harbor Lights')), findsOneWidget);
+    expect(_inHero(find.text('Resume')), findsOneWidget);
+    await t.tap(_key('home-hero-play'));
+    await settle(t, 6);
+    final player = t.widget<PlayerScreen>(find.byType(PlayerScreen));
+    expect(player.request.startPositionMs, 1200000);
     await _end(t);
   });
 

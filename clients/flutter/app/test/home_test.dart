@@ -73,13 +73,15 @@ void main() {
     expect(identical(t.state(find.byType(HomeScreen)), state), isTrue);
   });
 
-  // QA-006: Home builds the Continue row again (its place in the list
-  // moves when the hero appears; scrolling); each build subscribes anew.
-  // The row's Twitch source was one single-subscription stream per Home:
-  // "Stream has already been listened to" and an error box instead of the
-  // row.
-  testWidgets('the Continue row subscribes again without errors', (t) async {
+  // QA-006, DSN-030: Home keeps ONE Continue subscription (per library)
+  // for the hero and the row. The row leaves and re-enters the list while
+  // scrolling and must not subscribe again: the Twitch source is a
+  // single-subscription stream per Home ("Stream has already been listened
+  // to" and an error box instead of the row). Scrolled away and back, the
+  // row and the hero still follow that one stream.
+  testWidgets('one Continue stream feeds the row and the hero', (t) async {
     final s = await twitchServices();
+    final library = s.library as FakeLibrary;
     // Tall enough for the Continue row under the hero and «Сейчас в
     // эфире» (TWI-046).
     setSurface(t, const Size(1280, 1100));
@@ -92,6 +94,21 @@ void main() {
     await settle(t, 4);
     expect(t.takeException(), isNull);
     expect(find.byKey(const ValueKey('home-continue')), findsOneWidget);
+    final hero = find.byKey(const ValueKey('home-hero'));
+    expect(
+      find.descendant(of: hero, matching: find.text('Harbor Lights')),
+      findsNothing,
+    );
+
+    // A newer position: the row and the hero both move to it.
+    await library.saveProgress(_progress('movie-harbor-lights', .3));
+    await settle(t, 4);
+    expect(t.takeException(), isNull);
+    expect(_continue('movie-harbor-lights'), findsOneWidget);
+    expect(
+      find.descendant(of: hero, matching: find.text('Harbor Lights')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Up Next offers the episode after a finished one', (t) async {
