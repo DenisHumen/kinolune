@@ -650,6 +650,13 @@ class _ContinueRow extends StatelessWidget {
           final item = e.item;
           final remaining = formatRemaining(l, e.progress);
           final vod = e.kind == ContinueKind.twitchVod;
+          // A VOD known only by its position, or titled as its channel,
+          // is «Запись Twitch»: the channel's name is on the still.
+          final vodTitle = !vod
+              ? null
+              : (e.title.isEmpty || e.title == e.channelName)
+              ? l.homeBadgeTwitchVod
+              : e.title;
           return LandscapeCard(
             key: ValueKey('continue-${e.id}'),
             width: d.landscapeWidth,
@@ -658,10 +665,7 @@ class _ContinueRow extends StatelessWidget {
             art: vod && (e.imageUrl ?? '').isEmpty
                 ? ContinueVodArt(entry: e)
                 : null,
-            // A VOD without a title would repeat its channel's name.
-            title: vod && e.title == e.channelName
-                ? l.homeBadgeTwitchVod
-                : e.title,
+            title: vodTitle ?? e.title,
             subtitle: switch (e.kind) {
               ContinueKind.episode when item != null =>
                 '${episodeCode(l, item)} · $remaining',
@@ -671,7 +675,10 @@ class _ContinueRow extends StatelessWidget {
               _ => remaining,
             },
             badge: vod
-                ? (e.channelName ?? l.homeBadgeTwitchVod)
+                ? (e.channelName ??
+                      (vodTitle == l.homeBadgeTwitchVod
+                          ? null
+                          : l.homeBadgeTwitchVod))
                 : _kindBadge(l, e.kind),
             badgeLeading: vod && e.channelName != null
                 ? ContinueVodAvatar(
