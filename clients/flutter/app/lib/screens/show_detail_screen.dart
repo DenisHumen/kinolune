@@ -600,8 +600,6 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: CustomScrollView(
-          // DSN-040: the hero's backdrop runs on under the sidebar.
-          clipBehavior: Clip.none,
           // BUG-019: a screen of episodes ahead is built before it scrolls
           // in, so a wheel flick or the D-pad never meets an empty row.
           scrollCacheExtent: const ScrollCacheExtent.viewport(1),

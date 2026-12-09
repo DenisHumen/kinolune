@@ -114,6 +114,9 @@ class AppShellState extends State<AppShell> {
   final _navKeys = {
     for (final s in Section.values) s: GlobalKey<NavigatorState>(),
   };
+
+  /// DSN-040: the heroes' art drawn under the sidebar or rail.
+  final _bleedHost = ShellBleedHost();
   late final _observers = {
     // A push from a link can land after the shell is gone (UI-022).
     for (final s in Section.values)
@@ -430,6 +433,7 @@ class AppShellState extends State<AppShell> {
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();
+    _bleedHost.dispose();
     for (final f in _menuFocus.values) {
       f.dispose();
     }
@@ -466,14 +470,10 @@ class AppShellState extends State<AppShell> {
 
   /// The navigator of [s]; Settings and Search behind their locks
   /// (UI-015): a locked section builds none of its pages.
-  ///
-  /// DSN-040: with a floating sidebar or rail ([bleed]) the pages are not
-  /// clipped to their box, so a hero's art runs on under the glass panel.
-  Widget _sectionNavigator(Section s, {bool bleed = false}) {
+  Widget _sectionNavigator(Section s) {
     final nav = HeroControllerScope.none(
       child: Navigator(
         key: _navKeys[s],
-        clipBehavior: bleed ? Clip.none : Clip.hardEdge,
         observers: [_observers[s]!],
         routeDirectionalTraversalEdgeBehavior:
             TraversalEdgeBehavior.parentScope,
@@ -596,10 +596,7 @@ class AppShellState extends State<AppShell> {
             // BUG-015: an inactive section is out of the semantics tree.
             child: HiddenSemantics(
               hidden: s != _section,
-              child: _sectionNavigator(
-                s,
-                bleed: layout == NavLayout.sidebar || layout == NavLayout.rail,
-              ),
+              child: _sectionNavigator(s),
             ),
           ),
       ],
@@ -1122,9 +1119,13 @@ class _SidebarLayout extends StatelessWidget {
           Expanded(
             child: ShellBleed(
               start: width + 12,
+              host: shell._bleedHost,
               child: Stack(
+                // The heroes' art under the panel lies past the page.
+                clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(child: content),
+                  ShellBleedLayer(host: shell._bleedHost, start: width + 12),
                   const _StatusBarScrim(),
                   // DIST-032: Wi-Fi and network, top right of Home.
                   if (shell.section == Section.home && !shell._nestedCanPop)
@@ -1291,9 +1292,13 @@ class _RailLayout extends StatelessWidget {
           Expanded(
             child: ShellBleed(
               start: 84 + 10,
+              host: shell._bleedHost,
               child: Stack(
+                // The heroes' art under the panel lies past the page.
+                clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(child: content),
+                  ShellBleedLayer(host: shell._bleedHost, start: 84 + 10),
                   const _StatusBarScrim(),
                   // DIST-032: Wi-Fi and network, top right of Home.
                   if (shell.section == Section.home && !shell._nestedCanPop)

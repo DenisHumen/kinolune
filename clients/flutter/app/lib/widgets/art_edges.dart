@@ -44,6 +44,21 @@ class ArtEdges {
   /// Measures [rgba] ([ui.ImageByteFormat.rawStraightRgba]) of a [width]
   /// × [height] picture. Pure: runs in an isolate.
   static ArtEdges measure(Uint8List rgba, int width, int height) {
+    // The average of the opaque pixels (a transparent margin is not
+    // black).
+    var r = 0.0, g = 0.0, b = 0.0, opaque = 0;
+    final pixels = width * height;
+    for (var p = 0; p < pixels; p++) {
+      if (rgba[p * 4 + 3] < 16) continue;
+      r += rgba[p * 4];
+      g += rgba[p * 4 + 1];
+      b += rgba[p * 4 + 2];
+      opaque++;
+    }
+    final mean = opaque == 0
+        ? _rgb(0, 0, 0)
+        : _rgb(r / opaque, g / opaque, b / opaque);
+    final ambient = PaAccent.muted(PaAccent.dominant(rgba) ?? mean);
     final cols = math.max(1, (width * kArtEdgeShare).round());
     List<Color> side(bool left) {
       final out = <Color>[];
@@ -60,37 +75,29 @@ class ArtEdges {
         }
         out.add(n == 0 ? Colors.transparent : _rgb(r / n, g / n, b / n));
       }
-      return _smooth(out, math.max(1, height ~/ 12));
+      return _smooth(out, math.max(1, height ~/ 12), ambient);
     }
 
-    var r = 0.0, g = 0.0, b = 0.0;
-    final pixels = width * height;
-    for (var p = 0; p < pixels; p++) {
-      r += rgba[p * 4];
-      g += rgba[p * 4 + 1];
-      b += rgba[p * 4 + 2];
-    }
-    final mean = pixels == 0
-        ? Colors.transparent
-        : _rgb(r / pixels, g / pixels, b / pixels);
-    final ambient = PaAccent.muted(PaAccent.dominant(rgba) ?? mean);
     return ArtEdges(start: side(true), end: side(false), ambient: ambient);
   }
 
   /// [c] averaged with its neighbours within [radius] rows (a soft
-  /// vertical blur, so the extension carries no row seams).
-  static List<Color> _smooth(List<Color> c, int radius) => [
+  /// vertical blur, so the extension carries no row seams). Transparent
+  /// rows (a PNG's empty margin) are left out; where all are, [fallback].
+  static List<Color> _smooth(List<Color> c, int radius, Color fallback) => [
     for (var i = 0; i < c.length; i++)
       () {
         var r = 0.0, g = 0.0, b = 0.0, n = 0;
         for (var k = i - radius; k <= i + radius; k++) {
-          if (k < 0 || k >= c.length) continue;
+          if (k < 0 || k >= c.length || c[k].a == 0) continue;
           r += c[k].r;
           g += c[k].g;
           b += c[k].b;
           n++;
         }
-        return Color.from(alpha: 1, red: r / n, green: g / n, blue: b / n);
+        return n == 0
+            ? fallback
+            : Color.from(alpha: 1, red: r / n, green: g / n, blue: b / n);
       }(),
   ];
 
@@ -115,22 +122,25 @@ class ArtEdges {
 
 /// [ArtEdges] of pictures by key (their URL), computed once.
 abstract final class ArtEdgesCache {
-  static final _done = <String, ArtEdges?>{};
+  static final _done = <String, ArtEdges>{};
   static final _pending = <String, Future<ArtEdges?>>{};
 
   /// At most this many pictures are remembered.
   static const int size = 64;
 
-  /// The edges of [key] when already measured (null: not yet, or the
-  /// picture failed).
+  /// The edges of [key] when already measured (null: not yet).
   static ArtEdges? peek(String key) => _done[key];
 
   /// Measures [image] (decoded small) under [key] once; later calls get
-  /// the same result.
+  /// the same result. A failed measure is not remembered: the next call
+  /// tries again (a network hiccup does not leave the hero without its
+  /// extension for the session).
   static Future<ArtEdges?> load(String key, ImageProvider image) {
-    if (_done.containsKey(key)) return Future.value(_done[key]);
+    final known = _done[key];
+    if (known != null) return Future.value(known);
     return _pending[key] ??= _measure(image).then((e) {
       _pending.remove(key);
+      if (e == null) return null;
       _done[key] = e;
       while (_done.length > size) {
         _done.remove(_done.keys.first);
@@ -164,10 +174,14 @@ abstract final class ArtEdgesCache {
         try {
           final img = info.image;
           final w = img.width, h = img.height;
-          final data = await img.toByteData(
-            format: ui.ImageByteFormat.rawStraightRgba,
-          );
-          info.dispose();
+          final ByteData? data;
+          try {
+            data = await img.toByteData(
+              format: ui.ImageByteFormat.rawStraightRgba,
+            );
+          } finally {
+            info.dispose();
+          }
           if (data == null || w == 0 || h == 0) return finish(null);
           final bytes = data.buffer.asUint8List(
             data.offsetInBytes,

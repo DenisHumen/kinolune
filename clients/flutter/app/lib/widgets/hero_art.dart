@@ -32,6 +32,18 @@ const kHeroWideAspect = 1.4;
 /// three times wider than tall there), and is continued on 21:9 and wider.
 const kHeroMaxZoom = 1.7;
 
+/// A backdrop that still misses at most this share of the hero's width at
+/// [kHeroMaxZoom] is zoomed a little more to cover it (a maximised 16:9
+/// window with a taskbar): a thin extension is not worth it.
+const kHeroCoverGap = .1;
+
+/// A fading side of a picture is at most this share of its width…
+const kHeroFeatherShare = .28;
+
+/// …and at most this many times the gap it fades into: a picture that
+/// misses the hero by a little loses only a little of its side.
+const kHeroFeatherPerGap = 1.5;
+
 /// A poster is shown almost whole: zoomed this much at most.
 const kHeroNarrowMaxZoom = 1.08;
 
@@ -78,7 +90,8 @@ String? pickBackdrop(List<ArtCandidate> candidates, double viewportAspect) {
 }
 
 /// The rectangle a picture of [aspect] takes in a hero of [box]: covering
-/// it when zooming at most [maxZoom] over the height allows, else as tall
+/// it when zooming at most [maxZoom] over the height allows (or when what
+/// would stay uncovered is at most [coverGap] of the width), else as tall
 /// as allowed and placed by [alignX] (the rest is the extension).
 Rect heroArtRect(
   Size box,
@@ -86,11 +99,14 @@ Rect heroArtRect(
   double maxZoom = kHeroMaxZoom,
   double alignX = kHeroArtAlignX,
   double alignY = kHeroArtAlignY,
+  double coverGap = kHeroCoverGap,
 }) {
   final w = box.width, h = box.height;
   if (w <= 0 || h <= 0 || aspect <= 0) return Offset.zero & box;
   final cover = math.max(w / aspect, h);
-  final height = math.min(cover, h * maxZoom);
+  var allowed = h * maxZoom;
+  if (w - allowed * aspect <= w * coverGap) allowed = math.max(allowed, cover);
+  final height = math.min(cover, allowed);
   final width = height * aspect;
   final top = (h - height) * (alignY + 1) / 2;
   // Covering: centred across (the crop is even on both sides).
@@ -98,6 +114,17 @@ Rect heroArtRect(
       ? (w - width) / 2
       : (w - width) * (alignX + 1) / 2;
   return Rect.fromLTWH(left, top, width, height);
+}
+
+/// How wide the fading start and end sides of a picture standing in
+/// [rect] of a hero of [box] are (0: that side touches the hero's edge):
+/// [kHeroFeatherShare] of the picture, but no more than
+/// [kHeroFeatherPerGap] times the gap on that side.
+({double start, double end}) heroFeather(Rect rect, Size box) {
+  double side(double gap) => gap <= .5
+      ? 0
+      : math.min(rect.width * kHeroFeatherShare, gap * kHeroFeatherPerGap);
+  return (start: side(rect.left), end: side(box.width - rect.right));
 }
 
 /// The art of a hero for [backdropUrl] (or the backdrop of [backdrops]
@@ -132,16 +159,29 @@ class HeroArt extends StatelessWidget {
         final aspect = c.maxHeight > 0 && c.maxHeight.isFinite
             ? c.maxWidth / c.maxHeight
             : 16 / 9;
-        final backdrop = pickBackdrop([
-          if (main != null) ArtCandidate(main),
-          ...backdrops,
-        ], aspect);
+        final candidates = [if (main != null) ArtCandidate(main), ...backdrops];
+        final backdrop = pickBackdrop(candidates, aspect);
+        double aspectOf(String url) => candidates
+            .firstWhere((c) => c.url == url, orElse: () => ArtCandidate(url))
+            .aspect;
         final url = backdrop ?? poster;
         // Demo art and no art at all: as before.
         if (url == null || url.startsWith(kDemoArtScheme)) {
           return Artwork(url: url, seed: seed, style: ArtStyle.backdrop);
         }
-        final width = decodeWidth(context, c.maxWidth);
+        // Decoded as wide as the picture will stand (a poster on a wide
+        // hero is far narrower than the hero), by its expected shape — a
+        // backdrop of unknown size may be as wide as 2.4:1.
+        final box = c.biggest;
+        final shown = box.width.isFinite && box.height.isFinite
+            ? backdrop == null
+                  ? heroArtRect(box, 2 / 3, maxZoom: kHeroNarrowMaxZoom).width
+                  : math.min(
+                      box.width,
+                      heroArtRect(box, math.max(aspectOf(backdrop), 2.4)).width,
+                    )
+            : c.maxWidth;
+        final width = decodeWidth(context, shown);
         final provider =
             providerOf?.call(url, width) ?? artworkProvider(url, width: width);
         // The edges are measured on the same file, decoded small.
@@ -233,6 +273,8 @@ class _WideArtState extends State<_WideArt> {
     if (known != null || _measuring) return known;
     _measuring = true;
     ArtEdgesCache.load(widget.url, widget.source).then((e) {
+      // A failed measure is tried again at the next build.
+      _measuring = false;
       if (mounted && e != null) setState(() => _edges = e);
     });
     return null;
@@ -268,12 +310,17 @@ class _WideArtState extends State<_WideArt> {
               ? kHeroMaxZoom
               : kHeroNarrowMaxZoom,
         );
-        final start = rect.left > .5;
-        final end = rect.right < box.width - .5;
+        final feather = heroFeather(rect, box);
+        final start = feather.start > 0;
+        final end = feather.end > 0;
         final picture = Positioned.fromRect(
           rect: rect,
           child: start || end
-              ? _Feathered(start: start, end: end, child: image())
+              ? _Feathered(
+                  start: feather.start / rect.width,
+                  end: feather.end / rect.width,
+                  child: image(),
+                )
               : image(),
         );
         if (!start && !end) {
@@ -299,6 +346,8 @@ class _WideArtState extends State<_WideArt> {
                         painter: HeroExtensionPainter(
                           edges: edges,
                           picture: rect,
+                          featherStart: feather.start,
+                          featherEnd: feather.end,
                           page: KColors.bgBase,
                         ),
                       ),
@@ -312,7 +361,8 @@ class _WideArtState extends State<_WideArt> {
   }
 }
 
-/// [child] with its [start] and [end] sides fading out.
+/// [child] with its start and end sides fading out over [start] and
+/// [end] of its width (0: no fade).
 class _Feathered extends StatelessWidget {
   const _Feathered({
     required this.start,
@@ -320,12 +370,9 @@ class _Feathered extends StatelessWidget {
     required this.child,
   });
 
-  final bool start;
-  final bool end;
+  final double start;
+  final double end;
   final Widget child;
-
-  /// Share of the picture's width each fading side takes.
-  static const share = .28;
 
   @override
   Widget build(BuildContext context) => ShaderMask(
@@ -338,12 +385,12 @@ class _Feathered extends StatelessWidget {
       const at = [0.0, .2, .4, .6, .8, 1.0];
       final colours = <Color>[], stops = <double>[];
       for (var i = 0; i < ease.length; i++) {
-        colours.add(start ? opaque.withValues(alpha: ease[i]) : opaque);
-        stops.add(share * at[i]);
+        colours.add(start > 0 ? opaque.withValues(alpha: ease[i]) : opaque);
+        stops.add(start * at[i]);
       }
       for (var i = ease.length - 1; i >= 0; i--) {
-        colours.add(end ? opaque.withValues(alpha: ease[i]) : opaque);
-        stops.add(1 - share * at[i]);
+        colours.add(end > 0 ? opaque.withValues(alpha: ease[i]) : opaque);
+        stops.add(1 - end * at[i]);
       }
       return LinearGradient(colors: colours, stops: stops).createShader(r);
     },
@@ -360,11 +407,17 @@ class HeroExtensionPainter extends CustomPainter {
     required this.edges,
     required this.picture,
     required this.page,
+    this.featherStart = 0,
+    this.featherEnd = 0,
   });
 
   final ArtEdges edges;
   final Rect picture;
   final Color page;
+
+  /// How far the picture's start and end sides fade (see [heroFeather]).
+  final double featherStart;
+  final double featherEnd;
 
   /// How far (a share of the picture's rows) the rows blend into each
   /// other at the hero's side.
@@ -376,14 +429,14 @@ class HeroExtensionPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = ambient);
     // Under the fading side of the picture the edge colour is full, so
     // the picture dissolves into its own colour.
-    final feather = picture.width * _Feathered.share;
     if (picture.left > 0) {
       _side(
         canvas,
         size,
         edges.start,
         ambient,
-        inner: picture.left + feather,
+        inner: picture.left + featherStart,
+        edge: picture.left,
         outer: 0,
       );
     }
@@ -393,7 +446,8 @@ class HeroExtensionPainter extends CustomPainter {
         size,
         edges.end,
         ambient,
-        inner: picture.right - feather,
+        inner: picture.right - featherEnd,
+        edge: picture.right,
         outer: size.width,
       );
     }
@@ -405,6 +459,7 @@ class HeroExtensionPainter extends CustomPainter {
     List<Color> rows,
     Color ambient, {
     required double inner,
+    required double edge,
     required double outer,
   }) {
     final n = rows.length;
@@ -412,9 +467,6 @@ class HeroExtensionPainter extends CustomPainter {
     // From the picture's side outwards: the edge colours row by row,
     // turning smoothly (rows blending into each other more and more) into
     // the ambient colour and the page.
-    final edge = inner < outer
-        ? math.min(inner + picture.width * _Feathered.share, outer)
-        : math.max(inner - picture.width * _Feathered.share, outer);
     const steps = [0.0, .12, .28, .5, .75, 1.0];
     final xs = [inner, for (final t in steps) edge + (outer - edge) * t];
     final mean = _mean(rows);
@@ -498,5 +550,9 @@ class HeroExtensionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(HeroExtensionPainter old) =>
-      old.edges != edges || old.picture != picture || old.page != page;
+      old.edges != edges ||
+      old.picture != picture ||
+      old.page != page ||
+      old.featherStart != featherStart ||
+      old.featherEnd != featherEnd;
 }

@@ -64,6 +64,11 @@ void main() {
   final heroes = <(String, FormFactor, Size)>[
     ('phone', FormFactor.phone, const Size(390, 340)),
     ('desktop', FormFactor.desktop, const Size(1280, 432)),
+    // A maximised 1080p window with a taskbar (1920×1032): Home's hero is
+    // 0.6 of the height; the backdrop is zoomed a little more to cover.
+    ('desktop_1080p', FormFactor.desktop, const Size(1920, 619)),
+    // 1440p (or 4K at 150 %): Home's hero at its 640 px cap is 4:1.
+    ('desktop_1440p', FormFactor.desktop, const Size(2560, 640)),
     ('desktop_21x9', FormFactor.desktop, const Size(1680, 432)),
     ('desktop_32x9', FormFactor.desktop, const Size(2560, 432)),
     ('tv', FormFactor.tv, const Size(960, 356)),
@@ -119,10 +124,11 @@ void main() {
   for (final (name, ff, size) in heroes) {
     for (final kind in ['wide', 'poster', 'none']) {
       // The placeholder looks the same everywhere: phone, desktop, TV.
-      if (kind == 'none' && name.contains('x9')) continue;
+      if (kind == 'none' && name.contains('_')) continue;
       testWidgets('$kind art on $name', (t) async {
         await shoot(t, kind, ff, size);
-        final extended = kind == 'poster' || name.contains('x9');
+        final extended =
+            kind == 'poster' || name.contains('x9') || name == 'desktop_1440p';
         expect(
           find.byKey(const ValueKey('hero-art-extended')),
           extended ? findsOneWidget : findsNothing,
@@ -152,9 +158,39 @@ void main() {
     // A poster stays almost whole.
     r = heroArtRect(const Size(1280, 432), 2 / 3, maxZoom: kHeroNarrowMaxZoom);
     expect(r.height, closeTo(432 * kHeroNarrowMaxZoom, .01));
+    // A maximised 1080p window (hero 1920×619): 1.7× would leave ~50 px;
+    // the picture is zoomed a little more and covers.
+    r = heroArtRect(const Size(1920, 619), 16 / 9);
+    expect(r.left, lessThanOrEqualTo(0));
+    expect(r.right, greaterThanOrEqualTo(1920));
+    expect(r.height, lessThan(619 * 1.8));
+    // 1440p (hero 2560×640, 4:1): a quarter would stay uncovered at 1.7×,
+    // too much to zoom away: the extension.
+    r = heroArtRect(const Size(2560, 640), 16 / 9);
+    expect(r.height, closeTo(640 * kHeroMaxZoom, .01));
+    expect(r.left, greaterThan(0));
+    expect(r.right, lessThan(2560));
     // A phone's hero is taller than wide: the backdrop covers, centred.
     r = heroArtRect(const Size(390, 340), 16 / 9);
     expect(r.left, closeTo((390 - r.width) / 2, .01));
+  });
+
+  test('a side fades over no more than its gap allows', () {
+    const box = Size(2560, 640);
+    final r = heroArtRect(box, 16 / 9);
+    final f = heroFeather(r, box);
+    final startGap = r.left, endGap = box.width - r.right;
+    // The narrow end side loses only a little of the picture…
+    expect(f.end, closeTo(endGap * kHeroFeatherPerGap, .01));
+    expect(f.end, lessThan(r.width * kHeroFeatherShare));
+    // …the wide start side at most its share.
+    expect(f.start, lessThanOrEqualTo(r.width * kHeroFeatherShare + .01));
+    expect(f.start, lessThanOrEqualTo(startGap * kHeroFeatherPerGap + .01));
+    // A covering picture does not fade at all.
+    const wide = Size(1280, 432);
+    final c = heroFeather(heroArtRect(wide, 16 / 9), wide);
+    expect(c.start, 0);
+    expect(c.end, 0);
   });
 
   test('the backdrop closest to the hero shape is picked', () {
@@ -193,6 +229,38 @@ void main() {
       expect(c.b, greaterThan(.9));
       expect(c.r, lessThan(.1));
     }
+  });
+
+  test('a transparent margin is not measured as black', () {
+    // 20×6: the top two rows transparent, the rest red.
+    const w = 20, h = 6;
+    final rgba = Uint8List(w * h * 4);
+    for (var y = 2; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final i = (y * w + x) * 4;
+        rgba[i] = 255;
+        rgba[i + 3] = 255;
+      }
+    }
+    final e = ArtEdges.measure(rgba, w, h);
+    for (final c in [...e.start, ...e.end]) {
+      // Red (the transparent rows take the picture's ambient red).
+      expect(c.a, 1);
+      expect(c.r, greaterThan(.5));
+      expect(c.g, lessThan(.3));
+    }
+  });
+
+  testWidgets('a failed measure is tried again', (t) async {
+    final broken = MemoryImage(Uint8List.fromList([1, 2, 3, 4]));
+    final a = await t.runAsync(() => ArtEdgesCache.load('bad', broken));
+    expect(a, isNull);
+    expect(ArtEdgesCache.peek('bad'), isNull);
+    final bytes = await t.runAsync(() => _png(160, 90));
+    final b = await t.runAsync(
+      () => ArtEdgesCache.load('bad', MemoryImage(bytes!)),
+    );
+    expect(b, isNotNull);
   });
 
   testWidgets('edges are measured once per picture', (t) async {

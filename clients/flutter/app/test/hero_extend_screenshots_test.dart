@@ -2,9 +2,10 @@
 //
 // Before/after screenshots of DSN-040: the hero of Home and the backdrop of
 // a movie page with a real picture (a 16:9 backdrop drawn here, no third
-// party art) on a phone (390×844), a 16:9 (1280×720), a 21:9 (1680×720)
-// and a 32:9 (2560×720) desktop and a TV (960×540 logical, 1920×1080
-// pixels), and a title with a poster only on the 16:9 desktop. The images
+// party art) on a phone (390×844), a 16:9 (1280×720), a 21:9 (1680×720),
+// a 32:9 (2560×720), a maximised 1080p (1920×1032) and a 1440p
+// (2560×1440) desktop and a TV (960×540 logical, 1920×1080 pixels), and a
+// title with a poster only on the 16:9 desktop. The images
 // go to $KINOLUNE_SCREENSHOTS_DIR when it is set
 // (docs/qa/redesign-2026-12-10/dsn-040/); without it the test is skipped
 // (hero_art_golden_test covers the behaviour):
@@ -143,6 +144,10 @@ void main() {
     ('desktop-16x9', FormFactor.desktop, const Size(1280, 720), 1),
     ('desktop-21x9', FormFactor.desktop, const Size(1680, 720), 1),
     ('desktop-32x9', FormFactor.desktop, const Size(2560, 720), 1),
+    // A maximised 1080p window with a taskbar, and 1440p (or 4K at
+    // 150 %): the most common desktops.
+    ('desktop-1080p', FormFactor.desktop, const Size(1920, 1032), 1),
+    ('desktop-1440p', FormFactor.desktop, const Size(2560, 1440), 1),
     ('tv', FormFactor.tv, const Size(960, 540), 2),
   ];
 

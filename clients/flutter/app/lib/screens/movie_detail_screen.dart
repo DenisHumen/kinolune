@@ -364,8 +364,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: CustomScrollView(
-          // DSN-040: the hero's backdrop runs on under the sidebar.
-          clipBehavior: Clip.none,
           slivers: [
             SliverToBoxAdapter(child: hero),
             if (cast.isNotEmpty)

@@ -380,8 +380,12 @@ class _DetailHeroState extends State<DetailHero> {
           start: -ShellBleed.startOf(context),
           end: 0,
           height: heroHeight,
+          // Drawn again by the shell in the strip under the panel.
           child: trailer == null
-              ? DetailBackdrop(item: widget.item)
+              ? ShellBleedArt(
+                  under: DetailBackdrop(item: widget.item, still: true),
+                  child: DetailBackdrop(item: widget.item),
+                )
               : ListenableBuilder(
                   listenable: trailer,
                   builder: (context, _) {
@@ -396,14 +400,21 @@ class _DetailHeroState extends State<DetailHero> {
                     );
                     // Phones and desktops: a tap on the banner opens the
                     // trailer (TVs: «вверх»).
-                    if (d.isTv || trailer.trailer == null) return backdrop;
-                    return GestureDetector(
-                      key: const ValueKey('trailer-banner-tap'),
-                      behavior: HitTestBehavior.opaque,
-                      // Screen readers use the «Трейлер» button.
-                      excludeFromSemantics: true,
-                      onTap: () => trailer.openFullScreen(context),
-                      child: backdrop,
+                    final banner = d.isTv || trailer.trailer == null
+                        ? backdrop
+                        : GestureDetector(
+                            key: const ValueKey('trailer-banner-tap'),
+                            behavior: HitTestBehavior.opaque,
+                            // Screen readers use the «Трейлер» button.
+                            excludeFromSemantics: true,
+                            onTap: () => trailer.openFullScreen(context),
+                            child: backdrop,
+                          );
+                    // The trailer's moving picture leaves the still one
+                    // there (the seam hides under the panel's edge).
+                    return ShellBleedArt(
+                      under: DetailBackdrop(item: widget.item, still: true),
+                      child: banner,
                     );
                   },
                 ),
@@ -494,10 +505,15 @@ class DetailBackdrop extends StatelessWidget {
     required this.item,
     this.moving = false,
     this.video,
+    this.still = false,
   });
   final LibraryItem item;
   final bool moving;
   final TrailerSurface? video;
+
+  /// The copy the shell draws under its panel (DSN-040): the picture
+  /// alone, never moving.
+  final bool still;
 
   @override
   Widget build(BuildContext context) {
@@ -530,7 +546,10 @@ class DetailBackdrop extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          LiveBackdrop(moving: moving, child: art),
+          if (still)
+            ClipRect(child: art)
+          else
+            LiveBackdrop(moving: moving, child: art),
           if (v != null)
             ValueListenableBuilder<bool>(
               valueListenable: v.showing,
