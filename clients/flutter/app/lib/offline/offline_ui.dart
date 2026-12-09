@@ -279,9 +279,61 @@ Future<void> confirmDeleteDownload(
   await Services.read(context).offline?.deleteItem(itemId);
 }
 
+/// The look of «Скачать» for [item] now: its icon and label, following
+/// the copy (queued, 45 %, downloaded).
+(IconData, String) offlineItemLook(
+  BuildContext context,
+  OfflineController offline,
+  LibraryItem item,
+) {
+  final l = context.l10n;
+  final locale = Localizations.localeOf(context);
+  final d = offline.stateOf(item.id);
+  return switch (d?.state) {
+    null ||
+    OfflineState.cancelled ||
+    OfflineState.failed => (Icons.download_outlined, l.offlineDownload),
+    OfflineState.done => (Icons.download_done_rounded, l.offlineDownloaded),
+    OfflineState.running when d!.preparing != null => (
+      Icons.downloading_rounded,
+      l.offlineStatePreparing,
+    ),
+    OfflineState.running => (
+      Icons.downloading_rounded,
+      l.offlineDownloading(formatOfflinePercent(locale, d!.progress ?? 0)),
+    ),
+    _ => (
+      Icons.downloading_rounded,
+      offlineStateText(l, d!, wifiOnly: offline.settings.wifiOnly),
+    ),
+  };
+}
+
+/// What «Скачать» does for [item] now: queues it, retries a failed copy,
+/// offers to delete a finished one, or the actions of a running one.
+Future<void> offlineItemAction(
+  BuildContext context,
+  OfflineController offline,
+  LibraryItem item, {
+  List<MediaVersion> versions = const [],
+}) {
+  final d = offline.stateOf(item.id);
+  return switch (d?.state) {
+    null || OfflineState.cancelled => downloadItem(
+      context,
+      item,
+      versions: versions,
+    ),
+    OfflineState.failed => offline.control(d!, OfflineAction.retry),
+    OfflineState.done => confirmDeleteDownload(context, item.id, item.title),
+    _ => _activeMenu(context, offline, d!),
+  };
+}
+
 /// The "Download" button of a movie or an episode page: its label follows
 /// the copy (queued, 45 %, downloaded). Hidden for local files and without
-/// the core.
+/// the core. The detail pages (DSN-038) offer the same as an entry of
+/// their «•••» menu ([offlineItemLook], [offlineItemAction]).
 class OfflineButton extends StatelessWidget {
   const OfflineButton({
     super.key,
@@ -301,80 +353,43 @@ class OfflineButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: offline,
       builder: (context, _) {
-        final l = context.l10n;
-        final locale = Localizations.localeOf(context);
-        final d = offline.stateOf(item.id);
-        final (IconData icon, String label) = switch (d?.state) {
-          null ||
-          OfflineState.cancelled ||
-          OfflineState.failed => (Icons.download_outlined, l.offlineDownload),
-          OfflineState.done => (
-            Icons.download_done_rounded,
-            l.offlineDownloaded,
-          ),
-          OfflineState.running when d!.preparing != null => (
-            Icons.downloading_rounded,
-            l.offlineStatePreparing,
-          ),
-          OfflineState.running => (
-            Icons.downloading_rounded,
-            l.offlineDownloading(
-              formatOfflinePercent(locale, d!.progress ?? 0),
-            ),
-          ),
-          _ => (
-            Icons.downloading_rounded,
-            offlineStateText(l, d!, wifiOnly: offline.settings.wifiOnly),
-          ),
-        };
+        final (icon, label) = offlineItemLook(context, offline, item);
         return KButton(
           key: const ValueKey('offline-button'),
           icon: icon,
           label: label,
-          onPressed: () => switch (d?.state) {
-            null || OfflineState.cancelled => downloadItem(
-              context,
-              item,
-              versions: versions,
-            ),
-            OfflineState.failed => offline.control(d!, OfflineAction.retry),
-            OfflineState.done => confirmDeleteDownload(
-              context,
-              item.id,
-              item.title,
-            ),
-            _ => _activeMenu(context, offline, d!),
-          },
+          onPressed: () =>
+              offlineItemAction(context, offline, item, versions: versions),
         );
       },
     );
   }
+}
 
-  Future<void> _activeMenu(
-    BuildContext context,
-    OfflineController offline,
-    OfflineDownload d,
-  ) async {
-    final l = context.l10n;
-    final action = await showKSheet<OfflineAction>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final a in d.actions)
-              ListTile(
-                key: ValueKey('offline-sheet-${a.name}'),
-                leading: Icon(offlineActionLook(l, a).$1),
-                title: Text(offlineActionLook(l, a).$2),
-                onTap: () => Navigator.pop(context, a),
-              ),
-          ],
-        ),
+Future<void> _activeMenu(
+  BuildContext context,
+  OfflineController offline,
+  OfflineDownload d,
+) async {
+  final l = context.l10n;
+  final action = await showKSheet<OfflineAction>(
+    context: context,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final a in d.actions)
+            ListTile(
+              key: ValueKey('offline-sheet-${a.name}'),
+              leading: Icon(offlineActionLook(l, a).$1),
+              title: Text(offlineActionLook(l, a).$2),
+              onTap: () => Navigator.pop(context, a),
+            ),
+        ],
       ),
-    );
-    if (action != null) await offline.control(d, action);
-  }
+    ),
+  );
+  if (action != null) await offline.control(d, action);
 }
 
 /// A small mark on an episode or track: downloaded, or downloading with

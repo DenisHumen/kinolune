@@ -3,8 +3,9 @@
 // Watched marks on the show page (UI-049): the menu of an episode (long
 // press, right click, a held OK on the remote, the menu key or its «⋯»
 // button) with «Просмотрено» / «Не просмотрено» and «Отметить все
-// предыдущие как просмотренные»; the menu of a season tab and the «Ещё»
-// menu of the show mark a whole season or the whole show. The core marks
+// предыдущие как просмотренные»; the menu of a season tab, the round
+// «Просмотрено» and the «•••» menu of the show (DSN-038, detail_actions.dart)
+// mark a whole season or the whole show. The core marks
 // them in one transaction (LibraryWatchMarks.setWatchedMany), sync and the
 // Jellyfin, Emby or Plex server get every change, and after a bulk mark
 // the snack bar offers «Отменить» (UI-035), which puts back the marks and
@@ -25,9 +26,6 @@ import '../widgets/undo_snack.dart';
 /// Key of the «⋯» button of an episode card.
 ValueKey<String> showEpisodeMenuKey(String id) =>
     ValueKey('show-episode-menu-$id');
-
-/// Key of the «Ещё» button of the show.
-const showMoreKey = ValueKey('show-more');
 
 /// Entries of the watched-mark menus.
 enum EpisodeMarkAction {
@@ -180,33 +178,6 @@ Future<void> showSeasonMarkMenu(
   ], watched: chosen == EpisodeMarkAction.seasonWatched);
 }
 
-/// The «Ещё» menu of the show: the season of the tab ([season]) and the
-/// whole show ([all]) watched or not.
-Future<void> showShowMarkMenu(
-  BuildContext context,
-  List<ShowEpisode> season,
-  List<ShowEpisode> all, {
-  required Offset position,
-}) async {
-  if (!canMarkEpisodes(context) || all.isEmpty) return;
-  final chosen = await _showMarkMenu(context, position, [
-    if (season.any((e) => !e.watched)) EpisodeMarkAction.seasonWatched,
-    if (season.any((e) => !e.unseen)) EpisodeMarkAction.seasonUnwatched,
-    if (all.any((e) => !e.watched)) EpisodeMarkAction.showWatched,
-    if (all.any((e) => !e.unseen)) EpisodeMarkAction.showUnwatched,
-  ]);
-  if (chosen == null || !context.mounted) return;
-  final (episodes, watched) = switch (chosen) {
-    EpisodeMarkAction.seasonWatched => (season, true),
-    EpisodeMarkAction.seasonUnwatched => (season, false),
-    EpisodeMarkAction.showWatched => (all, true),
-    _ => (all, false),
-  };
-  await setEpisodesWatched(context, [
-    for (final e in episodes) e.item,
-  ], watched: watched);
-}
-
 /// The centre of [context]'s box, global: where a menu opened by a button
 /// appears.
 Offset centreOf(BuildContext context) {
@@ -237,10 +208,10 @@ Future<EpisodeMarkAction?> _showMarkMenu(
           value: a,
           child: Row(
             children: [
-              Icon(_icon(a), size: 20),
+              Icon(markActionIcon(a), size: 20),
               const SizedBox(width: 12),
               Flexible(
-                child: Text(_label(l, a), overflow: TextOverflow.ellipsis),
+                child: Text(markActionLabel(l, a), overflow: TextOverflow.ellipsis),
               ),
             ],
           ),
@@ -249,7 +220,8 @@ Future<EpisodeMarkAction?> _showMarkMenu(
   );
 }
 
-IconData _icon(EpisodeMarkAction a) => switch (a) {
+/// The icon of a watched-mark entry.
+IconData markActionIcon(EpisodeMarkAction a) => switch (a) {
   EpisodeMarkAction.watched => Icons.check_circle_outline,
   EpisodeMarkAction.unwatched => Icons.remove_done,
   EpisodeMarkAction.previous => Icons.done_all,
@@ -259,7 +231,8 @@ IconData _icon(EpisodeMarkAction a) => switch (a) {
   EpisodeMarkAction.showUnwatched => Icons.remove_done,
 };
 
-String _label(AppLocalizations l, EpisodeMarkAction a) => switch (a) {
+/// The label of a watched-mark entry.
+String markActionLabel(AppLocalizations l, EpisodeMarkAction a) => switch (a) {
   EpisodeMarkAction.watched => l.showMarkWatched,
   EpisodeMarkAction.unwatched => l.showMarkUnwatched,
   EpisodeMarkAction.previous => l.showMarkPreviousWatched,

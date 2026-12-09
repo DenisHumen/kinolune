@@ -14,7 +14,14 @@
 //
 // UI-049: an episode, the episodes before it, a season or the whole show
 // are marked watched or not from the menus of episode_marks.dart (long
-// press, right click, a held OK, the «⋯» of a card, a season tab, «Ещё»).
+// press, right click, a held OK, the «⋯» of a card, a season tab) and from
+// the page's round «Просмотрено» and «•••» (DSN-038).
+//
+// DSN-038: the buttons are one row (detail_actions.dart): «Смотреть» /
+// «Продолжить», «Трейлер», round «В избранное», «Просмотрено» and «•••»
+// with «С начала», «Серии» (episode order, «Скачать сезон»), «Медиатека»
+// (season and show watched marks, «Исправить распознавание») and the red
+// «Удалить сезон» / «Удалить» last.
 //
 // UI-055: the episodes of the season tab are one horizontal row
 // (episode_row.dart); «Все серии» opens them as the grid (list on phones)
@@ -47,11 +54,13 @@ import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/watched_art.dart';
+import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
 import 'episode_marks.dart';
 import 'episode_row.dart';
 import 'fix_match_dialog.dart';
+import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
 import '../widgets/k_overlays.dart';
@@ -116,6 +125,9 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
   /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
   bool _deletable = false;
 
+  /// DSN-038: the round «В избранное»; null until read (or no lists).
+  bool? _favorite;
+
   /// UI-057: when the next episode airs; null without data.
   ShowAiring? _airing;
 
@@ -132,6 +144,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     _seasonFromRoute = widget.initialSeason != null;
     unawaited(_loadDetails());
     unawaited(_loadDeletable());
+    unawaited(_loadFavorite());
     unawaited(_trailer.load(context));
     unawaited(_loadAiring(refresh: true));
   }
@@ -222,6 +235,23 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     if (services.profileControl.restricted) return;
     final ok = await canDeleteMedia(services.library, _show);
     if (ok && mounted) setState(() => _deletable = true);
+  }
+
+  Future<void> _loadFavorite() async {
+    final lists = libraryListsOf(context);
+    if (lists == null) return;
+    try {
+      final on = await lists.isFavorite(_show.id);
+      if (mounted) setState(() => _favorite = on);
+    } catch (e) {
+      debugPrint('Favorite of ${_show.id} not read: $e');
+    }
+  }
+
+  Future<void> _toggleFavorite(LibraryLists lists) async {
+    final on = !(_favorite ?? false);
+    await setFavorite(context, lists, _show, on);
+    if (mounted) setState(() => _favorite = on);
   }
 
   /// LIB-029: the whole show, or the episodes of one season ([season]).
@@ -416,88 +446,166 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
     final t = target;
     final tp = t?.episode.progress;
-    final actions = <Widget>[
-      if (t != null)
-        KButton(
-          key: showPlayKey,
-          autofocus: !d.isPhone,
-          primary: true,
-          icon: Icons.play_arrow_rounded,
-          label: t.resume
-              ? l.showResumeEpisode(_code(l, eps.order, t.episode.item))
-              : l.showPlayEpisode(_code(l, eps.order, t.episode.item)),
-          onPressed: () => playVideo(
+    final lists = libraryListsOf(context);
+    final allWatched =
+        eps.episodes.isNotEmpty && eps.episodes.every((e) => e.watched);
+    final seasonItems = [for (final e in inSeason) e.item];
+    final allItems = [for (final e in eps.episodes) e.item];
+    DetailMenuEntry mark(EpisodeMarkAction a, List<LibraryItem> items) =>
+        DetailMenuEntry(
+          key: ValueKey('mark-menu-${a.name}'),
+          icon: markActionIcon(a),
+          label: markActionLabel(l, a),
+          onPick: () => setEpisodesWatched(
             context,
-            t.episode.item,
-            startPositionMs: t.resume ? resumePositionMs(tp) : 0,
+            items,
+            watched:
+                a == EpisodeMarkAction.seasonWatched ||
+                a == EpisodeMarkAction.showWatched,
           ),
-          // NET-013: a server item can be transcoded on the server.
-          onLongPress: () => playWithServerTranscode(
-            context,
-            t.episode.item,
-            startPositionMs: t.resume ? resumePositionMs(tp) : 0,
-          ),
-        ),
-      if (t != null && t.resume)
-        KButton(
-          key: const ValueKey('show-start-over'),
-          icon: Icons.replay,
-          label: l.detailFromBeginning,
-          onPressed: () => playVideo(context, t.episode.item, fromStart: true),
-        ),
-      ?trailerButton(context, _trailer),
-      if (eps.available.length > 1)
-        KButton(
-          key: showOrderKey,
-          icon: Icons.format_list_numbered,
-          label: orderLabel(l, eps.order),
-          onPressed: () => _pickOrder(eps),
-        ),
-      // NET-019: the episodes of the season tab on the device.
-      ?offlineListButton(
-        context,
-        key: const ValueKey('show-season-download'),
-        label: l.offlineDownloadSeason,
-        items: [for (final e in inSeason) e.item],
-      ),
-      // UI-049: the season of the tab or the whole show watched or not.
-      if (canMark && eps.episodes.isNotEmpty)
-        Builder(
-          builder: (context) => KButton(
-            key: showMoreKey,
-            icon: Icons.more_horiz,
-            label: l.showMore,
-            onPressed: () => showShowMarkMenu(
-              context,
-              inSeason,
-              eps.episodes,
-              position: centreOf(context),
+        );
+    // DSN-038: the «•••» menu, read when it opens.
+    List<DetailMenuSection> menu() {
+      final offline = Services.read(context).offline;
+      final network = [
+        for (final i in seasonItems)
+          if (offlineCapable(i)) i.id,
+      ];
+      return [
+        DetailMenuSection(title: l.detailMenuSectionWatch, [
+          if (t != null && t.resume)
+            DetailMenuEntry(
+              key: const ValueKey('show-start-over'),
+              icon: Icons.replay,
+              label: l.detailFromBeginning,
+              onPick: () =>
+                  playVideo(context, t.episode.item, fromStart: true),
             ),
+        ]),
+        DetailMenuSection(title: l.detailMenuSectionEpisodes, [
+          if (eps.available.length > 1)
+            DetailMenuEntry(
+              key: showOrderKey,
+              icon: Icons.format_list_numbered,
+              label: l.showEpisodeOrder,
+              note: orderLabel(l, eps.order),
+              onPick: () => _pickOrder(eps),
+            ),
+          // NET-019: the episodes of the season tab on the device.
+          if (offline != null && network.isNotEmpty)
+            () {
+              final done = network.every(
+                (id) => offline.stateOf(id)?.state == OfflineState.done,
+              );
+              final busy = network.any(
+                (id) => offline.stateOf(id)?.state.isActive ?? false,
+              );
+              return DetailMenuEntry(
+                key: const ValueKey('show-season-download'),
+                icon: done
+                    ? Icons.download_done_rounded
+                    : (busy
+                          ? Icons.downloading_rounded
+                          : Icons.download_outlined),
+                label: done ? l.offlineDownloaded : l.offlineDownloadSeason,
+                enabled: !done,
+                onPick: () => runOfflineDownload(
+                  context,
+                  (o) => o.downloadItems(network),
+                ),
+              );
+            }(),
+        ]),
+        DetailMenuSection(title: l.detailMenuSectionLibrary, [
+          // UI-049: the season of the tab or the whole show watched or not.
+          if (canMark) ...[
+            if (inSeason.any((e) => !e.watched))
+              mark(EpisodeMarkAction.seasonWatched, seasonItems),
+            if (inSeason.any((e) => !e.unseen))
+              mark(EpisodeMarkAction.seasonUnwatched, seasonItems),
+            if (eps.episodes.any((e) => !e.watched))
+              mark(EpisodeMarkAction.showWatched, allItems),
+            if (eps.episodes.any((e) => !e.unseen))
+              mark(EpisodeMarkAction.showUnwatched, allItems),
+          ],
+          DetailMenuEntry(
+            key: detailFixMatchKey,
+            icon: Icons.manage_search,
+            label: l.commonFixMatch,
+            onPick: () => showFixMatchDialog(context, show),
           ),
+        ]),
+        // LIB-029: a season (when there are several) and the whole show.
+        DetailMenuSection([
+          if (_deletable && seasons.length > 1 && inSeason.isNotEmpty)
+            DetailMenuEntry(
+              key: showSeasonDeleteKey,
+              icon: Icons.delete_outline_rounded,
+              label: l.libraryDeleteSeason,
+              destructive: true,
+              onPick: () => _delete(
+                season: seasonItems,
+                title: '${show.title} · ${_seasonLabel(l, eps.order, tab)}',
+              ),
+            ),
+          if (_deletable)
+            DetailMenuEntry(
+              key: detailDeleteKey,
+              icon: Icons.delete_forever_outlined,
+              label: l.libraryDeleteAction,
+              destructive: true,
+              onPick: _delete,
+            ),
+        ]),
+      ];
+    }
+
+    final play = t == null
+        ? null
+        : KButton(
+            key: showPlayKey,
+            autofocus: !d.isPhone,
+            primary: true,
+            icon: Icons.play_arrow_rounded,
+            label: t.resume
+                ? l.showResumeEpisode(_code(l, eps.order, t.episode.item))
+                : l.showPlayEpisode(_code(l, eps.order, t.episode.item)),
+            onPressed: () => playVideo(
+              context,
+              t.episode.item,
+              startPositionMs: t.resume ? resumePositionMs(tp) : 0,
+            ),
+            // NET-013: a server item can be transcoded on the server.
+            onLongPress: () => playWithServerTranscode(
+              context,
+              t.episode.item,
+              startPositionMs: t.resume ? resumePositionMs(tp) : 0,
+            ),
+          );
+    final round = <Widget>[
+      if (lists != null && _favorite != null)
+        DetailRoundButton(
+          key: detailFavoriteKey,
+          icon: Icons.favorite_border_rounded,
+          selectedIcon: Icons.favorite_rounded,
+          selected: _favorite,
+          label: _favorite! ? l.detailFavoriteOn : l.detailFavorite,
+          onPressed: () => _toggleFavorite(lists),
         ),
-      KButton(
-        icon: Icons.manage_search,
-        label: l.commonFixMatch,
-        onPressed: () => showFixMatchDialog(context, show),
-      ),
-      // LIB-029: a season (when there are several) and the whole show.
-      if (_deletable && seasons.length > 1 && inSeason.isNotEmpty)
-        KButton(
-          key: showSeasonDeleteKey,
-          icon: Icons.delete_outline_rounded,
-          label: l.libraryDeleteSeason,
-          onPressed: () => _delete(
-            season: [for (final e in inSeason) e.item],
-            title: '${show.title} · ${_seasonLabel(l, eps.order, tab)}',
-          ),
+      // UI-049: the whole show watched or not, with «Отменить».
+      if (canMark && eps.episodes.isNotEmpty)
+        DetailRoundButton(
+          key: detailWatchedKey,
+          icon: Icons.check_circle_outline_rounded,
+          selectedIcon: Icons.check_circle_rounded,
+          selected: allWatched,
+          label: allWatched
+              ? l.showMarkShowUnwatched
+              : l.showMarkShowWatched,
+          onPressed: () =>
+              setEpisodesWatched(context, allItems, watched: !allWatched),
         ),
-      if (_deletable)
-        KButton(
-          key: detailDeleteKey,
-          icon: Icons.delete_forever_outlined,
-          label: l.libraryDeleteAction,
-          onPressed: _delete,
-        ),
+      DetailMoreButton(title: show.title, sections: menu),
     ];
 
     final resumeLine = (t == null || !t.resume || tp == null)
@@ -561,7 +669,11 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             trailer: _trailer,
             enabled: d.isTv,
             child: FocusTraversalGroup(
-              child: Wrap(spacing: 12, runSpacing: 12, children: actions),
+              child: DetailActionRow(
+                primary: play,
+                secondary: [?trailerButton(context, _trailer)],
+                round: round,
+              ),
             ),
           ),
           if (resumeLine != null) ...[

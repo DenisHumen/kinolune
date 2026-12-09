@@ -1431,6 +1431,10 @@
       }
     }
   },
+  "detailMenuMore": "More actions",
+  "detailMenuSectionEpisodes": "Episodes",
+  "detailMenuSectionLibrary": "Library",
+  "detailMenuSectionWatch": "Watch",
   "detailRatingVotes": "{count, plural, one{{count} vote} other{{count} votes}}",
   "@detailRatingVotes": {
     "placeholders": {
