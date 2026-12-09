@@ -584,7 +584,7 @@ class _ProgressBar extends StatelessWidget {
         ? 0.0
         : (p.positionMs / p.durationMs).clamp(0.0, 1.0);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(999),
       child: LinearProgressIndicator(
         value: v,
         minHeight: 3,
@@ -836,7 +836,9 @@ class _PartCard extends StatelessWidget {
               aspectRatio: 16 / 9,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(
+                    KDensity.of(context).cardRadius,
+                  ),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -856,7 +858,9 @@ class _PartCard extends StatelessWidget {
                       Positioned.fill(
                         key: ValueKey('twitch-part-cover-${f.assetId}'),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(
+                            KDensity.of(context).cardRadius,
+                          ),
                           child: Opacity(
                             opacity: .55,
                             child: Artwork(

@@ -15,6 +15,7 @@ audiobooks-screen  # audiobooks page scroll view
 availability-dot-*  # UI-053: status dot of a source (decoration), cited as SRC-156
 availability-row-*  # UI-053: status line container; its button is availability-fix-*
 availability-sync-paused-*  # UI-053: line of the sync plate, cited as SRC-158
+book-backdrop  # blurred cover under the audiobook player (DSN-030), not interactive
 book-chapter-list  # chapter sheet list view container
 book-chapter-title  # current chapter title text
 book-left  # "time left" status text
@@ -33,6 +34,7 @@ connection-status-sync  # UI-053: section container
 connection-status-targets  # UI-053: section container
 detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 downloads-page  # page scaffold of the Downloads screen
+downloads-unavailable  # empty-state text of Downloads without offline support (DSN-030)
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
 files-list  # list view container of the file view
 files-page  # file view scaffold
@@ -46,6 +48,7 @@ folder-rule-*  # folder rule text line; cited as REV-28
 folder-rules  # container of the «Тип и нумерация» section
 found-server-*  # dynamic prefix; card of a Kinolune server found on the LAN; its buttons are cited as SRC-170, SRC-177
 handoff-*  # FutureBuilder container of the Home handoff banner; cited as handoff-banner
+handoff-banner-glass  # glass panel of the handoff banner (DSN-030); its buttons are cited
 health-list  # list of the health screen (UI-044)
 hero-art-narrow  # BUG-083: square or tall art of the Home shelf over its blur (decoration)
 hero-art-picture  # BUG-083: the whole picture on the end side of the Home shelf (decoration)
@@ -58,6 +61,10 @@ home-live-uptime-*  # dynamic prefix; time-on-air text of a Home live card (TWI-
 home-live-viewers-*  # dynamic prefix; viewer count of a Home live card (TWI-710)
 home-shelves-recent  # DSN-030: container of the «Недавно добавленные» row (the row is cited as home-shelf-recent in HOME-26)
 home-top-fade  # DSN-030: phone fade mask under the floating top buttons on Home (decoration)
+in-app-notice-glass  # glass panel of an in-app notice (DSN-030); its buttons are cited
+k-dialog-blur  # blur behind a v2 dialog (DSN-030, k_overlays.dart)
+k-sheet-glass  # glass panel of a v2 sheet (DSN-030, k_overlays.dart)
+k-sheet-tv  # a sheet opened as a centred window on TV (DSN-030, k_overlays.dart)
 kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M13
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
@@ -181,4 +188,5 @@ twitch-sent-bubble-*  # per-bubble slot of the sent-bubble stack (TWI-039); the 
 twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is cited as TWI-197
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
+update-banner-glass  # glass panel of the update banner (DSN-030); its buttons are cited
 video-current  # status text of the only video stream in the video tab

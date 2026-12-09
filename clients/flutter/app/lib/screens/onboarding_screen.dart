@@ -307,7 +307,6 @@ class _WelcomeStep extends StatelessWidget {
     final demoButton = demo == null
         ? null
         : KButton(
-            key: const ValueKey('onboarding-demo'),
             icon: Icons.auto_awesome_outlined,
             label: l.onboardingTryDemo,
             onPressed: demo,
