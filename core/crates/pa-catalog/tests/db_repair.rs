@@ -381,10 +381,7 @@ fn check_integrity_repairs_an_open_damaged_database() {
         None,
     )
     .unwrap();
-    assert!(
-        cat.check_integrity(false).unwrap().is_none(),
-        "not due yet"
-    );
+    assert!(cat.check_integrity(false).unwrap().is_none(), "not due yet");
     assert!(cat.check_integrity(true).unwrap().is_none(), "healthy");
     assert!(kept_copies(dir.path(), ".corrupt-").is_empty());
 
@@ -426,7 +423,9 @@ fn the_user_can_rebuild_a_library_that_did_not_open() {
         pa_library::repair_file(&db, false).unwrap().is_none(),
         "healthy: nothing to do unless asked"
     );
-    let forced = pa_library::repair_file(&db, true).unwrap().expect("rebuilt");
+    let forced = pa_library::repair_file(&db, true)
+        .unwrap()
+        .expect("rebuilt");
     assert!(forced.kept.exists());
 
     break_table(&db, "file_content_kinds");

@@ -362,7 +362,11 @@ impl Catalog {
             if !force && state.checked.elapsed() < INTEGRITY_CHECK_INTERVAL {
                 return Ok(None);
             }
-            if force && state.repaired.is_some_and(|t| t.elapsed() < MIN_REPAIR_INTERVAL) {
+            if force
+                && state
+                    .repaired
+                    .is_some_and(|t| t.elapsed() < MIN_REPAIR_INTERVAL)
+            {
                 return Ok(None);
             }
             state.checked = Instant::now();
