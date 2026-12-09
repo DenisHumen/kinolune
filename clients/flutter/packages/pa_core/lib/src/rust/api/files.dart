@@ -22,11 +22,15 @@ class CoreDeleteEntry {
   /// `media`, `satellite` or `folder`.
   final String reason;
 
+  /// Bytes it frees: a file's size, everything a folder holds.
+  final BigInt sizeBytes;
+
   const CoreDeleteEntry({
     required this.sourceId,
     required this.relPath,
     required this.isFolder,
     required this.reason,
+    required this.sizeBytes,
   });
 
   @override
@@ -34,7 +38,8 @@ class CoreDeleteEntry {
       sourceId.hashCode ^
       relPath.hashCode ^
       isFolder.hashCode ^
-      reason.hashCode;
+      reason.hashCode ^
+      sizeBytes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -44,7 +49,8 @@ class CoreDeleteEntry {
           sourceId == other.sourceId &&
           relPath == other.relPath &&
           isFolder == other.isFolder &&
-          reason == other.reason;
+          reason == other.reason &&
+          sizeBytes == other.sizeBytes;
 }
 
 /// After [`CoreLibrary::library_delete`].
