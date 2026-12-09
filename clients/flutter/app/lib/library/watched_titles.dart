@@ -50,16 +50,12 @@ class WatchedTitles extends ChangeNotifier
     };
     _subs
       ..add(
-        _badges(ItemKind.movie).listen(
-          (b) => _set(movies: watched(b)),
-          onError: (Object _) {},
-        ),
+        _badges(ItemKind.movie)
+            .listen((b) => _set(movies: watched(b)), onError: (Object _) {}),
       )
       ..add(
-        _badges(ItemKind.show).listen(
-          (b) => _set(shows: watched(b)),
-          onError: (Object _) {},
-        ),
+        _badges(ItemKind.show)
+            .listen((b) => _set(shows: watched(b)), onError: (Object _) {}),
       );
   }
 

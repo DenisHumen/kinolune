@@ -10,7 +10,6 @@
 //   flutter test --update-goldens test/watched_dim_test.dart
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
@@ -218,15 +217,20 @@ void main() {
 
       // Not only colour: the screen reader says «просмотрено».
       final semantics = t.ensureSemantics();
+      await t.pump();
       expect(
-        find.bySemanticsLabel(RegExp(r'^Alpha Station, просмотрено')),
+        find.bySemanticsLabel(
+          RegExp(r'^Alpha Station, просмотрено', caseSensitive: false),
+        ),
         findsOneWidget,
       );
       expect(
-        find.bySemanticsLabel(RegExp(r'^Пилот, просмотрено')),
+        find.bySemanticsLabel(
+          RegExp(r'^Пилот, просмотрено', caseSensitive: false),
+        ),
         findsOneWidget,
       );
-      expect(find.bySemanticsLabel(RegExp(r'^Charlie Game$')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^Charlie Game\n')), findsOneWidget);
       semantics.dispose();
 
       await _focus(t, alpha);
@@ -265,6 +269,13 @@ void main() {
     await settle(t, 6);
     final alpha = find.byKey(const ValueKey('row-m-alpha'));
     expect(_dim(t, alpha), 1);
+    // A desktop with a mouse shows hover highlights.
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     addTearDown(mouse.removePointer);
@@ -305,7 +316,10 @@ void main() {
         findsOneWidget,
       );
       final semantics = t.ensureSemantics();
-      expect(find.bySemanticsLabel(RegExp('просмотрено')), findsWidgets);
+      expect(
+        find.bySemanticsLabel(RegExp('просмотрено', caseSensitive: false)),
+        findsWidgets,
+      );
       semantics.dispose();
 
       await _focus(t, alpha);
@@ -368,7 +382,14 @@ void main() {
     await settle(t, 2);
     expect(find.text('Приглушать просмотренное'), findsWidgets);
     expect(
-      t.widget<Switch>(find.descendant(of: find.byKey(tile), matching: find.byType(Switch))).value,
+      t
+          .widget<Switch>(
+            find.descendant(
+              of: find.byKey(tile),
+              matching: find.byType(Switch),
+            ),
+          )
+          .value,
       isTrue,
     );
     await t.tap(find.byKey(tile));

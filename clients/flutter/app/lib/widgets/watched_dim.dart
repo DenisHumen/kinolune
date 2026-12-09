@@ -165,7 +165,9 @@ class _WatchedEpisodeBuilderState extends State<WatchedEpisodeBuilder> {
     final id = widget.id;
     if (_asked == id) return;
     _asked = id;
-    final services = context.getInheritedWidgetOfExactType<Services>()?.notifier;
+    final services = context
+        .getInheritedWidgetOfExactType<Services>()
+        ?.notifier;
     if (services == null) return;
     unawaited(
       services.library.progress(id).then((p) {
