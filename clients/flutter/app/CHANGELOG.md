@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.1.0-alpha.28](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.27...app-v0.1.0-alpha.28) (2026-12-09)
+
+
+### Новое · Features
+
+* **app:** Kinolune+ live payments — modes, sale switch, owner checklist [SUB-035] ([#766](https://github.com/DenisHumen/kinolune/issues/766)) ([038bf6d](https://github.com/DenisHumen/kinolune/commit/038bf6d263d697bf9fba94955f9bffe6494834f4))
+* **dsn:** «Графит и серебро» palette for comparison [DSN-036] ([#761](https://github.com/DenisHumen/kinolune/issues/761)) ([3212980](https://github.com/DenisHumen/kinolune/commit/3212980e47bba37f0edc781b994b206d4556c076))
+* **dsn:** «Новое в медиатеке» as a rich glass banner [DSN-032] ([#762](https://github.com/DenisHumen/kinolune/issues/762)) ([774c4f3](https://github.com/DenisHumen/kinolune/commit/774c4f3ad2747b52f63faaa00c65d379957578a2))
+* **dsn:** compact Apple-like sidebar [DSN-035] ([#758](https://github.com/DenisHumen/kinolune/issues/758)) ([62e4e85](https://github.com/DenisHumen/kinolune/commit/62e4e8562eb43902748ce66181dc8de96684cb7a))
+* **dsn:** hero art edge to edge, narrow art continued in its colours [DSN-040] ([#771](https://github.com/DenisHumen/kinolune/issues/771)) ([2669f42](https://github.com/DenisHumen/kinolune/commit/2669f425945f756e1157523016866a3355749089))
+* **dsn:** liquid bubble selection for tab pills [DSN-039] ([#769](https://github.com/DenisHumen/kinolune/issues/769)) ([8845879](https://github.com/DenisHumen/kinolune/commit/8845879084c05d7c726522616f078683bb62e6ee))
+* **dsn:** one row of detail buttons with a glass «•••» menu [DSN-038] ([#768](https://github.com/DenisHumen/kinolune/issues/768)) ([9b11161](https://github.com/DenisHumen/kinolune/commit/9b11161418f12cfe8a37c7554e4964c4ae55905c))
+* **dsn:** per-group «Дополнительно» in settings [DSN-029] ([#753](https://github.com/DenisHumen/kinolune/issues/753)) ([4a35b57](https://github.com/DenisHumen/kinolune/commit/4a35b57a46158a2f092cdaaa0442a56ee34b525f))
+* **dsn:** premium glass and floating update banner [DSN-034] ([#763](https://github.com/DenisHumen/kinolune/issues/763)) ([d1101c9](https://github.com/DenisHumen/kinolune/commit/d1101c98102b4a664d65d4d146c5f5d589244926))
+* **dsn:** readable Twitch VOD card, whole stills in Continue watching [DSN-033] ([#760](https://github.com/DenisHumen/kinolune/issues/760)) ([3e75fd6](https://github.com/DenisHumen/kinolune/commit/3e75fd69bcc1a0e6b1544c7f5fac58204793aa6c))
+* **dsn:** reduce transparency follows the system [DSN-031] ([#752](https://github.com/DenisHumen/kinolune/issues/752)) ([3ddc464](https://github.com/DenisHumen/kinolune/commit/3ddc46440db1e4e47f9d428b18836a2b2f8e3e48))
+* **dsn:** stills strip in the card hover preview [DSN-037] ([#759](https://github.com/DenisHumen/kinolune/issues/759)) ([9b8529e](https://github.com/DenisHumen/kinolune/commit/9b8529e4f69bba4c1c1f2e629c60e7734aa8bb70))
+* **lib:** delete albums, show freed space, clear progress of deleted media [LIB-029] ([#755](https://github.com/DenisHumen/kinolune/issues/755)) ([b4bc341](https://github.com/DenisHumen/kinolune/commit/b4bc341bfcaaf8be4e5a99cac995070bfefb4827))
+* **ui:** dim watched cards in grids and rows [UI-068] ([#756](https://github.com/DenisHumen/kinolune/issues/756)) ([592202c](https://github.com/DenisHumen/kinolune/commit/592202c1edb35ee64c000c9b04e59ba7f79af8aa))
+* **ui:** watched titles last in lists [UI-069] ([#775](https://github.com/DenisHumen/kinolune/issues/775)) ([83162bb](https://github.com/DenisHumen/kinolune/commit/83162bbf9066553d78aa23514d249003c37b91fd))
+
+
+### Исправления · Bug Fixes
+
+* **play:** detect anime opening and ending, show skip buttons [BUG-084] ([#754](https://github.com/DenisHumen/kinolune/issues/754)) ([5a49fe8](https://github.com/DenisHumen/kinolune/commit/5a49fe8d14926839112dca471dbb4c4c61098033))
+
 ## [0.1.0-alpha.27](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.26...app-v0.1.0-alpha.27) (2026-12-09)
 
 
