@@ -1033,7 +1033,7 @@ class _Hero extends StatelessWidget {
                                 begin: AlignmentDirectional.centerStart,
                                 end: AlignmentDirectional.centerEnd,
                                 colors: [
-                                  KColors.bgBase.withValues(alpha: .55),
+                                  KColors.bgBase.withValues(alpha: .8),
                                   KColors.bgBase.withValues(alpha: .9),
                                   KColors.bgBase.withValues(alpha: .45),
                                   KColors.bgBase.withValues(alpha: 0),

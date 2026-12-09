@@ -556,7 +556,7 @@ class DetailBackdrop extends StatelessWidget {
                     begin: AlignmentDirectional.centerStart,
                     end: AlignmentDirectional.centerEnd,
                     colors: [
-                      bg.withValues(alpha: .6),
+                      bg.withValues(alpha: .8),
                       bg.withValues(alpha: .9),
                       bg.withValues(alpha: phone ? .7 : .55),
                       bg.withValues(alpha: phone ? .6 : .06),
