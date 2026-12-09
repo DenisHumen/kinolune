@@ -367,6 +367,8 @@ class _MediaPage extends StatelessWidget {
     // The art is at least [artHeight] and grows with a long title and a
     // second line of ratings, so the title never runs over the labels.
     final labelSpace = tv ? 42.0 : 38.0;
+    // The arrows sit over the sides of the art: the title keeps clear.
+    final side = count > 1 && !tv ? 44.0 : pad;
     final art = Stack(
       key: const ValueKey('notice-media-art'),
       fit: StackFit.passthrough,
@@ -417,7 +419,7 @@ class _MediaPage extends StatelessWidget {
           child: Align(
             alignment: Alignment.bottomLeft,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(pad, labelSpace, pad, 10),
+              padding: EdgeInsets.fromLTRB(side, labelSpace, side, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,

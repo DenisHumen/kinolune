@@ -485,13 +485,13 @@ void main() {
       dpr: 2,
     );
     const long = LibraryItem(
-      id: 's-long',
-      kind: ItemKind.show,
+      id: 'm-long',
+      kind: ItemKind.movie,
       title:
           'The Apothecary Diaries: Whispers of the Rear Palace and '
           'the Moon Over the Jade Gate', // l10n-ignore
       year: 2023,
-      filePath: '',
+      filePath: '/media/apothecary.mkv',
       backdropUrl: 'demo:backdrop',
     );
     s.notices.post(
@@ -499,8 +499,6 @@ void main() {
         _m(
           long,
           ratings: const [..._ratingsAll, ..._ratingsAnime],
-          seasons: 2,
-          eps: 48,
         ),
         ..._three(),
       ]),
@@ -515,6 +513,8 @@ void main() {
     expect(title.top, greaterThanOrEqualTo(position.bottom));
     final art = t.getRect(find.byKey(const ValueKey('notice-media-art')));
     expect(t.getRect(_ratings).bottom, lessThanOrEqualTo(art.bottom));
+    // The title keeps clear of the arrow.
+    expect(title.right, lessThanOrEqualTo(t.getRect(_next).left));
     expect(t.takeException(), isNull);
     await capture(t, 'after-long-title-phone');
   });
