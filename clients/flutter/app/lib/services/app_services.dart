@@ -761,6 +761,12 @@ class AppServices extends ChangeNotifier {
   /// default; toggled in Settings → Interface → «Оформление».
   final ValueNotifier<bool> dimWatched = ValueNotifier(true);
 
+  /// «Просмотренное в конце списка» (UI-069): the sections and smart
+  /// shelves list fully watched movies and shows last, each group in its
+  /// sort order (the core sorts: `LibraryQuery.watchedLast`). Off by
+  /// default; toggled in Settings → Interface → «Оформление».
+  final ValueNotifier<bool> watchedLast = ValueNotifier(false);
+
   /// Ids of the fully watched movies and shows (UI-068), for the cards of
   /// every grid and row; the queries start with the first card.
   late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
@@ -1087,6 +1093,8 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.sidebarCollapsed) == 'true';
     dimWatched.value =
         await preferences.read(Preferences.dimWatched) != 'false';
+    watchedLast.value =
+        await preferences.read(Preferences.watchedLast) == 'true';
     await _loadAdvancedSettingsGroups();
     handoff.pauseOnTakeover.value =
         await preferences.read(Preferences.takeoverPause) != 'false';
@@ -1734,6 +1742,12 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.dimWatched, value ? null : 'false');
   }
 
+  /// «Просмотренное в конце списка» (UI-069); open lists re-sort at once.
+  Future<void> setWatchedLast(bool value) async {
+    watchedLast.value = value;
+    await preferences.write(Preferences.watchedLast, value ? 'true' : null);
+  }
+
   Future<void> setSshRsaKeys(bool value) async {
     sshRsaKeys.value = value;
     sourceManager.setSshRsaAllowed(value);
@@ -2164,6 +2178,7 @@ class AppServices extends ChangeNotifier {
     hideSpoilers.dispose();
     sidebarCollapsed.dispose();
     dimWatched.dispose();
+    watchedLast.dispose();
     watchedTitles.dispose();
     watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();

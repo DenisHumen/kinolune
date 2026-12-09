@@ -135,6 +135,7 @@ const diagnosticsConfigKeys = [
   Preferences.showTwitch,
   Preferences.hideSpoilers,
   Preferences.dimWatched,
+  Preferences.watchedLast,
   Preferences.browserShowFileNames,
   Preferences.continuousPlayback,
   Preferences.skipSeconds,

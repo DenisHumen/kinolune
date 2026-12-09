@@ -7429,6 +7429,14 @@
     "description": "UI-065: Settings section about soft interface sounds on TV."
   },
   "settingsUpdatesAboutTitle": "Updates and about",
+  "settingsWatchedLast": "Watched at the end",
+  "@settingsWatchedLast": {
+    "description": "Settings \u2192 Appearance switch: list fully watched movies and shows last (UI-069)."
+  },
+  "settingsWatchedLastSubtitle": "In Movies, Shows and smart shelves, fully watched titles come after the rest, whatever the sort order. Continue Watching and search stay as they are.",
+  "@settingsWatchedLastSubtitle": {
+    "description": "Explanation under the \u00abWatched at the end\u00bb switch."
+  },
   "shellScanningLibrary": "Scanning library…",
   "showAllEpisodes": "Episodes",
   "@showAllEpisodes": {
