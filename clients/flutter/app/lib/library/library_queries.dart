@@ -96,7 +96,18 @@ abstract class LibraryQueries {
   /// Watch badges of movies or shows by item id, now and after changes.
   /// Items without an entry are unwatched.
   Stream<Map<String, ItemBadge>> badges(ItemKind kind);
+
+  /// Ids of the fully watched movies or shows, now and after changes
+  /// (UI-068): the watched part of [badges] alone, without the in-progress
+  /// lists and positions, for the cards of every grid and row.
+  Stream<Set<String>> watchedIds(ItemKind kind);
 }
+
+/// The fully watched ids of [badges].
+Set<String> watchedIdsOf(Map<String, ItemBadge> badges) => {
+  for (final e in badges.entries)
+    if (e.value.state == WatchState.watched) e.key,
+};
 
 /// A library that answers [LibraryQueries] itself (the demo library).
 abstract interface class LibraryQueriesProvider {
@@ -198,17 +209,22 @@ class RustLibraryQueries implements LibraryQueries {
   @override
   Future<void> setViewPrefs(ViewPrefs prefs) => library.setViewPrefs(prefs);
 
+  Stream<Set<String>> _ids(ItemKind kind, WatchState s) => library
+      .watchQuery(
+        LibraryQuery(kind, filter: LibraryFilter(watched: {s})),
+        limit: badgeLimit,
+      )
+      .map((p) => {for (final i in p.items) i.id});
+
+  @override
+  Stream<Set<String>> watchedIds(ItemKind kind) =>
+      _ids(kind, WatchState.watched);
+
   @override
   Stream<Map<String, ItemBadge>> badges(ItemKind kind) {
-    Stream<Set<String>> ids(WatchState s) => library
-        .watchQuery(
-          LibraryQuery(kind, filter: LibraryFilter(watched: {s})),
-          limit: badgeLimit,
-        )
-        .map((p) => {for (final i in p.items) i.id});
     final states = combineLatest2(
-      ids(WatchState.watched),
-      ids(WatchState.inProgress),
+      _ids(kind, WatchState.watched),
+      _ids(kind, WatchState.inProgress),
       (w, p) => (w, p),
     );
     return combineLatest2(states, continueWatchingBadges(library), (s, cw) {
@@ -259,6 +275,10 @@ class MemoryLibraryQueries implements LibraryQueries {
   @override
   Stream<Map<String, ItemBadge>> badges(ItemKind kind) =>
       badgeSource?.call(kind) ?? continueWatchingBadges(library);
+
+  @override
+  Stream<Set<String>> watchedIds(ItemKind kind) =>
+      badges(kind).map(watchedIdsOf);
 
   // Items and badges per kind, kept up to date while the queries live, so
   // every page query reads the latest state without a new subscription.

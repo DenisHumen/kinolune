@@ -47,6 +47,10 @@ abstract class Preferences {
   /// Spoilers); absent = off.
   static const hideSpoilers = 'library_hide_spoilers';
 
+  /// 'false' stops muting the cards of watched movies, shows and episodes
+  /// (UI-068, «Приглушать просмотренное»); absent = on.
+  static const dimWatched = 'library_dim_watched';
+
   /// Legacy (UI-041 … DSN-029 first cut): 'true' showed the advanced
   /// sections of every Settings group. Read once and moved to
   /// [settingsAdvancedGroups] (ADR-0232): 'true' opens every group.

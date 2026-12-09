@@ -1734,6 +1734,8 @@
   "settingsDiagnosticsShareFailed": "Не вдалося відкрити меню «Поділитися»",
   "settingsDiagnosticsSubtitle": "Для повідомлень про помилки. Нічого не надсилається: звіт ви самі додаєте до issue на GitHub.",
   "settingsDiagnosticsTitle": "Діагностика",
+  "settingsDimWatched": "Приглушувати переглянуте",
+  "settingsDimWatchedSubtitle": "Переглянуті фільми, серіали й серії трохи сіріші — одразу видно, що ще не дивилися. Під час вибору картка знову в повному кольорі.",
   "settingsDynamicRangeMatch": "Відповідність динамічного діапазону",
   "settingsDynamicRangeMatchSubtitle": "Телевізор вмикає Dolby Vision або HDR так само, як у відео. Якщо вимкнено, Dolby Vision показується як HDR10.",
   "settingsEpisodeOrder": "Порядок серій за замовчуванням",

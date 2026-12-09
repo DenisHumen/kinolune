@@ -34,6 +34,8 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/library_queries.dart';
+import '../library/watched_episodes.dart';
+import '../library/watched_titles.dart';
 import '../library/live_uploads.dart';
 import '../network/network_controller.dart';
 import '../notices/in_app_notices.dart';
@@ -750,6 +752,27 @@ class AppServices extends ChangeNotifier {
   /// episodes not started yet. Off by default; toggled in Settings.
   final ValueNotifier<bool> hideSpoilers = ValueNotifier(false);
 
+  /// «Приглушать просмотренное» (UI-068): cards of watched movies, shows
+  /// and episodes are a little greyer until focused or hovered. On by
+  /// default; toggled in Settings → Interface → «Оформление».
+  final ValueNotifier<bool> dimWatched = ValueNotifier(true);
+
+  /// Ids of the fully watched movies and shows (UI-068), for the cards of
+  /// every grid and row; the queries start with the first card.
+  late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
+
+  /// Watched state of the episode cards outside the Show page (search,
+  /// UI-068): one shared lookup, read again after every library change.
+  late final WatchedEpisodes watchedEpisodes = WatchedEpisodes(
+    library.progress,
+    () => switch (library) {
+      final RustLibrary lib => lib.dataChanges,
+      // Other libraries: "Continue watching" is read again on every
+      // change; its first value is the current state, not a change.
+      final lib => lib.continueWatching().skip(1),
+    },
+  );
+
   /// Settings groups whose «Дополнительно» is open (DSN-029, ADR-0232):
   /// a group shows only its simple sections until its own switch is on;
   /// switching it in one group does not open the others; remembered.
@@ -1051,6 +1074,8 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.twitchChatPauseAnimations) == 'true';
     hideSpoilers.value =
         await preferences.read(Preferences.hideSpoilers) == 'true';
+    dimWatched.value =
+        await preferences.read(Preferences.dimWatched) != 'false';
     await _loadAdvancedSettingsGroups();
     handoff.pauseOnTakeover.value =
         await preferences.read(Preferences.takeoverPause) != 'false';
@@ -1683,6 +1708,12 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
   }
 
+  /// «Приглушать просмотренное» (UI-068); the cards change at once.
+  Future<void> setDimWatched(bool value) async {
+    dimWatched.value = value;
+    await preferences.write(Preferences.dimWatched, value ? null : 'false');
+  }
+
   Future<void> setSshRsaKeys(bool value) async {
     sshRsaKeys.value = value;
     sourceManager.setSshRsaAllowed(value);
@@ -2104,6 +2135,9 @@ class AppServices extends ChangeNotifier {
     scrobbling.dispose();
     smartPlaylists.dispose();
     hideSpoilers.dispose();
+    dimWatched.dispose();
+    watchedTitles.dispose();
+    watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
