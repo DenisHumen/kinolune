@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //
 // SUB-002 (ADR-0136 §2): the one "Kinolune+" badge of the app and the hidden
-// place for the account in Settings and About. Until the subscription
-// launches (M13) both build nothing: the app has no paid buttons or labels,
+// place for the account in Settings and About. Until Kinolune+ is on sale
+// (SUB-035, `plus/plus_availability.dart`: a backend for the build's payment
+// mode and the remote flag `plus.enabled`) both build nothing: the app has no paid buttons or labels,
 // and everything free works without an account. Features never check "is
 // this user paying" themselves: the core's `Entitlements` decides, and the
 // UI shows this badge only where a feature needs our backend. How the
@@ -17,25 +18,40 @@ import '../account/account_screen.dart';
 import '../billing/plus_checkout.dart';
 import '../branding.dart';
 import '../l10n/l10n.dart';
+import '../plus/plus_availability.dart';
+import '../plus/plus_entitlements.dart';
+import '../plus/plus_store.dart';
 import '../plus/plus_store_button.dart';
 import '../services/app_services.dart';
 import '../services/external_links.dart';
 import 'settings_tiles.dart';
 
-/// Whether the subscription has launched (M13). Until then nothing paid is
-/// shown, whatever the entitlements say.
-const kKinolunePlusLaunched = false;
-
-/// Test override of [kKinolunePlusLaunched]; null — the build's value.
+/// Test override of Kinolune+ being on sale ([PlusAvailability.selling]
+/// and [PlusAvailability.active] both); null — the build and remote config.
 @visibleForTesting
 bool? debugKinolunePlusLaunched;
 
-bool get _launched => debugKinolunePlusLaunched ?? kKinolunePlusLaunched;
+bool get _launched => debugKinolunePlusLaunched ?? plusAvailability.selling;
 
-/// Whether Kinolune+ has launched in this build (or in this test): features
-/// with a hidden paid choice (the beta update channel, SUB-008) offer it
-/// only then, and only with their entitlement.
+/// Whether Kinolune+ is on sale now (SUB-035: the build has a backend for
+/// its payment mode and the remote config's `plus.enabled` is on). Purchase
+/// places — buttons, the paywall entry, hidden paid choices of features
+/// like the beta update channel (SUB-008) — show only then.
 bool get kinolunePlusLaunched => _launched;
+
+/// Whether entitlements of Kinolune+ work in this build (a backend for the
+/// payment mode). Not affected by the remote kill-switch: what the user paid
+/// for keeps working while selling is stopped.
+bool get kinolunePlusActive => debugKinolunePlusLaunched ?? plusAvailability.active;
+
+/// Whether this user's Kinolune+ grant allows [feature] now (a name from
+/// `kPlusFeatures`); false where entitlements do not work in this build.
+bool kinolunePlusAllows(String feature) =>
+    kinolunePlusActive && plusEntitlements.allows(feature);
+
+/// Whether this user has a Kinolune+ grant now (store or our backend).
+bool get _hasGrant =>
+    kinolunePlusActive && plusEntitlements.value.source != PlusGrantSource.none;
 
 /// The "Kinolune+" label next to a feature that needs our backend. Shown
 /// only after the launch and only while the feature is not [entitled]
@@ -47,7 +63,12 @@ class KinolunePlusBadge extends StatelessWidget {
   final bool entitled;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: plusAvailability,
+    builder: (context, _) => _build(context),
+  );
+
+  Widget _build(BuildContext context) {
     if (!_launched || entitled) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     return Container(
@@ -78,7 +99,8 @@ class KinolunePlusName extends StatelessWidget {
 }
 
 /// Where the account and the subscription live in Settings and About.
-/// Builds nothing before the launch (M13). After it: a row that opens the
+/// Builds nothing while Kinolune+ is not on sale, except for a user who has
+/// a subscription (the account row only, SUB-035). On sale: a row that opens the
 /// cloud account screen (SUB-010) and, below it, the purchase buttons — in
 /// store builds with the store's billing the button to the paywall
 /// (SUB-016, [PlusStoreButton]); in full builds with a signed-in account the
@@ -92,8 +114,17 @@ class KinolunePlusAccountSlot extends StatelessWidget {
   final CheckoutLinkIssuer? checkoutLink;
 
   @override
-  Widget build(BuildContext context) {
-    if (!_launched) return const SizedBox.shrink();
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([plusAvailability, plusEntitlements]),
+    builder: (context, _) => _build(context),
+  );
+
+  Widget _build(BuildContext context) {
+    // SUB-035: on sale — the account and the purchase buttons; sale stopped
+    // by the remote kill-switch — only the account of a user who has paid
+    // (to manage or cancel the subscription), never a purchase button.
+    final selling = _launched;
+    if (!selling && !_hasGrant) return const SizedBox.shrink();
     final issuer = checkoutLink ?? plusCheckoutLinkIssuer;
     return Padding(
       key: const ValueKey('kinolune-plus-account'),
@@ -116,7 +147,8 @@ class KinolunePlusAccountSlot extends StatelessWidget {
               ),
             ),
           ),
-          Align(
+          if (selling)
+            Align(
             alignment: Alignment.centerLeft,
             child: Wrap(
               spacing: 12,
@@ -129,6 +161,15 @@ class KinolunePlusAccountSlot extends StatelessWidget {
               ],
             ),
           ),
+          if (selling && plusAvailability.sandbox)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                context.l10n.plusSandboxNote,
+                key: const ValueKey('kinolune-plus-sandbox'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
         ],
       ),
     );

@@ -1,7 +1,8 @@
 ---
 // SPDX-License-Identifier: MPL-2.0
 // Kinolune+ checkout (SUB-010, ADR-0218): /uk/plus/checkout/, /en/…, /ru/….
-// Built only with SITE_PLUS=1 (hidden until the launch, src/lib/plus.mjs).
+// Built only with SITE_PLUS=1 (hidden until the launch, src/lib/plus.mjs);
+// SITE_PLUS_MODE picks Paddle's sandbox (default) or live payments (SUB-035).
 //
 // The full desktop app opens this page as
 //   …/plus/checkout/#plan=annual&link=<one-time account-link token>
@@ -24,7 +25,7 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
 ---
 <Base lang={lang} title={t('plus.meta.title')} description={t('plus.meta.description')} path="plus/checkout/">
   <section class="hero">
-    <p class="badge">{t('plus.sandbox')}</p>
+    {checkout.mode === 'sandbox' && <p class="badge" id="plus-sandbox">{t('plus.sandbox')}</p>}
     <h1>{t('plus.title')}</h1>
     <p class="lead">{t('plus.lead')}</p>
   </section>
@@ -34,6 +35,7 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
     id="checkout"
     data-paddle-js={paddleJs}
     data-env={checkout.environment}
+    data-mode={checkout.mode}
     data-token={checkout.token}
     data-lang={lang}
   >
@@ -96,7 +98,8 @@ const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
         s.onerror = reject;
         document.head.appendChild(s);
       }).then((P) => {
-        P.Environment.set(root.dataset.env);
+        // Paddle.js talks to production unless told otherwise.
+        if (root.dataset.env === 'sandbox') P.Environment.set('sandbox');
         P.Initialize({
           token: root.dataset.token,
           eventCallback: (e) => { if (e && e.name === 'checkout.completed') say('msg-done'); },

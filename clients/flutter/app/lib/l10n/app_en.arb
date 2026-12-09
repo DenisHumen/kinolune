@@ -5062,6 +5062,7 @@
       }
     }
   },
+  "plusSandboxNote": "Test mode: no money is charged.",
   "profilesActive": "Current",
   "@profilesActive": {
     "description": "Badge of the active profile in the list."

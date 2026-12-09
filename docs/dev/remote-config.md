@@ -34,10 +34,12 @@
     "twitch.gql_playback": true,
     "twitch.chapters_gql": true,
     "twitch.chat_replay": false,
-    "twitch.archive": false
+    "twitch.archive": false,
+    "plus.enabled": false
   },
   "kill_switches": [
     { "feature": "twitch.gql_playback", "max_app_version": "0.3.1", "platforms": ["ios"], "reason": "integrity token" },
+    { "feature": "plus.enabled", "min_app_version": "0.2.0", "max_app_version": "0.2.0", "platforms": ["android"], "reason": "paywall bug" },
     { "feature": "twitch.*", "min_app_version": "0.4.0-alpha.1", "max_app_version": "0.4.0-alpha.3" }
   ],
   "twitch": {
@@ -56,6 +58,7 @@
 - Главы VOD из GQL (TWI-008) требуют `twitch.chapters_gql` и хэш `VideoPlayer_ChapterSelectButtonVideo`. Хэш `VideoMetadata` необязателен: с ним VOD без `moments` (одна категория на весь эфир) получает одну главу с категорией VOD — ответ запроса глав категории не содержит (проверено на реальном VOD, [twitch-live-checks.md](twitch-live-checks.md)).
 - Чат-replay VOD онлайн (TWI-016, `pa_twitch::chat_replay`) требует `twitch.chat_replay` (вместе с `twitch.gql_playback` и `gql_client_id`) и хэш `VideoCommentsByOffsetOrCursor`; только full-сборка. Без него у VOD нет панели чата; ошибки GQL (`gql_hash_invalid`, `integrity_required`, `not_found`) показываются как «Чат записи недоступен», видео играет дальше. Тот же флаг разрешает сохранять чат рядом со скачанным VOD (`.chat.json.gz`, TWI-017). Kill-switch `twitch.chat_replay` по версии и платформе выключает только чат.
 - `updates.release_public_key` (PKG-018, [ADR-0088](../adr/0088-in-app-updates.md)) — строка публичного ключа minisign (`RW…`), которым владелец подписывает `SHA256SUMS` релизов приложения (`SHA256SUMS.minisig` в релизе, подпись `minisign -S -m SHA256SUMS`). Нет поля — приложение сверяет только контрольные суммы; есть — релиз без верной подписи не ставится. Ключ, который не разбирается, делает документ невалидным. Это **другой** ключ, не ключ конфига. Kill-switch `updates.install` (или `updates.*`) запрещает установку из приложения — остаётся ссылка на страницу релиза.
+- `plus.enabled` (SUB-035, [ADR-0233](../adr/0233-kinolune-plus-live-payments-now.md)) — Kinolune+ **продаётся**: кнопки покупки, вход в пейвол, значок «Kinolune+» у платных функций. Читают его только сборки с адресом бэкенда аккаунтов (`KINOLUNE_ACCOUNT_URL`); без адреса флаг ни на что не влияет и конфиг ради него не скачивается. Нет флага или `false` — продажа остановлена. Это **аварийный выключатель продаж, а не подписок**: права уже оплативших (стор и токен нашего бэкенда) продолжают работать, у них остаётся строка аккаунта, чтобы управлять подпиской или отменить её. Kill-switch `plus.enabled` (или `plus.*`) по версии и платформе останавливает продажу только в этих сборках — например, если в одной версии сломан пейвол. Применяется без перезапуска (следующая проверка конфига). Порядок включения — [kinolune-plus-go-live.md](kinolune-plus-go-live.md).
 - Неизвестные поля игнорируются (поле `_comment` в примере — это допускает). Ломающее изменение формата — только новая `schema` вместе с релизом приложения.
 - Встроенная копия в крейте — копия последнего подписанного документа на момент релиза. Перед релизом её обновляют, иначе приложение начнёт с более старых флагов (кэш и сеть всё равно победят, если `serial` больше).
 
@@ -153,6 +156,10 @@ git push     # или через PR — как удобнее
 ```
 
 Шаблоны: `twitch.gql_playback` — всё на embed (все сборки); `twitch.native_player` — только плеер на embed, главы остаются (сборки начиная с TWI-030); пустой `platforms` — все платформы.
+
+## SUB-035: продажа Kinolune+ (`plus.enabled`)
+
+Черновик `serial` 5 в `tools/remote-config/remote-config.next.json` добавляет `"plus.enabled": false` — продажа выключена, ничего не меняется. Чтобы открыть продажу, владелец ставит `true`, подписывает и публикует документ так же, как выше (`serial` + 1 к опубликованному). Остановить продажу срочно — снова `false` или kill-switch `plus.enabled` с диапазоном версий/платформами, новая `serial`, подпись. Оплаченные подписки при этом не выключаются. Встроенная копия (`builtin/`) флаг не содержит: новая сборка ничего не продаёт, пока не скачает подписанный конфиг с `true`.
 
 ## Если ключ скомпрометирован или потерян
 

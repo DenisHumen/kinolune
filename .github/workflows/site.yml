@@ -52,5 +52,26 @@ jobs:
           cache: npm
           cache-dependency-path: docs/site/package-lock.json
       - run: npm ci --ignore-scripts --no-fund --no-audit
+      # SUB-035: sandbox/live modes of the Kinolune+ checkout.
+      - run: npm test
       - run: npm run build
       - run: npm run check
+      # The hidden checkout in both modes, with made-up tokens of the right
+      # shape: a sandbox build has the test-mode badge and only test_ tokens,
+      # a live build only live_ tokens (scripts/plus-check.mjs).
+      - name: Build and check the Kinolune+ checkout (sandbox)
+        env:
+          SITE_PLUS: "1"
+          SITE_PLUS_MODE: sandbox
+          PADDLE_CLIENT_TOKEN: test_ci0placeholder
+        run: npm run build && npm run check
+      - name: Build and check the Kinolune+ checkout (live)
+        env:
+          SITE_PLUS: "1"
+          SITE_PLUS_MODE: live
+          PADDLE_CLIENT_TOKEN: live_ci0placeholder
+          PADDLE_PRICE_ANNUAL: pri_ci0annual
+          PADDLE_PRICE_MONTHLY: pri_ci0monthly
+          PLUS_PRICE_ANNUAL: "$19.99"
+          PLUS_PRICE_MONTHLY: "$1.99"
+        run: npm run build && npm run check

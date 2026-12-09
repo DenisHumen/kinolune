@@ -12,11 +12,16 @@
 //   - no third-party scripts, styles or fonts (the site promises no trackers);
 //   - the Kinolune+ checkout (SUB-010) exists only in a SITE_PLUS=1 build, and
 //     Paddle.js is mentioned only there, never as a <script src> tag (the
-//     page loads it when the user presses "Pay").
+//     page loads it when the user presses "Pay");
+//   - a built checkout matches SITE_PLUS_MODE (SUB-035): sandbox pages carry
+//     only a test_ token and the test-mode badge, live pages only a live_
+//     token and no badge.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { locales, strings } from '../src/i18n/strings.mjs';
+import { plusMode } from '../src/lib/plus.mjs';
+import { checkoutModeErrors } from './plus-check.mjs';
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(site, 'dist');
@@ -87,6 +92,9 @@ if (!existsSync(dist)) {
     const page = `${l}/plus/checkout/index.html`;
     if (plus && !existsSync(join(dist, page))) errors.push(`build: ${page} is missing (SITE_PLUS=1)`);
     if (!plus && existsSync(join(dist, l, 'plus'))) errors.push(`build: /${l}/plus/ is hidden until Kinolune+ launches (SITE_PLUS)`);
+    if (plus && existsSync(join(dist, page))) {
+      for (const e of checkoutModeErrors(readFileSync(join(dist, page), 'utf8'), plusMode())) errors.push(`${page}: ${e}`);
+    }
   }
   for (const f of ['apt', 'rpm', 'kinolune.asc']) {
     if (existsSync(join(dist, f))) errors.push(`build: /${f} belongs to the Linux repositories (linux-repo.yml)`);

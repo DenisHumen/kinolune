@@ -39,6 +39,7 @@ import 'platform/notice_agent.dart';
 import 'platform/form_factor.dart';
 import 'platform/libmpv_check.dart';
 import 'platform/performance_profile.dart';
+import 'plus/plus_availability.dart';
 import 'plus/plus_store.dart';
 import 'screens/library_open_error.dart';
 import 'screens/twitch/twitch_embed_screen.dart';
@@ -558,8 +559,27 @@ Future<void> main(List<String> args) async {
   // BUG-030: the signed config is checked soon after start (not on the
   // first-frame path) and then periodically; a newer one changes the
   // Twitch route without a restart.
+  // SUB-035: Kinolune+ is on sale only while the signed config's
+  // `plus.enabled` is on; builds without a backend never read it.
+  core.CoreRemoteConfig? plusConfig;
+  if (plusAvailability.active && !AppConfig.demo) {
+    plusConfig = twitchConfig ?? await _openRemoteConfig(dir.path);
+    if (plusConfig != null) _applyPlusConfig(plusConfig);
+  }
   if (twitchConfig != null) {
-    _refreshRemoteConfig(twitchConfig, services.twitch, twitchReplay);
+    _refreshRemoteConfig(
+      twitchConfig,
+      services.twitch,
+      twitchReplay,
+      plus: plusConfig != null,
+    );
+  } else if (plusConfig != null) {
+    final config = plusConfig;
+    RemoteConfigRefresher(
+      check: () async =>
+          await config.refreshIfDue() == core.RemoteConfigRefresh.updated,
+      onUpdated: () => _applyPlusConfig(config),
+    ).start();
   }
   if (AppConfig.demo) {
     await seedDemoTwitchFavorites(services.twitch);
@@ -575,9 +595,11 @@ Future<void> main(List<String> args) async {
   // Music tags and network-share items of an imported v0 library come with
   // a scan.
   if (rescan) unawaited(services.scan());
-  // SUB-016: Kinolune+ status from the store's billing (store builds, after
-  // the launch only; the SDK is not touched before it).
-  if (kinolunePlusLaunched && !AppConfig.demo) {
+  // SUB-016: Kinolune+ status from the store's billing (store builds with
+  // a backend only; the SDK is not touched otherwise). SUB-035: not tied to
+  // the remote flag `plus.enabled`, so stopping sales never ends a
+  // subscription that was paid for.
+  if (kinolunePlusActive && !AppConfig.demo) {
     unawaited(startPlusStoreSync());
   }
   // QA-006: cold-start timing, only with KINOLUNE_STARTUP_PROBE set.
@@ -728,8 +750,9 @@ Future<CoreTwitchDownloadsSource?> _twitchDownloads(
 void _refreshRemoteConfig(
   core.CoreRemoteConfig config,
   TwitchService twitch,
-  TwitchReplayFactory? replay,
-) {
+  TwitchReplayFactory? replay, {
+  bool plus = false,
+}) {
   RemoteConfigRefresher(
     check: () async {
       final result = await config.refreshIfDue();
@@ -743,6 +766,7 @@ void _refreshRemoteConfig(
       return result == core.RemoteConfigRefresh.updated;
     },
     onUpdated: () {
+      if (plus) _applyPlusConfig(config);
       final killed =
           config.isKilled(feature: 'twitch.gql_playback') ||
           config.isKilled(feature: 'twitch.native_player');
@@ -756,6 +780,30 @@ void _refreshRemoteConfig(
       debugPrint('Remote config: native Twitch ${source != null}');
     },
   ).start();
+}
+
+/// SUB-035: the signed remote config for Kinolune+ alone (store builds and
+/// full builds without the native Twitch route); cached or built-in copy, no
+/// network. Null when it cannot be opened: Kinolune+ then stays off sale.
+Future<core.CoreRemoteConfig?> _openRemoteConfig(String dataDir) async {
+  try {
+    return core.CoreRemoteConfig.open(
+      cacheDir: '$dataDir/remote-config',
+      appVersion: (await runningVersion()).text,
+      platform: Platform.operatingSystem,
+    );
+  } catch (e) {
+    debugPrint('Remote config unavailable: $e');
+    return null;
+  }
+}
+
+/// SUB-035: `plus.enabled` (minus kill-switches) decides whether Kinolune+
+/// is on sale. Turning it off hides purchases only; entitlements stay.
+void _applyPlusConfig(core.CoreRemoteConfig config) {
+  final on = config.isEnabled(feature: kPlusEnabledFlag);
+  plusAvailability.remoteEnabled = on;
+  debugPrint('Kinolune+ ${on ? 'on sale' : 'not on sale'} (remote config)');
 }
 
 /// TWI-004/TWI-014: the native playback path when the signed remote

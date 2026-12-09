@@ -1290,6 +1290,7 @@
   "plusPaywallTrialThen": "{trial} бесплатно, затем {price}",
   "plusPaywallTrialWeeks": "{count, plural, one{{count} неделя} few{{count} недели} many{{count} недель} other{{count} недели}}",
   "plusPaywallTrialYears": "{count, plural, one{{count} год} few{{count} года} many{{count} лет} other{{count} года}}",
+  "plusSandboxNote": "Тестовый режим: деньги не списываются.",
   "profilesActive": "Текущий",
   "profilesAdd": "Добавить профиль",
   "profilesAddKid": "Добавить детский профиль",
