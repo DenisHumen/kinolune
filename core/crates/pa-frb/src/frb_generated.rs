@@ -33342,11 +33342,13 @@ impl SseDecode for crate::api::files::CoreDeleteEntry {
         let mut var_relPath = <String>::sse_decode(deserializer);
         let mut var_isFolder = <bool>::sse_decode(deserializer);
         let mut var_reason = <String>::sse_decode(deserializer);
+        let mut var_sizeBytes = <u64>::sse_decode(deserializer);
         return crate::api::files::CoreDeleteEntry {
             source_id: var_sourceId,
             rel_path: var_relPath,
             is_folder: var_isFolder,
             reason: var_reason,
+            size_bytes: var_sizeBytes,
         };
     }
 }
@@ -45767,6 +45769,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::files::CoreDeleteEntry {
             self.rel_path.into_into_dart().into_dart(),
             self.is_folder.into_into_dart().into_dart(),
             self.reason.into_into_dart().into_dart(),
+            self.size_bytes.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -54162,6 +54165,7 @@ impl SseEncode for crate::api::files::CoreDeleteEntry {
         <String>::sse_encode(self.rel_path, serializer);
         <bool>::sse_encode(self.is_folder, serializer);
         <String>::sse_encode(self.reason, serializer);
+        <u64>::sse_encode(self.size_bytes, serializer);
     }
 }
 

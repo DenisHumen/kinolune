@@ -29341,13 +29341,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreDeleteEntry dco_decode_core_delete_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return CoreDeleteEntry(
       sourceId: dco_decode_i_64(arr[0]),
       relPath: dco_decode_String(arr[1]),
       isFolder: dco_decode_bool(arr[2]),
       reason: dco_decode_String(arr[3]),
+      sizeBytes: dco_decode_u_64(arr[4]),
     );
   }
 
@@ -37476,11 +37477,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_relPath = sse_decode_String(deserializer);
     var var_isFolder = sse_decode_bool(deserializer);
     var var_reason = sse_decode_String(deserializer);
+    var var_sizeBytes = sse_decode_u_64(deserializer);
     return CoreDeleteEntry(
       sourceId: var_sourceId,
       relPath: var_relPath,
       isFolder: var_isFolder,
       reason: var_reason,
+      sizeBytes: var_sizeBytes,
     );
   }
 
@@ -47905,6 +47908,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.relPath, serializer);
     sse_encode_bool(self.isFolder, serializer);
     sse_encode_String(self.reason, serializer);
+    sse_encode_u_64(self.sizeBytes, serializer);
   }
 
   @protected

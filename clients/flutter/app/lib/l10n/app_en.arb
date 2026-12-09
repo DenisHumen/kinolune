@@ -3153,6 +3153,10 @@
   "@libraryDeleteAction": {
     "description": "LIB-029: the menu entry and detail button that deletes media files from the source."
   },
+  "libraryDeleteAlbum": "Delete album",
+  "@libraryDeleteAlbum": {
+    "description": "LIB-029: delete every track of the album on the album page."
+  },
   "libraryDeleteDenied": "The source refused access: check the sign-in details in the source settings.",
   "@libraryDeleteDenied": {
     "description": "LIB-029: the source refused the sign-in or the access."
@@ -3194,6 +3198,10 @@
   "@libraryDeleteReadOnly": {
     "description": "LIB-029: the source cannot be written."
   },
+  "libraryDeleteReadOnlyNote": "read-only",
+  "@libraryDeleteReadOnlyNote": {
+    "description": "Mark after a greyed-out «Delete» in a menu: the source of the item cannot be written (LIB-029)."
+  },
   "libraryDeleteSatellites": "Subtitles, posters and other files next to them",
   "@libraryDeleteSatellites": {
     "description": "LIB-029: group of the satellite files in the delete confirmation."
@@ -3201,6 +3209,16 @@
   "libraryDeleteSeason": "Delete season",
   "@libraryDeleteSeason": {
     "description": "LIB-029: delete the episodes of the season tab on the show page."
+  },
+  "libraryDeleteSize": "Frees {size}",
+  "@libraryDeleteSize": {
+    "description": "LIB-029: the space a delete frees, under the list of files in the confirmation.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "4.2 GB"
+      }
+    }
   },
   "libraryDeleteTitle": "Delete “{title}”?",
   "@libraryDeleteTitle": {
@@ -3724,6 +3742,10 @@
   "musicGenreLabel": "GENRE",
   "@musicGenreLabel": {
     "description": "Overline above the genre name (all caps)."
+  },
+  "musicGoToArtist": "Go to artist",
+  "@musicGoToArtist": {
+    "description": "LIB-029: album menu (UI-063) entry that opens the album artist."
   },
   "musicHandoffContinueOn": "Continue on {name}",
   "@musicHandoffContinueOn": {
@@ -5062,6 +5084,7 @@
       }
     }
   },
+  "plusSandboxNote": "Test mode: no money is charged.",
   "profilesActive": "Current",
   "@profilesActive": {
     "description": "Badge of the active profile in the list."
@@ -6688,6 +6711,14 @@
   "settingsDiagnosticsShareFailed": "Couldn't open sharing",
   "settingsDiagnosticsSubtitle": "For bug reports. Nothing is sent: you attach the report to a GitHub issue yourself.",
   "settingsDiagnosticsTitle": "Diagnostics",
+  "settingsDimWatched": "Dim watched",
+  "@settingsDimWatched": {
+    "description": "Switch (UI-068): cards of fully watched movies, shows and episodes are a little greyer until focused."
+  },
+  "settingsDimWatchedSubtitle": "Watched movies, shows and episodes look a little greyer, so it's easy to see what's left. In full colour when selected.",
+  "@settingsDimWatchedSubtitle": {
+    "description": "Explanation under the \u00abDim watched\u00bb switch."
+  },
   "settingsDynamicRangeMatch": "Match dynamic range",
   "@settingsDynamicRangeMatch": {
     "description": "Playback settings on TV: send Dolby Vision and HDR to the TV as they are (PLAY-AND-005)."

@@ -3,8 +3,9 @@
 // Settings v2 (DSN-029; before: UI-041): the top level is a short list of
 // groups; every section of the old long page lives in exactly one group;
 // a group shows its simple sections first and the rare ones behind
-// «Дополнительно» (one remembered switch for all groups); the search finds
-// every section, simple or rare; a desktop shows two panes, a phone and a TV
+// «Дополнительно» (each group remembers its own, ADR-0232; the old single
+// switch, when it was on, opens every group); the search finds every section,
+// simple or rare, rare rows included; a desktop shows two panes, a phone and a TV
 // push a group page; the TV remote reaches everything. With
 // KINOLUNE_SCREENSHOTS_DIR set the frames are written there:
 //   KINOLUNE_SCREENSHOTS_DIR=/tmp/shots \
@@ -18,6 +19,7 @@ import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
+import 'package:kinolune/widgets/settings_tiles.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_trakt.dart';
@@ -112,7 +114,7 @@ void main() {
     expect(_sections(), {'library'});
     expect(find.byKey(const ValueKey('settings-group-title')), findsOneWidget);
     expect(_switch, findsOneWidget);
-    expect(s.showAdvancedSettings.value, isFalse);
+    expect(s.advancedSettingsGroups.value, isEmpty);
     await _close(t);
   });
 
@@ -130,24 +132,33 @@ void main() {
       seen.addAll(_sections());
       expect(_switch, _rare.containsKey(g) ? findsOneWidget : findsNothing);
     }
-    // The switch, in one group, opens the rare sections of every group.
+    // The switch of one group opens the rare sections of that group only.
     await t.tap(_group('about'));
     await settle(t, 6);
     await _tapSwitch(t);
-    expect(s.showAdvancedSettings.value, isTrue);
-    expect(await prefs.read(Preferences.settingsAdvanced), 'true');
+    expect(s.advancedSettingsGroups.value, {SettingsGroup.about});
+    expect(await prefs.read(Preferences.settingsAdvancedGroups), 'about');
+    expect(_sections(), {..._simple['about']!, ..._rare['about']!});
     for (final g in _simple.keys) {
+      if (g == 'about') continue;
       await t.tap(_group(g));
       await settle(t, 6);
-      final all = {..._simple[g]!, ...?_rare[g]};
+      expect(_sections(), _simple[g]!.toSet(), reason: '$g stays closed');
+      if (_rare.containsKey(g)) {
+        expect(t.widget<SettingsSwitchTile>(_switch).value, isFalse);
+      }
+    }
+    // Each group's own switch opens its rare sections, after the switch.
+    for (final g in _rare.keys) {
+      await t.tap(_group(g));
+      await settle(t, 6);
+      if (g != 'about') await _tapSwitch(t);
+      final all = {..._simple[g]!, ..._rare[g]!};
       expect(_sections(), all, reason: g);
       seen.addAll(_sections());
-      if (_rare.containsKey(g)) {
-        // The rare sections come after the switch.
-        final switchY = t.getTopLeft(_switch).dy;
-        for (final r in _rare[g]!) {
-          expect(t.getTopLeft(_section(r)).dy, greaterThan(switchY), reason: r);
-        }
+      final switchY = t.getTopLeft(_switch).dy;
+      for (final r in _rare[g]!) {
+        expect(t.getTopLeft(_section(r)).dy, greaterThan(switchY), reason: r);
       }
     }
     // Nothing lost: every section of the old page (demo build) is reachable.
@@ -155,17 +166,79 @@ void main() {
       for (final v in _simple.values) ...v,
       for (final v in _rare.values) ...v,
     });
+    expect(
+      await prefs.read(Preferences.settingsAdvancedGroups),
+      'library,playback,about',
+    );
     await _close(t);
 
-    // A new start with the same preferences keeps them open.
+    // A new start with the same preferences keeps each group as it was.
     final again = await demoServices(preferences: prefs);
-    expect(again.showAdvancedSettings.value, isTrue);
+    expect(again.advancedSettingsGroups.value, {
+      SettingsGroup.library,
+      SettingsGroup.playback,
+      SettingsGroup.about,
+    });
     await _open(t, again);
     expect(_section('metadata'), findsOneWidget);
     await _tapSwitch(t);
     expect(_section('metadata'), findsNothing);
-    expect(await prefs.read(Preferences.settingsAdvanced), isNull);
+    expect(again.advancedSettingsGroups.value, {
+      SettingsGroup.playback,
+      SettingsGroup.about,
+    });
+    // Closing the library's switch leaves the other groups open.
+    await t.tap(_group('playback'));
+    await settle(t, 6);
+    expect(_section('music'), findsOneWidget);
     await _close(t);
+  });
+
+  testWidgets('the old single switch: on opens every group, off none', (
+    t,
+  ) async {
+    // UI-041 / first DSN-029 build: one 'true' for all groups.
+    final on = MemoryPreferences();
+    await on.write(Preferences.settingsAdvanced, 'true');
+    final s = await demoServices(preferences: on);
+    expect(s.advancedSettingsGroups.value, SettingsGroup.values.toSet());
+    expect(await on.read(Preferences.settingsAdvanced), isNull);
+    expect(
+      await on.read(Preferences.settingsAdvancedGroups),
+      SettingsGroup.values.map((g) => g.name).join(','),
+    );
+    await _open(t, s);
+    for (final g in _rare.keys) {
+      await t.tap(_group(g));
+      await settle(t, 6);
+      expect(_sections(), {..._simple[g]!, ..._rare[g]!}, reason: g);
+    }
+    // Moved once: closing one group now stays closed after a restart.
+    await t.tap(_group('library'));
+    await settle(t, 6);
+    await _tapSwitch(t);
+    await _close(t);
+    final again = await demoServices(preferences: on);
+    expect(
+      again.advancedSettingsGroups.value,
+      SettingsGroup.values.toSet()..remove(SettingsGroup.library),
+    );
+
+    // 'false' (or nothing) opens none and is cleaned up.
+    final off = MemoryPreferences();
+    await off.write(Preferences.settingsAdvanced, 'false');
+    final s2 = await demoServices(preferences: off);
+    expect(s2.advancedSettingsGroups.value, isEmpty);
+    expect(await off.read(Preferences.settingsAdvanced), isNull);
+    expect(await off.read(Preferences.settingsAdvancedGroups), isNull);
+    final none = await demoServices(preferences: MemoryPreferences());
+    expect(none.advancedSettingsGroups.value, isEmpty);
+
+    // Unknown names in the stored list are skipped.
+    final odd = MemoryPreferences();
+    await odd.write(Preferences.settingsAdvancedGroups, 'gone, playback,');
+    final s3 = await demoServices(preferences: odd);
+    expect(s3.advancedSettingsGroups.value, {SettingsGroup.playback});
   });
 
   testWidgets('search finds a rare setting with the switch off', (t) async {
@@ -177,7 +250,7 @@ void main() {
     expect(_section('storage'), findsOneWidget);
     expect(_section('library'), findsNothing);
     expect(_switch, findsNothing);
-    expect(s.showAdvancedSettings.value, isFalse);
+    expect(s.advancedSettingsGroups.value, isEmpty);
 
     // Another rare row, by a word of its title.
     await t.enterText(field, 'RSA');
@@ -216,10 +289,22 @@ void main() {
     await settle(t, 10);
     expect(find.byType(SettingsGroupScreen), findsOneWidget);
     expect(_section('playback'), findsOneWidget);
+    // «Дополнительно» here opens Playback's rare sections only.
+    await _tapSwitch(t);
+    expect(_section('music'), findsOneWidget);
+    expect(s.advancedSettingsGroups.value, {SettingsGroup.playback});
+    // The bar scrolled away with the switch: back to the top first.
+    await t.ensureVisible(find.byTooltip(_en.commonBack));
+    await settle(t, 3);
     await t.tap(find.byTooltip(_en.commonBack));
     await settle(t, 10);
     expect(find.byType(SettingsGroupScreen), findsNothing);
     expect(_group('playback'), findsOneWidget);
+    await t.tap(_group('library'));
+    await settle(t, 10);
+    expect(_section('library'), findsOneWidget);
+    expect(_section('metadata'), findsNothing);
+    expect(t.widget<SettingsSwitchTile>(_switch).value, isFalse);
     await _close(t);
   });
 
@@ -253,8 +338,20 @@ void main() {
     expect(on(_switch), isTrue, reason: 'focus never reached the switch');
     await pressKey(t, LogicalKeyboardKey.select);
     await settle(t, 6);
-    expect(s.showAdvancedSettings.value, isTrue);
+    expect(s.advancedSettingsGroups.value, {SettingsGroup.playback});
     expect(_section('music'), findsOneWidget);
+    // Back to the groups: Library's rare sections stay closed.
+    await pressKey(t, LogicalKeyboardKey.escape);
+    await settle(t, 10);
+    expect(find.byType(SettingsGroupScreen), findsNothing);
+    for (var i = 0; i < 20 && !on(_group('library')); i++) {
+      await pressKey(t, LogicalKeyboardKey.arrowUp);
+    }
+    expect(on(_group('library')), isTrue, reason: 'never reached Library');
+    await pressKey(t, LogicalKeyboardKey.select);
+    await settle(t, 10);
+    expect(_section('library'), findsOneWidget);
+    expect(_section('metadata'), findsNothing);
     await _close(t);
   });
 
@@ -281,6 +378,16 @@ void main() {
       findsOneWidget,
     );
     await _tapSwitch(t);
+    expect(ownClient, findsOneWidget);
+    expect(s.advancedSettingsGroups.value, {SettingsGroup.devices});
+    // Closed again, the search still finds the own app's rows.
+    await _tapSwitch(t);
+    expect(ownClient, findsNothing);
+    await t.enterText(
+      find.byKey(const ValueKey('settings-search')),
+      _en.traktOwnClientTitle.toLowerCase(),
+    );
+    await settle(t, 4);
     expect(ownClient, findsOneWidget);
     s.traktSync?.dispose();
     await _close(t);

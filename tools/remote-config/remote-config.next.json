@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "serial": 4,
-  "issued_at": "2026-12-03T12:00:00Z",
+  "serial": 5,
+  "issued_at": "2026-12-09T12:00:00Z",
   "refresh": {
     "interval_secs": 21600,
     "retry_secs": 1800
@@ -11,7 +11,8 @@
     "twitch.chapters_gql": true,
     "twitch.chat_replay": false,
     "twitch.archive": false,
-    "twitch.panels_gql": true
+    "twitch.panels_gql": true,
+    "plus.enabled": false
   },
   "kill_switches": [
     {
