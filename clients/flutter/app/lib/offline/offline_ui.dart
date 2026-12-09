@@ -320,11 +320,8 @@ Future<void> offlineItemAction(
 }) {
   final d = offline.stateOf(item.id);
   return switch (d?.state) {
-    null || OfflineState.cancelled => downloadItem(
-      context,
-      item,
-      versions: versions,
-    ),
+    null ||
+    OfflineState.cancelled => downloadItem(context, item, versions: versions),
     OfflineState.failed => offline.control(d!, OfflineAction.retry),
     OfflineState.done => confirmDeleteDownload(context, item.id, item.title),
     _ => _activeMenu(context, offline, d!),

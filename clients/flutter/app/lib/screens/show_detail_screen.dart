@@ -479,8 +479,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
               key: const ValueKey('show-start-over'),
               icon: Icons.replay,
               label: l.detailFromBeginning,
-              onPick: () =>
-                  playVideo(context, t.episode.item, fromStart: true),
+              onPick: () => playVideo(context, t.episode.item, fromStart: true),
             ),
         ]),
         DetailMenuSection(title: l.detailMenuSectionEpisodes, [
@@ -600,9 +599,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
           icon: Icons.check_circle_outline_rounded,
           selectedIcon: Icons.check_circle_rounded,
           selected: allWatched,
-          label: allWatched
-              ? l.showMarkShowUnwatched
-              : l.showMarkShowWatched,
+          label: allWatched ? l.showMarkShowUnwatched : l.showMarkShowWatched,
           onPressed: () =>
               setEpisodesWatched(context, allItems, watched: !allWatched),
         ),

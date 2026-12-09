@@ -211,7 +211,10 @@ Future<EpisodeMarkAction?> _showMarkMenu(
               Icon(markActionIcon(a), size: 20),
               const SizedBox(width: 12),
               Flexible(
-                child: Text(markActionLabel(l, a), overflow: TextOverflow.ellipsis),
+                child: Text(
+                  markActionLabel(l, a),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
