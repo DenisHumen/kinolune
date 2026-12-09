@@ -162,7 +162,10 @@ void main() {
       expect(prefs.values[Preferences.reduceTransparency], 'true');
       expect(_glass(t, tile).reduceTransparency, isTrue);
       expect(_mode(t, tile), PaGlassMode.opaque, reason: 'glass is opaque');
-      expect(find.descendant(of: tile, matching: find.text(on)), findsOneWidget);
+      expect(
+        find.descendant(of: tile, matching: find.text(on)),
+        findsOneWidget,
+      );
       // The app's device profile is untouched.
       expect(_glass(t, tile).performance, PaPerformanceProfile.full);
 
@@ -240,7 +243,9 @@ void main() {
     t,
   ) async {
     // No mock handler: the call ends in MissingPluginException.
-    final s = await demoServices(systemTransparency: _FakeRunner(true).system());
+    final s = await demoServices(
+      systemTransparency: _FakeRunner(true).system(),
+    );
     expect(s.reduceTransparency.value, isFalse);
   });
 

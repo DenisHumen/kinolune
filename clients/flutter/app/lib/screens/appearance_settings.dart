@@ -46,8 +46,7 @@ class AppearanceSettingsSection extends StatelessWidget {
                   ReduceTransparencyMode.system =>
                     l.settingsReduceTransparencySystem,
                   ReduceTransparencyMode.on => l.settingsReduceTransparencyOn,
-                  ReduceTransparencyMode.off =>
-                    l.settingsReduceTransparencyOff,
+                  ReduceTransparencyMode.off => l.settingsReduceTransparencyOff,
                 },
                 onChanged: (m) =>
                     unawaited(services.setReduceTransparencyMode(m)),
