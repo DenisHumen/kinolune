@@ -3,7 +3,9 @@
 // Screenshots of Home's «Продолжить просмотр» (DSN-033) on a phone
 // (390×844), a desktop (1440×900) and a TV (960×540 logical, 1920×1080
 // pixels): movies, episodes and Twitch VODs of the demo, plus a VOD the
-// core cache does not know (the owner's empty card). Nothing is asserted
+// core cache does not know (the owner's empty card) and, with the prefix
+// `after-filled`, the same VOD once a list showed it (its snapshot kept on
+// the device: title, channel, avatar, thumbnail). Nothing is asserted
 // beyond the row building: the images go to $KINOLUNE_SCREENSHOTS_DIR when
 // it is set (docs/qa/redesign-2026-12-10/dsn-033/), named with
 // $KINOLUNE_SCREENSHOTS_PREFIX (default `after`).
@@ -16,6 +18,7 @@ import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/integration/library.dart' show Progress;
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/twitch/twitch_backend.dart';
+import 'package:kinolune/twitch/twitch_models.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaAmbientLight, PaAmbientMode;
 
@@ -61,24 +64,49 @@ void main() {
     ('tv', FormFactor.tv, const Size(960, 540), 2),
   ];
 
-  for (final (name, ff, size, dpr) in targets) {
-    testWidgets('continue row, $name', (t) async {
-      setSurface(t, size, dpr: dpr);
-      await t.pumpWidget(
-        testApp(await twitchServices(twitch: _backend()), formFactor: ff),
-      );
-      await settle(t, 20);
-      final row = find.byKey(const ValueKey('home-continue'));
-      await scrollHomeTo(t, row);
-      // The row a little below the top, with its title in view.
-      await t.runAsync(
-        () => Scrollable.ensureVisible(t.element(row), alignment: .15),
-      );
-      await settle(t, 10);
-      expect(row, findsOneWidget);
-      await capture(t, '$prefix-continue-$name');
-      await t.pumpWidget(const SizedBox());
-      await settle(t, 2);
-    });
+  for (final filled in [false, true]) {
+    for (final (name, ff, size, dpr) in targets) {
+      final shot = filled ? '$prefix-filled' : prefix;
+      testWidgets('continue row, $name${filled ? ', filled' : ''}', (t) async {
+        setSurface(t, size, dpr: dpr);
+        final services = await twitchServices(twitch: _backend());
+        if (filled) {
+          // What a list of the channel's VODs knew of the bare VOD.
+          final demo = FakeTwitchBackend.demo(now: demoNow);
+          final like = demo.allVideos.firstWhere(
+            (v) =>
+                v.thumbnailUrl != null &&
+                v.chapters.isNotEmpty &&
+                !demo.progress.any((p) => p.videoId == v.id),
+          );
+          await services.twitch.rememberVod(
+            TwitchVideo(
+              id: '2280001',
+              userId: like.userId,
+              login: like.login,
+              displayName: like.displayName,
+              title: like.title,
+              publishedAt: like.publishedAt,
+              duration: const Duration(minutes: 300),
+              thumbnailUrl: like.thumbnailUrl,
+              chapters: like.chapters,
+            ),
+          );
+        }
+        await t.pumpWidget(testApp(services, formFactor: ff));
+        await settle(t, 20);
+        final row = find.byKey(const ValueKey('home-continue'));
+        await scrollHomeTo(t, row);
+        // The row a little below the top, with its title in view.
+        await t.runAsync(
+          () => Scrollable.ensureVisible(t.element(row), alignment: .15),
+        );
+        await settle(t, 10);
+        expect(row, findsOneWidget);
+        await capture(t, '$shot-continue-$name');
+        await t.pumpWidget(const SizedBox());
+        await settle(t, 2);
+      });
+    }
   }
 }
