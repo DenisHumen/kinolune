@@ -1426,7 +1426,10 @@ mod family_tests {
         let mut shared = SharedTokens::from_payload(&payload("aaa", "rrr")).unwrap();
         shared.tokens.awaiting_since = Some(1_764_000_005);
         let local = stored_json(&shared.tokens, true).unwrap();
-        assert!(local.contains("\"awaiting_since\":1764000005"), "kept in the store");
+        assert!(
+            local.contains("\"awaiting_since\":1764000005"),
+            "kept in the store"
+        );
         let out = shared.to_payload().unwrap();
         assert!(!out.expose().contains("awaiting_since"), "never shared");
         // A payload that carries one (a buggy peer) does not make us wait.

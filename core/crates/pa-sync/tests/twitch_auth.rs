@@ -603,7 +603,11 @@ async fn a_refresh_the_family_missed_goes_out_and_is_never_undone() {
     // The next round offers A the family's (spent) pair: A keeps its own
     // and hands it out; the round after brings it to B.
     crossed.extend(sync(&t.a, &t.b).await);
-    assert_eq!(t.a.auth.access_token().await.unwrap(), fresh, "A not undone");
+    assert_eq!(
+        t.a.auth.access_token().await.unwrap(),
+        fresh,
+        "A not undone"
+    );
     assert!(t.a.auth.export().is_some());
     crossed.extend(sync(&t.a, &t.b).await);
     assert_eq!(t.b.auth.access_token().await.unwrap(), fresh);
