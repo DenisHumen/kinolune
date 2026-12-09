@@ -99,8 +99,7 @@ bool _needsSignIn(Object? e) =>
         e.reason == TwitchUnavailableReason.awaitingSync);
 
 bool _awaitingSync(Object? e) =>
-    e is TwitchUnavailable &&
-    e.reason == TwitchUnavailableReason.awaitingSync;
+    e is TwitchUnavailable && e.reason == TwitchUnavailableReason.awaitingSync;
 
 /// Signed out: why the list is not there, and "Sign in" when this build
 /// can sign in.

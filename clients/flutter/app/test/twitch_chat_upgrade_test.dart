@@ -71,9 +71,7 @@ void main() {
   setUpAll(loadAppFonts);
 
   for (final ff in [FormFactor.phone, FormFactor.desktop]) {
-    testWidgets('one sign-in: chat is ready to write (${ff.name})', (
-      t,
-    ) async {
+    testWidgets('one sign-in: chat is ready to write (${ff.name})', (t) async {
       final services = await _services();
       await _pump(t, services, _feed(canSend: true), ff: ff);
       expect(find.byKey(const ValueKey('twitch-chat-input')), findsOne);
