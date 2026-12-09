@@ -97,7 +97,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
 
   Widget _message(String text) => Padding(
     padding: const EdgeInsets.all(14),
-    child: Text(text, style: const TextStyle(color: PaTokens.textSecondary)),
+    child: Text(text, style: TextStyle(color: PaTokens.textSecondary)),
   );
 
   Widget _historyList(PaPlayerStrings l) {
@@ -151,7 +151,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
         key: ValueKey(key),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
+        style: TextStyle(
           color: PaTokens.text,
           fontSize: 16,
           fontWeight: FontWeight.w700,
@@ -207,7 +207,7 @@ class _NowPlayingQueueState extends State<NowPlayingQueue> {
                   index: i,
                   child: Tooltip(
                     message: l.dragToReorder,
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.all(6),
                       child: Icon(
                         Icons.drag_handle_rounded,

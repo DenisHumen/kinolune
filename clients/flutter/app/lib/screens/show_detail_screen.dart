@@ -394,7 +394,7 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
       // UI-056: «всего 21 ч 40 мин · осталось 12 ч 5 мин».
       formatShowRuntime(l, runtime.show),
       if (details.genres.isNotEmpty) details.genres.take(3).join(', '),
-    ].where((s) => s.isNotEmpty).join('  ·  ');
+    ].where((s) => s.isNotEmpty).toList();
     // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин» of the tab.
     final seasonLine = formatSeasonRuntime(l, runtime.season(season));
     final badges = techBadges(_targetTech, null);
@@ -520,17 +520,15 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
         children: [
           DetailTitle(item: show, logoUrl: details.logoUrl),
           SizedBox(height: d.isTv ? 10 : 12),
-          if (meta.isNotEmpty)
-            Text(
-              meta,
-              key: const ValueKey('show-meta'),
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontSize: d.type.caption + 1,
-                color: KColors.textSecondaryOnArt,
-              ),
-            ),
+          // DSN-030: year, seasons, episodes, runtime, genres as chips.
+          DetailFacts(
+            factsKey: const ValueKey('show-meta'),
+            facts: meta,
+            badges: badges,
+            ratings: details.ratings,
+          ),
           if (airingText != null) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -553,21 +551,6 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                     ),
                   ),
                 ),
-              ],
-            ),
-          ],
-          if (badges.isNotEmpty || details.ratings.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final b in badges) TechBadge(b),
-                if (details.ratings.isNotEmpty) ...[
-                  if (badges.isNotEmpty) const SizedBox(width: 6),
-                  RatingsRow(ratings: details.ratings),
-                ],
               ],
             ),
           ],
@@ -609,28 +592,30 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
     final cast = details.credits;
     final techItem = t?.episode.item;
-    return Scaffold(
-      backgroundColor: KColors.bgBase,
-      body: CustomScrollView(
-        // BUG-019: a screen of episodes ahead is built before it scrolls
-        // in, so a wheel flick or the D-pad never meets an empty row.
-        scrollCacheExtent: const ScrollCacheExtent.viewport(1),
-        slivers: [
-          SliverToBoxAdapter(
-            child: DetailHero(item: show, trailer: _trailer, child: info),
-          ),
-          if (seasons.isNotEmpty)
+    // DSN-030: the page's ambient light takes the poster's colour; the
+    // scaffold is clear, the backdrop of the route shows through.
+    return DetailArtTint(
+      item: show,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: CustomScrollView(
+          // BUG-019: a screen of episodes ahead is built before it scrolls
+          // in, so a wheel flick or the D-pad never meets an empty row.
+          scrollCacheExtent: const ScrollCacheExtent.viewport(1),
+          slivers: [
             SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: d.pageInsets.left,
-                  right: d.pageInsets.right,
-                  top: d.isTv ? 12 : 16,
-                ),
-                child: FocusTraversalGroup(
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+              child: DetailHero(item: show, trailer: _trailer, child: info),
+            ),
+            if (seasons.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: d.pageInsets.left,
+                    right: d.pageInsets.right,
+                    top: d.isTv ? 12 : 16,
+                  ),
+                  // DSN-030: the seasons as tabs on one glass capsule.
+                  child: SeasonTabs(
                     children: [
                       for (final s in seasons)
                         ShowChip(
@@ -654,80 +639,82 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
                   ),
                 ),
               ),
-            ),
-          // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин»; UI-055:
-          // «Все серии» opens the season as a grid.
-          if (inSeason.isNotEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: d.pageInsets.left,
-                  right: d.pageInsets.right,
-                  top: d.isTv ? 10 : 12,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        seasonLine,
-                        key: const ValueKey('show-runtime-season'),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontSize: d.type.caption + 1,
-                          color: KColors.textSecondary,
+            // UI-056: «10 серий · 7 ч 10 мин · осталось 2 ч 30 мин»; UI-055:
+            // «Все серии» opens the season as a grid.
+            if (inSeason.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: d.pageInsets.left,
+                    right: d.pageInsets.right,
+                    top: d.isTv ? 10 : 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          seasonLine,
+                          key: const ValueKey('show-runtime-season'),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontSize: d.type.caption + 1,
+                            color: KColors.textSecondary,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    KButton(
-                      key: showAllEpisodesKey,
-                      icon: Icons.grid_view_rounded,
-                      label: l.showEpisodesAll,
-                      onPressed: () => _openAll(eps, tab),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      KButton(
+                        key: showAllEpisodesKey,
+                        icon: Icons.grid_view_rounded,
+                        label: l.showEpisodesAll,
+                        onPressed: () => _openAll(eps, tab),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          // UI-055: one lazy row of the season's episodes (BUG-019: a
-          // thousand of them as fast as ten).
-          if (inSeason.isNotEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(top: d.isTv ? 4 : 6),
-                child: _SeasonRow(
-                  // A new row per order and season: it opens on «Далее».
-                  key: ValueKey('episodes-${eps.order.name}-$season'),
-                  episodes: inSeason,
-                  order: eps.order,
-                  hideSpoilers: hideSpoilers,
-                  nextId: _nextId(eps),
-                  all: eps.episodes,
-                  canMark: canMark,
-                  onUp: () => _seasonNode.requestFocus(),
-                  upcoming: upcoming,
+            // UI-055: one lazy row of the season's episodes (BUG-019: a
+            // thousand of them as fast as ten).
+            if (inSeason.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(top: d.isTv ? 4 : 6),
+                  child: _SeasonRow(
+                    // A new row per order and season: it opens on «Далее».
+                    key: ValueKey('episodes-${eps.order.name}-$season'),
+                    episodes: inSeason,
+                    order: eps.order,
+                    hideSpoilers: hideSpoilers,
+                    nextId: _nextId(eps),
+                    all: eps.episodes,
+                    canMark: canMark,
+                    onUp: () => _seasonNode.requestFocus(),
+                    upcoming: upcoming,
+                  ),
                 ),
               ),
-            ),
-          if (cast.isNotEmpty)
-            SliverToBoxAdapter(
-              child: DetailSection(
-                title: l.detailCastCrew,
-                child: CreditsRow(credits: cast),
-              ),
-            ),
-          if (techItem != null && (_targetTech != null || _probes))
-            SliverToBoxAdapter(
-              child: DetailSection(
-                title: l.detailTechInfo,
-                child: TechInfoSection(
-                  item: techItem,
-                  tech: _targetTech,
-                  notProbedHint: _probes && _targetTech == null,
+            if (cast.isNotEmpty)
+              SliverToBoxAdapter(
+                child: DetailSection(
+                  title: l.detailCastCrew,
+                  child: CreditsRow(credits: cast),
                 ),
               ),
+            if (techItem != null && (_targetTech != null || _probes))
+              SliverToBoxAdapter(
+                child: DetailSection(
+                  title: l.detailTechInfo,
+                  child: TechInfoSection(
+                    item: techItem,
+                    tech: _targetTech,
+                    notProbedHint: _probes && _targetTech == null,
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: SizedBox(height: d.pageInsets.bottom + 24),
             ),
-          SliverToBoxAdapter(child: SizedBox(height: d.pageInsets.bottom + 24)),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -928,8 +915,11 @@ class _SeasonEpisodesScreenState extends State<SeasonEpisodesScreen> {
     final d = KDensity.of(context);
     final canMark = canMarkEpisodes(context);
     return Scaffold(
-      backgroundColor: KColors.bgBase,
-      appBar: AppBar(title: Text(widget.title)),
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        title: Text(widget.title),
+        backgroundColor: Colors.transparent,
+      ),
       body: StreamBuilder<ShowEpisodes>(
         stream: _episodes,
         initialData: widget.initial,

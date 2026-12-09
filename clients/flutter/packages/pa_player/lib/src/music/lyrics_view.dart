@@ -122,7 +122,7 @@ class NowPlayingLyrics extends StatelessWidget {
                 Expanded(
                   child: Text(
                     l.lyrics,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: PaTokens.text,
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
@@ -134,7 +134,7 @@ class NowPlayingLyrics extends StatelessWidget {
                     padding: const EdgeInsets.only(right: 8),
                     child: Text(
                       l.lyricsFromLrclib,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: PaTokens.textSecondary,
                         fontSize: 12,
                       ),
@@ -182,7 +182,7 @@ class _Message extends StatelessWidget {
           Text(
             text,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: PaTokens.textSecondary, fontSize: 16),
+            style: TextStyle(color: PaTokens.textSecondary, fontSize: 16),
           ),
         ],
       ),
@@ -677,7 +677,7 @@ class _LyricsFullscreenState extends State<LyricsFullscreen> {
                                   sub,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: PaTokens.textSecondary,
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,

@@ -24,6 +24,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
@@ -641,6 +642,45 @@ class _SnapPhysics extends ScrollPhysics {
   bool get allowImplicitScrolling => false;
 }
 
+/// The season tabs of the show page (DSN-030): one glass capsule with a
+/// tab per season; many seasons wrap onto more lines of the same panel.
+class SeasonTabs extends StatelessWidget {
+  const SeasonTabs({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final pad = d.isTv ? 6.0 : 4.0;
+    final radius = BorderRadius.circular(d.isTv ? 26 : 22);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      // The glass is a background, not a wrapper: in the blur mode PaGlass
+      // clips its child, and a focused tab grows past the panel (TV).
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: PaGlass(
+              key: const ValueKey('season-tabs'),
+              level: PaGlassLevel.thin,
+              // A capsule around one line of tabs (half the tab height +
+              // pad).
+              borderRadius: radius,
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(pad),
+            child: FocusTraversalGroup(
+              child: Wrap(spacing: 4, runSpacing: 4, children: children),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// A pill: the season tabs and the range chips of the show page.
 class ShowChip extends StatelessWidget {
   const ShowChip({
@@ -685,14 +725,19 @@ class ShowChip extends StatelessWidget {
           duration: KMotion.focus,
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 12 : 16,
-            vertical: compact ? 6 : 8,
+            // A tab is at least 48 px high to touch (a11y).
+            vertical: compact ? 6 : 10,
           ),
+          // DSN-030: the selected tab is a lighter capsule on the glass,
+          // the focused one the focus fill of the palette.
           decoration: BoxDecoration(
             color: focused
-                ? KColors.onArt
+                ? KColors.focusFill
                 : (selected
-                      ? KColors.onArt.withValues(alpha: .22)
-                      : KColors.onArt.withValues(alpha: .07)),
+                      ? KColors.onArt.withValues(alpha: .18)
+                      : (compact
+                            ? KColors.onArt.withValues(alpha: .07)
+                            : KColors.onArt.withValues(alpha: 0))),
             borderRadius: BorderRadius.circular(999),
           ),
           child: ExcludeSemantics(
@@ -706,8 +751,9 @@ class ShowChip extends StatelessWidget {
                             : theme.textTheme.labelLarge)
                         ?.copyWith(
                           color: focused
-                              ? KColors.sunken
+                              ? KColors.focusLabel
                               : (on ? KColors.onArt : KColors.textSecondary),
+                          fontWeight: on ? FontWeight.w600 : null,
                         ),
               ),
             ),

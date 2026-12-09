@@ -85,7 +85,10 @@ void main() {
     await settle(t, 10);
     expect(find.byType(MovieDetailScreen), findsOneWidget);
     // The movie page: «2022 · 4 мин».
-    expect(_inDetail(find.textContaining('2022  ·  4 min')), findsOneWidget);
+    // DSN-030: the facts are chips.
+    final facts = find.byKey(const ValueKey('detail-meta'));
+    expect(find.descendant(of: facts, matching: find.text('2022')), findsOne);
+    expect(find.descendant(of: facts, matching: find.text('4 min')), findsOne);
 
     // «Техническая информация» → «Длительность 4 мин».
     await t.scrollUntilVisible(

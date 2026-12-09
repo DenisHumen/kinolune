@@ -31,6 +31,7 @@ connection-status-outbox  # UI-053: LAN outbox count text, cited as SRC-158
 connection-status-page  # UI-053: «Состояние подключений» scaffold, cited as SRC-160
 connection-status-sync  # UI-053: section container
 connection-status-targets  # UI-053: section container
+detail-poster  # DSN-030: poster beside the title on the detail page (decoration)
 downloads-page  # page scaffold of the Downloads screen
 files-crumbs  # breadcrumb container; crumbs cited as files-crumb-*
 files-list  # list view container of the file view
@@ -70,6 +71,7 @@ network-status  # status text of the network panel (Wi-Fi name, address)
 network-wired  # cable status text of the network panel
 np-history  # history list view container
 np-queue  # queue list scroll view container
+osd-bar  # DSN-030: glass container of the player controls; controls cited as PLAY rows
 osd-panel  # container of the OSD panel (side, bottom sheet or TV top panel); its controls cited as PLAY-83 – PLAY-90
 osd-panels  # layout row of the OSD panel buttons on a narrow screen
 osd-transport  # layout row of the OSD transport buttons on a narrow screen
@@ -89,6 +91,8 @@ profile-section-parental  # section container in the profile editor
 profile-section-pin  # section container in the profile editor
 review-sample-path  # file path text on the review page
 rolling-count-frame  # animation frame of a rolling number, not interactive (TWI-044)
+scrubber-knob  # DSN-030: knob drawn on the seek bar (decoration of the scrubber)
+season-tabs  # DSN-030: glass capsule around the season chips (show-season-*, CARD-34)
 server-chosen-*  # dynamic prefix; row of a chosen folder (SRV-021); its remove button is cited as SRC-173
 server-chosen-none  # «Папки ещё не выбраны» text (SRV-021)
 server-compat-advice  # «Обновите приложение/сервер» text on the server screens, not interactive (PKG-001)
