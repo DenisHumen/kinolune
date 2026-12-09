@@ -171,6 +171,8 @@ void main() {
       await settle(t);
       // Sidebar: no Streams (Twitch) item yet.
       expect(find.text('Streams'), findsNothing);
+      // DSN-029: in the «twitch» group of Settings.
+      await openSettingsGroup(t, 'twitch');
       await t.ensureVisible(find.text('Show Twitch'));
       await settle(t, 4);
       await t.tap(find.text('Show Twitch'));

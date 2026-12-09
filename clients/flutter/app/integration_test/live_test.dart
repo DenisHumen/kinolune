@@ -557,13 +557,14 @@ void main() {
       await t.goTo(Section.settings);
       await t.idle(1200);
       await t.shot('settings');
-      // UI-041: a fresh profile sees the basic sections only; the switch
-      // at their bottom adds the advanced ones (diagnostics among them).
+      // DSN-029: groups first; «О приложении» shows its simple sections,
+      // «Дополнительно» at their bottom adds the rare ones (diagnostics).
+      await t.settingsGroup('about');
       final adv = find.byKey(const ValueKey('settings-advanced'));
       final diagnostics = find.byKey(
         const ValueKey('settings-section-diagnostics'),
       );
-      await t.waitFor(adv, 'the «Показать расширенные настройки» switch');
+      await t.waitFor(adv, 'the «Дополнительно» switch');
       expect(
         diagnostics.evaluate(),
         isEmpty,
@@ -575,7 +576,7 @@ void main() {
       expect(t.services.showAdvancedSettings.value, isTrue);
       await t.waitFor(diagnostics, 'the advanced Diagnostics section');
       await t.shot('settings-advanced');
-      return 'basic by default; the switch shows the advanced sections';
+      return 'groups; simple by default; «Дополнительно» shows the rare ones';
     });
 
     await t.step('diagnostics «Сохранить отчёт»', () async {
@@ -963,6 +964,15 @@ class _Driver {
     } else {
       throw TestFailure('no navigation entry for ${s.name}');
     }
+    await idle(800);
+  }
+
+  /// DSN-029: opens a group of Settings v2 (beside the list on a wide
+  /// screen, its own page on a phone or TV); call after goTo(settings).
+  Future<void> settingsGroup(String group) async {
+    final tile = find.byKey(ValueKey('settings-group-$group'));
+    if (!await scrollTo(tile)) return;
+    await tap(tile);
     await idle(800);
   }
 

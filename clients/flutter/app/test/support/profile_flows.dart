@@ -63,6 +63,7 @@ Future<void> _settings(WidgetTester t) async {
 
 Future<void> _manage(WidgetTester t, AppServices s) async {
   await _settings(t);
+  await openSettingsGroup(t, 'profile');
   await _tapKey(t, 'settings-profiles-manage');
   await _pin(t, '1234');
 }

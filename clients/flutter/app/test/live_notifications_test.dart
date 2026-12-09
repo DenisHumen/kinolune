@@ -13,7 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_twitch.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/app_links.dart';
-import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/notification_taps.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
@@ -429,13 +428,10 @@ void main() {
     );
     await t.pumpWidget(testApp(s, section: Section.settings));
     await settle(t, 8);
+    // DSN-029: in the «twitch» group of Settings.
+    await openSettingsGroup(t, 'twitch');
     final tile = find.byKey(const ValueKey('settings-twitch-live-quiet-hours'));
-    final page = find
-        .descendant(
-          of: find.byType(SettingsScreen),
-          matching: find.byType(Scrollable),
-        )
-        .first;
+    final page = settingsContent();
     await t.scrollUntilVisible(tile, 200, scrollable: page);
     await settle(t, 3);
     expect(

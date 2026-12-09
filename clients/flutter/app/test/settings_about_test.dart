@@ -69,16 +69,19 @@ Future<void> _openSettings(WidgetTester t, AppServices s) async {
 /// The page's list (not the scrollables of text fields inside it).
 Finder _page() {
   final about = find.byType(AboutScreen);
-  final screen = about.evaluate().isNotEmpty
-      ? about
-      : find.byType(SettingsScreen);
-  return find.descendant(of: screen, matching: find.byType(Scrollable)).first;
+  if (about.evaluate().isEmpty) return settingsContent();
+  return find.descendant(of: about, matching: find.byType(Scrollable)).first;
 }
 
 /// Scrolls [f] into view; the lists build lazily, so it may not exist yet.
 Future<void> _reveal(WidgetTester t, Finder f) async {
   if (f.evaluate().isEmpty) {
-    await t.scrollUntilVisible(f, 200, scrollable: _page());
+    if (find.byType(AboutScreen).evaluate().isEmpty) {
+      // DSN-029: Settings v2 — the group that has it.
+      await revealInSettings(t, f);
+    } else {
+      await t.scrollUntilVisible(f, 200, scrollable: _page());
+    }
   }
   await t.ensureVisible(f);
   await settle(t, 3);
@@ -110,9 +113,9 @@ Future<void> _close(WidgetTester t) async {
 
 void main() {
   group('Settings', () {
-    testWidgets('sections in order: basic, then advanced (UI-041)', (t) async {
+    testWidgets('every section is reachable in its group (DSN-029)', (t) async {
       await _openSettings(t, await _services());
-      const order = [
+      for (final name in const [
         'library',
         'language',
         'devices',
@@ -124,17 +127,10 @@ void main() {
         'twitch',
         'storage',
         'privacy',
-      ];
-      double? last;
-      for (final name in order) {
+      ]) {
         final f = find.byKey(ValueKey('settings-section-$name'));
         await _reveal(t, f);
         expect(f, findsOneWidget, reason: name);
-        final y =
-            t.getTopLeft(f).dy +
-            t.state<ScrollableState>(_page()).position.pixels;
-        if (last != null) expect(y, greaterThan(last), reason: name);
-        last = y;
       }
       await _close(t);
     });

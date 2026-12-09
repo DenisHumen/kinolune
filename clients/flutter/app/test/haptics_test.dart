@@ -13,7 +13,6 @@ import 'package:kinolune/errors/friendly_errors.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/library/library_queries.dart' show AlphabetEntry;
 import 'package:kinolune/platform/form_factor.dart';
-import 'package:kinolune/screens/settings_screen.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/alphabet_scrubber.dart';
@@ -56,12 +55,7 @@ Widget _host(Widget child, {FormFactor formFactor = FormFactor.phone}) =>
 Widget _box(String label) =>
     SizedBox(width: 120, height: 60, child: Center(child: Text(label)));
 
-Finder _page() => find
-    .descendant(
-      of: find.byType(SettingsScreen),
-      matching: find.byType(Scrollable),
-    )
-    .first;
+Finder _page() => settingsContent();
 
 void main() {
   group('widgets', () {
@@ -316,6 +310,8 @@ void main() {
         );
         await settle(t, 8);
         const section = ValueKey('settings-section-haptics');
+        // DSN-029: in the «interface» group of Settings.
+        await openSettingsGroup(t, 'interface');
         await t.scrollUntilVisible(
           find.byKey(const ValueKey('settings-haptics-intensity')),
           200,

@@ -352,15 +352,24 @@ final _screens = <String, _Screen>{
   'settings': const _Screen(Section.settings),
   'add-source': _Screen(
     Section.settings,
-    step: (t, l, _) => _tap(t, find.text(l.addSourceTitle)),
+    step: (t, l, _) async {
+      await openSettingsGroup(t, 'library');
+      await _tap(t, find.text(l.addSourceTitle));
+    },
   ),
   'sources': _Screen(
     Section.settings,
-    step: (t, l, _) => _tap(t, find.text(l.sourcesManage)),
+    step: (t, l, _) async {
+      await openSettingsGroup(t, 'library');
+      await _tap(t, find.text(l.sourcesManage));
+    },
   ),
   'about': _Screen(
     Section.settings,
-    step: (t, l, _) => _tap(t, find.text(l.settingsAboutApp('Kinolune'))),
+    step: (t, l, _) async {
+      await openSettingsGroup(t, 'about');
+      await _tap(t, find.text(l.settingsAboutApp('Kinolune')));
+    },
   ),
   'twitch': const _Screen(Section.twitch),
   'twitch-channel': _Screen(
@@ -372,6 +381,7 @@ final _screens = <String, _Screen>{
   'source-webdav': _Screen(
     Section.settings,
     step: (t, l, _) async {
+      await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.addSourceTitle));
       await _tap(t, find.text(l.sourcesTypeWebdav));
     },
@@ -379,6 +389,7 @@ final _screens = <String, _Screen>{
   'source-smb': _Screen(
     Section.settings,
     step: (t, l, _) async {
+      await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.addSourceTitle));
       await _tap(t, find.text(l.sourcesTypeSmb));
     },
@@ -386,6 +397,7 @@ final _screens = <String, _Screen>{
   'source-sftp': _Screen(
     Section.settings,
     step: (t, l, _) async {
+      await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.addSourceTitle));
       await _tap(t, find.text(l.sourcesTypeSftp));
     },
@@ -393,6 +405,7 @@ final _screens = <String, _Screen>{
   'source-local': _Screen(
     Section.settings,
     step: (t, l, _) async {
+      await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.addSourceTitle));
       await _tap(t, find.text(l.sourcesTypeLocal));
     },
@@ -413,6 +426,7 @@ final _screens = <String, _Screen>{
       return s;
     },
     step: (t, l, _) async {
+      await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.sourcesManage));
       await _tap(t, find.text(l.sourcesEdit));
     },
@@ -420,6 +434,7 @@ final _screens = <String, _Screen>{
   'source-remove': _Screen(
     Section.settings,
     step: (t, l, _) async {
+      await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.sourcesManage));
       await _tap(t, find.text(l.settingsRemove));
     },
@@ -427,6 +442,7 @@ final _screens = <String, _Screen>{
   'source-speed': _Screen(
     Section.settings,
     step: (t, l, _) async {
+      await openSettingsGroup(t, 'library');
       await _tap(t, find.text(l.sourcesManage));
       await _tap(t, find.text(l.sourcesSpeedTest));
     },
@@ -451,6 +467,7 @@ final _screens = <String, _Screen>{
     Section.settings,
     services: _profiles,
     step: (t, _, _) async {
+      await openSettingsGroup(t, 'profile');
       await _tapKey(t, 'settings-profiles-manage');
       await _tapPin(t, '1234');
     },
@@ -459,6 +476,7 @@ final _screens = <String, _Screen>{
     Section.settings,
     services: _profiles,
     step: (t, _, _) async {
+      await openSettingsGroup(t, 'profile');
       await _tapKey(t, 'settings-profiles-manage');
       await _tapPin(t, '1234');
       await _tapKey(t, 'profiles-add-kid');

@@ -165,6 +165,8 @@ void main() {
         testApp(s, formFactor: FormFactor.desktop, section: Section.settings),
       );
       await settle(t);
+      // DSN-029: in the «about» group of Settings.
+      await openSettingsGroup(t, 'about');
       final about = find.text(ru.settingsAboutApp(kAppName));
       await t.ensureVisible(about);
       await t.tap(about);
@@ -203,6 +205,8 @@ void main() {
         testApp(s, formFactor: FormFactor.desktop, section: Section.settings),
       );
       await settle(t);
+      // DSN-029: in the «about» group of Settings.
+      await openSettingsGroup(t, 'about');
       final about = find.text(ru.settingsAboutApp(kAppName));
       await t.ensureVisible(about);
       await t.tap(about);
