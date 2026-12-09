@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../integration/library.dart';
 import '../l10n/l10n.dart';
 
 /// What a notice is about.
@@ -44,6 +45,51 @@ typedef NoticeText = String Function(AppLocalizations l);
 /// What a notice button does; [context] is under the app's navigator.
 typedef NoticeAction = FutureOr<void> Function(BuildContext context);
 
+/// A title of a «new in the library» banner (DSN-032): a movie, or a show
+/// with the new episodes of the batch. The feed posts the notice at once
+/// with what the item row has and posts it again (same id) when the
+/// ratings and the number of seasons and episodes are read.
+@immutable
+class NoticeMedia {
+  const NoticeMedia({
+    required this.item,
+    this.episodes = const [],
+    this.ratings = const [],
+    this.seasonCount,
+    this.episodeCount,
+    this.onOpen,
+  });
+
+  /// The movie or the show (an episode whose show is unknown).
+  final LibraryItem item;
+
+  /// New episodes of the show in this batch, in order; empty for a movie.
+  final List<LibraryItem> episodes;
+
+  /// External ratings of the title (TMDB, IMDb, Shikimori, AniList…).
+  final List<ExternalRating> ratings;
+
+  /// Seasons and episodes of a show in the library, once read.
+  final int? seasonCount;
+  final int? episodeCount;
+
+  /// Opens the title's page (the banner's tap and its «Open» button).
+  final NoticeAction? onOpen;
+
+  NoticeMedia copyWith({
+    List<ExternalRating>? ratings,
+    int? seasonCount,
+    int? episodeCount,
+  }) => NoticeMedia(
+    item: item,
+    episodes: episodes,
+    ratings: ratings ?? this.ratings,
+    seasonCount: seasonCount ?? this.seasonCount,
+    episodeCount: episodeCount ?? this.episodeCount,
+    onOpen: onOpen,
+  );
+}
+
 /// Whether [notice] may be shown. UI-025 (protected and personal libraries)
 /// plugs its rule in here.
 typedef NoticeFilter = bool Function(InAppNotice notice);
@@ -61,6 +107,7 @@ class InAppNotice {
     this.onDismiss,
     this.duration = defaultDuration,
     this.itemId,
+    this.media = const [],
   });
 
   /// How long a card stays when nobody touches it.
@@ -89,6 +136,10 @@ class InAppNotice {
 
   /// The library item it is about, for [NoticeFilter]s.
   final String? itemId;
+
+  /// New titles in the library (DSN-032): the card becomes a banner with
+  /// their art, overview and ratings, one page per title.
+  final List<NoticeMedia> media;
 }
 
 /// The queue of notices: one is shown, a few wait.
@@ -153,11 +204,12 @@ class InAppNotices extends ChangeNotifier {
     n?.onDismiss?.call();
   }
 
-  /// The user pressed the primary button of the current notice.
-  Future<void> activate(BuildContext context) async {
+  /// The user pressed the primary button of the current notice, or
+  /// [action] of it (a page of a media banner).
+  Future<void> activate(BuildContext context, {NoticeAction? action}) async {
     final n = _current;
     _next();
-    await n?.onAction?.call(context);
+    await (action ?? n?.onAction)?.call(context);
   }
 
   /// Removes the notice [id], shown or waiting.

@@ -22,6 +22,7 @@ import '../platform/form_factor.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'in_app_notices.dart';
+import 'new_media_banner.dart';
 
 /// Wraps the app (inside `MaterialApp.builder`) and shows [notices] over
 /// [child].
@@ -229,10 +230,10 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     _notices.dismiss();
   }
 
-  void _activate() {
+  void _activate([NoticeAction? action]) {
     if (_focused) _restoreFocus();
     final ctx = widget.navigatorKey.currentContext ?? context;
-    unawaited(_notices.activate(ctx));
+    unawaited(_notices.activate(ctx, action: action));
   }
 
   @override
@@ -243,6 +244,7 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
     final width = MediaQuery.sizeOf(context).width;
     final compact = ff == FormFactor.phone || width < 600;
     final tv = ff == FormFactor.tv;
+    final media = n != null && n.media.isNotEmpty;
     final serial = _serial;
     final switcher = AnimatedSwitcher(
       duration: reduce ? Duration.zero : KMotion.focus * 2,
@@ -311,7 +313,11 @@ class _InAppNoticeHostState extends State<InAppNoticeHost> {
               left: false,
               bottom: false,
               child: SizedBox(
-                width: (tv ? 460.0 : 380.0).clamp(0, width - 32),
+                // DSN-032: a banner of new titles is a little wider.
+                width: (tv ? 460.0 : (media ? 420.0 : 380.0)).clamp(
+                  0,
+                  width - 32,
+                ),
                 child: switcher,
               ),
             ),
@@ -354,7 +360,10 @@ class _NoticeCard extends StatefulWidget {
   final int more;
   final bool compact;
   final bool tv;
-  final VoidCallback onActivate;
+
+  /// The primary button: the notice's action, or the open action of the
+  /// page of a media banner.
+  final ValueChanged<NoticeAction?> onActivate;
   final VoidCallback onDismiss;
   final ValueChanged<bool> onFocusChange;
   final ValueChanged<bool> onHover;
@@ -370,19 +379,38 @@ class _NoticeCardState extends State<_NoticeCard> {
   final _scope = FocusScopeNode(debugLabel: 'in-app notice');
   final _action = FocusNode(debugLabel: 'notice action');
   final _close = FocusNode(debugLabel: 'notice dismiss');
+  final _page = FocusNode(debugLabel: 'notice media');
   double _drag = 0;
+
+  /// The page of a media banner shown (DSN-032).
+  int _mediaIndex = 0;
 
   bool contains(FocusNode node) =>
       node == _scope || node.ancestors.contains(_scope);
 
-  void focusFirst() =>
-      (widget.notice.onAction != null ? _action : _close).requestFocus();
+  NoticeMedia? get _media {
+    final media = widget.notice.media;
+    if (media.isEmpty) return null;
+    return media[_mediaIndex.clamp(0, media.length - 1)];
+  }
+
+  /// What the primary button opens.
+  NoticeAction? get _openAction => _media?.onOpen ?? widget.notice.onAction;
+
+  void focusFirst() {
+    if (_media != null) {
+      _page.requestFocus();
+    } else {
+      (_openAction != null ? _action : _close).requestFocus();
+    }
+  }
 
   @override
   void dispose() {
     _scope.dispose();
     _action.dispose();
     _close.dispose();
+    _page.dispose();
     super.dispose();
   }
 
@@ -397,12 +425,24 @@ class _NoticeCardState extends State<_NoticeCard> {
       if (e is KeyDownEvent) widget.onDismiss();
       return KeyEventResult.handled;
     }
+    // Up and Down move inside the card (the page of a banner above its
+    // buttons); Down from the bottom row returns to the page, nothing is
+    // above the card.
     if (k == LogicalKeyboardKey.arrowDown) {
-      if (e is KeyDownEvent) widget.onLeave();
+      final moved =
+          FocusManager.instance.primaryFocus?.focusInDirection(
+            TraversalDirection.down,
+          ) ??
+          false;
+      if (!moved && e is KeyDownEvent) widget.onLeave();
       return KeyEventResult.handled;
     }
-    // Nothing above the card.
-    if (k == LogicalKeyboardKey.arrowUp) return KeyEventResult.handled;
+    if (k == LogicalKeyboardKey.arrowUp) {
+      FocusManager.instance.primaryFocus?.focusInDirection(
+        TraversalDirection.up,
+      );
+      return KeyEventResult.handled;
+    }
     return KeyEventResult.ignored;
   }
 
@@ -425,22 +465,63 @@ class _NoticeCardState extends State<_NoticeCard> {
           label: n.dismissLabel?.call(l) ?? l.commonDismiss,
           onPressed: widget.onDismiss,
         ),
-        if (n.onAction != null)
+        if (_openAction != null)
           KButton(
             key: const ValueKey('notice-action'),
             focusNode: _action,
             primary: true,
             label: n.actionLabel?.call(l) ?? l.noticeOpen,
-            onPressed: widget.onActivate,
+            onPressed: () => widget.onActivate(_openAction),
           ),
       ],
     );
-    // DSN-030: a thick glass plaque (shadow and rim from the glass tokens).
-    final card = PaGlass(
-      key: const ValueKey('in-app-notice-glass'),
-      level: PaGlassLevel.thick,
-      borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
-      child: Padding(
+    final media = n.media;
+    final Widget content;
+    if (media.isNotEmpty) {
+      // DSN-032: the new titles as a banner, the buttons under it.
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NoticeMediaBanner(
+            media: media,
+            compact: widget.compact,
+            tv: widget.tv,
+            pageFocus: _page,
+            onPage: (i) => setState(() => _mediaIndex = i),
+            onOpen: (m) => widget.onActivate(m.onOpen),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(pad, widget.tv ? 14 : 12, pad, pad),
+            child: Row(
+              children: [
+                if (media.length > 1)
+                  NoticeMediaDots(index: _mediaIndex, count: media.length),
+                if (widget.more > 0) ...[
+                  if (media.length > 1) const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      l.noticeMore(widget.more),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: KColors.textTertiary,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: Align(alignment: Alignment.centerRight, child: buttons),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    } else {
+      content = Padding(
         padding: EdgeInsets.all(pad),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -492,7 +573,14 @@ class _NoticeCardState extends State<_NoticeCard> {
             buttons,
           ],
         ),
-      ),
+      );
+    }
+    // DSN-030: a thick glass plaque (shadow and rim from the glass tokens).
+    final card = PaGlass(
+      key: const ValueKey('in-app-notice-glass'),
+      level: PaGlassLevel.thick,
+      borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
+      child: content,
     );
     Widget out = Semantics(
       key: const ValueKey('in-app-notice'),
