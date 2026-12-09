@@ -24,11 +24,11 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
+import '../widgets/liquid_tabs.dart';
 
 /// Episodes per range chip.
 const episodeRangeSize = 50;
@@ -644,44 +644,24 @@ class _SnapPhysics extends ScrollPhysics {
 
 /// The season tabs of the show page (DSN-030): one glass capsule with a
 /// tab per season; many seasons wrap onto more lines of the same panel.
+/// DSN-039: the selected season is the liquid bubble of [LiquidTabs].
 class SeasonTabs extends StatelessWidget {
   const SeasonTabs({super.key, required this.children});
-  final List<Widget> children;
+  final List<LiquidTab> children;
 
   @override
-  Widget build(BuildContext context) {
-    final d = KDensity.of(context);
-    final pad = d.isTv ? 6.0 : 4.0;
-    final radius = BorderRadius.circular(d.isTv ? 26 : 22);
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      // The glass is a background, not a wrapper: in the blur mode PaGlass
-      // clips its child, and a focused tab grows past the panel (TV).
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: PaGlass(
-              key: const ValueKey('season-tabs'),
-              level: PaGlassLevel.thin,
-              // A capsule around one line of tabs (half the tab height +
-              // pad).
-              borderRadius: radius,
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.all(pad),
-            child: FocusTraversalGroup(
-              child: Wrap(spacing: 4, runSpacing: 4, children: children),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: LiquidTabs(
+      glassKey: const ValueKey('season-tabs'),
+      tone: LiquidTone.art,
+      wrap: true,
+      children: children,
+    ),
+  );
 }
 
-/// A pill: the season tabs and the range chips of the show page.
+/// A pill: the range chips of the show page.
 class ShowChip extends StatelessWidget {
   const ShowChip({
     super.key,
