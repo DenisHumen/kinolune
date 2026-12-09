@@ -69,12 +69,12 @@ kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
+liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-390)
 live-frame-incoming  # the new live frame fading in over the old one (TWI-711)
 live-frame-shown  # the live frame on screen under a fading new one (TWI-711)
 live-upload-detail-*  # bytes, speed and time left inside a grey card (LIB-028, OFF-39)
 live-upload-guess-text  # text of the guess snack bar (LIB-028); the snack bar is cited as OFF-37
 live-upload-status-*  # status line inside a grey card (LIB-028); the card is cited as OFF-39
-liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-390)
 media-delete-size  # LIB-029: total size line in the delete confirmation (text, not interactive)
 music-header-details  # album/artist header text line (MusicBrainz details)
 network-icon-*  # the icon glyph inside the network button (HOME-15)
