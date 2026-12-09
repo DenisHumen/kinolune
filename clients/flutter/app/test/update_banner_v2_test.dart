@@ -140,10 +140,7 @@ void main() {
             children: [
               ExpandReveal(
                 expanded: open,
-                child: const SizedBox(
-                  key: ValueKey('content'),
-                  height: 200,
-                ),
+                child: const SizedBox(key: ValueKey('content'), height: 200),
               ),
             ],
           ),
@@ -188,9 +185,7 @@ void main() {
     });
   });
 
-  testWidgets('notes view: Markdown, capped height, arrows scroll', (
-    t,
-  ) async {
+  testWidgets('notes view: Markdown, capped height, arrows scroll', (t) async {
     await t.pumpWidget(
       MaterialApp(
         locale: const Locale('ru'),
@@ -262,13 +257,12 @@ void main() {
           appPath: r'C:\Users\u\AppData\Local\Programs\Kinolune',
         ),
         source: GitHubReleaseSource(api: host.api),
-        verify:
-            ({
-              required File file,
-              required String assetName,
-              required List<int> sums,
-              required String? signature,
-            }) async {},
+        verify: ({
+          required File file,
+          required String assetName,
+          required List<int> sums,
+          required String? signature,
+        }) async {},
         cacheDir: Directory('${cache.path}/updates'),
         preferences: prefs,
         installer: _Installer(),
@@ -303,7 +297,9 @@ void main() {
       expect(g.center.dx, closeTo(640, 1));
       // No opaque fill between the glass and the page: what shows at its
       // rounded corners and through it is the page.
-      final stack = find.ancestor(of: glass, matching: find.byType(Stack)).first;
+      final stack = find
+          .ancestor(of: glass, matching: find.byType(Stack))
+          .first;
       Finder between(Type type) => find.ancestor(
         of: glass,
         matching: find.descendant(of: stack, matching: find.byType(type)),

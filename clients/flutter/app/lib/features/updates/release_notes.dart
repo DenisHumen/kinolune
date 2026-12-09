@@ -157,10 +157,8 @@ List<NoteBlock> _onlyLanguage(List<NoteBlock> blocks, String language) {
   ];
   final present = langs.whereType<String>().toSet();
   if (present.length < 2) return blocks;
-  final pick = _preference(language).firstWhere(
-    present.contains,
-    orElse: () => present.first,
-  );
+  final pick = _preference(language)
+      .firstWhere(present.contains, orElse: () => present.first);
   return [
     for (var i = 0; i < sections.length; i++)
       if (langs[i] == null || langs[i] == pick) ...sections[i],
@@ -327,20 +325,20 @@ class _ReleaseNotesViewState extends State<ReleaseNotesView> {
           ),
         ),
         child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: widget.maxHeight),
-        child: Scrollbar(
-          controller: _scroll,
-          child: SingleChildScrollView(
+          constraints: BoxConstraints(maxHeight: widget.maxHeight),
+          child: Scrollbar(
             controller: _scroll,
-            padding: const EdgeInsets.only(right: 12),
-            // Selectable where there is an overlay for the handles (the
-            // banner above the navigator has none).
-            child: Overlay.maybeOf(context) == null
-                ? column
-                : SelectionArea(child: column),
+            child: SingleChildScrollView(
+              controller: _scroll,
+              padding: const EdgeInsets.only(right: 12),
+              // Selectable where there is an overlay for the handles (the
+              // banner above the navigator has none).
+              child: Overlay.maybeOf(context) == null
+                  ? column
+                  : SelectionArea(child: column),
+            ),
           ),
         ),
-      ),
       ),
     );
   }

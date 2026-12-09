@@ -243,9 +243,7 @@ class _GlassPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GlassPainter old) =>
-      old.fill != fill ||
-      old.sheen != sheen ||
-      old.radius != radius;
+      old.fill != fill || old.sheen != sheen || old.radius != radius;
 }
 
 /// The 1 px rim on top of the content: full [color] along the top edge,

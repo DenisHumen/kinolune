@@ -612,64 +612,69 @@ class _UpdateBannerState extends State<UpdateBanner> {
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: kUpdateBannerMaxWidth),
+              constraints: const BoxConstraints(
+                maxWidth: kUpdateBannerMaxWidth,
+              ),
               child: PaGlass(
-            key: const ValueKey('update-banner-glass'),
-            level: PaGlassLevel.thick,
-            borderRadius: BorderRadius.circular(d.panelRadius),
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+                key: const ValueKey('update-banner-glass'),
+                level: PaGlassLevel.thick,
+                borderRadius: BorderRadius.circular(d.panelRadius),
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.system_update_alt, color: KColors.accentSoft),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        key: const ValueKey('update-banner-text'),
-                        text,
-                        style: theme.textTheme.titleSmall,
-                      ),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.system_update_alt,
+                          color: KColors.accentSoft,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            key: const ValueKey('update-banner-text'),
+                            text,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                        ),
+                        if (wide)
+                          Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: actions,
+                          ),
+                      ],
                     ),
-                    if (wide)
-                      Wrap(
-                        spacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: actions,
+                    if (!wide)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: actions,
+                        ),
+                      ),
+                    if (progress)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6, right: 8),
+                        child: LinearProgressIndicator(value: progressValue),
+                      ),
+                    if (notes != null)
+                      ExpandReveal(
+                        expanded: _notes,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(36, 8, 8, 6),
+                          child: ReleaseNotesView(
+                            key: notesKey,
+                            notes: notes,
+                            version: version,
+                            maxHeight: d.isPhone ? 220 : 280,
+                          ),
+                        ),
                       ),
                   ],
                 ),
-                if (!wide)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Wrap(
-                      spacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: actions,
-                    ),
-                  ),
-                if (progress)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, right: 8),
-                    child: LinearProgressIndicator(value: progressValue),
-                  ),
-                if (notes != null)
-                  ExpandReveal(
-                    expanded: _notes,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(36, 8, 8, 6),
-                      child: ReleaseNotesView(
-                        key: notesKey,
-                        notes: notes,
-                        version: version,
-                        maxHeight: d.isPhone ? 220 : 280,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+              ),
             ),
           ),
         ),

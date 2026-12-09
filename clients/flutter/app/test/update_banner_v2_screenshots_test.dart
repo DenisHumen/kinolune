@@ -75,13 +75,12 @@ void main() {
             appPath: r'C:\Users\u\AppData\Local\Programs\Kinolune',
           ),
           source: GitHubReleaseSource(api: host.api),
-          verify:
-              ({
-                required File file,
-                required String assetName,
-                required List<int> sums,
-                required String? signature,
-              }) async {},
+          verify: ({
+            required File file,
+            required String assetName,
+            required List<int> sums,
+            required String? signature,
+          }) async {},
           cacheDir: Directory('${cache.path}/updates'),
           preferences: prefs,
           installer: _Installer(),

@@ -278,8 +278,8 @@ void main() {
   group('recipe (DSN-034)', () {
     for (final MapEntry(key: name, value: colors) in _backdrops.entries) {
       testWidgets('bordeaux-graphite glass over a $name page', (tester) async {
-        await tester.pumpWidget(_board(
-            scheme: PaGlassScheme.bordeauxGraphite, backdrop: colors));
+        await tester.pumpWidget(
+            _board(scheme: PaGlassScheme.bordeauxGraphite, backdrop: colors));
         await expectLater(find.byKey(const ValueKey('board')),
             matchesGoldenFile('goldens/glass_recipe_$name.png'));
       });
@@ -288,8 +288,7 @@ void main() {
     testWidgets('one filter: blur, then saturation', (tester) async {
       await tester.pumpWidget(_one());
       final f = tester.widget<BackdropFilter>(find.byType(BackdropFilter));
-      expect(f.filter,
-          PaGlass.backdropFilterOf(PaGlassScheme.dark.regular));
+      expect(f.filter, PaGlass.backdropFilterOf(PaGlassScheme.dark.regular));
     });
   });
 
