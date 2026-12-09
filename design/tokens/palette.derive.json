@@ -132,24 +132,24 @@
     "thin": {
       "tint": {
         "$derive": {
-          "color": "{bg.elevated}",
+          "color": "{bg.base}",
           "alpha": "{glass.thin.opacity}"
         },
-        "$description": "surface @ opacity (45 %)"
+        "$description": "page bg @ opacity (38 %): a dark, nearly neutral veil over the saturated blur, not the warm surface colour (DSN-034)"
       },
       "highlight": {
         "$derive": {
           "color": "{text.primary}",
-          "alpha": 0.12
+          "alpha": 0.22
         },
-        "$description": "1 px edge: text @ 12 %"
+        "$description": "1 px rim at the top edge: text @ 22 %; PaGlass fades it along the sides (DSN-034)"
       },
       "sheen": {
         "$derive": {
           "color": "{text.primary}",
-          "alpha": 0.14
+          "alpha": 0.1
         },
-        "$description": "top sheen: text @ 14 %"
+        "$description": "top sheen: text @ 10 %, gone by ~45 % of the height"
       },
       "fallback": {
         "$derive": {
@@ -169,24 +169,24 @@
     "regular": {
       "tint": {
         "$derive": {
-          "color": "{bg.elevated}",
+          "color": "{bg.base}",
           "alpha": "{glass.regular.opacity}"
         },
-        "$description": "surface @ opacity (50 %)"
+        "$description": "page bg @ opacity (46 %): a dark, nearly neutral veil over the saturated blur, not the warm surface colour (DSN-034)"
       },
       "highlight": {
         "$derive": {
           "color": "{text.primary}",
-          "alpha": 0.14
+          "alpha": 0.26
         },
-        "$description": "1 px edge: text @ 14 %"
+        "$description": "1 px rim at the top edge: text @ 26 %; PaGlass fades it along the sides (DSN-034)"
       },
       "sheen": {
         "$derive": {
           "color": "{text.primary}",
-          "alpha": 0.16
+          "alpha": 0.12
         },
-        "$description": "top sheen: text @ 16 %"
+        "$description": "top sheen: text @ 12 %, gone by ~45 % of the height"
       },
       "fallback": {
         "$derive": {
@@ -206,24 +206,24 @@
     "thick": {
       "tint": {
         "$derive": {
-          "color": "{bg.elevated}",
+          "color": "{bg.base}",
           "alpha": "{glass.thick.opacity}"
         },
-        "$description": "surface @ opacity (55 %)"
+        "$description": "page bg @ opacity (54 %): a dark, nearly neutral veil over the saturated blur, not the warm surface colour (DSN-034)"
       },
       "highlight": {
         "$derive": {
           "color": "{text.primary}",
-          "alpha": 0.16
+          "alpha": 0.3
         },
-        "$description": "1 px edge: text @ 16 %"
+        "$description": "1 px rim at the top edge: text @ 30 %; PaGlass fades it along the sides (DSN-034)"
       },
       "sheen": {
         "$derive": {
           "color": "{text.primary}",
-          "alpha": 0.18
+          "alpha": 0.14
         },
-        "$description": "top sheen: text @ 18 %"
+        "$description": "top sheen: text @ 14 %, gone by ~45 % of the height"
       },
       "fallback": {
         "$derive": {

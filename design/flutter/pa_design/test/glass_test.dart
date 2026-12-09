@@ -48,10 +48,34 @@ const _stripes = <Color>[
   PaTokens.bgSunken,
 ];
 
+/// DSN-034 recipe boards: a light page, a dark page and a colourful one.
+final _backdrops = <String, List<Color>>{
+  'light': <Color>[
+    PaColorScheme.light.bgBase,
+    PaColorScheme.light.bgElevated,
+    PaColorScheme.light.textSecondary,
+    PaColorScheme.light.bgBase,
+  ],
+  'dark': <Color>[
+    PaColorScheme.bordeauxGraphite.bgBase,
+    PaColorScheme.bordeauxGraphite.bgElevated,
+    PaColorScheme.bordeauxGraphite.textSecondary,
+    PaTokens.bgSunken,
+  ],
+  'colour': <Color>[
+    PaTokens.accentDefault,
+    PaTokens.accentLive,
+    PaColorScheme.dark.statusSuccess,
+    PaColorScheme.bordeauxGraphite.textLink,
+    PaColorScheme.dark.statusWarning,
+  ],
+};
+
 /// The three levels side by side over the stripes.
 Widget _board({
   PaGlassScheme scheme = PaGlassScheme.dark,
   PaGlassMode? mode,
+  List<Color> backdrop = _stripes,
 }) {
   return Directionality(
     textDirection: TextDirection.ltr,
@@ -66,7 +90,7 @@ Widget _board({
             child: Stack(
               children: [
                 const Positioned.fill(
-                  child: CustomPaint(painter: _Backdrop(_stripes)),
+                  child: CustomPaint(painter: _Backdrop(backdrop)),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(24),
@@ -138,20 +162,26 @@ void main() {
           PaGlassScheme.dark.thick.saturation, PaTokens.glassThickSaturation);
     });
 
-    test('palette glass is derived from the palette surface and text', () {
+    test('palette glass is derived from the palette page, surface and text',
+        () {
       expect(PaGlassScheme.values.keys,
           containsAll(<String>['dark', 'light', 'bordeaux-graphite']));
       final g = PaGlassScheme.bordeauxGraphite;
+      final c = PaColorScheme.bordeauxGraphite;
       for (final (level, t) in [
         (PaGlassLevel.thin, g.thin),
         (PaGlassLevel.regular, g.regular),
         (PaGlassLevel.thick, g.thick),
       ]) {
-        // Tint and fallback are the same surface colour, at the level's
-        // opacity and opaque-ish without blur.
-        expect(t.tint.withAlpha(255), t.fallback.withAlpha(255),
-            reason: '$level');
+        // DSN-034: the tint is a veil of the page colour at the level's
+        // opacity (not the warm surface colour); without blur it is the
+        // surface, opaque-ish.
+        expect(t.tint.withAlpha(255), c.bgBase, reason: '$level');
+        expect(t.fallback.withAlpha(255), c.bgElevated, reason: '$level');
         expect(t.tint.a, closeTo(t.opacity, 0.01), reason: '$level');
+        expect(t.tint.a, lessThan(0.6), reason: '$level');
+        // The content beneath comes through more saturated.
+        expect(t.saturation, greaterThanOrEqualTo(1.6), reason: '$level');
         expect(t.fallback.a, greaterThanOrEqualTo(0.85), reason: '$level');
         // Edge and sheen are the palette text colour.
         expect(t.highlight.withAlpha(255), t.sheen.withAlpha(255),
@@ -243,6 +273,24 @@ void main() {
             matchesGoldenFile('goldens/glass_bordeaux_${mode.name}.png'));
       });
     }
+  });
+
+  group('recipe (DSN-034)', () {
+    for (final MapEntry(key: name, value: colors) in _backdrops.entries) {
+      testWidgets('bordeaux-graphite glass over a $name page', (tester) async {
+        await tester.pumpWidget(_board(
+            scheme: PaGlassScheme.bordeauxGraphite, backdrop: colors));
+        await expectLater(find.byKey(const ValueKey('board')),
+            matchesGoldenFile('goldens/glass_recipe_$name.png'));
+      });
+    }
+
+    testWidgets('one filter: blur, then saturation', (tester) async {
+      await tester.pumpWidget(_one());
+      final f = tester.widget<BackdropFilter>(find.byType(BackdropFilter));
+      expect(f.filter,
+          PaGlass.backdropFilterOf(PaGlassScheme.dark.regular));
+    });
   });
 
   test('hand-written sources use token colours only (UI-003 rule)', () {

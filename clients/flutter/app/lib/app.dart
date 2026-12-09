@@ -410,14 +410,31 @@ class _KinoluneAppState extends State<KinoluneApp> {
                                 onAction: () =>
                                     unawaited(_services.dismissSecretNotice()),
                               ),
-                            if (updates != null)
-                              // PKG-022: the strip announces a new release too
-                              // (with its changelog), not a notice card.
-                              UpdateBanner(
-                                controller: updates,
-                                safeTop: !_showLibmpvWarning && !secretNotice,
-                              ),
-                            Expanded(child: child!),
+                            Expanded(
+                              child: updates == null
+                                  ? child!
+                                  // PKG-022: the strip announces a new release
+                                  // too (with its changelog), not a notice
+                                  // card. DSN-034: it floats over the page, so
+                                  // its glass blurs the page under it and the
+                                  // page does not jump when it shows or grows.
+                                  : Stack(
+                                      children: [
+                                        Positioned.fill(child: child!),
+                                        Positioned(
+                                          top: 0,
+                                          left: 0,
+                                          right: 0,
+                                          child: UpdateBanner(
+                                            controller: updates,
+                                            safeTop:
+                                                !_showLibmpvWarning &&
+                                                !secretNotice,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
                           ],
                         ),
                       );

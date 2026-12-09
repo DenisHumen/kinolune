@@ -5,8 +5,6 @@
 // Filters, sort, tabs, toggles and recent searches of every page use them,
 // so the chips of the app look alike (docs/design/design-system-v2.md §1).
 
-import 'dart:ui' show ImageFilter;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show
@@ -165,11 +163,11 @@ class FrostedSurface extends StatelessWidget {
       child: child,
     );
     if (opaque) return box;
-    final sigma = PaGlass.sigmaOf(t.blur);
     return ClipRRect(
       borderRadius: borderRadius,
       child: BackdropFilter.grouped(
-        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+        // DSN-034: the same blur and saturation as PaGlass.
+        filter: PaGlass.backdropFilterOf(t),
         child: box,
       ),
     );
