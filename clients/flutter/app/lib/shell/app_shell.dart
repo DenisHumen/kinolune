@@ -1180,36 +1180,36 @@ class _SidebarLayout extends StatelessWidget {
               builder: (context, isCollapsed, _) {
                 final start = 10 + (isCollapsed ? collapsedWidth : width);
                 return ShellBleed(
-              start: start,
-              host: shell._bleedHost,
-              child: Stack(
-                // The heroes' art under the panel lies past the page.
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(child: content),
-                  ShellBleedLayer(host: shell._bleedHost, start: start),
-                  const _StatusBarScrim(),
-                  // DIST-032: Wi-Fi and network, top right of Home.
-                  if (shell.section == Section.home && !shell._nestedCanPop)
-                    Positioned(
-                      right: 20,
-                      top: MediaQuery.paddingOf(context).top + 14,
-                      child: const NetworkStatusButton(),
-                    ),
-                  const Positioned(
-                    left: 24,
-                    right: 24,
-                    bottom: 20,
-                    child: Center(
-                      child: _MiniPlayer(
-                        maxWidth: 1040,
-                        style: MiniPlayerStyle.bar,
+                  start: start,
+                  host: shell._bleedHost,
+                  child: Stack(
+                    // The heroes' art under the panel lies past the page.
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(child: content),
+                      ShellBleedLayer(host: shell._bleedHost, start: start),
+                      const _StatusBarScrim(),
+                      // DIST-032: Wi-Fi and network, top right of Home.
+                      if (shell.section == Section.home && !shell._nestedCanPop)
+                        Positioned(
+                          right: 20,
+                          top: MediaQuery.paddingOf(context).top + 14,
+                          child: const NetworkStatusButton(),
+                        ),
+                      const Positioned(
+                        left: 24,
+                        right: 24,
+                        bottom: 20,
+                        child: Center(
+                          child: _MiniPlayer(
+                            maxWidth: 1040,
+                            style: MiniPlayerStyle.bar,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
-            );
+                );
               },
             ),
           ),
