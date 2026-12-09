@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'cast_controller.dart';
 import 'cast_plan.dart';

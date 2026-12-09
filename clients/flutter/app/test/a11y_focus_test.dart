@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
@@ -259,11 +260,11 @@ void main() {
       final stops = await _cycle(t, inNav: (s) => s.rect.center.dx < 232);
       final names = stops.map((s) => s.name).toList();
       final resume = names.indexWhere((n) => n.contains('Resume'));
-      final begin = names.indexWhere((n) => n.contains(l.detailFromBeginning));
-      final fix = names.indexWhere((n) => n.contains(l.commonFixMatch));
+      // DSN-038: one row — Resume, the round buttons, «•••» last; «С
+      // начала» and «Исправить распознавание» are entries of «•••».
+      final more = names.indexWhere((n) => n.contains(l.detailMenuMore));
       expect(resume, greaterThanOrEqualTo(0), reason: '$names');
-      expect(begin, greaterThan(resume), reason: '$names');
-      expect(fix, greaterThan(begin), reason: '$names');
+      expect(more, greaterThan(resume), reason: '$names');
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
       semantics.dispose();
@@ -374,6 +375,7 @@ void main() {
         Section.movies,
         (t, l) async {
           await _tap(t, find.text('The Quiet Orbit'));
+          await _tap(t, find.byKey(detailMoreKey));
           await _tap(t, find.text(l.commonFixMatch));
         },
       ),

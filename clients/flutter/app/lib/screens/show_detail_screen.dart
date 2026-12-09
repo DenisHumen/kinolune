@@ -42,6 +42,7 @@ import 'package:material_ui/material_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
 import '../review/review_inbox_screen.dart';
+import '../offline/offline_downloads.dart' show OfflineState;
 import '../offline/offline_ui.dart';
 import '../library/library_queries.dart' show combineLatest2;
 import '../library/show_airing.dart';

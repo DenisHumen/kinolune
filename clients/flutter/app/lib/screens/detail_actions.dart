@@ -20,7 +20,11 @@ import 'package:material_ui/material_ui.dart';
 import '../cast/cast_controller.dart';
 import '../cast/cast_platform.dart' show CastDevice;
 import '../cast/cast_ui.dart';
+import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../offline/offline_downloads.dart' show OfflineState;
+import '../offline/offline_ui.dart';
+import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/long_press_menu.dart';
@@ -128,7 +132,8 @@ Future<void> showDetailMenu(
 /// A round icon button of the row (Apple TV app): «В избранное»,
 /// «Просмотрено», «На телевизор», «•••». [label] is its name for screen
 /// readers and its tooltip; [selected] fills the icon (in favourites,
-/// watched) and tells screen readers it is on.
+/// watched) and tells screen readers it is on; [progress] draws a ring
+/// round the icon (a download, 0..1; [busy] without a share yet).
 class DetailRoundButton extends StatelessWidget {
   const DetailRoundButton({
     super.key,
@@ -136,8 +141,16 @@ class DetailRoundButton extends StatelessWidget {
     required this.label,
     this.selectedIcon,
     this.selected,
+    this.progress,
+    this.busy = false,
     this.onPressed,
   });
+
+  /// A share done, drawn as a ring.
+  final double? progress;
+
+  /// A ring without a share (being prepared).
+  final bool busy;
 
   final IconData icon;
 
@@ -175,10 +188,30 @@ class DetailRoundButton extends StatelessWidget {
             height: size,
             decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
             child: ExcludeSemantics(
-              child: Icon(
-                on ? (selectedIcon ?? icon) : icon,
-                color: fg,
-                size: d.type.callout + 8,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (progress != null || busy)
+                    Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: SizedBox.expand(
+                        child: CircularProgressIndicator(
+                          key: const ValueKey('detail-round-progress'),
+                          value: busy ? null : progress,
+                          strokeWidth: 2.5,
+                          color: fg,
+                          backgroundColor: fg.withValues(alpha: .18),
+                        ),
+                      ),
+                    ),
+                  Icon(
+                    on ? (selectedIcon ?? icon) : icon,
+                    color: fg,
+                    size: (progress != null || busy)
+                        ? d.type.callout + 2
+                        : d.type.callout + 8,
+                  ),
+                ],
               ),
             ),
           );
@@ -218,6 +251,47 @@ class DetailMoreButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// «Скачать» as a round button of the movie page (NET-019; the Apple TV
+/// app's download button): the icon follows the copy, a ring shows its
+/// share while it downloads; the label (tooltip, screen readers) says
+/// «В очереди», «Загрузка 45 %», «Загружено». Nothing for a local file or
+/// without the core.
+class OfflineRoundButton extends StatelessWidget {
+  const OfflineRoundButton({
+    super.key = const ValueKey('offline-button'),
+    required this.item,
+    this.versions = const [],
+  });
+
+  final LibraryItem item;
+  final List<MediaVersion> versions;
+
+  @override
+  Widget build(BuildContext context) {
+    final offline = Services.of(context).offline;
+    if (offline == null || !offlineCapable(item)) {
+      return const SizedBox.shrink();
+    }
+    return ListenableBuilder(
+      listenable: offline,
+      builder: (context, _) {
+        final (icon, label) = offlineItemLook(context, offline, item);
+        final d = offline.stateOf(item.id);
+        final running = d?.state == OfflineState.running;
+        return DetailRoundButton(
+          icon: icon,
+          label: label,
+          selected: d?.state == OfflineState.done,
+          progress: running ? (d!.progress ?? 0) : null,
+          busy: running && d!.preparing != null,
+          onPressed: () =>
+              offlineItemAction(context, offline, item, versions: versions),
+        );
+      },
     );
   }
 }

@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -179,10 +180,17 @@ Future<void> _scrollTop(WidgetTester t) async {
   await settle(t, 2);
 }
 
+/// DSN-038: the episode order is an entry of the «•••» menu.
+Future<void> _openMore(WidgetTester t) async {
+  await t.ensureVisible(find.byKey(detailMoreKey));
+  await settle(t, 2);
+  await t.tap(find.byKey(detailMoreKey));
+  await settle(t, 6);
+}
+
 Future<void> _pickOrder(WidgetTester t, EpisodeOrder o) async {
   await _scrollTop(t);
-  await t.ensureVisible(find.byKey(showOrderKey));
-  await settle(t, 2);
+  await _openMore(t);
   await t.tap(find.byKey(showOrderKey));
   await settle(t, 6);
   await t.tap(find.byKey(ValueKey('show-order-${o.name}')));
@@ -511,6 +519,7 @@ void main() {
     expect(_playLabel(t), 'Resume S2 · E1');
     expect(_cards(t), ['e-2-1', 'e-2-2']);
     // No AniDB without the core; absolute is computed in the app.
+    await _openMore(t);
     await t.tap(find.byKey(showOrderKey));
     await settle(t, 6);
     expect(find.byKey(const ValueKey('show-order-anidb')), findsNothing);

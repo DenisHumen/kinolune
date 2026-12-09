@@ -3,8 +3,8 @@
 // Movie Detail (UI-009, 01 §2.2): a full-bleed backdrop with a scrim, the
 // clearlogo (else the title), metadata, technical badges, external ratings,
 // one row of buttons (DSN-038): Play/Resume, trailer, round «favorite»,
-// «watched» and «•••» with «from the beginning», "Download" for offline
-// (NET-019), the watched mark, «fix the match» and «delete»; then cast and
+// «watched», "Download" for offline (NET-019), «cast» and «•••» with «from
+// the beginning», the watched mark, «fix the match» and «delete»; then cast and
 // crew, extras, the collection and the technical information of the file.
 // Initial focus is on Play/Resume.
 //
@@ -245,7 +245,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
 
     final watched = _watched;
     final canUnmark = watchMarksOf(Services.of(context).library) != null;
-    final offline = Services.of(context).offline;
     void fixMatch() => showFixMatchDialog(context, item).then((_) {
       if (mounted) setState(() {});
     });
@@ -259,22 +258,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             label: l.detailFromBeginning,
             onPick: () => playVideo(context, item, fromStart: true),
           ),
-        // NET-019: a copy on the device; not for local files.
-        if (offline != null && offlineCapable(item))
-          () {
-            final (icon, label) = offlineItemLook(context, offline, item);
-            return DetailMenuEntry(
-              key: const ValueKey('offline-button'),
-              icon: icon,
-              label: label,
-              onPick: () => offlineItemAction(
-                context,
-                offline,
-                item,
-                versions: _versions,
-              ),
-            );
-          }(),
       ]),
       DetailMenuSection(title: l.detailMenuSectionLibrary, [
         if (watched != null && (!watched || canUnmark))
@@ -343,6 +326,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               : l.libraryMenuMarkWatched,
           onPressed: _toggleWatched,
         ),
+      // NET-019: a copy on the device; not for local files.
+      if (Services.of(context).offline != null && offlineCapable(item))
+        OfflineRoundButton(item: item, versions: _versions),
       ?cast,
       DetailMoreButton(title: item.title, sections: menu),
     ];

@@ -280,7 +280,8 @@ Future<void> confirmDeleteDownload(
 }
 
 /// The look of «Скачать» for [item] now: its icon and label, following
-/// the copy (queued, 45 %, downloaded).
+/// the copy (queued, 45 %, downloaded). The movie page's round button
+/// (DSN-038, screens/detail_actions.dart) shows it.
 (IconData, String) offlineItemLook(
   BuildContext context,
   OfflineController offline,
@@ -328,42 +329,6 @@ Future<void> offlineItemAction(
     OfflineState.done => confirmDeleteDownload(context, item.id, item.title),
     _ => _activeMenu(context, offline, d!),
   };
-}
-
-/// The "Download" button of a movie or an episode page: its label follows
-/// the copy (queued, 45 %, downloaded). Hidden for local files and without
-/// the core. The detail pages (DSN-038) offer the same as an entry of
-/// their «•••» menu ([offlineItemLook], [offlineItemAction]).
-class OfflineButton extends StatelessWidget {
-  const OfflineButton({
-    super.key,
-    required this.item,
-    this.versions = const [],
-  });
-
-  final LibraryItem item;
-  final List<MediaVersion> versions;
-
-  @override
-  Widget build(BuildContext context) {
-    final offline = Services.of(context).offline;
-    if (offline == null || !offlineCapable(item)) {
-      return const SizedBox.shrink();
-    }
-    return ListenableBuilder(
-      listenable: offline,
-      builder: (context, _) {
-        final (icon, label) = offlineItemLook(context, offline, item);
-        return KButton(
-          key: const ValueKey('offline-button'),
-          icon: icon,
-          label: label,
-          onPressed: () =>
-              offlineItemAction(context, offline, item, versions: versions),
-        );
-      },
-    );
-  }
 }
 
 Future<void> _activeMenu(
