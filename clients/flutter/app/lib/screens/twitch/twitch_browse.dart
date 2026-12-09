@@ -80,6 +80,9 @@ String twitchUiLanguage(BuildContext context) =>
 String twitchListError(AppLocalizations l, Object? e) => switch (e) {
   TwitchUnavailable(reason: TwitchUnavailableReason.network) =>
     l.twitchBrowseOffline,
+  // BUG-108: not «no connection» — the renewed sign-in is on its way.
+  TwitchUnavailable(reason: TwitchUnavailableReason.awaitingSync) =>
+    l.twitchAwaitingSync,
   TwitchUnavailable(
     reason: TwitchUnavailableReason.signedOut || TwitchUnavailableReason.signIn,
   ) =>
@@ -92,7 +95,12 @@ String twitchListError(AppLocalizations l, Object? e) => switch (e) {
 bool _needsSignIn(Object? e) =>
     e is TwitchUnavailable &&
     (e.reason == TwitchUnavailableReason.signedOut ||
-        e.reason == TwitchUnavailableReason.signIn);
+        e.reason == TwitchUnavailableReason.signIn ||
+        e.reason == TwitchUnavailableReason.awaitingSync);
+
+bool _awaitingSync(Object? e) =>
+    e is TwitchUnavailable &&
+    e.reason == TwitchUnavailableReason.awaitingSync;
 
 /// Signed out: why the list is not there, and "Sign in" when this build
 /// can sign in.
@@ -143,13 +151,19 @@ class TwitchPagerFooter extends StatelessWidget {
         ),
       );
     } else if (error != null) {
+      final awaiting = _awaitingSync(error);
       return TwitchInfoCard(
-        key: const ValueKey('twitch-list-error'),
-        icon: Icons.cloud_off_outlined,
+        key: ValueKey(
+          awaiting ? 'twitch-list-awaiting-sync' : 'twitch-list-error',
+        ),
+        icon: awaiting ? Icons.devices_outlined : Icons.cloud_off_outlined,
         text: twitchListError(l, error),
         action: _needsSignIn(error)
             ? KButton(
-                label: l.twitchSignIn,
+                key: awaiting
+                    ? const ValueKey('twitch-list-sign-in-again')
+                    : null,
+                label: awaiting ? l.twitchSignInAgain : l.twitchSignIn,
                 icon: Icons.login,
                 onPressed: () async {
                   final account = await showTwitchSignIn(context);

@@ -143,7 +143,11 @@ class CoreTwitchAuthSyncService implements TwitchAuthSync {
 
   Future<void> _run(Future<core.CoreTwitchSharedState> Function() f) async {
     try {
-      _state.value = _of(await f());
+      final s = await f();
+      // BUG-108: what the round did with the shared sign-in (ids and
+      // words only, never a token), to see why a pair did not arrive.
+      if (s.note case final note?) debugPrint('Twitch family sign-in: $note');
+      _state.value = _of(s);
     } on core.TwitchAuthSyncError catch (e) {
       // Never a token in the message (the core redacts).
       debugPrint('Twitch family sign-in: ${e.code}');

@@ -1790,6 +1790,39 @@ mod tests {
     use super::*;
     use pa_twitch::testing::FixtureTransport;
 
+    #[test]
+    fn awaiting_the_family_is_not_a_network_error() {
+        // BUG-108: the app must not say «no connection» while another
+        // device's renewed sign-in is on its way.
+        let e: TwitchApiError = tw::AuthError::AwaitingSync.into();
+        assert_eq!(e.kind, TwitchErrorKind::AwaitingSync);
+        assert_eq!(e.code, "awaiting_sync");
+        let sync: super::super::twitch_auth_sync::TwitchAuthSyncError =
+            tw::AuthError::AwaitingSync.into();
+        assert_eq!(sync.code, "awaiting_sync");
+        let net: TwitchApiError = tw::AuthError::Transport("down".into()).into();
+        assert_eq!(net.code, "network");
+        let gone: TwitchApiError = tw::AuthError::ReauthRequired.into();
+        assert_eq!(gone.code, "reauth_required");
+    }
+
+    #[test]
+    fn background_holds_the_shared_refresh_only_with_a_family() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("core.db");
+        let open = || {
+            CoreTwitch::open(
+                db.to_string_lossy().into_owned(),
+                Some(dir.path().to_string_lossy().into_owned()),
+                Some("testclientid0000000000000000000".to_owned()),
+            )
+            .unwrap()
+        };
+        assert!(!open().hold_shared_refresh(), "no family: refresh as usual");
+        std::fs::write(dir.path().join(FAMILY_FILE), b"1").unwrap();
+        assert!(open().hold_shared_refresh());
+    }
+
     // Made-up channels; no real Twitch data.
     const USERS: &str = r#"{"status":200,"body":{"data":[{"id":"7001","login":"pixelheron","display_name":"PixelHeron",
         "type":"","broadcaster_type":"affiliate","description":"Cozy games",

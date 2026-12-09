@@ -31,6 +31,7 @@ import '../services/notification_taps.dart';
 import '../services/preferences.dart';
 import 'core_twitch_backend.dart';
 import 'live_notifications.dart';
+import 'twitch_backend.dart' show TwitchUnavailable, TwitchUnavailableReason;
 import 'twitch_models.dart';
 
 /// Android notification channel of "X is live".
@@ -356,10 +357,19 @@ Future<bool> runBackgroundLiveCheck() async {
       clientId: AppConfig.twitchClientId,
     );
     if (backend.account == null) return true;
-    final alerts = await backend.checkLiveOnce(
-      channels,
-      maxAge: kLiveCheckMaxAge,
-    );
+    // BUG-108: no family hook here, so a refresh would leave the user's
+    // other devices with a spent sign-in; the app refreshes and shares it.
+    backend.holdSharedRefresh();
+    final List<LiveAlertInfo> alerts;
+    try {
+      alerts = await backend.checkLiveOnce(channels, maxAge: kLiveCheckMaxAge);
+    } on TwitchUnavailable catch (e) {
+      if (e.reason == TwitchUnavailableReason.awaitingSync) {
+        debugPrint('Background live check: waiting for the app to renew');
+        return true;
+      }
+      rethrow;
+    }
     final locale =
         parseLocaleTag(await prefs.read(Preferences.locale)) ??
         const Locale('en');
