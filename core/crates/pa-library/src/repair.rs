@@ -13,6 +13,15 @@
 //! folder rules) lives in other tables and comes over unless its own pages
 //! are damaged. Before migrations a database that has some is copied to
 //! `<name>.pre-migration` first.
+//!
+//! While the app runs, [`repair_open`] does the same in place: the damaged
+//! file is copied aside, rebuilt into a new file, and the new pages are
+//! written over the open database with SQLite's backup API, so every other
+//! connection of the process (and of other processes) keeps its file and
+//! simply sees the repaired content. [`repair_file`] and
+//! [`restore_pre_migration`] are the «Восстановить» of the app's
+//! «Не удалось открыть медиатеку» screen (BUG-078), for a file nobody has
+//! open.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -73,6 +82,13 @@ pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<Repa
     };
     backup_before_migrations(path)?;
     Ok((crate::open(path)?, report))
+}
+
+/// The problems `quick_check` finds in the file at `path`, on a connection
+/// of its own (the caller's connection stays free meanwhile); empty when
+/// it is healthy, new, not there or not an SQLite file.
+pub fn file_problems(path: &Path) -> Vec<String> {
+    check_file(path).unwrap_or_default()
 }
 
 /// The problems of the file at `path`; `None` when it is healthy, new or
@@ -171,28 +187,147 @@ fn io(e: std::io::Error) -> Error {
     Error::Io(e.to_string())
 }
 
+/// Repairs the database at `path`, which `conn` has open, without closing
+/// it (BUG-076: a damaged page met while the app runs). A copy of the
+/// damaged file is kept as `<name>.corrupt-<unix ms>` (with its `-wal`), a
+/// new database is built from it as on open, and its pages replace those of
+/// the open file through the backup API. Other connections to the file
+/// keep working and see the repaired content.
+///
+/// On failure the open file is left as it was (the backup writes in one
+/// transaction) and the copy is removed: the next start repairs the file
+/// with [`open_repairing`].
+pub fn repair_open(
+    conn: &mut Connection,
+    path: &Path,
+    problems: Vec<String>,
+) -> Result<RepairReport, Error> {
+    let ms = unix_ms();
+    let kept = sibling(path, &format!(".corrupt-{ms}"));
+    let work = sibling(path, &format!(".recovering-{ms}"));
+    let fresh = sibling(path, &format!(".rebuilt-{ms}"));
+    let result = (|| {
+        copy_db(path, &kept)?;
+        copy_db(&kept, &work)?;
+        let rebuilt = rebuild(&fresh, &work)?;
+        write_over(conn, &fresh)?;
+        Ok(rebuilt)
+    })();
+    remove_db(&work);
+    remove_db(&fresh);
+    let (tables, orphans_dropped) = match result {
+        Ok(r) => r,
+        Err(e) => {
+            remove_db(&kept);
+            return Err(e);
+        }
+    };
+    Ok(RepairReport {
+        problems,
+        kept,
+        tables,
+        orphans_dropped,
+    })
+}
+
+/// Writes every page of the database at `from` over the main database of
+/// `conn` in one step (one write transaction of the destination), waiting
+/// for a while when another connection holds the file.
+fn write_over(conn: &mut Connection, from: &Path) -> Result<(), Error> {
+    use rusqlite::backup::{Backup, StepResult};
+    let src = Connection::open_with_flags(
+        from,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let backup = Backup::new(&src, conn)?;
+    for _ in 0..100 {
+        match backup.step(-1)? {
+            StepResult::Done => return Ok(()),
+            StepResult::More | StepResult::Busy | StepResult::Locked => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            _ => {}
+        }
+    }
+    Err(Error::Io(
+        "the library is busy: the repaired copy could not be written".to_owned(),
+    ))
+}
+
+/// «Восстановить» (BUG-078) for the file at `path` that no connection has
+/// open: rebuilds it as on open when `quick_check` finds problems, or —
+/// with `force` — also when it finds none (the user asked: the file could
+/// not be opened for a reason the check does not see). Returns `None` when
+/// the file is healthy and `force` is off, or when there is nothing to
+/// repair (no file, an empty one, not an SQLite file).
+pub fn repair_file(path: &Path, force: bool) -> Result<Option<RepairReport>, Error> {
+    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) == 0 || !has_sqlite_header(path) {
+        return Ok(None);
+    }
+    let problems = match check_file(path) {
+        Some(p) => p,
+        None if force => vec!["repair requested by the user".to_owned()],
+        None => return Ok(None),
+    };
+    repair(path, problems).map(Some)
+}
+
+/// The copy of the database made before the last migrations
+/// (`<name>.pre-migration`), if there is a readable one.
+pub fn pre_migration_copy(path: &Path) -> Option<PathBuf> {
+    let copy = sibling(path, ".pre-migration");
+    (has_sqlite_header(&copy) && check_file(&copy).is_none()).then_some(copy)
+}
+
+/// Puts the copy made before the last migrations back in place of the
+/// database at `path` (BUG-078, «Восстановить» when a migration broke the
+/// file). The current file is kept as `<name>.replaced-<unix ms>` (with its
+/// `-wal`/`-shm`); the copy itself stays too. The next open migrates the
+/// restored file again. Returns where the replaced file went.
+pub fn restore_pre_migration(path: &Path) -> Result<PathBuf, Error> {
+    let copy = pre_migration_copy(path)
+        .ok_or_else(|| Error::Io("no readable copy from before the migrations".to_owned()))?;
+    let kept = sibling(path, &format!(".replaced-{}", unix_ms()));
+    if path.exists() {
+        move_db(path, &kept)?;
+    }
+    if let Err(e) = std::fs::copy(&copy, path) {
+        let _ = std::fs::remove_file(path);
+        let _ = move_db(&kept, path);
+        return Err(io(e));
+    }
+    Ok(kept)
+}
+
+fn unix_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis())
+}
+
+/// Removes `path` and its `-wal`/`-shm`, if they are there.
+fn remove_db(path: &Path) {
+    for ext in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(sibling(path, ext));
+    }
+}
+
 /// Repairs the damaged database at `path` (see the module docs).
 pub fn repair(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error> {
-    let ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
+    let ms = unix_ms();
     let kept = sibling(path, &format!(".corrupt-{ms}"));
     move_db(path, &kept)?;
     // Reads go to a working copy: the kept file stays as it was.
     let work = sibling(path, &format!(".recovering-{ms}"));
     copy_db(&kept, &work)?;
     let result = rebuild(path, &work);
-    for ext in ["", "-wal", "-shm"] {
-        let _ = std::fs::remove_file(sibling(&work, ext));
-    }
+    remove_db(&work);
     let (tables, orphans_dropped) = match result {
         Ok(r) => r,
         Err(e) => {
             // Nothing usable was made: put the damaged file back, so the
             // next start tries again and nothing is lost.
-            for ext in ["", "-wal", "-shm"] {
-                let _ = std::fs::remove_file(sibling(path, ext));
-            }
+            remove_db(path);
             let _ = move_db(&kept, path);
             return Err(e);
         }

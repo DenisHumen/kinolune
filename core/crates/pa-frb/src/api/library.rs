@@ -50,6 +50,8 @@ use crate::frb_generated::StreamSink;
 pub struct LibraryError {
     /// Stable code (CORE-009, ADR-0121): `not_found`, `invalid`, `denied`,
     /// `io`, `unreachable`, `database`, `database_version`,
+    /// `database_corrupt` (a damaged page: call
+    /// [`CoreLibrary::check_integrity`] with `force`, BUG-076),
     /// `foreign_database`, `sync`, `provider`, `secrets`, `internal`; file
     /// operations add `exists`, `full`, `cancelled`, `unavailable`,
     /// `read_only`, `other`. The app shows text by the code.
@@ -418,6 +420,84 @@ fn items(v: Vec<c::Item>) -> Vec<CoreItem> {
 /// `true` if `path` is a database of the Dart `pa_library` v0.
 pub fn is_legacy_v0_library(path: String) -> Result<bool> {
     Ok(c::is_legacy_v0(path)?)
+}
+
+/// What a repair of the library database did (BUG-076, BUG-078).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreRepairSummary {
+    /// Where the damaged (or replaced) file is kept, untouched.
+    pub kept_path: String,
+    /// What `quick_check` found (a few lines; empty for a rollback).
+    pub problems: Vec<String>,
+    /// Tables that could not be read whole: some of their rows are lost
+    /// until the next scan recomputes them.
+    pub damaged_tables: Vec<String>,
+    /// Rows dropped because their parent row was lost.
+    pub orphans_dropped: u64,
+}
+
+impl From<pa_library::RepairReport> for CoreRepairSummary {
+    fn from(r: pa_library::RepairReport) -> Self {
+        Self {
+            kept_path: r.kept.to_string_lossy().into_owned(),
+            problems: r.problems,
+            damaged_tables: r
+                .tables
+                .into_iter()
+                .filter(|t| t.damaged)
+                .map(|t| t.name)
+                .collect(),
+            orphans_dropped: signed_u64(r.orphans_dropped),
+        }
+    }
+}
+
+fn signed_u64(v: usize) -> u64 {
+    u64::try_from(v).unwrap_or(u64::MAX)
+}
+
+/// How «Восстановить» repairs a library that could not be opened (BUG-078).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreRepairMode {
+    /// Rebuild the database from what is readable (also when the check
+    /// finds no damage); the damaged file is kept aside.
+    Rebuild,
+    /// Put back the copy made before the last migrations; the current file
+    /// is kept aside.
+    PreMigrationCopy,
+}
+
+/// `true` if a readable copy of the database at `path` from before the
+/// last migrations is there (BUG-078: «Восстановить» can offer it).
+pub fn library_has_pre_migration_copy(path: String) -> bool {
+    pa_library::pre_migration_copy(std::path::Path::new(&path)).is_some()
+}
+
+/// «Восстановить» on «Не удалось открыть медиатеку» (BUG-078): repairs the
+/// database at `path`, which must not be open. Nothing is deleted: the old
+/// file stays next to the database. Open the library again afterwards; the
+/// next scan recomputes what the repair lost.
+pub fn repair_library_file(path: String, mode: CoreRepairMode) -> Result<CoreRepairSummary> {
+    let path = std::path::Path::new(&path);
+    // The app writes the outcome to its diagnostics log.
+    Ok(match mode {
+        CoreRepairMode::Rebuild => pa_library::repair_file(path, true)
+            .map_err(|e| LibraryError::new("database", e))?
+            .ok_or_else(|| {
+                LibraryError::new("not_found", "no library database to repair at this path")
+            })?
+            .into(),
+        CoreRepairMode::PreMigrationCopy => {
+            let kept = pa_library::restore_pre_migration(path)
+                .map_err(|e| LibraryError::new("not_found", e))?;
+            CoreRepairSummary {
+                kept_path: kept.to_string_lossy().into_owned(),
+                problems: Vec::new(),
+                damaged_tables: Vec::new(),
+                orphans_dropped: 0,
+            }
+        }
+    })
 }
 
 /// Settings of a metadata run. `Debug` never shows keys or the AniDB
@@ -977,6 +1057,16 @@ impl CoreLibrary {
         if let Some(w) = old {
             w.stop();
         }
+    }
+
+    /// Checks the database for damage and repairs it in place if it is
+    /// damaged (BUG-076). Without `force` only when the last check is a day
+    /// old: call it as often as you like (on start, on a timer). With
+    /// `force` — after a call failed with `database_corrupt` — now, but a
+    /// repair is not repeated within ten minutes. Returns what a repair
+    /// did; rescan the sources afterwards to recompute what it lost.
+    pub fn check_integrity(&self, force: bool) -> Result<Option<CoreRepairSummary>> {
+        Ok(self.catalog.check_integrity(force)?.map(Into::into))
     }
 
     /// Stops the running scan (it keeps what it wrote).

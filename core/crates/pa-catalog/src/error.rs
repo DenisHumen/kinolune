@@ -37,11 +37,16 @@ pub enum Error {
 impl Error {
     /// Stable code for the app (CORE-009, ADR-0121): the words of
     /// `pa_runtime::error_codes` plus `foreign_database` (the file is not a
-    /// library of this app, e.g. a v0 database to import) and
-    /// `database_version` (written by a newer or diverged build).
+    /// library of this app, e.g. a v0 database to import),
+    /// `database_version` (written by a newer or diverged build) and
+    /// `database_corrupt` (a damaged page, BUG-076: the catalog repairs it,
+    /// see [`Catalog::check_integrity`](crate::Catalog::check_integrity)).
     #[must_use]
     pub fn code(&self) -> &'static str {
         use pa_scanner::ScanError;
+        if self.is_corrupt() {
+            return "database_corrupt";
+        }
         match self {
             Self::Library(e) => match e {
                 pa_library::Error::Invalid(_) => "invalid",
@@ -61,6 +66,29 @@ impl Error {
             Self::Denied(_) => "denied",
             Self::Sync(_) => "sync",
             Self::Provider(_) => "provider",
+        }
+    }
+}
+
+impl Error {
+    /// SQLite found a damaged page (`SQLITE_CORRUPT`, "database disk image
+    /// is malformed") or a file that is not a database (`SQLITE_NOTADB`):
+    /// retrying does not help, the file needs a repair (BUG-076).
+    #[must_use]
+    pub fn is_corrupt(&self) -> bool {
+        use pa_scanner::ScanError;
+        fn sqlite(e: &rusqlite::Error) -> bool {
+            matches!(
+                e.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
+            )
+        }
+        match self {
+            Self::Library(pa_library::Error::Sqlite(e))
+            | Self::Scan(
+                ScanError::Library(e) | ScanError::Catalog(pa_library::Error::Sqlite(e)),
+            ) => sqlite(e),
+            _ => false,
         }
     }
 }

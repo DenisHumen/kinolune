@@ -201,7 +201,38 @@ impl Catalog {
     /// source (offline drive, unreachable share, rejected password) are
     /// reported as updates and the scan goes on; the last update is
     /// [`ScanPhase::Done`].
+    ///
+    /// BUG-076: the database is checked for damage once a day before a
+    /// scan, and a scan that meets a damaged page repairs the database
+    /// ([`Catalog::check_integrity`]) and runs once more on the repaired
+    /// one, which recomputes what the repair lost.
     pub fn scan(
+        &self,
+        source_id: Option<i64>,
+        cancel: &CancelToken,
+        on_update: &mut dyn FnMut(ScanUpdate),
+    ) -> Result<(), Error> {
+        self.daily_check();
+        match self.scan_once(source_id, cancel, on_update) {
+            Err(e) if e.is_corrupt() => {
+                tracing::warn!(target: "pa_catalog::scan", "scan met a damaged database: {e}");
+                match self.check_integrity(true) {
+                    Ok(Some(_)) => self.scan_once(source_id, cancel, on_update),
+                    _ => Err(e),
+                }
+            }
+            r => r,
+        }
+    }
+
+    /// The daily integrity check (BUG-076); a failure only goes to the log.
+    fn daily_check(&self) {
+        if let Err(e) = self.check_integrity(false) {
+            tracing::warn!(target: "pa_catalog::repair", "integrity check failed: {e}");
+        }
+    }
+
+    fn scan_once(
         &self,
         source_id: Option<i64>,
         cancel: &CancelToken,
@@ -539,8 +570,29 @@ impl Catalog {
         Ok(pa_vfs::files::writability(vfs.as_ref())?)
     }
 
-    /// Rescan of `(folder, recursive)` pairs.
+    /// Rescan of `(folder, recursive)` pairs; a damaged database is
+    /// repaired and the rescan runs once more (BUG-076, as in
+    /// [`scan`](Self::scan)).
     fn rescan(
+        &self,
+        source_id: i64,
+        folders: &[(VfsPath, bool)],
+        cancel: &CancelToken,
+    ) -> Result<RescanReport, Error> {
+        self.daily_check();
+        match self.rescan_once(source_id, folders, cancel) {
+            Err(e) if e.is_corrupt() => {
+                tracing::warn!(target: "pa_catalog::scan", "rescan met a damaged database: {e}");
+                match self.check_integrity(true) {
+                    Ok(Some(_)) => self.rescan_once(source_id, folders, cancel),
+                    _ => Err(e),
+                }
+            }
+            r => r,
+        }
+    }
+
+    fn rescan_once(
         &self,
         source_id: i64,
         folders: &[(VfsPath, bool)],

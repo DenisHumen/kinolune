@@ -225,3 +225,266 @@ fn a_file_that_is_not_a_database_is_left_alone() {
         .count();
     assert_eq!(copies, 0);
 }
+
+/// Breaks the root page of `table` while a catalog has the file open (its
+/// journal stays WAL): the WAL is checkpointed first, so the damage is in
+/// the main file every new connection reads.
+fn break_table_live(db: &Path, table: &str) {
+    let (page_size, root): (i64, i64) = {
+        let conn = Connection::open(db).unwrap();
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            .unwrap();
+        (
+            conn.query_row("PRAGMA page_size", [], |r| r.get(0))
+                .unwrap(),
+            conn.query_row(
+                "SELECT rootpage FROM sqlite_schema WHERE name = ?1",
+                [table],
+                |r| r.get(0),
+            )
+            .unwrap(),
+        )
+    };
+    let mut f = std::fs::OpenOptions::new().write(true).open(db).unwrap();
+    f.seek(SeekFrom::Start(((root - 1) * page_size) as u64))
+        .unwrap();
+    f.write_all(&[0x42, 0xff, 0xff, 0xff]).unwrap();
+    f.sync_all().unwrap();
+}
+
+fn kept_copies(dir: &Path, marker: &str) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(marker) && !n.ends_with("-wal") && !n.ends_with("-shm"))
+        .collect()
+}
+
+/// What the user made, by table: none of it may be lost by a repair of a
+/// damaged derived table.
+const USER_TABLES: [&str; 6] = [
+    "profiles",
+    "sources",
+    "progress",
+    "favorites",
+    "collections",
+    "collection_items",
+];
+
+fn user_rows(db: &Path) -> Vec<(&'static str, i64)> {
+    USER_TABLES
+        .iter()
+        .map(|t| (*t, count(db, &format!("SELECT count(*) FROM {t}"))))
+        .collect()
+}
+
+/// BUG-076 while the app runs: the damage appears under an open catalog
+/// (the owner's machine: every scan failed with "database disk image is
+/// malformed" until the app was restarted, and then still). The scan that
+/// meets it repairs the database in place and runs again: no error, the
+/// deleted file is marked missing, the user's data is all there, the
+/// damaged file is kept.
+#[test]
+fn a_scan_repairs_a_database_damaged_while_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("media");
+    for (i, name) in ["Alpha (2001)", "Beta (2002)", "Gamma (2003)"]
+        .iter()
+        .enumerate()
+    {
+        media(&root, &format!("Movies/{name}/{name}.mkv"), i as u8);
+    }
+    let db = dir.path().join("library.db");
+    let cat = Catalog::open(&db).unwrap();
+    cat.add_source(None, "local", "Media", root.to_str().unwrap(), None)
+        .unwrap();
+    cat.create_profile(
+        &ProfileSettings {
+            name: "Sam".into(),
+            ..ProfileSettings::default()
+        },
+        None,
+    )
+    .unwrap();
+    assert!(scan_errors(&cat).is_empty());
+    let movies = cat.movies().unwrap();
+    assert_eq!(movies.len(), 3, "three movies");
+    // The user's own data: progress, a favorite, a collection.
+    assert!(
+        cat.save_progress(movies[0].id, 60_000, 6_000_000, 1_000, false)
+            .unwrap(),
+        "progress is stored"
+    );
+    assert!(cat.set_favorite(movies[1].id, true).unwrap());
+    let shelf = cat.create_collection("Weekend").unwrap();
+    assert!(cat.add_to_collection(shelf.id, movies[2].id).unwrap());
+    let before = user_rows(&db);
+    assert!(before.iter().all(|(_, n)| *n > 0), "{before:?}");
+
+    break_table_live(&db, "file_content_kinds");
+    std::fs::remove_file(root.join("Movies/Beta (2002)/Beta (2002).mkv")).unwrap();
+
+    assert!(
+        scan_errors(&cat).is_empty(),
+        "the scan repairs the database and works"
+    );
+    assert_eq!(
+        kept_copies(dir.path(), ".corrupt-").len(),
+        1,
+        "the damaged file is kept"
+    );
+    {
+        let conn = Connection::open(&db).unwrap();
+        assert!(
+            pa_library::quick_check(&conn).is_empty(),
+            "the open file is healthy again"
+        );
+    }
+    assert_eq!(user_rows(&db), before, "the user's data came over");
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM files WHERE missing_since_ms IS NOT NULL"
+        ),
+        1,
+        "the file deleted from disk is marked missing"
+    );
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM file_content_kinds k JOIN files f ON f.id = k.file_id
+             WHERE f.missing_since_ms IS NULL"
+        ),
+        2,
+        "the scan recomputed the lost content kinds"
+    );
+    // The catalog's own connection reads the repaired file.
+    assert_eq!(cat.movies().unwrap().len(), 2);
+    assert!(
+        cat.check_integrity(true).unwrap().is_none(),
+        "nothing left to repair"
+    );
+}
+
+/// The daily check (BUG-076) finds damage nobody has met yet and repairs
+/// it; a healthy file is left as it is.
+#[test]
+fn check_integrity_repairs_an_open_damaged_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let cat = Catalog::open(&db).unwrap();
+    cat.create_profile(
+        &ProfileSettings {
+            name: "Sam".into(),
+            ..ProfileSettings::default()
+        },
+        None,
+    )
+    .unwrap();
+    assert!(
+        cat.check_integrity(false).unwrap().is_none(),
+        "not due yet"
+    );
+    assert!(cat.check_integrity(true).unwrap().is_none(), "healthy");
+    assert!(kept_copies(dir.path(), ".corrupt-").is_empty());
+
+    break_table_live(&db, "file_content_kinds");
+    let report = cat.check_integrity(true).unwrap().expect("repaired");
+    assert!(!report.problems.is_empty());
+    assert!(report.kept.exists(), "the damaged copy is kept");
+    let names: Vec<String> = cat
+        .profiles()
+        .unwrap()
+        .into_iter()
+        .map(|p| p.name)
+        .collect();
+    assert!(names.iter().any(|n| n == "Sam"), "{names:?}");
+    // A second damage within minutes is not repaired in a loop.
+    break_table_live(&db, "files");
+    assert!(cat.check_integrity(true).unwrap().is_none());
+}
+
+/// BUG-078 «Восстановить»: a file the app could not open is rebuilt on the
+/// user's request (also when the check sees no damage), the old one is
+/// kept, and the library opens.
+#[test]
+fn the_user_can_rebuild_a_library_that_did_not_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    {
+        let cat = Catalog::open(&db).unwrap();
+        cat.create_profile(
+            &ProfileSettings {
+                name: "Sam".into(),
+                ..ProfileSettings::default()
+            },
+            None,
+        )
+        .unwrap();
+    }
+    assert!(
+        pa_library::repair_file(&db, false).unwrap().is_none(),
+        "healthy: nothing to do unless asked"
+    );
+    let forced = pa_library::repair_file(&db, true).unwrap().expect("rebuilt");
+    assert!(forced.kept.exists());
+
+    break_table(&db, "file_content_kinds");
+    let report = pa_library::repair_file(&db, false)
+        .unwrap()
+        .expect("repaired");
+    assert!(report.kept.exists());
+    assert_eq!(kept_copies(dir.path(), ".corrupt-").len(), 2);
+    let cat = Catalog::open(&db).unwrap();
+    assert!(cat.profiles().unwrap().iter().any(|p| p.name == "Sam"));
+    assert!(
+        kept_copies(dir.path(), ".corrupt-").len() == 2,
+        "opening found nothing more to repair"
+    );
+
+    let not_db = dir.path().join("other.db");
+    std::fs::write(&not_db, "not a db").unwrap();
+    assert!(pa_library::repair_file(&not_db, true).unwrap().is_none());
+    assert_eq!(std::fs::read_to_string(&not_db).unwrap(), "not a db");
+}
+
+/// BUG-078 «Восстановить» after a migration broke the file: the copy from
+/// before the migrations goes back in place, the current file is kept, and
+/// the next open migrates the copy again.
+#[test]
+fn the_copy_from_before_migrations_can_be_put_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    assert!(pa_library::pre_migration_copy(&db).is_none());
+    assert!(pa_library::restore_pre_migration(&db).is_err());
+    let previous = pa_library::MIGRATIONS
+        .iter()
+        .map(|m| m.version)
+        .filter(|v| *v < pa_library::latest_version())
+        .max()
+        .unwrap();
+    {
+        let mut conn = Connection::open(&db).unwrap();
+        pa_library::configure(&conn).unwrap();
+        pa_library::migrate_until(&mut conn, Some(previous)).unwrap();
+    }
+    drop(Catalog::open(&db).unwrap());
+    assert!(pa_library::pre_migration_copy(&db).is_some());
+    std::fs::write(&db, "broken by a migration").unwrap();
+
+    let kept = pa_library::restore_pre_migration(&db).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&kept).unwrap(),
+        "broken by a migration",
+        "the replaced file is kept as it was"
+    );
+    assert_eq!(
+        count(&db, "SELECT max(version) FROM pa_schema_history"),
+        previous
+    );
+    drop(Catalog::open(&db).unwrap());
+    assert_eq!(
+        count(&db, "SELECT max(version) FROM pa_schema_history"),
+        pa_library::latest_version()
+    );
+}
