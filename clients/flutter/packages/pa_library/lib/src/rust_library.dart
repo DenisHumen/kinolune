@@ -130,6 +130,67 @@ class RustLibrary
   bool _airingRefresh = false;
   Timer? _airingTimer;
 
+  /// BUG-076: asks the core every hour to check the database for damage;
+  /// the core checks at most once a day and repairs a damaged file in
+  /// place. [openAppLibrary] turns it on.
+  bool get integrityChecks => _integrityTimer != null;
+  set integrityChecks(bool on) {
+    _integrityTimer?.cancel();
+    _integrityTimer = null;
+    if (!on || _closed) return;
+    _integrityTimer = Timer.periodic(integrityCheckEvery, (_) {
+      unawaited(_checkIntegrity(force: false));
+    });
+  }
+
+  Timer? _integrityTimer;
+
+  /// How often the core is asked for its daily integrity check.
+  static const integrityCheckEvery = Duration(hours: 1);
+
+  /// The shortest time between two forced checks: a damage the repair
+  /// cannot fix must not turn every refresh of a view into a check.
+  static const _healPause = Duration(minutes: 10);
+  DateTime? _lastHeal;
+  Future<bool>? _healing;
+
+  /// A call failed on a damaged page (`database_corrupt`, BUG-076): the
+  /// core checks the database now and repairs it in place. True when it
+  /// was repaired (the call may be tried again). One check at a time, at
+  /// most one in [_healPause].
+  Future<bool> _heal() {
+    final running = _healing;
+    if (running != null) return running;
+    final last = _lastHeal;
+    if (last != null && DateTime.now().difference(last) < _healPause) {
+      return Future.value(false);
+    }
+    _lastHeal = DateTime.now();
+    return _healing = _checkIntegrity(force: true).whenComplete(() {
+      _healing = null;
+    });
+  }
+
+  Future<bool> _checkIntegrity({required bool force}) async {
+    if (_closed) return false;
+    try {
+      final repair = await _core.checkIntegrity(force: force);
+      if (repair == null || _closed) return false;
+      // The repair keeps what was readable; a scan recomputes the files,
+      // matches and content kinds it lost.
+      _images.clear();
+      _notify();
+      unawaited(scan().drain<void>());
+      return true;
+    } catch (_) {
+      // The core logged it; the next start repairs the file on open.
+      return false;
+    }
+  }
+
+  static bool _isCorrupt(Object e) =>
+      e is LibraryError && e.code == 'database_corrupt';
+
   /// How often the background refresh looks for shows that are due.
   static const airingRefreshEvery = Duration(hours: 6);
 
@@ -857,7 +918,15 @@ class RustLibrary
           if (_closed) return;
           final n = ++started;
           try {
-            final v = await query();
+            T v;
+            try {
+              v = await query();
+            } catch (e) {
+              // BUG-076: a damaged page is repaired, not reported again
+              // and again on every refresh.
+              if (!_isCorrupt(e) || !await _heal()) rethrow;
+              v = await query();
+            }
             if (n > shown && !c.isClosed) {
               shown = n;
               c.add(v);
@@ -3154,6 +3223,7 @@ class RustLibrary
     await _musicChanges.close();
     await _bookChanges.close();
     _airingTimer?.cancel();
+    _integrityTimer?.cancel();
     await _airingChanges.close();
     _trickplay?.dispose();
     _skip?.dispose();

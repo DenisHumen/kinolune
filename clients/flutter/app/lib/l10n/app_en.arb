@@ -3353,6 +3353,30 @@
   "libraryPlaylistEmpty": "No playlists yet",
   "libraryPlaylistName": "Playlist name",
   "libraryPlaylistNew": "New playlist",
+  "libraryRepair": "Repair",
+  "@libraryRepair": {
+    "description": "BUG-078: button on «Couldn't open the library» that repairs the library database."
+  },
+  "libraryRepairFailed": "Couldn't repair the library. Try again or send a report from the error details.",
+  "@libraryRepairFailed": {
+    "description": "BUG-078: shown under the buttons when the repair failed."
+  },
+  "libraryRepairRollback": "Restore pre-update copy",
+  "@libraryRepairRollback": {
+    "description": "BUG-078: confirmation button that puts back the copy made before the last update."
+  },
+  "libraryRepairRollbackText": "If the trouble began after an app update, you can put back the copy of the library made before it: changes since the update (progress, ratings) are lost.",
+  "@libraryRepairRollbackText": {
+    "description": "BUG-078: second paragraph of the confirmation, only when a copy from before the last update exists."
+  },
+  "libraryRepairText": "Kinolune checks the library file and rebuilds it from everything it can read. Profiles, sources, progress, ratings and collections are kept; the next scan refreshes the file list and recognition. The old file stays next to it — nothing is deleted.",
+  "@libraryRepairText": {
+    "description": "BUG-078: what the repair does, in the confirmation."
+  },
+  "libraryRepairTitle": "Repair the library?",
+  "@libraryRepairTitle": {
+    "description": "BUG-078: title of the confirmation before the repair."
+  },
   "libraryShowCount": "{count, plural, one{{count} title} other{{count} titles}}",
   "@libraryShowCount": {
     "placeholders": {

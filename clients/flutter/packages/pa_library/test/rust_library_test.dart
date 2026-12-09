@@ -503,6 +503,32 @@ void main() {
       );
       expect(File(p.join(dataDir, legacyV0DbFileName)).existsSync(), isFalse);
     });
+
+    test('«Восстановить» rebuilds the file and keeps the old one', () async {
+      final (dataDir, _) = await coreLibrary();
+      // Opened once on the latest schema: no copy from before an update.
+      expect(await canRestorePreMigrationCopy(dataDir), isFalse);
+      final kept = await repairAppLibrary(dataDir, LibraryRepairMode.rebuild);
+      expect(File(kept).existsSync(), isTrue, reason: 'the old file is kept');
+      expect(p.basename(kept), startsWith('$coreDbFileName.corrupt-'));
+
+      final opened = await openAppLibrary(dataDir);
+      expect(opened.onRustCore, isTrue);
+      expect(await opened.library.movies().first, hasLength(2));
+      expect(await opened.library.continueWatching().first, hasLength(2));
+      await opened.library.close();
+    });
+
+    test('«Восстановить» without a copy from before an update fails', () async {
+      final (dataDir, _) = await coreLibrary();
+      await expectLater(
+        repairAppLibrary(dataDir, LibraryRepairMode.preMigrationCopy),
+        throwsA(anything),
+      );
+      final opened = await openAppLibrary(dataDir);
+      expect(await opened.library.movies().first, hasLength(2));
+      await opened.library.close();
+    });
   });
 
   test('v0 fallback after a migration moves the backup back', () async {

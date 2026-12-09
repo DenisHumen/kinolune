@@ -653,6 +653,8 @@ Future<OpenedLibrary> _openLibrary(String dir, FormFactor formFactor) async {
       // Goes to the diagnostics log (CORE-008) with the cause.
       debugPrint('Library not opened: $e');
       final retry = Completer<void>();
+      final rollback =
+          AppConfig.rustCore && await canRestorePreMigrationCopy(dir);
       runApp(
         LibraryOpenErrorApp(
           // A new screen each time: «Повторить» is pressable again.
@@ -660,6 +662,23 @@ Future<OpenedLibrary> _openLibrary(String dir, FormFactor formFactor) async {
           formFactor: formFactor,
           reason: e.cause,
           onRetry: retry.complete,
+          // BUG-078 «Восстановить»: the self-healing of BUG-076 on demand.
+          onRepair: AppConfig.rustCore
+              ? (mode) async {
+                  try {
+                    final kept = await repairAppLibrary(dir, mode);
+                    // The file name only: no user folders in the log.
+                    final name = kept.split(RegExp(r'[/\\]')).last;
+                    debugPrint(
+                      'Library repaired (${mode.name}); old file kept: $name',
+                    );
+                  } catch (err) {
+                    debugPrint('Library repair (${mode.name}) failed: $err');
+                    rethrow;
+                  }
+                }
+              : null,
+          canRestorePreMigrationCopy: rollback,
         ),
       );
       await retry.future;
