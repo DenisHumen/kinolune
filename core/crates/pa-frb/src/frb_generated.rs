@@ -33282,11 +33282,13 @@ impl SseDecode for crate::api::files::CoreDeleteEntry {
         let mut var_relPath = <String>::sse_decode(deserializer);
         let mut var_isFolder = <bool>::sse_decode(deserializer);
         let mut var_reason = <String>::sse_decode(deserializer);
+        let mut var_sizeBytes = <u64>::sse_decode(deserializer);
         return crate::api::files::CoreDeleteEntry {
             source_id: var_sourceId,
             rel_path: var_relPath,
             is_folder: var_isFolder,
             reason: var_reason,
+            size_bytes: var_sizeBytes,
         };
     }
 }
@@ -36521,6 +36523,7 @@ impl SseDecode for crate::api::skip::CoreSkipSegment {
         let mut var_confidence = <f64>::sse_decode(deserializer);
         let mut var_provider = <Option<String>>::sse_decode(deserializer);
         let mut var_providerFile = <Option<String>>::sse_decode(deserializer);
+        let mut var_anime = <bool>::sse_decode(deserializer);
         return crate::api::skip::CoreSkipSegment {
             kind: var_kind,
             start_ms: var_startMs,
@@ -36529,6 +36532,7 @@ impl SseDecode for crate::api::skip::CoreSkipSegment {
             confidence: var_confidence,
             provider: var_provider,
             provider_file: var_providerFile,
+            anime: var_anime,
         };
     }
 }
@@ -45673,6 +45677,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::files::CoreDeleteEntry {
             self.rel_path.into_into_dart().into_dart(),
             self.is_folder.into_into_dart().into_dart(),
             self.reason.into_into_dart().into_dart(),
+            self.size_bytes.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -49844,6 +49849,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::skip::CoreSkipSegment {
             self.confidence.into_into_dart().into_dart(),
             self.provider.into_into_dart().into_dart(),
             self.provider_file.into_into_dart().into_dart(),
+            self.anime.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -54067,6 +54073,7 @@ impl SseEncode for crate::api::files::CoreDeleteEntry {
         <String>::sse_encode(self.rel_path, serializer);
         <bool>::sse_encode(self.is_folder, serializer);
         <String>::sse_encode(self.reason, serializer);
+        <u64>::sse_encode(self.size_bytes, serializer);
     }
 }
 
@@ -56217,6 +56224,7 @@ impl SseEncode for crate::api::skip::CoreSkipSegment {
         <f64>::sse_encode(self.confidence, serializer);
         <Option<String>>::sse_encode(self.provider, serializer);
         <Option<String>>::sse_encode(self.provider_file, serializer);
+        <bool>::sse_encode(self.anime, serializer);
     }
 }
 

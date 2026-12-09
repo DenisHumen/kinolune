@@ -8,6 +8,22 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "launch_links.h"
 
+namespace {
+
+// DSN-031: Settings > Personalization > Colors > "Transparency effects".
+// Off is EnableTransparency = 0; a missing value is the default (on).
+bool SystemReducesTransparency() {
+  DWORD value = 1;
+  DWORD size = sizeof(value);
+  const LSTATUS status = RegGetValueW(
+      HKEY_CURRENT_USER,
+      L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+      L"EnableTransparency", RRF_RT_REG_DWORD, nullptr, &value, &size);
+  return status == ERROR_SUCCESS && value == 0;
+}
+
+}  // namespace
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
@@ -53,6 +69,25 @@ bool FlutterWindow::OnCreate() {
         result->Success(flutter::EncodableValue(list));
       });
 
+  // DSN-031: the system "Transparency effects" switch for the glass.
+  reduce_transparency_ = SystemReducesTransparency();
+  transparency_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "app.kinolune/transparency",
+          &flutter::StandardMethodCodec::GetInstance());
+  transparency_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() != "get") {
+          result->NotImplemented();
+          return;
+        }
+        reduce_transparency_ = SystemReducesTransparency();
+        result->Success(flutter::EncodableValue(reduce_transparency_));
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
   });
@@ -96,8 +131,22 @@ void FlutterWindow::OpenLinks(std::vector<std::string> args) {
           [keep]() { keep(); }));
 }
 
+void FlutterWindow::CheckTransparency() {
+  if (!transparency_channel_) {
+    return;
+  }
+  const bool reduce = SystemReducesTransparency();
+  if (reduce == reduce_transparency_) {
+    return;
+  }
+  reduce_transparency_ = reduce;
+  transparency_channel_->InvokeMethod(
+      "changed", std::make_unique<flutter::EncodableValue>(reduce));
+}
+
 void FlutterWindow::OnDestroy() {
   links_channel_ = nullptr;
+  transparency_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -109,6 +158,13 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // DSN-031: Windows broadcasts WM_SETTINGCHANGE ("ImmersiveColorSet") when
+  // "Transparency effects" flips; the registry says to which value. Checked
+  // before Flutter, which may answer the message itself.
+  if (message == WM_SETTINGCHANGE) {
+    CheckTransparency();
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =
