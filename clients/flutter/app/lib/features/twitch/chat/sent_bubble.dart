@@ -698,7 +698,7 @@ class _SentCard extends StatelessWidget {
                   dropped ? 'twitch-sent-bang' : 'twitch-sent-check',
                 ),
                 size: mark * .7,
-                color: KColors.onArt,
+                color: dropped ? KColors.onArt : KColors.onAccent,
               ),
             ),
             if (avatar != null) ...[

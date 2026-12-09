@@ -49,6 +49,10 @@ targets:
       - path: ../../../design/tokens/palettes/bordeaux-graphite.tokens.json
         group: Design
         buildPhase: resources
+      # DSN-036: «Графит и серебро» for comparison (RedesignPalette.overrideKey).
+      - path: ../../../design/tokens/palettes/graphite-silver.tokens.json
+        group: Design
+        buildPhase: resources
       # Design system (DSN-004): icon enum and vector asset catalog, generated in design/.
       - path: ../../../design/icons/generated/apple/PaIcon.swift
         group: Design

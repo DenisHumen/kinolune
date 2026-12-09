@@ -945,7 +945,7 @@ class _NewLabel extends StatelessWidget {
     child: Text(
       context.l10n.libraryBadgeNew,
       style: Theme.of(context).textTheme.labelSmall
-          ?.copyWith(color: KColors.onArt, fontWeight: FontWeight.w700),
+          ?.copyWith(color: KColors.onAccent, fontWeight: FontWeight.w700),
     ),
   );
 }
