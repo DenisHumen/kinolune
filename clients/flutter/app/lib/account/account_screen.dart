@@ -21,6 +21,7 @@ import '../widgets/settings_tiles.dart';
 import 'account_backend.dart';
 import 'account_controller.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/page_bar.dart';
 
 /// Saves the exported data; returns whether it was saved.
 typedef AccountExportSaver = Future<bool> Function(
@@ -133,7 +134,7 @@ class _AccountScreenState extends State<AccountScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(l.accountTitle)),
+      appBar: kLargeTitleBar(context, l.accountTitle),
       body: ListenableBuilder(
         listenable: _c,
         builder: (context, _) => ListView(

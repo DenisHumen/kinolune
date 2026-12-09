@@ -13,6 +13,7 @@ import '../../integration/library.dart';
 import '../../l10n/l10n.dart';
 import '../../services/app_services.dart';
 import '../../theme/kinolune_theme.dart';
+import '../sources_screen.dart';
 import '../../widgets/artwork.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/focusable.dart';
@@ -69,8 +70,21 @@ class AudiobooksScreen extends StatelessWidget {
                 hasScrollBody: false,
                 child: EmptyState(
                   icon: Icons.menu_book_outlined,
+                  art: EmptyArt.music,
                   title: l.audiobookEmptyTitle,
                   message: l.audiobookEmptyMessage,
+                  // DSN-028 №4: the one button that fixes it.
+                  action: KButton(
+                    key: const ValueKey('audiobooks-empty-sources'),
+                    primary: true,
+                    icon: Icons.folder_open_outlined,
+                    label: l.sourcesManage,
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SourcesScreen(),
+                      ),
+                    ),
+                  ),
                 ),
               )
             else ...[

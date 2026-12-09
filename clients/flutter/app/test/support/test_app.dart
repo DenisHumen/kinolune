@@ -427,9 +427,7 @@ Future<void> openSourceMenu(WidgetTester tester, [String? id]) async {
             .byWidgetPredicate(
               (w) =>
                   w.key is ValueKey<String> &&
-                  (w.key! as ValueKey<String>).value.startsWith(
-                    'source-more-',
-                  ),
+                  (w.key! as ValueKey<String>).value.startsWith('source-more-'),
             )
             .first;
   await tester.ensureVisible(more);

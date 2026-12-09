@@ -130,68 +130,70 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
             ),
           ),
           SafeArea(
-        child: ListenableBuilder(
-          listenable: player,
-          builder: (context, _) {
-            final book = player.book;
-            if (book == null) return const SizedBox.shrink();
-            return LayoutBuilder(
-              builder: (context, c) {
-                final wide = c.maxWidth > 760;
-                final cover = ClipRRect(
-                  borderRadius: BorderRadius.circular(d.cardRadius),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: Artwork(
-                      url: book.artworkUri,
-                      seed: book.key ?? book.title,
-                      style: ArtStyle.album,
-                      title: book.title,
-                    ),
-                  ),
-                );
-                final controls = _controls(context, player);
-                if (wide) {
-                  return Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 420),
+            child: ListenableBuilder(
+              listenable: player,
+              builder: (context, _) {
+                final book = player.book;
+                if (book == null) return const SizedBox.shrink();
+                return LayoutBuilder(
+                  builder: (context, c) {
+                    final wide = c.maxWidth > 760;
+                    final cover = ClipRRect(
+                      borderRadius: BorderRadius.circular(d.cardRadius),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Artwork(
+                          url: book.artworkUri,
+                          seed: book.key ?? book.title,
+                          style: ArtStyle.album,
+                          title: book.title,
+                        ),
+                      ),
+                    );
+                    final controls = _controls(context, player);
+                    if (wide) {
+                      return Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 420,
+                                ),
+                                child: cover,
+                              ),
+                            ),
+                            const SizedBox(width: 48),
+                            // UI-061: a phone held sideways at 200 % scrolls.
+                            Expanded(
+                              child: Center(
+                                child: SingleChildScrollView(child: controls),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                      child: Column(
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: (c.maxHeight * .42).clamp(160, 360),
+                            ),
                             child: cover,
                           ),
-                        ),
-                        const SizedBox(width: 48),
-                        // UI-061: a phone held sideways at 200 % scrolls.
-                        Expanded(
-                          child: Center(
-                            child: SingleChildScrollView(child: controls),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                  child: Column(
-                    children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: (c.maxHeight * .42).clamp(160, 360),
-                        ),
-                        child: cover,
+                          const SizedBox(height: 24),
+                          controls,
+                        ],
                       ),
-                      const SizedBox(height: 24),
-                      controls,
-                    ],
-                  ),
+                    );
+                  },
                 );
               },
-            );
-          },
-        ),
+            ),
           ),
         ],
       ),
@@ -470,9 +472,8 @@ class _BookPlayerScreenState extends State<BookPlayerScreen> {
                   width: 28,
                   child: Text(
                     '${i + 1}',
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: KColors.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: KColors.textSecondary),
                   ),
                 ),
                 title: Text(chapters[i].title ?? l.audiobookChapter(i + 1)),

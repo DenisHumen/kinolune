@@ -90,7 +90,9 @@ class KGlassDialogScope extends StatelessWidget {
     if (!opaque) {
       // No clip: the filter takes in the whole screen behind the dialog,
       // so the panel on top reads as frosted glass.
-      final sigma = PaGlass.sigmaOf(PaGlassSettings.schemeOf(context).thin.blur);
+      final sigma = PaGlass.sigmaOf(
+        PaGlassSettings.schemeOf(context).thin.blur,
+      );
       result = BackdropFilter(
         key: const ValueKey('k-dialog-blur'),
         filter: ImageFilter.blur(

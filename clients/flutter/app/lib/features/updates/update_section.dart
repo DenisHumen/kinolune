@@ -402,9 +402,7 @@ class _Changelog extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: KColors.overlay(.05),
-        borderRadius: BorderRadius.circular(
-          KDensity.of(context).controlRadius,
-        ),
+        borderRadius: BorderRadius.circular(KDensity.of(context).controlRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -608,62 +606,62 @@ class _UpdateBannerState extends State<UpdateBanner> {
             4,
           ),
           child: PaGlass(
-          key: const ValueKey('update-banner-glass'),
-          level: PaGlassLevel.thick,
-          borderRadius: BorderRadius.circular(d.panelRadius),
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.system_update_alt, color: KColors.accentSoft),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      key: const ValueKey('update-banner-text'),
-                      text,
-                      style: theme.textTheme.titleSmall,
+            key: const ValueKey('update-banner-glass'),
+            level: PaGlassLevel.thick,
+            borderRadius: BorderRadius.circular(d.panelRadius),
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.system_update_alt, color: KColors.accentSoft),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        key: const ValueKey('update-banner-text'),
+                        text,
+                        style: theme.textTheme.titleSmall,
+                      ),
                     ),
-                  ),
-                  if (wide)
-                    Wrap(
+                    if (wide)
+                      Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: actions,
+                      ),
+                  ],
+                ),
+                if (!wide)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(
                       spacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: actions,
                     ),
-                ],
-              ),
-              if (!wide)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Wrap(
-                    spacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: actions,
                   ),
-                ),
-              if (progress)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6, right: 8),
-                  child: LinearProgressIndicator(value: progressValue),
-                ),
-              if (notes != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(36, 6, 8, 4),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 200),
-                    child: SingleChildScrollView(
-                      child: SelectableText(
-                        key: notesKey,
-                        notes,
-                        style: theme.textTheme.bodySmall,
+                if (progress)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, right: 8),
+                    child: LinearProgressIndicator(value: progressValue),
+                  ),
+                if (notes != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(36, 6, 8, 4),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 200),
+                      child: SingleChildScrollView(
+                        child: SelectableText(
+                          key: notesKey,
+                          notes,
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
           ),
         ),
       ),

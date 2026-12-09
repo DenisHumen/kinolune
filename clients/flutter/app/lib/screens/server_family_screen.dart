@@ -21,6 +21,7 @@ import '../sources/server_family.dart';
 import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/page_bar.dart';
 
 class ServerFamilyScreen extends StatefulWidget {
   const ServerFamilyScreen({super.key});
@@ -54,7 +55,11 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
     if (_started) return;
     _started = true;
     final services = Services.of(context);
-    _family = services.serverFamily!;
+    // Opened without the server client (a build without the core): the
+    // «needs two servers» note instead of an exception.
+    final family = services.serverFamily;
+    if (family == null) return;
+    _family = family;
     final known = {for (final s in _family.servers) s.sourceId: s};
     for (final s in services.managedSources) {
       if (s.type != SourceType.kinolune) continue;
@@ -272,7 +277,7 @@ class _ServerFamilyScreenState extends State<ServerFamilyScreen> {
     final rows = _rows.values.toList();
     final members = _members;
     return Scaffold(
-      appBar: AppBar(title: Text(l.settingsServerFamily)),
+      appBar: kLargeTitleBar(context, l.settingsServerFamily),
       body: ListView(
         key: const ValueKey('family-screen'),
         padding: const EdgeInsets.all(16),

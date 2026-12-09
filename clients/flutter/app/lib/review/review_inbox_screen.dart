@@ -635,9 +635,7 @@ class _ReviewEntryScreenState extends State<ReviewEntryScreen> {
     final shown = _e.current;
     final found = _found;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_e.title, style: theme.textTheme.titleLarge),
-      ),
+      appBar: AppBar(title: Text(_e.title, style: theme.textTheme.titleLarge)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

@@ -283,26 +283,26 @@ class _WelcomeStep extends StatelessWidget {
     final services = Services.of(context);
     final demo = onTryDemo;
     final intro = <Widget>[
-        KinoluneLogo(size: d.isTv ? 40 : 56),
-        SizedBox(height: d.isTv ? 14 : 28),
-        // UI-059: headings, so Orca on Linux says «heading», not «panel»
-        // (the Linux embedder gives plain text the role «panel»).
-        Semantics(
-          header: true,
-          child: Text(
-            l.onboardingHeadline,
-            style: d.isPhone
-                ? theme.textTheme.headlineMedium
-                : theme.textTheme.displayMedium,
-          ),
+      KinoluneLogo(size: d.isTv ? 40 : 56),
+      SizedBox(height: d.isTv ? 14 : 28),
+      // UI-059: headings, so Orca on Linux says «heading», not «panel»
+      // (the Linux embedder gives plain text the role «panel»).
+      Semantics(
+        header: true,
+        child: Text(
+          l.onboardingHeadline,
+          style: d.isPhone
+              ? theme.textTheme.headlineMedium
+              : theme.textTheme.displayMedium,
         ),
-        const SizedBox(height: 14),
-        Text(
-          l.onboardingBody(kAppName),
-          style: theme.textTheme.bodyLarge?.copyWith(
-            color: KColors.textSecondary,
-          ),
+      ),
+      const SizedBox(height: 14),
+      Text(
+        l.onboardingBody(kAppName),
+        style: theme.textTheme.bodyLarge?.copyWith(
+          color: KColors.textSecondary,
         ),
+      ),
     ];
     final demoButton = demo == null
         ? null
@@ -313,38 +313,38 @@ class _WelcomeStep extends StatelessWidget {
             onPressed: demo,
           );
     final language = <Widget>[
-        Semantics(
-          header: true,
-          child: Text(
-            l.onboardingLanguageTitle,
-            style: theme.textTheme.titleMedium,
+      Semantics(
+        header: true,
+        child: Text(
+          l.onboardingLanguageTitle,
+          style: theme.textTheme.titleMedium,
+        ),
+      ),
+      const SizedBox(height: 10),
+      // DSN-030: the v2 chips (glass capsules), one blur for the row.
+      ValueListenableBuilder<Locale?>(
+        valueListenable: services.locale,
+        builder: (context, current, _) => BackdropGroup(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (locale, name) in <(Locale?, String)>[
+                (null, l.settingsLanguageSystem),
+                (const Locale('en'), l.settingsLanguageEnglish),
+                (const Locale('ru'), l.settingsLanguageRussian),
+                (const Locale('uk'), l.settingsLanguageUkrainian),
+              ])
+                FilterPill(
+                  key: ValueKey('onboarding-language-${locale ?? 'system'}'),
+                  label: name,
+                  selected: current == locale,
+                  onTap: () => services.setLocale(locale),
+                ),
+            ],
           ),
         ),
-        const SizedBox(height: 10),
-        // DSN-030: the v2 chips (glass capsules), one blur for the row.
-        ValueListenableBuilder<Locale?>(
-          valueListenable: services.locale,
-          builder: (context, current, _) => BackdropGroup(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (locale, name) in <(Locale?, String)>[
-                  (null, l.settingsLanguageSystem),
-                  (const Locale('en'), l.settingsLanguageEnglish),
-                  (const Locale('ru'), l.settingsLanguageRussian),
-                  (const Locale('uk'), l.settingsLanguageUkrainian),
-                ])
-                  FilterPill(
-                    key: ValueKey('onboarding-language-${locale ?? 'system'}'),
-                    label: name,
-                    selected: current == locale,
-                    onTap: () => services.setLocale(locale),
-                  ),
-              ],
-            ),
-          ),
-        ),
+      ),
     ];
     // UI-046: the phone sets this device up; nothing once paired.
     // SYNC-015: the user's devices in the LAN let this one in with one

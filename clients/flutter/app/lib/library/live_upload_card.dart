@@ -315,7 +315,7 @@ class LiveUploadBar extends StatelessWidget {
       _ => KColors.accent,
     };
     return ClipRRect(
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: BorderRadius.circular(999),
       child: f == null
           ? LinearProgressIndicator(minHeight: 4, color: color)
           : TweenAnimationBuilder<double>(
@@ -463,7 +463,9 @@ class _GuessContent extends StatelessWidget {
               width: 36,
               height: 54,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(
+                  KDensity.of(context).cardRadius / 2,
+                ),
                 child: Artwork(
                   url: g.posterUrl,
                   seed: upload.id,

@@ -234,27 +234,27 @@ class _Notice extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: PaGlass(
-      level: PaGlassLevel.thin,
-      borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: KColors.textSecondary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(text, style: theme.textTheme.bodySmall),
-                if (details case final d? when d.isNotEmpty)
-                  ErrorDetails(details: d),
-              ],
+        level: PaGlassLevel.thin,
+        borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: KColors.textSecondary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(text, style: theme.textTheme.bodySmall),
+                  if (details case final d? when d.isNotEmpty)
+                    ErrorDetails(details: d),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }

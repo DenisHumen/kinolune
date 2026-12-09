@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/l10n.dart';
 import '../../../theme/kinolune_theme.dart';
 import 'chat_settings.dart';
+import '../../../widgets/page_bar.dart';
+import '../../../widgets/settings_tiles.dart';
 
 /// Checks a rule; returns why it is invalid or null. The app passes the
 /// core's check (the same regex engine that filters the chat).
@@ -47,9 +49,7 @@ class _TwitchChatSettingsPageState extends State<TwitchChatSettingsPage> {
     final l = context.l10n;
     final caption = TextStyle(color: KColors.textSecondary);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l.twitchChatSettings),
-      ),
+      appBar: kLargeTitleBar(context, l.twitchChatSettings),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -58,18 +58,26 @@ class _TwitchChatSettingsPageState extends State<TwitchChatSettingsPage> {
               leading: const Icon(Icons.warning_amber_rounded),
               title: Text(l.twitchChatSkippedRules(widget.skippedRules)),
             ),
-          SwitchListTile(
-            key: const ValueKey('chat-hide-bots'),
-            title: Text(l.twitchChatHideBots),
-            subtitle: Text(l.twitchChatHideBotsHint),
-            value: _s.hideBots,
-            onChanged: (v) => _set(_s.copyWith(hideBots: v)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: SettingsSwitchTile(
+              key: const ValueKey('chat-hide-bots'),
+              icon: Icons.smart_toy_outlined,
+              title: l.twitchChatHideBots,
+              subtitle: l.twitchChatHideBotsHint,
+              value: _s.hideBots,
+              onChanged: (v) => _set(_s.copyWith(hideBots: v)),
+            ),
           ),
-          SwitchListTile(
-            key: const ValueKey('chat-highlight-own'),
-            title: Text(l.twitchChatHighlightOwn),
-            value: _s.highlightOwnName,
-            onChanged: (v) => _set(_s.copyWith(highlightOwnName: v)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: SettingsSwitchTile(
+              key: const ValueKey('chat-highlight-own'),
+              icon: Icons.alternate_email,
+              title: l.twitchChatHighlightOwn,
+              value: _s.highlightOwnName,
+              onChanged: (v) => _set(_s.copyWith(highlightOwnName: v)),
+            ),
           ),
           _StringList(
             key: const ValueKey('chat-keywords'),
@@ -102,27 +110,38 @@ class _TwitchChatSettingsPageState extends State<TwitchChatSettingsPage> {
             onChanged: (v) => _set(_s.copyWith(words: v)),
           ),
           _Section(l.twitchChatUxView),
-          SwitchListTile(
-            key: const ValueKey('chat-show-timestamps'),
-            title: Text(l.twitchChatUxShowTimestamps),
-            value: _s.showTimestamps,
-            onChanged: (v) => _set(_s.copyWith(showTimestamps: v)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: SettingsSwitchTile(
+              key: const ValueKey('chat-show-timestamps'),
+              icon: Icons.schedule,
+              title: l.twitchChatUxShowTimestamps,
+              value: _s.showTimestamps,
+              onChanged: (v) => _set(_s.copyWith(showTimestamps: v)),
+            ),
           ),
-          SwitchListTile(
-            key: const ValueKey('chat-pause-on-hover'),
-            title: Text(l.twitchChatUxPauseOnHover),
-            subtitle: Text(l.twitchChatUxPauseOnHoverHint),
-            value: _s.pauseOnHover,
-            onChanged: (v) => _set(_s.copyWith(pauseOnHover: v)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: SettingsSwitchTile(
+              key: const ValueKey('chat-pause-on-hover'),
+              icon: Icons.pause_circle_outline,
+              title: l.twitchChatUxPauseOnHover,
+              subtitle: l.twitchChatUxPauseOnHoverHint,
+              value: _s.pauseOnHover,
+              onChanged: (v) => _set(_s.copyWith(pauseOnHover: v)),
+            ),
           ),
           _Section(l.twitchChatAdvanced),
-          SwitchListTile(
-            key: const ValueKey('chat-third-party-emotes'),
-            title: Text(l.twitchChatThirdPartyEmotes),
-            subtitle: Text(l.twitchChatThirdPartyEmotesHint),
-            isThreeLine: true,
-            value: _s.thirdPartyEmotes,
-            onChanged: (v) => _set(_s.copyWith(thirdPartyEmotes: v)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: SettingsSwitchTile(
+              key: const ValueKey('chat-third-party-emotes'),
+              icon: Icons.emoji_emotions_outlined,
+              title: l.twitchChatThirdPartyEmotes,
+              subtitle: l.twitchChatThirdPartyEmotesHint,
+              value: _s.thirdPartyEmotes,
+              onChanged: (v) => _set(_s.copyWith(thirdPartyEmotes: v)),
+            ),
           ),
         ],
       ),

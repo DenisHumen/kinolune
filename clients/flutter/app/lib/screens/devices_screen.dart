@@ -648,7 +648,7 @@ class _FolderSyncPanelState extends State<_FolderSyncPanel> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.group_off_outlined, color: theme.colorScheme.tertiary),
+              Icon(Icons.group_off_outlined, color: KColors.accentSoft),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(

@@ -173,54 +173,55 @@ class HandoffToast extends StatelessWidget {
         level: PaGlassLevel.thick,
         borderRadius: BorderRadius.circular(KDensity.of(context).panelRadius),
         child: Material(
-        type: MaterialType.transparency,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.devices, color: KColors.accentSoft, size: 20),
-              const SizedBox(width: 12),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    if (subtitle != null)
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.devices, color: KColors.accentSoft, size: 20),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        subtitle!,
-                        maxLines: 1,
+                        title,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
+                        style: theme.textTheme.titleSmall,
                       ),
-                  ],
+                      if (subtitle != null)
+                        Text(
+                          subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              if (action != null) ...[
-                const SizedBox(width: 8),
-                TextButton(
-                  key: const ValueKey('handoff-action'),
-                  onPressed: onAction,
-                  child: Text(action!),
-                ),
+                if (action != null) ...[
+                  const SizedBox(width: 8),
+                  TextButton(
+                    key: const ValueKey('handoff-action'),
+                    onPressed: onAction,
+                    child: Text(action!),
+                  ),
+                ],
+                if (onClose != null)
+                  IconButton(
+                    key: const ValueKey('handoff-close'),
+                    tooltip: MaterialLocalizations.of(context)
+                        .closeButtonTooltip,
+                    onPressed: onClose,
+                    icon: Icon(Icons.close, color: KColors.textSecondary),
+                  ),
               ],
-              if (onClose != null)
-                IconButton(
-                  key: const ValueKey('handoff-close'),
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  onPressed: onClose,
-                  icon: Icon(Icons.close, color: KColors.textSecondary),
-                ),
-            ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }

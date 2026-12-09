@@ -43,6 +43,9 @@ import '../services/app_services.dart';
 import '../sources/source_browser.dart';
 import '../sources/source_manager.dart' show ManagedSource;
 import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
+import '../widgets/glass_pill.dart';
+import '../widgets/settings_tiles.dart';
 import '../widgets/cards.dart';
 import '../widgets/format.dart';
 import '../widgets/video_frame_image.dart';
@@ -150,10 +153,22 @@ class _PersonalScreenState extends State<PersonalScreen> {
         children: [
           Text(l.personalIntro, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 16),
-          for (final lib in libraries) ...[
-            _LibraryTile(library: lib),
-            const SizedBox(height: 10),
-          ],
+          // DSN-030: the libraries as one group on glass (Settings v2).
+          Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: SettingsPageTitle(
+                title: l.personalTitle,
+                child: SettingsSection(
+                  title: l.personalTitle,
+                  children: [
+                    for (final lib in libraries) _LibraryTile(library: lib),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       );
     }
@@ -166,11 +181,12 @@ class _PersonalScreenState extends State<PersonalScreen> {
             l.personalTitle,
             trailing: personal == null || (libraries?.isEmpty ?? true)
                 ? null
-                : TextButton.icon(
+                : KButton(
                     key: const ValueKey('personal-create'),
+                    primary: true,
                     onPressed: _create,
-                    icon: const Icon(Icons.add),
-                    label: Text(l.personalCreate),
+                    icon: Icons.add,
+                    label: l.personalCreate,
                   ),
           ),
           Expanded(child: body),
@@ -195,23 +211,14 @@ class _LibraryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final count = library.itemCount;
-    return Material(
-      color: KColors.bgElevated,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        key: ValueKey('personal-library-${library.id}'),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: Icon(_lockIcon(library), size: 30),
-        title: Text(library.name),
-        subtitle: Text(
-          library.locked || count == null
-              ? l.personalLocked
-              : l.personalVideoCount(count),
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => openPersonalLibrary(context, library),
-      ),
+    return SettingsTile(
+      key: ValueKey('personal-library-${library.id}'),
+      icon: _lockIcon(library),
+      title: library.name,
+      subtitle: library.locked || count == null
+          ? l.personalLocked
+          : l.personalVideoCount(count),
+      onTap: () => openPersonalLibrary(context, library),
     );
   }
 }
@@ -716,15 +723,13 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     final d = KDensity.of(context);
     final videos = _videos;
     final f = _filter;
-    final chipStyle = Theme.of(context).textTheme.labelLarge;
     final chips = <Widget>[
       for (final c in _categories)
-        FilterChip(
-          labelStyle: chipStyle,
+        FilterPill(
           key: ValueKey('personal-category-${c.id}'),
-          label: Text(c.name),
+          label: c.name,
           selected: f.categories.contains(int.parse(c.id)),
-          onSelected: (_) => _setFilter(
+          onTap: () => _setFilter(
             PersonalFilter(
               categories: _toggle(f.categories, int.parse(c.id)),
               tags: f.tags,
@@ -734,12 +739,11 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
           ),
         ),
       for (final t in _tags)
-        FilterChip(
-          labelStyle: chipStyle,
+        FilterPill(
           key: ValueKey('personal-tag-${t.name}'),
-          label: Text('#${t.name}'),
+          label: '#${t.name}',
           selected: f.tags.contains(t.name),
-          onSelected: (_) => _setFilter(
+          onTap: () => _setFilter(
             PersonalFilter(
               categories: f.categories,
               tags: _toggle(f.tags, t.name),
@@ -749,12 +753,11 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
           ),
         ),
       for (final s in const [5, 4, 3, 2, 1, 0])
-        FilterChip(
-          labelStyle: chipStyle,
+        FilterPill(
           key: ValueKey('personal-stars-$s'),
-          label: Text(s == 0 ? l.personalUnrated : l.personalStars(s)),
+          label: s == 0 ? l.personalUnrated : l.personalStars(s),
           selected: f.ratings.contains(s),
-          onSelected: (_) => _setFilter(
+          onTap: () => _setFilter(
             PersonalFilter(
               categories: f.categories,
               tags: f.tags,
@@ -773,10 +776,11 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
         title: f.isEmpty ? l.personalEmptyLibrary : l.personalNoMatches,
         message: f.isEmpty ? l.personalEmptyLibraryHint : null,
         action: f.isEmpty
-            ? OutlinedButton.icon(
+            ? KButton(
+                primary: true,
                 onPressed: () => _menu('folder'),
-                icon: const Icon(Icons.create_new_folder_outlined),
-                label: Text(l.personalAddFolder),
+                icon: Icons.create_new_folder_outlined,
+                label: l.personalAddFolder,
               )
             : null,
       );
@@ -947,13 +951,15 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
             ),
             SizedBox(
               height: 48,
-              child: ListView.separated(
-                key: const ValueKey('personal-filters'),
-                scrollDirection: Axis.horizontal,
-                padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
-                itemCount: chips.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => Center(child: chips[i]),
+              child: BackdropGroup(
+                child: ListView.separated(
+                  key: const ValueKey('personal-filters'),
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.symmetric(horizontal: d.pageInsets.left),
+                  itemCount: chips.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) => Center(child: chips[i]),
+                ),
               ),
             ),
             Expanded(child: content),
@@ -1175,8 +1181,8 @@ class _VideoTile extends StatelessWidget {
     // and for a file without one.
     final hue = (video.fileId * 47) % 360;
     return Material(
-      color: KColors.bgElevated,
-      borderRadius: BorderRadius.circular(12),
+      color: KColors.overlay(.05),
+      borderRadius: BorderRadius.circular(KDensity.of(context).cardRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('$keyPrefix-${video.fileId}'),
@@ -1212,11 +1218,11 @@ class _VideoTile extends StatelessWidget {
                         fallback: const SizedBox.expand(),
                       ),
                     ),
-                    const Center(
+                    Center(
                       child: Icon(
                         Icons.play_circle_outline_rounded,
                         size: 44,
-                        color: Color(0xCCFFFFFF),
+                        color: KColors.onArt.withValues(alpha: .8),
                       ),
                     ),
                     if (ms != null && ms > 0)
@@ -1225,8 +1231,8 @@ class _VideoTile extends StatelessWidget {
                         bottom: 8,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: const Color(0xB3000000),
-                            borderRadius: BorderRadius.circular(4),
+                            color: KColors.sunken.withValues(alpha: .7),
+                            borderRadius: BorderRadius.circular(999),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -1235,19 +1241,21 @@ class _VideoTile extends StatelessWidget {
                             ),
                             child: Text(
                               formatClock(ms),
-                              style: theme.textTheme.labelSmall,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: KColors.onArt,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     if (video.moved)
-                      const Positioned(
+                      Positioned(
                         left: 8,
                         top: 8,
                         child: Icon(
                           Icons.movie_outlined,
                           size: 18,
-                          color: Color(0xCCFFFFFF),
+                          color: KColors.onArt.withValues(alpha: .8),
                         ),
                       ),
                     // UI-033: where it was left, or watched.
@@ -1259,7 +1267,7 @@ class _VideoTile extends StatelessWidget {
                           Icons.check_circle_rounded,
                           key: ValueKey('$keyPrefix-watched-${video.fileId}'),
                           size: 18,
-                          color: const Color(0xCCFFFFFF),
+                          color: KColors.onArt.withValues(alpha: .8),
                         ),
                       )
                     else if (progress?.fraction case final f?)
@@ -1272,7 +1280,7 @@ class _VideoTile extends StatelessWidget {
                           value: f,
                           minHeight: 3,
                           color: KColors.accent,
-                          backgroundColor: const Color(0x66000000),
+                          backgroundColor: KColors.sunken.withValues(alpha: .4),
                         ),
                       ),
                   ],
@@ -1826,8 +1834,12 @@ class _PersonalPrivacyState extends State<PersonalPrivacy>
           child: ColoredBox(
             key: const ValueKey('personal-privacy-cover'),
             color: KColors.bgBase,
-            child: const Center(
-              child: Icon(Icons.lock_outline, size: 64, color: Colors.white54),
+            child: Center(
+              child: Icon(
+                Icons.lock_outline,
+                size: 64,
+                color: KColors.textTertiary,
+              ),
             ),
           ),
         ),

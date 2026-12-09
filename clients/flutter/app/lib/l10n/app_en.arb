@@ -4710,7 +4710,7 @@
   "offlineStateWaitingSpace": "Not enough space",
   "offlineStateWaitingWifi": "Waiting for Wi-Fi",
   "offlineStateWatched": "Watched",
-  "offlineUnavailable": "Downloads need the Rust core of the library",
+  "offlineUnavailable": "Downloads to this device are not available in this version of the app",
   "offlineUsage": "{used} used · {free} free",
   "@offlineUsage": {
     "placeholders": {

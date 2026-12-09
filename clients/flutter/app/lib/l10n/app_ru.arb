@@ -1132,7 +1132,7 @@
   "offlineStateWaitingSpace": "Не хватает места",
   "offlineStateWaitingWifi": "Ждёт Wi-Fi",
   "offlineStateWatched": "Просмотрено",
-  "offlineUnavailable": "Для загрузок нужна медиатека на Rust-ядре",
+  "offlineUnavailable": "В этой версии приложения загрузки на устройство недоступны",
   "offlineUsage": "Занято {used} · свободно {free}",
   "offlineUsageNoVolume": "Занято {used} · папка недоступна",
   "onboardingBack": "Назад",

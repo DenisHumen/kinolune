@@ -507,9 +507,7 @@ class _Row extends StatelessWidget {
         builder: (context, focused) => AnimatedContainer(
           duration: KMotion.focus,
           decoration: BoxDecoration(
-            color: focused
-                ? KColors.overlay(.09)
-                : Colors.transparent,
+            color: focused ? KColors.overlay(.09) : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: body,

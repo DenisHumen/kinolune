@@ -19,7 +19,12 @@ PreferredSizeWidget kLargeTitleBar(
   return AppBar(
     toolbarHeight: d.isTv ? 64 : 76,
     titleSpacing: d.isTv ? d.pageInsets.left : null,
-    title: Text(title, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+    title: Text(
+      title,
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
     actions: actions,
   );
 }

@@ -16,6 +16,8 @@ import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
+import 'sources_screen.dart';
+import '../widgets/focusable.dart';
 import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
 import '../widgets/format.dart';
@@ -285,8 +287,21 @@ class OwnVideosScreen extends StatelessWidget {
                 if (videos.isEmpty) {
                   return EmptyState(
                     icon: Icons.videocam_outlined,
+                    art: EmptyArt.library,
                     title: l.homeOwnVideosEmptyTitle,
                     message: l.homeOwnVideosEmptyMessage,
+                    // DSN-028 №4: the one button that fixes it.
+                    action: KButton(
+                      key: const ValueKey('own-videos-empty-sources'),
+                      primary: true,
+                      icon: Icons.folder_open_outlined,
+                      label: l.sourcesManage,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SourcesScreen(),
+                        ),
+                      ),
+                    ),
                   );
                 }
                 return GridView.builder(

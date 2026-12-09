@@ -254,8 +254,10 @@ class _OwnClientState extends State<_OwnClient> {
 /// Device code sign-in: the code, a QR code of the activation page with
 /// the code filled in, polling until the user confirms. Returns the user
 /// name ('' if unknown) or null.
-Future<String?> showTraktSignIn(BuildContext context) =>
-    showKDialog<String>(context: context, builder: (_) => const _SignInDialog());
+Future<String?> showTraktSignIn(BuildContext context) => showKDialog<String>(
+  context: context,
+  builder: (_) => const _SignInDialog(),
+);
 
 class _SignInDialog extends StatefulWidget {
   const _SignInDialog();

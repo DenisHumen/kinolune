@@ -538,7 +538,7 @@ ThemeData buildKinoluneTheme(
     // Material's default (inversePrimary → onPrimary) was dark on dark.
     snackBarTheme: SnackBarThemeData(
       backgroundColor: glass.thick.fallback,
-      elevation: 6,
+      elevation: 0,
       actionTextColor: c.textLink,
       disabledActionTextColor: tertiary,
       closeIconColor: c.textSecondary,

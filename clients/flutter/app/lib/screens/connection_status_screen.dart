@@ -19,6 +19,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/availability_status.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/page_bar.dart';
 
 /// Opens «Состояние подключений» over the current page.
 Future<void> openConnectionStatus(BuildContext context) => Navigator.of(
@@ -65,12 +66,7 @@ class _ConnectionStatusScreenState extends State<ConnectionStatusScreen> {
     final availability = services.availability;
     return Scaffold(
       key: const ValueKey('connection-status-page'),
-      appBar: AppBar(
-        title: Text(
-          l.availabilityScreenTitle,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-      ),
+      appBar: kLargeTitleBar(context, l.availabilityScreenTitle),
       body: ListenableBuilder(
         listenable: Listenable.merge([availability, _channels]),
         builder: (context, _) {

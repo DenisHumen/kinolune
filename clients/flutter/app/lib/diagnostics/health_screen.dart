@@ -30,6 +30,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'status_screen.dart' show openStatusScreen;
+import '../widgets/page_bar.dart';
 
 /// Green, yellow, red; [off] is grey: not set up or not on this device.
 enum HealthLevel { ok, warning, problem, off }
@@ -420,12 +421,7 @@ class _HealthScreenState extends State<HealthScreen> {
     final d = KDensity.of(context);
     return Scaffold(
       key: const ValueKey('health-page'),
-      appBar: AppBar(
-        title: Text(
-          l.healthTitle,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-      ),
+      appBar: kLargeTitleBar(context, l.healthTitle),
       body: ListenableBuilder(
         listenable: Listenable.merge([
           services,

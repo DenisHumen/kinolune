@@ -28,6 +28,7 @@ import '../widgets/settings_tiles.dart';
 import 'diagnostics.dart';
 import 'diagnostics_section.dart' show showDiagnosticsSaved;
 import '../widgets/k_overlays.dart';
+import '../widgets/page_bar.dart';
 
 /// From this width the screen has two columns.
 const statusWideFrom = 900.0;
@@ -101,12 +102,7 @@ class _StatusScreenState extends State<StatusScreen> {
     final l = context.l10n;
     return Scaffold(
       key: const ValueKey('status-page'),
-      appBar: AppBar(
-        title: Text(
-          l.statusTitle,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-      ),
+      appBar: kLargeTitleBar(context, l.statusTitle),
       body: ListenableBuilder(
         listenable: Services.of(context),
         builder: (context, _) => LayoutBuilder(

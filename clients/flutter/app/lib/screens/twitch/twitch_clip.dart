@@ -167,7 +167,7 @@ class TwitchClipButton extends StatelessWidget {
           return IconButton(
             key: const ValueKey('twitch-clip'),
             color: KColors.onArt,
-            disabledColor: Colors.white38,
+            disabledColor: KColors.onArt.withValues(alpha: .38),
             tooltip: tooltip,
             onPressed: onPressed,
             icon: icon,
@@ -179,7 +179,7 @@ class TwitchClipButton extends StatelessWidget {
             key: const ValueKey('twitch-clip'),
             style: TextButton.styleFrom(
               foregroundColor: KColors.onArt,
-              disabledForegroundColor: Colors.white38,
+              disabledForegroundColor: KColors.onArt.withValues(alpha: .38),
             ),
             onPressed: onPressed,
             icon: icon,

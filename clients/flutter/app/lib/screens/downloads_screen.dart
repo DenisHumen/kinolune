@@ -103,9 +103,26 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
           ? ListView(
               children: [
                 if (files != null) LibraryUploadsSection(files: files),
+                // DSN-030: an empty state in plain words, not a line of
+                // technical text.
                 Padding(
-                  padding: EdgeInsets.all(d.pageInsets.left),
-                  child: Text(l.offlineUnavailable),
+                  padding: EdgeInsets.all(d.pageInsets.left + 8),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.download_outlined,
+                        size: 56,
+                        color: KColors.textTertiary,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        l.offlineUnavailable,
+                        key: const ValueKey('downloads-unavailable'),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             )
