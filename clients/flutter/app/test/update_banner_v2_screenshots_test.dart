@@ -2,7 +2,7 @@
 //
 // Before/after screenshots of the update banner (DSN-034): «Kinolune
 // обновлён до версии …» over Home, closed and with «Что нового» open, on a
-// phone (390×844), a desktop (1440×900) and a TV (960×540 logical,
+// phone (390×844), a desktop (1440×900 and 1024×768) and a TV (960×540 logical,
 // 1920×1080 pixels), with the real notes of app 0.1.0-alpha.27. Only the
 // full flavor has the banner. The images go to $KINOLUNE_SCREENSHOTS_DIR
 // when it is set (docs/qa/redesign-2026-12-10/dsn-034/); without it the
@@ -49,6 +49,8 @@ void main() {
   final targets = <(String, FormFactor, Size, double)>[
     ('phone', FormFactor.phone, const Size(390, 844), 1),
     ('desktop', FormFactor.desktop, const Size(1440, 900), 1),
+    // The sidebar takes more of a small window: the banner keeps clear.
+    ('desktop-1024', FormFactor.desktop, const Size(1024, 768), 1),
     ('tv', FormFactor.tv, const Size(960, 540), 2),
   ];
 

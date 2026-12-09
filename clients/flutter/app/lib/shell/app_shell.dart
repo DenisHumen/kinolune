@@ -65,6 +65,7 @@ import '../twitch/twitch_mini_player.dart';
 import '../widgets/focusable.dart';
 import '../widgets/hidden_semantics.dart';
 import '../widgets/logo.dart';
+import '../widgets/popup_route_watch.dart';
 import '../widgets/scan_status.dart';
 import '../widgets/tv_focus.dart';
 import 'breakpoints.dart';
@@ -103,6 +104,11 @@ class AppShell extends StatefulWidget {
 
   final Section initialSection;
 
+  /// How far the sidebar or the rail reaches into the window from the
+  /// left (0: tabs, TV menu, no shell). Things floating over the pages
+  /// (the update banner, DSN-034) centre on the content beside it.
+  static final ValueNotifier<double> chromeLeft = ValueNotifier<double>(0);
+
   @override
   State<AppShell> createState() => AppShellState();
 }
@@ -119,6 +125,8 @@ class AppShellState extends State<AppShell> {
         if (mounted) setState(() {});
       }),
   };
+  // DSN-034: sheets and menus of a section count as open popups too.
+  final _popupWatch = {for (final s in Section.values) s: PopupRouteWatch()};
   final _menuFocus = {
     for (final s in Section.values) s: FocusNode(debugLabel: 'menu-${s.name}'),
   };
@@ -425,6 +433,7 @@ class AppShellState extends State<AppShell> {
     _links?.dispose();
     AppLinkQueue.instance.detach(_takeLink);
     twitchMini.dispose();
+    AppShell.chromeLeft.value = 0;
     AppMenuModel.instance.detach(this);
     HardwareKeyboard.instance.removeHandler(_searchKey);
     searchFocusRequests.dispose();
@@ -468,7 +477,7 @@ class AppShellState extends State<AppShell> {
     final nav = HeroControllerScope.none(
       child: Navigator(
         key: _navKeys[s],
-        observers: [_observers[s]!],
+        observers: [_observers[s]!, _popupWatch[s]!],
         routeDirectionalTraversalEdgeBehavior:
             TraversalEdgeBehavior.parentScope,
         onGenerateRoute: (_) =>
@@ -616,12 +625,23 @@ class AppShellState extends State<AppShell> {
         _section == Section.home &&
         !_nestedCanPop &&
         !(d.isTv && !_menuFocus[Section.home]!.hasFocus);
+    final sidebar = size == WindowSize.large ? 264.0 : 232.0;
+    final chromeLeft = switch (layout) {
+      NavLayout.sidebar => 12 + sidebar,
+      NavLayout.rail => 10 + 84.0,
+      _ => 0.0,
+    };
+    if (AppShell.chromeLeft.value != chromeLeft) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) AppShell.chromeLeft.value = chromeLeft;
+      });
+    }
     final Widget body = switch (layout) {
       NavLayout.topMenu => _TvLayout(shell: this, content: content),
       NavLayout.sidebar => _SidebarLayout(
         shell: this,
         content: content,
-        width: size == WindowSize.large ? 264 : 232,
+        width: sidebar,
       ),
       NavLayout.rail => _RailLayout(shell: this, content: content),
       NavLayout.tabs => _PhoneLayout(shell: this, content: content),

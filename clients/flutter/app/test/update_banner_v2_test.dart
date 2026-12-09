@@ -7,6 +7,7 @@
 // floats over the page (the page is not pushed down and nothing opaque
 // sits under the glass, so its edges show the page, not black).
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,10 +21,14 @@ import 'package:kinolune/features/updates/releases.dart';
 import 'package:kinolune/features/updates/update_controller.dart';
 import 'package:kinolune/features/updates/update_platform.dart';
 import 'package:kinolune/flavor.dart';
+import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/home_screen.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/expand_reveal.dart';
+import 'package:kinolune/widgets/k_overlays.dart';
+import 'package:kinolune/widgets/popup_route_watch.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/fake_release_host.dart';
@@ -118,6 +123,111 @@ void main() {
       expect(noteLanguage('Що нового: виправлення і покращення'), 'uk');
       expect(noteLanguage('Что нового: исправления и улучшения'), 'ru');
       expect(noteLanguage('· —'), isNull);
+    });
+
+    test('wrapped list items stay one item (alpha.26)', () {
+      final blocks = releaseNoteBlocks(
+        AppRelease.fromGitHub({
+          'tag_name': 'app-v0.1.0-alpha.26',
+          'html_url': 'https://example.org/r',
+          'body': alpha26Notes,
+        })!.changelog,
+        language: 'ru',
+        version: '0.1.0-alpha.26',
+      );
+      expect(
+        _plain(blocks),
+        '# Срочное исправление alpha.25:\n'
+        '* Медиатека снова открывается после обновления с alpha.24 (в '
+        'alpha.25 изменились комментарии в семи уже применённых миграциях '
+        'базы, и ядро отказывалось открывать базу). Вместе с ней '
+        'возвращается вход в Twitch. Данные не пострадали.\n'
+        '* Базы, созданные на alpha.25, тоже открываются.\n'
+        '* Выпущенные миграции теперь защищены тестом от любых изменений.\n'
+        'Всё остальное — как в alpha.25.',
+      );
+      // An indented line after an empty one continues the item too; an
+      // unindented one is a paragraph of its own.
+      expect(
+        _plain(releaseNoteBlocks('- Один\n\n  два\n\nТри.', language: 'ru')),
+        '* Один два\nТри.',
+      );
+    });
+
+    test('notes saved by an older version lose the downloads table', () {
+      // Up to alpha.27 the app cut only at «## Downloads».
+      for (final lang in ['ru', 'en', 'uk']) {
+        final text = _plain(
+          releaseNoteBlocks(
+            alpha27Notes,
+            language: lang,
+            version: '0.1.0-alpha.27',
+          ),
+        );
+        expect(text, isNot(contains('|')), reason: lang);
+        expect(text, isNot(contains('https://')), reason: lang);
+        expect(text, isNot(contains('SHA256SUMS')), reason: lang);
+      }
+    });
+
+    test('«RU · EN» lines keep the half in the app language (alpha.22)', () {
+      final ruBlocks = releaseNoteBlocks(
+        alpha22Notes,
+        language: 'ru',
+        version: '0.1.0-alpha.22',
+      );
+      expect(ruBlocks.whereType<NoteBullet>(), hasLength(8));
+      expect(
+        ruBlocks.first.text,
+        '**Twitch на Linux под Wayland играет** вместо чёрного экрана '
+        '(BUG-028).',
+      );
+      for (final lang in ['en', 'uk']) {
+        final blocks = releaseNoteBlocks(
+          alpha22Notes,
+          language: lang,
+          version: '0.1.0-alpha.22',
+        );
+        expect(blocks.whereType<NoteBullet>(), hasLength(8), reason: lang);
+        expect(
+          blocks.first.text,
+          '**Twitch plays on Linux under Wayland** instead of a black '
+          'player.',
+          reason: lang,
+        );
+        for (final b in blocks) {
+          expect(noteLanguage(b.text), 'en', reason: b.text);
+        }
+      }
+    });
+
+    test('«Kinolune X (English):» starts the English part (alpha.23)', () {
+      for (final lang in ['en', 'uk']) {
+        final blocks = releaseNoteBlocks(
+          alpha23Notes,
+          language: lang,
+          version: '0.1.0-alpha.23',
+        );
+        final text = _plain(blocks);
+        expect(text, isNot(contains('alpha.23')), reason: lang);
+        expect(text, isNot(contains('English')), reason: lang);
+        expect(text, isNot(contains('Новое')), reason: lang);
+        expect(blocks.whereType<NoteBullet>(), hasLength(6), reason: lang);
+        expect(blocks.first.text, startsWith('Twitch: our own player'));
+      }
+      final ruText = _plain(
+        releaseNoteBlocks(
+          alpha23Notes,
+          language: 'ru',
+          version: '0.1.0-alpha.23',
+        ),
+      );
+      expect(ruText, startsWith('# Новое:'));
+      expect(ruText, contains('# Kinolune OS (дистрибутив):'));
+      expect(ruText, isNot(contains('our own player')));
+      expect(ruText, isNot(contains('alpha.23')));
+      expect(noteLanguage('Kinolune 0.1.0-alpha.23 (English):'), 'en');
+      expect(noteLanguage('Kinolune (Українська)'), 'uk');
     });
 
     test('bold, code and links become spans', () {
@@ -230,6 +340,7 @@ void main() {
     late MemoryPreferences prefs;
 
     setUp(() async {
+      PopupRouteWatch.reset();
       host = await FakeReleaseHost.start();
       cache = Directory.systemTemp.createTempSync('dsn034');
       prefs = MemoryPreferences();
@@ -240,14 +351,16 @@ void main() {
       cache.deleteSync(recursive: true);
     });
 
-    Future<UpdateController> updated() async {
-      await prefs.write(
-        UpdatePrefs.whatsNew,
-        jsonEncode({
-          'version': '0.1.0-alpha.27',
-          'notes': alpha27Release.changelog,
-        }),
-      );
+    Future<UpdateController> updated({bool saveNotes = true}) async {
+      if (saveNotes) {
+        await prefs.write(
+          UpdatePrefs.whatsNew,
+          jsonEncode({
+            'version': '0.1.0-alpha.27',
+            'notes': alpha27Release.changelog,
+          }),
+        );
+      }
       final c = UpdateController(
         current: AppVersion.tryParse('0.1.0-alpha.27')!,
         target: const UpdateTarget(
@@ -290,9 +403,13 @@ void main() {
       expect(t.getTopLeft(find.byType(AppShell)).dy, 0);
       final g = t.getRect(glass);
       expect(t.getRect(find.byType(AppShell)).contains(g.center), isTrue);
-      // Readable width on a big screen, centred.
+      // Readable width on a big screen, centred on the content beside the
+      // sidebar, clear of it.
+      final left = AppShell.chromeLeft.value;
+      expect(left, greaterThan(200));
       expect(g.width, lessThanOrEqualTo(880));
-      expect(g.center.dx, closeTo(640, 1));
+      expect(g.left, greaterThanOrEqualTo(left));
+      expect(g.center.dx, closeTo(left + (1280 - left) / 2, 1));
       // No opaque fill between the glass and the page: what shows at its
       // rounded corners and through it is the page.
       final stack = find
@@ -334,6 +451,102 @@ void main() {
       await t.tap(find.byKey(const ValueKey('update-whats-new-close')));
       await settle(t, 4);
       expect(find.byKey(const ValueKey('update-whats-new')), findsNothing);
+    });
+
+    testWidgets('notes saved by an older version show without the table', (
+      t,
+    ) async {
+      final c = (await t.runAsync(() async {
+        await prefs.write(
+          UpdatePrefs.whatsNew,
+          jsonEncode({'version': '0.1.0-alpha.27', 'notes': alpha27Notes}),
+        );
+        return updated(saveNotes: false);
+      }))!;
+      final notes = c.whatsNew!.notes;
+      expect(notes, isNot(contains('|')));
+      expect(notes, isNot(contains('Скачать')));
+      expect(notes, contains('Что нового'));
+    });
+
+    for (final width in [1280.0, 1024.0]) {
+      testWidgets('desktop $width: clear of the sidebar', (t) async {
+        setSurface(t, Size(width, 800));
+        final c = (await t.runAsync(updated))!;
+        final s = await demoServices(updates: c);
+        await t.pumpWidget(testApp(s));
+        await settle(t);
+        await t.tap(find.byKey(const ValueKey('update-whats-new-notes')));
+        await settle(t, 6);
+        final left = AppShell.chromeLeft.value;
+        expect(left, greaterThan(200));
+        final g = t.getRect(find.byKey(const ValueKey('update-banner-glass')));
+        expect(g.left, greaterThanOrEqualTo(left + 8));
+        expect(g.right, lessThanOrEqualTo(width - 8));
+      });
+    }
+
+    testWidgets('a dialog or a sheet hides the banner', (t) async {
+      setSurface(t, const Size(1280, 800));
+      final c = (await t.runAsync(updated))!;
+      final s = await demoServices(updates: c);
+      await t.pumpWidget(testApp(s));
+      await settle(t);
+      final fade = find.byKey(const ValueKey('update-banner-popup-fade'));
+      double opacity() => t.widget<AnimatedOpacity>(fade).opacity;
+      bool ignored() => t
+          .widget<IgnorePointer>(
+            find.ancestor(of: fade, matching: find.byType(IgnorePointer)).first,
+          )
+          .ignoring;
+      expect(opacity(), 1);
+      expect(ignored(), isFalse);
+
+      // A dialog on the root navigator.
+      unawaited(
+        showKDialog<void>(
+          context: t.element(find.byType(AppShell)),
+          builder: (_) => const AlertDialog(content: Text('dialog')),
+        ),
+      );
+      await settle(t, 4);
+      expect(opacity(), 0);
+      expect(ignored(), isTrue);
+      Navigator.of(t.element(find.text('dialog'))).pop();
+      await settle(t, 4);
+      expect(opacity(), 1);
+      expect(ignored(), isFalse);
+
+      // A sheet on a section's navigator.
+      unawaited(
+        showKSheet<void>(
+          context: t.element(find.byType(HomeScreen)),
+          builder: (_) => const Text('sheet'),
+        ),
+      );
+      await settle(t, 4);
+      expect(find.text('sheet'), findsOneWidget);
+      expect(opacity(), 0);
+      Navigator.of(t.element(find.text('sheet'))).pop();
+      await settle(t, 4);
+      expect(opacity(), 1);
+    });
+
+    testWidgets('TV: the page ends above the banner', (t) async {
+      setSurface(t, const Size(960, 540));
+      final c = (await t.runAsync(updated))!;
+      final s = await demoServices(updates: c);
+      await t.pumpWidget(testApp(s, formFactor: FormFactor.tv));
+      await settle(t);
+      final glass = find.byKey(const ValueKey('update-banner-glass'));
+      final page = t.getRect(find.byType(AppShell));
+      final g = t.getRect(glass);
+      expect(g.top, greaterThanOrEqualTo(page.bottom));
+      // Whatever has the focus on the page is out from under the glass.
+      final focused = FocusManager.instance.primaryFocus?.rect;
+      if (focused != null && page.overlaps(focused)) {
+        expect(focused.overlaps(g), isFalse);
+      }
     });
   }, skip: !AppFlavor.selfUpdate);
 }

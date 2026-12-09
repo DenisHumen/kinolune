@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/kinolune_theme.dart';
+import 'releases.dart';
 
 /// One block of rendered release notes.
 sealed class NoteBlock {
@@ -23,6 +24,12 @@ sealed class NoteBlock {
 /// A heading: `## …`, or a short line right before a list («Что нового»).
 final class NoteHeading extends NoteBlock {
   const NoteHeading(super.text);
+}
+
+/// A heading that only repeats the version («Kinolune 0.1.0-alpha.23
+/// (English):»): it starts a language section but is never shown.
+final class _VersionHeading extends NoteHeading {
+  const _VersionHeading(super.text);
 }
 
 /// A list item (`- `, `* `, `+ `, `1. `); [depth] 0 is the top level.
@@ -43,7 +50,13 @@ final _html = RegExp(r'^\s*</?(details|summary|br|p|div)\b[^>]*>.*$');
 final _rule = RegExp(r'^\s*([-*_])(\s*\1){2,}\s*$');
 // Lines with no letters or digits: «. .», «—», a lone «-».
 final _noise = RegExp(r'^[^\p{L}\p{N}]*$', unicode: true);
-final _langMark = RegExp(r'\((EN|RU|UK|UA)\)', caseSensitive: false);
+final _langMark = RegExp(
+  r'\((EN|RU|UK|UA|English|Russian|Ukrainian|Русский|Українська)\)',
+  caseSensitive: false,
+  unicode: true,
+);
+// «RU · EN» in one line: the halves are tried one by one.
+const _halves = ' · ';
 final _latin = RegExp('[A-Za-z]');
 final _cyrillic = RegExp('[Ѐ-ӿ]');
 final _ukOnly = RegExp('[іїєґІЇЄҐ]');
@@ -52,7 +65,13 @@ final _ruOnly = RegExp('[ыэъёЫЭЪЁ]');
 /// The language of [text] by its letters: `en`, `ru`, `uk` or null.
 String? noteLanguage(String text) {
   final mark = _langMark.firstMatch(text)?.group(1)?.toLowerCase();
-  if (mark != null) return mark == 'ua' ? 'uk' : mark;
+  if (mark != null) {
+    return switch (mark) {
+      'en' || 'english' => 'en',
+      'ru' || 'russian' || 'русский' => 'ru',
+      _ => 'uk',
+    };
+  }
   final latin = _latin.allMatches(text).length;
   final cyrillic = _cyrillic.allMatches(text).length;
   if (latin + cyrillic < 3) return null;
@@ -70,7 +89,8 @@ List<String> _preference(String language) => switch (language) {
   _ => const ['en', 'uk', 'ru'],
 };
 
-/// [notes] (a release changelog in Markdown) as blocks for an app in
+/// [notes] (a release changelog in Markdown; a downloads section left in
+/// is cut off, see [releaseChangelog]) as blocks for an app in
 /// [language] (`ru`, `uk`, `en`). [version] (e.g. `0.1.0-alpha.27`) drops
 /// a title line that only repeats it.
 List<NoteBlock> releaseNoteBlocks(
@@ -86,31 +106,51 @@ List<NoteBlock> releaseNoteBlocks(
     para.clear();
   }
 
-  final lines = notes.replaceAll('\r\n', '\n').split('\n');
+  final lines = releaseChangelog(notes).split('\n');
   var titleChecked = false;
+  // The list item that a following line without a marker continues
+  // (a wrapped line in Markdown and in git tag messages).
+  var inItem = false;
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i].trimRight();
     if (line.trim().isEmpty) {
       flush();
+      // After an empty line only an indented line still continues it.
+      final next = lines
+          .skip(i + 1)
+          .firstWhere((l) => l.trim().isNotEmpty, orElse: () => '');
+      if (!next.startsWith('  ')) inItem = false;
       continue;
     }
     if (_html.hasMatch(line) || _rule.hasMatch(line)) {
       flush();
+      inItem = false;
       continue;
     }
+    final bare = _heading.firstMatch(line)?.group(1) ?? line;
+    final repeatsVersion =
+        version != null &&
+        !_bullet.hasMatch(line) &&
+        bare.contains(version) &&
+        bare.length <= 80 &&
+        !bare.endsWith('.');
     if (!titleChecked) {
       titleChecked = true;
       // «Kinolune 0.1.0-alpha.27 — redesign v2»: the banner says it.
-      final bare = _heading.firstMatch(line)?.group(1) ?? line;
-      if (version != null &&
-          !_bullet.hasMatch(line) &&
-          bare.contains(version)) {
-        continue;
-      }
+      if (repeatsVersion) continue;
+    }
+    if (repeatsVersion) {
+      // «Kinolune 0.1.0-alpha.23 (English):» further down: a section of
+      // its own, without the title.
+      flush();
+      inItem = false;
+      blocks.add(_VersionHeading(bare.trim()));
+      continue;
     }
     final h = _heading.firstMatch(line);
     if (h != null) {
       flush();
+      inItem = false;
       if (!_noise.hasMatch(h.group(1)!)) blocks.add(NoteHeading(h.group(1)!));
       continue;
     }
@@ -118,13 +158,23 @@ List<NoteBlock> releaseNoteBlocks(
     if (b != null) {
       flush();
       final text = b.group(2)!.trim();
-      if (_noise.hasMatch(text)) continue;
+      if (_noise.hasMatch(text)) {
+        inItem = false;
+        continue;
+      }
       final depth = (b.group(1)!.replaceAll('\t', '  ').length / 2).floor();
       blocks.add(NoteBullet(text, depth: depth.clamp(0, 2)));
+      inItem = true;
       continue;
     }
     if (_noise.hasMatch(line)) {
       flush();
+      inItem = false;
+      continue;
+    }
+    if (inItem && blocks.last is NoteBullet) {
+      final item = blocks.removeLast() as NoteBullet;
+      blocks.add(NoteBullet('${item.text} ${line.trim()}', depth: item.depth));
       continue;
     }
     // A short line right before a list is its heading («Что нового»).
@@ -141,7 +191,29 @@ List<NoteBlock> releaseNoteBlocks(
     para.add(line.trim());
   }
   flush();
-  return _onlyLanguage(blocks, language);
+  return _onlyLanguage([
+    for (final b in blocks) _oneHalf(b, language),
+  ], language);
+}
+
+/// [b] with only the half in the app language when its line carries two
+/// languages joined by « · » («Новое. · New.»).
+NoteBlock _oneHalf(NoteBlock b, String language) {
+  if (b is _VersionHeading || !b.text.contains(_halves)) return b;
+  final halves = b.text.split(_halves);
+  final langs = [for (final h in halves) noteLanguage(h)];
+  final present = langs.whereType<String>().toSet();
+  if (present.length < 2) return b;
+  final pick = _preference(language).firstWhere(present.contains);
+  final text = [
+    for (var i = 0; i < halves.length; i++)
+      if (langs[i] == pick) halves[i].trim(),
+  ].join(_halves);
+  return switch (b) {
+    NoteBullet(:final depth) => NoteBullet(text, depth: depth),
+    NoteHeading() => NoteHeading(text),
+    NoteParagraph() => NoteParagraph(text),
+  };
 }
 
 /// Keeps the sections in the app language when the notes have sections in
@@ -156,12 +228,15 @@ List<NoteBlock> _onlyLanguage(List<NoteBlock> blocks, String language) {
     for (final s in sections) noteLanguage(s.map((b) => b.text).join(' ')),
   ];
   final present = langs.whereType<String>().toSet();
-  if (present.length < 2) return blocks;
-  final pick = _preference(language)
-      .firstWhere(present.contains, orElse: () => present.first);
+  final pick = present.length < 2
+      ? null
+      : _preference(language)
+            .firstWhere(present.contains, orElse: () => present.first);
   return [
     for (var i = 0; i < sections.length; i++)
-      if (langs[i] == null || langs[i] == pick) ...sections[i],
+      if (pick == null || langs[i] == null || langs[i] == pick)
+        for (final b in sections[i])
+          if (b is! _VersionHeading) b,
   ];
 }
 

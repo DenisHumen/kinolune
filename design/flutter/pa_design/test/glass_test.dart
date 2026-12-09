@@ -7,6 +7,7 @@
 // hand-written sources (same rule as the app's UI-003 lint).
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -191,6 +192,44 @@ void main() {
       // Thicker glass is more opaque.
       expect(g.thin.tint.a, lessThan(g.regular.tint.a));
       expect(g.regular.tint.a, lessThan(g.thick.tint.a));
+    });
+
+    test('text stays legible over bright content (worst case, computed)',
+        () {
+      // DSN-034 review: the veil is thinner and the blur more saturated,
+      // so check the worst case by numbers: text.primary on the veil over
+      // a flat grey backdrop (what a blurred bright poster becomes;
+      // saturation leaves greys alone), the brightest grey that still
+      // gives 4.5:1. Pure white is beyond any translucent glass (Apple's
+      // too): there text sits on the opaque fallback or a thicker level.
+      double contrast(Color a, Color b) {
+        final la = a.computeLuminance(), lb = b.computeLuminance();
+        return (math.max(la, lb) + .05) / (math.min(la, lb) + .05);
+      }
+
+      int brightestGrey(PaGlassTokens t, Color text) {
+        var best = -1;
+        for (var v = 0; v < 256; v++) {
+          final under = Color.alphaBlend(t.tint, Color.fromARGB(255, v, v, v));
+          if (contrast(text, under) >= 4.5) best = v;
+        }
+        return best;
+      }
+
+      final g = PaGlassScheme.bordeauxGraphite;
+      final text = PaColorScheme.bordeauxGraphite.textPrimary;
+      // Before DSN-034 (45/50/55 % of the surface): 165, 179, 195. Thin
+      // is chrome over the dark page (sidebar, chips), not over posters;
+      // the banner and sheets are thick.
+      expect(brightestGrey(g.thin, text), greaterThanOrEqualTo(155));
+      expect(brightestGrey(g.regular, text), greaterThanOrEqualTo(175));
+      expect(brightestGrey(g.thick, text), greaterThanOrEqualTo(200));
+      // The opaque fallback is AA on its own.
+      for (final t in [g.thin, g.regular, g.thick]) {
+        final under = Color.alphaBlend(
+            t.fallback, PaColorScheme.bordeauxGraphite.bgBase);
+        expect(contrast(text, under), greaterThanOrEqualTo(4.5));
+      }
     });
   });
 
