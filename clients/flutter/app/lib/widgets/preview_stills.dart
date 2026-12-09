@@ -254,11 +254,7 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
     final stills = _stills;
     final motion = PaMotion.of(context);
     final show = stills != null && stills.length >= 2;
-    return AnimatedSize(
-      duration: motion.normal,
-      curve: motion.standard,
-      alignment: Alignment.topCenter,
-      child: !show
+    final Widget child = !show
           ? const SizedBox(width: double.infinity)
           : Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -272,7 +268,15 @@ class _PreviewStillsStripState extends State<PreviewStillsStrip>
                   ),
                 ),
               ),
-            ),
+            );
+    // Under Reduce Motion the strip appears at once (and a zero-length
+    // AnimatedSize re-lays itself out during layout).
+    if (motion.reduceMotion) return child;
+    return AnimatedSize(
+      duration: motion.normal,
+      curve: motion.standard,
+      alignment: Alignment.topCenter,
+      child: child,
     );
   }
 
