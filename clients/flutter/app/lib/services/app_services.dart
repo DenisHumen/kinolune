@@ -752,6 +752,10 @@ class AppServices extends ChangeNotifier {
   /// episodes not started yet. Off by default; toggled in Settings.
   final ValueNotifier<bool> hideSpoilers = ValueNotifier(false);
 
+  /// The desktop and tablet sidebar shrunk to icons (DSN-035); remembered
+  /// on this device.
+  final ValueNotifier<bool> sidebarCollapsed = ValueNotifier(false);
+
   /// «Приглушать просмотренное» (UI-068): cards of watched movies, shows
   /// and episodes are a little greyer until focused or hovered. On by
   /// default; toggled in Settings → Interface → «Оформление».
@@ -793,6 +797,11 @@ class AppServices extends ChangeNotifier {
   /// Read by `PaGlassSettings` over every screen in `app.dart`; set it
   /// through [setReduceTransparencyMode].
   final ValueNotifier<bool> reduceTransparency = ValueNotifier(false);
+
+  /// Palette picked to compare palettes (DSN-036): a file name of
+  /// `design/tokens/palettes`, null = the app's default palette. `app.dart`
+  /// applies it to every screen at once; the default is not changed by it.
+  final ValueNotifier<String?> designPalette = ValueNotifier(null);
 
   /// The «Уменьшить прозрачность» choice (DSN-031): as in the system by
   /// default.
@@ -1074,6 +1083,8 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.twitchChatPauseAnimations) == 'true';
     hideSpoilers.value =
         await preferences.read(Preferences.hideSpoilers) == 'true';
+    sidebarCollapsed.value =
+        await preferences.read(Preferences.sidebarCollapsed) == 'true';
     dimWatched.value =
         await preferences.read(Preferences.dimWatched) != 'false';
     await _loadAdvancedSettingsGroups();
@@ -1090,6 +1101,7 @@ class AppServices extends ChangeNotifier {
       await preferences.read(Preferences.reduceTransparency),
     );
     await systemTransparency.start();
+    designPalette.value = await preferences.read(Preferences.designPalette);
     haptics.enabled.value =
         await preferences.read(Preferences.hapticsEnabled) != 'false';
     haptics.intensity.value = HapticIntensity.fromName(
@@ -1703,6 +1715,14 @@ class AppServices extends ChangeNotifier {
     await _writeAdvancedSettingsGroups(next);
   }
 
+  Future<void> setSidebarCollapsed(bool value) async {
+    sidebarCollapsed.value = value;
+    await preferences.write(
+      Preferences.sidebarCollapsed,
+      value ? 'true' : null,
+    );
+  }
+
   Future<void> setHideSpoilers(bool value) async {
     hideSpoilers.value = value;
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
@@ -1723,6 +1743,13 @@ class AppServices extends ChangeNotifier {
   Future<void> setLyricsOnline(bool value) async {
     lyricsOnline.value = value;
     await preferences.write(Preferences.lyricsOnline, value ? null : 'false');
+  }
+
+  /// Palette for comparison (DSN-036); null = the default palette. Every
+  /// screen is redrawn with it at once.
+  Future<void> setDesignPalette(String? name) async {
+    designPalette.value = name;
+    await preferences.write(Preferences.designPalette, name);
   }
 
   /// «Уменьшить прозрачность» (DSN-030, DSN-031); the glass changes at
@@ -2135,10 +2162,12 @@ class AppServices extends ChangeNotifier {
     scrobbling.dispose();
     smartPlaylists.dispose();
     hideSpoilers.dispose();
+    sidebarCollapsed.dispose();
     dimWatched.dispose();
     watchedTitles.dispose();
     watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();
+    designPalette.dispose();
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
     lyricsOnline.dispose();

@@ -103,8 +103,11 @@ final _flows = <String, (Section, _Step?)>{
     Section.shows,
     (t, _) async {
       await _tap(t, 'The Archive');
-      await t.ensureVisible(find.byKey(const ValueKey('show-order')));
+      // DSN-038: the order is an entry of the page's «•••» menu.
+      await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
       await settle(t, 4);
+      await t.tap(find.byKey(const ValueKey('detail-more')));
+      await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('show-order')));
       await settle(t, 6);
     },
@@ -113,8 +116,11 @@ final _flows = <String, (Section, _Step?)>{
     Section.shows,
     (t, _) async {
       await _tap(t, 'The Archive');
-      await t.ensureVisible(find.byKey(const ValueKey('show-order')));
+      // DSN-038: the order is an entry of the page's «•••» menu.
+      await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
       await settle(t, 4);
+      await t.tap(find.byKey(const ValueKey('detail-more')));
+      await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('show-order')));
       await settle(t, 6);
       await t.tap(find.byKey(const ValueKey('show-order-anidb')));

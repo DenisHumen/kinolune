@@ -6,7 +6,8 @@
 //   Search»; Library holds Movies and TV Shows, profile and settings sit
 //   behind the avatar on Home;
 // * medium (< 1024) — rail (narrow sidebar);
-// * expanded and large — full sidebar;
+// * expanded and large — compact Apple-like sidebar (DSN-035), can shrink
+//   to icons;
 // * Android TV — top menu, D-pad focus; moving focus along the menu switches
 //   the section (tvOS tab bar behaviour), Back goes up to the menu, then Home.
 // The Twitch section is hidden unless enabled in Settings, and for
@@ -29,7 +30,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel;
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
@@ -627,7 +628,7 @@ class AppShellState extends State<AppShell> {
       NavLayout.sidebar => _SidebarLayout(
         shell: this,
         content: content,
-        width: size == WindowSize.large ? 264 : 232,
+        width: size == WindowSize.large ? 220 : 204,
       ),
       NavLayout.rail => _RailLayout(shell: this, content: content),
       NavLayout.tabs => _PhoneLayout(shell: this, content: content),
@@ -858,7 +859,7 @@ class _DownloadsEntry extends StatelessWidget {
         : l.downloadsNavCopies(offline.copies.length);
     final glyph = Icon(
       active > 0 ? Icons.downloading_rounded : Icons.download_done_rounded,
-      size: compact || phone ? 22 : 20,
+      size: compact || phone ? 22 : 17,
       color: active > 0 ? KColors.accentSoft : KColors.textSecondary,
     );
     final icon = active > 0
@@ -907,34 +908,36 @@ class _DownloadsEntry extends StatelessWidget {
         ),
       );
     }
+    // The compact sidebar row (DSN-035).
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: KFocusable(
         key: const ValueKey('nav-downloads'),
         onActivate: shell.openDownloads,
         focusScale: 1.0,
         light: false,
-        radius: 10,
+        radius: 8,
         semanticLabel: '$title, $subtitle',
         builder: (context, hovered) => AnimatedContainer(
           duration: KMotion.focus,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          color: hovered
-              ? KColors.onArt.withValues(alpha: .05)
-              : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: hovered ? KColors.overlay(.06) : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
           child: Row(
             children: [
               icon,
-              const SizedBox(width: 14),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                        color: KColors.textSecondary,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 13,
+                        color: KColors.textPrimary,
                       ),
                     ),
                     Text(
@@ -981,13 +984,16 @@ class _ScanProgress extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             context.l10n.shellScanningLibrary,
-            style: Theme.of(context).textTheme.labelMedium,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: KColors.textCaption,
+            ),
           ),
           const SizedBox(height: 8),
           ScanStatusView(progress: p, dense: true),
@@ -1060,12 +1066,41 @@ class _RenderPanelRow extends RenderFlex {
   }
 }
 
+/// Groups of the sidebar (DSN-035), as in the macOS and iPadOS sidebars:
+/// Home alone on top, the media under a small grey «Медиатека» header,
+/// Twitch under «Онлайн», then Search and Settings after a gap.
+enum _SidebarGroup { top, library, online, tools }
+
+_SidebarGroup _groupOf(Section s) => switch (s) {
+  Section.home => _SidebarGroup.top,
+  Section.movies ||
+  Section.shows ||
+  Section.music ||
+  Section.audiobooks ||
+  Section.personal => _SidebarGroup.library,
+  Section.twitch => _SidebarGroup.online,
+  Section.search || Section.settings => _SidebarGroup.tools,
+};
+
+/// Expanded and large windows (tablet in landscape, desktop): a compact
+/// Apple-like sidebar (DSN-035) — narrow (~210 px), rows of ~30 px with
+/// small accent-tinted icons and 13 px text, small grey section headers,
+/// the selected row on a rounded fill hugging the row. The button at the
+/// top shrinks it to icons (remembered on the device). Tablets keep the
+/// same look with taller rows for fingers.
 class _SidebarLayout extends StatelessWidget {
   const _SidebarLayout({
     required this.shell,
     required this.content,
-    this.width = 232,
+    this.width = 212,
   });
+
+  /// Width of the sidebar shrunk to icons.
+  static const collapsedWidth = 60.0;
+
+  /// Below this width the panel draws its icon-only content (also while
+  /// it animates between the two).
+  static const _iconOnlyBelow = 150.0;
 
   final AppShellState shell;
   final Widget content;
@@ -1074,6 +1109,8 @@ class _SidebarLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = KDensity.of(context);
+    final motion = PaMotion.of(context);
+    final collapsed = Services.of(context).sidebarCollapsed;
     return Scaffold(
       key: const ValueKey('nav-sidebar'),
       // DSN-040: the page is drawn under the panel (see [_PanelRow]).
@@ -1081,35 +1118,27 @@ class _SidebarLayout extends StatelessWidget {
         children: [
           // A floating glass panel over the page background (DSN-030).
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
-            child: SizedBox(
-              width: width,
-              child: PaGlass(
-                level: PaGlassLevel.thin,
-                borderRadius: BorderRadius.circular(d.panelRadius),
-                child: SafeArea(
-                  right: false,
-                  child: FocusTraversalGroup(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.fromLTRB(20, 20, 20, 24),
-                          child: KinoluneLogo(size: 28),
+            padding: const EdgeInsets.fromLTRB(10, 10, 0, 10),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: collapsed,
+              builder: (context, isCollapsed, _) => AnimatedContainer(
+                duration: motion.normal,
+                curve: motion.standard,
+                width: isCollapsed ? collapsedWidth : width,
+                child: PaGlass(
+                  level: PaGlassLevel.thin,
+                  borderRadius: BorderRadius.circular(d.panelRadius),
+                  child: SafeArea(
+                    right: false,
+                    child: ClipRect(
+                      child: LayoutBuilder(
+                        builder: (context, box) => _SidebarPanel(
+                          shell: shell,
+                          iconOnly:
+                              isCollapsed || box.maxWidth < _iconOnlyBelow,
+                          collapsed: isCollapsed,
                         ),
-                        for (final s in shell.menuSections) ...[
-                          if (s == Section.search) const SizedBox(height: 18),
-                          _SidebarItem(
-                            section: s,
-                            selected: shell.section == s,
-                            onTap: () => shell.select(s),
-                          ),
-                        ],
-                        const Spacer(),
-                        _DownloadsEntry(shell: shell),
-                        const _ScanProgress(),
-                        const SizedBox(height: 8),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -1155,74 +1184,262 @@ class _SidebarLayout extends StatelessWidget {
   }
 }
 
+/// The content of the sidebar: the logo with the collapse button, the
+/// grouped sections, Downloads and the scan progress at the bottom.
+class _SidebarPanel extends StatelessWidget {
+  const _SidebarPanel({
+    required this.shell,
+    required this.iconOnly,
+    required this.collapsed,
+  });
+
+  final AppShellState shell;
+  final bool iconOnly;
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final touch = !KDensity.of(context).isDesktop;
+    final items = <Widget>[];
+    _SidebarGroup? group;
+    // By group, in the menu order within each: Streams sit between Shows
+    // and Music in the menu, which split «Медиатека» in two.
+    final sections = [
+      for (final g in _SidebarGroup.values)
+        ...shell.menuSections.where((s) => _groupOf(s) == g),
+    ];
+    for (final s in sections) {
+      final g = _groupOf(s);
+      if (g != group && group != null) {
+        final header = switch (g) {
+          _SidebarGroup.library => l.navSectionLibrary,
+          _SidebarGroup.online => l.navSectionOnline,
+          _ => null,
+        };
+        items.add(
+          iconOnly || header == null
+              ? SizedBox(height: header == null ? 14 : 10)
+              : _SidebarHeader(label: header),
+        );
+      }
+      group = g;
+      items.add(
+        _SidebarItem(
+          section: s,
+          selected: shell.section == s,
+          iconOnly: iconOnly,
+          touch: touch,
+          onTap: () => shell.select(s),
+        ),
+      );
+    }
+    return FocusTraversalGroup(
+      key: const ValueKey('nav-sidebar-panel'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SidebarTop(iconOnly: iconOnly, collapsed: collapsed),
+          Expanded(
+            // Not the primary scroll view: on iOS and Android the status
+            // bar tap and PrimaryScrollController belong to the page.
+            child: SingleChildScrollView(
+              primary: false,
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: items,
+              ),
+            ),
+          ),
+          _DownloadsEntry(shell: shell, compact: iconOnly),
+          _ScanProgress(compact: iconOnly),
+          const SizedBox(height: 6),
+        ],
+      ),
+    );
+  }
+}
+
+/// The small logo and the button that shrinks the sidebar to icons and
+/// back; shrunk, the button sits under the logo mark.
+class _SidebarTop extends StatelessWidget {
+  const _SidebarTop({required this.iconOnly, required this.collapsed});
+
+  final bool iconOnly;
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final services = Services.of(context);
+    final toggle = IconButton(
+      key: const ValueKey('nav-sidebar-toggle'),
+      tooltip: collapsed ? l.navSidebarExpand : l.navSidebarCollapse,
+      iconSize: 17,
+      visualDensity: VisualDensity.compact,
+      color: KColors.textSecondary,
+      onPressed: () => services.setSidebarCollapsed(!collapsed),
+      icon: Icon(
+        collapsed ? Icons.view_sidebar_outlined : Icons.view_sidebar_rounded,
+      ),
+    );
+    if (iconOnly) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
+        child: Column(
+          children: [
+            const KinoluneLogo(size: 22, showName: false),
+            const SizedBox(height: 6),
+            toggle,
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 6, 10),
+      child: Row(
+        children: [
+          // All the width the toggle leaves: the wordmark shrinks only when
+          // the panel is really too narrow (large text scale).
+          const Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: KinoluneLogo(size: 20),
+              ),
+            ),
+          ),
+          toggle,
+        ],
+      ),
+    );
+  }
+}
+
+/// A small grey section header («Медиатека», «Онлайн»): 11 px, so it takes
+/// [KColors.textCaption] — the tertiary grey falls under WCAG AA on the
+/// glass (a11y_test).
+class _SidebarHeader extends StatelessWidget {
+  const _SidebarHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 12, 4),
+      child: Semantics(
+        header: true,
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: .2,
+            color: KColors.textCaption,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SidebarItem extends StatelessWidget {
   const _SidebarItem({
     required this.section,
     required this.selected,
     required this.onTap,
+    this.iconOnly = false,
+    this.touch = false,
   });
 
   final Section section;
   final bool selected;
   final VoidCallback onTap;
 
+  /// Only the icon, with the name in a tooltip (the shrunk sidebar).
+  final bool iconOnly;
+
+  /// Taller rows for fingers (tablets).
+  final bool touch;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: KFocusable(
-        onActivate: onTap,
-        focusScale: 1.0,
-        light: false,
-        radius: 999,
-        semanticLabel: section.label(context.l10n),
-        selected: selected,
-        // A pill: the selected section on an accent-tinted glass fill.
-        builder: (context, hovered) => AnimatedContainer(
-          duration: KMotion.focus,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    final label = section.label(context.l10n);
+    final icon = Icon(
+      selected ? section.selectedIcon : section.icon,
+      size: 17,
+      color: KColors.accentSoft,
+    );
+    final item = KFocusable(
+      onActivate: onTap,
+      focusScale: 1.0,
+      light: false,
+      radius: 8,
+      semanticLabel: label,
+      selected: selected,
+      // The selected row on a subtle rounded fill hugging the row.
+      builder: (context, hovered) => AnimatedContainer(
+        duration: KMotion.focus,
+        constraints: BoxConstraints(minHeight: touch ? 40 : 30),
+        padding: EdgeInsets.symmetric(horizontal: iconOnly ? 0 : 8),
+        decoration: BoxDecoration(
           color: selected
-              ? KColors.accent.withValues(alpha: .2)
+              ? KColors.overlay(.12)
               : hovered
               ? KColors.overlay(.06)
               : Colors.transparent,
-          child: Row(
-            children: [
-              Icon(
-                selected ? section.selectedIcon : section.icon,
-                size: 20,
-                color: selected ? KColors.accentSoft : KColors.textSecondary,
-              ),
-              const SizedBox(width: 14),
-              // A long label («Налаштування» in Ukrainian) shrinks a little
-              // instead of running past the sidebar.
-              // The item is already named: screen readers said «Главная,
-              // Главная» (QA-009).
-              Flexible(
-                child: ExcludeSemantics(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      section.label(context.l10n),
-                      maxLines: 1,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: selected
-                            ? KColors.textPrimary
-                            : KColors.textSecondary,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        alignment: iconOnly
+            ? Alignment.center
+            : AlignmentDirectional.centerStart,
+        child: iconOnly
+            ? icon
+            : Row(
+                children: [
+                  icon,
+                  const SizedBox(width: 9),
+                  // The item is already named: screen readers said
+                  // «Главная, Главная» (QA-009). A long label ellipsizes
+                  // instead of running past the sidebar.
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 13,
+                            height: 1.25,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: KColors.textPrimary,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      // The row already carries the label in its semantics: a tooltip node
+      // would make screen readers say the name twice (QA-009).
+      child: iconOnly
+          ? Tooltip(message: label, excludeFromSemantics: true, child: item)
+          : item,
     );
   }
 }

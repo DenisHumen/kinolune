@@ -1384,6 +1384,10 @@
   "@commonUndo": {
     "description": "Snack bar action that brings back what was just removed."
   },
+  "detailActionFailed": "That didn't work. Try again.",
+  "@detailActionFailed": {
+    "description": "DSN-038: snack when a button of a movie or show page (favourite, watched) could not save."
+  },
   "detailCastCrew": "Cast & Crew",
   "detailCollection": "Part of {name}",
   "@detailCollection": {
@@ -1431,6 +1435,10 @@
       }
     }
   },
+  "detailMenuMore": "More actions",
+  "detailMenuSectionEpisodes": "Episodes",
+  "detailMenuSectionLibrary": "Library",
+  "detailMenuSectionWatch": "Watch",
   "detailRatingVotes": "{count, plural, one{{count} vote} other{{count} votes}}",
   "@detailRatingVotes": {
     "placeholders": {
@@ -1555,6 +1563,10 @@
   "detailTranscodeTitle": "Transcode on the server",
   "@detailTranscodeTitle": {
     "description": "Long press on Play for an item of a media server (NET-013): title of the quality choice."
+  },
+  "detailWatched": "Watched",
+  "@detailWatched": {
+    "description": "DSN-038: label of the round watched button of a movie that is watched and cannot be unmarked."
   },
   "devicesAddBody": "Show a code here, then scan it or type it on the other device. Both must be on the same network.",
   "devicesAddTitle": "Add a device",
@@ -4042,11 +4054,27 @@
     "description": "Tooltip of the avatar button on the phone Home screen."
   },
   "navSearch": "Search",
+  "navSectionLibrary": "Library",
+  "@navSectionLibrary": {
+    "description": "Small grey section header in the desktop sidebar above Movies, TV Shows, Music, Books and Personal."
+  },
+  "navSectionOnline": "Online",
+  "@navSectionOnline": {
+    "description": "Small grey section header in the desktop sidebar above Streams (Twitch)."
+  },
   "navSettings": "Settings",
   "navShows": "TV Shows",
   "navShowsShort": "Shows",
   "@navShowsShort": {
     "description": "TV Shows in the narrow phone tab bar."
+  },
+  "navSidebarCollapse": "Collapse sidebar",
+  "@navSidebarCollapse": {
+    "description": "Tooltip of the button that shrinks the desktop sidebar to icons."
+  },
+  "navSidebarExpand": "Expand sidebar",
+  "@navSidebarExpand": {
+    "description": "Tooltip of the button that widens the icon-only desktop sidebar back."
   },
   "navTwitch": "Streams",
   "@navTwitch": {
@@ -4534,6 +4562,26 @@
         "type": "String"
       }
     }
+  },
+  "noticeMediaNext": "Next title",
+  "@noticeMediaNext": {
+    "description": "DSN-032: tooltip of the arrow to the next title of the «New in the library» banner."
+  },
+  "noticeMediaPosition": "{index} of {count}",
+  "@noticeMediaPosition": {
+    "description": "DSN-032: which title of the «New in the library» banner is shown, e.g. «2 of 5».",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeMediaPrevious": "Previous title",
+  "@noticeMediaPrevious": {
+    "description": "DSN-032: tooltip of the arrow to the previous title of the «New in the library» banner."
   },
   "noticeMore": "{count, plural, one{1 more notice} other{{count} more notices}}",
   "@noticeMore": {
@@ -6896,6 +6944,31 @@
   "settingsNoSources": "No sources yet.",
   "settingsOnboarding": "Setup assistant",
   "settingsOnboardingSubtitle": "Language, sources on the network and device pairing",
+  "settingsPalette": "Palette (comparison)",
+  "@settingsPalette": {
+    "description": "DSN-036: hidden row in Settings \u2192 Appearance (advanced settings on) that switches the colour palette of the whole app to compare palettes."
+  },
+  "settingsPaletteBordeauxGraphite": "Bordeaux and graphite",
+  "@settingsPaletteBordeauxGraphite": {
+    "description": "DSN-036: name of palette \u211612 (burgundy and graphite), the current default."
+  },
+  "settingsPaletteDefault": "{name} (default)",
+  "@settingsPaletteDefault": {
+    "description": "DSN-036: the default palette in the palette list; {name} is the palette name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsPaletteGraphiteSilver": "Graphite and silver",
+  "@settingsPaletteGraphiteSilver": {
+    "description": "DSN-036: name of the neutral grey-black-silver palette."
+  },
+  "settingsPaletteHint": "A trial: the colours of the whole app change at once so palettes can be compared. To go back, pick the default palette.",
+  "@settingsPaletteHint": {
+    "description": "DSN-036: hint under the palette options."
+  },
   "settingsPlaybackSubtitle": "Subtitles, the next episode and watching across your devices.",
   "settingsPlaybackTitle": "Playback",
   "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",
@@ -7504,10 +7577,6 @@
         "type": "int"
       }
     }
-  },
-  "showMore": "More",
-  "@showMore": {
-    "description": "UI-049: button on the show page that opens the menu of the show (watched marks)."
   },
   "showOrderAbsolute": "Absolute order",
   "@showOrderAbsolute": {

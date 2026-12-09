@@ -15,6 +15,7 @@ import 'package:kinolune/fakes/fake_profiles.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart';
 import 'package:kinolune/screens/library_item_menu.dart';
 import 'package:kinolune/screens/media_delete_ui.dart';
 import 'package:kinolune/screens/movie_detail_screen.dart';
@@ -135,6 +136,15 @@ Future<void> _tapEntry(WidgetTester t) async {
   await settle(t, 8);
 }
 
+/// DSN-038: the page's delete entries are in its «•••» menu.
+Future<void> _openDetailMenu(WidgetTester t) async {
+  final more = find.byKey(detailMoreKey);
+  await t.ensureVisible(more);
+  await settle(t, 2);
+  await t.tap(more);
+  await settle(t, 6);
+}
+
 void main() {
   setUpAll(loadAppFonts);
   final l = lookupAppLocalizations(const Locale('en'));
@@ -249,7 +259,12 @@ void main() {
     await settle(t, 6);
     await _push(t, MovieDetailScreen(item: _movie));
     expect(find.byKey(detailPlayKey), findsOneWidget);
+    // DSN-038: «Удалить» would be the last entry of «•••».
+    await _openDetailMenu(t);
+    expect(find.byKey(detailFixMatchKey), findsOneWidget);
     expect(find.byKey(detailDeleteKey), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(t, 6);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -321,6 +336,7 @@ void main() {
     final (s, lib) = await _services(extra: [_episode(0, 1)]);
     await _pump(t, s, _Device.desktop);
     await _push(t, ShowDetailScreen(show: _show, initialSeason: 0));
+    await _openDetailMenu(t);
     final season = find.byKey(showSeasonDeleteKey);
     await t.ensureVisible(season);
     await settle(t, 2);
@@ -356,6 +372,7 @@ void main() {
     final (s, lib) = await _services();
     await _pump(t, s, _Device.desktop);
     await _push(t, MovieDetailScreen(item: _movie));
+    await _openDetailMenu(t);
     final button = find.byKey(detailDeleteKey);
     await t.ensureVisible(button);
     await settle(t, 2);
@@ -374,6 +391,7 @@ void main() {
     await _push(t, ShowDetailScreen(show: _show, initialSeason: 1));
 
     // The season tab: its episodes only, the page stays.
+    await _openDetailMenu(t);
     final season = find.byKey(showSeasonDeleteKey);
     await t.ensureVisible(season);
     await settle(t, 2);
@@ -394,6 +412,7 @@ void main() {
     expect(find.byType(ShowDetailScreen), findsOneWidget);
 
     // One season left: no season entry, the show goes with the page.
+    await _openDetailMenu(t);
     expect(find.byKey(showSeasonDeleteKey), findsNothing);
     final whole = find.byKey(detailDeleteKey);
     await t.ensureVisible(whole);

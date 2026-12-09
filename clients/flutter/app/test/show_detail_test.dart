@@ -7,10 +7,12 @@
 // test/movie_detail_test.dart. Refresh deliberately:
 //   flutter test --update-goldens test/show_detail_test.dart
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -22,6 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pa_player/testing.dart';
 
 import 'support/test_app.dart';
+import 'support/v0_library.dart';
 
 final _now = DateTime(2026, 11, 14, 20);
 
@@ -179,10 +182,35 @@ Future<void> _scrollTop(WidgetTester t) async {
   await settle(t, 2);
 }
 
+/// DSN-038: the episode order is an entry of the «•••» menu.
+Future<void> _openMore(WidgetTester t) async {
+  await t.ensureVisible(find.byKey(detailMoreKey));
+  await settle(t, 2);
+  await t.tap(find.byKey(detailMoreKey));
+  await settle(t, 6);
+}
+
+/// DSN-038: the episode order is the note of its entry in «•••».
+Future<String?> _orderShown(WidgetTester t) async {
+  await _scrollTop(t);
+  await _openMore(t);
+  String? shown;
+  for (final name in ['TMDB order', 'Absolute order', 'AniDB order']) {
+    if (find
+        .descendant(of: find.byKey(showOrderKey), matching: find.text(name))
+        .evaluate()
+        .isNotEmpty) {
+      shown = name;
+    }
+  }
+  await t.sendKeyEvent(LogicalKeyboardKey.escape);
+  await settle(t, 8);
+  return shown;
+}
+
 Future<void> _pickOrder(WidgetTester t, EpisodeOrder o) async {
   await _scrollTop(t);
-  await t.ensureVisible(find.byKey(showOrderKey));
-  await settle(t, 2);
+  await _openMore(t);
   await t.tap(find.byKey(showOrderKey));
   await settle(t, 6);
   await t.tap(find.byKey(ValueKey('show-order-${o.name}')));
@@ -208,76 +236,6 @@ Future<void> _tapSeason(WidgetTester t, int s) async {
   await settle(t, 2);
   await t.tap(find.byKey(ValueKey('show-season-$s')));
   await settle(t, 6);
-}
-
-/// A library without the core: only the [Library] interface (v0).
-class _V0Library implements Library {
-  _V0Library(this._f);
-  final FakeLibrary _f;
-
-  @override
-  Future<List<MediaSource>> sources() => _f.sources();
-  @override
-  Future<MediaSource> addSource(MediaSource s) => _f.addSource(s);
-  @override
-  Future<void> removeSource(String id) => _f.removeSource(id);
-  @override
-  Stream<ScanProgress> scan({String? sourceId}) => _f.scan(sourceId: sourceId);
-  @override
-  Future<void> setTmdbApiKey(String? key) => _f.setTmdbApiKey(key);
-  @override
-  Future<String?> tmdbApiKey() => _f.tmdbApiKey();
-  @override
-  Future<void> setMetadataLanguage(String? language) =>
-      _f.setMetadataLanguage(language);
-  @override
-  Stream<List<LibraryItem>> movies() => _f.movies();
-  @override
-  Stream<List<LibraryItem>> shows() => _f.shows();
-  @override
-  Stream<List<LibraryItem>> episodes(String showId) => _f.episodes(showId);
-  @override
-  Stream<List<LibraryItem>> tracks() => _f.tracks();
-  @override
-  Stream<List<(LibraryItem, Progress)>> continueWatching() =>
-      _f.continueWatching();
-  @override
-  Stream<List<LibraryItem>> recentlyAdded({
-    ItemKind kind = ItemKind.movie,
-    int limit = 20,
-  }) => _f.recentlyAdded(kind: kind, limit: limit);
-  @override
-  Future<LibraryItem?> item(String id) => _f.item(id);
-  @override
-  Future<Progress?> progress(String itemId) => _f.progress(itemId);
-  @override
-  Future<LibraryItem?> nextEpisode(String itemId) => _f.nextEpisode(itemId);
-  @override
-  Future<List<LibraryItem>> search(String query, {int limit = 100}) =>
-      _f.search(query, limit: limit);
-  @override
-  Future<List<SearchGroup>> searchGrouped(
-    String query, {
-    int perGroup = searchPerGroupDefault,
-  }) => _f.searchGrouped(query, perGroup: perGroup);
-  @override
-  Future<void> saveProgress(Progress p) => _f.saveProgress(p);
-  @override
-  Future<void> fixMatch(
-    String itemId, {
-    int? tmdbId,
-    String? title,
-    int? year,
-  }) => _f.fixMatch(itemId, tmdbId: tmdbId, title: title, year: year);
-  @override
-  Future<void> startWatching({
-    Duration networkInterval = const Duration(minutes: 15),
-    bool scanOnStart = true,
-  }) async {}
-  @override
-  Future<void> stopWatching() async {}
-  @override
-  Future<void> close() => _f.close();
 }
 
 void main() {
@@ -363,7 +321,7 @@ void main() {
   ) async {
     final (s, lib) = await _services(progress: _progress);
     await _open(t, s);
-    expect(find.text('TMDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'TMDB order');
     await _tapSeason(t, 1);
     expect(_cards(t), ['e-1-1', 'e-1-2', 'e-1-3']);
     await _tapSeason(t, 2);
@@ -371,7 +329,7 @@ void main() {
 
     await _pickOrder(t, EpisodeOrder.anidb);
     expect(lib.storedEpisodeOrder(_showId), EpisodeOrder.anidb);
-    expect(find.text('AniDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'AniDB order');
     // TMDB S2E1 is AniDB entry 2, episode 2.
     expect(_playLabel(t), 'Resume S2 · E2');
     expect(_cards(t), ['e-1-3', 'e-2-1', 'e-2-2']);
@@ -382,7 +340,7 @@ void main() {
     // The stored order is used when the page opens again.
     await _close(t);
     await _open(t, s);
-    expect(find.text('AniDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'AniDB order');
     expect(_cards(t), ['e-1-3', 'e-2-1', 'e-2-2']);
     await _close(t);
   });
@@ -394,7 +352,7 @@ void main() {
     expect(prefs.values[Preferences.defaultEpisodeOrder], 'anidb');
     await _open(t, s);
     // Applied without being stored for the show.
-    expect(find.text('AniDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'AniDB order');
     expect(_cards(t), ['e-1-3', 'e-2-1', 'e-2-2']);
     expect(lib.storedEpisodeOrder(_showId), isNull);
 
@@ -404,7 +362,7 @@ void main() {
     expect(prefs.values[Preferences.showEpisodeOrderSet(_showId)], 'true');
     await _close(t);
     await _open(t, s);
-    expect(find.text('TMDB order'), findsOneWidget);
+    expect(await _orderShown(t), 'TMDB order');
     await _close(t);
 
     final again = AppServices(
@@ -501,7 +459,7 @@ void main() {
       anidb: _anidb,
     );
     final s = AppServices(
-      library: _V0Library(fake),
+      library: V0Library(fake),
       secureStore: MemorySecureStore(),
       playerEngineFactory: ({bool video = true}) => FakePlayerEngine(),
       clock: () => _now,
@@ -511,6 +469,7 @@ void main() {
     expect(_playLabel(t), 'Resume S2 · E1');
     expect(_cards(t), ['e-2-1', 'e-2-2']);
     // No AniDB without the core; absolute is computed in the app.
+    await _openMore(t);
     await t.tap(find.byKey(showOrderKey));
     await settle(t, 6);
     expect(find.byKey(const ValueKey('show-order-anidb')), findsNothing);

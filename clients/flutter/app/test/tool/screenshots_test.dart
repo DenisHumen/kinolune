@@ -161,8 +161,11 @@ final _desktopShots = <_Shot>[
   _Shot('show-detail-anidb', Section.shows, (t, s) async {
     await s.setHideSpoilers(true);
     await _tapText(t, 'The Archive');
-    await t.ensureVisible(find.byKey(const ValueKey('show-order')));
+    // DSN-038: the order is an entry of the page's «•••» menu.
+    await t.ensureVisible(find.byKey(const ValueKey('detail-more')));
     await settle(t, 4);
+    await t.tap(find.byKey(const ValueKey('detail-more')));
+    await settle(t, 6);
     await t.tap(find.byKey(const ValueKey('show-order')));
     await settle(t, 6);
     await t.tap(find.byKey(const ValueKey('show-order-anidb')));

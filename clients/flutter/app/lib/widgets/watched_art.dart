@@ -416,7 +416,8 @@ class WatchMark extends StatelessWidget {
         // Material's «contrast» is a half-filled circle: «◐».
         watched ? Icons.check_rounded : Icons.contrast_rounded,
         size: size * .68,
-        color: KColors.onArt,
+        // DSN-036: the palette's label on the accent (dark on silver).
+        color: watched ? KColors.onAccent : KColors.onArt,
       ),
     );
   }
@@ -442,7 +443,7 @@ class EpisodesLeftMark extends StatelessWidget {
     child: Text(
       count > 99 ? '99+' : '$count', // l10n-ignore
       style: TextStyle(
-        color: KColors.onArt,
+        color: KColors.onAccent,
         fontSize: size * .55,
         fontWeight: FontWeight.w700,
         height: 1,
@@ -633,7 +634,7 @@ class _NextChip extends StatelessWidget {
     child: Text(
       text,
       style: TextStyle(
-        color: KColors.onArt,
+        color: KColors.onAccent,
         fontSize: small ? 9 : 11,
         fontWeight: FontWeight.w700,
         height: 1.2,

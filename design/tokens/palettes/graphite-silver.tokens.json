@@ -1,0 +1,123 @@
+{
+  "$description": "Palette v2 «Графит и серебро» (DSN-036, owner note 6 of 2026-12-09): a neutral grey-black-silver alternative to №12 «Бордо и графит» for comparison — graphite/black base, silver accents, no burgundy or warm tint in surfaces, glass, sidebar or buttons; the primary button is silver with a graphite label. Not the default: the owner chooses (KColors.defaultPalette). Base colours: bg #111214, surface #1D1F22, text #ECEEF0, muted #9EA3AA, accent #C9CED6 (silver), accent 2 #AFB8C4 (cool steel, text.link) and muted statuses; every other role, the glass and the light variant (graphite-silver-light) are derived by palette.derive.json. CSS: data-palette=\"graphite-silver\".",
+  "bg": {
+    "$type": "color",
+    "base": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0667,
+          0.0706,
+          0.0784
+        ],
+        "hex": "#111214"
+      },
+      "$description": "bg"
+    },
+    "elevated": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1137,
+          0.1216,
+          0.1333
+        ],
+        "hex": "#1d1f22"
+      },
+      "$description": "surface"
+    }
+  },
+  "text": {
+    "$type": "color",
+    "primary": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9255,
+          0.9333,
+          0.9412
+        ],
+        "hex": "#eceef0"
+      },
+      "$description": "text"
+    },
+    "secondary": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6196,
+          0.6392,
+          0.6667
+        ],
+        "hex": "#9ea3aa"
+      },
+      "$description": "muted"
+    },
+    "link": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6863,
+          0.7216,
+          0.7686
+        ],
+        "hex": "#afb8c4"
+      },
+      "$description": "accent 2: cool steel"
+    }
+  },
+  "accent": {
+    "$type": "color",
+    "default": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7882,
+          0.8078,
+          0.8392
+        ],
+        "hex": "#c9ced6"
+      },
+      "$description": "accent: silver"
+    }
+  },
+  "status": {
+    "$type": "color",
+    "success": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5608,
+          0.7608,
+          0.6039
+        ],
+        "hex": "#8fc29a"
+      },
+      "$description": "muted green, no acid colours (palette-v2)"
+    },
+    "warning": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8667,
+          0.7059,
+          0.4314
+        ],
+        "hex": "#ddb46e"
+      },
+      "$description": "muted amber"
+    },
+    "danger": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9098,
+          0.5137,
+          0.5412
+        ],
+        "hex": "#e8838a"
+      },
+      "$description": "muted red"
+    }
+  }
+}

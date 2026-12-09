@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
-import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import 'cast_controller.dart';
 import 'cast_plan.dart';
@@ -167,34 +166,6 @@ class CastButton extends StatelessWidget {
         : await pickCastDevice(context, c);
     if (device == null) return;
     await onPick(device, anchor);
-  }
-}
-
-/// The «На экран» button of a detail page: shown while a device is found.
-class CastActionButton extends StatelessWidget {
-  const CastActionButton({super.key, required this.onPick});
-
-  final Future<void> Function(CastDevice device, Rect? anchor) onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = CastController.instance;
-    return Builder(
-      builder: (context) => KButton(
-        key: const ValueKey('detail-cast'),
-        icon: c.session != null
-            ? Icons.cast_connected_rounded
-            : Icons.cast_rounded,
-        label: context.l10n.castDetailButton,
-        onPressed: () async {
-          final anchor = anchorOf(context);
-          final device = c.session == null && c.devices.length == 1
-              ? c.devices.single
-              : await pickCastDevice(context, c);
-          if (device != null) await onPick(device, anchor);
-        },
-      ),
-    );
   }
 }
 

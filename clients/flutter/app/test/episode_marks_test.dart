@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/platform/form_factor.dart';
+import 'package:kinolune/screens/detail_actions.dart' show detailMoreKey;
 import 'package:kinolune/screens/episode_marks.dart';
 import 'package:kinolune/screens/show_detail_screen.dart';
 import 'package:kinolune/services/app_services.dart';
@@ -238,10 +239,10 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('the whole show from «Ещё», unwatched and back', (t) async {
+  testWidgets('the whole show from «•••», unwatched and back', (t) async {
     final (s, lib, server) = await _services();
     await _open(t, s);
-    await _tapKey(t, showMoreKey);
+    await _tapKey(t, detailMoreKey);
     expect(find.byKey(const ValueKey('mark-menu-showWatched')), findsOneWidget);
     await _choose(t, EpisodeMarkAction.showWatched);
     for (final e in _episodes) {
@@ -252,7 +253,7 @@ void main() {
     await settle(t, 90);
     expect(find.byKey(const ValueKey('snack-undo')), findsNothing);
 
-    await _tapKey(t, showMoreKey);
+    await _tapKey(t, detailMoreKey);
     expect(find.byKey(const ValueKey('mark-menu-showWatched')), findsNothing);
     await _choose(t, EpisodeMarkAction.showUnwatched);
     for (final e in _episodes) {

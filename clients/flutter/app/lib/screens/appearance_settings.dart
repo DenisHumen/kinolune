@@ -17,7 +17,9 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/l10n.dart';
 import '../platform/system_transparency.dart';
 import '../services/app_services.dart';
+import '../services/settings_group.dart';
 import '../widgets/settings_tiles.dart';
+import 'palette_settings.dart';
 
 class AppearanceSettingsSection extends StatelessWidget {
   const AppearanceSettingsSection({super.key});
@@ -64,6 +66,14 @@ class AppearanceSettingsSection extends StatelessWidget {
             value: on,
             onChanged: services.setDimWatched,
           ),
+        ),
+        // DSN-036: palettes side by side, only with «Дополнительно» of the
+        // «Язык и интерфейс» group open (DSN-029, ADR-0232).
+        ValueListenableBuilder<Set<SettingsGroup>>(
+          valueListenable: services.advancedSettingsGroups,
+          builder: (context, open, _) => open.contains(SettingsGroup.interface)
+              ? const PaletteCompareTile()
+              : const SizedBox.shrink(),
         ),
       ],
     );
