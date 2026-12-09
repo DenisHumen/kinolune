@@ -2354,6 +2354,7 @@ class RustLibrary
           origin: s.origin,
           provider: s.provider,
           providerFile: s.providerFile,
+          anime: s.anime,
         ),
     ];
   }
