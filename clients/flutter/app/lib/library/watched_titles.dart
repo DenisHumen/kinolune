@@ -11,22 +11,22 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../integration/library.dart';
-import 'library_queries.dart';
 
 /// Watched movies and shows by id, now and after every library change.
-/// The queries start with the first listener (the first card on screen)
-/// and run until [dispose].
+/// One watched-only query per kind ([LibraryQueries.watchedIds]) runs while
+/// a card listens: it starts with the first listener and stops with the
+/// last one; the last known ids are kept, so a card shown again is right
+/// at once and the next result only corrects it.
 class WatchedTitles extends ChangeNotifier
     implements ValueListenable<Set<String>> {
-  WatchedTitles(this._badges);
+  WatchedTitles(this._watchedIds);
 
-  final Stream<Map<String, ItemBadge>> Function(ItemKind kind) _badges;
+  final Stream<Set<String>> Function(ItemKind kind) _watchedIds;
 
-  final _subs = <StreamSubscription<Map<String, ItemBadge>>>[];
+  final _subs = <StreamSubscription<Set<String>>>[];
   Set<String> _movies = const {};
   Set<String> _shows = const {};
   Set<String> _value = const {};
-  bool _started = false;
   bool _disposed = false;
 
   @override
@@ -35,28 +35,40 @@ class WatchedTitles extends ChangeNotifier
   /// Whether the movie or show [id] is fully watched.
   bool contains(String id) => _value.contains(id);
 
+  /// Whether the queries run now (a card listens).
+  @visibleForTesting
+  bool get running => _subs.isNotEmpty;
+
   @override
   void addListener(VoidCallback listener) {
     super.addListener(listener);
     _start();
   }
 
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) _stop();
+  }
+
   void _start() {
-    if (_started || _disposed) return;
-    _started = true;
-    Set<String> watched(Map<String, ItemBadge> b) => {
-      for (final e in b.entries)
-        if (e.value.state == WatchState.watched) e.key,
-    };
+    if (_subs.isNotEmpty || _disposed) return;
     _subs
       ..add(
-        _badges(ItemKind.movie)
-            .listen((b) => _set(movies: watched(b)), onError: (Object _) {}),
+        _watchedIds(ItemKind.movie)
+            .listen((ids) => _set(movies: ids), onError: (Object _) {}),
       )
       ..add(
-        _badges(ItemKind.show)
-            .listen((b) => _set(shows: watched(b)), onError: (Object _) {}),
+        _watchedIds(ItemKind.show)
+            .listen((ids) => _set(shows: ids), onError: (Object _) {}),
       );
+  }
+
+  void _stop() {
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    _subs.clear();
   }
 
   void _set({Set<String>? movies, Set<String>? shows}) {
@@ -72,10 +84,7 @@ class WatchedTitles extends ChangeNotifier
   @override
   void dispose() {
     _disposed = true;
-    for (final s in _subs) {
-      unawaited(s.cancel());
-    }
-    _subs.clear();
+    _stop();
     super.dispose();
   }
 }

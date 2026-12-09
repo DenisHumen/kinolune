@@ -34,6 +34,7 @@ import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
 import '../library/library_queries.dart';
+import '../library/watched_episodes.dart';
 import '../library/watched_titles.dart';
 import '../library/live_uploads.dart';
 import '../network/network_controller.dart';
@@ -751,7 +752,19 @@ class AppServices extends ChangeNotifier {
 
   /// Ids of the fully watched movies and shows (UI-068), for the cards of
   /// every grid and row; the queries start with the first card.
-  late final WatchedTitles watchedTitles = WatchedTitles(queries.badges);
+  late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
+
+  /// Watched state of the episode cards outside the Show page (search,
+  /// UI-068): one shared lookup, read again after every library change.
+  late final WatchedEpisodes watchedEpisodes = WatchedEpisodes(
+    library.progress,
+    () => switch (library) {
+      final RustLibrary lib => lib.dataChanges,
+      // Other libraries: "Continue watching" is read again on every
+      // change; its first value is the current state, not a change.
+      final lib => lib.continueWatching().skip(1),
+    },
+  );
 
   /// «Показать расширенные настройки» (UI-041): Settings show only the
   /// basic sections until this is switched on; remembered.
@@ -2059,6 +2072,7 @@ class AppServices extends ChangeNotifier {
     hideSpoilers.dispose();
     dimWatched.dispose();
     watchedTitles.dispose();
+    watchedEpisodes.dispose();
     showAdvancedSettings.dispose();
     continuousPlayback.dispose();
     sshRsaKeys.dispose();

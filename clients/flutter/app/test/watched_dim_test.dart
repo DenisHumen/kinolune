@@ -9,12 +9,16 @@
 // Goldens: a row of cards on the three densities. Refresh deliberately:
 //   flutter test --update-goldens test/watched_dim_test.dart
 
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show ColorFilterLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_library.dart';
 import 'package:kinolune/integration/library.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/library/library_queries.dart';
+import 'package:kinolune/library/watched_titles.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/app_services.dart';
 import 'package:kinolune/services/preferences.dart';
@@ -85,12 +89,18 @@ Future<AppServices> _services({Preferences? preferences}) async {
   return s;
 }
 
-/// How much the artwork of the card [card] is muted: 0 — full colour; null —
-/// no mute layer at all (not watched).
-double? _dim(WidgetTester t, Finder card) {
+/// How much the artwork of the card [card] is muted: 0 — full colour. In
+/// full colour no colour filter layer is painted.
+double _dim(WidgetTester t, Finder card) {
   final f = find.descendant(of: card, matching: find.byType(WatchedDimLayer));
-  if (f.evaluate().isEmpty) return null;
-  return t.widget<WatchedDimLayer>(f.first).amount;
+  final amount = t.widget<WatchedDimLayer>(f.first).amount;
+  final r = t.renderObject<RenderWatchedDim>(f.first);
+  expect(
+    r.debugLayer,
+    amount > 0 ? isA<ColorFilterLayer>() : isNull,
+    reason: 'a filter layer only while muted',
+  );
+  return amount;
 }
 
 /// Focuses the [KFocusable] of [card] (the remote, the keyboard).
@@ -102,7 +112,7 @@ Future<void> _focus(WidgetTester t, Finder card) async {
 
 const _rowKey = ValueKey('watched-dim-row');
 
-/// A row of three posters ([MediaRow], as on Home and in «Похожее») and a
+/// A row of three posters ([MediaRow], as on Home and in the collection row) and a
 /// watched episode card, over [s].
 Widget _row(AppServices s, FormFactor ff, {int? autofocus}) => Services(
   services: s,
@@ -211,8 +221,8 @@ void main() {
       final charlie = find.byKey(const ValueKey('row-m-charlie'));
       final episode = find.byKey(const ValueKey('row-episode'));
       expect(_dim(t, alpha), 1, reason: 'a watched movie is muted');
-      expect(_dim(t, bravo), isNull, reason: 'a started one is not');
-      expect(_dim(t, charlie), isNull, reason: 'an unwatched one is not');
+      expect(_dim(t, bravo), 0, reason: 'a started one is not');
+      expect(_dim(t, charlie), 0, reason: 'an unwatched one is not');
       expect(_dim(t, episode), 1, reason: 'a watched episode is muted');
 
       // Not only colour: the screen reader says «просмотрено».
@@ -256,7 +266,7 @@ void main() {
         ),
       );
       await settle(t, 4);
-      expect(_dim(t, alpha), isNull);
+      expect(_dim(t, alpha), 0);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
@@ -309,7 +319,7 @@ void main() {
       final charlie = find.byKey(const ValueKey('m-charlie'));
       expect(alpha, findsOneWidget);
       expect(_dim(t, alpha), 1);
-      expect(_dim(t, charlie), isNull);
+      expect(_dim(t, charlie), 0);
       // The grid's «✓» stays in full colour over the muted poster.
       expect(
         find.byKey(const ValueKey('badge-watched-m-alpha')),
@@ -412,6 +422,147 @@ void main() {
     await settle(t, 2);
   });
 
+  test('watched titles: one watched-only query per kind while a card '
+      'listens, stopped with the last listener', () async {
+    final listens = <ItemKind, int>{};
+    final active = <ItemKind, int>{};
+    final ids = {
+      ItemKind.movie: StreamController<Set<String>>.broadcast(),
+      ItemKind.show: StreamController<Set<String>>.broadcast(),
+    };
+    Stream<Set<String>> source(ItemKind kind) => Stream.multi((c) {
+      listens[kind] = (listens[kind] ?? 0) + 1;
+      active[kind] = (active[kind] ?? 0) + 1;
+      final sub = ids[kind]!.stream.listen(c.add);
+      c.onCancel = () {
+        active[kind] = active[kind]! - 1;
+        return sub.cancel();
+      };
+    });
+    final titles = WatchedTitles(source);
+    expect(titles.running, isFalse, reason: 'nothing before the first card');
+    expect(listens, isEmpty);
+
+    void a() {}
+    void b() {}
+    titles
+      ..addListener(a)
+      ..addListener(b);
+    await pumpEventQueue();
+    expect(listens, {ItemKind.movie: 1, ItemKind.show: 1});
+    ids[ItemKind.movie]!.add({'m-1'});
+    ids[ItemKind.show]!.add({'s-1'});
+    await pumpEventQueue();
+    expect(titles.value, {'m-1', 's-1'});
+
+    titles.removeListener(a);
+    expect(titles.running, isTrue, reason: 'a card still listens');
+    titles.removeListener(b);
+    await pumpEventQueue();
+    expect(titles.running, isFalse, reason: 'stopped with the last card');
+    expect(active, {ItemKind.movie: 0, ItemKind.show: 0});
+    expect(titles.contains('m-1'), isTrue, reason: 'the last ids are kept');
+
+    titles.addListener(a);
+    await pumpEventQueue();
+    expect(listens, {ItemKind.movie: 2, ItemKind.show: 2});
+    titles.dispose();
+    await pumpEventQueue();
+    expect(active, {ItemKind.movie: 0, ItemKind.show: 0});
+    for (final c in ids.values) {
+      await c.close();
+    }
+  });
+
+  testWidgets('a card turning watched keeps its artwork mounted', (t) async {
+    final key = GlobalKey<_ProbeState>();
+    Widget card({required bool watched}) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: WatchedDim(
+        watched: watched,
+        highlighted: false,
+        child: _Probe(key: key),
+      ),
+    );
+    await t.pumpWidget(card(watched: false));
+    final before = key.currentState;
+    expect(_dim(t, find.byType(WatchedDim)), 0);
+    await t.pumpWidget(card(watched: true));
+    await settle(t, 4);
+    expect(_dim(t, find.byType(WatchedDim)), 1);
+    expect(key.currentState, same(before), reason: 'not mounted again');
+    expect(before!.inits, 1);
+  });
+
+  testWidgets('a search episode card follows the library while shown', (
+    t,
+  ) async {
+    setSurface(t, const Size(800, 600));
+    final s = await _services();
+    await s.library.saveProgress(
+      Progress(
+        itemId: 'e-search',
+        positionMs: 10 * 60000,
+        durationMs: 40 * 60000,
+        updatedAt: _now,
+      ),
+    );
+    Widget card(String id) => Services(
+      services: s,
+      child: MaterialApp(
+        locale: const Locale('ru'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: kLocalizationsDelegates,
+        home: Scaffold(
+          body: WatchedEpisodeBuilder(
+            key: const ValueKey('episode'),
+            id: id,
+            builder: (context, watched) => LandscapeCard(
+              seed: id,
+              imageUrl: '$kDemoArtScheme$id',
+              width: 320,
+              title: 'Пилот',
+              watched: watched,
+              onTap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpWidget(card('e-search'));
+    await settle(t, 4);
+    final episode = find.byKey(const ValueKey('episode'));
+    expect(_dim(t, episode), 0, reason: 'started: not muted');
+    expect(s.watchedEpisodes.running, isTrue);
+
+    // Played to the end while the results are on screen.
+    await s.library.saveProgress(
+      Progress(
+        itemId: 'e-search',
+        positionMs: 40 * 60000,
+        durationMs: 40 * 60000,
+        updatedAt: _now,
+      ),
+    );
+    await settle(t, 4);
+    expect(_dim(t, episode), 1, reason: 'watched: muted at once');
+
+    await s.library.saveProgress(
+      Progress(
+        itemId: 'e-search',
+        positionMs: 0,
+        durationMs: 40 * 60000,
+        updatedAt: _now,
+      ),
+    );
+    await settle(t, 4);
+    expect(_dim(t, episode), 0, reason: 'unwatched again');
+
+    await t.pumpWidget(const SizedBox());
+    await settle(t, 2);
+    expect(s.watchedEpisodes.running, isFalse, reason: 'no card, no listener');
+  });
+
   for (final (name, ff, size) in _densities) {
     for (final focused in [null, 0]) {
       final state = focused == null ? 'plain' : 'focused';
@@ -429,4 +580,25 @@ void main() {
       });
     }
   }
+}
+
+/// Counts how often it is mounted.
+class _Probe extends StatefulWidget {
+  const _Probe({super.key});
+
+  @override
+  State<_Probe> createState() => _ProbeState();
+}
+
+class _ProbeState extends State<_Probe> {
+  int inits = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    inits++;
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 40, height: 60);
 }

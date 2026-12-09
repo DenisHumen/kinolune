@@ -12,14 +12,14 @@
 // UI-037 is untouched: a started still keeps its sharp and blurred parts;
 // only a watched one is muted, and by colour, not by blur.
 
-import 'dart:async';
-
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaMotion;
 
+import '../library/watched_episodes.dart';
 import '../services/app_services.dart';
 import '../theme/kinolune_theme.dart';
-import 'watched_art.dart' show WatchArt, watchArtOf;
 
 /// Saturation of a muted card (1 — as is, 0 — grey).
 const watchedDimSaturation = .45;
@@ -46,7 +46,10 @@ List<double> watchedDimMatrix(double amount) {
 
 /// Mutes [child] while [watched] and not [highlighted], when «Приглушать
 /// просмотренное» is on. The change is animated (instant with Reduce
-/// Motion).
+/// Motion). The widget tree is the same whether the card is watched or
+/// not, so a title that turns watched (or the first watched ids arriving
+/// at start) never mounts its artwork again; in full colour no filter
+/// layer is painted at all.
 class WatchedDim extends StatelessWidget {
   const WatchedDim({
     super.key,
@@ -63,16 +66,17 @@ class WatchedDim extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!watched) return child;
     final setting = context
         .getInheritedWidgetOfExactType<Services>()
         ?.notifier
         ?.dimWatched;
-    if (setting == null) return _animated(context, on: !highlighted);
+    if (setting == null) {
+      return _animated(context, on: watched && !highlighted);
+    }
     return ValueListenableBuilder<bool>(
       valueListenable: setting,
       builder: (context, enabled, _) =>
-          _animated(context, on: enabled && !highlighted),
+          _animated(context, on: watched && enabled && !highlighted),
     );
   }
 
@@ -87,18 +91,60 @@ class WatchedDim extends StatelessWidget {
       );
 }
 
-/// [child] muted by [amount] (0 — as is, 1 — muted).
-class WatchedDimLayer extends StatelessWidget {
-  const WatchedDimLayer({super.key, required this.amount, required this.child});
+/// [child] muted by [amount] (0 — as is, 1 — muted). At 0 the child is
+/// painted directly, without a colour filter layer.
+class WatchedDimLayer extends SingleChildRenderObjectWidget {
+  const WatchedDimLayer({
+    super.key,
+    required this.amount,
+    required Widget super.child,
+  });
 
   final double amount;
-  final Widget child;
 
   @override
-  Widget build(BuildContext context) => ColorFiltered(
-    colorFilter: ColorFilter.matrix(watchedDimMatrix(amount)),
-    child: child,
-  );
+  RenderWatchedDim createRenderObject(BuildContext context) =>
+      RenderWatchedDim(amount);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderWatchedDim renderObject,
+  ) => renderObject.amount = amount;
+}
+
+/// The render object of [WatchedDimLayer].
+class RenderWatchedDim extends RenderProxyBox {
+  RenderWatchedDim(this._amount);
+
+  double _amount;
+  double get amount => _amount;
+  set amount(double v) {
+    if (v == _amount) return;
+    final layered = _amount > 0;
+    _amount = v;
+    if (layered != v > 0) markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => child != null && _amount > 0;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) return;
+    if (_amount <= 0) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    layer = context.pushColorFilter(
+      offset,
+      ColorFilter.matrix(watchedDimMatrix(_amount)),
+      super.paint,
+      oldLayer: layer as ColorFilterLayer?,
+    );
+  }
 }
 
 /// Whether the movie or show [id] is fully watched (UI-068), from
@@ -128,9 +174,10 @@ class WatchedTitleBuilder extends StatelessWidget {
   }
 }
 
-/// Whether the episode [id] is watched (UI-068), from its stored progress
-/// (the LIB-011 thresholds of [watchArtOf]); for episode cards outside the
-/// Show page (search). Without app services nothing is watched.
+/// Whether the episode [id] is watched (UI-068), from
+/// [AppServices.watchedEpisodes] — one shared lookup for every episode
+/// card outside the Show page (search), kept up to date while the card is
+/// shown. Without app services nothing is watched.
 class WatchedEpisodeBuilder extends StatefulWidget {
   const WatchedEpisodeBuilder({
     super.key,
@@ -146,38 +193,55 @@ class WatchedEpisodeBuilder extends StatefulWidget {
 }
 
 class _WatchedEpisodeBuilderState extends State<WatchedEpisodeBuilder> {
-  bool _watched = false;
-  String? _asked;
+  WatchedEpisodes? _source;
+  String? _id;
+  ValueListenable<bool>? _watched;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _ask();
+    _follow();
   }
 
   @override
   void didUpdateWidget(WatchedEpisodeBuilder old) {
     super.didUpdateWidget(old);
-    if (old.id != widget.id) _ask();
+    _follow();
   }
 
-  void _ask() {
-    final id = widget.id;
-    if (_asked == id) return;
-    _asked = id;
-    final services = context
+  void _follow() {
+    final source = context
         .getInheritedWidgetOfExactType<Services>()
-        ?.notifier;
-    if (services == null) return;
-    unawaited(
-      services.library.progress(id).then((p) {
-        if (!mounted || _asked != id) return;
-        final w = watchArtOf(p) == WatchArt.watched;
-        if (w != _watched) setState(() => _watched = w);
-      }, onError: (Object _) {}),
-    );
+        ?.notifier
+        ?.watchedEpisodes;
+    if (identical(source, _source) && _id == widget.id) return;
+    _release();
+    _source = source;
+    _id = widget.id;
+    _watched = source?.watch(widget.id);
+  }
+
+  void _release() {
+    final id = _id;
+    if (id != null) _source?.release(id);
+    _source = null;
+    _id = null;
+    _watched = null;
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _watched);
+  void dispose() {
+    _release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final watched = _watched;
+    if (watched == null) return widget.builder(context, false);
+    return ValueListenableBuilder<bool>(
+      valueListenable: watched,
+      builder: (context, w, _) => widget.builder(context, w),
+    );
+  }
 }

@@ -591,6 +591,9 @@ class FamilyLibraryQueries implements LibraryQueries {
 
   @override
   Stream<Map<String, ItemBadge>> badges(ItemKind kind) => base.badges(kind);
+
+  @override
+  Stream<Set<String>> watchedIds(ItemKind kind) => base.watchedIds(kind);
 }
 
 /// The Home rows of the app's library with the united catalog (SRV-025):
