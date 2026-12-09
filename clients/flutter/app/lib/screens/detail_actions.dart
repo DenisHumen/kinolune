@@ -1,0 +1,443 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// The buttons of a movie and a show page (DSN-038, the owner's note 8 of
+// 2026-12-09; Apple TV app): one row — the main «Смотреть» / «Продолжить»,
+// «Трейлер», round icon buttons «В избранное» and «Просмотрено» (on the
+// movie also «Скачать», and «На телевизор» while a cast device is found)
+// and «•••». On a phone the main button takes the whole width and the rest
+// is one row under it. The «•••» is the UI-063 glass menu without a
+// preview: under the button on a phone, a tablet or a computer, a glass
+// sheet in the middle of the screen on a TV. Its sections, in the same
+// order on every page: «Просмотр» («С начала»; the movie's download in
+// words while there is a copy; «На телевизор» on a phone), «Серии»
+// (episode order, «Скачать сезон»), «Медиатека» («Исправить
+// распознавание», then the watched marks), then the red «Удалить сезон» /
+// «Удалить» last. Nothing the two rows of buttons had is gone: every
+// action is a button of the row or an entry of the menu, with the key it
+// had (tests, the test catalog).
+
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../cast/cast_controller.dart';
+import '../cast/cast_platform.dart' show CastDevice;
+import '../cast/cast_ui.dart';
+import '../integration/library.dart';
+import '../l10n/l10n.dart';
+import '../offline/offline_downloads.dart' show OfflineState;
+import '../offline/offline_ui.dart';
+import '../services/app_services.dart';
+import '../theme/kinolune_theme.dart';
+import '../widgets/focusable.dart';
+import '../widgets/long_press_menu.dart';
+
+/// Key of the «•••» button of a movie or show page.
+const detailMoreKey = ValueKey('detail-more');
+
+/// Key of the round «Просмотрено» button.
+const detailWatchedKey = ValueKey('detail-watched');
+
+/// Key of the round «В избранное» button.
+const detailFavoriteKey = ValueKey('detail-favorite');
+
+/// Key of «Исправить распознавание» in the «•••» menu.
+const detailFixMatchKey = ValueKey('detail-fix-match');
+
+/// Key of «Отметить просмотренным» / «непросмотренным» of a movie in the
+/// «•••» menu.
+const detailMenuWatchedKey = ValueKey('detail-menu-watched');
+
+/// Key of «С начала» on the movie page (the show's is `show-start-over`).
+const detailStartOverKey = ValueKey('detail-start-over');
+
+/// One entry of the «•••» menu.
+@immutable
+class DetailMenuEntry {
+  const DetailMenuEntry({
+    required this.key,
+    required this.icon,
+    required this.label,
+    required this.onPick,
+    this.note,
+    this.enabled = true,
+    this.destructive = false,
+  });
+
+  final Key key;
+  final IconData icon;
+  final String label;
+
+  /// A short grey mark after the label (the current episode order).
+  final String? note;
+  final bool enabled;
+
+  /// Red; the action asks before it deletes anything.
+  final bool destructive;
+  final FutureOr<void> Function() onPick;
+}
+
+/// A group of entries of the «•••» menu under an optional small [title].
+@immutable
+class DetailMenuSection {
+  const DetailMenuSection(this.entries, {this.title});
+
+  final String? title;
+  final List<DetailMenuEntry> entries;
+}
+
+/// Runs [action] of a page's button; a failure is logged and shown as the
+/// usual snack («Не получилось…»). True when it went through.
+Future<bool> runDetailAction(
+  BuildContext context,
+  String what,
+  Future<void> Function() action,
+) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final failed = context.l10n.detailActionFailed;
+  try {
+    await action();
+    return true;
+  } catch (e) {
+    debugPrint('$what failed: $e');
+    messenger?.showSnackBar(SnackBar(content: Text(failed)));
+    return false;
+  }
+}
+
+/// The global box of [context], where the menu of a button opens.
+Rect? _boxOf(BuildContext context) {
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// Opens the «•••» menu of a page at [anchor] and runs the picked entry.
+/// Empty sections are left out. Focus comes back to the button that opened
+/// it (the route restores it).
+Future<void> showDetailMenu(
+  BuildContext context, {
+  required String label,
+  required List<DetailMenuSection> sections,
+  Rect? anchor,
+}) async {
+  final kept = [
+    for (final s in sections)
+      if (s.entries.isNotEmpty) s,
+  ];
+  if (kept.isEmpty) return;
+  final picked = await showLongPressMenu<DetailMenuEntry>(
+    context,
+    label: label,
+    anchor: anchor,
+    sections: [
+      for (final s in kept)
+        [
+          for (final e in s.entries)
+            LongPressMenuAction<DetailMenuEntry>(
+              value: e,
+              key: e.key,
+              icon: e.icon,
+              label: e.label,
+              note: e.note,
+              enabled: e.enabled,
+              destructive: e.destructive,
+            ),
+        ],
+    ],
+    sectionTitles: [for (final s in kept) s.title],
+  );
+  if (picked == null || !context.mounted) return;
+  await picked.onPick();
+}
+
+/// A round icon button of the row (Apple TV app): «В избранное»,
+/// «Просмотрено», «На телевизор», «•••». [label] is its name for screen
+/// readers and its tooltip; [selected] fills the icon (in favourites,
+/// watched) and tells screen readers it is on; [progress] draws a ring
+/// round the icon (a download, 0..1; [busy] without a share yet).
+class DetailRoundButton extends StatelessWidget {
+  const DetailRoundButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.selectedIcon,
+    this.selected,
+    this.progress,
+    this.busy = false,
+    this.onPressed,
+  });
+
+  /// A share done, drawn as a ring.
+  final double? progress;
+
+  /// A ring without a share (being prepared).
+  final bool busy;
+
+  final IconData icon;
+
+  /// The icon while [selected] is true.
+  final IconData? selectedIcon;
+  final String label;
+
+  /// Null: not a toggle.
+  final bool? selected;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final size = d.isTv ? 54.0 : 44.0;
+    final on = selected ?? false;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: KFocusable(
+        onActivate: onPressed,
+        focusScale: d.focusScaleButton,
+        radius: 999,
+        light: false,
+        selected: selected,
+        semanticLabel: label,
+        builder: (context, focused) {
+          final bg = focused
+              ? KColors.focusFill
+              : KColors.onArt.withValues(alpha: .12);
+          final fg = focused ? KColors.focusLabel : KColors.onArt;
+          return AnimatedContainer(
+            duration: KMotion.focus,
+            width: size,
+            height: size,
+            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+            child: ExcludeSemantics(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (progress != null || busy)
+                    Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: SizedBox.expand(
+                        child: CircularProgressIndicator(
+                          key: const ValueKey('detail-round-progress'),
+                          value: busy ? null : progress,
+                          strokeWidth: 2.5,
+                          color: fg,
+                          backgroundColor: fg.withValues(alpha: .18),
+                        ),
+                      ),
+                    ),
+                  Icon(
+                    on ? (selectedIcon ?? icon) : icon,
+                    color: fg,
+                    size: (progress != null || busy)
+                        ? d.type.callout + 2
+                        : d.type.callout + 8,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The «•••» button: opens [sections] as the glass menu under itself.
+class DetailMoreButton extends StatelessWidget {
+  const DetailMoreButton({
+    super.key = detailMoreKey,
+    required this.title,
+    required this.sections,
+  });
+
+  /// The page's title, for the menu's name («Действия: …»).
+  final String title;
+
+  /// Built when the menu opens, so entries show the state of that moment.
+  final List<DetailMenuSection> Function() sections;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return Builder(
+      builder: (context) => DetailRoundButton(
+        icon: Icons.more_horiz_rounded,
+        label: l.detailMenuMore,
+        onPressed: () => unawaited(
+          showDetailMenu(
+            context,
+            label: l.commonCardMenuLabel(title),
+            anchor: _boxOf(context),
+            sections: sections(),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «Скачать» as a round button of the movie page (NET-019; the Apple TV
+/// app's download button): the icon follows the copy, a ring shows its
+/// share while it downloads; the label (tooltip, screen readers) says
+/// «В очереди», «Загрузка 45 %», «Загружено». Nothing for a local file or
+/// without the core.
+class OfflineRoundButton extends StatelessWidget {
+  const OfflineRoundButton({
+    super.key = const ValueKey('offline-button'),
+    required this.item,
+    this.versions = const [],
+  });
+
+  final LibraryItem item;
+  final List<MediaVersion> versions;
+
+  @override
+  Widget build(BuildContext context) {
+    final offline = Services.of(context).offline;
+    if (offline == null || !offlineCapable(item)) {
+      return const SizedBox.shrink();
+    }
+    return ListenableBuilder(
+      listenable: offline,
+      builder: (context, _) {
+        final (icon, label) = offlineItemLook(context, offline, item);
+        final d = offline.stateOf(item.id);
+        final running = d?.state == OfflineState.running;
+        return DetailRoundButton(
+          icon: icon,
+          label: label,
+          selected: d?.state == OfflineState.done,
+          progress: running ? (d!.progress ?? 0) : null,
+          busy: running && d!.preparing != null,
+          onPressed: () =>
+              offlineItemAction(context, offline, item, versions: versions),
+        );
+      },
+    );
+  }
+}
+
+/// The entry of the movie's download in the «•••» menu while there is a
+/// copy (queued, downloading, paused, waiting, failed, done): its state in
+/// words as the note (OFF-13), so it reads on a TV too, where the round
+/// button has no tooltip. Null without a copy, for a local file or
+/// without the core.
+DetailMenuEntry? offlineMenuEntry(
+  BuildContext context,
+  LibraryItem item, {
+  List<MediaVersion> versions = const [],
+}) {
+  final offline = Services.read(context).offline;
+  if (offline == null || !offlineCapable(item)) return null;
+  final d = offline.stateOf(item.id);
+  if (d == null || d.state == OfflineState.cancelled) return null;
+  final (icon, note) = offlineItemLook(context, offline, item);
+  return DetailMenuEntry(
+    key: const ValueKey('detail-menu-download'),
+    icon: icon,
+    label: context.l10n.offlineDownload,
+    note: note,
+    onPick: () => offlineItemAction(context, offline, item, versions: versions),
+  );
+}
+
+/// Picks where to cast (the only device, else the picker) and runs
+/// [onPick] with it; [anchor] places the picker.
+Future<void> pickCastAndRun(
+  BuildContext context,
+  Rect? anchor,
+  Future<void> Function(CastDevice device, Rect? anchor) onPick,
+) async {
+  final c = CastController.instance;
+  final device = c.session == null && c.devices.length == 1
+      ? c.devices.single
+      : await pickCastDevice(context, c);
+  if (device != null) await onPick(device, anchor);
+}
+
+/// «На телевизор» as a round button of the row (PLAY-012), while a cast
+/// device is found.
+class CastRoundButton extends StatelessWidget {
+  const CastRoundButton({super.key, required this.onPick});
+
+  final Future<void> Function(CastDevice device, Rect? anchor) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CastController.instance;
+    return Builder(
+      builder: (context) => DetailRoundButton(
+        key: const ValueKey('detail-cast'),
+        icon: c.session != null
+            ? Icons.cast_connected_rounded
+            : Icons.cast_rounded,
+        label: context.l10n.castDetailButton,
+        onPressed: () => pickCastAndRun(context, anchorOf(context), onPick),
+      ),
+    );
+  }
+}
+
+/// «На телевизор» as an entry of the «•••» menu: on a phone, where the
+/// row has no room for it.
+DetailMenuEntry castMenuEntry(
+  BuildContext context,
+  Future<void> Function(CastDevice device, Rect? anchor) onPick,
+) {
+  final c = CastController.instance;
+  return DetailMenuEntry(
+    key: const ValueKey('detail-menu-cast'),
+    icon: c.session != null ? Icons.cast_connected_rounded : Icons.cast_rounded,
+    label: context.l10n.castDetailButton,
+    onPick: () => pickCastAndRun(context, null, onPick),
+  );
+}
+
+/// The row of a page's buttons: [primary] first, then the pill buttons of
+/// [secondary] («Трейлер»), then the round ones of [round] («•••» last).
+/// One row on a tablet, a computer and a TV (it wraps only when the window
+/// is too narrow). On a phone [primary] takes the whole width and the
+/// rest is one row under it (DSN-038: not two uneven rows); pass the
+/// primary button with `expand: d.isPhone`.
+class DetailActionRow extends StatelessWidget {
+  const DetailActionRow({
+    super.key,
+    required this.primary,
+    this.secondary = const [],
+    this.round = const [],
+  });
+
+  final Widget? primary;
+  final List<Widget> secondary;
+  final List<Widget> round;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = KDensity.of(context);
+    final gap = d.isPhone ? 10.0 : 12.0;
+    if (d.isPhone) {
+      return Column(
+        key: const ValueKey('detail-actions'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (primary case final p?) ...[p, SizedBox(height: gap + 4)],
+          Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [...secondary, ...round],
+          ),
+        ],
+      );
+    }
+    return Wrap(
+      key: const ValueKey('detail-actions'),
+      spacing: gap,
+      runSpacing: gap,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [?primary, ...secondary, ...round],
+    );
+  }
+}

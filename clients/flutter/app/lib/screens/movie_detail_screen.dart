@@ -2,10 +2,11 @@
 //
 // Movie Detail (UI-009, 01 §2.2): a full-bleed backdrop with a scrim, the
 // clearlogo (else the title), metadata, technical badges, external ratings,
-// Play/Resume with the version picker (LIB-010), trailer, favorite,
-// "Download" for offline (NET-019), then
-// cast and crew, extras, the collection and the technical information of
-// the file. Initial focus is on Play/Resume.
+// one row of buttons (DSN-038): Play/Resume, trailer, round «favorite»,
+// «watched», "Download" for offline (NET-019), «cast» and «•••» with «from
+// the beginning», the watched mark, «fix the match» and «delete»; then cast and
+// crew, extras, the collection and the technical information of the file.
+// Initial focus is on Play/Resume.
 //
 // Details come from libraries that implement [LibraryDetails] (the Rust
 // core and the demo library); with the v0 library the page shows what the
@@ -14,7 +15,10 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pa_library/pa_library.dart' show watchMarksOf;
 
+import '../cast/cast_controller.dart';
+import '../cast/cast_platform.dart' show CastDevice;
 import '../cast/cast_play.dart';
 import '../cast/cast_ui.dart';
 import '../integration/library.dart';
@@ -29,9 +33,11 @@ import '../trailers/trailer_controller.dart';
 import '../widgets/expandable_text.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
+import 'detail_actions.dart';
 import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
 import 'fix_match_dialog.dart';
+import 'library_item_menu.dart' show markUnwatched, markWatched;
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
 import 'playback.dart';
@@ -54,7 +60,9 @@ class MovieDetailScreen extends StatefulWidget {
 }
 
 class _MovieDetailScreenState extends State<MovieDetailScreen> {
-  Stream<List<(LibraryItem, Progress)>>? _cw;
+  /// The film's progress in «Continue watching»; each change of it (the
+  /// player, a card menu, Trakt, Jellyfin, sync) also re-reads [_watched].
+  Stream<Progress?>? _cw;
   LibraryItem get _item => widget.item;
   ItemDetails _details = ItemDetails.empty;
 
@@ -62,6 +70,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   List<MediaExtra> _discExtras = const [];
   List<MediaVersion> _versions = const [];
   bool? _favorite;
+
+  /// DSN-038: the round «Просмотрено»; null until read. Follows the
+  /// library: re-read whenever [_cw] fires, set at once by its button.
+  bool? _watched;
 
   /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
   bool _deletable = false;
@@ -79,7 +91,15 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_cw != null) return;
-    _cw = Services.of(context).library.continueWatching();
+    final library = Services.of(context).library;
+    _cw = library.continueWatching().asyncMap((cw) async {
+      Progress? progress;
+      for (final (i, p) in cw) {
+        if (i.id == _item.id) progress = p;
+      }
+      _watched = await _readWatched(library) ?? _watched;
+      return progress;
+    });
     unawaited(_load());
     unawaited(_trailer.load(context));
   }
@@ -155,8 +175,50 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
 
   Future<void> _toggleFavorite(LibraryLists lists) async {
     final on = !(_favorite ?? false);
-    await setFavorite(context, lists, _item, on);
-    if (mounted) setState(() => _favorite = on);
+    final ok = await runDetailAction(
+      context,
+      'Favorite of ${_item.id}', // l10n-ignore
+      () => setFavorite(context, lists, _item, on),
+    );
+    if (ok && mounted) setState(() => _favorite = on);
+  }
+
+  /// Whether the film is watched now; null when it can't be read.
+  Future<bool?> _readWatched(Library library) async {
+    try {
+      return (await library.progress(_item.id))?.watched ?? false;
+    } catch (e) {
+      debugPrint('Progress of ${_item.id} not read: $e');
+      return null;
+    }
+  }
+
+  /// DSN-038: «Просмотрено» on and off. Off needs a library that clears
+  /// marks (not the v0 one). A failure shows the usual snack.
+  Future<void> _toggleWatched() async {
+    final services = Services.read(context);
+    final on = !(_watched ?? false);
+    final marks = watchMarksOf(services.library);
+    if (!on && marks == null) return;
+    final ok = await runDetailAction(
+      context,
+      'Watched mark of ${_item.id}', // l10n-ignore
+      () => on
+          ? markWatched(
+              services.library,
+              _item,
+              server: services.jellyfin,
+              trakt: services.trakt,
+            )
+          : markUnwatched(
+              services.library,
+              marks!,
+              _item,
+              server: services.jellyfin,
+              trakt: services.trakt,
+            ),
+    );
+    if (ok && mounted) setState(() => _watched = on);
   }
 
   void _openCollectionItem(LibraryItem item) {
@@ -167,15 +229,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<(LibraryItem, Progress)>>(
+    return StreamBuilder<Progress?>(
       stream: _cw,
-      builder: (context, snap) {
-        Progress? progress;
-        for (final (i, p) in snap.data ?? const <(LibraryItem, Progress)>[]) {
-          if (i.id == _item.id) progress = p;
-        }
-        return _page(context, progress);
-      },
+      builder: (context, snap) => _page(context, snap.data),
     );
   }
 
@@ -202,59 +258,114 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     ].where((s) => s.isNotEmpty).toList();
     final badges = techBadges(details.tech, _defaultVersion);
 
-    final actions = <Widget>[
-      KButton(
-        key: detailPlayKey,
-        autofocus: !d.isPhone,
-        primary: true,
-        icon: Icons.play_arrow_rounded,
-        label: progress != null
-            ? l.detailResumeAt(formatTimecode(progress.positionMs))
-            : l.commonPlay,
-        onPressed: () => playVideo(
-          context,
-          item,
-          startPositionMs: progress?.positionMs ?? 0,
+    final watched = _watched;
+    final canUnmark = watchMarksOf(Services.of(context).library) != null;
+    void fixMatch() => showFixMatchDialog(context, item).then((_) {
+      if (mounted) setState(() {});
+    });
+    // PLAY-012: «На телевизор» — a round button, on a phone an entry of
+    // «•••» (no room in the row).
+    Future<void> castTo(CastDevice device, Rect? anchor) => castItem(
+      context,
+      item,
+      device,
+      startPositionMs: progress?.positionMs ?? 0,
+      anchor: anchor,
+    );
+    // DSN-038: the «•••» menu, read when it opens.
+    List<DetailMenuSection> menu() => [
+      DetailMenuSection(title: l.detailMenuSectionWatch, [
+        if (progress != null)
+          DetailMenuEntry(
+            key: detailStartOverKey,
+            icon: Icons.replay,
+            label: l.detailFromBeginning,
+            onPick: () => playVideo(context, item, fromStart: true),
+          ),
+        // NET-019: the copy's state in words (a TV has no tooltips).
+        ?offlineMenuEntry(context, item, versions: _versions),
+        if (d.isPhone && CastController.instance.hasDevices)
+          castMenuEntry(context, castTo),
+      ]),
+      DetailMenuSection(title: l.detailMenuSectionLibrary, [
+        DetailMenuEntry(
+          key: detailFixMatchKey,
+          icon: Icons.manage_search,
+          label: l.commonFixMatch,
+          onPick: fixMatch,
         ),
-        // NET-013: a server item can be transcoded on the server.
-        onLongPress: () => playWithServerTranscode(
-          context,
-          item,
-          startPositionMs: progress?.positionMs ?? 0,
-        ),
+        if (watched != null && (!watched || canUnmark))
+          DetailMenuEntry(
+            key: detailMenuWatchedKey,
+            icon: watched ? Icons.remove_done : Icons.check_circle_outline,
+            label: watched
+                ? l.libraryMenuMarkUnwatched
+                : l.libraryMenuMarkWatched,
+            onPick: _toggleWatched,
+          ),
+      ]),
+      DetailMenuSection([
+        if (_deletable)
+          DetailMenuEntry(
+            key: detailDeleteKey,
+            icon: Icons.delete_forever_outlined,
+            label: l.libraryDeleteAction,
+            destructive: true,
+            onPick: _delete,
+          ),
+      ]),
+    ];
+
+    final play = KButton(
+      key: detailPlayKey,
+      autofocus: !d.isPhone,
+      primary: true,
+      expand: d.isPhone,
+      icon: Icons.play_arrow_rounded,
+      label: progress != null
+          ? l.detailResumeAt(formatTimecode(progress.positionMs))
+          : l.commonPlay,
+      onPressed: () =>
+          playVideo(context, item, startPositionMs: progress?.positionMs ?? 0),
+      // NET-013: a server item can be transcoded on the server.
+      onLongPress: () => playWithServerTranscode(
+        context,
+        item,
+        startPositionMs: progress?.positionMs ?? 0,
       ),
-      if (progress != null)
-        KButton(
-          icon: Icons.replay,
-          label: l.detailFromBeginning,
-          onPressed: () => playVideo(context, item, fromStart: true),
-        ),
-      ?trailerButton(context, _trailer),
+    );
+    List<Widget> round({Widget? cast}) => [
       if (lists != null && _favorite != null)
-        KButton(
-          key: const ValueKey('detail-favorite'),
-          icon: _favorite! ? Icons.favorite : Icons.favorite_border,
+        DetailRoundButton(
+          key: detailFavoriteKey,
+          icon: Icons.favorite_border_rounded,
+          selectedIcon: Icons.favorite_rounded,
+          selected: _favorite,
           label: _favorite! ? l.detailFavoriteOn : l.detailFavorite,
           onPressed: () => _toggleFavorite(lists),
         ),
-      // NET-019: a copy on the device; hidden for local files.
-      if (Services.of(context).offline != null && offlineCapable(item))
-        OfflineButton(item: item, versions: _versions),
-      KButton(
-        icon: Icons.manage_search,
-        label: l.commonFixMatch,
-        onPressed: () => showFixMatchDialog(context, item).then((_) {
-          if (mounted) setState(() {});
-        }),
-      ),
-      if (_deletable)
-        KButton(
-          key: detailDeleteKey,
-          icon: Icons.delete_forever_outlined,
-          label: l.libraryDeleteAction,
-          onPressed: _delete,
+      // Stays in the row once watched even where marks can't be cleared
+      // (v0): a TV remote's focus is never left on a button that is gone.
+      if (watched != null)
+        DetailRoundButton(
+          key: detailWatchedKey,
+          icon: Icons.check_circle_outline_rounded,
+          selectedIcon: Icons.check_circle_rounded,
+          selected: watched,
+          label: !watched
+              ? l.libraryMenuMarkWatched
+              : canUnmark
+              ? l.libraryMenuMarkUnwatched
+              : l.detailWatched,
+          onPressed: !watched || canUnmark ? _toggleWatched : null,
         ),
+      // NET-019: a copy on the device; not for local files.
+      if (Services.of(context).offline != null && offlineCapable(item))
+        OfflineRoundButton(item: item, versions: _versions),
+      ?cast,
+      DetailMoreButton(title: item.title, sections: menu),
     ];
+    final secondary = [?trailerButton(context, _trailer)];
 
     final resumeLine = progress == null
         ? null
@@ -304,24 +415,20 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             child: FocusTraversalGroup(
               // PLAY-012: «На телевизор» while a cast device is found.
               child: d.isTv
-                  ? Wrap(spacing: 12, runSpacing: 12, children: actions)
+                  ? DetailActionRow(
+                      primary: play,
+                      secondary: secondary,
+                      round: round(),
+                    )
                   : CastWatch(
-                      builder: (context, cast) => Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          ...actions,
-                          if (cast.hasDevices)
-                            CastActionButton(
-                              onPick: (device, anchor) => castItem(
-                                context,
-                                item,
-                                device,
-                                startPositionMs: progress?.positionMs ?? 0,
-                                anchor: anchor,
-                              ),
-                            ),
-                        ],
+                      builder: (context, c) => DetailActionRow(
+                        primary: play,
+                        secondary: secondary,
+                        round: round(
+                          cast: c.hasDevices && !d.isPhone
+                              ? CastRoundButton(onPick: castTo)
+                              : null,
+                        ),
                       ),
                     ),
             ),
