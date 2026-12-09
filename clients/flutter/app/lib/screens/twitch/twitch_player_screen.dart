@@ -800,6 +800,9 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
         return;
       }
       final (vod, started) = found;
+      // DSN-033: Home's Continue card of this VOD keeps its title,
+      // channel and thumbnail.
+      unawaited(_services.twitch.rememberVod(vod));
       final stream = await widget.source.resolve(
         TwitchPlayTarget.vod(vod.id, login: login),
       );

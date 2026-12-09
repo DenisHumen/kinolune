@@ -406,6 +406,22 @@ Future<void> capture(WidgetTester tester, String name) async {
   file.writeAsBytesSync(bytes!);
 }
 
+/// The scroll views of the page, without the one of the desktop sidebar
+/// (DSN-035: its sections scroll in short windows): `.first` is the page's
+/// own list where `find.byType(Scrollable).first` would be the sidebar.
+Finder pageScrollables() => find.byElementPredicate((e) {
+  if (e.widget is! Scrollable) return false;
+  var inSidebar = false;
+  e.visitAncestorElements((a) {
+    if (a.widget.key == const ValueKey('nav-sidebar-panel')) {
+      inSidebar = true;
+      return false;
+    }
+    return true;
+  });
+  return !inSidebar;
+}, description: 'Scrollable of the page');
+
 /// Scrolls Home down until [finder] is on screen (UI-007: rows below the
 /// Continue and Up Next rows start below the fold).
 Future<void> scrollHomeTo(WidgetTester tester, Finder finder) async {

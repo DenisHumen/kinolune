@@ -156,6 +156,10 @@ void main() {
     await settle(t);
     expect(services.subtitleSettings.value.useSystemStyle, isFalse);
 
+    // DSN-035: the wider page makes the preview taller, the size row can
+    // start below the fold.
+    await t.ensureVisible(find.byKey(const ValueKey('subtitles-size-4')));
+    await settle(t, 4);
     await t.tap(find.byKey(const ValueKey('subtitles-size-4'))); // 150 %
     await settle(t);
     await t.ensureVisible(find.byKey(const ValueKey('subtitles-font-2')));

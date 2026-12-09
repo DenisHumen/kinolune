@@ -56,6 +56,10 @@ abstract class Preferences {
   /// [settingsAdvancedGroups] (ADR-0232): 'true' opens every group.
   static const settingsAdvanced = 'settings_advanced';
 
+  /// 'true' shrinks the desktop and tablet sidebar to icons (DSN-035);
+  /// absent = the full sidebar. Kept per device, not synced.
+  static const sidebarCollapsed = 'sidebar_collapsed';
+
   /// Settings groups whose «Дополнительно» is open (ADR-0232): their
   /// `SettingsGroup` names, comma-separated; absent = none.
   static const settingsAdvancedGroups = 'settings_advanced_groups';
@@ -207,6 +211,13 @@ abstract class Preferences {
   /// section (JSON list of strings, this device only).
   static const twitchBrowseLanguage = 'twitch_browse_language';
   static const twitchRecentSearches = 'twitch_recent_searches';
+
+  /// DSN-033: what Home's «Продолжить просмотр» shows of a played VOD —
+  /// title, channel, avatar, thumbnail, category, air date (JSON map by
+  /// video id, the most recent 40, this device only). The core cache
+  /// knows only VODs Helix listed; one played without a sign-in or by a
+  /// link would show an empty card otherwise.
+  static const twitchVodMeta = 'twitch_vod_meta';
 
   /// Offline downloads (NET-019): Wi-Fi only (`false` = also over mobile
   /// data; on by default).
