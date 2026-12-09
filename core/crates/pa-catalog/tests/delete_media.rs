@@ -5,12 +5,12 @@
 //! it. Folder rules in detail: `pa_vfs::write_contract::delete_media`.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use pa_catalog::{Catalog, ItemRef};
+use pa_catalog::{Catalog, Connector, Error, ItemRef, Source};
 use pa_scanner::CancelToken;
-use pa_vfs::LocalFs;
-use pa_vfs::files;
 use pa_vfs::media_delete::Reason;
+use pa_vfs::{ByteSource, DirEntry, LocalFs, Metadata, Vfs, VfsPath, files};
 
 fn media(root: &Path, rel: &str, seed: u8) {
     let path = root.join(rel);
@@ -84,6 +84,9 @@ fn films_episodes_and_shows_leave_the_source_and_the_library() {
     // A film next to others: the file and its subtitles, the folder stays.
     let beta = cat.movies().unwrap();
     let beta = beta.iter().find(|m| m.title == "Beta Film").unwrap();
+    let plan = cat.plan_delete(&[id(beta)]).unwrap();
+    // The film and its subtitles, in bytes.
+    assert_eq!(plan[0].plan.size(), 150_001);
     let r = cat.delete_items(&[id(beta)], true).unwrap();
     assert_eq!((r.entries, r.removed), (2, 1), "{r:?}");
     assert!(root.join("Movies").is_dir());
@@ -133,4 +136,74 @@ fn films_episodes_and_shows_leave_the_source_and_the_library() {
             .count(),
         0
     );
+}
+
+/// [`LocalFs`] without the write side: a share this account may only read.
+#[derive(Debug)]
+struct ReadOnly(LocalFs);
+
+impl Vfs for ReadOnly {
+    fn list(&self, dir: &VfsPath) -> pa_vfs::Result<Vec<DirEntry>> {
+        self.0.list(dir)
+    }
+    fn stat(&self, path: &VfsPath) -> pa_vfs::Result<Metadata> {
+        self.0.stat(path)
+    }
+    fn open(&self, path: &VfsPath) -> pa_vfs::Result<Box<dyn ByteSource>> {
+        self.0.open(path)
+    }
+}
+
+/// Local folders; the source named "NAS" is read-only.
+#[derive(Debug)]
+struct NasReadOnly;
+
+impl Connector for NasReadOnly {
+    fn connect(&self, source: &Source) -> Result<Arc<dyn Vfs>, Error> {
+        let fs = LocalFs::new(source.local_root.as_ref().unwrap())?;
+        if source.name == "NAS" {
+            Ok(Arc::new(ReadOnly(fs)))
+        } else {
+            Ok(Arc::new(fs))
+        }
+    }
+}
+
+/// Items on a writable folder and a read-only share (an album split
+/// between a laptop and a NAS): the delete fails before anything goes from
+/// either of them, and the library keeps both.
+#[test]
+fn a_read_only_source_stops_the_delete_before_any_source_is_touched() {
+    let dir = tempfile::tempdir().unwrap();
+    let laptop = dir.path().join("laptop");
+    let nas = dir.path().join("nas");
+    media(&laptop, "Movies/Alpha Film 2001.mkv", 1);
+    small(&laptop, "Movies/Alpha Film 2001.srt");
+    media(&nas, "Movies/Beta Film 2002.mkv", 2);
+
+    let cat = Catalog::open(dir.path().join("db/library.db")).unwrap();
+    cat.set_connector(Arc::new(NasReadOnly));
+    // The writable source first: its files would go first.
+    cat.add_source(None, "local", "Laptop", laptop.to_str().unwrap(), None)
+        .unwrap();
+    cat.add_source(None, "local", "NAS", nas.to_str().unwrap(), None)
+        .unwrap();
+    cat.scan(None, &CancelToken::new(), &mut |_| {}).unwrap();
+    assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"]);
+
+    let both: Vec<ItemRef> = cat.movies().unwrap().iter().map(id).collect();
+    // The plan spans both sources and reads fine.
+    assert_eq!(cat.plan_delete(&both).unwrap().len(), 2);
+    for permanent in [false, true] {
+        assert!(cat.delete_items(&both, permanent).is_err());
+        assert!(laptop.join("Movies/Alpha Film 2001.mkv").is_file());
+        assert!(laptop.join("Movies/Alpha Film 2001.srt").is_file());
+        assert!(nas.join("Movies/Beta Film 2002.mkv").is_file());
+        assert!(
+            files::list_trash(&LocalFs::new(&laptop).unwrap())
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"]);
+    }
 }

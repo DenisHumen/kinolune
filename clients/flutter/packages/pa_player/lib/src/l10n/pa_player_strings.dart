@@ -96,6 +96,9 @@ class PaPlayerStrings {
     required this.skipIntro,
     required this.skipRecap,
     required this.skipCredits,
+    required this.skipOpening,
+    required this.skipEnding,
+    required this.nextEpisode,
     required this.statistics,
     required this.showStatistics,
     required this.exportStats,
@@ -317,6 +320,16 @@ class PaPlayerStrings {
   final String skipRecap;
 
   final String skipCredits;
+
+  /// The skip button in an anime's opening (BUG-084).
+  final String skipOpening;
+
+  /// The skip button in an anime's ending (BUG-084).
+  final String skipEnding;
+
+  /// The Up Next card's play button during the credits: the next episode
+  /// right now (BUG-084).
+  final String nextEpisode;
 
   /// Stats overlay title.
   final String statistics;
@@ -544,6 +557,9 @@ class PaPlayerStrings {
     skipIntro: 'Skip Intro',
     skipRecap: 'Skip Recap',
     skipCredits: 'Skip Credits',
+    skipOpening: 'Skip Opening',
+    skipEnding: 'Skip Ending',
+    nextEpisode: 'Next Episode',
     statistics: 'Statistics',
     showStatistics: 'Show statistics',
     exportStats: 'Save playback report',
@@ -663,6 +679,9 @@ class PaPlayerStrings {
     skipIntro: 'Пропустить заставку',
     skipRecap: 'Пропустить пересказ',
     skipCredits: 'Пропустить титры',
+    skipOpening: 'Пропустить опенинг',
+    skipEnding: 'Пропустить эндинг',
+    nextEpisode: 'Следующая серия',
     statistics: 'Статистика',
     showStatistics: 'Показывать статистику',
     exportStats: 'Сохранить отчёт о воспроизведении',
@@ -856,6 +875,9 @@ class PaPlayerStrings {
     skipIntro: 'Пропустити заставку',
     skipRecap: 'Пропустити переказ',
     skipCredits: 'Пропустити титри',
+    skipOpening: 'Пропустити опенінг',
+    skipEnding: 'Пропустити ендінг',
+    nextEpisode: 'Наступна серія',
     statistics: 'Статистика',
     showStatistics: 'Показувати статистику',
     exportStats: 'Зберегти звіт про відтворення',

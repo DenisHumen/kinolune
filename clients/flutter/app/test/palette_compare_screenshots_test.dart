@@ -2,7 +2,7 @@
 //
 // DSN-036: the same screens in every palette of design/tokens/palettes — №12
 // «Бордо и графит» (the default) and «Графит и серебро» — for the owner to
-// compare: Home, a show page, Settings and the player on a phone (390×844),
+// compare: Home, the Shows grid, a show page, Settings and the player on a phone (390×844),
 // a desktop (1440×900) and a TV (960×540 logical, 1920×1080 pixels). Only
 // the demo library. The palette is picked the way the hidden «Палитра
 // (сравнение)» row does it (AppServices.setDesignPalette). The images go to
@@ -71,6 +71,15 @@ void main() {
           await pressKey(t, LogicalKeyboardKey.arrowDown);
         }
         await capture(t, '$palette/home-$name');
+        await t.pumpWidget(const SizedBox());
+        await settle(t, 2);
+      });
+
+      // The Shows grid: unwatched counts, «Новое» and watch marks on the
+      // accent fill.
+      testWidgets('$palette: library, $name', skip: _skip, (t) async {
+        await open(t, Section.shows);
+        await capture(t, '$palette/library-$name');
         await t.pumpWidget(const SizedBox());
         await settle(t, 2);
       });

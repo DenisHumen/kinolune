@@ -3,12 +3,21 @@
 // «Оформление» (DSN-030): «Уменьшить прозрачность» — liquid glass becomes
 // opaque panels without blur and the drifting light under pages goes out,
 // on every screen at once (app.dart passes it to PaGlassSettings). The
-// system high-contrast flag does the same without this switch.
+// system high-contrast flag does the same without this setting.
+// DSN-031 (ADR-0232 №5): three values — «Как в системе» (default: the
+// system «reduce transparency» flag on iOS, iPadOS, macOS and Windows; off
+// on Android and Linux), «Вкл», «Выкл».
+// «Приглушать просмотренное» (UI-068): cards of watched titles are a little
+// greyer until focused (widgets/watched_dim.dart); on by default.
+
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/l10n.dart';
+import '../platform/system_transparency.dart';
 import '../services/app_services.dart';
+import '../services/settings_group.dart';
 import '../widgets/settings_tiles.dart';
 import 'palette_settings.dart';
 
@@ -25,22 +34,46 @@ class AppearanceSettingsSection extends StatelessWidget {
       title: l.settingsAppearanceTitle,
       subtitle: l.settingsAppearanceSubtitle,
       children: [
+        ValueListenableBuilder<ReduceTransparencyMode>(
+          valueListenable: services.reduceTransparencyMode,
+          builder: (context, mode, _) =>
+              SettingsChoiceTile<ReduceTransparencyMode>(
+                // Options: `settings-reduce-transparency-<0|1|2>` (system,
+                // on, off).
+                key: const ValueKey('settings-reduce-transparency'),
+                icon: Icons.opacity_rounded,
+                title: l.settingsReduceTransparency,
+                hint: l.settingsReduceTransparencySubtitle,
+                value: mode,
+                options: ReduceTransparencyMode.values,
+                label: (m) => switch (m) {
+                  ReduceTransparencyMode.system =>
+                    l.settingsReduceTransparencySystem,
+                  ReduceTransparencyMode.on => l.settingsReduceTransparencyOn,
+                  ReduceTransparencyMode.off => l.settingsReduceTransparencyOff,
+                },
+                onChanged: (m) =>
+                    unawaited(services.setReduceTransparencyMode(m)),
+              ),
+        ),
         ValueListenableBuilder<bool>(
-          valueListenable: services.reduceTransparency,
+          valueListenable: services.dimWatched,
           builder: (context, on, _) => SettingsSwitchTile(
-            key: const ValueKey('settings-reduce-transparency'),
-            icon: Icons.opacity_rounded,
-            title: l.settingsReduceTransparency,
-            subtitle: l.settingsReduceTransparencySubtitle,
+            key: const ValueKey('settings-dim-watched'),
+            icon: Icons.visibility_outlined,
+            title: l.settingsDimWatched,
+            subtitle: l.settingsDimWatchedSubtitle,
             value: on,
-            onChanged: services.setReduceTransparency,
+            onChanged: services.setDimWatched,
           ),
         ),
-        // DSN-036: palettes side by side, only with the advanced settings.
-        ValueListenableBuilder<bool>(
-          valueListenable: services.showAdvancedSettings,
-          builder: (context, advanced, _) =>
-              advanced ? const PaletteCompareTile() : const SizedBox.shrink(),
+        // DSN-036: palettes side by side, only with «Дополнительно» of the
+        // «Язык и интерфейс» group open (DSN-029, ADR-0232).
+        ValueListenableBuilder<Set<SettingsGroup>>(
+          valueListenable: services.advancedSettingsGroups,
+          builder: (context, open, _) => open.contains(SettingsGroup.interface)
+              ? const PaletteCompareTile()
+              : const SizedBox.shrink(),
         ),
       ],
     );

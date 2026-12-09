@@ -5,11 +5,15 @@
 // once, keeps the choice, and «по умолчанию» goes back to the default one.
 // The default palette itself does not change.
 
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
+import 'package:kinolune/services/settings_group.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/theme/kinolune_theme.dart';
+import 'package:kinolune/widgets/watched_art.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaPalette;
 import 'package:pa_player/pa_player.dart' as player show PaTokens;
@@ -47,7 +51,12 @@ void main() {
       await settle(t, 2);
       expect(find.byKey(_tile), findsNothing, reason: 'hidden by default');
 
-      await s.setShowAdvancedSettings(true);
+      // DSN-029: only «Дополнительно» of this group shows it.
+      await s.setAdvancedSettings(SettingsGroup.playback, true);
+      await settle(t, 2);
+      expect(find.byKey(_tile), findsNothing, reason: 'another group');
+
+      await s.setAdvancedSettings(SettingsGroup.interface, true);
       await settle(t, 2);
       await t.scrollUntilVisible(
         find.byKey(_tile),
@@ -87,6 +96,36 @@ void main() {
       expect(KColors.palette, PaPalette.bordeauxGraphite);
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
+    });
+  }
+
+  // Badges on the accent fill take the palette's label on the accent: white
+  // on the burgundy one, graphite on the silver one (light accent).
+  for (final palette in [PaPalette.bordeauxGraphite, PaPalette.graphiteSilver]) {
+    testWidgets('badges on the accent use the on-accent label '
+        '(${palette == PaPalette.graphiteSilver ? 'silver' : 'burgundy'})', (
+      t,
+    ) async {
+      KColors.palette = palette;
+      await t.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            children: [
+              EpisodesLeftMark(count: 3),
+              WatchMark(state: WatchArt.watched),
+            ],
+          ),
+        ),
+      );
+      final text = t.widget<Text>(find.text('3'));
+      expect(text.style?.color, KColors.onAccent);
+      final icon = t.widget<Icon>(find.byIcon(Icons.check_rounded));
+      expect(icon.color, KColors.onAccent);
+      final a = KColors.accent.computeLuminance();
+      final b = KColors.onAccent.computeLuminance();
+      final ratio = (max(a, b) + .05) / (min(a, b) + .05);
+      expect(ratio, greaterThanOrEqualTo(3), reason: 'readable label');
     });
   }
 

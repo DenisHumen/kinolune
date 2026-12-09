@@ -332,6 +332,9 @@ class _KinoluneAppState extends State<KinoluneApp> {
       // DSN-030: «Уменьшить прозрачность» from Settings → Interface turns
       // the glass opaque and the drifting light off on every screen (the
       // system high-contrast flag does the same inside PaGlassSettings).
+      // DSN-031: by default it follows the system «reduce transparency»
+      // flag (iOS, iPadOS, macOS, Windows), live; AppServices gives the
+      // value in effect.
       return ValueListenableBuilder<bool>(
         valueListenable: _services.reduceTransparency,
         builder: (context, reduceTransparency, _) => PaGlassSettings(

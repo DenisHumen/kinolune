@@ -41,6 +41,14 @@ pub struct DeletionPlan {
     pub entries: Vec<PlannedEntry>,
 }
 
+impl DeletionPlan {
+    /// Bytes the whole plan frees (shown in the confirmation).
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        self.entries.iter().map(|e| e.size).sum()
+    }
+}
+
 /// One entry of a [`DeletionPlan`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedEntry {
@@ -48,6 +56,8 @@ pub struct PlannedEntry {
     pub is_dir: bool,
     /// Why it goes.
     pub reason: Reason,
+    /// Bytes it frees: a file's size, everything a folder holds.
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +113,8 @@ fn is_satellite_of(media: &str, entry: &str, is_dir: bool) -> bool {
 pub fn plan(vfs: &dyn Vfs, media: &[VfsPath], floor: &VfsPath) -> Result<DeletionPlan> {
     let mut gone: BTreeSet<VfsPath> = BTreeSet::new();
     let mut reasons: Vec<(VfsPath, bool, Reason)> = Vec::new();
+    // Sizes of the files seen on the way (folders are summed at the end).
+    let mut sizes: std::collections::BTreeMap<VfsPath, u64> = std::collections::BTreeMap::new();
     let mut dirs: BTreeSet<VfsPath> = BTreeSet::new();
     for path in media {
         if !below(path, floor) || path.components().next() == Some(TRASH_DIR) {
@@ -120,11 +132,15 @@ pub fn plan(vfs: &dyn Vfs, media: &[VfsPath], floor: &VfsPath) -> Result<Deletio
         }
         if gone.insert(path.clone()) {
             reasons.push((path.clone(), false, Reason::Media));
+            sizes.insert(path.clone(), meta.size);
         }
         let dir = path.parent().unwrap_or_default();
         let name = path.file_name().unwrap_or_default();
         for e in vfs.list(&dir)? {
             if is_satellite_of(name, &e.name, e.metadata.is_dir()) && gone.insert(e.path.clone()) {
+                if !e.metadata.is_dir() {
+                    sizes.insert(e.path.clone(), e.metadata.size);
+                }
                 reasons.push((e.path, e.metadata.is_dir(), Reason::Satellite));
             }
         }
@@ -156,15 +172,23 @@ pub fn plan(vfs: &dyn Vfs, media: &[VfsPath], floor: &VfsPath) -> Result<Deletio
         }
         false
     };
-    let mut entries: Vec<PlannedEntry> = reasons
-        .into_iter()
-        .filter(|(p, _, _)| !inside_pruned(p))
-        .map(|(path, is_dir, reason)| PlannedEntry {
+    let mut entries = Vec::new();
+    for (path, is_dir, reason) in reasons {
+        if inside_pruned(&path) {
+            continue;
+        }
+        let size = if is_dir {
+            folder_size(vfs, &path, 0)?
+        } else {
+            sizes.get(&path).copied().unwrap_or(0)
+        };
+        entries.push(PlannedEntry {
             path,
             is_dir,
             reason,
-        })
-        .collect();
+            size,
+        });
+    }
     entries.sort_by(|a, b| {
         b.is_dir
             .cmp(&a.is_dir)
@@ -202,6 +226,23 @@ fn only_accessories(
         }
     }
     Ok(true)
+}
+
+/// Bytes of everything in `dir` (a folder the plan takes whole: satellites
+/// and the media files in it, a trickplay folder).
+fn folder_size(vfs: &dyn Vfs, dir: &VfsPath, depth: usize) -> Result<u64> {
+    if depth > 8 {
+        return Ok(0);
+    }
+    let mut total = 0u64;
+    for e in vfs.list(dir)? {
+        total = total.saturating_add(if e.metadata.is_dir() {
+            folder_size(vfs, &e.path, depth + 1)?
+        } else {
+            e.metadata.size
+        });
+    }
+    Ok(total)
 }
 
 /// `path` is strictly below `floor`.

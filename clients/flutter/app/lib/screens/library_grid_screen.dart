@@ -33,6 +33,7 @@ import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/glass_pill.dart';
 import '../widgets/watched_art.dart';
+import '../widgets/watched_dim.dart' show WatchedDim;
 import 'library_item_menu.dart';
 import 'onboarding_screen.dart' show FindSourcesButton;
 import 'routes.dart';
@@ -541,6 +542,8 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                 }
               : null,
           onContextMenu: (p) => _openMenu(item, p),
+          // UI-068: muted when watched; the grid knows it already.
+          watched: badge?.state == WatchState.watched,
           reviewMark: false,
           // The TV plaque already says what the title is.
           preview: !d.isTv,
@@ -1033,11 +1036,16 @@ class _ListRow extends StatelessWidget {
                 aspectRatio: 2 / 3,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(d.cardRadius / 2),
-                  child: Artwork(
-                    url: item.posterUrl,
-                    seed: item.id,
-                    style: ArtStyle.poster,
-                    title: item.title,
+                  // UI-068: a watched title's poster is muted.
+                  child: WatchedDim(
+                    watched: b?.state == WatchState.watched,
+                    highlighted: focused,
+                    child: Artwork(
+                      url: item.posterUrl,
+                      seed: item.id,
+                      style: ArtStyle.poster,
+                      title: item.title,
+                    ),
                   ),
                 ),
               ),
