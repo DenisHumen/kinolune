@@ -101,7 +101,10 @@ void main() {
 
   // Badges on the accent fill take the palette's label on the accent: white
   // on the burgundy one, graphite on the silver one (light accent).
-  for (final palette in [PaPalette.bordeauxGraphite, PaPalette.graphiteSilver]) {
+  for (final palette in [
+    PaPalette.bordeauxGraphite,
+    PaPalette.graphiteSilver,
+  ]) {
     testWidgets('badges on the accent use the on-accent label '
         '(${palette == PaPalette.graphiteSilver ? 'silver' : 'burgundy'})', (
       t,
