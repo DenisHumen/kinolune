@@ -7,6 +7,7 @@
 //   flutter test test/plus_availability_test.dart
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/endpoints.dart';
 import 'package:kinolune/l10n/l10n.dart';
 import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/plus/plus_availability.dart';
@@ -19,7 +20,7 @@ import 'package:pa_purchases/pa_purchases.dart';
 
 import 'support/test_app.dart';
 
-const _backend = 'https://api.kinolune.com';
+const _backend = KinoluneEndpoints.api;
 
 final _account = find.byKey(const ValueKey('kinolune-plus-account'));
 final _badge = find.byKey(const ValueKey('kinolune-plus-badge'));
