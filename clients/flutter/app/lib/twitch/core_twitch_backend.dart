@@ -76,6 +76,8 @@ class CoreTwitchBackend implements TwitchBackend {
         core.TwitchErrorKind.reauthRequired ||
         core.TwitchErrorKind.loginDenied ||
         core.TwitchErrorKind.loginExpired => TwitchUnavailableReason.signIn,
+        core.TwitchErrorKind.awaitingSync =>
+          TwitchUnavailableReason.awaitingSync,
         core.TwitchErrorKind.network ||
         core.TwitchErrorKind.rateLimited => TwitchUnavailableReason.network,
         _ => TwitchUnavailableReason.other,
@@ -85,6 +87,12 @@ class CoreTwitchBackend implements TwitchBackend {
 
   @override
   bool get canSignIn => _core.canSignIn();
+
+  /// Background work (the Android live check, BUG-108): when this device
+  /// shares its Twitch sign-in with the family, do not spend the shared
+  /// refresh token here; a call that would need it fails with
+  /// [TwitchUnavailableReason.awaitingSync]. Returns whether it is held.
+  bool holdSharedRefresh() => _core.holdSharedRefresh();
 
   @override
   TwitchAccount? get account {

@@ -466,8 +466,12 @@ void main() {
   final flavorSuffix = AppFlavor.isFull ? '_full' : '';
   for (final d in _Device.values) {
     testWidgets('golden: the row and the open menu, ${d.name}', (t) async {
+      resetImageCache();
       final (s, _) = await _services();
       await _open(t, s, d, ShowDetailScreen(show: _show, initialSeason: 1));
+      // The art is decoded for real: loaded from scratch and on screen
+      // before the shot, whatever ran before this test in the file.
+      await loadImages(t);
       await expectLater(
         find.byKey(const ValueKey('detail-actions')),
         matchesGoldenFile(
@@ -475,6 +479,7 @@ void main() {
         ),
       );
       await _openMore(t);
+      await loadImages(t);
       await expectLater(
         find.byKey(screenshotKey),
         matchesGoldenFile(

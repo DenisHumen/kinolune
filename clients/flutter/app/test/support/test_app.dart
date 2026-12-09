@@ -375,6 +375,49 @@ Future<void> settle(WidgetTester tester, [int frames = 12]) async {
   }
 }
 
+/// Empties Flutter's image cache, the pictures still loading included.
+///
+/// The cache lives through every test of a file, and a picture an earlier
+/// test started to load stays «loading» for good once that test's fake
+/// clock is gone: an image of the same key then never shows. Call it at the
+/// start of a golden, before the first pump, then [loadImages].
+void resetImageCache() {
+  PaintingBinding.instance.imageCache
+    ..clear()
+    ..clearLiveImages();
+}
+
+/// Waits until every [Image] on screen has its picture, then pumps.
+///
+/// Pictures (the brand placeholder assets, the blurred copies of
+/// `BlurredArtImage`) are read and decoded for real, outside the fake clock
+/// of a widget test, and Flutter's image cache lives through every test of
+/// a file. Without this a golden shows them or not depending on the tests
+/// that ran before it in the same file and on how busy the machine is
+/// (DSN-038: `detail_actions_test` failed in a CI shard and with `--name`).
+/// Call it before a golden of a screen with art, after [resetImageCache].
+Future<void> loadImages(
+  WidgetTester tester, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  bool pending() => find
+      .byType(Image)
+      .evaluate()
+      .any((e) => (e.findRenderObject() as RenderImage?)?.image == null);
+  final clock = Stopwatch()..start();
+  while (pending() && clock.elapsed < timeout) {
+    // Real time for the file reads and decoders; the pump then runs what
+    // they finished in the test's fake zone (a loaded picture may also lay
+    // out new images: an error builder, a second layer).
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+  }
+  if (pending()) fail('images still loading after $timeout');
+  await settle(tester, 4);
+}
+
 Future<void> pressKey(
   WidgetTester tester,
   LogicalKeyboardKey key, {

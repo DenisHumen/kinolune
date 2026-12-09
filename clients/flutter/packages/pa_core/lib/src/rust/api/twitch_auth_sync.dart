@@ -8,7 +8,7 @@ import 'library.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'twitch.dart';
 
-// These functions are ignored because they are not marked as `pub`: `auth`, `flag`, `mark_active`, `new`, `offer_local`, `record`, `remember`, `rotate`, `rotated_epoch`, `set_flag`, `write_file`
+// These functions are ignored because they are not marked as `pub`: `auth`, `flag`, `mark_active`, `new`, `noted`, `offer_local`, `record`, `remember`, `rotate`, `rotated_epoch`, `set_flag`, `write_file`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Hook`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `latest`, `publish`
 
@@ -91,6 +91,12 @@ class CoreTwitchSharedState {
   /// devices", which revokes the shared sign-in everywhere.
   final bool removedDeviceMaySignIn;
 
+  /// What the last [`CoreTwitchAuthSync::reconcile`] did, for the log
+  /// (BUG-108; ids only, never a token): `adopted`, `kept_newer_local`,
+  /// `republished`, `reloaded_stored`, `forgot`, `rotated`, `offered`,
+  /// `no_family_key`, `off_here`; `None` when nothing happened.
+  final String? note;
+
   const CoreTwitchSharedState({
     this.login,
     required this.signedInHere,
@@ -98,6 +104,7 @@ class CoreTwitchSharedState {
     required this.shared,
     required this.devices,
     required this.removedDeviceMaySignIn,
+    this.note,
   });
 
   @override
@@ -107,7 +114,8 @@ class CoreTwitchSharedState {
       offHere.hashCode ^
       shared.hashCode ^
       devices.hashCode ^
-      removedDeviceMaySignIn.hashCode;
+      removedDeviceMaySignIn.hashCode ^
+      note.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -119,12 +127,14 @@ class CoreTwitchSharedState {
           offHere == other.offHere &&
           shared == other.shared &&
           devices == other.devices &&
-          removedDeviceMaySignIn == other.removedDeviceMaySignIn;
+          removedDeviceMaySignIn == other.removedDeviceMaySignIn &&
+          note == other.note;
 }
 
 /// Error of the family sign-in (no tokens in the message).
 class TwitchAuthSyncError implements FrbException {
-  /// `not_configured` (no Twitch client id), `network`, `twitch`,
+  /// `not_configured` (no Twitch client id), `network`, `awaiting_sync`
+  /// (another device's new pair has not arrived, BUG-108), `twitch`,
   /// `storage`, `sync`.
   final String code;
   final String message;

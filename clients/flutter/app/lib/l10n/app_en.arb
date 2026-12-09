@@ -9051,6 +9051,10 @@
   "@twitchAttribution": {
     "description": "Attribution line at the bottom of the Streams section and channel pages."
   },
+  "twitchAwaitingSync": "Your Twitch sign-in was renewed on another of your devices — waiting for it to arrive here. If you would rather not wait, sign in again.",
+  "@twitchAwaitingSync": {
+    "description": "BUG-108: another family device refreshed the shared Twitch sign-in and its new pair has not reached this device yet; not a network error."
+  },
   "twitchBrowseEmpty": "No categories right now",
   "@twitchBrowseEmpty": {
     "description": "TWI-034: the top list came back empty."
@@ -9540,6 +9544,22 @@
         "example": "some_streamer"
       }
     }
+  },
+  "twitchChatUpgradeAllow": "Allow",
+  "@twitchChatUpgradeAllow": {
+    "description": "BUG-108: confirms the chat upgrade sign-in."
+  },
+  "twitchChatUpgradeBody": "One Twitch sign-in now covers chat too. Yours was made earlier: confirm it once and you can chat on all your devices. This question will not come up again.",
+  "@twitchChatUpgradeBody": {
+    "description": "BUG-108: body of the one-time chat upgrade offer."
+  },
+  "twitchChatUpgradeLater": "Not now",
+  "@twitchChatUpgradeLater": {
+    "description": "BUG-108: dismisses the chat upgrade offer for good."
+  },
+  "twitchChatUpgradeTitle": "Allow chatting?",
+  "@twitchChatUpgradeTitle": {
+    "description": "BUG-108: one-time offer for accounts signed in before one sign-in covered chat."
   },
   "twitchChatUxBadgeBroadcaster": "Streamer",
   "@twitchChatUxBadgeBroadcaster": {
@@ -10566,6 +10586,10 @@
     "description": "TWI-034: recent searches of the Streams section (this device only)."
   },
   "twitchSignIn": "Sign in with Twitch",
+  "twitchSignInAgain": "Sign in again",
+  "@twitchSignInAgain": {
+    "description": "BUG-108: button next to twitchAwaitingSync; starts a new Twitch sign-in."
+  },
   "twitchSignInClipsNote": "Twitch will also ask to let Kinolune make clips.",
   "@twitchSignInClipsNote": {
     "description": "Line in the sign-in dialog opened by the clip button (TWI-040)."

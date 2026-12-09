@@ -28,6 +28,11 @@ abstract class Preferences {
   /// 'true' stops animated emotes in the Twitch chat (TWI-012).
   static const twitchChatPauseAnimations = 'twitch_chat_pause_animations';
 
+  /// 'true' once the chat offered an account signed in without the chat
+  /// permission to allow it (BUG-108): the offer comes once per device,
+  /// whatever the answer.
+  static const twitchChatUpgradeOffered = 'twitch_chat_upgrade_offered';
+
   /// Chat filters and highlights of a profile (TWI-024), JSON of
   /// `ChatSettings`; [profile] is the profile's `syncId` (`default` for the first one).
   static String twitchChatSettings(String profile) =>

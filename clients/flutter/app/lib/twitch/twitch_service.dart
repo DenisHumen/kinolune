@@ -1477,6 +1477,8 @@ class TwitchService extends ChangeNotifier {
         TwitchUnavailableReason.signedOut ||
         TwitchUnavailableReason.signIn => TwitchClipOutcome.signInRequired,
         TwitchUnavailableReason.network => TwitchClipOutcome.network,
+        // The family's renewed sign-in is on its way: try again shortly.
+        TwitchUnavailableReason.awaitingSync => TwitchClipOutcome.failed,
         _ => TwitchClipOutcome.failed,
       });
     }

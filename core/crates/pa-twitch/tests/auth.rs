@@ -152,10 +152,14 @@ async fn device_code_flow_signs_in_and_stores_tokens_per_device() {
         ]
     );
     let bodies = h.bodies();
-    // Public client: id and minimal scopes, never a secret.
+    // Public client: id and scopes, never a secret. BUG-108: the first
+    // sign-in asks for sending chat messages too, so chat needs no second
+    // authorisation.
     assert_eq!(
         bodies[0],
-        format!("client_id={CLIENT_ID}&scopes=user%3Aread%3Afollows%20user%3Aread%3Achat")
+        format!(
+            "client_id={CLIENT_ID}&scopes=user%3Aread%3Afollows%20user%3Aread%3Achat%20user%3Awrite%3Achat"
+        )
     );
     assert!(bodies[1].contains(&format!("device_code={DEVICE_CODE}")));
     assert!(

@@ -19,6 +19,12 @@ enum TwitchUnavailableReason {
 
   /// The sign-in expired or was declined: sign in again.
   signIn,
+
+  /// Another of the user's devices renewed the shared sign-in and its new
+  /// pair has not arrived yet (TWI-045). Not a network error: the app
+  /// says so and offers "Sign in again" (BUG-108). After a short grace
+  /// the core answers [signIn].
+  awaitingSync,
   network,
   other,
 }
