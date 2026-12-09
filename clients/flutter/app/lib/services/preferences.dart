@@ -51,6 +51,10 @@ abstract class Preferences {
   /// only the basic ones.
   static const settingsAdvanced = 'settings_advanced';
 
+  /// 'true' shrinks the desktop and tablet sidebar to icons (DSN-035);
+  /// absent = the full sidebar. Kept per device, not synced.
+  static const sidebarCollapsed = 'sidebar_collapsed';
+
   /// Recent search queries (UI-011), a JSON list, newest first.
   static const searchHistory = 'search_history';
 

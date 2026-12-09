@@ -743,6 +743,10 @@ class AppServices extends ChangeNotifier {
   /// episodes not started yet. Off by default; toggled in Settings.
   final ValueNotifier<bool> hideSpoilers = ValueNotifier(false);
 
+  /// The desktop and tablet sidebar shrunk to icons (DSN-035); remembered
+  /// on this device.
+  final ValueNotifier<bool> sidebarCollapsed = ValueNotifier(false);
+
   /// «Показать расширенные настройки» (UI-041): Settings show only the
   /// basic sections until this is switched on; remembered.
   final ValueNotifier<bool> showAdvancedSettings = ValueNotifier(false);
@@ -1029,6 +1033,8 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.twitchChatPauseAnimations) == 'true';
     hideSpoilers.value =
         await preferences.read(Preferences.hideSpoilers) == 'true';
+    sidebarCollapsed.value =
+        await preferences.read(Preferences.sidebarCollapsed) == 'true';
     showAdvancedSettings.value =
         await preferences.read(Preferences.settingsAdvanced) == 'true';
     handoff.pauseOnTakeover.value =
@@ -1616,6 +1622,14 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  Future<void> setSidebarCollapsed(bool value) async {
+    sidebarCollapsed.value = value;
+    await preferences.write(
+      Preferences.sidebarCollapsed,
+      value ? 'true' : null,
+    );
+  }
+
   Future<void> setHideSpoilers(bool value) async {
     hideSpoilers.value = value;
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
@@ -2039,6 +2053,7 @@ class AppServices extends ChangeNotifier {
     scrobbling.dispose();
     smartPlaylists.dispose();
     hideSpoilers.dispose();
+    sidebarCollapsed.dispose();
     showAdvancedSettings.dispose();
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
