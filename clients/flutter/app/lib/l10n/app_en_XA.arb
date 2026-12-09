@@ -727,6 +727,7 @@
   "libraryDeleteNothing": "[Ñó ƒíļéš ţó ðéļéţé ŵéŕé ƒóúñð.············]",
   "libraryDeletePermanent": "[Ðéļéţé þéŕɱáñéñţļý········]",
   "libraryDeleteReadOnly": "[Ţĥé šóúŕçé íš ŕéáð-óñļý, ñóţĥíñĝ çáñ ƀé ðéļéţéð ţĥéŕé······················]",
+  "libraryDeleteReadOnlyNote": "[ŕéáð-óñļý····]",
   "libraryDeleteSatellites": "[Šúƀţíţļéš, þóšţéŕš áñð óţĥéŕ ƒíļéš ñéẋţ ţó ţĥéɱ···················]",
   "libraryDeleteSeason": "[Ðéļéţé šéášóñ······]",
   "libraryDeleteSize": "[Ƒŕééš·· {size}]",

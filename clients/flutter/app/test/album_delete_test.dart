@@ -207,8 +207,10 @@ void main() {
     await settle(t, 6);
     expect(find.byKey(mediaDeleteDialogKey), findsNothing);
     expect(lib.deleteCalls, isEmpty);
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
-    await settle(t, 6);
+    if (_key('album-menu-play').evaluate().isNotEmpty) {
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(t, 6);
+    }
     await _tap(t, find.text(_album));
     expect(find.byKey(albumDeleteKey), findsNothing);
     final row = _key('track-${ids.last}');

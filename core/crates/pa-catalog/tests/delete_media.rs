@@ -199,9 +199,11 @@ fn a_read_only_source_stops_the_delete_before_any_source_is_touched() {
         assert!(laptop.join("Movies/Alpha Film 2001.mkv").is_file());
         assert!(laptop.join("Movies/Alpha Film 2001.srt").is_file());
         assert!(nas.join("Movies/Beta Film 2002.mkv").is_file());
-        assert!(files::list_trash(&LocalFs::new(&laptop).unwrap())
-            .unwrap()
-            .is_empty());
+        assert!(
+            files::list_trash(&LocalFs::new(&laptop).unwrap())
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(movie_titles(&cat), ["Alpha Film", "Beta Film"]);
     }
 }
