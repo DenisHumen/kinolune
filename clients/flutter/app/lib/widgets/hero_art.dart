@@ -94,7 +94,9 @@ Rect heroArtRect(
   final width = height * aspect;
   final top = (h - height) * (alignY + 1) / 2;
   // Covering: centred across (the crop is even on both sides).
-  final left = width >= w - .5 ? (w - width) / 2 : (w - width) * (alignX + 1) / 2;
+  final left = width >= w - .5
+      ? (w - width) / 2
+      : (w - width) * (alignX + 1) / 2;
   return Rect.fromLTWH(left, top, width, height);
 }
 
@@ -323,23 +325,27 @@ class _Feathered extends StatelessWidget {
   final Widget child;
 
   /// Share of the picture's width each fading side takes.
-  static const share = .2;
+  static const share = .28;
 
   @override
   Widget build(BuildContext context) => ShaderMask(
     key: const ValueKey('hero-art-picture'),
     blendMode: BlendMode.dstIn,
     shaderCallback: (r) {
-      final opaque = KColors.onArt, clear = KColors.onArt.withValues(alpha: 0);
-      return LinearGradient(
-        colors: [
-          start ? clear : opaque,
-          opaque,
-          opaque,
-          end ? clear : opaque,
-        ],
-        stops: const [0, share, 1 - share, 1],
-      ).createShader(r);
+      final opaque = KColors.onArt;
+      // Eased (smoothstep), so neither end of the fade shows a line.
+      const ease = [0.0, .1, .35, .65, .9, 1.0];
+      const at = [0.0, .2, .4, .6, .8, 1.0];
+      final colours = <Color>[], stops = <double>[];
+      for (var i = 0; i < ease.length; i++) {
+        colours.add(start ? opaque.withValues(alpha: ease[i]) : opaque);
+        stops.add(share * at[i]);
+      }
+      for (var i = ease.length - 1; i >= 0; i--) {
+        colours.add(end ? opaque.withValues(alpha: ease[i]) : opaque);
+        stops.add(1 - share * at[i]);
+      }
+      return LinearGradient(colors: colours, stops: stops).createShader(r);
     },
     child: child,
   );
@@ -360,9 +366,9 @@ class HeroExtensionPainter extends CustomPainter {
   final Rect picture;
   final Color page;
 
-  /// How far the edge colour reaches before it becomes ambient (a share
-  /// of the gap between the picture and the hero's side).
-  static const reach = .45;
+  /// How far (a share of the picture's rows) the rows blend into each
+  /// other at the hero's side.
+  static const reach = .5;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -403,18 +409,34 @@ class HeroExtensionPainter extends CustomPainter {
   }) {
     final n = rows.length;
     if (n == 0) return;
-    // Rows of the picture over its own height, clamped to the hero.
+    // From the picture's side outwards: the edge colours row by row,
+    // turning smoothly (rows blending into each other more and more) into
+    // the ambient colour and the page.
     final edge = inner < outer
         ? math.min(inner + picture.width * _Feathered.share, outer)
         : math.max(inner - picture.width * _Feathered.share, outer);
-    final xs = [inner, edge, edge + (outer - edge) * reach, outer];
-    // The colours of each column: the edge colour, then towards ambient
-    // and the page.
-    Color at(Color c, int column) => switch (column) {
-      0 || 1 => Color.lerp(c, page, .08)!,
-      2 => Color.lerp(Color.lerp(c, ambient, .5)!, page, .18)!,
-      _ => Color.lerp(ambient, page, .3)!,
-    };
+    const steps = [0.0, .12, .28, .5, .75, 1.0];
+    final xs = [inner, for (final t in steps) edge + (outer - edge) * t];
+    final mean = _mean(rows);
+    // A narrow gap (a 21:9 window's end side) only begins the change: the
+    // colours change over at least one and a half heights of the hero.
+    final span = (outer - edge).abs();
+    final scale = span / math.max(span, size.height * 1.5);
+    final smoothed = [
+      for (final t in [0.0, ...steps])
+        _blur(rows, (t * scale * reach * n).round().clamp(0, n)),
+    ];
+    Color at(int rowIndex, int column) {
+      final t = (column == 0 ? 0.0 : steps[column - 1]) * scale;
+      final eased = Curves.easeInOut.transform(t);
+      final c = Color.lerp(smoothed[column][rowIndex], mean, eased * .6)!;
+      return Color.lerp(
+        Color.lerp(c, ambient, eased)!,
+        page,
+        .08 + .22 * eased,
+      )!;
+    }
+
     final positions = <Offset>[];
     final colours = <Color>[];
     final indices = <int>[];
@@ -425,11 +447,10 @@ class HeroExtensionPainter extends CustomPainter {
       for (var i = 0; i < n; i++) picture.top + picture.height * (i + .5) / n,
       math.max(size.height, picture.bottom),
     ];
-    Color row(int j) => rows[(j - 1).clamp(0, n - 1)];
     for (var j = 0; j < ys.length; j++) {
       for (var k = 0; k < xs.length; k++) {
         positions.add(Offset(xs[k], ys[j]));
-        colours.add(at(row(j), k));
+        colours.add(at((j - 1).clamp(0, n - 1), k));
       }
     }
     final cols = xs.length;
@@ -450,6 +471,30 @@ class HeroExtensionPainter extends CustomPainter {
       Paint(),
     );
   }
+
+  static Color _mean(List<Color> c) {
+    var r = 0.0, g = 0.0, b = 0.0;
+    for (final x in c) {
+      r += x.r;
+      g += x.g;
+      b += x.b;
+    }
+    final n = math.max(c.length, 1);
+    return Color.from(alpha: 1, red: r / n, green: g / n, blue: b / n);
+  }
+
+  /// [c] with each row averaged with its neighbours within [radius].
+  static List<Color> _blur(List<Color> c, int radius) => radius == 0
+      ? c
+      : [
+          for (var i = 0; i < c.length; i++)
+            _mean(
+              c.sublist(
+                math.max(0, i - radius),
+                math.min(c.length, i + radius + 1),
+              ),
+            ),
+        ];
 
   @override
   bool shouldRepaint(HeroExtensionPainter old) =>

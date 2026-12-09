@@ -1027,31 +1027,31 @@ class _Hero extends StatelessWidget {
                   // glass to pick up its colours.
                   LayoutBuilder(
                     builder: (context, c) => DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: wide
-                          ? LinearGradient(
-                              begin: AlignmentDirectional.centerStart,
-                              end: AlignmentDirectional.centerEnd,
-                              colors: [
-                                KColors.bgBase.withValues(alpha: .55),
-                                KColors.bgBase.withValues(alpha: .9),
-                                KColors.bgBase.withValues(alpha: .45),
-                                KColors.bgBase.withValues(alpha: 0),
-                              ],
-                              stops: _textScrimStops(c.maxWidth, bleed),
-                            )
-                          : LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                KColors.bgBase.withValues(alpha: .35),
-                                KColors.bgBase.withValues(alpha: 0),
-                                KColors.bgBase.withValues(alpha: .55),
-                              ],
-                              stops: const [0, .3, .8],
-                            ),
+                      decoration: BoxDecoration(
+                        gradient: wide
+                            ? LinearGradient(
+                                begin: AlignmentDirectional.centerStart,
+                                end: AlignmentDirectional.centerEnd,
+                                colors: [
+                                  KColors.bgBase.withValues(alpha: .55),
+                                  KColors.bgBase.withValues(alpha: .9),
+                                  KColors.bgBase.withValues(alpha: .45),
+                                  KColors.bgBase.withValues(alpha: 0),
+                                ],
+                                stops: _textScrimStops(c.maxWidth, bleed),
+                              )
+                            : LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  KColors.bgBase.withValues(alpha: .35),
+                                  KColors.bgBase.withValues(alpha: 0),
+                                  KColors.bgBase.withValues(alpha: .55),
+                                ],
+                                stops: const [0, .3, .8],
+                              ),
+                      ),
                     ),
-                  ),
                   ),
                 ],
               ),

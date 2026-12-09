@@ -597,8 +597,7 @@ class AppShellState extends State<AppShell> {
               hidden: s != _section,
               child: _sectionNavigator(
                 s,
-                bleed:
-                    layout == NavLayout.sidebar || layout == NavLayout.rail,
+                bleed: layout == NavLayout.sidebar || layout == NavLayout.rail,
               ),
             ),
           ),

@@ -6,12 +6,12 @@
 // copy (64 px wide), in a background isolate, and cached for the session.
 
 import 'dart:async';
-import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show compute, listEquals, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show compute, listEquals, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaAccent;
 
@@ -115,7 +115,7 @@ class ArtEdges {
 
 /// [ArtEdges] of pictures by key (their URL), computed once.
 abstract final class ArtEdgesCache {
-  static final _done = LinkedHashMap<String, ArtEdges?>();
+  static final _done = <String, ArtEdges?>{};
   static final _pending = <String, Future<ArtEdges?>>{};
 
   /// At most this many pictures are remembered.
