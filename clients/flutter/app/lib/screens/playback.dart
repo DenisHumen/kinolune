@@ -261,6 +261,9 @@ Future<PlayRequest> _request(
   // PLAY-017: chapters, angles and stream languages of a disc title.
   final title = server == null ? disc?.main : null;
   final angles = title?.angleUris ?? const <String>[];
+  // Segments are times in the item's own file.
+  final skips =
+      base == item.playbackUri && services.skipMode.value != SkipMode.off;
   return PlayRequest(
     uri: uri,
     title: item.kind == ItemKind.episode
@@ -285,11 +288,14 @@ Future<PlayRequest> _request(
     trickplay: base == item.playbackUri
         ? trickplayOf(services.library, item, eager: eager)
         : null,
-    // Segments are times in the item's own file.
-    skipSegments:
-        base == item.playbackUri && services.skipMode.value != SkipMode.off
+    skipSegments: skips
         ? await skipSegmentsOf(services.library, item, analyze: eager)
         : const [],
+    // BUG-084: the season is analysed while the episode plays; the player
+    // picks up the opening and ending as soon as they are stored.
+    refreshSkipSegments: skips && item.kind == ItemKind.episode
+        ? () => skipSegmentsOf(services.library, item, analyze: false)
+        : null,
     chapters: title == null || title.chaptersMs.length < 2
         ? null
         : discChapters(title),

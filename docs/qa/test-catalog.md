@@ -545,8 +545,12 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | PLAY-80 | Уход приложения в фон во время отсчёта → отсчёт остановлен, карточка остаётся | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PLAY-81 | Настройка «Непрерывный просмотр» выкл. → в конце серии карточка «Далее» (`up-next`) есть, но без отсчёта: следующая серия только по «Смотреть сейчас» (`up-next-play`) | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 | PLAY-82 | Фильм (не серия) → карточки «Далее» нет | ⬜ | ⬜ | ⬜ | ⬜ | — | ⬜ | ⬜ | ⬜ |
+| PLAY-660 | Аниме (BUG-084): в опенинге кнопка «Пропустить опенинг», в эндинге — «Пропустить эндинг» (`osd-skip-segment`) → перемотка в конец отрезка; на телефоне, компьютере и ТВ (OK на пульте при скрытом управлении) | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| PLAY-661 | Аниме: эндинг, после которого идёт превью следующей серии → карточка «Далее» с кнопкой «Следующая серия» (`up-next-play`) и «Пропустить эндинг» (`up-next-skip-credits`) → перемотка к превью, карточка скрыта; титры до самого конца → только «Следующая серия» | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| PLAY-662 | Первый просмотр сезона без глав: кнопки опенинга и эндинга появляются в этой же серии, как только фоновый анализ соседних серий закончен (без переоткрытия плеера) | 🤖 | 🤖 | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
+| PLAY-663 | Сезон аниме без глав: опенинг и эндинг находятся по общему звуку серий в ≥ 90 % серий с точностью ±2 с; главы «OP», «NCOP», «Opening», «ED», «Ending», «オープニング» и т. п. учитываются | — | — | — | — | — | ⬜ | ⬜ | 🤖 |
 
-Автотесты: PLAY-71, PLAY-73, PLAY-74, PLAY-75 — `pa_player/test/skip_mode_test.dart`; PLAY-71, PLAY-72, PLAY-76, PLAY-79 — `pa_player/test/osd_test.dart`; PLAY-76, PLAY-77, PLAY-78, PLAY-79, PLAY-80 — `pa_player/test/playback_session_test.dart`. PLAY-81 — `app/test/playback_session_test.dart`.
+Автотесты: PLAY-660, PLAY-661, PLAY-662 — `pa_player/test/anime_skip_test.dart` (телефон, компьютер, ТВ) и `app/test/playback_skip_test.dart`; PLAY-663 — ядро `core/crates/pa-skip/tests/anime_season.rs` (сгенерированный сезон из 12 серий; вариант AAC в Matroska, если есть команда `ffmpeg`) и `pa-skip` `chapters`. PLAY-71, PLAY-73, PLAY-74, PLAY-75 — `pa_player/test/skip_mode_test.dart`; PLAY-71, PLAY-72, PLAY-76, PLAY-79 — `pa_player/test/osd_test.dart`; PLAY-76, PLAY-77, PLAY-78, PLAY-79, PLAY-80 — `pa_player/test/playback_session_test.dart`. PLAY-81 — `app/test/playback_session_test.dart`.
 
 ### Таймер сна и «Вы ещё смотрите?» (PLAY-022)
 

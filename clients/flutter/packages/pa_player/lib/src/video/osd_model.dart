@@ -86,11 +86,16 @@ class SkipSegment {
     required this.kind,
     required this.start,
     required this.end,
+    this.anime = false,
   });
 
   final SkipKind kind;
   final Duration start;
   final Duration end;
+
+  /// Part of an anime (BUG-084): the intro is the opening and the credits
+  /// the ending — «Пропустить опенинг» / «Пропустить эндинг».
+  final bool anime;
 
   bool contains(Duration position) => position >= start && position < end;
 
@@ -99,13 +104,15 @@ class SkipSegment {
       other is SkipSegment &&
       other.kind == kind &&
       other.start == start &&
-      other.end == end;
+      other.end == end &&
+      other.anime == anime;
 
   @override
-  int get hashCode => Object.hash(kind, start, end);
+  int get hashCode => Object.hash(kind, start, end, anime);
 
   @override
-  String toString() => 'SkipSegment(${kind.name}, $start–$end)';
+  String toString() =>
+      'SkipSegment(${kind.name}, $start–$end${anime ? ', anime' : ''})';
 }
 
 /// What the player does in a [SkipSegment] (PLAY-011; Settings →

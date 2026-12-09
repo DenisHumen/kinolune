@@ -123,6 +123,7 @@ class PlayerScreen extends StatefulWidget {
     this.upNextCountdown = const Duration(seconds: 10),
     this.skipMode = SkipMode.button,
     this.autoSkipDelay = const Duration(seconds: 3),
+    this.skipSegmentsRefresh = const Duration(seconds: 15),
     this.subtitleSettings,
     this.subtitleLanguages = const [],
     this.captionStyleLoader,
@@ -181,6 +182,10 @@ class PlayerScreen extends StatefulWidget {
   /// that run to the end plays the Up Next item.
   final SkipMode skipMode;
   final Duration autoSkipDelay;
+
+  /// How often the player asks [PlayRequest.refreshSkipSegments] for
+  /// segments found while the item plays (BUG-084).
+  final Duration skipSegmentsRefresh;
 
   /// Subtitle style settings; null: the defaults (system style).
   final ValueListenable<SubtitleSettings>? subtitleSettings;
@@ -395,6 +400,18 @@ class PlayerScreenState extends State<PlayerScreen>
   /// The credits segment the Up Next card was offered for.
   SkipSegment? _creditsOffered;
 
+  /// The credits the Up Next card is shown for, if it is (BUG-084: its
+  /// button says «Следующая серия» and it offers to skip only the credits
+  /// when something follows them).
+  SkipSegment? get creditsOffered => upNext.visible ? _creditsOffered : null;
+
+  /// Asks [PlayRequest.refreshSkipSegments] while the season is analysed
+  /// in the background (BUG-084).
+  Timer? _segmentsTimer;
+
+  /// Most refreshes per item (with the default period, ten minutes).
+  static const _maxSegmentRefreshes = 40;
+
   /// The segment an automatic skip counts down in and the position the
   /// count started at; segments already skipped automatically are not
   /// skipped again (the user went back into them).
@@ -446,6 +463,7 @@ class PlayerScreenState extends State<PlayerScreen>
       if (mounted && v != pipSupported) setState(() => pipSupported = v);
     });
     _loadNext = widget.loadNext;
+    _watchSkipSegments();
     upNext = UpNextController(
       onPlay: playNext,
       onAutoPlay: (next) => playNext(next, auto: true),
@@ -1125,6 +1143,7 @@ class PlayerScreenState extends State<PlayerScreen>
       _autoSegment = null;
       _autoSkipped.clear();
     });
+    _watchSkipSegments();
     pinchScale.value = 1.0;
     final generation = ++_nextGeneration;
     _openCurrent().then((_) {
@@ -1243,6 +1262,7 @@ class PlayerScreenState extends State<PlayerScreen>
     _feedbackTimer?.cancel();
     _tapSeekTimer?.cancel();
     _clockTimer?.cancel();
+    _segmentsTimer?.cancel();
     final e = engine;
     if (statsVisible.value && e is StatsEngine) {
       (e as StatsEngine).setStatsActive(false);
@@ -1343,6 +1363,57 @@ class PlayerScreenState extends State<PlayerScreen>
     final seg = skipSegmentOf(engine.state.value);
     if (seg == null) return;
     seekTo(seg.end);
+  }
+
+  /// «Пропустить эндинг» on the Up Next card: past the credits it was
+  /// offered for, to what follows them (an anime's preview, a scene after
+  /// the credits); the card goes.
+  void skipOfferedCredits() {
+    if (_engineUnavailable) return;
+    final seg = _creditsOffered;
+    if (seg == null) return;
+    upNext.hide();
+    seekTo(seg.end);
+  }
+
+  /// Polls [PlayRequest.refreshSkipSegments] of the current request every
+  /// [PlayerScreen.skipSegmentsRefresh] (BUG-084): the season of an
+  /// episode is analysed while it plays, and the first episodes of a
+  /// season would never get their opening otherwise. Stops once the
+  /// segments it got stay the same twice, after
+  /// [_maxSegmentRefreshes], or when another item plays.
+  void _watchSkipSegments() {
+    _segmentsTimer?.cancel();
+    _segmentsTimer = null;
+    final refresh = request.refreshSkipSegments;
+    if (refresh == null || widget.skipMode == SkipMode.off) return;
+    var polls = 0;
+    var same = 0;
+    var busy = false;
+    late final Timer timer;
+    timer = Timer.periodic(widget.skipSegmentsRefresh, (_) async {
+      if (busy) return;
+      busy = true;
+      polls++;
+      List<SkipSegment> found;
+      try {
+        found = await refresh();
+      } catch (e) {
+        debugPrint('PlayerScreen: skip segments not refreshed: $e');
+        found = const [];
+      } finally {
+        busy = false;
+      }
+      if (!mounted || _closing || _segmentsTimer != timer) return;
+      if (listEquals(found, request.skipSegments)) {
+        if (found.isNotEmpty && ++same >= 2) timer.cancel();
+      } else if (found.isNotEmpty) {
+        same = 0;
+        setState(() => request = request.withSkipSegments(found));
+      }
+      if (polls >= _maxSegmentRefreshes) timer.cancel();
+    });
+    _segmentsTimer = timer;
   }
 
   /// Previous chapter (or the start of this one after a few seconds).
@@ -1979,7 +2050,7 @@ class PlayerScreenState extends State<PlayerScreen>
                           ListenableBuilder(
                             listenable: upNext,
                             builder: (context, _) => upNext.visible
-                                ? _UpNextCard(controller: upNext)
+                                ? _UpNextCard(state: this)
                                 : const SizedBox.shrink(),
                           ),
                           _SleepTimerLayer(state: this),
@@ -2196,13 +2267,22 @@ class _SkipButtonLayer extends StatelessWidget {
 
 /// The Up Next card, bottom right above the OSD bar.
 class _UpNextCard extends StatelessWidget {
-  const _UpNextCard({required this.controller});
-  final UpNextController controller;
+  const _UpNextCard({required this.state});
+  final PlayerScreenState state;
 
   @override
   Widget build(BuildContext context) {
     final l = PaPlayerStrings.of(context);
+    final controller = state.upNext;
     final item = controller.item;
+    // BUG-084: offered in the credits (an anime's ending) — «Следующая
+    // серия», and «Пропустить эндинг» when something follows them.
+    final credits = state.creditsOffered;
+    final duration = state.engine.state.value.duration;
+    final afterCredits =
+        credits != null &&
+        duration > Duration.zero &&
+        duration - credits.end > const Duration(seconds: 5);
     if (item == null) return const SizedBox.shrink();
     final width = MediaQuery.sizeOf(context).width;
     final compact = _isCompactOsd(width);
@@ -2259,8 +2339,16 @@ class _UpNextCard extends StatelessWidget {
                       key: const ValueKey('up-next-play'),
                       onPressed: controller.playNow,
                       icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(l.playNow),
+                      label: Text(credits == null ? l.playNow : l.nextEpisode),
                     ),
+                    if (afterCredits)
+                      TextButton(
+                        key: const ValueKey('up-next-skip-credits'),
+                        onPressed: state.skipOfferedCredits,
+                        child: Text(
+                          skipLabel(SkipKind.credits, l, anime: credits.anime),
+                        ),
+                      ),
                     TextButton(
                       key: const ValueKey('up-next-cancel'),
                       onPressed: controller.hide,

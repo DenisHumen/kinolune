@@ -43,6 +43,7 @@ List<SkipSegment> playerSegments(List<MediaSkipSegment> segments) => [
           kind: kind,
           start: Duration(milliseconds: s.startMs),
           end: Duration(milliseconds: s.endMs),
+          anime: s.anime,
         ),
 ];
 

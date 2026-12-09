@@ -27,6 +27,7 @@ class PlayRequest {
     this.trickplay,
     this.chapters,
     this.skipSegments = const [],
+    this.refreshSkipSegments,
     this.itemId,
     this.subtitleSearch,
     this.audioFormat,
@@ -91,6 +92,12 @@ class PlayRequest {
   /// them). The OSD shows "Skip Intro" while the playhead is in one.
   final List<SkipSegment> skipSegments;
 
+  /// Reads the segments again (BUG-084): the season of an episode is
+  /// analysed in the background while it plays, so the player asks again
+  /// now and then until segments come ([PlayerScreen] polls it). Null:
+  /// [skipSegments] is all there is.
+  final Future<List<SkipSegment>> Function()? refreshSkipSegments;
+
   /// Library item id of the file (music: the track id, MUS-003). Lets the
   /// app find the track again after a restart, when [uri] may have
   /// changed (a network stream gets a new loopback address).
@@ -119,29 +126,40 @@ class PlayRequest {
   /// The same request playing [uri] from [startPositionMs] (another angle
   /// of a disc title).
   PlayRequest withUri(String uri, {required int startPositionMs}) =>
-      PlayRequest(
-        uri: uri,
-        title: title,
-        startPositionMs: startPositionMs,
-        subtitleUri: subtitleUri,
-        artist: artist,
-        album: album,
-        albumId: albumId,
-        artworkUri: artworkUri,
-        durationMs: durationMs,
-        subtitles: subtitles,
-        seriesKey: seriesKey,
-        subtitleMemory: subtitleMemory,
-        originalLanguage: originalLanguage,
-        trickplay: trickplay,
-        chapters: chapters,
-        skipSegments: skipSegments,
-        itemId: itemId,
-        subtitleSearch: subtitleSearch,
-        audioFormat: audioFormat,
-        angles: angles,
-        streamLanguages: streamLanguages,
-      );
+      _copy(uri: uri, startPositionMs: startPositionMs);
+
+  /// The same request with [segments] found since it was made (BUG-084).
+  PlayRequest withSkipSegments(List<SkipSegment> segments) =>
+      _copy(skipSegments: segments);
+
+  PlayRequest _copy({
+    String? uri,
+    int? startPositionMs,
+    List<SkipSegment>? skipSegments,
+  }) => PlayRequest(
+    uri: uri ?? this.uri,
+    title: title,
+    startPositionMs: startPositionMs ?? this.startPositionMs,
+    subtitleUri: subtitleUri,
+    artist: artist,
+    album: album,
+    albumId: albumId,
+    artworkUri: artworkUri,
+    durationMs: durationMs,
+    subtitles: subtitles,
+    seriesKey: seriesKey,
+    subtitleMemory: subtitleMemory,
+    originalLanguage: originalLanguage,
+    trickplay: trickplay,
+    chapters: chapters,
+    skipSegments: skipSegments ?? this.skipSegments,
+    refreshSkipSegments: refreshSkipSegments,
+    itemId: itemId,
+    subtitleSearch: subtitleSearch,
+    audioFormat: audioFormat,
+    angles: angles,
+    streamLanguages: streamLanguages,
+  );
 
   @override
   String toString() => 'PlayRequest($title, $uri)';

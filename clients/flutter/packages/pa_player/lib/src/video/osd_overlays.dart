@@ -173,12 +173,14 @@ class HoldSpeedBadge extends StatelessWidget {
   }
 }
 
-/// Label of the skip button for [kind].
-String skipLabel(SkipKind kind, PaPlayerStrings l) => switch (kind) {
-  SkipKind.intro => l.skipIntro,
-  SkipKind.recap => l.skipRecap,
-  SkipKind.credits => l.skipCredits,
-};
+/// Label of the skip button for [kind]; an [anime]'s intro and credits are
+/// its opening and ending (BUG-084).
+String skipLabel(SkipKind kind, PaPlayerStrings l, {bool anime = false}) =>
+    switch (kind) {
+      SkipKind.intro => anime ? l.skipOpening : l.skipIntro,
+      SkipKind.recap => l.skipRecap,
+      SkipKind.credits => anime ? l.skipEnding : l.skipCredits,
+    };
 
 /// "Skip Intro" / "Skip Credits" at the bottom right while the playhead is
 /// in a [SkipSegment] (the segments come from PLAY-011 through
@@ -232,8 +234,9 @@ class SkipSegmentButton extends StatelessWidget {
           icon: const Icon(Icons.skip_next_rounded),
           label: Text(
             countdown == null
-                ? skipLabel(segment.kind, l)
-                : '${skipLabel(segment.kind, l)} ($countdown)',
+                ? skipLabel(segment.kind, l, anime: segment.anime)
+                : '${skipLabel(segment.kind, l, anime: segment.anime)} '
+                      '($countdown)',
           ),
         ),
       ),
