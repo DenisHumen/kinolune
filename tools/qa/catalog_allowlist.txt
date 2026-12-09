@@ -188,5 +188,4 @@ twitch-sent-bubble-*  # per-bubble slot of the sent-bubble stack (TWI-039); the 
 twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is cited as TWI-197
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
-update-banner-glass  # glass panel of the update banner (DSN-030); its buttons are cited
 video-current  # status text of the only video stream in the video tab

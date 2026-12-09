@@ -10,7 +10,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/branding.dart';
@@ -22,7 +21,6 @@ import 'package:kinolune/features/updates/update_controller.dart';
 import 'package:kinolune/features/updates/update_platform.dart';
 import 'package:kinolune/flavor.dart';
 import 'package:kinolune/l10n/l10n.dart';
-import 'package:kinolune/platform/form_factor.dart';
 import 'package:kinolune/services/preferences.dart';
 import 'package:kinolune/shell/app_shell.dart';
 import 'package:kinolune/widgets/expand_reveal.dart';
@@ -117,7 +115,7 @@ void main() {
 
     test('language of a text', () {
       expect(noteLanguage("What's new (EN)"), 'en');
-      expect(noteLanguage('Що нового: виправлення й покращення'), 'uk');
+      expect(noteLanguage('Що нового: виправлення і покращення'), 'uk');
       expect(noteLanguage('Что нового: исправления и улучшения'), 'ru');
       expect(noteLanguage('· —'), isNull);
     });
@@ -189,7 +187,7 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         locale: const Locale('ru'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: kLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: Align(

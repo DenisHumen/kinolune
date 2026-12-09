@@ -13,7 +13,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/features/updates/app_version.dart';
 import 'package:kinolune/features/updates/installers.dart';

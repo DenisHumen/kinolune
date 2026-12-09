@@ -332,8 +332,14 @@ class _ReleaseNotesViewState extends State<ReleaseNotesView> {
               controller: _scroll,
               padding: const EdgeInsets.only(right: 12),
               // Selectable where there is an overlay for the handles (the
-              // banner above the navigator has none).
-              child: Overlay.maybeOf(context) == null
+              // banner above the navigator has none) and labels for its menu.
+              child:
+                  Overlay.maybeOf(context) == null ||
+                      Localizations.of<MaterialLocalizations>(
+                            context,
+                            MaterialLocalizations,
+                          ) ==
+                          null
                   ? column
                   : SelectionArea(child: column),
             ),
