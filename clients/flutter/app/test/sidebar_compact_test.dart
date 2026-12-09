@@ -22,8 +22,9 @@ final _toggle = find.byKey(const ValueKey('nav-sidebar-toggle'));
 Finder _panel() =>
     find.descendant(of: _sidebar, matching: find.byType(PaGlass)).first;
 
+/// A text in the sidebar panel (not in the page next to it).
 Finder _inSidebar(String text) =>
-    find.descendant(of: _sidebar, matching: find.text(text));
+    find.descendant(of: _panel(), matching: find.text(text));
 
 /// The row (its rounded fill) of a sidebar item.
 Finder _row(String text) => find
@@ -77,7 +78,7 @@ void main() {
     expect(_inSidebar('Movies'), findsNothing);
     expect(_inSidebar('Library'), findsNothing);
     expect(
-      find.descendant(of: _sidebar, matching: find.byTooltip('Movies')),
+      find.descendant(of: _panel(), matching: find.byTooltip('Movies')),
       findsOneWidget,
     );
     expect(await prefs.read(Preferences.sidebarCollapsed), 'true');
@@ -87,7 +88,9 @@ void main() {
     );
 
     // An icon still opens its section.
-    await t.tap(find.descendant(of: _sidebar, matching: find.byTooltip('Movies')));
+    await t.tap(
+      find.descendant(of: _panel(), matching: find.byTooltip('Movies')),
+    );
     await settle(t, 6);
     expect(find.byKey(const ValueKey('nav-sidebar')), findsOneWidget);
 

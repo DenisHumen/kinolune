@@ -29,8 +29,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pa_design/pa_design.dart'
-    show PaGlass, PaGlassLevel, PaMotion;
+import 'package:pa_design/pa_design.dart' show PaGlass, PaGlassLevel, PaMotion;
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_ui_sounds/pa_ui_sounds.dart';
 
