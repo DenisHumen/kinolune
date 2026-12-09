@@ -1173,15 +1173,21 @@ class _SidebarLayout extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ShellBleed(
-              start: width + 12,
+            // The strip under the panel follows its width, also when it
+            // shrinks to icons (DSN-035).
+            child: ValueListenableBuilder<bool>(
+              valueListenable: collapsed,
+              builder: (context, isCollapsed, _) {
+                final start = 10 + (isCollapsed ? collapsedWidth : width);
+                return ShellBleed(
+              start: start,
               host: shell._bleedHost,
               child: Stack(
                 // The heroes' art under the panel lies past the page.
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(child: content),
-                  ShellBleedLayer(host: shell._bleedHost, start: width + 12),
+                  ShellBleedLayer(host: shell._bleedHost, start: start),
                   const _StatusBarScrim(),
                   // DIST-032: Wi-Fi and network, top right of Home.
                   if (shell.section == Section.home && !shell._nestedCanPop)
@@ -1203,6 +1209,8 @@ class _SidebarLayout extends StatelessWidget {
                   ),
                 ],
               ),
+            );
+              },
             ),
           ),
         ],
