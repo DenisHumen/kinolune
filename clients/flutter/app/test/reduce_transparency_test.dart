@@ -242,7 +242,17 @@ void main() {
   testWidgets('a runner without the channel: «Как в системе» is off', (
     t,
   ) async {
-    // No mock handler: the call ends in MissingPluginException.
+    // An older runner: the channel has no handler.
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      _FakeRunner.channel,
+      (_) async => throw MissingPluginException(),
+    );
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        _FakeRunner.channel,
+        null,
+      ),
+    );
     final s = await demoServices(
       systemTransparency: _FakeRunner(true).system(),
     );
