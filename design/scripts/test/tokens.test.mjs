@@ -166,7 +166,8 @@ test('glass is derived from each palette: swapping one palette file changes it (
     const dart = emitDart(m);
     assert.match(dart, /static const bordeauxGraphite = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x61161214\)/);
     assert.match(dart, /static const testBlue = PaGlassScheme\._\(\n {4}thin: PaGlassTokens\([^)]*tint: Color\(0x610C1016\)/);
-    assert.match(dart, /'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, 'test-blue': testBlue, 'test-blue-light': testBlueLight/);
+    // Other palettes of the repo (graphite-silver, DSN-036) may sit between them.
+    assert.match(dart, /'bordeaux-graphite': bordeauxGraphite, 'bordeaux-graphite-light': bordeauxGraphiteLight, [^}]*'test-blue': testBlue, 'test-blue-light': testBlueLight/);
     const css = emitCss(m);
     assert.match(css, /\[data-palette="test-blue"\] \{[^}]*--pa-glass-thin-tint: #0c101661;/);
   } finally {
@@ -208,6 +209,24 @@ test('every palette is a full colour scheme with a light variant, derived in OKL
     const { errors: e } = await validate({ dir });
     assert.ok(e.some((x) => /contrast palette:bordeaux-graphite: (focus\.ring|state\.watched|text\.on-accent)/.test(x)), e.join('\n'));
   });
+});
+
+test('«Графит и серебро» is neutral: no burgundy in surfaces, glass, buttons (DSN-036)', async () => {
+  const m = await buildModel();
+  const dark = m.palettes.find((x) => x.name === 'graphite-silver');
+  const light = m.palettes.find((x) => x.name === 'graphite-silver-light');
+  assert.ok(dark && light, 'palettes/graphite-silver.tokens.json gives a dark and a light variant');
+  const val = (pl, p) => pl.entries.find((e) => e.p === p)?.value;
+  const chroma = (hex) => toOklch(hexToRgb(hex))[1];
+  // Surfaces, text, glass and the primary button stay grey (OKLCH chroma ≤ 0.02).
+  for (const pl of [dark, light]) {
+    for (const p of ['bg.base', 'bg.elevated', 'bg.elevated-2', 'text.primary', 'text.secondary', 'accent.default', 'accent.subtle', 'button.primary.bg', 'button.primary.label', 'glass.thin.tint', 'glass.regular.tint', 'glass.thick.tint', 'glass.regular.fallback']) {
+      assert.ok(chroma(val(pl, p).hex) <= 0.02, `${pl.name} ${p} ${val(pl, p).hex} is neutral`);
+    }
+  }
+  // Silver primary button with a graphite label (Apple TV style).
+  assert.equal(val(dark, 'button.primary.bg').hex, '#c9ced6');
+  assert.equal(val(dark, 'button.primary.label').hex, '#111214');
 });
 
 test('recipe forms: mix in OKLab and the best-contrast pick', () => {

@@ -6944,6 +6944,31 @@
   "settingsNoSources": "No sources yet.",
   "settingsOnboarding": "Setup assistant",
   "settingsOnboardingSubtitle": "Language, sources on the network and device pairing",
+  "settingsPalette": "Palette (comparison)",
+  "@settingsPalette": {
+    "description": "DSN-036: hidden row in Settings \u2192 Appearance (advanced settings on) that switches the colour palette of the whole app to compare palettes."
+  },
+  "settingsPaletteBordeauxGraphite": "Bordeaux and graphite",
+  "@settingsPaletteBordeauxGraphite": {
+    "description": "DSN-036: name of palette \u211612 (burgundy and graphite), the current default."
+  },
+  "settingsPaletteDefault": "{name} (default)",
+  "@settingsPaletteDefault": {
+    "description": "DSN-036: the default palette in the palette list; {name} is the palette name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsPaletteGraphiteSilver": "Graphite and silver",
+  "@settingsPaletteGraphiteSilver": {
+    "description": "DSN-036: name of the neutral grey-black-silver palette."
+  },
+  "settingsPaletteHint": "A trial: the colours of the whole app change at once so palettes can be compared. To go back, pick the default palette.",
+  "@settingsPaletteHint": {
+    "description": "DSN-036: hint under the palette options."
+  },
   "settingsPlaybackSubtitle": "Subtitles, the next episode and watching across your devices.",
   "settingsPlaybackTitle": "Playback",
   "settingsPrivacyBody": "{appName} has no accounts, servers or telemetry. Your library, progress and keys stay on your devices; posters and descriptions are requested straight from the providers (TMDB and others).",

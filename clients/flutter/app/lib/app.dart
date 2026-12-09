@@ -10,6 +10,7 @@ import 'package:pa_design/pa_design.dart'
         PaCardTheme,
         PaGlassSettings,
         PaMotion,
+        PaPalette,
         PaPerformanceProfile;
 
 import 'branding.dart';
@@ -240,6 +241,25 @@ class _KinoluneAppState extends State<KinoluneApp> {
     setState(() => _services = demo);
   }
 
+  /// DSN-036: makes the palette [name] (null or unknown = the default one)
+  /// active. Screens read [KColors] while they build, so after a change
+  /// every element below is rebuilt once; navigation and state are kept.
+  void _usePalette(BuildContext context, String? name) {
+    final palette = PaPalette.values[name] ?? KColors.defaultPalette;
+    if (palette == KColors.palette) return;
+    KColors.palette = palette;
+    final root = context as Element;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      void rebuild(Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(rebuild);
+      }
+
+      root.visitChildren(rebuild);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final tv = widget.formFactor == FormFactor.tv;
@@ -247,9 +267,16 @@ class _KinoluneAppState extends State<KinoluneApp> {
       formFactor: widget.formFactor,
       child: Services(
         services: _services,
-        child: ValueListenableBuilder<Locale?>(
-          valueListenable: _services.locale,
-          builder: (context, locale, _) => _app(tv, locale),
+        // DSN-036: the palette picked for comparison in «Оформление».
+        child: ValueListenableBuilder<String?>(
+          valueListenable: _services.designPalette,
+          builder: (context, palette, _) {
+            _usePalette(context, palette);
+            return ValueListenableBuilder<Locale?>(
+              valueListenable: _services.locale,
+              builder: (context, locale, _) => _app(tv, locale),
+            );
+          },
         ),
       ),
     );

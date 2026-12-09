@@ -507,7 +507,17 @@ final class PlayerModelTests: XCTestCase {
         XCTAssertEqual(p.accent, Color(.sRGB, red: 0.76, green: 0.46, blue: 0.5, opacity: 1))
         XCTAssertEqual(p.edge, Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.12))
         XCTAssertNil(RedesignPalette.parse(Data("{}".utf8)))
+        XCTAssertEqual(p.onAccent, .white, "white still reads on a mid accent")
+        // DSN-036: a silver accent gets the graphite label, not white.
+        let silver = json.replacingOccurrences(of: "[0.76,0.46,0.5]", with: "[0.79,0.81,0.84]")
+        let s = try XCTUnwrap(RedesignPalette.parse(Data(silver.utf8)))
+        XCTAssertEqual(s.onAccent, Color(.sRGB, red: 0.1, green: 0.1, blue: 0.1, opacity: 1))
         // The bundled palette is the owner's «Бордо и графит».
         XCTAssertNotNil(RedesignPalette.load(named: RedesignPalette.defaultName))
+        // DSN-036: every bundled palette loads; the default is unchanged.
+        XCTAssertEqual(RedesignPalette.defaultName, "bordeaux-graphite")
+        for name in RedesignPalette.bundledNames {
+            XCTAssertNotNil(RedesignPalette.load(named: name), name)
+        }
     }
 }

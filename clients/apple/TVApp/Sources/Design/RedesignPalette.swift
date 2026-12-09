@@ -35,8 +35,23 @@ struct RedesignPalette: Equatable {
     /// tentative «Бордо и графит»).
     static let defaultName = "bordeaux-graphite"
 
+    /// DSN-036: a hidden developer setting to compare palettes on the TV —
+    /// the user default (or launch argument) `-KinolunePalette <name>`, e.g.
+    /// `graphite-silver` («Графит и серебро»). It does not change
+    /// [defaultName]; an unknown name falls back to it.
+    static let overrideKey = "KinolunePalette"
+
+    /// Palette files bundled with the app (project.yml).
+    static let bundledNames = ["bordeaux-graphite", "graphite-silver"]
+
+    /// The palette to use: the developer override if set, else [defaultName].
+    static var selectedName: String {
+        UserDefaults.standard.string(forKey: overrideKey) ?? defaultName
+    }
+
     /// The bundled palette, read once.
-    static let current: RedesignPalette = load(named: defaultName) ?? fallback
+    static let current: RedesignPalette =
+        load(named: selectedName) ?? load(named: defaultName) ?? fallback
 
     /// The dark theme of the generated tokens.
     static let fallback = RedesignPalette(
@@ -84,6 +99,28 @@ struct RedesignPalette: Equatable {
               let text = color("text.primary"), let accent = color("accent.default")
         else { return nil }
         let f = fallback
+        // A palette file holds only base colours; the label on the accent is
+        // derived like palette.derive.json does (`text.on-accent`): white
+        // while it reads at least 3:1 (large TV labels), else the better of
+        // bg and text — a light accent such as silver (DSN-036) gets the
+        // graphite label.
+        func luminance(_ path: String) -> Double? {
+            var node: Any? = root
+            for key in path.split(separator: ".") {
+                node = (node as? [String: Any])?[String(key)]
+            }
+            guard let c = ((node as? [String: Any])?["$value"] as? [String: Any])?["components"] as? [Double],
+                  c.count >= 3
+            else { return nil }
+            func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+        }
+        func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+        var onAccent = f.onAccent
+        if let la = luminance("accent.default"), contrast(1, la) < 3,
+           let lb = luminance("bg.base"), let lt = luminance("text.primary") {
+            onAccent = contrast(lb, la) >= contrast(lt, la) ? bg : text
+        }
         return RedesignPalette(
             bg: bg,
             surface: surface,
@@ -93,7 +130,7 @@ struct RedesignPalette: Equatable {
             textFaint: color("text.tertiary") ?? f.textFaint,
             accent: accent,
             accentPressed: color("accent.pressed") ?? accent,
-            onAccent: color("text.on-accent") ?? f.onAccent,
+            onAccent: color("text.on-accent") ?? onAccent,
             accent2: color("text.link") ?? f.accent2,
             edge: color("border.subtle") ?? f.edge,
             edgeStrong: color("border.strong") ?? f.edgeStrong,

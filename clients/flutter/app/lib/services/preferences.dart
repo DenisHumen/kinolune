@@ -91,6 +91,11 @@ abstract class Preferences {
   /// out; absent = off (the system high-contrast flag still applies).
   static const reduceTransparency = 'reduce_transparency';
 
+  /// Name of the colour palette (`design/tokens/palettes/<name>`) picked
+  /// in the hidden comparison row of «Оформление» (DSN-036); absent = the
+  /// app's default palette (`KColors.defaultPalette`).
+  static const designPalette = 'design_palette';
+
   /// 'false' turns off haptic feedback on phones (UI-062); absent = on.
   static const hapticsEnabled = 'haptics_enabled';
 
