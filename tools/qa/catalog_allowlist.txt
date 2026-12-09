@@ -84,6 +84,7 @@ network-message  # outcome text of the network panel
 network-panel  # container of the Wi-Fi and network panel (DIST-032); its controls cited as HOME-15 – HOME-24
 network-status  # status text of the network panel (Wi-Fi name, address)
 network-wired  # cable status text of the network panel
+notice-media-page-*  # DSN-032: switcher child of one page of the banner, the page is cited as NAV-33
 np-history  # history list view container
 np-queue  # queue list scroll view container
 osd-bar  # DSN-030: glass container of the player controls; controls cited as PLAY rows
