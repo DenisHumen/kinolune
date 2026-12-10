@@ -15,13 +15,19 @@
 //     page loads it when the user presses "Pay");
 //   - a built checkout matches SITE_PLUS_MODE (SUB-035): sandbox pages carry
 //     only a test_ token and the test-mode badge, live pages only a live_
-//     token and no badge.
+//     token and no badge;
+//   - every page names kinolune.com as canonical and sends visitors there
+//     (SITE-009): canonical and hreflang only on kinolune.com, never together
+//     with noindex; a meta refresh on every page except the Kinolune+
+//     checkout, which stays here as noindex without a canonical (like 404);
+//     no sitemap or robots.txt that would advertise this copy.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { locales, strings } from '../src/i18n/strings.mjs';
 import { plusMode } from '../src/lib/plus-mode.mjs';
 import { checkoutModeErrors } from './plus-check.mjs';
+import { ORIGINAL } from '../src/lib/original.mjs';
 
 const site = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(site, 'dist');
@@ -148,6 +154,25 @@ if (!existsSync(dist)) {
         errors.push(`${name}: third-party resource ${tag}`);
       }
     }
+    // SITE-009: this copy defers to kinolune.com.
+    const plain = name.replaceAll('\\', '/');
+    const canon = [...html.matchAll(/<link\b[^>]*rel="canonical"[^>]*>/g)].map((m) => /href="([^"]*)"/.exec(m[0])?.[1]);
+    const noindex = /<meta\b[^>]*name="robots"[^>]*content="[^"]*noindex/.test(html);
+    const checkout = /^[a-z]{2}\/plus\/checkout\/index\.html$/.test(plain);
+    if (plain === '404.html' || checkout) {
+      // Pages that stay on this copy: noindex, and no canonical with it.
+      if (canon.length) errors.push(`${name}: a noindex page must not have a canonical link`);
+      if (!noindex) errors.push(`${name}: must be noindex (SITE-009)`);
+    } else {
+      if (canon.length !== 1 || !canon[0]?.startsWith(`${ORIGINAL}/`)) errors.push(`${name}: canonical must point to ${ORIGINAL}/ (SITE-009)`);
+      if (noindex) errors.push(`${name}: noindex together with canonical`);
+    }
+    for (const m of html.matchAll(/<link\b[^>]*hreflang="[^"]*"[^>]*>/g)) {
+      if (!/href="([^"]*)"/.exec(m[0])?.[1]?.startsWith(`${ORIGINAL}/`)) errors.push(`${name}: hreflang must point to ${ORIGINAL}/: ${m[0]}`);
+    }
+    const refresh = /<meta\b[^>]*http-equiv="refresh"[^>]*content="0; url=([^"]*)"/.exec(html)?.[1];
+    if (!checkout && !refresh?.startsWith(`${ORIGINAL}/`)) errors.push(`${name}: no redirect to ${ORIGINAL}/ (SITE-009)`);
+    if (checkout && refresh) errors.push(`${name}: the Kinolune+ checkout must not redirect`);
     if (/@import\s+url\(\s*["']?https?:|fonts\.googleapis/.test(html)) errors.push(`${name}: third-party font or style`);
     if (/paddle\.com/.test(html) && !/^[a-z]{2}\/plus\/checkout\/index\.html$/.test(name.replaceAll('\\', '/'))) {
       errors.push(`${name}: Paddle is allowed only on the Kinolune+ checkout page`);
@@ -157,6 +182,11 @@ if (!existsSync(dist)) {
     if (/url\(\s*["']?(?:https?:)?\/\//.test(readFileSync(css, 'utf8'))) {
       errors.push(`${relative(dist, css)}: third-party url() in CSS`);
     }
+  }
+  // SITE-009: nothing that advertises the github.io copy to search engines.
+  for (const f of walk(dist).map((f) => relative(dist, f).replaceAll('\\', '/'))) {
+    if (/^sitemap.*\.xml$/.test(f)) errors.push(`build: ${f} would advertise this copy; kinolune.com has the sitemap (SITE-009)`);
+    if (f === 'robots.txt' && /github\.io/.test(readFileSync(join(dist, f), 'utf8'))) errors.push('build: robots.txt names github.io (SITE-009)');
   }
   // User guide (SITE-003): every docs/user page is on the site in every
   // locale, and the search index covers it.
