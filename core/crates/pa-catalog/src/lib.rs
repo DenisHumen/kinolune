@@ -189,7 +189,6 @@ pub use connect::{Connector, LocalConnector, SourceOpener, SourcesConnector};
 pub use content_kind::{FolderKind, OwnVideo};
 pub use delete::{DeleteReport, SourceDeletion};
 pub use details::{Credit, ExternalId, Extra, FileRef, ItemDetails, Rating, TechInfo};
-pub use season_art::SeasonArt;
 pub use ed2k::{
     ED2K_JOB, Ed2kHandler, Ed2kOptions, Ed2kProgress, Ed2kReport, Ed2kTrigger, ed2k_job,
 };
@@ -243,6 +242,7 @@ pub use review::{ReviewCandidate, ReviewCount, ReviewItem, ReviewState};
 pub use review_lookup::{FixReport, IdLookup, PastedId, parse_pasted};
 pub use runtime::{RuntimeTotal, SeasonRuntime, ShowRuntime};
 pub use scan::{RescanReport, ScanPhase, ScanStep, ScanUpdate};
+pub use season_art::SeasonArt;
 pub use server_state::{ServerImport, ServerItemState};
 pub use sources::{Source, SourceScan};
 pub use subtitle_search::{

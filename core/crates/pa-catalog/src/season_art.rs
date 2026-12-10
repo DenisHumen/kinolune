@@ -165,7 +165,7 @@ mod tests {
         let conn = pa_library::open_in_memory().unwrap();
         conn.execute(
             "INSERT INTO works (kind, title, created_at_ms, updated_at_ms)
-             VALUES ('series', 't', 0, 0)",
+             VALUES ('show', 't', 0, 0)",
             [],
         )
         .unwrap();
