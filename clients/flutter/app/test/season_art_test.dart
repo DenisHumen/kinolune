@@ -176,31 +176,31 @@ Future<void> _close(WidgetTester t) async {
 
 /// The opacity [w] is drawn with by its cross-fade.
 double _opacity(WidgetTester t, Finder w) => t
-    .widget<Opacity>(
-      find.ancestor(of: w, matching: find.byType(Opacity)).first,
-    )
+    .widget<Opacity>(find.ancestor(of: w, matching: find.byType(Opacity)).first)
     .opacity;
 
 /// Backdrop URL → opacity of every hero picture on screen (the shell's
 /// copy under its panel included: it fades the same way).
 Map<String?, double> _backdrops(WidgetTester t) => {
-  for (final e in find
-      .descendant(
-        of: find.byType(ShowDetailScreen),
-        matching: find.byType(HeroArt),
-      )
-      .evaluate())
+  for (final e
+      in find
+          .descendant(
+            of: find.byType(ShowDetailScreen),
+            matching: find.byType(HeroArt),
+          )
+          .evaluate())
     (e.widget as HeroArt).backdropUrl: _opacity(t, find.byWidget(e.widget)),
 };
 
 /// Poster URL → opacity of the poster beside the title.
 Map<String?, double> _posters(WidgetTester t) => {
-  for (final e in find
-      .descendant(
-        of: find.byKey(const ValueKey('detail-poster')),
-        matching: find.byType(Artwork),
-      )
-      .evaluate())
+  for (final e
+      in find
+          .descendant(
+            of: find.byKey(const ValueKey('detail-poster')),
+            matching: find.byType(Artwork),
+          )
+          .evaluate())
     (e.widget as Artwork).url: _opacity(t, find.byWidget(e.widget)),
 };
 

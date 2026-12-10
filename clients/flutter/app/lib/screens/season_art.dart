@@ -126,10 +126,8 @@ class ArtCrossFade extends StatelessWidget {
     return AnimatedSwitcher(
       duration: reduce ? Duration.zero : kSeasonArtFade,
       switchInCurve: PaTokens.motionCrossfadeArt.curve,
-      layoutBuilder: (current, previous) => Stack(
-        fit: StackFit.expand,
-        children: [...previous, ?current],
-      ),
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
       transitionBuilder: _fadeIn,
       child: KeyedSubtree(key: ValueKey(artKey), child: child),
     );
