@@ -160,6 +160,7 @@ pub mod review;
 pub mod review_lookup;
 mod runtime;
 mod scan;
+mod season_art;
 mod server_playlists;
 mod server_state;
 mod shikimori_fallback;
@@ -188,6 +189,7 @@ pub use connect::{Connector, LocalConnector, SourceOpener, SourcesConnector};
 pub use content_kind::{FolderKind, OwnVideo};
 pub use delete::{DeleteReport, SourceDeletion};
 pub use details::{Credit, ExternalId, Extra, FileRef, ItemDetails, Rating, TechInfo};
+pub use season_art::SeasonArt;
 pub use ed2k::{
     ED2K_JOB, Ed2kHandler, Ed2kOptions, Ed2kProgress, Ed2kReport, Ed2kTrigger, ed2k_job,
 };

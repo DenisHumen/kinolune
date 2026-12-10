@@ -26,6 +26,9 @@ pub struct ItemDetails {
     pub logo_url: Option<String>,
     /// Fanart.tv clear art (`https://…`) of the work (META-012), if any.
     pub clearart_url: Option<String>,
+    /// Poster and backdrop of each season of a show that has its own
+    /// (UI-066), by season number.
+    pub season_art: Vec<crate::SeasonArt>,
     /// Local clearlogo next to the files, relative to the source root.
     pub local_logo: Option<FileRef>,
     pub ratings: Vec<Rating>,
@@ -313,6 +316,7 @@ fn work_details(conn: &Connection, work: i64, out: &mut ItemDetails) -> Result<(
             |r| r.get(0),
         )
         .optional()?;
+    out.season_art = crate::season_art::read(conn, work)?;
     let mut stmt = conn.prepare_cached(
         "SELECT provider, value, votes FROM work_ratings WHERE work_id = ?1 ORDER BY provider",
     )?;
@@ -386,6 +390,7 @@ impl Catalog {
             out.logo_url = None;
             out.clearart_url = None;
             out.local_logo = None;
+            out.season_art.clear();
         }
         Ok(out)
     }
