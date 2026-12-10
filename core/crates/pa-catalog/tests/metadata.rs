@@ -117,12 +117,14 @@ impl FakeProviders {
             "/tv/70523/translations" => ok(r#"{"id":70523,"translations":[
                 {"iso_3166_1":"US","iso_639_1":"en","data":{"name":"Dark"}}
             ]}"#),
-            "/tv/70523/season/1" => ok(r#"{"id":1,"season_number":1,"poster_path":"/dark-s1.jpg","episodes":[
+            "/tv/70523/season/1" => ok(
+                r#"{"id":1,"season_number":1,"poster_path":"/dark-s1.jpg","episodes":[
                 {"id":1001,"season_number":1,"episode_number":1,"name":"Секреты","overview":"Первая серия.",
                  "air_date":"2017-12-01","runtime":51,"still_path":"/e1.jpg"},
                 {"id":1002,"season_number":1,"episode_number":2,"name":"Ложь","air_date":"2017-12-01"},
                 {"id":1003,"season_number":1,"episode_number":3,"name":"Прошлое и настоящее"}
-            ]}"#),
+            ]}"#,
+            ),
             "/animes/52991" => ok(r#"{"id":52991,"name":"Sousou no Frieren",
                 "russian":"Провожающая в последний путь Фрирен","kind":"tv","status":"released",
                 "aired_on":"2023-09-29","description":"Эльфийка-[b]маг[/b].","myanimelist_id":52991,

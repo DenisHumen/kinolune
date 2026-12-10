@@ -30078,19 +30078,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreItemDetails dco_decode_core_item_details(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return CoreItemDetails(
       genres: dco_decode_list_String(arr[0]),
       runtimeMs: dco_decode_opt_box_autoadd_i_64(arr[1]),
       logoUrl: dco_decode_opt_String(arr[2]),
       clearartUrl: dco_decode_opt_String(arr[3]),
-      localLogo: dco_decode_opt_box_autoadd_core_file_ref(arr[4]),
-      ratings: dco_decode_list_core_rating(arr[5]),
-      externalIds: dco_decode_list_core_external_id(arr[6]),
-      credits: dco_decode_list_core_credit(arr[7]),
-      extras: dco_decode_list_core_extra(arr[8]),
-      tech: dco_decode_opt_box_autoadd_core_tech_info(arr[9]),
+      seasonArt: dco_decode_list_core_season_art(arr[4]),
+      localLogo: dco_decode_opt_box_autoadd_core_file_ref(arr[5]),
+      ratings: dco_decode_list_core_rating(arr[6]),
+      externalIds: dco_decode_list_core_external_id(arr[7]),
+      credits: dco_decode_list_core_credit(arr[8]),
+      extras: dco_decode_list_core_extra(arr[9]),
+      tech: dco_decode_opt_box_autoadd_core_tech_info(arr[10]),
     );
   }
 
@@ -31675,6 +31676,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return CoreSearchGroup(
       kind: dco_decode_core_item_kind(arr[0]),
       items: dco_decode_list_core_item(arr[1]),
+    );
+  }
+
+  @protected
+  CoreSeasonArt dco_decode_core_season_art(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CoreSeasonArt(
+      season: dco_decode_i_64(arr[0]),
+      posterUrl: dco_decode_opt_String(arr[1]),
+      backdropUrl: dco_decode_opt_String(arr[2]),
     );
   }
 
@@ -33967,6 +33981,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<CoreSearchGroup> dco_decode_list_core_search_group(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_core_search_group).toList();
+  }
+
+  @protected
+  List<CoreSeasonArt> dco_decode_list_core_season_art(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_core_season_art).toList();
   }
 
   @protected
@@ -38339,6 +38359,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_runtimeMs = sse_decode_opt_box_autoadd_i_64(deserializer);
     var var_logoUrl = sse_decode_opt_String(deserializer);
     var var_clearartUrl = sse_decode_opt_String(deserializer);
+    var var_seasonArt = sse_decode_list_core_season_art(deserializer);
     var var_localLogo = sse_decode_opt_box_autoadd_core_file_ref(deserializer);
     var var_ratings = sse_decode_list_core_rating(deserializer);
     var var_externalIds = sse_decode_list_core_external_id(deserializer);
@@ -38350,6 +38371,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       runtimeMs: var_runtimeMs,
       logoUrl: var_logoUrl,
       clearartUrl: var_clearartUrl,
+      seasonArt: var_seasonArt,
       localLogo: var_localLogo,
       ratings: var_ratings,
       externalIds: var_externalIds,
@@ -40252,6 +40274,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_core_item_kind(deserializer);
     var var_items = sse_decode_list_core_item(deserializer);
     return CoreSearchGroup(kind: var_kind, items: var_items);
+  }
+
+  @protected
+  CoreSeasonArt sse_decode_core_season_art(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_season = sse_decode_i_64(deserializer);
+    var var_posterUrl = sse_decode_opt_String(deserializer);
+    var var_backdropUrl = sse_decode_opt_String(deserializer);
+    return CoreSeasonArt(
+      season: var_season,
+      posterUrl: var_posterUrl,
+      backdropUrl: var_backdropUrl,
+    );
   }
 
   @protected
@@ -43457,6 +43492,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <CoreSearchGroup>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_core_search_group(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CoreSeasonArt> sse_decode_list_core_season_art(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CoreSeasonArt>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_core_season_art(deserializer));
     }
     return ans_;
   }
@@ -48670,6 +48719,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_i_64(self.runtimeMs, serializer);
     sse_encode_opt_String(self.logoUrl, serializer);
     sse_encode_opt_String(self.clearartUrl, serializer);
+    sse_encode_list_core_season_art(self.seasonArt, serializer);
     sse_encode_opt_box_autoadd_core_file_ref(self.localLogo, serializer);
     sse_encode_list_core_rating(self.ratings, serializer);
     sse_encode_list_core_external_id(self.externalIds, serializer);
@@ -50065,6 +50115,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_core_item_kind(self.kind, serializer);
     sse_encode_list_core_item(self.items, serializer);
+  }
+
+  @protected
+  void sse_encode_core_season_art(
+    CoreSeasonArt self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.season, serializer);
+    sse_encode_opt_String(self.posterUrl, serializer);
+    sse_encode_opt_String(self.backdropUrl, serializer);
   }
 
   @protected
@@ -52586,6 +52647,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_core_search_group(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_core_season_art(
+    List<CoreSeasonArt> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_core_season_art(item, serializer);
     }
   }
 

@@ -181,9 +181,19 @@ mod tests {
             &tx,
             work,
             &[
-                image(2, "anilist", "https://img.example/s2-cover.jpg", ANILIST_PRIORITY),
+                image(
+                    2,
+                    "anilist",
+                    "https://img.example/s2-cover.jpg",
+                    ANILIST_PRIORITY,
+                ),
                 image(2, "tmdb", "https://img.example/s2.jpg", TMDB_PRIORITY),
-                image(3, "anilist", "https://img.example/s3-cover.jpg", ANILIST_PRIORITY),
+                image(
+                    3,
+                    "anilist",
+                    "https://img.example/s3-cover.jpg",
+                    ANILIST_PRIORITY,
+                ),
                 SeasonImage {
                     kind: "backdrop",
                     ..image(3, "tmdb", "https://img.example/s3-bg.jpg", TMDB_PRIORITY)
@@ -220,7 +230,12 @@ mod tests {
         write(
             &tx,
             work,
-            &[image(3, "tmdb", "https://img.example/s3.jpg", TMDB_PRIORITY)],
+            &[image(
+                3,
+                "tmdb",
+                "https://img.example/s3.jpg",
+                TMDB_PRIORITY,
+            )],
         )
         .unwrap();
         tx.commit().unwrap();
