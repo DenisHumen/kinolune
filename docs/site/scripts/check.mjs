@@ -19,7 +19,8 @@
 //   - every page names kinolune.com as canonical and sends visitors there
 //     (SITE-009): canonical and hreflang only on kinolune.com, never together
 //     with noindex; a meta refresh on every page except the Kinolune+
-//     checkout; no sitemap or robots.txt that would advertise this copy.
+//     checkout, which stays here as noindex without a canonical (like 404);
+//     no sitemap or robots.txt that would advertise this copy.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -157,8 +158,11 @@ if (!existsSync(dist)) {
     const plain = name.replaceAll('\\', '/');
     const canon = [...html.matchAll(/<link\b[^>]*rel="canonical"[^>]*>/g)].map((m) => /href="([^"]*)"/.exec(m[0])?.[1]);
     const noindex = /<meta\b[^>]*name="robots"[^>]*content="[^"]*noindex/.test(html);
-    if (plain === '404.html') {
+    const checkout = /^[a-z]{2}\/plus\/checkout\/index\.html$/.test(plain);
+    if (plain === '404.html' || checkout) {
+      // Pages that stay on this copy: noindex, and no canonical with it.
       if (canon.length) errors.push(`${name}: a noindex page must not have a canonical link`);
+      if (!noindex) errors.push(`${name}: must be noindex (SITE-009)`);
     } else {
       if (canon.length !== 1 || !canon[0]?.startsWith(`${ORIGINAL}/`)) errors.push(`${name}: canonical must point to ${ORIGINAL}/ (SITE-009)`);
       if (noindex) errors.push(`${name}: noindex together with canonical`);
@@ -167,7 +171,6 @@ if (!existsSync(dist)) {
       if (!/href="([^"]*)"/.exec(m[0])?.[1]?.startsWith(`${ORIGINAL}/`)) errors.push(`${name}: hreflang must point to ${ORIGINAL}/: ${m[0]}`);
     }
     const refresh = /<meta\b[^>]*http-equiv="refresh"[^>]*content="0; url=([^"]*)"/.exec(html)?.[1];
-    const checkout = /^[a-z]{2}\/plus\/checkout\/index\.html$/.test(plain);
     if (!checkout && !refresh?.startsWith(`${ORIGINAL}/`)) errors.push(`${name}: no redirect to ${ORIGINAL}/ (SITE-009)`);
     if (checkout && refresh) errors.push(`${name}: the Kinolune+ checkout must not redirect`);
     if (/@import\s+url\(\s*["']?https?:|fonts\.googleapis/.test(html)) errors.push(`${name}: third-party font or style`);

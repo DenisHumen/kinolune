@@ -7,7 +7,10 @@ import { languageNames, links, locales, useStrings, href } from '../i18n/strings
 import { originalUrl } from '../lib/original.mjs';
 
 // `redirect={false}` keeps a page usable on this copy (the Kinolune+
-// checkout); it still names kinolune.com as canonical.
+// checkout). kinolune.com has no such page, so it is `noindex` instead of
+// naming a canonical: a canonical to a different page (and hreflang
+// alternates that are not its translations) would be a wrong signal, and
+// noindex must not be combined with a canonical.
 const { lang, title, description, path = '', redirect = true } = Astro.props;
 const t = useStrings(lang);
 // SITE-009: this build is the old copy on GitHub Pages; kinolune.com is the
@@ -23,9 +26,10 @@ const canonical = originalUrl(lang);
     <meta name="description" content={description} />
     <meta name="color-scheme" content="dark" />
     {redirect && <meta http-equiv="refresh" content={`0; url=${canonical}`} />}
-    <link rel="canonical" href={canonical} />
-    {locales.map((l) => <link rel="alternate" hreflang={l} href={originalUrl(l)} />)}
-    <link rel="alternate" hreflang="x-default" href={originalUrl()} />
+    {!redirect && <meta name="robots" content="noindex" />}
+    {redirect && <link rel="canonical" href={canonical} />}
+    {redirect && locales.map((l) => <link rel="alternate" hreflang={l} href={originalUrl(l)} />)}
+    {redirect && <link rel="alternate" hreflang="x-default" href={originalUrl()} />}
     {redirect && (
       <script is:inline define:vars={{ canonical }}>
         location.replace(canonical);
