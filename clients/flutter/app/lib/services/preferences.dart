@@ -150,9 +150,18 @@ abstract class Preferences {
   /// (META-030); absent = on.
   static const animeDataUpdates = 'metadata_anime_data_updates';
 
-  /// 'true' once the user agreed that frames of unrecognised anime go to
-  /// trace.moe (META-031); absent = off.
+  /// Frames of unrecognised anime go to trace.moe (META-031): 'false' =
+  /// the user turned it off, 'true' = turned on; absent = on (the default
+  /// since META-042, ADR-0105). Before META-042 turning it off removed the
+  /// value, so absent may also be an old «off»: nothing is sent before
+  /// [animeFrameSearchNotice].
   static const animeFrameSearch = 'metadata_anime_frame_search';
+
+  /// 'seen' once the user was told that frames go to trace.moe (META-042:
+  /// the one-time home notice, or any change of the switch); absent = not
+  /// yet, and no frame is sent. A stored 'true' of [animeFrameSearch] (an
+  /// explicit consent before META-042) counts as seen.
+  static const animeFrameSearchNotice = 'metadata_anime_frame_search_notice';
 
   /// Episode order of shows the user has not set one for (UI-016),
   /// an `EpisodeOrder` name; absent = TMDB.
