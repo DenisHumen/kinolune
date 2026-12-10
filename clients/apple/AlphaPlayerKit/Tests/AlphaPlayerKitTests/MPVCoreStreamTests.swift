@@ -172,6 +172,16 @@ final class MPVCoreStreamTests: XCTestCase {
         XCTAssertEqual(MPVEDL.mapParts(of: uri) { "pa-core://" + $0 }, MPVEDL.uri(parts: parts.map { "pa-core://" + $0 }))
     }
 
+    /// BUG-109: only an `edl://` over `pa-core://` parts is loaded with
+    /// `load-unsafe-playlists`, and only for that file.
+    func testUnsafePlaylistsOnlyForCoreStreamSplitMovies() {
+        XCTAssertEqual(MPVEngine.loadCommand("/m/a.mkv"), ["loadfile", "/m/a.mkv", "replace"])
+        let http = MPVEDL.uri(parts: ["http://h/a.mkv", "http://h/b.mkv"])
+        XCTAssertEqual(MPVEngine.loadCommand(http), ["loadfile", http, "replace"])
+        let core = MPVEDL.uri(parts: ["pa-core://http://h/a.mkv", "pa-core://http://h/b.mkv"])
+        XCTAssertEqual(MPVEngine.loadCommand(core), ["loadfile", core, "replace", "-1", "load-unsafe-playlists=yes"])
+    }
+
     /// The reason of the core reaches the error of the engine.
     func testMissingFileReportsTheCoreError() throws {
         let files = FixtureResolver(dir: try TestMedia.directory("PA_PLAYER_FIXTURES"))

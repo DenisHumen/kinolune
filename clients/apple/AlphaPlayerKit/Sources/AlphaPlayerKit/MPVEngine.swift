@@ -275,7 +275,7 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
         // (keep-open) and `Position` is clamped to the duration.
         mpv.set("start", String(format: "%.3f", Double(startMs) / 1000))
         let uri = items[Int(index)].uri
-        let code = mpv.command(["loadfile", path(uri), "replace"])
+        let code = mpv.command(Self.loadCommand(path(uri)))
         if code < 0 {
             load = nil
             emit(.error(error: .Source(details: "cannot open \(uri): \(MPVHandle.describe(code))")))
@@ -476,6 +476,21 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
     private func path(_ uri: String) -> String {
         if let edl = MPVEDL.mapParts(of: uri, { self.partPath($0) }) { return edl }
         return partPath(uri)
+    }
+
+    /// The `loadfile` command for an mpv path. BUG-109: mpv gives `edl://`
+    /// the origin of a playlist on disk and refuses from it every protocol
+    /// it calls unsafe — `pa-core://` among them, as every `stream_cb`
+    /// protocol — so the parts of a split movie would not open. Only for
+    /// the `edl://` we wrote over `pa-core://` parts, and only for that
+    /// file, `load-unsafe-playlists` lets them open: each part is a file of
+    /// the library opened the same way as on its own (origin "direct").
+    static func loadCommand(_ mpvPath: String) -> [String] {
+        let command = ["loadfile", mpvPath, "replace"]
+        guard let parts = MPVEDL.parts(of: mpvPath),
+              parts.contains(where: { MPVCoreStreamProtocol.originalURI($0) != nil })
+        else { return command }
+        return command + ["-1", "load-unsafe-playlists=yes"]
     }
 
     private func partPath(_ uri: String) -> String {
