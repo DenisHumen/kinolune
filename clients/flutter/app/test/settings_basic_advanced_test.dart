@@ -35,7 +35,7 @@ const _simple = {
   'library': ['library'],
   'playback': ['playback'],
   'interface': ['language', 'appearance'],
-  'profile': ['privacy'],
+  'profile': ['recommendations', 'privacy'],
   'devices': ['devices'],
   'twitch': ['twitch'],
   'about': ['about'],
