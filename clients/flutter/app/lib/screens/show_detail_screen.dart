@@ -61,6 +61,7 @@ import 'detail_layout.dart' show MatchBadge;
 import 'detail_sections.dart';
 import 'episode_marks.dart';
 import 'episode_row.dart';
+import 'season_art.dart';
 import 'fix_match_dialog.dart';
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
@@ -123,6 +124,10 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
 
   /// The selected season tab: ↑ from the episode row comes back to it.
   final _seasonNode = FocusNode(debugLabel: 'season-tab');
+
+  /// UI-066: the season art the hero shows, and the one it waits for.
+  DetailArt? _art;
+  DetailArt? _artWanted;
 
   /// LIB-029: «Удалить» is offered (writable source, not a kid profile).
   bool _deletable = false;
@@ -379,6 +384,26 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
   }
 
   @override
+  /// UI-066: the art for the hero once [want] is ready. The first one
+  /// shows at once; a later one only after its images are loaded, so the
+  /// hero never shows a blank frame, and only the last wish counts
+  /// (switching seasons quickly loads nothing in vain on screen).
+  DetailArt? _heroArt(DetailArt? want) {
+    if (want == null || _art == null) return _art = _artWanted = want;
+    if (want != _artWanted) {
+      _artWanted = want;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || _artWanted != want) return;
+        await precacheDetailArt(context, want);
+        if (mounted && _artWanted == want && _art != want) {
+          setState(() => _art = want);
+        }
+      });
+    }
+    return _art;
+  }
+
+  @override
   Widget build(BuildContext context) {
     return StreamBuilder<ShowEpisodes>(
       stream: _episodes,
@@ -420,6 +445,19 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     if (!seasons.contains(season) && seasons.isNotEmpty) season = seasons.first;
     final inSeason = eps.inSeason(season);
     final tab = season;
+    // UI-066: the selected season's poster and backdrop (one season: the
+    // show's own, there is nothing to switch between).
+    final heroArt = _heroArt(
+      seasons.length > 1
+          ? seasonArt(
+              show: show,
+              details: details,
+              episodes: eps,
+              season: season,
+              hideSpoilers: hideSpoilers,
+            )
+          : null,
+    );
 
     final regularSeasons = seasons.where((s) => s >= 1).length;
     final runtime = eps.runtime;
@@ -721,7 +759,12 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
           scrollCacheExtent: const ScrollCacheExtent.viewport(1),
           slivers: [
             SliverToBoxAdapter(
-              child: DetailHero(item: show, trailer: _trailer, child: info),
+              child: DetailHero(
+                item: show,
+                trailer: _trailer,
+                art: heroArt,
+                child: info,
+              ),
             ),
             if (seasons.isNotEmpty)
               SliverToBoxAdapter(
