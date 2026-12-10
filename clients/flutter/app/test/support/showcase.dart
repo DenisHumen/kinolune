@@ -22,30 +22,35 @@ FakeLibrary? showcaseLibrary() {
   final dir = Platform.environment['KINOLUNE_SHOWCASE_DIR'] ?? '';
   if (dir.isEmpty) return null;
   final lang = Platform.environment['KINOLUNE_SHOWCASE_LANG'] ?? 'en';
-  final spec =
-      jsonDecode(File('$dir/manifest.json').readAsStringSync())
-          as Map<String, dynamic>;
+  final spec = jsonDecode(
+    File('$dir/manifest.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
   String? file(Object? name) => name == null ? null : '$dir/$name';
   String text(Object? o) {
     final m = o as Map<String, dynamic>? ?? const {};
     return (m[lang] ?? m['en'] ?? '') as String;
   }
+
   final t0 = demoNow.subtract(const Duration(days: 1));
 
   final items = <LibraryItem>[];
   final details = <String, ItemDetails>{};
-  ItemDetails about(Map<String, dynamic> m, LibraryItem item, {bool tech = false}) =>
-      ItemDetails(
-        genres: [for (final g in m['genres'] as List) g as String],
-        runtimeMs: item.durationMs,
-        credits: [
-          for (final name in (m['director'] as String).split(', '))
-            CreditPerson(name: name, crew: true, job: 'Director'),
-        ],
-        tech: tech ? demoDetails(item).tech : null,
-      );
+  ItemDetails about(
+    Map<String, dynamic> m,
+    LibraryItem item, {
+    bool tech = false,
+  }) => ItemDetails(
+    genres: [for (final g in m['genres'] as List) g as String],
+    runtimeMs: item.durationMs,
+    credits: [
+      for (final name in (m['director'] as String).split(', '))
+        CreditPerson(name: name, crew: true, job: 'Director'),
+    ],
+    tech: tech ? demoDetails(item).tech : null,
+  );
 
-  for (final (i, m) in (spec['movies'] as List).cast<Map<String, dynamic>>().indexed) {
+  for (final (i, m)
+      in (spec['movies'] as List).cast<Map<String, dynamic>>().indexed) {
     final title = m['title'] as String;
     final year = m['year'] as int;
     final poster = file(m['posterFile']);
@@ -66,7 +71,8 @@ FakeLibrary? showcaseLibrary() {
     details[item.id] = about(m, item, tech: true);
   }
 
-  for (final (i, s) in (spec['shows'] as List).cast<Map<String, dynamic>>().indexed) {
+  for (final (i, s)
+      in (spec['shows'] as List).cast<Map<String, dynamic>>().indexed) {
     final title = s['title'] as String;
     final showId = 'show-${s['id']}';
     final poster = file(s['posterFile']);
