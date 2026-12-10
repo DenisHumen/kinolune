@@ -1,0 +1,303 @@
+{
+  "_comment": "SITE-008: the showcase library of the marketing screenshots. Only open movies of Blender Studio (CC BY) and public-domain classics; artwork is fetched from Wikimedia Commons by fetch_showcase.py (the images are not kept in git). Overviews are our own words.",
+  "movies": [
+    {
+      "id": "big-buck-bunny",
+      "title": "Big Buck Bunny",
+      "year": 2008,
+      "minutes": 10,
+      "genres": ["Animation", "Comedy"],
+      "director": "Sacha Goedegebure",
+      "poster": "File:Big buck bunny poster big.jpg",
+      "backdrop": "File:Peach poster rodents.jpg",
+      "overview": {
+        "en": "A gentle giant rabbit has had enough of three forest bullies and plans a sweet, elaborate revenge.",
+        "ru": "Добродушный гигантский кролик устал от трёх лесных хулиганов и готовит им изобретательную месть.",
+        "uk": "Добродушний велетенський кролик утомився від трьох лісових хуліганів і готує їм винахідливу помсту."
+      }
+    },
+    {
+      "id": "sintel",
+      "title": "Sintel",
+      "year": 2010,
+      "minutes": 15,
+      "genres": ["Animation", "Fantasy"],
+      "director": "Colin Levy",
+      "poster": "File:Sintel poster.jpg",
+      "overview": {
+        "en": "A lonely girl crosses snow and desert in search of the baby dragon she once rescued.",
+        "ru": "Одинокая девушка пересекает снега и пустыни в поисках дракончика, которого когда-то спасла.",
+        "uk": "Самотня дівчина перетинає сніги й пустелі, шукаючи драконеня, яке колись урятувала."
+      }
+    },
+    {
+      "id": "tears-of-steel",
+      "title": "Tears of Steel",
+      "year": 2012,
+      "minutes": 12,
+      "genres": ["Science Fiction"],
+      "director": "Ian Hubert",
+      "poster": "File:Tos-poster.png",
+      "backdrop": "File:Tears of Steel frame 09 1a.jpg",
+      "overview": {
+        "en": "In a future Amsterdam, a group of scientists tries to rewrite one memory to save the world from robots.",
+        "ru": "В Амстердаме будущего учёные пытаются переписать одно воспоминание, чтобы спасти мир от роботов.",
+        "uk": "В Амстердамі майбутнього науковці намагаються переписати один спогад, щоб урятувати світ від роботів."
+      }
+    },
+    {
+      "id": "sprite-fright",
+      "title": "Sprite Fright",
+      "year": 2021,
+      "minutes": 10,
+      "genres": ["Animation", "Horror", "Comedy"],
+      "director": "Matthew Luhn",
+      "poster": "File:Sprite Fright-movie poster.jpg",
+      "backdrop": "File:Sprite Fright-concept art-sprite 02.jpg",
+      "overview": {
+        "en": "Teenagers on a forest trip meet tiny mushroom folk who are far less cute than they look.",
+        "ru": "Подростки в лесном походе встречают крошечный грибной народ — куда менее милый, чем кажется.",
+        "uk": "Підлітки в лісовому поході зустрічають крихітний грибний народець — значно менш милий, ніж здається."
+      }
+    },
+    {
+      "id": "cosmos-laundromat",
+      "title": "Cosmos Laundromat",
+      "year": 2015,
+      "minutes": 12,
+      "genres": ["Animation", "Fantasy"],
+      "director": "Mathieu Auvray",
+      "poster": "File:CosmosLaundromatPoster.jpg",
+      "overview": {
+        "en": "A weary sheep on a lonely island meets a salesman who offers him a lifetime of other lives.",
+        "ru": "Уставшая овца на пустынном острове встречает продавца, который предлагает ей множество других жизней.",
+        "uk": "Утомлена вівця на безлюдному острові зустрічає продавця, що пропонує їй безліч інших життів."
+      }
+    },
+    {
+      "id": "elephants-dream",
+      "title": "Elephants Dream",
+      "year": 2006,
+      "minutes": 11,
+      "genres": ["Animation", "Science Fiction"],
+      "director": "Bassam Kurdali",
+      "poster": "File:Elephants Dream s5 both cropped.jpg",
+      "backdrop": "File:Elephants Dream s5 both.jpg",
+      "overview": {
+        "en": "Two men wander a vast surreal machine, and only one of them believes it is alive.",
+        "ru": "Двое бродят по огромной сюрреалистической машине, и лишь один из них верит, что она живая.",
+        "uk": "Двоє блукають величезною сюрреалістичною машиною, і лише один із них вірить, що вона жива."
+      }
+    },
+    {
+      "id": "metropolis",
+      "title": "Metropolis",
+      "year": 1927,
+      "minutes": 153,
+      "genres": ["Science Fiction", "Drama"],
+      "director": "Fritz Lang",
+      "poster": "File:Boris Bilinski (1900-1948) Plakat für den Film Metropolis (1).jpg",
+      "backdrop": "File:1927 Boris Bilinski (1900-1948) Plakat für den Film Metropolis, Staatliche Museen zu Berlin.jpg",
+      "overview": {
+        "en": "In a towering city split between thinkers above and workers below, a son of privilege follows a woman into the depths.",
+        "ru": "В городе-башне, разделённом на мыслителей наверху и рабочих внизу, сын богача спускается в глубины за девушкой.",
+        "uk": "У місті-вежі, розділеному на мислителів нагорі й робітників унизу, син багатія спускається в глибини за дівчиною."
+      }
+    },
+    {
+      "id": "the-general",
+      "title": "The General",
+      "year": 1926,
+      "minutes": 67,
+      "genres": ["Comedy", "Adventure"],
+      "director": "Buster Keaton",
+      "poster": "File:The General (1926) - Movie Poster 2.png",
+      "overview": {
+        "en": "A railway engineer chases his stolen locomotive across enemy lines in one of cinema's great stunt comedies.",
+        "ru": "Машинист в одиночку гонится за угнанным паровозом через линию фронта — одна из великих трюковых комедий.",
+        "uk": "Машиніст сам-один женеться за викраденим паротягом через лінію фронту — одна з великих трюкових комедій."
+      }
+    },
+    {
+      "id": "sherlock-jr",
+      "title": "Sherlock Jr.",
+      "year": 1924,
+      "minutes": 45,
+      "genres": ["Comedy"],
+      "director": "Buster Keaton",
+      "poster": "File:Sherlock jr poster.jpg",
+      "overview": {
+        "en": "A projectionist who dreams of being a detective falls asleep and walks straight into the film on the screen.",
+        "ru": "Киномеханик, мечтающий стать сыщиком, засыпает и входит прямо в фильм на экране.",
+        "uk": "Кіномеханік, який мріє стати детективом, засинає й заходить просто у фільм на екрані."
+      }
+    },
+    {
+      "id": "the-kid",
+      "title": "The Kid",
+      "year": 1921,
+      "minutes": 68,
+      "genres": ["Comedy", "Drama"],
+      "director": "Charlie Chaplin",
+      "poster": "File:The Kid (1921) poster.jpg",
+      "overview": {
+        "en": "The Tramp finds an abandoned baby and raises him as his own on the streets of the city.",
+        "ru": "Бродяга находит брошенного младенца и растит его как своего на улицах города.",
+        "uk": "Волоцюга знаходить покинуте немовля й ростить його як рідного на вулицях міста."
+      }
+    },
+    {
+      "id": "safety-last",
+      "title": "Safety Last!",
+      "year": 1923,
+      "minutes": 70,
+      "genres": ["Comedy"],
+      "director": "Fred C. Newmeyer, Sam Taylor",
+      "poster": "File:Safety last poster.jpg",
+      "backdrop": "File:Safety Last Card.jpg",
+      "overview": {
+        "en": "To impress his sweetheart, a shop clerk ends up climbing a twelve-storey building by hand.",
+        "ru": "Чтобы впечатлить невесту, продавец в итоге взбирается на двенадцатиэтажное здание голыми руками.",
+        "uk": "Щоб вразити наречену, продавець зрештою видирається на дванадцятиповерхівку голіруч."
+      }
+    },
+    {
+      "id": "night-of-the-living-dead",
+      "title": "Night of the Living Dead",
+      "year": 1968,
+      "minutes": 96,
+      "genres": ["Horror"],
+      "director": "George A. Romero",
+      "poster": "File:Night Of The Living Dead (1968) - Poster.jpg",
+      "overview": {
+        "en": "Strangers barricade themselves in a farmhouse as the dead rise across the countryside.",
+        "ru": "Незнакомцы баррикадируются на ферме, пока по округе поднимаются мертвецы.",
+        "uk": "Незнайомці барикадуються на фермі, поки довкола повстають мерці."
+      }
+    },
+    {
+      "id": "charade",
+      "title": "Charade",
+      "year": 1963,
+      "minutes": 113,
+      "genres": ["Thriller", "Romance", "Comedy"],
+      "director": "Stanley Donen",
+      "poster": "File:Charade (1963 poster).jpg",
+      "overview": {
+        "en": "A widow in Paris is pursued by her late husband's partners, all hunting for a fortune that seems to have vanished.",
+        "ru": "За вдовой в Париже охотятся сообщники её покойного мужа — все ищут исчезнувшее состояние.",
+        "uk": "На вдову в Парижі полюють спільники її покійного чоловіка — усі шукають зниклий статок."
+      }
+    },
+    {
+      "id": "his-girl-friday",
+      "title": "His Girl Friday",
+      "year": 1940,
+      "minutes": 92,
+      "genres": ["Comedy", "Romance"],
+      "director": "Howard Hawks",
+      "poster": "File:His Girl Friday (1940 poster) crop.jpg",
+      "overview": {
+        "en": "An editor uses one last big story to win back his star reporter — and his ex-wife.",
+        "ru": "Редактор пускает в ход последнюю громкую историю, чтобы вернуть лучшую репортёршу — и бывшую жену.",
+        "uk": "Редактор пускає в хід останню гучну історію, щоб повернути найкращу репортерку — і колишню дружину."
+      }
+    },
+    {
+      "id": "plan-9",
+      "title": "Plan 9 from Outer Space",
+      "year": 1959,
+      "minutes": 79,
+      "genres": ["Science Fiction", "Horror"],
+      "director": "Edward D. Wood Jr.",
+      "poster": "File:Plan nine from outer space.jpg",
+      "overview": {
+        "en": "Aliens raise the dead to stop humanity from building a doomsday weapon, with famously cheap results.",
+        "ru": "Пришельцы поднимают мертвецов, чтобы помешать людям создать оружие судного дня, — и знаменито дёшево.",
+        "uk": "Прибульці підіймають мерців, щоб завадити людям створити зброю судного дня, — і славетно дешево."
+      }
+    },
+    {
+      "id": "caligari",
+      "title": "The Cabinet of Dr. Caligari",
+      "year": 1920,
+      "minutes": 76,
+      "genres": ["Horror", "Mystery"],
+      "director": "Robert Wiene",
+      "poster": "File:The Cabinet of Doctor Caligari Movie poster.jpg",
+      "overview": {
+        "en": "A fairground hypnotist and his sleepwalker bring murder to a crooked, painted town.",
+        "ru": "Ярмарочный гипнотизёр и его сомнамбула приносят убийства в кривой нарисованный город.",
+        "uk": "Ярмарковий гіпнотизер і його сомнамбула приносять убивства до кривого намальованого міста."
+      }
+    },
+    {
+      "id": "a-trip-to-the-moon",
+      "title": "A Trip to the Moon",
+      "year": 1902,
+      "minutes": 13,
+      "genres": ["Science Fiction", "Adventure"],
+      "director": "Georges Méliès",
+      "poster": "File:Voyage dans la Lune affiche.jpg",
+      "backdrop": "File:Melies color Voyage dans la lune.jpg",
+      "overview": {
+        "en": "Astronomers fire themselves to the Moon in a cannon shell and meet its strange inhabitants.",
+        "ru": "Астрономы выстреливают собой на Луну из пушки и встречают её странных жителей.",
+        "uk": "Астрономи вистрілюють собою на Місяць із гармати й зустрічають його дивних мешканців."
+      }
+    }
+  ],
+  "shows": [
+    {
+      "id": "caminandes",
+      "title": "Caminandes",
+      "year": 2013,
+      "genres": ["Animation", "Comedy", "Family"],
+      "director": "Pablo Vazquez",
+      "poster": "File:Blender Foundation - Caminandes - Episode 3 - Llamigos - Cover thumbnail.png",
+      "backdrop": "File:Blender Foundation - Caminandes - Episode 3 - Llamigos - Riding mine cart with Koro and Oti while carrying a red grape.png",
+      "overview": {
+        "en": "Koro the llama keeps running into trouble in the wild Patagonian landscape: fences, roads and one very persistent penguin.",
+        "ru": "Лама Коро снова и снова попадает в переделки среди диких пейзажей Патагонии: заборы, дороги и один очень упрямый пингвин.",
+        "uk": "Лама Коро раз у раз потрапляє в халепи серед диких краєвидів Патагонії: паркани, дороги й один дуже впертий пінгвін."
+      },
+      "episodes": [
+        {
+          "season": 1,
+          "episode": 1,
+          "title": "Llama Drama",
+          "minutes": 2,
+          "still": "File:Caminandes- Llama Drama - Short Movie.ogv",
+          "overview": {
+            "en": "Koro wants to cross a road. The road has other plans.",
+            "ru": "Коро хочет перейти дорогу. У дороги другие планы.",
+            "uk": "Коро хоче перейти дорогу. У дороги інші плани."
+          }
+        },
+        {
+          "season": 1,
+          "episode": 2,
+          "title": "Gran Dillama",
+          "minutes": 3,
+          "overview": {
+            "en": "The grass is greener behind an electric fence, and Koro is determined to reach it.",
+            "ru": "За электрическим забором трава зеленее, и Коро намерен до неё добраться.",
+            "uk": "За електричним парканом трава зеленіша, і Коро вирішив до неї дістатися."
+          }
+        },
+        {
+          "season": 1,
+          "episode": 3,
+          "title": "Llamigos",
+          "minutes": 3,
+          "still": "File:Blender Foundation - Caminandes - Episode 3 - Llamigos - Koro and Oti share more food to eat at night.png",
+          "overview": {
+            "en": "In the middle of winter Koro meets Oti, a penguin with a taste for the same berries.",
+            "ru": "Посреди зимы Коро встречает Оти, пингвина, которому нравятся те же ягоды.",
+            "uk": "Посеред зими Коро зустрічає Оті, пінгвіна, якому до смаку ті самі ягоди."
+          }
+        }
+      ]
+    }
+  ]
+}
