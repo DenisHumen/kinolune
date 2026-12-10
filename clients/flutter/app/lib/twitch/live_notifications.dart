@@ -501,13 +501,12 @@ class LiveNotificationController extends ChangeNotifier {
     required this.notifier,
     required this.sourceFor,
     required this.texts,
-    Notifier Function()? appNotifier,
+    this.appNotifier,
     bool Function()? notifyAllowed,
     AppLocalizations Function()? l10n,
     DateTime Function()? clock,
     this.groupWindow = kLiveGroupWindow,
-  }) : _appNotifier = appNotifier,
-       notifyAllowed = notifyAllowed ?? _always,
+  }) : notifyAllowed = notifyAllowed ?? _always,
        l10n = l10n ?? _english,
        clock = clock ?? DateTime.now;
 
@@ -522,12 +521,12 @@ class LiveNotificationController extends ChangeNotifier {
 
   /// The app's [Notifier] (SUB-005), read at each notice; null hands the
   /// notices to a [LocalNotifier] over [notifier].
-  final Notifier Function()? _appNotifier;
+  final Notifier Function()? appNotifier;
   late final Notifier _local = LocalNotifier(
     banners: InAppNotices(),
     system: () => notifier,
   );
-  Notifier get _out => _appNotifier?.call() ?? _local;
+  Notifier get _out => appNotifier?.call() ?? _local;
 
   /// The watcher for the current sign-in; null when there is none (no
   /// client id, signed out).
