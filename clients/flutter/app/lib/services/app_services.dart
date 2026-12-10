@@ -181,7 +181,7 @@ class AppServices extends ChangeNotifier {
       preferences: this.preferences,
       notifier: liveNotifier,
       // SUB-005: the notices go through the app's notifier.
-      appNotifier: () => notifier,
+      appNotifier: () => this.notifier,
       // ADR-0097: the watcher also feeds the household's record rules, so
       // it is not tied to the profile; only its alerts are.
       sourceFor: () => liveSources?.call(twitch),

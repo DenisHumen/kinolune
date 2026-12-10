@@ -130,6 +130,6 @@ class LocalNotifier implements Notifier {
       await platform.ensurePermission();
       return true;
     }
-    return await system?.call()?.init() ?? false;
+    return await system?.call().init() ?? false;
   }
 }
