@@ -351,6 +351,11 @@ project_alpha/
   - deps: — · size: M · parallel: yes · веха: M0 · ref: просьба владельца 2026-12-08 (CI медленный, токены уходят на тесты)
   - done when: `docs/dev/ci-speed.md` с замерами «до» и ожидаемым эффектом каждого изменения; на push в `main` по-прежнему полный набор; YAML разбирается, юнит-тесты `tools/ci` зелёные, workflow-lint без новых замечаний; правила для агентов в `AGENTS.md`.
   - Сделано 2026-12-08 (ci/CI-014-ci-speed): замеры за 2026-12-05…08 и ожидаемая экономия — `docs/dev/ci-speed.md`. Self-hosted job Flutter (`flutter.yml`, `pa-core.yml`, `flavors.yml`) больше не тянут кэш SDK 1.7 ГБ и Gradle home из GitHub (они на томе раннера): −3 мин на job и −1.7 ГБ из переполненного 10-гигабайтного кэша; образы сервера на PR — только при изменении своих входов (≈70 % PR без 44 мин раннера); в `apple-core.yml` job `plan` запускает на PR только нужные macOS-job, полный набор — каждую ночь. Правила для агентов — `AGENTS.md` («Тесты и CI без лишних токенов»), `docs/dev/agent-test-loop.md`. Не сделано: сборка ядра в каждом шарде тестов Flutter, `synchronize` у `pa_core.yml` (вопрос владельца) — в `ci-speed.md` «Что осталось». Не проверено: первый прогон изменённых workflow в Actions.
+- [x] **CI-015** Дешёвые проверки PR (DCO, заголовок, Roadmap, Hygiene, Legal) на draft-PR
+  - Что: запускать дешёвые PR-workflow — `dco.yml` (DCO sign-off и заголовок PR), `roadmap.yml`, `hygiene.yml`, `legal.yml` — и на draft-PR, на каждый push (`synchronize`, для заголовка ещё `edited`); снять с их дешёвых job условие `draft == false`, тяжёлые job оставить под ним; отмена устаревшего прогона по `concurrency` своего PR; обновить описание политики черновиков в документах.
+  - deps: CI-014 · size: S · parallel: yes · веха: M0 · ref: решение владельца 2026-12-10 (поезд слияния: GitHub ничего не запускал на черновиках)
+  - done when: в четырёх workflow `pull_request` с `synchronize`, у дешёвых job нет гейта `draft == false`, у тяжёлых он остался; per-PR `concurrency` с `cancel-in-progress`; `tools/ci/affected.py sync-paths --check` и actionlint без замечаний; документы говорят, что дешёвые проверки идут на черновиках.
+  - Сделано 2026-12-10 (feat/CI-015-draft-cheap-checks): в `roadmap.yml`, `hygiene.yml`, `legal.yml` добавлен `synchronize` (в `dco.yml` он и `edited` уже были), гейт `draft == false` снят со всех job этих файлов (каждый идёт секунды), кроме `large-pr` в `hygiene.yml` — он сверяет прогоны тяжёлых workflow, которых на черновике нет. `concurrency` по номеру PR с отменой уже был. Документы: `docs/dev/ci-speed.md`, `AGENTS.md`, `docs/STATUS.md`. Не проверено: первый прогон на draft-PR в Actions.
 
 ### 3.3. CORE — ядро на Rust, FFI, общие сервисы
 
@@ -3694,7 +3699,7 @@ project_alpha/
 |---|---|---|---|
 | DEC | 11 | SYNC | 21 |
 | REPO | 16 | SRV | 26 |
-| CI | 14 | MUS | 20 |
+| CI | 15 | MUS | 20 |
 | CORE | 16 | TWI | 51 |
 | NET | 26 | DIST | 37 |
 | LIB | 32 | DSN | 40 |

@@ -13,13 +13,15 @@
 #   large-pr — a PR over 300 files: every workflow whose paths it touches
 #              has a run (GitHub's paths filter sees 300 files only;
 #              docs/dev/ci-affected.md)
+#
+# All jobs but large-pr take seconds and run on draft PRs too (CI-015).
 name: Hygiene
 
 on:
   pull_request:
-    # CI on PRs runs once when the PR is opened or marked ready (not on every
-    # push to a draft). Re-run manually: gh workflow run <file> --ref <branch>.
-    types: [opened, reopened, ready_for_review]
+    # Cheap checks (seconds): they run on draft PRs too, on every push
+    # (CI-015); the per-PR concurrency group cancels the superseded run.
+    types: [opened, reopened, synchronize, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -35,7 +37,6 @@ concurrency:
 
 jobs:
   reuse:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +45,6 @@ jobs:
       - uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
 
   gitleaks:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     env:
       GITLEAKS_VERSION: "8.30.1"
@@ -76,7 +76,6 @@ jobs:
     # PKG-025: every repository script a workflow runs by its path must be
     # committed as 100755 (alpha.17 failed an hour into the release run on
     # packaging/linux/import-key.sh without the bit).
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,6 +88,8 @@ jobs:
 
   large-pr:
     name: Paths filter saw the whole PR (hygiene)
+    # Stays off on drafts (CI-015): it checks that the path-filtered (heavy)
+    # workflows ran, and those run only on ready PRs.
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -115,7 +116,6 @@ jobs:
           python3 -I tools/ci/affected.py large-pr --ran "$RUNNER_TEMP/ran.txt"
 
   shared-files:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,7 +127,6 @@ jobs:
           python3 -I tools/dev/sort-shared-files --check
 
   domain:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -139,7 +138,6 @@ jobs:
           python3 -I tools/ci/check_domain.py
 
   links:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
