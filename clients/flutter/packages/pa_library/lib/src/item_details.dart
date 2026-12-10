@@ -186,6 +186,10 @@ class ItemDetails {
   final List<MediaExtra> extras;
   final TechInfo? tech;
 
+  /// Recognised by its frames through trace.moe (META-042): the card says
+  /// «Распознано по кадрам (trace.moe)».
+  final bool recognizedByFrames;
+
   const ItemDetails({
     this.genres = const [],
     this.runtimeMs,
@@ -197,6 +201,7 @@ class ItemDetails {
     this.trailerUrl,
     this.extras = const [],
     this.tech,
+    this.recognizedByFrames = false,
   });
 
   static const empty = ItemDetails();

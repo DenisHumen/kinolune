@@ -172,6 +172,10 @@ class CoreItemDetails {
   /// Probe data of the version the item plays.
   final CoreTechInfo? tech;
 
+  /// Recognised by its frames through trace.moe (META-042): the card
+  /// says «Распознано по кадрам (trace.moe)».
+  final bool recognizedByFrames;
+
   const CoreItemDetails({
     required this.genres,
     this.runtimeMs,
@@ -183,6 +187,7 @@ class CoreItemDetails {
     required this.credits,
     required this.extras,
     this.tech,
+    required this.recognizedByFrames,
   });
 
   @override
@@ -196,7 +201,8 @@ class CoreItemDetails {
       externalIds.hashCode ^
       credits.hashCode ^
       extras.hashCode ^
-      tech.hashCode;
+      tech.hashCode ^
+      recognizedByFrames.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -212,7 +218,8 @@ class CoreItemDetails {
           externalIds == other.externalIds &&
           credits == other.credits &&
           extras == other.extras &&
-          tech == other.tech;
+          tech == other.tech &&
+          recognizedByFrames == other.recognizedByFrames;
 }
 
 /// An average user rating, 0–10.

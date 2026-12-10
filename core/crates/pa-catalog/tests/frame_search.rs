@@ -514,6 +514,9 @@ fn show_voiced_by_an_anime_team_is_searched_by_frames() {
             name: "AniLibria".to_owned()
         }]
     );
+    // META-042: the app is told a search would send frames (to show its
+    // one-time notice first); asking sends nothing.
+    assert_eq!(cat.frames_to_send().unwrap(), 1);
     let (transport, client) = trace_moe("agree.jsonl");
     let frames = Frames::default();
     let report = search(&cat, &client, &frames);
@@ -562,6 +565,11 @@ fn show_voiced_by_an_anime_team_is_searched_by_frames() {
         "{calls:?}"
     );
     assert!(calls.iter().any(|c| c.contains("100002")), "{calls:?}");
+    // META-042: nothing left to send, and the card says how the show was
+    // recognised.
+    assert_eq!(cat.frames_to_send().unwrap(), 0);
+    let details = cat.details(ItemRef::Show(work_of(&dir, "Qwzx"))).unwrap();
+    assert!(details.recognized_by_frames, "{details:?}");
     let shows = cat.shows().unwrap();
     assert!(
         shows
@@ -579,6 +587,8 @@ fn show_without_anime_signals_sends_no_frames() {
         "show",
     );
     assert!(signals(&dir, "Qwzx").is_empty());
+    // META-042: nothing to send, so the app has nothing to tell either.
+    assert_eq!(cat.frames_to_send().unwrap(), 0);
     let (transport, client) = trace_moe("agree.jsonl");
     let frames = Frames::default();
     let report = search(&cat, &client, &frames);

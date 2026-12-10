@@ -899,10 +899,15 @@ class AppServices extends ChangeNotifier {
   /// anime-offline-database release and the Anime-Lists list. On by default.
   final ValueNotifier<bool> animeDataUpdates = ValueNotifier(true);
 
-  /// Anime recognised by its frames through trace.moe (META-031): frames of
-  /// the user's files leave the device, so only with consent. Off by
-  /// default.
-  final ValueNotifier<bool> animeFrameSearch = ValueNotifier(false);
+  /// Anime recognised by its frames through trace.moe (META-031): the
+  /// switch in Settings. On by default since META-042 (ADR-0105); frames
+  /// leave the device only once [frameSearchNoticeSeen] is true as well.
+  final ValueNotifier<bool> animeFrameSearch = ValueNotifier(true);
+
+  /// The user was told once that frames go to trace.moe (META-042): the
+  /// home notice was answered, or the switch was changed. Until then no
+  /// frame is sent.
+  final ValueNotifier<bool> frameSearchNoticeSeen = ValueNotifier(false);
 
   /// The anime database in use (META-030); null before it is known or
   /// without one.
@@ -1149,9 +1154,13 @@ class AppServices extends ChangeNotifier {
     await _initAnimeDb(
       await preferences.read(Preferences.animeDataUpdates) != 'false',
     );
-    _applyAnimeFrameSearch(
-      await preferences.read(Preferences.animeFrameSearch) == 'true',
-    );
+    // META-042: on unless the user turned it off; an old explicit 'true'
+    // already saw what the switch does.
+    final frames = await preferences.read(Preferences.animeFrameSearch);
+    frameSearchNoticeSeen.value =
+        frames == 'true' ||
+        await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
+    _applyAnimeFrameSearch(frames != 'false');
     final order = await preferences.read(Preferences.defaultEpisodeOrder);
     defaultEpisodeOrder.value = EpisodeOrder.values.firstWhere(
       (o) => o.name == order,
@@ -1941,18 +1950,54 @@ class AppServices extends ChangeNotifier {
 
   /// «Распознавать аниме по кадрам» (META-031): the next metadata runs
   /// send frames of unrecognised anime to trace.moe only while it is on.
+  /// Changing it counts as having seen the notice (META-042): the switch
+  /// says the same.
   Future<void> setAnimeFrameSearch(bool value) async {
+    await _markFrameSearchNoticeSeen();
     _applyAnimeFrameSearch(value);
     await preferences.write(
       Preferences.animeFrameSearch,
-      value ? 'true' : null,
+      value ? 'true' : 'false',
     );
+  }
+
+  /// «Понятно» in the one-time notice (META-042): frames may go now, and
+  /// the run starts at once instead of waiting for the next scan.
+  Future<void> acknowledgeFrameSearchNotice() async {
+    await _markFrameSearchNoticeSeen();
+    _applyAnimeFrameSearch(animeFrameSearch.value);
+    final lib = library;
+    if (animeFrameSearch.value && lib is RustLibrary) {
+      lib.fetchPendingMetadata();
+    }
+  }
+
+  /// Works whose frames would go to trace.moe now and the user has not
+  /// been told yet (META-042): the home notice shows while it is above 0.
+  Future<int> framesAwaitingNotice() async {
+    if (!animeFrameSearch.value || frameSearchNoticeSeen.value) return 0;
+    final lib = library;
+    if (lib is! LibraryAnimeDb) return 0;
+    try {
+      return await (lib as LibraryAnimeDb).framesToSend();
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> _markFrameSearchNoticeSeen() async {
+    if (frameSearchNoticeSeen.value) return;
+    frameSearchNoticeSeen.value = true;
+    await preferences.write(Preferences.animeFrameSearchNotice, 'seen');
   }
 
   void _applyAnimeFrameSearch(bool value) {
     animeFrameSearch.value = value;
     final lib = library;
-    if (lib is LibraryAnimeDb) (lib as LibraryAnimeDb).animeFrameSearch = value;
+    if (lib is LibraryAnimeDb) {
+      (lib as LibraryAnimeDb).animeFrameSearch =
+          value && frameSearchNoticeSeen.value;
+    }
   }
 
   void _applyTrickplay(bool value) {
@@ -2197,6 +2242,7 @@ class AppServices extends ChangeNotifier {
     androidPlayer.dispose();
     animeDataUpdates.dispose();
     animeFrameSearch.dispose();
+    frameSearchNoticeSeen.dispose();
     animeDbStatus.dispose();
     animeDbChecking.dispose();
     defaultEpisodeOrder.dispose();
