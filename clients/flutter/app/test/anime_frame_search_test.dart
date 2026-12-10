@@ -151,9 +151,7 @@ void main() {
     ('desktop', FormFactor.desktop, const Size(1280, 800)),
     ('phone', FormFactor.phone, const Size(390, 844)),
   ]) {
-    testWidgets('the home notice: «Понятно» lets frames go ($name)', (
-      t,
-    ) async {
+    testWidgets('the home notice: «Понятно» lets frames go ($name)', (t) async {
       setSurface(t, size, dpr: name == 'phone' ? 2 : 1);
       final lib = _FrameLib();
       final s = await _services(lib);
@@ -192,7 +190,10 @@ void main() {
     await settle(t, 4);
     await t.tap(off);
     await settle(t, 4);
-    expect(find.byKey(const ValueKey('home-frame-search-notice')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('home-frame-search-notice')),
+      findsNothing,
+    );
     expect(s.animeFrameSearch.value, isFalse);
     expect(lib.animeFrameSearch, isFalse);
     expect(await s.preferences.read(Preferences.animeFrameSearch), 'false');
