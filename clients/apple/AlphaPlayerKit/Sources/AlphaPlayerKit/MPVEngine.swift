@@ -485,7 +485,7 @@ public final class MPVEngine: PlayerEngine, @unchecked Sendable {
     /// the `edl://` we wrote over `pa-core://` parts, and only for that
     /// file, `load-unsafe-playlists` lets them open: each part is a file of
     /// the library opened the same way as on its own (origin "direct").
-    static func loadCommand(_ mpvPath: String) -> [String] {
+    public static func loadCommand(_ mpvPath: String) -> [String] {
         let command = ["loadfile", mpvPath, "replace"]
         guard let parts = MPVEDL.parts(of: mpvPath),
               parts.contains(where: { MPVCoreStreamProtocol.originalURI($0) != nil })
