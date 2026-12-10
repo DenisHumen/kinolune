@@ -75,6 +75,7 @@ pub const MIGRATIONS: &[MigrationFile] = &[
     migration!(202701220000, "202701220000_SYNC-018_sync_clock"),
     migration!(202701250000, "202701250000_META-011_anidb_files"),
     migration!(202701261700, "202701261700_MUS-017_music_sound"),
+    migration!(202701270000, "202701270000_LIB-032_watch_journal"),
 ];
 
 impl MigrationFile {
