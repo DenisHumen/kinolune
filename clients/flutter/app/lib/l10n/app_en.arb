@@ -7045,6 +7045,22 @@
       }
     }
   },
+  "settingsRecommendationsSubtitle": "Picks follow what and when you watch",
+  "@settingsRecommendationsSubtitle": {
+    "description": "LIB-032: Settings section and switch for on-device personal picks."
+  },
+  "settingsRecommendationsSwitch": "Use my viewing",
+  "@settingsRecommendationsSwitch": {
+    "description": "LIB-032: Settings section and switch for on-device personal picks."
+  },
+  "settingsRecommendationsSwitchSubtitle": "History and taste stay on this device and are never sent anywhere. Off: picks ignore what you watch.",
+  "@settingsRecommendationsSwitchSubtitle": {
+    "description": "LIB-032: Settings section and switch for on-device personal picks."
+  },
+  "settingsRecommendationsTitle": "Personal picks",
+  "@settingsRecommendationsTitle": {
+    "description": "LIB-032: Settings section and switch for on-device personal picks."
+  },
   "settingsReduceTransparency": "Reduce transparency",
   "@settingsReduceTransparency": {
     "description": "Setting: make liquid-glass panels opaque (no blur, no drifting background light)."

@@ -211,7 +211,11 @@ impl Holiday {
                 "keyword:holiday",
                 "mood:festive",
             ],
-            Self::Valentine => &["keyword:valentine's day", "keyword:romance", "genre:romance"],
+            Self::Valentine => &[
+                "keyword:valentine's day",
+                "keyword:romance",
+                "genre:romance",
+            ],
             Self::Halloween => &["keyword:halloween", "genre:horror", "mood:spooky"],
             Self::IndependenceDayUa => &["keyword:ukraine", "mood:patriotic"],
             Self::Thanksgiving => &["keyword:thanksgiving", "mood:family"],
@@ -377,7 +381,11 @@ pub fn record(conn: &Connection, play: &Play) -> Result<i64, Error> {
         return Err(Error::Invalid("media key"));
     }
     let to_i64 = |v: u64| i64::try_from(v).map_err(|_| Error::Invalid("duration"));
-    let duration = play.duration_ms.filter(|d| *d > 0).map(to_i64).transpose()?;
+    let duration = play
+        .duration_ms
+        .filter(|d| *d > 0)
+        .map(to_i64)
+        .transpose()?;
     let ctx = play.context;
     conn.execute(
         "INSERT INTO watch_journal (profile_id, media_key, work_key, started_at_ms, \
@@ -506,8 +514,14 @@ pub fn prune_before(conn: &Connection, before_ms: i64) -> Result<usize, Error> {
 /// Forgets everything a profile's recommendations know: its journal and
 /// taste. Used by «Очистить историю подборок».
 pub fn forget(conn: &Connection, profile_id: i64) -> Result<(), Error> {
-    conn.execute("DELETE FROM watch_journal WHERE profile_id = ?1", [profile_id])?;
-    conn.execute("DELETE FROM taste_weights WHERE profile_id = ?1", [profile_id])?;
+    conn.execute(
+        "DELETE FROM watch_journal WHERE profile_id = ?1",
+        [profile_id],
+    )?;
+    conn.execute(
+        "DELETE FROM taste_weights WHERE profile_id = ?1",
+        [profile_id],
+    )?;
     Ok(())
 }
 
@@ -557,7 +571,9 @@ pub fn taste(conn: &Connection, profile_id: i64) -> Result<Taste, Error> {
     let mut stmt =
         conn.prepare("SELECT feature, weight FROM taste_weights WHERE profile_id = ?1")?;
     let weights = stmt
-        .query_map([profile_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?)))?
+        .query_map([profile_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?))
+        })?
         .collect::<Result<_, _>>()?;
     Ok(Taste { weights })
 }
@@ -664,7 +680,9 @@ impl TasteRecommender {
             }
         }
         if let Some(h) = ctx.holiday
-            && c.features.iter().any(|f| h.features().contains(&f.as_str()))
+            && c.features
+                .iter()
+                .any(|f| h.features().contains(&f.as_str()))
         {
             score += HOLIDAY_BONUS;
             consider(HOLIDAY_BONUS, Reason::Holiday(h));
@@ -703,7 +721,10 @@ impl Recommender for TasteRecommender {
 /// come up a bit more often but anything can («Мне повезёт»). `u` is a
 /// uniform random number in `[0, 1)`.
 pub fn weighted_choice(picks: &[Pick], u: f64) -> Option<&Pick> {
-    let max = picks.iter().map(|p| p.score).fold(f64::NEG_INFINITY, f64::max);
+    let max = picks
+        .iter()
+        .map(|p| p.score)
+        .fold(f64::NEG_INFINITY, f64::max);
     let weights: Vec<f64> = picks.iter().map(|p| (p.score - max).exp()).collect();
     let total: f64 = weights.iter().sum();
     if picks.is_empty() || !total.is_finite() || total <= 0.0 {
@@ -771,23 +792,44 @@ mod tests {
     #[test]
     fn holidays_follow_the_region() {
         // Christmas: 25 December in Ukraine and in English, 7 January in ru.
-        assert_eq!(ctx(12, 25, 20, 5, Region::Uk).holiday, Some(Holiday::Christmas));
-        assert_eq!(ctx(12, 25, 20, 5, Region::En).holiday, Some(Holiday::Christmas));
+        assert_eq!(
+            ctx(12, 25, 20, 5, Region::Uk).holiday,
+            Some(Holiday::Christmas)
+        );
+        assert_eq!(
+            ctx(12, 25, 20, 5, Region::En).holiday,
+            Some(Holiday::Christmas)
+        );
         assert_eq!(ctx(12, 25, 20, 5, Region::Ru).holiday, None);
-        assert_eq!(ctx(1, 7, 20, 3, Region::Ru).holiday, Some(Holiday::Christmas));
+        assert_eq!(
+            ctx(1, 7, 20, 3, Region::Ru).holiday,
+            Some(Holiday::Christmas)
+        );
         // The long New Year break is ru only.
         assert_eq!(ctx(1, 4, 20, 7, Region::Ru).holiday, Some(Holiday::NewYear));
         assert_eq!(ctx(1, 4, 20, 7, Region::Uk).holiday, None);
-        assert_eq!(ctx(12, 31, 22, 4, Region::Uk).holiday, Some(Holiday::NewYear));
-        assert_eq!(ctx(2, 14, 20, 6, Region::Ru).holiday, Some(Holiday::Valentine));
-        assert_eq!(ctx(10, 31, 20, 6, Region::En).holiday, Some(Holiday::Halloween));
+        assert_eq!(
+            ctx(12, 31, 22, 4, Region::Uk).holiday,
+            Some(Holiday::NewYear)
+        );
+        assert_eq!(
+            ctx(2, 14, 20, 6, Region::Ru).holiday,
+            Some(Holiday::Valentine)
+        );
+        assert_eq!(
+            ctx(10, 31, 20, 6, Region::En).holiday,
+            Some(Holiday::Halloween)
+        );
         assert_eq!(
             ctx(8, 24, 12, 1, Region::Uk).holiday,
             Some(Holiday::IndependenceDayUa)
         );
         assert_eq!(ctx(8, 24, 12, 1, Region::En).holiday, None);
         // Thanksgiving 2026: Thursday 26 November.
-        assert_eq!(ctx(11, 26, 18, THU, Region::En).holiday, Some(Holiday::Thanksgiving));
+        assert_eq!(
+            ctx(11, 26, 18, THU, Region::En).holiday,
+            Some(Holiday::Thanksgiving)
+        );
         assert_eq!(ctx(11, 25, 18, 3, Region::En).holiday, None);
         assert_eq!(Region::from_language("uk-UA"), Region::Uk);
         assert_eq!(Region::from_language("ru"), Region::Ru);
@@ -805,8 +847,14 @@ mod tests {
 
     #[test]
     fn features_are_normalized() {
-        assert_eq!(feature("Genre", "  Science   Fiction "), "genre:science fiction");
-        assert_eq!(feature("keyword", "New Year's Eve"), "keyword:new year's eve");
+        assert_eq!(
+            feature("Genre", "  Science   Fiction "),
+            "genre:science fiction"
+        );
+        assert_eq!(
+            feature("keyword", "New Year's Eve"),
+            "keyword:new year's eve"
+        );
     }
 
     #[test]
@@ -831,7 +879,12 @@ mod tests {
         );
         assert_eq!(
             keys(&picks),
-            ["tmdb:movie:3", "tmdb:movie:4", "tmdb:movie:2", "tmdb:movie:1"]
+            [
+                "tmdb:movie:3",
+                "tmdb:movie:4",
+                "tmdb:movie:2",
+                "tmdb:movie:1"
+            ]
         );
         assert_eq!(picks[1].because, Some(Reason::Taste("genre:comedy".into())));
         assert_eq!(picks[2].because, None);
@@ -850,7 +903,10 @@ mod tests {
         assert_eq!(keys(&ordinary), ["tmdb:movie:1", "tmdb:movie:2"]);
         let christmas = r.rank(&list, &ctx(12, 25, 20, 5, Region::Uk));
         assert_eq!(keys(&christmas), ["tmdb:movie:2", "tmdb:movie:1"]);
-        assert_eq!(christmas[0].because, Some(Reason::Holiday(Holiday::Christmas)));
+        assert_eq!(
+            christmas[0].because,
+            Some(Reason::Holiday(Holiday::Christmas))
+        );
         // Orthodox Christmas in ru uses the same theme.
         let ru = r.rank(&list, &ctx(1, 7, 20, 3, Region::Ru));
         assert_eq!(keys(&ru), ["tmdb:movie:2", "tmdb:movie:1"]);

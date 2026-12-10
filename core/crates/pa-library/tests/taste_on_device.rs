@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use pa_library::open_in_memory;
 use pa_library::rusqlite::Connection;
 use pa_library::taste::{
-    Candidate, DayPart, LocalMoment, Outcome, Play, Reason, Recommender, Region,
+    Candidate, DayPart, LocalMoment, NOT_INTERESTED, Outcome, Play, Reason, Recommender, Region,
     TasteRecommender, WatchContext, feature, forget, learn, recent, record_and_learn, taste,
-    usual_at, NOT_INTERESTED,
+    usual_at,
 };
 
 fn count(conn: &Connection, table: &str) -> i64 {
@@ -203,7 +203,11 @@ fn hour_context_prefers_the_show_usually_started_now() {
         vec![("tmdb:tv:sitcom".to_owned(), 4)]
     );
     // Weekend evenings have no history yet.
-    assert!(usual_at(&conn, p, DayPart::Evening, true, 10).unwrap().is_empty());
+    assert!(
+        usual_at(&conn, p, DayPart::Evening, true, 10)
+            .unwrap()
+            .is_empty()
+    );
 
     let list = [
         Candidate {
