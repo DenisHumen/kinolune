@@ -35,7 +35,7 @@ const _simple = {
   'library': ['library'],
   'playback': ['playback'],
   'interface': ['language', 'appearance'],
-  'profile': ['recommendations', 'privacy'],
+  'profile': ['recommendations'],
   'devices': ['devices'],
   'twitch': ['twitch'],
   'about': ['about'],
@@ -43,6 +43,8 @@ const _simple = {
 const _rare = {
   'library': ['metadata', 'network', 'connections'],
   'playback': ['shows', 'trailers', 'music', 'scrobble'],
+  // LIB-032: with «Персональные подборки» the group has a simple section.
+  'profile': ['privacy'],
   'about': ['storage'],
 };
 
@@ -168,7 +170,7 @@ void main() {
     });
     expect(
       await prefs.read(Preferences.settingsAdvancedGroups),
-      'library,playback,about',
+      'library,playback,profile,about',
     );
     await _close(t);
 
@@ -177,6 +179,7 @@ void main() {
     expect(again.advancedSettingsGroups.value, {
       SettingsGroup.library,
       SettingsGroup.playback,
+      SettingsGroup.profile,
       SettingsGroup.about,
     });
     await _open(t, again);
@@ -185,6 +188,7 @@ void main() {
     expect(_section('metadata'), findsNothing);
     expect(again.advancedSettingsGroups.value, {
       SettingsGroup.playback,
+      SettingsGroup.profile,
       SettingsGroup.about,
     });
     // Closing the library's switch leaves the other groups open.
