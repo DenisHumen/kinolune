@@ -40,7 +40,10 @@ fn pick<'a>(title: &str, results: &'a [AnimeShort]) -> Option<&'a AnimeShort> {
 
 /// The result of `title` (see `pick` in the tests) and whether the title
 /// matched whole (not cut short).
-fn pick_exact<'a>(title: &str, results: &'a [AnimeShort]) -> Option<(&'a AnimeShort, bool)> {
+pub(crate) fn pick_exact<'a>(
+    title: &str,
+    results: &'a [AnimeShort],
+) -> Option<(&'a AnimeShort, bool)> {
     let want = words(title);
     if want.is_empty() {
         return None;

@@ -88,6 +88,8 @@ use serde_json::json;
 
 use crate::{Catalog, Error};
 
+#[path = "metadata_cascade.rs"]
+mod cascade;
 #[path = "metadata_extra.rs"]
 mod extra;
 pub use extra::ExtraProviders;
@@ -125,8 +127,11 @@ pub const REVIEW: f64 = 0.70;
 ///   so decisions of builds before them stayed in the review inbox;
 /// - `scorer_v3` (BUG-011): a file named by the title before the subtitle
 ///   (`Агент 327 (2017)` → `Агент 327: Операция «Парикмахерская»`) matches
-///   it as a head title, decided alone with the same year.
-pub const MODEL_VERSION: &str = "scorer_v3";
+///   it as a head title, decided alone with the same year;
+/// - `scorer_v4` (META-041): title variants (without service words,
+///   transliterated) and the cascade of providers find Russian and
+///   Ukrainian titles the earlier versions left unfound.
+pub const MODEL_VERSION: &str = "scorer_v4";
 
 /// SQL (on `matches AS m`): a match of a `not_found` work that carries
 /// the version of the scorer that found nothing (BUG-009): an automatic
@@ -141,6 +146,10 @@ macro_rules! not_found_matches {
 
 /// Title queries tried per work.
 const MAX_QUERIES: usize = 3;
+
+/// Variants of the main title (META-041: without service words,
+/// transliterated) tried after the work's own titles.
+const MAX_VARIANTS: usize = 3;
 
 /// Network failures in a row that end a run (offline).
 const MAX_FAILURES_IN_A_ROW: usize = 5;
@@ -628,6 +637,7 @@ enum Outcome {
 }
 
 /// A provider failure: transient (retry later) or fatal (stop the run).
+#[derive(Debug)]
 enum Failure {
     Transient(String),
     Fatal(String),
@@ -1306,6 +1316,8 @@ pub fn search_ranked<E>(
     details: &mut DetailsFn<'_, E>,
     titles: &mut TitlesFn<'_, E>,
 ) -> Result<SearchDecision, E> {
+    let (ranking, queries) = with_variants(work);
+    let work = &ranking;
     let kind = tmdb_kind(work);
     let year = work.year.and_then(|y| u32::try_from(y).ok());
     let mut results: Vec<SearchResult> = Vec::new();
@@ -1320,7 +1332,7 @@ pub fn search_ranked<E>(
     let mut seen_best: Option<(f64, String, String)> = None;
     // Every query sent, for the log: a rejection says what was looked for.
     let mut tried: Vec<&str> = Vec::new();
-    for query in work.titles.iter().take(MAX_QUERIES) {
+    for query in &queries {
         tried.push(query);
         let mut years = vec![year];
         if year.is_some() {
@@ -1494,10 +1506,43 @@ pub fn search_ranked<E>(
     })
 }
 
+/// The work a search ranks results against and the queries it sends
+/// (META-041): the work's own titles (at most [`MAX_QUERIES`]), then at
+/// most [`MAX_VARIANTS`] variants of its main title
+/// ([`pa_recognition::title::variants::search_variants`]): without service
+/// words (`OVA`, `Спецвыпуски`, the dubbing team), which the ranking also
+/// compares, and transliterated into the other script, which it does not
+/// need (the title index folds both scripts into one).
+fn with_variants(work: &WorkQuery) -> (WorkQuery, Vec<String>) {
+    use pa_recognition::title::variants::{VariantKind, search_variants};
+    let mut queries: Vec<String> = work.titles.iter().take(MAX_QUERIES).cloned().collect();
+    let mut ranking = work.clone();
+    let Some(main) = work.titles.first() else {
+        return (ranking, queries);
+    };
+    let known =
+        |t: &str, list: &[String]| list.iter().any(|x| x.to_lowercase() == t.to_lowercase());
+    let mut added = 0;
+    for (variant, kind) in search_variants(main) {
+        if added == MAX_VARIANTS {
+            break;
+        }
+        if known(&variant, &work.titles) || known(&variant, &queries) {
+            continue;
+        }
+        if kind == VariantKind::Cleaned {
+            ranking.titles.push(variant.clone());
+        }
+        queries.push(variant);
+        added += 1;
+    }
+    (ranking, queries)
+}
+
 /// TMDB search for a work ([`match_search_with`] on the client).
-fn tmdb_search(client: &TmdbClient, work: &WorkInfo) -> Result<SearchDecision, Failure> {
+fn tmdb_search(client: &TmdbClient, work: &WorkQuery) -> Result<SearchDecision, Failure> {
     search_ranked(
-        &work.query(),
+        work,
         &mut |kind, query, year| {
             match kind {
                 MediaKind::Movie => client.search_movie(query, year),
@@ -1521,7 +1566,7 @@ fn search_into(
     work: &WorkInfo,
     candidates: &mut Vec<ScoredResult>,
 ) -> Result<Option<SearchMatch>, Failure> {
-    let decision = tmdb_search(client, work)?;
+    let decision = tmdb_search(client, &work.query())?;
     *candidates = decision.candidates;
     Ok(decision.chosen)
 }
@@ -2034,6 +2079,19 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             Err(Failure::Transient(e)) => part.error = Some(e),
         }
     }
+    // Russian and Ukrainian titles no database knows as written, and
+    // matches only one database vouches for: the cascade of META-041.
+    if undecided
+        && !work.frames
+        && part.error.is_none()
+        && part.fatal.is_none()
+        && part.local.is_none()
+        && part.fetched.confidence.is_none_or(|c| c < AUTO)
+        && (part.fetched.tmdb.is_none() || part.fetched.confidence.is_some())
+        && let Some(client) = providers.tmdb()
+    {
+        cascade_into(providers, client, work, &mut part);
+    }
     // TVmaze, TheTVDB, Fanart.tv (META-012); never on a failed TMDB call.
     if part.error.is_none() && part.fatal.is_none() {
         let facts = part.fetched.tmdb.as_ref().and_then(|t| {
@@ -2058,6 +2116,100 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         );
     }
     part
+}
+
+/// Runs the cascade of META-041 ([`cascade::run`]) for `work` after the
+/// TMDB search by its titles: a match it confirms becomes `auto`, a work
+/// it finds gets that TMDB work. A failed request ends the cascade and
+/// leaves the work as the search left it.
+fn cascade_into(
+    providers: &MetadataProviders,
+    client: &TmdbClient,
+    work: &WorkInfo,
+    part: &mut TitlesPart,
+) {
+    let first = part
+        .fetched
+        .tmdb
+        .as_ref()
+        .zip(part.fetched.confidence)
+        .map(|(t, c)| (t.details.id, c));
+    let mut sources = cascade::Live {
+        tmdb: client,
+        shikimori: providers.shikimori.as_deref(),
+        anilist: providers.anilist.as_deref(),
+        mappings: providers.anime_mappings.as_deref(),
+    };
+    let mut trace = json!({});
+    let verdict = match cascade::run(&work.query(), first, &mut sources, &mut trace) {
+        Ok(v) => v,
+        Err(Failure::Fatal(e)) => {
+            part.fatal = Some(e);
+            return;
+        }
+        Err(Failure::Transient(e)) => {
+            tracing::debug!(
+                target: "pa_catalog::metadata",
+                work = work.id,
+                "title cascade stopped: {e}"
+            );
+            return;
+        }
+    };
+    if trace.as_object().is_some_and(|o| !o.is_empty()) {
+        part.fetched.explanation["cascade"] = trace;
+    }
+    let Some(v) = verdict else {
+        return;
+    };
+    if first.is_some_and(|(id, _)| id == v.tmdb) {
+        part.fetched.confidence = Some(v.confidence);
+        part.fetched.explanation["agreement"] = json!(v.agreed);
+        return;
+    }
+    let mut by_id = work.clone();
+    by_id.tmdb_id = Some(v.tmdb);
+    by_id.rescore = false;
+    let mut ignored = json!({});
+    match fetch_tmdb(
+        client,
+        &by_id,
+        providers.anime_mappings.as_deref(),
+        None,
+        providers.anime_titles.as_deref(),
+        &mut ignored,
+        &mut Vec::new(),
+    ) {
+        Ok(Some((data, _))) => {
+            let ex = &mut part.fetched.explanation;
+            ex["tmdb"] = json!({
+                "id": data.details.id,
+                "kind": data.kind.as_str(),
+                "via": "cascade",
+                "query": v.query,
+                "agreed": v.agreed,
+                "score": round3(v.confidence),
+            });
+            ex["signals"] = serde_json::to_value(MatchSignals {
+                provider: "cascade".to_owned(),
+                title: round3(v.confidence),
+                tier: "variant".to_owned(),
+                matched_title: data.details.title.clone(),
+                file_year: work.year,
+                year: data.details.year().map(i64::from),
+                file_kind: work.kind.clone(),
+                kind: data.kind.as_str().to_owned(),
+                query: Some(v.query.clone()),
+                ..Default::default()
+            })
+            .unwrap_or_default();
+            part.fetched.tmdb = Some(data);
+            part.fetched.confidence = Some(v.confidence);
+        }
+        Ok(None) => {}
+        Err(Failure::Fatal(e)) => part.fatal = Some(e),
+        Err(Failure::Transient(e)) => part.error = Some(e),
+    }
 }
 
 /// Whether `work` has an anime stage in this run, given its titles stage:
