@@ -52,7 +52,7 @@
 mod classify;
 mod interpret;
 mod junk;
-mod lexicon;
+pub(crate) mod lexicon;
 mod token;
 mod types;
 

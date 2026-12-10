@@ -7,6 +7,9 @@
 //!   loose Latin space, season/part/year qualifiers.
 //! - [`translit`] — Russian Cyrillic ↔ Latin (GOST 7.79-2000 B and the
 //!   everyday scheme) for display and provider queries.
+//! - [`variants`] — search queries of a title (META-041): service words
+//!   (`Спецвыпуски`, `OVA`, dubs, quality) moved into features, and
+//!   transliterations into the other script.
 //! - [`index`] — [`TitleIndex`]: exact, token (IDF) and trigram lookups over
 //!   titles and aliases of [`TitleRecord`]s, ranked [`Candidate`]s for a
 //!   [`TitleQuery`] built from the parser's N-best hypotheses.
@@ -31,6 +34,7 @@ pub mod anime;
 pub mod index;
 pub mod normalize;
 pub mod translit;
+pub mod variants;
 
 pub use index::{Candidate, MatchTier, TitleIndex, TitleQuery, TitleRecord, WorkKind};
 pub use normalize::TitleKey;
