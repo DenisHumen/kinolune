@@ -76,6 +76,7 @@
 
 - Локально запускайте **только тесты изменённых файлов** (одно правило с [docs/dev/agent-test-loop.md](docs/dev/agent-test-loop.md)): один `flutter test test/<файл>_test.dart`, один `cargo nextest run -p <крейт> --test <имя>`. Полные наборы (`cargo test --workspace`, `flutter test` всего пакета, `tools/dev/test-affected.sh --full`) не запускайте: затронутое на PR и всё после слияния прогоняет CI.
 - Вывод держите коротким: `| tail -20`, `| grep`; логи целиком не читайте.
+- На draft-PR GitHub запускает только дешёвые проверки (DCO, заголовок PR, Roadmap, Hygiene, Legal — секунды, на каждый push; CI-015); тяжёлый CI на черновиках не идёт.
 - CI после `git push` не опрашивайте: никаких `gh pr checks --watch`, `gh run watch` и циклов `sleep`. Падения CI разбирает тот, кто сливает PR, и возвращает задачу с номером job.
 
 ## Обязательно
