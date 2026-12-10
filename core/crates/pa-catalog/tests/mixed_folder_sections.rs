@@ -35,9 +35,11 @@ const CLIP: &str = "Загрузки/VID_20240612_183000.mp4";
 fn a_mixed_folder_is_sorted_into_sections_before_any_provider() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("media");
-    for (i, rel) in [MOVIE, SHOW1, SHOW2, STRAY, ANIME1, ANIME2, ANIME3, SONG, CLIP]
-        .iter()
-        .enumerate()
+    for (i, rel) in [
+        MOVIE, SHOW1, SHOW2, STRAY, ANIME1, ANIME2, ANIME3, SONG, CLIP,
+    ]
+    .iter()
+    .enumerate()
     {
         media(&root, rel, u8::try_from(i).unwrap() + 1);
     }
