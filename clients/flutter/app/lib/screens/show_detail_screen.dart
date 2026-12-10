@@ -383,7 +383,6 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
     return t == null ? null : _Target(t.episode, resume: t.resume);
   }
 
-  @override
   /// UI-066: the art for the hero once [want] is ready. The first one
   /// shows at once; a later one only after its images are loaded, so the
   /// hero never shows a blank frame, and only the last wish counts
