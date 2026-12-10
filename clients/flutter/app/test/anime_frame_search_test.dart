@@ -167,7 +167,9 @@ void main() {
       await capture(t, '0${name == 'desktop' ? 1 : 2}-notice-$name');
 
       final ok = find.byKey(const ValueKey('frame-search-notice-ok'));
-      await t.ensureVisible(ok);
+      // Clear of the floating tab bar of a phone.
+      Scrollable.ensureVisible(t.element(ok), alignment: 0.5);
+      await settle(t, 4);
       await t.tap(ok);
       await settle(t, 4);
       expect(card, findsNothing);
@@ -185,7 +187,9 @@ void main() {
     await t.pumpWidget(testApp(s, section: Section.home));
     await settle(t, 8);
     final off = find.byKey(const ValueKey('frame-search-notice-off'));
-    await t.ensureVisible(off);
+    // Clear of the floating tab bar of a phone.
+    Scrollable.ensureVisible(t.element(off), alignment: 0.5);
+    await settle(t, 4);
     await t.tap(off);
     await settle(t, 4);
     expect(find.byKey(const ValueKey('home-frame-search-notice')), findsNothing);
