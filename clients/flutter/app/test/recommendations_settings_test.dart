@@ -47,7 +47,10 @@ void main() {
       await t.tap(find.byKey(tile));
       await settle(t, 4);
       expect(s.recommendationsEnabled.value, isTrue);
-      expect(prefs.values.containsKey(Preferences.recommendationsEnabled), isFalse);
+      expect(
+        prefs.values.containsKey(Preferences.recommendationsEnabled),
+        isFalse,
+      );
       await t.pumpWidget(const SizedBox());
       await settle(t, 2);
     });
