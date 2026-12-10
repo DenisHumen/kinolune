@@ -2795,6 +2795,12 @@ project_alpha/
   - deps: SITE-007 · size: L · parallel: no · веха: M10 · ref: запрос владельца 2026-12-09
   - done when: дизайн утверждён коалицией единогласно и владельцем; скриншоты с реальной медиатекой на всех платформах; Lighthouse ≥ 90; ru/en/uk; без чужих брендов и ассетов.
 
+- [x] **SITE-009** Копия сайта на GitHub Pages уступает kinolune.com; README ведёт на сайт
+  - Что: запрос владельца 2026-12-10 — по запросу «kinolune» поисковики не находят ни сайт, ни репозиторий. Старая копия сайта на `denishumen.github.io/kinolune/` (сборка `docs/site`) спорит с kinolune.com за выдачу. Каждая HTML-страница копии называет kinolune.com оригиналом (`canonical`, `hreflang` на страницы kinolune.com того же языка) и сразу переводит посетителя туда (`meta refresh` + `location.replace`); без `noindex` вместе с `canonical`; sitemap копии не публикуется. Пути репозиториев `/apt`, `/rpm`, `/kinolune.asc` и манифестов `/config`, `/updates`, `/channels` не меняются. В README (ru и en) — заметная ссылка на kinolune.com.
+  - deps: — · size: S · parallel: yes · веха: M10 · ref: запрос владельца 2026-12-10
+  - done when: `npm run build && npm run check` в `docs/site` зелёные и проверяют canonical/hreflang/переход на kinolune.com на каждой странице; README и README.en ведут на kinolune.com.
+  - Сделано: `docs/site/src/lib/original.mjs` (адрес оригинала, переопределяется `SITE_ORIGINAL`); `Base.astro`, корень и 404 ведут на kinolune.com (страницы руководства и API — на страницу своего языка, на kinolune.com их нет); страница оплаты Kinolune+ (только при `SITE_PLUS=1`) не переадресуется; `check.mjs` проверяет это на каждой странице и запрещает sitemap; QA: SITE-09. Поисковые консоли (Google Search Console, Bing Webmaster, sitemap на kinolune.com) — у владельца.
+
 ### 3.24. COMM — сообщество и пожертвования
 
 - [ ] **COMM-001** (owner) FUNDING.yml и площадки донатов
@@ -3696,7 +3702,7 @@ project_alpha/
 | PLAY | 23 | QA | 27 |
 | PLAY-AND | 10 | DOC | 11 |
 | PLAY-DSK | 9 | LEGAL | 11 |
-| PLAY-APL | 13 | SITE | 8 |
+| PLAY-APL | 13 | SITE | 9 |
 | UI | 69 | COMM | 10 |
 | TV | 20 | EXT | 4 |
 | | | SUB | 35 |

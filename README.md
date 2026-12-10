@@ -10,6 +10,7 @@
 <p align="center"><b>Свободный медиаплеер для дома: фильмы, сериалы, аниме, музыка и Twitch на всех ваших устройствах — без облака и аккаунтов.</b></p>
 
 <p align="center">
+  <a href="https://kinolune.com"><img alt="Сайт kinolune.com" src="https://img.shields.io/badge/site-kinolune.com-8b2942"></a>
   <a href="LICENSE"><img alt="Лицензия MPL-2.0" src="https://img.shields.io/badge/license-MPL--2.0-blue.svg"></a>
   <a href="https://github.com/DenisHumen/kinolune/actions/workflows/rust.yml"><img alt="Rust" src="https://github.com/DenisHumen/kinolune/actions/workflows/rust.yml/badge.svg"></a>
   <a href="https://github.com/DenisHumen/kinolune/actions/workflows/flutter.yml"><img alt="Flutter" src="https://github.com/DenisHumen/kinolune/actions/workflows/flutter.yml/badge.svg"></a>
@@ -17,6 +18,8 @@
   <a href="https://github.com/DenisHumen/kinolune/releases"><img alt="Последний релиз" src="https://img.shields.io/github/v/release/DenisHumen/kinolune?include_prereleases&amp;label=release"></a>
   <img alt="Платформы" src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-informational">
 </p>
+
+<p align="center">Сайт: <a href="https://kinolune.com"><b>kinolune.com</b></a></p>
 
 <p align="center"><b>Русский</b> · <a href="README.en.md">English</a></p>
 
