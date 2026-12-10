@@ -19,6 +19,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show RenderImage;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kinolune/fakes/fake_profiles.dart';
@@ -35,7 +36,7 @@ import 'package:kinolune/widgets/cards.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart' show PaAmbientLight, PaAmbientMode;
 import 'package:pa_player/pa_player.dart'
-    show MediaTrack, PlaybackChapter, PlayerScreen;
+    show MediaTrack, NowPlayingScreen, PlaybackChapter, PlayerScreen;
 import 'package:pa_player/testing.dart';
 
 import 'support/showcase.dart';
@@ -200,7 +201,10 @@ void main() {
       );
       await t.pumpWidget(testApp(s, formFactor: ff));
       await settle(t, 20);
-      expect(find.byKey(const ValueKey('profile-picker-start')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('profile-picker-start')),
+        findsOneWidget,
+      );
       await _shot(t, 'profiles-$name');
       await done(t);
     });
@@ -225,22 +229,32 @@ Future<AppServices> _services({
 /// Waits for the artwork (real files of the showcase), then writes the
 /// frame. A picture that does not load in time stays a placeholder.
 Future<void> _shot(WidgetTester t, String name) async {
-  try {
-    await loadImages(t);
-  } on TestFailure {
-    // Captured anyway; the frame is checked by eye.
+  // [loadImages] of the goldens, by the RawImage under each picture (an
+  // Image with a semantics label has another render object on top).
+  bool pending() => find
+      .byType(RawImage)
+      .evaluate()
+      .any((e) => (e.findRenderObject() as RenderImage?)?.image == null);
+  final clock = Stopwatch()..start();
+  while (pending() && clock.elapsed < const Duration(seconds: 15)) {
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await t.pump();
   }
+  await settle(t, 4);
   await capture(t, name);
 }
 
-/// A film of 1 h 58 min with chapters and a few tracks.
+/// The first poster of the grid (Big Buck Bunny, 10 min) with chapters and
+/// a few tracks.
 FakePlayerEngine _engine({bool video = true}) =>
-    FakePlayerEngine(loadedDuration: const Duration(minutes: 118))
+    FakePlayerEngine(loadedDuration: const Duration(minutes: 10))
       ..openChapters = const [
         PlaybackChapter(start: Duration.zero, title: 'Opening'),
-        PlaybackChapter(start: Duration(minutes: 31), title: 'The signal'),
-        PlaybackChapter(start: Duration(minutes: 64), title: 'Relay'),
-        PlaybackChapter(start: Duration(minutes: 97), title: 'Home'),
+        PlaybackChapter(start: Duration(minutes: 2), title: 'The meadow'),
+        PlaybackChapter(start: Duration(minutes: 5), title: 'The bullies'),
+        PlaybackChapter(start: Duration(minutes: 8), title: 'Payback'),
       ]
       ..openAudioTracks = const [
         MediaTrack(id: '1', language: 'eng', channels: 6, isDefault: true),
