@@ -6,22 +6,41 @@
 //! Russian fan releases name files by the Russian titles of Shikimori,
 //! which TMDB often lacks. A Shikimori result whose Russian title is the
 //! work's title gives the MAL id; the Anime-Lists mapping turns it into a
-//! TMDB id. Only a mapping of the work's own kind is taken here: a change of
-//! kind (an OVA filed as a film, specials in season 0) needs the episode
-//! layout of ADR-0227 and is left to it.
+//! TMDB id. The found record decides the kind (ADR-0227): an OVA filed as a
+//! film is an episode of its series (TMDB season 0), an anthology filed as
+//! `S01E01…` is a film, and a special the mapping does not know is filed
+//! under the series of its parent entry.
 
 use pa_anime_mappings::anime_lists::SeasonRef;
 use pa_anime_mappings::{IdRef, MappingIndex, Record};
-use pa_metadata::shikimori::AnimeShort;
+use pa_metadata::shikimori::{AnimeShort, Related};
 use pa_metadata::tmdb::MediaKind;
 
-/// Lowercase words of `s`: punctuation is a space, spaces are single.
+/// Lowercase words of `s`: punctuation is a space, spaces are single. A
+/// word that names specials (`Спешл`, `Спецвыпуск`, `Specials`) is one
+/// word whatever its form: releases and Shikimori write it differently.
 fn words(s: &str) -> Vec<String> {
     s.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
-        .map(str::to_owned)
+        .map(|w| if is_specials_word(w) { "special" } else { w }.to_owned())
         .collect()
+}
+
+/// A word, lowercase, that names the specials of a series.
+fn is_specials_word(w: &str) -> bool {
+    matches!(
+        w,
+        "special"
+            | "specials"
+            | "sp"
+            | "спешл"
+            | "спешлы"
+            | "спецвыпуск"
+            | "спецвыпуски"
+            | "спецвипуск"
+            | "спецвипуски"
+    )
 }
 
 /// Whether `title` is written in Cyrillic (Shikimori's Russian titles).
@@ -106,6 +125,8 @@ pub(crate) fn tmdb_of(record: &Record) -> Option<(MediaKind, u64)> {
 /// What Shikimori and the mapping found for a title.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Found {
+    /// The kind of the TMDB work: the record's, not the file's (ADR-0227).
+    pub kind: MediaKind,
     /// TMDB id, of a film or a series; `None` for a film known by its
     /// IMDb id only.
     pub tmdb: Option<u64>,
@@ -120,19 +141,20 @@ pub(crate) struct Found {
     pub exact: bool,
 }
 
-/// The TMDB work of `title` by way of Shikimori and the mapping: a work of
-/// `kind`, or TMDB specials of a series whatever the file's kind.
+/// The TMDB work of `title` by way of Shikimori and the mapping, of the
+/// record's kind (ADR-0227): a film, a regular season of a series, or TMDB
+/// specials of a series, whatever the file said.
 pub(crate) fn tmdb_by_russian(
     title: &str,
-    kind: MediaKind,
     results: &[AnimeShort],
     mappings: &MappingIndex,
 ) -> Option<Found> {
     let (found, exact) = pick_exact(title, results)?;
     let mal = u32::try_from(found.id).ok()?;
     let record = mappings.find(IdRef::Mal(mal))?;
-    if let Some((k, tmdb)) = tmdb_of(record) {
-        return (k == kind).then_some(Found {
+    if let Some((kind, tmdb)) = tmdb_of(record) {
+        return Some(Found {
+            kind,
             tmdb: Some(tmdb),
             imdb: None,
             mal: found.id,
@@ -145,8 +167,9 @@ pub(crate) fn tmdb_by_russian(
     // the series' specials (ADR-0227, the owner's default); TMDB knows it
     // by its IMDb id.
     if found.kind.as_deref() == Some("movie") {
-        let imdb = entry.imdb.first().filter(|_| kind == MediaKind::Movie)?;
+        let imdb = entry.imdb.first()?;
         return Some(Found {
+            kind: MediaKind::Movie,
             tmdb: None,
             imdb: Some(imdb.clone()),
             mal: found.id,
@@ -156,6 +179,7 @@ pub(crate) fn tmdb_by_russian(
     }
     match (entry.tmdb_tv, entry.tmdb_season, record.ids.anidb) {
         (Some(tv), Some(SeasonRef::Season(0)), Some(anidb)) => Some(Found {
+            kind: MediaKind::Tv,
             tmdb: Some(u64::from(tv)),
             imdb: None,
             mal: found.id,
@@ -164,6 +188,48 @@ pub(crate) fn tmdb_by_russian(
         }),
         _ => None,
     }
+}
+
+/// The Shikimori entry of `title` when it is a special or an OVA the
+/// mapping does not know: its series is found through its parent
+/// ([`parent_series`]).
+pub(crate) fn unmapped_special<'a>(
+    title: &str,
+    results: &'a [AnimeShort],
+    mappings: &MappingIndex,
+) -> Option<&'a AnimeShort> {
+    let (found, _) = pick_exact(title, results)?;
+    let side = matches!(
+        found.kind.as_deref(),
+        Some("special" | "tv_special" | "ova" | "ona")
+    );
+    let known = u32::try_from(found.id)
+        .ok()
+        .and_then(|mal| mappings.find(IdRef::Mal(mal)))
+        .is_some_and(|r| r.anime_list.is_some());
+    (side && !known).then_some(found)
+}
+
+/// The TMDB series of a special's parent (`Parent story`, then
+/// `Prequel`): the series the mapping files that entry under, in any
+/// season. A special without a mapping of its own is filed there, for the
+/// user to confirm (ADR-0227).
+pub(crate) fn parent_series(related: &[Related], mappings: &MappingIndex) -> Option<u64> {
+    ["parent story", "prequel"].iter().find_map(|relation| {
+        related
+            .iter()
+            .filter(|r| {
+                r.relation
+                    .as_deref()
+                    .is_some_and(|x| x.eq_ignore_ascii_case(relation))
+            })
+            .filter_map(|r| r.anime.as_ref())
+            .find_map(|a| {
+                let mal = u32::try_from(a.id).ok()?;
+                let entry = mappings.find(IdRef::Mal(mal))?.anime_list.as_ref()?;
+                entry.tmdb_tv.map(u64::from)
+            })
+    })
 }
 
 #[cfg(test)]
@@ -264,41 +330,65 @@ mod tests {
     }
 
     #[test]
-    fn series_of_the_same_kind_and_specials_of_any_kind() {
+    fn the_record_decides_the_kind() {
         let idx = index();
         let rs = [
             result(500, "Тестовый сериал"),
             result(501, "Тестовый сериал: Подзаголовок"),
         ];
-        let series = tmdb_by_russian("Тестовый сериал", MediaKind::Tv, &rs, &idx);
-        assert_eq!(series.map(|f| (f.tmdb, f.specials)), Some((Some(7), None)));
-        // A series is not taken for a work filed as a film...
-        assert!(tmdb_by_russian("Тестовый сериал", MediaKind::Movie, &rs, &idx).is_none());
-        // ...but TMDB specials are, whatever the file said (ADR-0227).
-        let ova = tmdb_by_russian("Тестовый сериал Подзаголовок", MediaKind::Movie, &rs, &idx);
+        let series = tmdb_by_russian("Тестовый сериал", &rs, &idx);
         assert_eq!(
-            ova.map(|f| (f.tmdb, f.specials, f.exact)),
-            Some((Some(7), Some(101), true))
+            series.map(|f| (f.kind, f.tmdb, f.specials)),
+            Some((MediaKind::Tv, Some(7), None))
+        );
+        // TMDB specials, whatever the file said (ADR-0227).
+        let ova = tmdb_by_russian("Тестовый сериал Подзаголовок", &rs, &idx);
+        assert_eq!(
+            ova.map(|f| (f.kind, f.tmdb, f.specials, f.exact)),
+            Some((MediaKind::Tv, Some(7), Some(101), true))
         );
         // A feature film is not made a special of the series.
         let mut film = result(501, "Тестовый сериал: Подзаголовок");
         film.kind = Some("movie".to_owned());
-        let film = tmdb_by_russian(
-            "Тестовый сериал Подзаголовок",
-            MediaKind::Movie,
-            &[film],
-            &idx,
-        );
         // Without an IMDb id the film is not found here...
-        assert!(film.is_none());
+        assert!(tmdb_by_russian("Тестовый сериал Подзаголовок", &[film], &idx).is_none());
         // ...with one, TMDB is asked for the film by it.
         let mut film = result(502, "Тестовый сериал: Фильм");
         film.kind = Some("movie".to_owned());
-        let found = tmdb_by_russian("Тестовый сериал Фильм", MediaKind::Movie, &[film], &idx);
+        let found = tmdb_by_russian("Тестовый сериал Фильм", &[film], &idx);
         assert_eq!(
-            found.map(|f| (f.tmdb, f.imdb)),
-            Some((None, Some("tt0000001".to_owned())))
+            found.map(|f| (f.kind, f.tmdb, f.imdb)),
+            Some((MediaKind::Movie, None, Some("tt0000001".to_owned())))
         );
+    }
+
+    #[test]
+    fn specials_words_match_in_any_form() {
+        let rs = [result(9, "Тестовый фильм — Спецвыпуск")];
+        assert_eq!(pick("Тестовый фильм - Спешл", &rs).map(|r| r.id), Some(9));
+        assert!(pick("Тестовый фильм", &rs).is_none());
+    }
+
+    #[test]
+    fn an_unmapped_special_is_filed_under_its_parents_series() {
+        let idx = index();
+        let mut special = result(900, "Тестовый сериал: Спецвыпуск");
+        special.kind = Some("special".to_owned());
+        let rs = [special];
+        let found = unmapped_special("Тестовый сериал Спешл", &rs, &idx).map(|r| r.id);
+        assert_eq!(found, Some(900));
+        // A mapped entry is not one.
+        let mut ova = result(501, "Тестовый сериал: Подзаголовок");
+        ova.kind = Some("ova".to_owned());
+        assert!(unmapped_special("Тестовый сериал Подзаголовок", &[ova], &idx).is_none());
+        let related: Vec<Related> = serde_json::from_value(serde_json::json!([
+            {"relation": "Adaptation", "anime": null},
+            {"relation": "Parent story", "anime": {"id": 502, "name": "Test Show Movie"}},
+        ]))
+        .expect("related");
+        // The parent, a film filed among the specials of series 7.
+        assert_eq!(parent_series(&related, &idx), Some(7));
+        assert_eq!(parent_series(&[], &idx), None);
     }
 
     #[test]
