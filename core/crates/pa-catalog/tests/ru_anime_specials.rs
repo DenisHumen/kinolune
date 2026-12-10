@@ -29,14 +29,24 @@ use pa_scanner::CancelToken;
 /// parent is the entry `/related` names as the parent story.
 const SHIKIMORI: &[(u64, &str, &str, Option<u64>)] = &[
     (4654, "tv", "Индекс волшебства", None),
-    (11743, "movie", "Индекс волшебства: Чудо Эндимиона", Some(4654)),
+    (
+        11743,
+        "movie",
+        "Индекс волшебства: Чудо Эндимиона",
+        Some(4654),
+    ),
     (
         20035,
         "special",
         "Индекс волшебства: Чудо Эндимиона — Спецвыпуск",
         Some(11743),
     ),
-    (37623, "movie", "Скромные герои: Краб, яйцо и человек-невидимка", None),
+    (
+        37623,
+        "movie",
+        "Скромные герои: Краб, яйцо и человек-невидимка",
+        None,
+    ),
     (6213, "tv", "Некий научный Рейлган", None),
     (
         9063,
@@ -57,7 +67,12 @@ const SHIKIMORI: &[(u64, &str, &str, Option<u64>)] = &[
         Some(6213),
     ),
     (38481, "tv", "Некий научный Рейлган T", Some(6213)),
-    (43483, "special", "Некий научный Рейлган T: Спецвыпуски", Some(38481)),
+    (
+        43483,
+        "special",
+        "Некий научный Рейлган T: Спецвыпуски",
+        Some(38481),
+    ),
 ];
 
 /// The offline id database: `(anidb, mal, type)`.
@@ -84,8 +99,11 @@ const LIST: &str = r#"<anime-list>
   <anime anidbid="14441" tvdbid="114921" defaulttvdbseason="3" tmdbtv="30977" tmdbseason="3"><name>Toaru Kagaku no Railgun T</name></anime>
 </anime-list>"#;
 
-/// TMDB series: `(id, Russian name, original, seasons as (number, episodes))`.
-const SERIES: &[(u64, &str, &str, &[(u32, u32)])] = &[
+/// A TMDB series: `(id, Russian name, original, seasons as (number,
+/// episodes))`.
+type Series = (u64, &'static str, &'static str, &'static [(u32, u32)]);
+
+const SERIES: &[Series] = &[
     (
         30977,
         "Некий Научный Рейлган",
@@ -190,9 +208,10 @@ impl Fake {
     fn tmdb(path: &str, query: &str, external: Option<&str>) -> HttpResponse {
         let q = query.to_lowercase();
         match path {
-            "/search/tv" if q == "некий научный рейлган" => ok(format!(
-                r#"{{"page":1,"results":[{{"id":30977,"name":"Некий Научный Рейлган","original_name":"とある科学の超電磁砲","original_language":"ja","genre_ids":[16],"first_air_date":"2009-10-03"}}]}}"#
-            )),
+            "/search/tv" if q == "некий научный рейлган" => ok(
+                r#"{"page":1,"results":[{"id":30977,"name":"Некий Научный Рейлган","original_name":"とある科学の超電磁砲","original_language":"ja","genre_ids":[16],"first_air_date":"2009-10-03"}]}"#
+                    .to_owned(),
+            ),
             "/search/tv" | "/search/movie" | "/search/multi" => {
                 ok(r#"{"page":1,"results":[]}"#.to_owned())
             }
@@ -272,7 +291,9 @@ impl HttpTransport for Fake {
                 .map(|(_, v)| v.as_str())
         };
         if r.url().contains("shikimori") {
-            return Ok(Fake::shikimori(&r.path, get("search")).unwrap_or_else(|| not_found(&r.path)));
+            return Ok(
+                Fake::shikimori(&r.path, get("search")).unwrap_or_else(|| not_found(&r.path))
+            );
         }
         Ok(Fake::tmdb(
             &r.path,
