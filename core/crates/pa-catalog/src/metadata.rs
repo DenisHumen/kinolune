@@ -1130,6 +1130,8 @@ fn rank_all(work: &WorkQuery, records: &[TitleRecord]) -> Option<Ranked> {
                 )
                 .map(str::to_owned),
                 query: None,
+                scan_season: None,
+                name_season: None,
             }
         })
         .collect();

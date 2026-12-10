@@ -1534,6 +1534,7 @@
   "reviewWhyLostMarker": "в имени файла «{word}», у кандидата нет",
   "reviewWhyMovie": "фильм",
   "reviewWhyRemake": "возможно, ремейк ({delta} %)",
+  "reviewWhySeasonConflict": "сезон неясен: по раскладке файлов — {scan}, по имени файла — {name}",
   "reviewWhySeries": "сериал",
   "reviewWhyTied": "другой кандидат с тем же названием",
   "reviewWhyTitle": "название совпало на {percent} %",

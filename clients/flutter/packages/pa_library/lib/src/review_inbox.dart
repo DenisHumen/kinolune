@@ -44,6 +44,8 @@ class MatchSignals {
     this.language,
     this.tied = false,
     this.lostMarker,
+    this.scanSeason,
+    this.nameSeason,
   });
 
   /// `tmdb`, `anime_offline_database`, `anilist`.
@@ -87,6 +89,13 @@ class MatchSignals {
 
   /// A word of the file names (`ova`, `movie`) the candidate lacks.
   final String? lostMarker;
+
+  /// BUG-075: the season the scan gave a file of the work (its folders, a
+  /// sequel number) where the renumbering read its name in [nameSeason].
+  final int? scanSeason;
+
+  /// BUG-075: the season the renumbering read in that file's name.
+  final int? nameSeason;
 }
 
 /// A provider result offered for a work.
@@ -452,6 +461,8 @@ class RustReviewInbox implements ReviewInbox {
     language: s.language,
     tied: s.tied,
     lostMarker: s.lostMarker,
+    scanSeason: s.scanSeason,
+    nameSeason: s.nameSeason,
   );
 
   static MatchCandidate _candidate(CoreMatchCandidate c) => MatchCandidate(
