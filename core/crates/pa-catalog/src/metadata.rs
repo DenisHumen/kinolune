@@ -361,7 +361,8 @@ struct WorkInfo {
     /// What the work's files say (pair features of the ranking, META-014).
     evidence: WorkEvidence,
     /// `(file id, relative path)` of the numbered files of an anime work
-    /// (META-015 renumbering); empty for other kinds.
+    /// (META-015 renumbering) and of the files of a film (BUG-086: a film
+    /// found to be an OVA of a series); empty for other kinds.
     files: Vec<(i64, String)>,
     /// The work's TMDB id came from an older scorer and nothing but
     /// automatic, unconfirmed scorer matches speak for it: the current
@@ -788,15 +789,18 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
     }
     let evidence = load_evidence(conn, id, kind == "movie")?;
     let mut files = Vec::new();
-    if kind == "anime" {
+    if kind == "anime" || kind == "movie" {
+        // A film's files too: an OVA or a special the scan took for a film
+        // becomes an episode of its series when the found record says so
+        // (BUG-086, ADR-0227); the renumbering reads them only then.
         let mut stmt = conn.prepare(concat!(
             "SELECT DISTINCT f.id, f.path FROM matches m JOIN files f ON f.id = m.file_id
                  WHERE m.work_id = ?1 AND ",
             crate::numbering::recomputable!(),
-            " AND EXISTS (SELECT 1 FROM match_episodes me WHERE me.match_id = m.id)
+            " AND (?2 = 'movie' OR EXISTS (SELECT 1 FROM match_episodes me WHERE me.match_id = m.id))
                  ORDER BY f.id"
         ))?;
-        for row in stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))? {
+        for row in stmt.query_map(params![id, kind], |r| Ok((r.get(0)?, r.get(1)?)))? {
             files.push(row?);
         }
     }
@@ -2023,21 +2027,51 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
             .first()
             .filter(|t| crate::shikimori_fallback::is_cyrillic(t))
         && let Ok(results) = shiki.search(title)
-        && let Some(found) = crate::shikimori_fallback::tmdb_by_russian(
-            title,
-            tmdb_kind(&work.query()),
-            &results,
-            mappings,
-        )
+        && let Some(found) = crate::shikimori_fallback::tmdb_by_russian(title, &results, mappings)
+            .or_else(|| {
+                // A special the mapping does not know: the series of its
+                // parent, for the user to confirm (ADR-0227).
+                let special =
+                    crate::shikimori_fallback::unmapped_special(title, &results, mappings)?;
+                let related = shiki.related(special.id).ok()?;
+                let tv = crate::shikimori_fallback::parent_series(&related, mappings)?;
+                Some(crate::shikimori_fallback::Found {
+                    kind: MediaKind::Tv,
+                    tmdb: Some(tv),
+                    imdb: None,
+                    mal: special.id,
+                    specials: None,
+                    exact: false,
+                })
+            })
     {
         let mal = found.mal;
-        let confidence = if found.exact { AUTO } else { ACCEPT };
+        let file_kind = tmdb_kind(&work.query());
+        // The record decides the kind (ADR-0227). A film whose record is a
+        // regular series (a long title cut short) has no episode to take:
+        // it is left for the user to confirm. TMDB specials and a film
+        // filed as episodes (an anthology) are decided by the record.
+        let regular_series_for_film = file_kind == MediaKind::Movie
+            && found.kind == MediaKind::Tv
+            && found.specials.is_none();
+        let confidence = if found.exact && !regular_series_for_film {
+            AUTO
+        } else {
+            ACCEPT
+        };
         let mut by_id = work.clone();
         by_id.tmdb_id = found.tmdb;
         if found.imdb.is_some() {
             by_id.imdb_id.clone_from(&found.imdb);
         }
         by_id.rescore = false;
+        if found.kind != file_kind {
+            by_id.kind = match found.kind {
+                MediaKind::Movie => "movie",
+                MediaKind::Tv => "show",
+            }
+            .to_owned();
+        }
         // TMDB specials of a series: the file is an episode of the series,
         // laid out by its AniDB entry (ADR-0227).
         let specials = found.specials.map(|anidb| {
@@ -2069,6 +2103,9 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
                     "via": "shikimori",
                     "mal": mal,
                 });
+                if data.kind != file_kind {
+                    ex["tmdb"]["kind_from"] = json!("shikimori");
+                }
                 ex["signals"] = serde_json::to_value(MatchSignals {
                     provider: "shikimori".to_owned(),
                     title: confidence,
@@ -3068,6 +3105,35 @@ fn apply(
     {
         tx.execute(
             "UPDATE works SET kind = 'show' WHERE id = ?1 AND kind = 'movie'",
+            [target],
+        )?;
+    }
+    // ...and a series the scorer found to be a TMDB film (an anthology of
+    // shorts filed as `S01E01…`) is a film: its files are the film's, not
+    // episodes (BUG-086). Only for a decision of the scorer; a known id
+    // (the user's, an NFO's) keeps the work as it is.
+    if fetched.confidence.is_some()
+        && fetched
+            .tmdb
+            .as_ref()
+            .is_some_and(|t| t.kind == MediaKind::Movie)
+        && tx.execute(
+            "UPDATE works SET kind = 'movie' WHERE id = ?1 AND kind IN ('show', 'anime')",
+            [target],
+        )? > 0
+    {
+        tx.execute(
+            concat!(
+                "DELETE FROM match_episodes WHERE match_id IN (
+                     SELECT m.id FROM matches m WHERE m.work_id = ?1 AND ",
+                crate::numbering::recomputable!(),
+                ")"
+            ),
+            [target],
+        )?;
+        tx.execute(
+            "DELETE FROM episodes WHERE work_id = ?1
+               AND NOT EXISTS (SELECT 1 FROM match_episodes me WHERE me.episode_id = episodes.id)",
             [target],
         )?;
     }

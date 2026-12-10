@@ -161,6 +161,7 @@ pub mod review_lookup;
 mod runtime;
 mod scan;
 mod season_art;
+mod sections;
 mod server_playlists;
 mod server_state;
 mod shikimori_fallback;
