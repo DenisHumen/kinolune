@@ -36,6 +36,10 @@ pub struct ItemDetails {
     pub extras: Vec<Extra>,
     /// Probe data of the version the item plays (movies).
     pub tech: Option<TechInfo>,
+    /// The work was recognised by its frames through trace.moe (META-031,
+    /// META-042): the frames agreed on its AniList entry, or the user chose
+    /// it among the entries they named. The card says so.
+    pub recognized_by_frames: bool,
 }
 
 /// A file of a source.
@@ -368,7 +372,10 @@ impl Catalog {
         crate::profiles::require_visible(&conn, item)?;
         let mut out = ItemDetails::default();
         match item {
-            ItemRef::Movie(w) | ItemRef::Show(w) => work_details(&conn, w, &mut out)?,
+            ItemRef::Movie(w) | ItemRef::Show(w) => {
+                work_details(&conn, w, &mut out)?;
+                out.recognized_by_frames = crate::frame_search::decided_by_frames(&conn, w)?;
+            }
             ItemRef::Episode(_) | ItemRef::Track(_) => {}
         }
         if matches!(item, ItemRef::Movie(_) | ItemRef::Episode(_)) {
