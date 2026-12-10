@@ -10,7 +10,10 @@
 //! (no S01E25 on TMDB) keeps its season. Sorting the files into `season N`
 //! folders afterwards changes nothing: the moved files keep their matches.
 //!
-//! Fixed: the renumbering reads the sequel number as the scan does.
+//! Fixed: the renumbering reads the sequel number as the scan does; a
+//! season the two read differently goes to the review inbox; a moved file
+//! is planned again and its work renumbered, so a library folded before the
+//! fix repairs itself once sorted into `season N` folders.
 
 use std::path::Path;
 use std::sync::Arc;

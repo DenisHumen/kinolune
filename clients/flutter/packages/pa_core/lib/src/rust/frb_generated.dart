@@ -30587,8 +30587,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreMatchSignals dco_decode_core_match_signals(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 18)
-      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return CoreMatchSignals(
       provider: dco_decode_String(arr[0]),
       title: dco_decode_f_64(arr[1]),
@@ -30608,6 +30608,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       language: dco_decode_opt_box_autoadd_bool(arr[15]),
       tied: dco_decode_bool(arr[16]),
       lostMarker: dco_decode_opt_String(arr[17]),
+      scanSeason: dco_decode_opt_box_autoadd_u_32(arr[18]),
+      nameSeason: dco_decode_opt_box_autoadd_u_32(arr[19]),
     );
   }
 
@@ -38948,6 +38950,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_language = sse_decode_opt_box_autoadd_bool(deserializer);
     var var_tied = sse_decode_bool(deserializer);
     var var_lostMarker = sse_decode_opt_String(deserializer);
+    var var_scanSeason = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_nameSeason = sse_decode_opt_box_autoadd_u_32(deserializer);
     return CoreMatchSignals(
       provider: var_provider,
       title: var_title,
@@ -38967,6 +38971,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       language: var_language,
       tied: var_tied,
       lostMarker: var_lostMarker,
+      scanSeason: var_scanSeason,
+      nameSeason: var_nameSeason,
     );
   }
 
@@ -49134,6 +49140,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bool(self.language, serializer);
     sse_encode_bool(self.tied, serializer);
     sse_encode_opt_String(self.lostMarker, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.scanSeason, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.nameSeason, serializer);
   }
 
   @protected

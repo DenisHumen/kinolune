@@ -1534,6 +1534,7 @@
   "reviewWhyLostMarker": "[ţĥé ƒíļé šáýš “······{word}”, ţĥíš ţíţļé ðóéš ñóţ·········]",
   "reviewWhyMovie": "[ɱóṽíé··]",
   "reviewWhyRemake": "[ɱáýƀé á ŕéɱáķé (·······{delta}%)]",
+  "reviewWhySeasonConflict": "[šéášóñ úñçļéáŕ:······ {scan} ƀý ţĥé ƒíļé ļáýóúţ,········ {name} ƀý ţĥé ƒíļé ñáɱé·······]",
   "reviewWhySeries": "[šéŕíéš···]",
   "reviewWhyTied": "[áñóţĥéŕ ţíţļé šçóŕéš ţĥé šáɱé············]",
   "reviewWhyTitle": "[ţíţļé ɱáţçĥéš ƀý······· {percent}%]",

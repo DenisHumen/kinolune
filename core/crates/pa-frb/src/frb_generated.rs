@@ -34965,6 +34965,8 @@ impl SseDecode for crate::api::review::CoreMatchSignals {
         let mut var_language = <Option<bool>>::sse_decode(deserializer);
         let mut var_tied = <bool>::sse_decode(deserializer);
         let mut var_lostMarker = <Option<String>>::sse_decode(deserializer);
+        let mut var_scanSeason = <Option<u32>>::sse_decode(deserializer);
+        let mut var_nameSeason = <Option<u32>>::sse_decode(deserializer);
         return crate::api::review::CoreMatchSignals {
             provider: var_provider,
             title: var_title,
@@ -34984,6 +34986,8 @@ impl SseDecode for crate::api::review::CoreMatchSignals {
             language: var_language,
             tied: var_tied,
             lost_marker: var_lostMarker,
+            scan_season: var_scanSeason,
+            name_season: var_nameSeason,
         };
     }
 }
@@ -47896,6 +47900,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::review::CoreMatchSignals {
             self.language.into_into_dart().into_dart(),
             self.tied.into_into_dart().into_dart(),
             self.lost_marker.into_into_dart().into_dart(),
+            self.scan_season.into_into_dart().into_dart(),
+            self.name_season.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -55456,6 +55462,8 @@ impl SseEncode for crate::api::review::CoreMatchSignals {
         <Option<bool>>::sse_encode(self.language, serializer);
         <bool>::sse_encode(self.tied, serializer);
         <Option<String>>::sse_encode(self.lost_marker, serializer);
+        <Option<u32>>::sse_encode(self.scan_season, serializer);
+        <Option<u32>>::sse_encode(self.name_season, serializer);
     }
 }
 
