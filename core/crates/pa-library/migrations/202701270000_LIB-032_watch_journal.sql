@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MPL-2.0
 --
--- LIB-032: groundwork of on-device recommendations (ADR-NNNN). Expand-only.
+-- LIB-032: groundwork of on-device recommendations (ADR «Рекомендации на устройстве»).
+-- Expand-only.
 --
 -- watch_journal  one row per play of a profile, with the moment it was
 --                started in the local time of the device: hour, ISO
