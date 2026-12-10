@@ -3110,7 +3110,10 @@ mod source_mark_tests {
             source_mark("SMB://user:secret@nas.local/Movies"),
             Some(a.clone())
         );
-        assert_eq!(source_mark(" smb://nas.local/Movies?x=1#f "), Some(a.clone()));
+        assert_eq!(
+            source_mark(" smb://nas.local/Movies?x=1#f "),
+            Some(a.clone())
+        );
         assert_ne!(source_mark("smb://nas.local/Music"), Some(a.clone()));
         assert_ne!(source_mark("smb://nas.local/movies"), Some(a));
     }
