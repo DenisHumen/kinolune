@@ -2,8 +2,9 @@
 //! Anime recognised by its frames (META-031, ADR-0105): the last fallback
 //! after the name, the folder, the local anime database, TMDB and AniList.
 //!
-//! **Only with the user's consent** ([`FrameSearchOptions::consent`], off
-//! by default; the app's «Распознавать аниме по кадрам» switch): frames of
+//! **Only with [`FrameSearchOptions::consent`]** (the app's «Распознавать
+//! аниме по кадрам» switch; on by default since META-042, passed only after
+//! the app told the user once, see [`Catalog::frames_to_send`]): frames of
 //! the user's files go to trace.moe, an outside service. Without it
 //! [`Catalog::search_frames`] returns at once and sends nothing.
 //!
@@ -77,8 +78,9 @@ pub const PROVIDER: &str = "trace_moe";
 /// How a frame search runs.
 #[derive(Debug, Clone)]
 pub struct FrameSearchOptions {
-    /// The user turned «Распознавать аниме по кадрам» on. `false` (the
-    /// default): nothing is read and nothing is sent.
+    /// «Распознавать аниме по кадрам» is on and the user was told (the
+    /// app's one-time notice, META-042). `false` (the default here):
+    /// nothing is read and nothing is sent.
     pub consent: bool,
     /// Frames before a decision.
     pub min_frames: usize,
@@ -959,6 +961,30 @@ impl Catalog {
             }
         }
         Ok(out)
+    }
+
+    /// Works a frame search would send frames of now: works of the inbox
+    /// it may look at ([`search_frames`](Self::search_frames)) with a file
+    /// it has not searched yet. Nothing is read from the files and nothing
+    /// is sent. The app asks before the first search, to tell the user
+    /// once that frames go to trace.moe (META-042).
+    ///
+    /// # Errors
+    ///
+    /// A database error.
+    pub fn frames_to_send(&self) -> Result<usize, Error> {
+        let works = self.eligible_works()?;
+        let conn = self.lock();
+        let mut n = 0;
+        for w in works {
+            for file in work_files(&conn, w.id)? {
+                if cached(&conn, &file.fingerprint)?.is_none() {
+                    n += 1;
+                    break;
+                }
+            }
+        }
+        Ok(n)
     }
 
     /// Recognises anime of the review inbox by their frames (see the
