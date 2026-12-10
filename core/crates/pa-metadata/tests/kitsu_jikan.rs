@@ -48,8 +48,14 @@ fn kitsu_finds_english_romaji_and_japanese_names_without_nsfw() {
     // The NSFW entry is dropped.
     assert_eq!(found.len(), 2);
     let a = &found[0];
-    assert_eq!((a.kitsu_id(), a.year(), a.is_movie()), (Some(55), Some(2015), false));
-    assert_eq!(a.all_titles(), ["Naruko Story", "Naruko", "ナルコ", "Naruko S"]);
+    assert_eq!(
+        (a.kitsu_id(), a.year(), a.is_movie()),
+        (Some(55), Some(2015), false)
+    );
+    assert_eq!(
+        a.all_titles(),
+        ["Naruko Story", "Naruko", "ナルコ", "Naruko S"]
+    );
     assert!(found[1].is_movie());
     // A second search comes from the cache.
     c.search("Naruko").unwrap();
@@ -71,7 +77,10 @@ fn jikan_finds_the_mal_id_and_names_of_safe_entries() {
     let a = &found[0];
     assert_eq!(a.mal_id, 8000);
     assert_eq!(a.first_year(), Some(2015));
-    assert_eq!(a.all_titles(), ["Naruko Story", "Naruko", "ナルコ", "Naruko S"]);
+    assert_eq!(
+        a.all_titles(),
+        ["Naruko Story", "Naruko", "ナルコ", "Naruko S"]
+    );
     assert!(found[1].is_movie());
     assert_eq!(found[1].first_year(), Some(2017));
     // `sfw=true` went with the request (the cassette matches on it).
@@ -100,5 +109,8 @@ fn jikan_stays_under_its_rate_limits() {
     // Jikan allows 3 requests a second and 60 a minute.
     let limit = JikanConfig::default().rate_limit;
     assert!(limit.burst <= 3, "{limit:?}");
-    assert!(limit.per_second * 60.0 + f64::from(limit.burst) <= 60.0, "{limit:?}");
+    assert!(
+        limit.per_second * 60.0 + f64::from(limit.burst) <= 60.0,
+        "{limit:?}"
+    );
 }

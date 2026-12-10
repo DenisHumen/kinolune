@@ -168,7 +168,10 @@ impl SyntheticAnime {
             }
             ("anilist", "by_mal") => {
                 let mal: u64 = get("mal")?.parse().ok()?;
-                known.clone().find(|e| e.mal == mal).map(AnimeEntry::anilist)
+                known
+                    .clone()
+                    .find(|e| e.mal == mal)
+                    .map(AnimeEntry::anilist)
             }
             ("anilist" | "kitsu" | "jikan", "search") => {
                 let q = get("query")?;
@@ -215,12 +218,18 @@ mod tests {
         ))
         .unwrap();
         let req = |p: &str, e: &str, k: &str, v: &str| ProviderRequest::new(p, e).param(k, v);
-        let s = a.answer(&req("shikimori", "search", "query", "блич")).unwrap();
+        let s = a
+            .answer(&req("shikimori", "search", "query", "блич"))
+            .unwrap();
         assert_eq!(s[0]["id"], 269);
-        let j = a.answer(&req("jikan", "search", "query", "Bleach")).unwrap();
+        let j = a
+            .answer(&req("jikan", "search", "query", "Bleach"))
+            .unwrap();
         assert_eq!(j[0]["mal_id"], 269);
         // AniList and Kitsu do not know it.
-        let k = a.answer(&req("kitsu", "search", "query", "Bleach")).unwrap();
+        let k = a
+            .answer(&req("kitsu", "search", "query", "Bleach"))
+            .unwrap();
         assert_eq!(k, json!([]));
         assert_eq!(a.answer(&req("anilist", "by_mal", "mal", "269")), None);
     }

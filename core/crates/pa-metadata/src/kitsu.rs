@@ -140,7 +140,12 @@ impl Anime {
     pub fn all_titles(&self) -> Vec<&str> {
         let a = &self.attributes;
         let mut out: Vec<&str> = Vec::new();
-        let names = [&a.titles.en, &a.titles.en_jp, &a.titles.ja_jp, &a.canonical_title];
+        let names = [
+            &a.titles.en,
+            &a.titles.en_jp,
+            &a.titles.ja_jp,
+            &a.canonical_title,
+        ];
         let abbreviated = a.abbreviated_titles.iter().flatten();
         for t in names.into_iter().flatten().chain(abbreviated) {
             let t = t.trim();
@@ -290,6 +295,9 @@ mod tests {
             a.all_titles(),
             ["A Certain Test", "Toaru Test", "とある試験", "Railgun"]
         );
-        assert_eq!((a.kitsu_id(), a.year(), a.is_movie()), (Some(42), Some(2009), false));
+        assert_eq!(
+            (a.kitsu_id(), a.year(), a.is_movie()),
+            (Some(42), Some(2009), false)
+        );
     }
 }

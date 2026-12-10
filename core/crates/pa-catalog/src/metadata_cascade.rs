@@ -85,7 +85,8 @@ pub enum AnimeSource {
 
 impl AnimeSource {
     /// Every database, in the order asked.
-    pub const ALL: [AnimeSource; 3] = [AnimeSource::AniList, AnimeSource::Kitsu, AnimeSource::Jikan];
+    pub const ALL: [AnimeSource; 3] =
+        [AnimeSource::AniList, AnimeSource::Kitsu, AnimeSource::Jikan];
 
     /// Provider id (`anilist`, `kitsu`, `jikan`).
     pub fn name(self) -> &'static str {
@@ -451,7 +452,10 @@ pub(super) fn run(
     // A film is not the TV series of its franchise (BUG-087).
     if let Some(m) = media.as_ref().filter(|m| !(film && m.tv)) {
         names.extend(m.titles.iter().cloned());
-        if !found_by.iter().any(|d| AnimeSource::ALL.iter().any(|a| a.name() == *d)) {
+        if !found_by
+            .iter()
+            .any(|d| AnimeSource::ALL.iter().any(|a| a.name() == *d))
+        {
             trace["anilist"] = json!({"id": m.id, "via": "mal"});
         }
     }
@@ -961,7 +965,13 @@ mod tests {
         let mut f = Fake::default();
         f.kitsu.insert(
             "Naruko".into(),
-            vec![kitsu_anime(55, "Naruko Story", "Naruko", "ナルコ", "2015-04-01")],
+            vec![kitsu_anime(
+                55,
+                "Naruko Story",
+                "Naruko",
+                "ナルコ",
+                "2015-04-01",
+            )],
         );
         f.kitsu_mal.insert(55, 8000);
         f.mapping.insert(8000, (MediaKind::Tv, 888));
@@ -1030,7 +1040,10 @@ mod tests {
         let mut trace = json!({});
         let v = run(&w, None, &mut f, &mut trace).unwrap().expect("found");
         let anilist = trace["anilist"]["score"].as_f64().unwrap();
-        assert!(anilist < AUTO, "the fixture needs a loose AniList match: {trace}");
+        assert!(
+            anilist < AUTO,
+            "the fixture needs a loose AniList match: {trace}"
+        );
         assert_eq!(v.tmdb, 888);
         assert_eq!(v.agreed, ["anilist", "jikan", "tmdb"], "{trace}");
         assert!(v.confidence >= AUTO, "{v:?}");

@@ -30,8 +30,8 @@ use pa_catalog::metadata::{
 };
 use pa_catalog::pa_metadata::anilist::Media;
 use pa_catalog::pa_metadata::shikimori::AnimeShort;
-use pa_catalog::pa_metadata::{jikan, kitsu};
 use pa_catalog::pa_metadata::tmdb::{Details, MediaKind, SearchResult};
+use pa_catalog::pa_metadata::{jikan, kitsu};
 use pa_catalog::recognize::{FilePlan, PlanRole, WorkPlan, group_works, plan_files};
 use pa_recognition::title::normalize::fold;
 use pa_recognition::title::{TitleRecord, WorkKind};
@@ -204,12 +204,8 @@ fn match_work(
             provider: &provider,
             mappings: local_db.1,
         };
-        let verdict = pa_catalog::metadata::title_cascade(
-            &query,
-            found,
-            &mut sources,
-            &mut json!({}),
-        );
+        let verdict =
+            pa_catalog::metadata::title_cascade(&query, found, &mut sources, &mut json!({}));
         if let Some(v) = verdict {
             found = Some((v.tmdb, v.confidence));
         }
@@ -235,10 +231,7 @@ const CASCADE_BELOW: f64 = 0.92;
 
 /// TMDB search and ranking of `query` through `provider` (`tmdb/search`,
 /// `tmdb/details`, `tmdb/titles`).
-fn tmdb_decision(
-    query: &WorkQuery,
-    provider: &RefCell<&mut dyn Provider>,
-) -> SearchDecision {
+fn tmdb_decision(query: &WorkQuery, provider: &RefCell<&mut dyn Provider>) -> SearchDecision {
     search_ranked::<std::convert::Infallible>(
         query,
         &mut |kind, q, year| {
