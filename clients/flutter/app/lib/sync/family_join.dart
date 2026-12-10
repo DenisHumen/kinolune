@@ -370,12 +370,9 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
       _timer?.cancel();
       list = const [];
     }
-    String key(List<NearbyFamily> l) =>
-        l
-            .map(
-              (f) => '${f.familyId}:${f.devices.join(',')}:${f.sharedSources}',
-            )
-            .join(';');
+    String key(List<NearbyFamily> l) => l
+        .map((f) => '${f.familyId}:${f.devices.join(',')}:${f.sharedSources}')
+        .join(';');
     if (key(list) == key(_families)) return;
     setState(() => _families = list);
   }

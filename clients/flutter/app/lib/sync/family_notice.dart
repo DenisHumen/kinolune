@@ -174,7 +174,10 @@ class FamilyNotices {
           final unseen = keys.where((k) => !seen.contains(k)).toList();
           if (unseen.isEmpty) continue;
           fresh.addAll(unseen);
-          notice ??= FamilyNotice(device: name, sameSource: f.sharedSources > 0);
+          notice ??= FamilyNotice(
+            device: name,
+            sameSource: f.sharedSources > 0,
+          );
         }
       }
       if (notice == null || !await show(notice)) return false;

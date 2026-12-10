@@ -432,8 +432,9 @@ Future<void> main(List<String> args) async {
   // (EventSub + polling), or its made-up Twitch in demo mode.
   late final AppServices services;
   final pluginNotifier = PluginLiveNotifier(
-    l10n: () =>
-        lookupAppLocalizations(services.locale.value ?? services.systemLocale()),
+    l10n: () => lookupAppLocalizations(
+      services.locale.value ?? services.systemLocale(),
+    ),
   );
   final preferences = FilePreferences('${dir.path}/preferences.json');
   LiveEventSource? Function(TwitchService)? liveSources;
