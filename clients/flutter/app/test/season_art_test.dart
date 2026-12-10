@@ -357,6 +357,8 @@ void main() {
     await t.pump();
     await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await settle(t, 6);
+    // Look at the banner (the focus scrolled the page to the tabs).
+    await _scrollTop(t);
     expect(_backdrops(t), {'demo:s1-backdrop': 1.0});
     // OK on the focused tab picks it.
     await t.sendKeyEvent(LogicalKeyboardKey.select);

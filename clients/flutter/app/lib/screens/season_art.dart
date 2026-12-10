@@ -48,9 +48,9 @@ String? _usable(String? u) => u == null || u.isEmpty ? null : u;
 
 /// A TMDB episode still in the size the hero needs: the library keeps the
 /// small one for the episode cards (`w300`), the hero is a whole screen.
-String heroStillUrl(String url) => url.replaceFirst(
+String heroStillUrl(String url) => url.replaceFirstMapped(
   RegExp(r'^(https://image\.tmdb\.org/t/p/)w\d+/'),
-  r'$1original/',
+  (m) => '${m[1]}original/',
 );
 
 /// The art of [season] of [show]: its own poster and backdrop (in TMDB
