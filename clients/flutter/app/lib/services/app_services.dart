@@ -59,6 +59,7 @@ import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
 import '../sync/handoff.dart';
 import '../trakt/trakt_link.dart';
+import '../sync/remote_input.dart' show RemoteInputNotifier;
 import '../twitch/live_notifications.dart';
 import '../twitch/twitch_archive.dart';
 import '../twitch/twitch_backend.dart';
@@ -116,6 +117,7 @@ class AppServices extends ChangeNotifier {
     this.profileStore,
     LiveEventSource? Function(TwitchService twitch)? liveSources,
     LiveNotifier liveNotifier = const NoLiveNotifier(),
+    this.remoteInputNotifier,
     this.updates,
     PersonalMedia? personal,
     ReviewInbox? reviewInbox,
@@ -178,6 +180,8 @@ class AppServices extends ChangeNotifier {
       twitch: twitch,
       preferences: this.preferences,
       notifier: liveNotifier,
+      // SUB-005: the notices go through the app's notifier.
+      appNotifier: () => notifier,
       // ADR-0097: the watcher also feeds the household's record rules, so
       // it is not tied to the profile; only its alerts are.
       sourceFor: () => liveSources?.call(twitch),
@@ -359,12 +363,20 @@ class AppServices extends ChangeNotifier {
 
   final Notifier? _notifierOverride;
 
+  /// The phone's "type on the TV" platform notifier (UI-027); null where
+  /// phones do not run the app. Only [notifier] calls it.
+  final RemoteInputNotifier? remoteInputNotifier;
+
   /// Every notification of the app goes through here (SUB-005): banners
   /// into [notices], system notifications through the platform notifier of
-  /// [liveNotifications]. Tests pass their own.
+  /// [liveNotifications] and [remoteInputNotifier]. Tests pass their own.
   late final Notifier notifier =
       _notifierOverride ??
-      LocalNotifier(banners: notices, system: () => liveNotifications.notifier);
+      LocalNotifier(
+        banners: notices,
+        system: () => liveNotifications.notifier,
+        remoteInput: () => remoteInputNotifier,
+      );
 
   /// "Wi-Fi only" of offline downloads, kept in [preferences].
   Future<void> setOfflineWifiOnly(bool on) async {

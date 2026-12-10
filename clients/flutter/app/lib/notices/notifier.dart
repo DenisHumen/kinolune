@@ -13,10 +13,17 @@
 // the core's `Notifier` (pa-runtime), routed by `RoutedNotifier` only while
 // `Entitlements` allows `Feature::Push`. Code that notifies never asks
 // whether the user pays.
+//
+// The platform notifiers (`LiveNotifier`, `RemoteInputNotifier`) are only
+// called from here: the TWI-009 "X is live" controller, its Android
+// background check and the phone's "type on the TV" notice (UI-027) hand
+// their notices to a `Notifier` too (`notifier_test.dart` keeps it so).
 
 import 'dart:async';
 
-import '../twitch/live_notifications.dart' show LiveAlertInfo, LiveNotifier;
+import '../sync/remote_input.dart' show RemoteInputNotifier;
+import '../twitch/live_notifications.dart'
+    show LiveAlertInfo, LiveNotice, LiveNotifier, RichLiveNotifier;
 import 'in_app_notices.dart';
 
 /// A notification outside the app (the system tray or notification
@@ -24,19 +31,26 @@ import 'in_app_notices.dart';
 class SystemNotice {
   const SystemNotice({
     required this.kind,
-    required this.target,
+    this.target,
     required this.title,
     this.body,
+    this.live,
   });
 
   /// What it is about.
   final InAppNoticeKind kind;
 
-  /// What a tap opens and the notification's id.
-  final LiveAlertInfo target;
+  /// What a tap opens and the notification's id; null for a notice of
+  /// its own kind with one fixed id ([InAppNoticeKind.remoteInput]).
+  final LiveAlertInfo? target;
 
   final String title;
   final String? body;
+
+  /// The whole "X is live" notice (TWI-050: frame, buttons, group, quiet
+  /// hours) for a platform that can show it; others get [title] and
+  /// [body].
+  final LiveNotice? live;
 }
 
 /// Delivers notifications to the user.
@@ -47,12 +61,22 @@ abstract interface class Notifier {
 
   /// Shows [notice] as a system notification.
   Future<void> show(SystemNotice notice);
+
+  /// Takes back the system notification of [kind] (a remote input request
+  /// that was answered elsewhere).
+  Future<void> cancel(InAppNoticeKind kind);
+
+  /// Readies system notifications of [kind] and asks for the permission
+  /// where needed (call it while the user looks); false when they cannot
+  /// be shown.
+  Future<bool> prepare(InAppNoticeKind kind);
 }
 
 /// The free local implementation: banners in [banners], system
-/// notifications through [system].
+/// notifications through [system] ([remoteInput] for the remote input
+/// kind).
 class LocalNotifier implements Notifier {
-  LocalNotifier({required this.banners, this.system});
+  LocalNotifier({required this.banners, this.system, this.remoteInput});
 
   /// Banners only: system notifications are dropped (a widget without the
   /// app's services, tests).
@@ -64,13 +88,48 @@ class LocalNotifier implements Notifier {
   /// call; null drops system notifications.
   final LiveNotifier Function()? system;
 
+  /// The phone's "type on the TV" notifier (UI-027), read at each call;
+  /// null where phones do not run the app.
+  final RemoteInputNotifier? Function()? remoteInput;
+
   @override
   bool post(InAppNotice notice) => banners.post(notice);
 
   @override
   Future<void> show(SystemNotice notice) async {
+    if (notice.kind == InAppNoticeKind.remoteInput) {
+      await remoteInput?.call()?.show(
+        title: notice.title,
+        body: notice.body ?? '',
+      );
+      return;
+    }
     final platform = system?.call();
     if (platform == null) return;
-    await platform.show(notice.target, title: notice.title, body: notice.body);
+    if (notice.live case final live? when platform is RichLiveNotifier) {
+      await platform.showNotice(live);
+      return;
+    }
+    final target = notice.target ?? notice.live?.alerts.first;
+    if (target == null) return;
+    await platform.show(target, title: notice.title, body: notice.body);
+  }
+
+  @override
+  Future<void> cancel(InAppNoticeKind kind) async {
+    if (kind == InAppNoticeKind.remoteInput) {
+      await remoteInput?.call()?.cancel();
+    }
+  }
+
+  @override
+  Future<bool> prepare(InAppNoticeKind kind) async {
+    if (kind == InAppNoticeKind.remoteInput) {
+      final platform = remoteInput?.call();
+      if (platform == null) return false;
+      await platform.ensurePermission();
+      return true;
+    }
+    return await system?.call()?.init() ?? false;
   }
 }

@@ -71,6 +71,7 @@ import 'sources/subsonic_link.dart';
 import 'sources/source_manager.dart';
 import 'sync/device_info.dart';
 import 'sync/device_sync.dart';
+import 'sync/remote_input_platform.dart';
 import 'sync/sync_pace.dart';
 import 'trakt/trakt_link.dart';
 import 'twitch/core_chat_replay.dart';
@@ -516,6 +517,12 @@ Future<void> main(List<String> args) async {
     network: openNetwork(demo: AppConfig.demo),
     liveNotifier: PluginLiveNotifier(
       l10n: () => lookupAppLocalizations(
+        services.locale.value ?? services.systemLocale(),
+      ),
+    ),
+    // UI-027: "Type from your phone" while a phone app is in the background.
+    remoteInputNotifier: platformRemoteInputNotifier(
+      () => lookupAppLocalizations(
         services.locale.value ?? services.systemLocale(),
       ),
     ),

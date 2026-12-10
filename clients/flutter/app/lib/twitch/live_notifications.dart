@@ -39,6 +39,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Locale;
 
 import '../l10n/l10n.dart';
+import '../notices/in_app_notices.dart';
+import '../notices/notifier.dart';
 import '../services/notification_taps.dart' show kNotificationActionParam;
 import '../services/preferences.dart';
 import 'twitch_service.dart';
@@ -499,11 +501,13 @@ class LiveNotificationController extends ChangeNotifier {
     required this.notifier,
     required this.sourceFor,
     required this.texts,
+    Notifier Function()? appNotifier,
     bool Function()? notifyAllowed,
     AppLocalizations Function()? l10n,
     DateTime Function()? clock,
     this.groupWindow = kLiveGroupWindow,
-  }) : notifyAllowed = notifyAllowed ?? _always,
+  }) : _appNotifier = appNotifier,
+       notifyAllowed = notifyAllowed ?? _always,
        l10n = l10n ?? _english,
        clock = clock ?? DateTime.now;
 
@@ -512,7 +516,18 @@ class LiveNotificationController extends ChangeNotifier {
 
   final TwitchService twitch;
   final Preferences preferences;
+
+  /// The platform notifier: only [LocalNotifier] calls it.
   final LiveNotifier notifier;
+
+  /// The app's [Notifier] (SUB-005), read at each notice; null hands the
+  /// notices to a [LocalNotifier] over [notifier].
+  final Notifier Function()? _appNotifier;
+  late final Notifier _local = LocalNotifier(
+    banners: InAppNotices(),
+    system: () => notifier,
+  );
+  Notifier get _out => _appNotifier?.call() ?? _local;
 
   /// The watcher for the current sign-in; null when there is none (no
   /// client id, signed out).
@@ -681,7 +696,7 @@ class LiveNotificationController extends ChangeNotifier {
     }
     final next = sourceFor();
     if (next == null) return;
-    _permitted = await notifier.init();
+    _permitted = await _out.prepare(InAppNoticeKind.live);
     _source = next;
     _channels = channels;
     _sub = next.start(channels, _power).listen(_onEvent);
@@ -719,18 +734,21 @@ class LiveNotificationController extends ChangeNotifier {
   }
 
   Future<void> _present(List<LiveAlertInfo> batch, DateTime now) {
-    final n = notifier;
-    if (n is RichLiveNotifier) {
-      return n.showNotice(
-        liveNoticeOf(l10n(), batch, now: now, quietHours: _quietHours),
-      );
-    }
-    if (batch.length == 1) {
-      final t = texts(batch.single);
-      return n.show(batch.single, title: t.title, body: t.body);
-    }
-    final notice = liveNoticeOf(l10n(), batch, now: now);
-    return n.show(batch.first, title: notice.title, body: notice.body);
+    // A platform that shows the whole notice gets [SystemNotice.live];
+    // others the single broadcast's texts or the group's title.
+    final live = liveNoticeOf(l10n(), batch, now: now, quietHours: _quietHours);
+    final t = batch.length == 1
+        ? texts(batch.single)
+        : (title: live.title, body: live.body);
+    return _out.show(
+      SystemNotice(
+        kind: InAppNoticeKind.live,
+        target: batch.first,
+        title: t.title,
+        body: t.body,
+        live: live,
+      ),
+    );
   }
 
   void _stop() {
