@@ -13,7 +13,7 @@
 | `gen/tape.py` | офлайн-«кассета» поиска для бейзлайна `pa-eval` |
 | `gen/real-positions.sh` | сверка `draft`-позиций с TMDB/TheTVDB и вердикты `gen/positions.json` (META-025) |
 | `../baselines/v0/` | отчёты бейзлайнов `pa-eval` по корпусу v0 |
-| `regression/*.jsonl` | регрессия по отчётам владельца (не корпус v0, сплит `example`): записи и их синтетический TMDB `*-tmdb.jsonl` (записи `TitleRecord`; id вне `457784` — не TMDB); прогоняются тестом `pa-eval/tests/regression.rs`; `bug-086.jsonl` — русские названия Shikimori из живой библиотеки (OVA, фильмы франшиз, новые сериалы), разметка без кассеты: решаются запасным поиском Shikimori в `pa-catalog`, которого нет в `pa-eval` |
+| `regression/*.jsonl` | регрессия по отчётам владельца (не корпус v0, сплит `example`): записи и их синтетический TMDB `*-tmdb.jsonl` (записи `TitleRecord`; id вне `457784` — не TMDB); прогоняются тестом `pa-eval/tests/regression.rs`; `bug-086.jsonl` — русские названия Shikimori из живой библиотеки (OVA, фильмы франшиз, новые сериалы), разметка без кассеты: решаются запасным поиском Shikimori в `pa-catalog`, которого нет в `pa-eval`; `meta-041.jsonl` — 16 русских и украинских названий, которые синтетический TMDB знает только в другой записи (транслитерация, перевод), замер — [`meta041.md`](../baselines/v0/meta041.md) |
 
 ## Как устроен
 
