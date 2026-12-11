@@ -157,20 +157,17 @@ fn expand(pattern: &str) -> Vec<String> {
     let Some(open) = pattern.find('{') else {
         return vec![pattern.to_owned()];
     };
-    let close = open + pattern[open..].find('}').expect("unclosed `{` in a file pattern");
+    let close = open
+        + pattern[open..]
+            .find('}')
+            .expect("unclosed `{` in a file pattern");
     let (from, to) = pattern[open + 1..close]
         .split_once("..")
         .expect("a range is `{from..to}`");
     let width = from.len();
     let (from, to): (u32, u32) = (from.parse().unwrap(), to.parse().unwrap());
     (from..=to)
-        .map(|n| {
-            format!(
-                "{}{n:0width$}{}",
-                &pattern[..open],
-                &pattern[close + 1..]
-            )
-        })
+        .map(|n| format!("{}{n:0width$}{}", &pattern[..open], &pattern[close + 1..]))
         .collect()
 }
 
@@ -179,7 +176,9 @@ fn parse_ranges(s: &str) -> BTreeSet<i64> {
     let mut out = BTreeSet::new();
     for part in s.split(',').map(str::trim).filter(|p| !p.is_empty()) {
         match part.split_once('-') {
-            Some((a, b)) => out.extend(a.trim().parse::<i64>().unwrap()..=b.trim().parse().unwrap()),
+            Some((a, b)) => {
+                out.extend(a.trim().parse::<i64>().unwrap()..=b.trim().parse().unwrap())
+            }
             None => {
                 out.insert(part.parse().unwrap());
             }
@@ -388,7 +387,11 @@ impl Fake {
                     }
                     ["translations"] => ok(json!({ "id": show.id, "translations": [] })),
                     ["alternative_titles"] => {
-                        let t: Vec<Value> = show.aka.iter().map(|a| json!({ "iso_3166_1": "US", "title": a })).collect();
+                        let t: Vec<Value> = show
+                            .aka
+                            .iter()
+                            .map(|a| json!({ "iso_3166_1": "US", "title": a }))
+                            .collect();
                         ok(json!({ "id": show.id, "results": t }))
                     }
                     ["season", s] => {
@@ -423,7 +426,11 @@ impl Fake {
                     })),
                     ["translations"] => ok(json!({ "id": m.id, "translations": [] })),
                     ["alternative_titles"] => {
-                        let t: Vec<Value> = m.aka.iter().map(|a| json!({ "iso_3166_1": "US", "title": a })).collect();
+                        let t: Vec<Value> = m
+                            .aka
+                            .iter()
+                            .map(|a| json!({ "iso_3166_1": "US", "title": a }))
+                            .collect();
                         ok(json!({ "id": m.id, "titles": t }))
                     }
                     _ => not_found(path),
@@ -492,14 +499,8 @@ fn providers(tree: &Arc<Tree>) -> MetadataProviders {
             clock.clone(),
         ))),
         anilist: None,
-        shikimori: (!tree.shikimori.is_empty()).then(|| {
-            Arc::new(ShikimoriClient::new(
-                shiki_config,
-                transport,
-                cache,
-                clock,
-            ))
-        }),
+        shikimori: (!tree.shikimori.is_empty())
+            .then(|| Arc::new(ShikimoriClient::new(shiki_config, transport, cache, clock))),
         anime_mappings: Some(Arc::new(index)),
         anime_titles: (!tree.offline.is_empty()).then(|| Arc::new(AnimeTitles::new(offline(tree)))),
         extra: Default::default(),
@@ -651,7 +652,11 @@ fn diff(tree: &Tree, got: &BTreeMap<String, Got>) -> Vec<String> {
             .iter()
             .map(|(s, e)| (s.parse().expect("a season is a number"), parse_ranges(e)))
             .collect();
-        let all: BTreeSet<i64> = want_seasons.keys().chain(g.seasons.keys()).copied().collect();
+        let all: BTreeSet<i64> = want_seasons
+            .keys()
+            .chain(g.seasons.keys())
+            .copied()
+            .collect();
         for s in all {
             let we = want_seasons.get(&s).cloned().unwrap_or_default();
             let ge = g.seasons.get(&s).cloned().unwrap_or_default();
@@ -691,7 +696,12 @@ fn diff(tree: &Tree, got: &BTreeMap<String, Got>) -> Vec<String> {
             out.push(format!(
                 "{w}: файлы без серии ({}): {}",
                 g.loose.len(),
-                g.loose.iter().take(3).cloned().collect::<Vec<_>>().join(" | ")
+                g.loose
+                    .iter()
+                    .take(3)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(" | ")
             ));
         }
         if let Some(state) = &want.state {
@@ -715,7 +725,12 @@ fn diff(tree: &Tree, got: &BTreeMap<String, Got>) -> Vec<String> {
             g.files.len(),
             seasons.join("; "),
             g.states.iter().cloned().collect::<Vec<_>>().join("/"),
-            g.files.iter().take(2).cloned().collect::<Vec<_>>().join(" | ")
+            g.files
+                .iter()
+                .take(2)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" | ")
         ));
     }
     out
@@ -738,8 +753,7 @@ fn trees() -> Vec<(String, Arc<Tree>)> {
         .map(|p| {
             let name = p.file_name().unwrap().to_string_lossy().into_owned();
             let text = std::fs::read_to_string(&p).unwrap();
-            let tree: Tree =
-                toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let tree: Tree = toml::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
             (name, Arc::new(tree))
         })
         .filter(|(name, _)| only.as_deref().is_none_or(|o| name.contains(o)))
@@ -750,7 +764,10 @@ fn trees() -> Vec<(String, Arc<Tree>)> {
 
 #[test]
 fn file_patterns_expand_and_ranges_round_trip() {
-    assert_eq!(expand("a - S01E{08..10}.mkv"), ["a - S01E08.mkv", "a - S01E09.mkv", "a - S01E10.mkv"]);
+    assert_eq!(
+        expand("a - S01E{08..10}.mkv"),
+        ["a - S01E08.mkv", "a - S01E09.mkv", "a - S01E10.mkv"]
+    );
     assert_eq!(expand("s1e{9..10}"), ["s1e9", "s1e10"]);
     assert_eq!(expand("plain.mkv"), ["plain.mkv"]);
     let set = parse_ranges("1-3, 5, 7-8");
@@ -762,7 +779,10 @@ fn file_patterns_expand_and_ranges_round_trip() {
 #[test]
 fn real_trees() {
     let trees = trees();
-    assert!(!trees.is_empty(), "no trees in tests/real_trees (REAL_TREE filter?)");
+    assert!(
+        !trees.is_empty(),
+        "no trees in tests/real_trees (REAL_TREE filter?)"
+    );
     let outcomes: Vec<(String, String, Outcome)> = std::thread::scope(|s| {
         let handles: Vec<_> = trees
             .iter()
@@ -776,7 +796,11 @@ fn real_trees() {
                         (Some(why), false) => Outcome::Known(why.clone(), d),
                         (Some(why), true) => Outcome::FixedNow(why.clone()),
                     };
-                    (name.clone(), format!("{} ({})", tree.title, tree.source), outcome)
+                    (
+                        name.clone(),
+                        format!("{} ({})", tree.title, tree.source),
+                        outcome,
+                    )
                 })
             })
             .collect();
@@ -811,5 +835,9 @@ fn real_trees() {
         };
     }
     println!("{report}");
-    assert!(failed == 0, "{failed} of {} trees failed:\n{report}", outcomes.len());
+    assert!(
+        failed == 0,
+        "{failed} of {} trees failed:\n{report}",
+        outcomes.len()
+    );
 }
