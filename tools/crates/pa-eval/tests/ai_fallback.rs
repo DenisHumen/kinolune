@@ -150,10 +150,7 @@ fn corpus() -> Corpus {
     Corpus::load(&docs, true).unwrap()
 }
 
-fn truth(
-    corpus: &Corpus,
-    records: &[TitleRecord],
-) -> Truth {
+fn truth(corpus: &Corpus, records: &[TitleRecord]) -> Truth {
     let by_tmdb: HashMap<&str, &TitleRecord> = records
         .iter()
         .filter_map(|r| Some((r.ids.get("tmdb")?.as_str(), r)))
@@ -196,10 +193,7 @@ fn evaluate(corpus: &Corpus, records: &[TitleRecord], ai: Option<AiFallback>) ->
     run(corpus, &mut recognizer, &mut tmdb, REVIEW)
 }
 
-fn scripted(
-    script: Script,
-    truth: &Truth,
-) -> Arc<Scripted> {
+fn scripted(script: Script, truth: &Truth) -> Arc<Scripted> {
     Arc::new(Scripted {
         script,
         truth: truth.clone(),
