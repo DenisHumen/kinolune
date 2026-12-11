@@ -27,9 +27,9 @@
 //! assert_eq!(profiles, 1); // the default profile
 //! ```
 
+pub mod backups;
 pub mod fingerprints;
 pub mod genre;
-pub mod backups;
 pub mod groups;
 pub mod key_links;
 pub mod labels;

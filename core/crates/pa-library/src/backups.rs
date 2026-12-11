@@ -102,7 +102,9 @@ pub struct DbCopy {
 
 /// The folder of the copies of the database at `db`.
 pub fn backups_dir(db: &Path) -> PathBuf {
-    db.parent().unwrap_or_else(|| Path::new("")).join(BACKUPS_DIR)
+    db.parent()
+        .unwrap_or_else(|| Path::new(""))
+        .join(BACKUPS_DIR)
 }
 
 fn db_name(db: &Path) -> String {

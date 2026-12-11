@@ -87,7 +87,10 @@ fn copies_rotate_and_each_is_a_valid_database() {
     }
     let all = backups::list(&db);
     let daily: Vec<_> = all.iter().filter(|c| c.kind == CopyKind::Daily).collect();
-    let pre = all.iter().filter(|c| c.kind == CopyKind::PreMigration).count();
+    let pre = all
+        .iter()
+        .filter(|c| c.kind == CopyKind::PreMigration)
+        .count();
     assert_eq!(daily.len(), backups::DAILY_KEEP);
     assert_eq!(pre, backups::PRE_MIGRATION_KEEP);
     assert_eq!(daily[0].path, made[4], "the newest copies stay");
@@ -118,10 +121,7 @@ fn copies_rotate_and_each_is_a_valid_database() {
 fn a_daily_copy_is_made_when_a_healthy_library_opens() {
     let dir = tempfile::tempdir().unwrap();
     let db = library_with(dir.path(), "Sam");
-    assert!(
-        backups::list(&db).is_empty(),
-        "a new library is not copied"
-    );
+    assert!(backups::list(&db).is_empty(), "a new library is not copied");
     drop(Catalog::open(&db).unwrap());
     drop(Catalog::open(&db).unwrap());
     let copies = backups::list(&db);
@@ -155,7 +155,10 @@ fn a_copy_is_made_before_migrations_in_backups() {
         count(&pre[0].path, "SELECT max(version) FROM pa_schema_history"),
         previous
     );
-    assert_eq!(pa_library::pre_migration_copy(&db), Some(pre[0].path.clone()));
+    assert_eq!(
+        pa_library::pre_migration_copy(&db),
+        Some(pre[0].path.clone())
+    );
 }
 
 /// The user's table is damaged: the rebuild would lose the profiles, so the
@@ -176,7 +179,10 @@ fn a_damaged_user_table_rolls_back_to_the_newest_intact_copy() {
     let restored = report.restored.expect("rolled back to a copy");
     assert_eq!(restored.copy, intact, "the damaged newer copy is skipped");
     assert!(report.kept.exists(), "the damaged file is kept");
-    assert!(has_profile(&db, "Sam"), "the user's data came from the copy");
+    assert!(
+        has_profile(&db, "Sam"),
+        "the user's data came from the copy"
+    );
     let conn = Connection::open(&db).unwrap();
     assert!(pa_library::quick_check(&conn).is_empty());
     drop(conn);
@@ -201,12 +207,18 @@ fn without_an_intact_copy_the_rebuild_stands() {
     let report = report.expect("the damage was repaired");
     assert!(report.restored.is_none());
     assert!(
-        report.tables.iter().any(|t| t.name == "sources" && t.damaged),
+        report
+            .tables
+            .iter()
+            .any(|t| t.name == "sources" && t.damaged),
         "{:?}",
         report.tables
     );
     assert!(broken.exists(), "the damaged copy is left as it was");
-    assert!(has_profile(&db, "Sam"), "the readable user tables came over");
+    assert!(
+        has_profile(&db, "Sam"),
+        "the readable user tables came over"
+    );
     drop(Catalog::open(&db).unwrap());
 }
 
