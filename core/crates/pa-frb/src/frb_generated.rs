@@ -34279,6 +34279,7 @@ impl SseDecode for crate::api::details::CoreItemDetails {
         let mut var_runtimeMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_logoUrl = <Option<String>>::sse_decode(deserializer);
         let mut var_clearartUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_seasonArt = <Vec<crate::api::details::CoreSeasonArt>>::sse_decode(deserializer);
         let mut var_localLogo =
             <Option<crate::api::details::CoreFileRef>>::sse_decode(deserializer);
         let mut var_ratings = <Vec<crate::api::details::CoreRating>>::sse_decode(deserializer);
@@ -34292,6 +34293,7 @@ impl SseDecode for crate::api::details::CoreItemDetails {
             runtime_ms: var_runtimeMs,
             logo_url: var_logoUrl,
             clearart_url: var_clearartUrl,
+            season_art: var_seasonArt,
             local_logo: var_localLogo,
             ratings: var_ratings,
             external_ids: var_externalIds,
@@ -36360,6 +36362,20 @@ impl SseDecode for crate::api::library::CoreSearchGroup {
         return crate::api::library::CoreSearchGroup {
             kind: var_kind,
             items: var_items,
+        };
+    }
+}
+
+impl SseDecode for crate::api::details::CoreSeasonArt {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_season = <i64>::sse_decode(deserializer);
+        let mut var_posterUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_backdropUrl = <Option<String>>::sse_decode(deserializer);
+        return crate::api::details::CoreSeasonArt {
+            season: var_season,
+            poster_url: var_posterUrl,
+            backdrop_url: var_backdropUrl,
         };
     }
 }
@@ -39772,6 +39788,20 @@ impl SseDecode for Vec<crate::api::library::CoreSearchGroup> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::library::CoreSearchGroup>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::details::CoreSeasonArt> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::details::CoreSeasonArt>::sse_decode(
                 deserializer,
             ));
         }
@@ -46996,6 +47026,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::details::CoreItemDetails {
             self.runtime_ms.into_into_dart().into_dart(),
             self.logo_url.into_into_dart().into_dart(),
             self.clearart_url.into_into_dart().into_dart(),
+            self.season_art.into_into_dart().into_dart(),
             self.local_logo.into_into_dart().into_dart(),
             self.ratings.into_into_dart().into_dart(),
             self.external_ids.into_into_dart().into_dart(),
@@ -49659,6 +49690,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::library::CoreSearchGroup>
     for crate::api::library::CoreSearchGroup
 {
     fn into_into_dart(self) -> crate::api::library::CoreSearchGroup {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::details::CoreSeasonArt {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.season.into_into_dart().into_dart(),
+            self.poster_url.into_into_dart().into_dart(),
+            self.backdrop_url.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::details::CoreSeasonArt
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::details::CoreSeasonArt>
+    for crate::api::details::CoreSeasonArt
+{
+    fn into_into_dart(self) -> crate::api::details::CoreSeasonArt {
         self
     }
 }
@@ -54975,6 +55028,7 @@ impl SseEncode for crate::api::details::CoreItemDetails {
         <Option<i64>>::sse_encode(self.runtime_ms, serializer);
         <Option<String>>::sse_encode(self.logo_url, serializer);
         <Option<String>>::sse_encode(self.clearart_url, serializer);
+        <Vec<crate::api::details::CoreSeasonArt>>::sse_encode(self.season_art, serializer);
         <Option<crate::api::details::CoreFileRef>>::sse_encode(self.local_logo, serializer);
         <Vec<crate::api::details::CoreRating>>::sse_encode(self.ratings, serializer);
         <Vec<crate::api::details::CoreExternalId>>::sse_encode(self.external_ids, serializer);
@@ -56341,6 +56395,15 @@ impl SseEncode for crate::api::library::CoreSearchGroup {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::library::CoreItemKind>::sse_encode(self.kind, serializer);
         <Vec<crate::api::library::CoreItem>>::sse_encode(self.items, serializer);
+    }
+}
+
+impl SseEncode for crate::api::details::CoreSeasonArt {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.season, serializer);
+        <Option<String>>::sse_encode(self.poster_url, serializer);
+        <Option<String>>::sse_encode(self.backdrop_url, serializer);
     }
 }
 
@@ -58740,6 +58803,16 @@ impl SseEncode for Vec<crate::api::library::CoreSearchGroup> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::library::CoreSearchGroup>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::details::CoreSeasonArt> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::details::CoreSeasonArt>::sse_encode(item, serializer);
         }
     }
 }

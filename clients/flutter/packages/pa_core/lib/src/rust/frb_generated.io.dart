@@ -1663,6 +1663,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSearchGroup dco_decode_core_search_group(dynamic raw);
 
   @protected
+  CoreSeasonArt dco_decode_core_season_art(dynamic raw);
+
+  @protected
   CoreSeasonRuntime dco_decode_core_season_runtime(dynamic raw);
 
   @protected
@@ -2301,6 +2304,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSearchGroup> dco_decode_list_core_search_group(dynamic raw);
+
+  @protected
+  List<CoreSeasonArt> dco_decode_list_core_season_art(dynamic raw);
 
   @protected
   List<CoreSeasonRuntime> dco_decode_list_core_season_runtime(dynamic raw);
@@ -4532,6 +4538,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreSearchGroup sse_decode_core_search_group(SseDeserializer deserializer);
 
   @protected
+  CoreSeasonArt sse_decode_core_season_art(SseDeserializer deserializer);
+
+  @protected
   CoreSeasonRuntime sse_decode_core_season_runtime(
     SseDeserializer deserializer,
   );
@@ -5414,6 +5423,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreSearchGroup> sse_decode_list_core_search_group(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreSeasonArt> sse_decode_list_core_season_art(
     SseDeserializer deserializer,
   );
 
@@ -8329,6 +8343,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_season_art(CoreSeasonArt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_season_runtime(
     CoreSeasonRuntime self,
     SseSerializer serializer,
@@ -9492,6 +9509,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_search_group(
     List<CoreSearchGroup> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_season_art(
+    List<CoreSeasonArt> self,
     SseSerializer serializer,
   );
 
