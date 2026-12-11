@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: MPL-2.0
+//! LIB-030 (4): rotating copies of the library database and the rollback to
+//! the newest intact one.
+//!
+//! Copies live in `backups/` next to the database, named
+//! `<name>.<kind>-<unix ms>.db`: a daily one (the last [`DAILY_KEEP`] are
+//! kept) and one right before pending migrations (the last
+//! [`PRE_MIGRATION_KEEP`]). A copy is a consistent snapshot made by
+//! `VACUUM INTO` (never a raw copy of a live WAL file), written under a
+//! temporary name, synced, checked with `PRAGMA quick_check` and only then
+//! renamed into place; a copy that fails the check is deleted.
+//!
+//! When a damaged database cannot be rebuilt without losing user data (a
+//! table of [`USER_TABLES`] could not be read whole, or some of its rows
+//! were dropped with a lost parent) or cannot be rebuilt at all, the repair
+//! (see [`crate::repair`]) puts the newest intact copy in its place instead.
+//! Derived data of the copy may be stale; the next scan recomputes it.
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OpenFlags};
+
+use crate::Error;
+use crate::repair::{TableRepair, has_sqlite_header, quick_check, remove_db, sibling, unix_ms};
+
+/// The folder of the copies, next to the database.
+pub const BACKUPS_DIR: &str = "backups";
+/// How many daily copies are kept.
+pub const DAILY_KEEP: usize = 3;
+/// How many copies made before migrations are kept.
+pub const PRE_MIGRATION_KEEP: usize = 2;
+/// The age of the newest daily copy after which a new one is made.
+pub const DAILY_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// Tables with what the user made: losing rows of one of them in a repair
+/// makes the rollback to a copy worth it. Everything else (files, parses,
+/// matches, works and their metadata, content kinds, search, artwork,
+/// music and Twitch catalogs, caches, jobs) is derived: the next scan or
+/// refresh recomputes it. See docs/dev/db.md.
+pub const USER_TABLES: &[&str] = &[
+    "profiles",
+    "profile_folders",
+    "sources",
+    "progress",
+    "personal_progress",
+    "favorites",
+    "collections",
+    "collection_items",
+    "user_ratings",
+    "user_categories",
+    "user_category_items",
+    "user_tags",
+    "user_tag_items",
+    "folder_rules",
+    "folder_content_overrides",
+    "playlists",
+    "playlist_items",
+    "smart_shelves",
+    "view_prefs",
+    "version_prefs",
+    "display_preferences",
+    "personal_libraries",
+    "personal_library_folders",
+    "twitch_favorites",
+    "twitch_record_rules",
+    "sync_outbox",
+];
+
+/// What a copy was made for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CopyKind {
+    /// The daily copy.
+    Daily,
+    /// The copy made right before pending migrations.
+    PreMigration,
+}
+
+impl CopyKind {
+    fn tag(self) -> &'static str {
+        match self {
+            Self::Daily => "daily",
+            Self::PreMigration => "pre-migration",
+        }
+    }
+
+    fn keep(self) -> usize {
+        match self {
+            Self::Daily => DAILY_KEEP,
+            Self::PreMigration => PRE_MIGRATION_KEEP,
+        }
+    }
+}
+
+/// One copy in `backups/`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DbCopy {
+    pub path: PathBuf,
+    pub kind: CopyKind,
+    /// When it was made (Unix ms, from its name).
+    pub made_at_ms: i64,
+}
+
+/// The folder of the copies of the database at `db`.
+pub fn backups_dir(db: &Path) -> PathBuf {
+    db.parent().unwrap_or_else(|| Path::new("")).join(BACKUPS_DIR)
+}
+
+fn db_name(db: &Path) -> String {
+    db.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// The copies of the database at `db`, newest first.
+pub fn list(db: &Path) -> Vec<DbCopy> {
+    let prefix = format!("{}.", db_name(db));
+    let Ok(entries) = std::fs::read_dir(backups_dir(db)) else {
+        return Vec::new();
+    };
+    let mut out: Vec<DbCopy> = entries
+        .filter_map(|e| {
+            let e = e.ok()?;
+            let name = e.file_name().to_string_lossy().into_owned();
+            let rest = name.strip_prefix(&prefix)?.strip_suffix(".db")?;
+            let (tag, ms) = rest.rsplit_once('-')?;
+            let kind = [CopyKind::Daily, CopyKind::PreMigration]
+                .into_iter()
+                .find(|k| k.tag() == tag)?;
+            Some(DbCopy {
+                path: e.path(),
+                kind,
+                made_at_ms: ms.parse().ok()?,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.made_at_ms.cmp(&a.made_at_ms));
+    out
+}
+
+/// `true` if the file at `path` is an SQLite database that passes
+/// `quick_check`.
+pub fn is_intact(path: &Path) -> bool {
+    if !has_sqlite_header(path) {
+        return false;
+    }
+    let Ok(conn) = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) else {
+        return false;
+    };
+    quick_check(&conn).is_empty()
+}
+
+fn now_ms() -> i64 {
+    i64::try_from(unix_ms()).unwrap_or(i64::MAX)
+}
+
+fn io(e: std::io::Error) -> Error {
+    Error::Io(e.to_string())
+}
+
+/// Makes a copy of the database `conn` has open (the file at `db`) and
+/// drops the oldest copies of that kind beyond what is kept. Returns the
+/// path of the new copy; a copy that fails `quick_check` is deleted and an
+/// error is returned.
+pub fn make_copy(conn: &Connection, db: &Path, kind: CopyKind) -> Result<PathBuf, Error> {
+    let dir = backups_dir(db);
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let name = db_name(db);
+    let mut ms = now_ms();
+    let target = loop {
+        let t = dir.join(format!("{name}.{}-{ms}.db", kind.tag()));
+        if !t.exists() {
+            break t;
+        }
+        ms += 1;
+    };
+    let tmp = dir.join(format!("{name}.tmp-{ms}"));
+    let _ = std::fs::remove_file(&tmp);
+    let written = (|| {
+        conn.execute("VACUUM INTO ?1", [tmp.to_string_lossy()])?;
+        std::fs::File::open(&tmp)
+            .and_then(|f| f.sync_all())
+            .map_err(io)?;
+        if !is_intact(&tmp) {
+            return Err(Error::Io(
+                "the copy of the library failed its check".to_owned(),
+            ));
+        }
+        std::fs::rename(&tmp, &target).map_err(io)
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    prune(db, kind);
+    Ok(target)
+}
+
+/// Deletes the copies of `kind` beyond the newest ones that are kept.
+fn prune(db: &Path, kind: CopyKind) {
+    for old in list(db)
+        .into_iter()
+        .filter(|c| c.kind == kind)
+        .skip(kind.keep())
+    {
+        let _ = std::fs::remove_file(old.path);
+    }
+}
+
+/// Makes the daily copy of the database at `db` if the newest one is older
+/// than [`DAILY_INTERVAL_MS`] (or there is none). Call it only for a
+/// database found healthy. Returns the new copy, if one was made.
+pub fn daily_copy_if_due(db: &Path) -> Result<Option<PathBuf>, Error> {
+    let newest = list(db)
+        .into_iter()
+        .find(|c| c.kind == CopyKind::Daily)
+        .map(|c| c.made_at_ms);
+    if newest.is_some_and(|t| now_ms().saturating_sub(t) < DAILY_INTERVAL_MS) {
+        return Ok(None);
+    }
+    if std::fs::metadata(db).map(|m| m.len()).unwrap_or(0) == 0 {
+        return Ok(None);
+    }
+    let conn = Connection::open_with_flags(
+        db,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.busy_timeout(crate::BUSY_TIMEOUT)?;
+    make_copy(&conn, db, CopyKind::Daily).map(Some)
+}
+
+/// The newest copy of the database at `db` that passes `quick_check`
+/// (copies that do not are skipped, never chosen). The copy kept by
+/// earlier builds as `<name>.pre-migration` counts as the oldest.
+pub fn newest_intact(db: &Path) -> Option<DbCopy> {
+    if let Some(c) = list(db).into_iter().find(|c| is_intact(&c.path)) {
+        return Some(c);
+    }
+    let legacy = sibling(db, ".pre-migration");
+    is_intact(&legacy).then(|| DbCopy {
+        made_at_ms: std::fs::metadata(&legacy)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX)),
+        path: legacy,
+        kind: CopyKind::PreMigration,
+    })
+}
+
+/// Puts the copy at `copy` in place of the database at `db`, which nobody
+/// has open and whose current file (with its `-wal`/`-shm`) is disposable:
+/// it is kept elsewhere already. The copy itself stays.
+pub fn restore(db: &Path, copy: &Path) -> Result<(), Error> {
+    let staged = sibling(db, &format!(".restoring-{}", unix_ms()));
+    let staged_ok = std::fs::copy(copy, &staged)
+        .and_then(|_| std::fs::File::open(&staged)?.sync_all())
+        .map_err(io);
+    if let Err(e) = staged_ok {
+        let _ = std::fs::remove_file(&staged);
+        return Err(e);
+    }
+    remove_db(db);
+    std::fs::rename(&staged, db).map_err(io)
+}
+
+/// `true` if the database rebuilt at `rebuilt` lost user data: a table of
+/// [`USER_TABLES`] could not be read whole, or has fewer rows than were
+/// copied into it (rows dropped with a lost parent).
+pub fn user_data_lost(rebuilt: &Path, tables: &[TableRepair]) -> bool {
+    let conn = Connection::open_with_flags(
+        rebuilt,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok();
+    tables
+        .iter()
+        .filter(|t| USER_TABLES.contains(&t.name.as_str()))
+        .any(|t| {
+            if t.damaged {
+                return true;
+            }
+            let rows = conn.as_ref().and_then(|c| {
+                c.query_row(&format!("SELECT count(*) FROM \"{}\"", t.name), [], |r| {
+                    r.get::<_, i64>(0)
+                })
+                .ok()
+            });
+            rows.is_none_or(|n| usize::try_from(n).unwrap_or(0) < t.copied)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_tables_exist() {
+        let conn = crate::open_in_memory().unwrap();
+        for t in USER_TABLES {
+            let found: bool = conn
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)",
+                    [t],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert!(found, "user table {t} is in the schema");
+        }
+    }
+}
