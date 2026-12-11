@@ -214,7 +214,11 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
                 }
                 None => None,
             };
-            Box::new(Tmdb { mappings, anime })
+            Box::new(Tmdb {
+                mappings,
+                anime,
+                ai: None,
+            })
         }
         "scorer" => {
             let index = build_index(&opts)?;

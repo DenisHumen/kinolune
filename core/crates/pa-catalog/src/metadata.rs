@@ -88,8 +88,11 @@ use serde_json::json;
 
 use crate::{Catalog, Error};
 
+#[path = "metadata_ai.rs"]
+mod ai;
 #[path = "metadata_cascade.rs"]
 mod cascade;
+pub use ai::{AI_CAP, AI_FLOOR, AI_MIN_CONFIDENCE, AI_WEIGHT, AiFallback, AiOutcome, ai_choose};
 #[path = "metadata_extra.rs"]
 mod extra;
 pub use extra::ExtraProviders;
@@ -230,6 +233,10 @@ pub struct MetadataProviders {
     /// TVmaze, TheTVDB, Fanart.tv and the OpenSubtitles hash lookup
     /// (META-012, [`ExtraProviders`]).
     pub extra: ExtraProviders,
+    /// The opt-in LLM fallback (META-020, [`AiFallback`]): works the search
+    /// left undecided ask the user's model to pick among our candidates.
+    /// `None` (the default) or AI off: no request.
+    pub ai: Option<AiFallback>,
 }
 
 impl std::fmt::Debug for MetadataProviders {
@@ -241,6 +248,7 @@ impl std::fmt::Debug for MetadataProviders {
             .field("anime_mappings", &self.anime_mappings.is_some())
             .field("anime_titles", &self.anime_titles.as_ref().map(|t| t.len()))
             .field("extra", &self.extra)
+            .field("ai", &self.ai)
             .finish()
     }
 }
@@ -289,6 +297,7 @@ impl MetadataProviders {
             anime_mappings: None,
             anime_titles: None,
             extra: ExtraProviders::live(cache, tvdb_key, tvdb_pin, fanart_personal_key),
+            ai: None,
         }
     }
 
@@ -376,6 +385,9 @@ struct WorkInfo {
     /// OSHashes of the work's files, for the OpenSubtitles lookup
     /// (META-012).
     hashes: Vec<String>,
+    /// Path of the work's largest file: the name the opt-in LLM fallback
+    /// sends, cut to the file name and two folders (META-020).
+    sample: Option<String>,
 }
 
 impl WorkInfo {
@@ -556,6 +568,11 @@ pub struct MatchSignals {
     /// The title the candidate was found by.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
+    /// The model of the opt-in LLM fallback picked this candidate with
+    /// this confidence (META-020): a feature of the score, the match stays
+    /// `auto_review` ([`AI_CAP`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai: Option<f64>,
 }
 
 /// A ranked search result ([`search_ranked`]).
@@ -842,6 +859,15 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
             hashes.push(h?);
         }
     }
+    let sample: Option<String> = conn
+        .query_row(
+            "SELECT f.path FROM matches m JOIN files f ON f.id = m.file_id
+             WHERE m.work_id = ?1 AND m.state <> 'rejected'
+             ORDER BY f.size_bytes DESC, f.id LIMIT 1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()?;
     Ok(Some(WorkInfo {
         id,
         kind,
@@ -858,6 +884,7 @@ fn load_work(conn: &Connection, id: i64) -> Result<Option<WorkInfo>, Error> {
         frames,
         dates,
         hashes,
+        sample,
     }))
 }
 
@@ -1125,6 +1152,7 @@ fn rank_all(work: &WorkQuery, records: &[TitleRecord]) -> Option<Ranked> {
                 )
                 .map(str::to_owned),
                 query: None,
+                ai: None,
             }
         })
         .collect();
@@ -2139,6 +2167,23 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
     {
         cascade_into(providers, client, work, &mut part);
     }
+    // The opt-in LLM fallback (META-020): the last resort for a work
+    // nothing above decided. Its answer is a feature of the score and the
+    // match stays `auto_review`.
+    if undecided
+        && !work.frames
+        && part.fetched.tmdb.is_none()
+        && part.error.is_none()
+        && part.fatal.is_none()
+        && part.local.is_none()
+        && let (Some(ai), Some(client), Some(path)) = (
+            providers.ai.as_ref(),
+            providers.tmdb(),
+            work.sample.as_deref(),
+        )
+    {
+        ai_into(ai, client, providers, work, path, &mut part);
+    }
     // TVmaze, TheTVDB, Fanart.tv (META-012); never on a failed TMDB call.
     if part.error.is_none() && part.fatal.is_none() {
         let facts = part.fetched.tmdb.as_ref().and_then(|t| {
@@ -2163,6 +2208,65 @@ fn fetch_titles(providers: &MetadataProviders, work: &WorkInfo) -> TitlesPart {
         );
     }
     part
+}
+
+/// Asks the user's model ([`ai_choose`]) which of the search's candidates
+/// the undecided `work` is, by one of its files (`path`); a supported pick
+/// is read by its TMDB id and becomes an `auto_review` match.
+fn ai_into(
+    ai: &AiFallback,
+    client: &TmdbClient,
+    providers: &MetadataProviders,
+    work: &WorkInfo,
+    path: &str,
+    part: &mut TitlesPart,
+) {
+    let kind = tmdb_kind(&work.query());
+    let (chosen, outcome) = ai_choose(ai, path, kind, &mut part.fetched.candidates);
+    let ex = &mut part.fetched.explanation;
+    match &outcome {
+        AiOutcome::NotAsked => return,
+        AiOutcome::Chosen { pick, confidence } => {
+            ex["ai"] = json!({ "pick": pick, "confidence": round3(*confidence) });
+        }
+        AiOutcome::Ignored => ex["ai"] = json!({ "ignored": true }),
+        AiOutcome::Failed(e) => ex["ai"] = json!({ "error": e.to_string() }),
+    }
+    let Some(m) = chosen else {
+        return;
+    };
+    let mut by_id = work.clone();
+    by_id.tmdb_id = Some(m.result.id);
+    by_id.rescore = false;
+    let mut ignored = json!({});
+    match fetch_tmdb(
+        client,
+        &by_id,
+        providers.anime_mappings.as_deref(),
+        None,
+        providers.anime_titles.as_deref(),
+        &mut ignored,
+        &mut Vec::new(),
+    ) {
+        Ok(Some((data, _))) => {
+            let ex = &mut part.fetched.explanation;
+            ex["tmdb"] = json!({
+                "id": m.result.id,
+                "kind": kind.as_str(),
+                "via": "ai",
+                "query": m.query,
+                "score": round3(m.score),
+                "tier": m.tier,
+                "year": m.result.year(),
+            });
+            ex["signals"] = serde_json::to_value(&m.signals).unwrap_or_default();
+            part.fetched.tmdb = Some(data);
+            part.fetched.confidence = Some(m.score);
+        }
+        Ok(None) => {}
+        Err(Failure::Fatal(e)) => part.fatal = Some(e),
+        Err(Failure::Transient(e)) => part.error = Some(e),
+    }
 }
 
 /// Runs the cascade of META-041 ([`cascade::run`]) for `work` after the

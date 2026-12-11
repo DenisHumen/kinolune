@@ -30616,8 +30616,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreMetadataSettings dco_decode_core_metadata_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return CoreMetadataSettings(
       tmdbApiKey: dco_decode_opt_String(arr[0]),
       tvdbApiKey: dco_decode_opt_String(arr[1]),
@@ -30631,6 +30631,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       animeFrameSearch: dco_decode_bool(arr[9]),
       anidbUsername: dco_decode_opt_String(arr[10]),
       anidbPassword: dco_decode_opt_String(arr[11]),
+      aiMode: dco_decode_String(arr[12]),
+      aiEndpoint: dco_decode_opt_String(arr[13]),
+      aiModel: dco_decode_opt_String(arr[14]),
+      aiApiKey: dco_decode_opt_String(arr[15]),
+      aiShareNames: dco_decode_bool(arr[16]),
     );
   }
 
@@ -39009,6 +39014,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_animeFrameSearch = sse_decode_bool(deserializer);
     var var_anidbUsername = sse_decode_opt_String(deserializer);
     var var_anidbPassword = sse_decode_opt_String(deserializer);
+    var var_aiMode = sse_decode_String(deserializer);
+    var var_aiEndpoint = sse_decode_opt_String(deserializer);
+    var var_aiModel = sse_decode_opt_String(deserializer);
+    var var_aiApiKey = sse_decode_opt_String(deserializer);
+    var var_aiShareNames = sse_decode_bool(deserializer);
     return CoreMetadataSettings(
       tmdbApiKey: var_tmdbApiKey,
       tvdbApiKey: var_tvdbApiKey,
@@ -39022,6 +39032,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       animeFrameSearch: var_animeFrameSearch,
       anidbUsername: var_anidbUsername,
       anidbPassword: var_anidbPassword,
+      aiMode: var_aiMode,
+      aiEndpoint: var_aiEndpoint,
+      aiModel: var_aiModel,
+      aiApiKey: var_aiApiKey,
+      aiShareNames: var_aiShareNames,
     );
   }
 
@@ -49204,6 +49219,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.animeFrameSearch, serializer);
     sse_encode_opt_String(self.anidbUsername, serializer);
     sse_encode_opt_String(self.anidbPassword, serializer);
+    sse_encode_String(self.aiMode, serializer);
+    sse_encode_opt_String(self.aiEndpoint, serializer);
+    sse_encode_opt_String(self.aiModel, serializer);
+    sse_encode_opt_String(self.aiApiKey, serializer);
+    sse_encode_bool(self.aiShareNames, serializer);
   }
 
   @protected

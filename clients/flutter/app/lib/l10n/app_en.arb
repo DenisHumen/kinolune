@@ -6570,6 +6570,23 @@
     }
   },
   "settingsAboutTitle": "About",
+  "settingsAiEndpointKeyHint": "https only, for example https://api.example.com/v1",
+  "settingsAiEndpointLabel": "OpenAI-compatible address",
+  "settingsAiEndpointLocalHint": "For example http://localhost:11434/v1 (Ollama) or http://localhost:8080/v1 (llama.cpp)",
+  "settingsAiHint": "When no database recognises a title, your own model picks one of the works the search found. Its answer is only a hint: such matches are always marked «Check». Off by default.",
+  "settingsAiIncomplete": "Enter the address and the model name",
+  "settingsAiKeyHint": "Kept in the secure storage; sent only over https or to this computer. A local model usually needs none.",
+  "settingsAiKeyLabel": "API key",
+  "settingsAiMode": "Model",
+  "settingsAiModeLocal": "Local model (llama.cpp, Ollama, LM Studio)",
+  "settingsAiModeOff": "Off",
+  "settingsAiModeOwnKey": "Your own API key",
+  "settingsAiModelHint": "As the server knows it, for example qwen2.5:7b",
+  "settingsAiModelLabel": "Model name",
+  "settingsAiSaved": "AI settings saved",
+  "settingsAiShareNames": "Send file names to the model",
+  "settingsAiShareNamesSubtitle": "The file name and at most two folders above it, never the full path. Without this the helper sends nothing.",
+  "settingsAiTitle": "AI recognition helper",
   "settingsAndroidPlayer": "Player",
   "@settingsAndroidPlayer": {
     "description": "Playback settings on Android: which player plays videos (PLAY-AND-003), a choice of two."

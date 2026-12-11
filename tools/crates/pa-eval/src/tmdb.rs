@@ -24,7 +24,9 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use pa_catalog::metadata::{ResultFacts, WorkEvidence, WorkQuery, match_search_titled};
+use pa_catalog::metadata::{
+    AiFallback, ResultFacts, WorkEvidence, WorkQuery, ai_choose, search_ranked,
+};
 use pa_catalog::pa_metadata::tmdb::{Details, MediaKind, SearchResult};
 use pa_catalog::recognize::{FilePlan, PlanRole, WorkPlan, group_works, plan_files};
 use pa_recognition::title::normalize::fold;
@@ -55,6 +57,10 @@ pub struct Tmdb {
     pub mappings: Option<MappingIndex>,
     /// anime-offline-database on the device.
     pub anime: Option<pa_catalog::AnimeTitles>,
+    /// The opt-in LLM fallback (META-020) as the metadata run asks it: a
+    /// work nothing else decided asks the model by one of its files. In
+    /// the eval a scripted model stands in for the user's.
+    pub ai: Option<AiFallback>,
 }
 
 /// TMDB numbering of the files of an anime work matched to TV series
@@ -156,6 +162,7 @@ fn match_work(
     evidence: WorkEvidence,
     provider: &mut dyn Provider,
     local_db: (Option<&pa_catalog::AnimeTitles>, Option<&MappingIndex>),
+    ai: Option<(&AiFallback, &str)>,
 ) -> Option<(Ids, f64, Option<u32>)> {
     let mut ids = Ids::default();
     for (provider_name, kind, id) in work.external_ids() {
@@ -184,7 +191,7 @@ fn match_work(
         .and_then(|t| pa_catalog::metadata::local_anime(&query, t, local_db.1));
     let anidb = local.as_ref().and_then(|l| l.anidb);
     let provider = RefCell::new(provider);
-    let found = match_search_titled::<std::convert::Infallible>(
+    let mut decision = search_ranked::<std::convert::Infallible>(
         &query,
         &mut |kind, q, year| {
             let mut request = ProviderRequest::new("tmdb", "search")
@@ -226,6 +233,7 @@ fn match_work(
         },
     )
     .unwrap_or_else(|e| match e {});
+    let found = decision.chosen.take();
     let kind = if work.is_series() { "tv" } else { "movie" };
     match found {
         Some(found) => {
@@ -235,9 +243,23 @@ fn match_work(
         // As the metadata run: TMDB does not know the title, the local
         // database and the list know the series (META-030).
         None => {
-            let l = local.filter(|_| kind == "tv")?;
-            ids.tmdb = Some(format!("tv:{}", l.tmdb_tv?));
-            Some((ids, l.score, anidb))
+            if let Some(l) = local {
+                let tv = l.tmdb_tv.filter(|_| kind == "tv")?;
+                ids.tmdb = Some(format!("tv:{tv}"));
+                return Some((ids, l.score, anidb));
+            }
+            // The last resort, as in the metadata run (META-020): only
+            // when the local database did not know the work either.
+            let (ai, path) = ai?;
+            let media = if work.is_series() {
+                pa_catalog::pa_metadata::tmdb::MediaKind::Tv
+            } else {
+                pa_catalog::pa_metadata::tmdb::MediaKind::Movie
+            };
+            let (m, _) = ai_choose(ai, path, media, &mut decision.candidates);
+            let m = m?;
+            ids.tmdb = Some(format!("{kind}:{}", m.result.id));
+            Some((ids, m.score, anidb))
         }
     }
 }
@@ -348,12 +370,20 @@ impl Recognizer for Tmdb {
         let matched: Vec<Option<(Ids, f64, Option<u32>)>> = works
             .iter()
             .zip(evidence)
-            .map(|(w, ev)| {
+            .enumerate()
+            .map(|(i, (w, ev))| {
+                // The file the metadata run would name: a main file of the work.
+                let sample = videos.iter().enumerate().find_map(|(v, p)| {
+                    (of[v] == Some(i)
+                        && plans[v].as_ref().is_some_and(|p| p.role != PlanRole::Extra))
+                    .then_some(*p)
+                });
                 match_work(
                     w,
                     ev,
                     provider,
                     (self.anime.as_ref(), self.mappings.as_ref()),
+                    self.ai.as_ref().zip(sample),
                 )
             })
             .collect();

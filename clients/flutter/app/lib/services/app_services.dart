@@ -904,6 +904,13 @@ class AppServices extends ChangeNotifier {
   /// default.
   final ValueNotifier<bool> animeFrameSearch = ValueNotifier(false);
 
+  /// The opt-in LLM fallback of recognition (META-020): the user's own
+  /// model picks among the candidates of works nothing recognised. Off by
+  /// default; file names leave the device only with consent.
+  final ValueNotifier<AiFallbackSettings> aiFallback = ValueNotifier(
+    AiFallbackSettings.off,
+  );
+
   /// The anime database in use (META-030); null before it is known or
   /// without one.
   final ValueNotifier<AnimeDbStatus?> animeDbStatus = ValueNotifier(null);
@@ -1152,6 +1159,7 @@ class AppServices extends ChangeNotifier {
     _applyAnimeFrameSearch(
       await preferences.read(Preferences.animeFrameSearch) == 'true',
     );
+    await _applyAiFallback(await _loadAiFallback());
     final order = await preferences.read(Preferences.defaultEpisodeOrder);
     defaultEpisodeOrder.value = EpisodeOrder.values.firstWhere(
       (o) => o.name == order,
@@ -1949,6 +1957,57 @@ class AppServices extends ChangeNotifier {
     );
   }
 
+  Future<AiFallbackSettings> _loadAiFallback() async {
+    final mode = AiFallbackMode.fromName(
+      await preferences.read(Preferences.aiMode),
+    );
+    if (mode == AiFallbackMode.off) return AiFallbackSettings.off;
+    return AiFallbackSettings(
+      mode: mode,
+      endpoint: await preferences.read(Preferences.aiEndpoint) ?? '',
+      model: await preferences.read(Preferences.aiModel) ?? '',
+      apiKey: await secureStore.read(SecureStore.aiKey),
+      shareNames: await preferences.read(Preferences.aiShareNames) == 'true',
+    );
+  }
+
+  /// «ИИ-помощник распознавания» (META-020): stores the choice (the key in
+  /// the secure store) and hands it to the library; off clears everything.
+  Future<void> setAiFallback(AiFallbackSettings settings) async {
+    final off = settings.mode == AiFallbackMode.off;
+    String? clean(String? v) {
+      final t = v?.trim();
+      return (off || t == null || t.isEmpty) ? null : t;
+    }
+
+    final stored = off
+        ? AiFallbackSettings.off
+        : AiFallbackSettings(
+            mode: settings.mode,
+            endpoint: clean(settings.endpoint) ?? '',
+            model: clean(settings.model) ?? '',
+            apiKey: clean(settings.apiKey),
+            shareNames: settings.shareNames,
+          );
+    await preferences.write(Preferences.aiMode, off ? null : stored.mode.name);
+    await preferences.write(Preferences.aiEndpoint, clean(stored.endpoint));
+    await preferences.write(Preferences.aiModel, clean(stored.model));
+    await preferences.write(
+      Preferences.aiShareNames,
+      stored.shareNames ? 'true' : null,
+    );
+    await secureStore.write(SecureStore.aiKey, stored.apiKey);
+    await _applyAiFallback(stored);
+  }
+
+  Future<void> _applyAiFallback(AiFallbackSettings settings) async {
+    aiFallback.value = settings;
+    final lib = library;
+    if (lib is LibraryAiFallback) {
+      await (lib as LibraryAiFallback).setAiFallback(settings);
+    }
+  }
+
   void _applyAnimeFrameSearch(bool value) {
     animeFrameSearch.value = value;
     final lib = library;
@@ -2197,6 +2256,7 @@ class AppServices extends ChangeNotifier {
     androidPlayer.dispose();
     animeDataUpdates.dispose();
     animeFrameSearch.dispose();
+    aiFallback.dispose();
     animeDbStatus.dispose();
     animeDbChecking.dispose();
     defaultEpisodeOrder.dispose();

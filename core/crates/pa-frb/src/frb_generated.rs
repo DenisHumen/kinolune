@@ -35005,6 +35005,11 @@ impl SseDecode for crate::api::library::CoreMetadataSettings {
         let mut var_animeFrameSearch = <bool>::sse_decode(deserializer);
         let mut var_anidbUsername = <Option<String>>::sse_decode(deserializer);
         let mut var_anidbPassword = <Option<String>>::sse_decode(deserializer);
+        let mut var_aiMode = <String>::sse_decode(deserializer);
+        let mut var_aiEndpoint = <Option<String>>::sse_decode(deserializer);
+        let mut var_aiModel = <Option<String>>::sse_decode(deserializer);
+        let mut var_aiApiKey = <Option<String>>::sse_decode(deserializer);
+        let mut var_aiShareNames = <bool>::sse_decode(deserializer);
         return crate::api::library::CoreMetadataSettings {
             tmdb_api_key: var_tmdbApiKey,
             tvdb_api_key: var_tvdbApiKey,
@@ -35018,6 +35023,11 @@ impl SseDecode for crate::api::library::CoreMetadataSettings {
             anime_frame_search: var_animeFrameSearch,
             anidb_username: var_anidbUsername,
             anidb_password: var_anidbPassword,
+            ai_mode: var_aiMode,
+            ai_endpoint: var_aiEndpoint,
+            ai_model: var_aiModel,
+            ai_api_key: var_aiApiKey,
+            ai_share_names: var_aiShareNames,
         };
     }
 }
@@ -47958,6 +47968,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::library::CoreMetadataSettings
             self.anime_frame_search.into_into_dart().into_dart(),
             self.anidb_username.into_into_dart().into_dart(),
             self.anidb_password.into_into_dart().into_dart(),
+            self.ai_mode.into_into_dart().into_dart(),
+            self.ai_endpoint.into_into_dart().into_dart(),
+            self.ai_model.into_into_dart().into_dart(),
+            self.ai_api_key.into_into_dart().into_dart(),
+            self.ai_share_names.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -55528,6 +55543,11 @@ impl SseEncode for crate::api::library::CoreMetadataSettings {
         <bool>::sse_encode(self.anime_frame_search, serializer);
         <Option<String>>::sse_encode(self.anidb_username, serializer);
         <Option<String>>::sse_encode(self.anidb_password, serializer);
+        <String>::sse_encode(self.ai_mode, serializer);
+        <Option<String>>::sse_encode(self.ai_endpoint, serializer);
+        <Option<String>>::sse_encode(self.ai_model, serializer);
+        <Option<String>>::sse_encode(self.ai_api_key, serializer);
+        <bool>::sse_encode(self.ai_share_names, serializer);
     }
 }
 

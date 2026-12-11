@@ -362,6 +362,7 @@ fn providers() -> MetadataProviders {
         anime_mappings: Some(Arc::new(mappings())),
         anime_titles: Some(Arc::new(AnimeTitles::new(offline()))),
         extra: Default::default(),
+        ai: None,
     }
 }
 

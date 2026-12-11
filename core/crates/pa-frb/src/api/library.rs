@@ -544,6 +544,21 @@ pub struct CoreMetadataSettings {
     pub anidb_username: Option<String>,
     /// Password of [`anidb_username`](Self::anidb_username).
     pub anidb_password: Option<String>,
+    /// The opt-in LLM fallback of recognition (META-020): `off` (the
+    /// default), `local` (an OpenAI-compatible endpoint on the user's
+    /// machine or network: llama.cpp, Ollama, LM Studio) or `own_key` (an
+    /// OpenAI-compatible API with the user's key, https only).
+    pub ai_mode: String,
+    /// Base URL of the endpoint up to the API version
+    /// (`http://localhost:11434/v1`).
+    pub ai_endpoint: Option<String>,
+    /// Model name as the endpoint knows it.
+    pub ai_model: Option<String>,
+    /// The user's key for `own_key` (optional for `local`). Never logged.
+    pub ai_api_key: Option<String>,
+    /// The user agreed that file names with at most two folders go to the
+    /// model. Without it the fallback sends nothing.
+    pub ai_share_names: bool,
 }
 
 impl std::fmt::Debug for CoreMetadataSettings {
@@ -562,6 +577,11 @@ impl std::fmt::Debug for CoreMetadataSettings {
             .field("anime_frame_search", &self.anime_frame_search)
             .field("anidb_username", &self.anidb_username)
             .field("anidb_password", &set(&self.anidb_password))
+            .field("ai_mode", &self.ai_mode)
+            .field("ai_endpoint", &self.ai_endpoint)
+            .field("ai_model", &self.ai_model)
+            .field("ai_api_key", &set(&self.ai_api_key))
+            .field("ai_share_names", &self.ai_share_names)
             .finish()
     }
 }
@@ -642,14 +662,56 @@ pub(crate) fn live_providers(
     fn key(k: &Option<String>) -> Option<&str> {
         k.as_deref().map(str::trim).filter(|k| !k.is_empty())
     }
-    c::MetadataProviders::live_with(
+    let mut providers = c::MetadataProviders::live_with(
         cache,
         key(&settings.tmdb_api_key),
         key(&settings.tvdb_api_key),
         key(&settings.tvdb_pin),
         key(&settings.fanart_api_key),
         &settings.language,
-    )
+    );
+    providers.ai = ai_fallback(settings);
+    providers
+}
+
+/// The user's AI settings ([`CoreMetadataSettings::ai_mode`] and the
+/// rest) as `pa-ai` settings; anything unknown or incomplete is off.
+pub(crate) fn ai_settings(settings: &CoreMetadataSettings) -> c::pa_ai::AiSettings {
+    use c::pa_ai::AiSettings;
+    let field = |v: &Option<String>| {
+        v.as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+    };
+    let (Some(endpoint), Some(model)) = (field(&settings.ai_endpoint), field(&settings.ai_model))
+    else {
+        return AiSettings::off();
+    };
+    let on = match settings.ai_mode.as_str() {
+        "local" => AiSettings::local(&endpoint, &model),
+        "own_key" => AiSettings::own_key(&endpoint, &model),
+        _ => return AiSettings::off(),
+    };
+    on.with_names(settings.ai_share_names)
+}
+
+/// The LLM fallback of a metadata run (META-020): `None` unless the user
+/// turned a model on and agreed to send file names. Our AI service
+/// (SUB-015) is not offered here.
+fn ai_fallback(settings: &CoreMetadataSettings) -> Option<c::metadata::AiFallback> {
+    use c::pa_metadata::http::UreqTransport;
+    let ai = ai_settings(settings);
+    if !ai.is_on() || !ai.share_names {
+        return None;
+    }
+    let transport = Arc::new(UreqTransport::with_timeout(
+        c::pa_metadata::USER_AGENT,
+        std::time::Duration::from_secs(60),
+    ));
+    let gate =
+        c::pa_ai::AiGate::local_free(ai, transport).with_user_key(settings.ai_api_key.as_deref());
+    Some(c::metadata::AiFallback::gate(gate))
 }
 
 /// The Anime-Lists list for the AniDB episode order (META-029): asked from
@@ -2322,6 +2384,54 @@ impl CoreLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn metadata_settings() -> CoreMetadataSettings {
+        CoreMetadataSettings {
+            tmdb_api_key: None,
+            tvdb_api_key: None,
+            tvdb_pin: None,
+            fanart_api_key: None,
+            language: "ru-RU".into(),
+            cache_dir: String::new(),
+            anime_db_bundled: None,
+            anime_data_updates: false,
+            retry_failed: false,
+            anime_frame_search: false,
+            anidb_username: None,
+            anidb_password: None,
+            ai_mode: "off".into(),
+            ai_endpoint: None,
+            ai_model: None,
+            ai_api_key: None,
+            ai_share_names: false,
+        }
+    }
+
+    /// META-020: the fallback exists only with a model turned on and the
+    /// consent to send names; the key is never in the debug output.
+    #[test]
+    fn ai_fallback_only_with_a_model_and_consent() {
+        let mut s = metadata_settings();
+        assert!(ai_fallback(&s).is_none());
+        s.ai_mode = "local".into();
+        s.ai_endpoint = Some("http://localhost:11434/v1".into());
+        s.ai_model = Some(" qwen ".into());
+        assert!(ai_settings(&s).is_on());
+        assert!(ai_fallback(&s).is_none(), "no consent to send names");
+        s.ai_share_names = true;
+        assert!(ai_fallback(&s).is_some_and(|ai| ai.is_on()));
+        s.ai_model = Some("  ".into());
+        assert!(!ai_settings(&s).is_on(), "no model: off");
+        s.ai_model = Some("m".into());
+        s.ai_mode = "service".into();
+        assert!(ai_fallback(&s).is_none(), "our service is not offered");
+        s.ai_mode = "own_key".into();
+        s.ai_endpoint = Some("https://api.invalid/v1".into());
+        s.ai_api_key = Some("sk-test-not-a-real-key-0000".into()); // gitleaks:allow
+        assert!(ai_fallback(&s).is_some_and(|ai| ai.is_on()));
+        assert!(!format!("{s:?}").contains("sk-test"));
+        assert!(!format!("{:?}", ai_fallback(&s)).contains("sk-test"));
+    }
 
     #[test]
     fn opens_and_lists_an_empty_library() {

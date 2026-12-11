@@ -31,6 +31,7 @@ on:
     # schedule and manual runs keep the full set.
     paths:
       # BEGIN crate:pa-ffi (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-ai/**"
       - "core/crates/pa-anime-mappings/**"
       - "core/crates/pa-catalog/**"
       - "core/crates/pa-cloud/**"

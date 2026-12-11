@@ -140,6 +140,7 @@ impl Library {
             anime_mappings: lists.load().unwrap().map(Arc::new),
             anime_titles: None,
             extra: Default::default(),
+            ai: None,
         };
         let cat = Catalog::open(dir.path().join("db/library.db")).unwrap();
         let root = dir.path().join("media");

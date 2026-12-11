@@ -217,6 +217,7 @@ pub use music::MusicTrack;
 pub use music_metadata::{
     MusicArtistInfo, MusicMetadataOptions, MusicMetadataReport, MusicProviders,
 };
+pub use pa_ai;
 pub use pa_anime_mappings;
 pub use pa_library::RepairReport;
 pub use pa_library::fingerprints::Ed2kPolicy;

@@ -52,6 +52,7 @@ import '../widgets/scan_status.dart';
 import 'about_screen.dart';
 import 'add_source_dialog.dart';
 import 'connection_status_screen.dart';
+import 'ai_fallback_settings.dart';
 import 'anime_db_settings.dart';
 import 'appearance_settings.dart';
 import 'devices_screen.dart';
@@ -958,6 +959,9 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsAnimeDbTitle,
         l.settingsAnimeFrameSearch,
         l.settingsExtraProvidersTitle,
+        l.settingsAiTitle,
+        'LLM',
+        'Ollama',
       ],
     ),
     // NET-006: RSA keys of SFTP sources (RUSTSEC-2023-0071).
@@ -1791,6 +1795,8 @@ class _MetadataSectionState extends State<_MetadataSection> {
         const _ExtraProviderKeys(),
         // META-011: the optional AniDB account, desktops only.
         if (AppServices.anidbAvailable) const _AnidbAccount(),
+        // META-020: the opt-in LLM fallback of recognition.
+        const AiFallbackSettingsForm(),
       ],
     );
   }
