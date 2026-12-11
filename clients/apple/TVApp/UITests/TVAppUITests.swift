@@ -182,6 +182,49 @@ final class TVAppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail-go-to-show"].exists)
     }
 
+    // BUG-099: back from an episode of season 2, season 2 is still selected
+    // and the focus is on the episode that was opened, not on Play.
+    func testBackFromEpisodeKeepsSeasonAndFocus() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        remote.press(.right)
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["screen-tv-shows"].waitForExistence(timeout: 10))
+        remote.press(.down)
+        XCTAssertTrue(app.buttons["card-s1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(moveLeft(to: app.buttons["card-s1"]))
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["season-tab-2"].waitForExistence(timeout: 10))
+
+        remote.press(.down)
+        remote.press(.right)
+        XCTAssertTrue(app.buttons["season-tab-2"].hasFocus)
+        remote.press(.down)
+        remote.press(.right)
+        let opened = app.buttons["card-e122"]
+        XCTAssertTrue(opened.waitForExistence(timeout: 5))
+        XCTAssertTrue(opened.hasFocus)
+        remote.press(.select)
+        let title = app.staticTexts["detail-title"]
+        expectation(for: NSPredicate(format: "label == 'Episode 2'"), evaluatedWith: title)
+        waitForExpectations(timeout: 10)
+
+        remote.press(.menu)
+        expectation(for: NSPredicate(format: "label == 'Sample Show 1'"), evaluatedWith: title)
+        waitForExpectations(timeout: 10)
+        let selected = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'season-tab-' AND isSelected == true")
+        )
+        XCTAssertEqual(selected.firstMatch.identifier, "season-tab-2")
+        expectation(for: NSPredicate(format: "hasFocus == true"), evaluatedWith: app.buttons["card-e122"])
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(app.buttons["detail-play"].hasFocus)
+        attachScreenshot("detail-show-back-from-episode")
+    }
+
     // TV-007: an empty library says so on Home instead of showing empty rows.
     func testEmptyLibraryHome() {
         let app = launch(["-fixture-library-empty"])
