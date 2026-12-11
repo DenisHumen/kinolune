@@ -2183,6 +2183,10 @@
   "@familyJoinOfferLater": {
     "description": "BUG-072: on the Home banner; hides the offer for a week."
   },
+  "familyJoinOfferSameSource": "The same media source is added there: join to share progress and the library instead of keeping them apart.",
+  "@familyJoinOfferSameSource": {
+    "description": "BUG-072: under the join offer when a nearby lone device has the same network source as this one."
+  },
   "familyJoinOfferTitle": "Join your devices?",
   "@familyJoinOfferTitle": {
     "description": "SYNC-015: a new device sees the user's devices on the LAN."
@@ -2248,6 +2252,27 @@
   "familyNotInFamily": "Not in a family",
   "@familyNotInFamily": {
     "description": "State of a server outside a family."
+  },
+  "familyNoticeBody": "Join it so progress and the library are shared.",
+  "@familyNoticeBody": {
+    "description": "BUG-072: system notification body; a tap opens Home with the join offer."
+  },
+  "familyNoticeBodySameSource": "It has the same media source. Join it so progress and the library are shared.",
+  "@familyNoticeBodySameSource": {
+    "description": "BUG-072: system notification body when that device has the same network source."
+  },
+  "familyNoticeChannel": "Your devices",
+  "@familyNoticeChannel": {
+    "description": "BUG-072: Android notification channel name for these notices."
+  },
+  "familyNoticeTitle": "Found your device \u201c{device}\u201d",
+  "@familyNoticeTitle": {
+    "description": "BUG-072: system notification title; another Kinolune device of the user, not joined yet, appeared on the LAN.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
   },
   "familyOffline": "Switched off or out of reach",
   "@familyOffline": {
