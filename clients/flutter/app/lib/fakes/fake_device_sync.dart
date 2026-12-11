@@ -759,4 +759,37 @@ class FakeDeviceSync implements DeviceSync {
   void receiveMusic(MusicHandoffFrame frame) => _events.add(
     SyncEvent(SyncEventKind.music, deviceId: frame.deviceId, music: frame),
   );
+
+  /// Watched-stream frames this fake sent (TWI-038).
+  final sentTwitch = <({TwitchWatchAction action, String state, String? to})>[];
+
+  @override
+  Future<bool> sendTwitchWatch(
+    TwitchWatchAction action, {
+    required String state,
+    String? to,
+  }) async {
+    if (!paired) return false;
+    sentTwitch.add((action: action, state: state, to: to));
+    final frame = TwitchWatchFrame(
+      action: action,
+      deviceId: id,
+      deviceName: name,
+      state: state,
+    );
+    for (final peer in _peers) {
+      if (to == null || peer.id == to) peer.receiveTwitch(frame);
+    }
+    return true;
+  }
+
+  /// A watched-stream frame of another device arrives.
+  void receiveTwitch(TwitchWatchFrame frame) => _events.add(
+    SyncEvent(
+      SyncEventKind.twitchWatch,
+      deviceId: frame.deviceId,
+      name: frame.deviceName,
+      twitch: frame,
+    ),
+  );
 }

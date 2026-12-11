@@ -42,6 +42,7 @@ import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_multiview.dart';
 import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
+import '../../twitch/twitch_watch_remote.dart';
 import '../../widgets/error_boundary.dart';
 import 'twitch_embed_screen.dart'
     show TwitchEmbedSurfaceFactory, WebViewTwitchSurface, TwitchEmbedSurface;
@@ -611,11 +612,46 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
     controller = MultiviewController(widget.logins, max: widget.max)
       ..addListener(_changed);
     _sync();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _announce();
+    });
   }
 
   void _changed() {
     _sync();
+    _announce();
     setState(() {});
+  }
+
+  /// TWI-038: the family hears the channel with sound (the phone's chat
+  /// follows it); a phone does not announce.
+  String? _announced;
+  TwitchWatchController? _watch;
+
+  void _announce() {
+    final login = controller.audioLogin;
+    if (login == _announced) return;
+    if (FormFactorScope.of(context) == FormFactor.phone) return;
+    final AppServices services;
+    try {
+      services = Services.read(context);
+    } catch (_) {
+      return; // No services (a bare widget test).
+    }
+    final watch = _watch = services.twitchWatch;
+    if (login == null) {
+      watch.stopWatching(login: _announced);
+    } else {
+      final channel = services.twitch.channelOf(login);
+      watch.startWatching(
+        TwitchWatchState(
+          login: login,
+          userId: channel.userId,
+          displayName: channel.displayName,
+        ),
+      );
+    }
+    _announced = login;
   }
 
   /// Starts new tiles, stops removed ones, sets sound and quality caps.
@@ -643,6 +679,8 @@ class TwitchMultiviewScreenState extends State<TwitchMultiviewScreen> {
 
   @override
   void dispose() {
+    final announced = _announced;
+    if (announced != null) _watch?.stopWatching(login: announced);
     controller.dispose();
     for (final s in _streams.values) {
       s.dispose();

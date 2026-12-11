@@ -9989,6 +9989,18 @@
     }
   },
   "twitchLinkCopied": "Link copied",
+  "twitchLinkNotSent": "Not sent: no connection to your other devices",
+  "@twitchLinkNotSent": {
+    "description": "Note when sync does not run."
+  },
+  "twitchLinkSendToPhone": "Send to phone",
+  "@twitchLinkSendToPhone": {
+    "description": "Button of the TV link dialog: sends the link to the family's phones."
+  },
+  "twitchLinkSentToPhone": "Sent to your phone",
+  "@twitchLinkSentToPhone": {
+    "description": "Note after the link was sent."
+  },
   "twitchLinksEmpty": "The channel has no links.",
   "@twitchLinksEmpty": {
     "description": "Channel links tab without panels or links."
@@ -10487,6 +10499,108 @@
   "twitchRecordingPaused": "Paused",
   "twitchRecordingStop": "Stop",
   "twitchRecordingWaiting": "Waiting for space",
+  "twitchRemoteChatEnded": "The stream on “{device}” ended",
+  "@twitchRemoteChatEnded": {
+    "description": "Strip over the phone chat when the stream on the TV is over; the chat stays.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      }
+    }
+  },
+  "twitchRemoteChatInStepOff": "Chat with no delay: tap to keep in step with the screen",
+  "@twitchRemoteChatInStepOff": {
+    "description": "Tooltip: the chat is not delayed."
+  },
+  "twitchRemoteChatInStepOn": "Chat in step with “{device}”: tap for no delay",
+  "@twitchRemoteChatInStepOn": {
+    "description": "Tooltip: the chat waits for the stream latency of the TV.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      }
+    }
+  },
+  "twitchRemoteChatNotice": "{channel} is on “{device}”",
+  "@twitchRemoteChatNotice": {
+    "description": "Banner on the phone: a live stream plays on another device of the family.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      },
+      "channel": {
+        "type": "String",
+        "example": "CozyCaster"
+      }
+    }
+  },
+  "twitchRemoteChatNoticeSome": "{channel} is on another device",
+  "@twitchRemoteChatNoticeSome": {
+    "description": "Banner on the phone when the device name is unknown.",
+    "placeholders": {
+      "channel": {
+        "type": "String",
+        "example": "CozyCaster"
+      }
+    }
+  },
+  "twitchRemoteChatOnDevice": "on “{device}”",
+  "@twitchRemoteChatOnDevice": {
+    "description": "Subtitle of the phone chat: where the stream plays.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      }
+    }
+  },
+  "twitchRemoteChatOpen": "Open chat",
+  "@twitchRemoteChatOpen": {
+    "description": "Button of the banner: opens the stream's chat on the phone."
+  },
+  "twitchRemoteChatPickDevice": "Pick a device",
+  "@twitchRemoteChatPickDevice": {
+    "description": "Tooltip of the device menu on the phone chat when streams play on several devices."
+  },
+  "twitchRemoteChatSomeDevice": "another device",
+  "@twitchRemoteChatSomeDevice": {
+    "description": "Device name fallback in the phone chat."
+  },
+  "twitchRemoteChatSwitched": "“{device}” switched to {channel}",
+  "@twitchRemoteChatSwitched": {
+    "description": "Note when the TV moved to another channel; the chat follows.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      },
+      "channel": {
+        "type": "String",
+        "example": "CozyCaster"
+      }
+    }
+  },
+  "twitchRemoteLinkNotice": "Link from “{device}”",
+  "@twitchRemoteLinkNotice": {
+    "description": "Card on the phone: a link the TV user sent to the phone.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      }
+    }
+  },
+  "twitchRemoteLinkNoticeSome": "Link from another device",
+  "@twitchRemoteLinkNoticeSome": {
+    "description": "Same card when the device name is unknown."
+  },
+  "twitchRemoteLinkOpen": "Open",
+  "@twitchRemoteLinkOpen": {
+    "description": "Button of the link card."
+  },
   "twitchRemoveFavorite": "Remove from favorites",
   "twitchReplayChatInSync": "In step with the video",
   "@twitchReplayChatInSync": {

@@ -65,6 +65,7 @@ import '../twitch/twitch_backend.dart';
 import '../twitch/twitch_downloads.dart';
 import '../twitch/twitch_models.dart' show TwitchAccountProfile;
 import '../twitch/twitch_service.dart';
+import '../twitch/twitch_watch_remote.dart';
 import '../platform/notice_agent.dart';
 import '../platform/system_transparency.dart';
 import 'settings_group.dart';
@@ -602,6 +603,13 @@ class AppServices extends ChangeNotifier {
   /// The playback session between devices (SYNC-003): heartbeats,
   /// takeover, "Jump to …?" and the Home banner.
   late final HandoffController handoff = HandoffController(sync);
+
+  /// TWI-038: the Twitch stream this device plays, told to the family, and
+  /// the streams other devices play (the phone's chat).
+  late final TwitchWatchController twitchWatch = TwitchWatchController(
+    sync,
+    clock: clock,
+  );
 
   /// What other devices play now (`pb.update` / `pb.takeover`) as raw
   /// events; [handoff] keeps the state.
@@ -1268,6 +1276,7 @@ class AppServices extends ChangeNotifier {
     _syncSub ??= sync.events.listen(_onSyncEvent);
     handoff.start();
     musicHandoff.start();
+    twitchWatch.start();
     try {
       await sync.start();
     } catch (e) {
@@ -1304,7 +1313,8 @@ class AppServices extends ChangeNotifier {
           SyncEventKind.music ||
           SyncEventKind.joinRequests ||
           SyncEventKind.uploads ||
-          SyncEventKind.uploadCancel:
+          SyncEventKind.uploadCancel ||
+          SyncEventKind.twitchWatch:
         break;
     }
   }
@@ -2159,6 +2169,7 @@ class AppServices extends ChangeNotifier {
     recognitionStatus.dispose();
     handoff.dispose();
     musicHandoff.dispose();
+    twitchWatch.dispose();
     network?.dispose();
     unawaited(library.stopWatching());
     locale.dispose();

@@ -45,6 +45,7 @@ use crate::music::MusicFrame;
 use crate::nodelog::{Digest, LogMeta, Range, VersionVector};
 use crate::op::{Op, OpId, check_ref};
 use crate::outbox;
+use crate::twitch_watch::TwitchWatchFrame;
 use crate::upload::UploadFrame;
 
 /// Protocol version spoken by this build.
@@ -446,6 +447,10 @@ pub enum Message {
     /// Live progress of library uploads (LIB-028). Ephemeral, like `music`.
     #[serde(rename = "up")]
     Upload(UploadFrame),
+    /// A Twitch stream watched on a device (TWI-038). Ephemeral, like
+    /// `music`.
+    #[serde(rename = "tw")]
+    TwitchWatch(TwitchWatchFrame),
     /// The sender's version vector (protocol 2, SYNC-017).
     #[serde(rename = "vv")]
     Vv(VvFrame),
@@ -548,6 +553,7 @@ impl Message {
             Self::Input(f) => f.validate(),
             Self::Music(f) => f.validate(),
             Self::Upload(f) => f.validate(),
+            Self::TwitchWatch(f) => f.validate(),
             Self::Family(f) => {
                 if f.body.is_empty() || f.body.len() > MAX_FAMILY_LEN {
                     return Err(Error::Invalid("family update"));
