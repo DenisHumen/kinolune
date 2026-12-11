@@ -59,6 +59,11 @@ OPERATIONS = {
         "what": "панели канала",
         "flags": {"twitch.panels_gql": False},
     },
+    # BUG-065: without the hash clips go back to the official embed.
+    "VideoAccessToken_Clip": {
+        "what": "клипы в нашем плеере (без хэша — встроенный плеер Twitch)",
+        "drop_hash": True,
+    },
 }
 
 CODE_HINTS = {
