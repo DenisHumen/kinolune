@@ -113,14 +113,14 @@ Future<void> showTrackMenu(
     IconData icon,
     String label,
   ) => LongPressMenuAction(
-        value: a,
-        key: key,
-        icon: icon,
-        label: label,
-        destructive: a == 'delete',
-        enabled: !(a == 'delete' && readOnly),
-        note: a == 'delete' && readOnly ? l.libraryDeleteReadOnlyNote : null,
-      );
+    value: a,
+    key: key,
+    icon: icon,
+    label: label,
+    destructive: a == 'delete',
+    enabled: !(a == 'delete' && readOnly),
+    note: a == 'delete' && readOnly ? l.libraryDeleteReadOnlyNote : null,
+  );
   final choice = await showLongPressMenu<String>(
     context,
     label: l.commonCardMenuLabel(track.title),
