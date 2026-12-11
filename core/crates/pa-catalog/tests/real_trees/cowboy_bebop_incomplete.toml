@@ -7,6 +7,11 @@ files = [
   "Ковбой Бибоп/Ковбой Бибоп - {06..26}.mkv",
 ]
 
+anime_lists = """
+<anime anidbid="23" tvdbid="76885" defaulttvdbseason="1" tmdbtv="30991" tmdbseason="1"><name>Cowboy Bebop</name></anime>
+<anime anidbid="219" tvdbid="76885" defaulttvdbseason="0" tmdbtv="30991" tmdbseason="0"><name>Cowboy Bebop: Tengoku no Tobira</name></anime>
+"""
+
 [[tmdb.tv]]
 id = 30991
 name = "Ковбой Бибоп"
@@ -14,11 +19,6 @@ original = "カウボーイビバップ"
 year = 1998
 aka = ["Cowboy Bebop"]
 seasons = { 0 = 3, 1 = 26 }
-
-anime_lists = """
-<anime anidbid="23" tvdbid="76885" defaulttvdbseason="1" tmdbtv="30991" tmdbseason="1"><name>Cowboy Bebop</name></anime>
-<anime anidbid="219" tvdbid="76885" defaulttvdbseason="0" tmdbtv="30991" tmdbseason="0"><name>Cowboy Bebop: Tengoku no Tobira</name></anime>
-"""
 
 [[expect]]
 work = "tv:30991"

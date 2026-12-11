@@ -10,6 +10,10 @@ files = [
   "Индекс волшебства 3/Индекс волшебства 3 - S03E{01..26}.mp4",
 ]
 
+anime_lists = """
+<anime anidbid="5975" tvdbid="83322" defaulttvdbseason="1" tmdbtv="30980" tmdbseason="1"><name>Toaru Majutsu no Index</name></anime>
+"""
+
 [[tmdb.tv]]
 id = 30980
 name = "Некий Магический Индекс"
@@ -40,10 +44,6 @@ anidb = 5975
 mal = 4654
 type = "TV"
 episodes = 24
-
-anime_lists = """
-<anime anidbid="5975" tvdbid="83322" defaulttvdbseason="1" tmdbtv="30980" tmdbseason="1"><name>Toaru Majutsu no Index</name></anime>
-"""
 
 [[expect]]
 work = "tv:30980"

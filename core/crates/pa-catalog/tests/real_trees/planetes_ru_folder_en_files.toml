@@ -7,6 +7,10 @@ files = [
   "Странники/Planetes - {01..26}.mkv",
 ]
 
+anime_lists = """
+<anime anidbid="895" defaulttvdbseason="1" tmdbtv="34102" tmdbseason="1"><name>Planetes</name></anime>
+"""
+
 [[tmdb.tv]]
 id = 34102
 name = "Странники"
@@ -14,10 +18,6 @@ original = "プラネテス"
 year = 2003
 aka = ["Planetes"]
 seasons = { 1 = 26 }
-
-anime_lists = """
-<anime anidbid="895" defaulttvdbseason="1" tmdbtv="34102" tmdbseason="1"><name>Planetes</name></anime>
-"""
 
 [[expect]]
 work = "tv:34102"

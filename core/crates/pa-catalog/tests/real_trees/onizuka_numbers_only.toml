@@ -9,6 +9,10 @@ files = [
   "Великий учитель Онидзука/Season 1/{02..43} Episode.m4v",
 ]
 
+anime_lists = """
+<anime anidbid="191" tvdbid="79071" defaulttvdbseason="1" tmdbtv="43017" tmdbseason="1"><name>GTO</name></anime>
+"""
+
 [[tmdb.tv]]
 id = 43017
 name = "Крутой учитель Онидзука"
@@ -16,10 +20,6 @@ original = "グレート・ティーチャー・オニヅカ"
 year = 1999
 aka = ["Great Teacher Onizuka", "GTO"]
 seasons = { 1 = 43 }
-
-anime_lists = """
-<anime anidbid="191" tvdbid="79071" defaulttvdbseason="1" tmdbtv="43017" tmdbseason="1"><name>GTO</name></anime>
-"""
 
 [[expect]]
 work = "tv:43017"
