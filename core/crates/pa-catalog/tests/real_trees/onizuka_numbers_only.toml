@@ -1,0 +1,26 @@
+# «Великий учитель Онидзука»: в папке Season 1 файлы — только номер и
+# название серии, без названия сериала. Название папки не совпадает с
+# русским названием TMDB («Крутой учитель Онидзука»). TMDB 43017: 43 серии.
+title = "Онидзука: номер и название серии без названия сериала"
+source = "docs/research/10 §4"
+anime = true
+files = [
+  "Великий учитель Онидзука/Season 1/01 The Legend Begins.m4v",
+  "Великий учитель Онидзука/Season 1/{02..43} Episode.m4v",
+]
+
+[[tmdb.tv]]
+id = 43017
+name = "Крутой учитель Онидзука"
+original = "グレート・ティーチャー・オニヅカ"
+year = 1999
+aka = ["Great Teacher Onizuka", "GTO"]
+seasons = { 1 = 43 }
+
+anime_lists = """
+<anime anidbid="191" tvdbid="79071" defaulttvdbseason="1" tmdbtv="43017" tmdbseason="1"><name>GTO</name></anime>
+"""
+
+[[expect]]
+work = "tv:43017"
+seasons = { 1 = "1-43" }

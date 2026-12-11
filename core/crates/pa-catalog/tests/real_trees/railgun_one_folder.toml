@@ -1,0 +1,29 @@
+# «Некий научный Рейлган»: три сиквела в одной папке, во всех файлах записано
+# S01 (`… 2 - S01E05`), сезон — сиквел-номер в названии. TMDB 30977: 24/24/25.
+title = "Рейлган: сиквелы в одной папке"
+source = "docs/research/10 §1–2, BUG-075"
+anime = true
+files = [
+  "Некий научный Рейлган/Некий научный Рейлган - S01E{01..24} (Субтитры).mp4",
+  "Некий научный Рейлган/Некий научный Рейлган 2 - S01E{01..24} (Озвучка AniLibria).mp4",
+  "Некий научный Рейлган/Некий научный Рейлган 3 - S01E{01..25} (Озвучка AnimeVost).mp4",
+]
+
+[[tmdb.tv]]
+id = 30977
+name = "Некий Научный Рейлган"
+original = "とある科学の超電磁砲"
+year = 2009
+aka = ["A Certain Scientific Railgun", "Toaru Kagaku no Railgun"]
+seasons = { 0 = 12, 1 = 24, 2 = 24, 3 = 25 }
+
+anime_lists = """
+<anime anidbid="6460" tvdbid="114921" defaulttvdbseason="1" tmdbtv="30977" tmdbseason="1"><name>Toaru Kagaku no Railgun</name></anime>
+<anime anidbid="7975" tvdbid="114921" defaulttvdbseason="0" tmdbtv="30977" tmdbseason="0"><name>Toaru Kagaku no Railgun: Misaka-san wa Ima Chuumoku no Mato Desu kara</name></anime>
+<anime anidbid="9484" tvdbid="114921" defaulttvdbseason="2" tmdbtv="30977" tmdbseason="2"><name>Toaru Kagaku no Railgun S</name></anime>
+<anime anidbid="14441" tvdbid="114921" defaulttvdbseason="3" tmdbtv="30977" tmdbseason="3"><name>Toaru Kagaku no Railgun T</name></anime>
+"""
+
+[[expect]]
+work = "tv:30977"
+seasons = { 1 = "1-24", 2 = "1-24", 3 = "1-25" }

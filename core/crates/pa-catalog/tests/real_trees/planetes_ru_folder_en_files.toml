@@ -1,0 +1,24 @@
+# «Странники» (Planetes): папка по-русски, файлы по-английски, номер без
+# сезона. TMDB 34102: 26 серий, по-русски — «Странники».
+title = "Planetes: русская папка, английские файлы"
+source = "docs/research/10 §4"
+anime = true
+files = [
+  "Странники/Planetes - {01..26}.mkv",
+]
+
+[[tmdb.tv]]
+id = 34102
+name = "Странники"
+original = "プラネテス"
+year = 2003
+aka = ["Planetes"]
+seasons = { 1 = 26 }
+
+anime_lists = """
+<anime anidbid="895" defaulttvdbseason="1" tmdbtv="34102" tmdbseason="1"><name>Planetes</name></anime>
+"""
+
+[[expect]]
+work = "tv:34102"
+seasons = { 1 = "1-26" }
