@@ -3508,6 +3508,11 @@ project_alpha/
   - deps: LIB-020 · size: S · parallel: yes · веха: M5 · ref: LIB-020, PLAY-APL-003
   - done when: ночная задача AlphaPlayerKit зелёная; склеенный фильм над `pa-core://` открывается, обе части читаются через ядро.
   - Сделано 2026-12-10: `MPVEngine.loadCommand` — только для `edl://`, собранного нами над частями `pa-core://`, `loadfile` получает пофайловую опцию `load-unsafe-playlists=yes`: части открываются как файл медиатеки сам по себе (происхождение «direct»), остальные загрузки и другие `edl://` не меняются. Тест `testUnsafePlaylistsOnlyForCoreStreamSplitMovies`. Проверка на симуляторах — ручной прогон Apple core на ветке.
+- [x] **BUG-110** [P0] CI: `cargo deny check advisories` красный на main (RUSTSEC-2026-0662 в `p521`, через `russh`)
+  - Что: найдено 2026-12-11 — с 10.12 задача `advisories` (Dependencies) падает на main и на каждом PR и не даёт посадить готовые PR. Причина — новое предупреждение RustSec RUSTSEC-2026-0662: `p521` 0.14.0 с `ecdsa` 0.17.0 может выдать закрытый ключ P-521 при подписи длинного prehash (`sign_prehash`, дайджест длиннее 66 байт). `p521` приходит только через `russh` 0.65 (и его `ssh-key`) в `pa-vfs-sftp` — SFTP-источники (NET-006).
+  - deps: — · size: S · parallel: yes · веха: M5 · ref: NET-006, CI-003, ADR-0083
+  - done when: `cargo deny --locked check advisories` и `cargo audit --deny unsound --deny yanked` зелёные на ветке и после посадки на main; новых исключений в `.cargo/deny.toml` и `.cargo/audit.toml` нет.
+  - Сделано 2026-12-11: в `Cargo.lock` `p521` 0.14.0 → 0.14.1 (`cargo update -p p521 --precise 0.14.1`; `ecdsa` уже 0.17.1 — исправленная), больше ничего не меняется, исключение не нужно. Остальные проверки cargo-deny (bans, licenses, sources) зелёные. Ротация ключей не нужна: SSH подписывает обычным SHA-512 (`Signer::sign`), это не уязвимый путь, а ключ хоста сервера мы только проверяем. Другим PR, чтобы `advisories` стал зелёным, — слить свежий origin/main после посадки или взять эту правку `Cargo.lock`.
 
 ### 3.28. SOC — Kinolune Social: профили, друзья, передача файлов
 
