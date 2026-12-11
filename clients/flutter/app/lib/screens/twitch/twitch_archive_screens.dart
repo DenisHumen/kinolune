@@ -25,6 +25,7 @@ import '../../widgets/undo_snack.dart';
 import '../../widgets/glass_pill.dart' show FilterPill;
 import '../../widgets/liquid_tabs.dart';
 import 'twitch_archive_library_view.dart';
+import 'twitch_saved_menu.dart';
 import '../../widgets/k_overlays.dart';
 
 String archiveSize(int bytes) {
@@ -442,10 +443,17 @@ class _SavedTile extends StatelessWidget {
       if (file.sizeBytes > 0) archiveSize(file.sizeBytes),
       origin,
     ].join(' · ');
+    void play() => unawaited(playArchiveFile(context, file));
+    void menu(Offset at) => unawaited(
+      showSavedFileMenu(context, file, position: at, onPlay: play),
+    );
     return InkWell(
       key: ValueKey('twitch-saved-${file.assetId}'),
       // TWI-028: plays offline with its chat, chapters and cover.
-      onTap: () => unawaited(playArchiveFile(context, file)),
+      onTap: play,
+      // UI-063: the menu of the file.
+      onLongPress: () => menu(_centreOf(context)),
+      onSecondaryTapUp: (e) => menu(e.globalPosition),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           d.pageInsets.left,
@@ -526,6 +534,13 @@ class _SavedTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The centre of [context]'s box, global.
+Offset _centreOf(BuildContext context) {
+  final box = context.findRenderObject() as RenderBox?;
+  if (box == null || !box.hasSize) return Offset.zero;
+  return box.localToGlobal(box.size.center(Offset.zero));
 }
 
 /// Asks for a folder and copies [file] there for TwitchDownloader: the

@@ -3152,6 +3152,10 @@
   "@libraryBadgeNew": {
     "description": "Label on the poster of a title added in the last two weeks."
   },
+  "libraryContinueHidden": "Hidden from Continue Watching",
+  "@libraryContinueHidden": {
+    "description": "Snack bar after hiding a card from Continue Watching, with Undo."
+  },
   "libraryDecade": "{decade}s",
   "@libraryDecade": {
     "description": "Filter by decade, e.g. 1990s.",
@@ -3273,9 +3277,17 @@
   "libraryMenuDownload": "Download",
   "libraryMenuEditMetadata": "Edit metadata",
   "libraryMenuFavorite": "Add to favorites",
+  "libraryMenuFileInfo": "File info",
+  "@libraryMenuFileInfo": {
+    "description": "Long-press menu: shows the container, codecs, HDR, size and path of the file."
+  },
   "libraryMenuGoToShow": "Go to show",
   "@libraryMenuGoToShow": {
     "description": "Long-press menu of an episode: open the page of its show."
+  },
+  "libraryMenuHideContinue": "Hide from Continue Watching",
+  "@libraryMenuHideContinue": {
+    "description": "Long-press menu of a Continue Watching or Up Next card: hides it until played again."
   },
   "libraryMenuLinkCopied": "Link copied",
   "libraryMenuMarkUnwatched": "Mark as unwatched",
@@ -3285,6 +3297,19 @@
     "description": "Long-press menu: snack bar when «Trailer» finds none."
   },
   "libraryMenuPlaylist": "Add to playlist",
+  "libraryMenuRate": "Rate",
+  "@libraryMenuRate": {
+    "description": "Long-press menu: opens the 1–5 star rating of the item (LIB-022)."
+  },
+  "libraryMenuRated": "Your rating: {stars} of 5",
+  "@libraryMenuRated": {
+    "description": "Long-press menu: the rating entry when the item is rated.",
+    "placeholders": {
+      "stars": {
+        "type": "int"
+      }
+    }
+  },
   "libraryMenuResume": "Resume",
   "@libraryMenuResume": {
     "description": "Long-press menu: quick button that resumes a started movie or episode."
@@ -3353,6 +3378,19 @@
   "libraryPlaylistEmpty": "No playlists yet",
   "libraryPlaylistName": "Playlist name",
   "libraryPlaylistNew": "New playlist",
+  "libraryRateClear": "Clear rating",
+  "@libraryRateClear": {
+    "description": "Rating dialog: removes the rating."
+  },
+  "libraryRateStar": "{stars} of 5",
+  "@libraryRateStar": {
+    "description": "Rating dialog: tooltip and screen reader label of a star.",
+    "placeholders": {
+      "stars": {
+        "type": "int"
+      }
+    }
+  },
   "libraryRepair": "Repair",
   "@libraryRepair": {
     "description": "BUG-078: button on «Couldn't open the library» that repairs the library database."

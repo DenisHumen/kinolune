@@ -61,6 +61,11 @@ abstract class Preferences {
   /// absent = off.
   static const watchedLast = 'library_watched_last';
 
+  /// Items hidden from «Продолжить просмотр» (UI-063): JSON map of
+  /// `<profile>/<item or show id>` → the progress time (ms) they were
+  /// hidden at; absent = none. Kept on this device, not synced.
+  static const continueHidden = 'home_continue_hidden';
+
   /// Legacy (UI-041 … DSN-029 first cut): 'true' showed the advanced
   /// sections of every Settings group. Read once and moved to
   /// [settingsAdvancedGroups] (ADR-0232): 'true' opens every group.

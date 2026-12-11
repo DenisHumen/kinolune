@@ -24,6 +24,7 @@ import 'music_play.dart';
 import 'playlist_io.dart';
 import 'music_widgets.dart';
 import '../../widgets/k_overlays.dart';
+import '../../widgets/long_press_menu.dart';
 import '../media_delete_ui.dart';
 
 void openAlbum(BuildContext context, MusicIndex index, MusicAlbum album) =>
@@ -82,85 +83,78 @@ Widget musicTrackRow(
     subtitle: subtitle,
     badge: badge ? t.formatLabel : null,
     onTap: () => playMusic(context, list, index: i, source: source),
-    onContextMenu: (_) => showTrackMenu(context, music, t),
+    onContextMenu: (at) =>
+        showTrackMenu(context, music, t, position: at),
   );
 }
 
-/// The track menu: Play Next, Add to Queue, Add to playlist when the
-/// library keeps playlists and «Удалить» (LIB-029), not on a kid profile:
-/// greyed out with «только чтение» when the source of the track cannot be
-/// written.
+/// The track menu in the UI-063 style (long press, right click, the menu
+/// key or a held OK): the cover lifts into a preview (title, artists,
+/// album) with a quick row (Play, Play Next, Add to Queue), «Add to
+/// playlist» when the library keeps playlists and «Удалить» (LIB-029) in
+/// red at the bottom, not on a kid profile: greyed out with «только
+/// чтение» when the source of the track cannot be written. [position] is
+/// where the gesture was (global).
 Future<void> showTrackMenu(
   BuildContext context,
   LibraryMusic music,
-  MusicTrack track,
-) async {
+  MusicTrack track, {
+  Offset? position,
+}) async {
   final l = context.l10n;
   final services = Services.read(context);
   final delete = services.profileControl.restricted
       ? MediaDeleteOffer.none
       : await mediaDeleteOffer(services.library, [track.item]);
   if (!context.mounted) return;
-  final choice = await showKDialog<String>(
-    context: context,
-    builder: (context) => SimpleDialog(
-      title: Text(track.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      children: [
-        SimpleDialogOption(
-          key: const ValueKey('track-menu-next'),
-          onPressed: () => Navigator.pop(context, 'next'),
-          child: ListTile(
-            leading: const Icon(Icons.playlist_play_rounded),
-            title: Text(l.musicPlayNext),
-          ),
-        ),
-        SimpleDialogOption(
-          key: const ValueKey('track-menu-queue'),
-          onPressed: () => Navigator.pop(context, 'queue'),
-          child: ListTile(
-            leading: const Icon(Icons.queue_music_rounded),
-            title: Text(l.musicAddToQueue),
-          ),
-        ),
-        if (music.hasMusicPlaylists)
-          SimpleDialogOption(
-            key: const ValueKey('track-menu-playlist'),
-            onPressed: () => Navigator.pop(context, 'playlist'),
-            child: ListTile(
-              leading: const Icon(Icons.playlist_add_rounded),
-              title: Text(l.musicAddToPlaylist),
-            ),
-          ),
-        if (delete == MediaDeleteOffer.offered)
-          SimpleDialogOption(
-            key: const ValueKey('track-menu-delete'),
-            onPressed: () => Navigator.pop(context, 'delete'),
-            child: ListTile(
-              leading: Icon(
-                Icons.delete_forever_outlined,
-                color: Theme.of(context).colorScheme.error,
-              ),
-              title: Text(
-                l.libraryDeleteAction,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          )
-        else if (delete == MediaDeleteOffer.readOnly)
-          SimpleDialogOption(
-            key: const ValueKey('track-menu-delete'),
-            child: ListTile(
-              enabled: false,
-              leading: const Icon(Icons.delete_forever_outlined),
-              title: Text(l.libraryDeleteAction),
-              subtitle: Text(l.libraryDeleteReadOnlyNote),
-            ),
-          ),
-      ],
+  final readOnly = delete == MediaDeleteOffer.readOnly;
+  LongPressMenuAction<String> entry(String a, IconData icon, String label) =>
+      LongPressMenuAction(
+        value: a,
+        key: ValueKey('track-menu-$a'),
+        icon: icon,
+        label: label,
+        destructive: a == 'delete',
+        enabled: !(a == 'delete' && readOnly),
+        note: a == 'delete' && readOnly ? l.libraryDeleteReadOnlyNote : null,
+      );
+  final choice = await showLongPressMenu<String>(
+    context,
+    label: l.commonCardMenuLabel(track.title),
+    origin: position ?? centreOfScreen(context),
+    preview: LongPressMenuPreview(
+      aspectRatio: 1,
+      art: Artwork(
+        url: track.item.posterUrl ?? track.coverUrl,
+        seed: track.albumId ?? track.id,
+        style: ArtStyle.album,
+      ),
+      title: track.title,
+      subtitle: [
+        if (track.artists.isNotEmpty) track.artists.join(', '),
+        ?track.item.album,
+      ].join(' · '),
     ),
+    quick: [
+      entry('play', Icons.play_arrow_rounded, l.musicPlay),
+      entry('next', Icons.playlist_play_rounded, l.musicPlayNext),
+      entry('queue', Icons.queue_music_rounded, l.musicAddToQueue),
+    ],
+    sections: [
+      [
+        if (music.hasMusicPlaylists)
+          entry('playlist', Icons.playlist_add_rounded, l.musicAddToPlaylist),
+      ],
+      [
+        if (delete != MediaDeleteOffer.none)
+          entry('delete', Icons.delete_forever_outlined, l.libraryDeleteAction),
+      ],
+    ],
   );
   if (!context.mounted) return;
   switch (choice) {
+    case 'play':
+      playMusic(context, [track], source: track.title);
     case 'next':
       await queueMusic(context, [track], next: true);
     case 'queue':
@@ -170,6 +164,13 @@ Future<void> showTrackMenu(
     case 'delete':
       await confirmDeleteMedia(context, track.item);
   }
+}
+
+/// The middle of the screen, global: where a menu opened without a
+/// gesture position grows from.
+Offset centreOfScreen(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return Offset(size.width / 2, size.height / 2);
 }
 
 /// Picks an audio playlist (or makes a new one) and adds [track] to it.
