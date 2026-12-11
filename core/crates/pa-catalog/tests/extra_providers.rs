@@ -226,6 +226,8 @@ fn providers(fake: &Arc<Fake>, o: &Options) -> MetadataProviders {
                 t,
                 clock,
             ))),
+            kitsu: None,
+            jikan: None,
         },
     }
 }
