@@ -29,6 +29,13 @@ use pa_recognition::title::TitleRecord;
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../recognition-eval");
 
+/// Titles and year of a labelled work.
+type Work = (Vec<String>, Option<u16>);
+
+/// Clue text (file name with up to two folders) → its labelled work;
+/// `None` when two labels share the clue.
+type Truth = HashMap<String, Option<Work>>;
+
 /// What the scripted model answers.
 #[derive(Clone, Copy, PartialEq)]
 enum Script {
@@ -44,7 +51,7 @@ struct Scripted {
     script: Script,
     /// Clue text (file name with up to two folders) → titles and year of
     /// its labelled work; `None` when two labels share the clue.
-    truth: HashMap<String, Option<(Vec<String>, Option<u16>)>>,
+    truth: Truth,
     asked: Mutex<Vec<String>>,
 }
 
@@ -88,7 +95,7 @@ impl AiProvider for Scripted {
 }
 
 /// `Title / Original (1995) [movie]` names the work with `titles` and `year`.
-fn is_truth(line: &str, (titles, year): &(Vec<String>, Option<u16>)) -> bool {
+fn is_truth(line: &str, (titles, year): &Work) -> bool {
     let line = line.rsplit_once(" [").map_or(line, |(l, _)| l);
     let (names, got_year) = match line.rsplit_once(" (") {
         Some((names, y)) => match y.trim_end_matches(')').parse::<u16>() {
@@ -146,12 +153,12 @@ fn corpus() -> Corpus {
 fn truth(
     corpus: &Corpus,
     records: &[TitleRecord],
-) -> HashMap<String, Option<(Vec<String>, Option<u16>)>> {
+) -> Truth {
     let by_tmdb: HashMap<&str, &TitleRecord> = records
         .iter()
         .filter_map(|r| Some((r.ids.get("tmdb")?.as_str(), r)))
         .collect();
-    let mut out: HashMap<String, Option<(Vec<String>, Option<u16>)>> = HashMap::new();
+    let mut out: Truth = HashMap::new();
     for case in &corpus.cases {
         for label in &case.labels.files {
             let Some(work) = label
@@ -191,7 +198,7 @@ fn evaluate(corpus: &Corpus, records: &[TitleRecord], ai: Option<AiFallback>) ->
 
 fn scripted(
     script: Script,
-    truth: &HashMap<String, Option<(Vec<String>, Option<u16>)>>,
+    truth: &Truth,
 ) -> Arc<Scripted> {
     Arc::new(Scripted {
         script,
