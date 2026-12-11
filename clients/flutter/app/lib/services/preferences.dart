@@ -154,6 +154,15 @@ abstract class Preferences {
   /// trace.moe (META-031); absent = off.
   static const animeFrameSearch = 'metadata_anime_frame_search';
 
+  /// The opt-in LLM fallback of recognition (META-020): the mode
+  /// (`AiFallbackMode` name; absent = off), the endpoint and model, and
+  /// 'true' once the user agreed that file names go to the model. The key
+  /// lives in the secure store (`SecureStore.aiKey`).
+  static const aiMode = 'metadata_ai_mode';
+  static const aiEndpoint = 'metadata_ai_endpoint';
+  static const aiModel = 'metadata_ai_model';
+  static const aiShareNames = 'metadata_ai_share_names';
+
   /// Episode order of shows the user has not set one for (UI-016),
   /// an `EpisodeOrder` name; absent = TMDB.
   static const defaultEpisodeOrder = 'shows_default_episode_order';

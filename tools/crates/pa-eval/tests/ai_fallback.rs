@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //! META-020 done-when on corpus v0 (train + dev; the test split stays
-//! closed): the opt-in LLM fallback of the metadata run, with a scripted
-//! model in place of the user's (no live LLM).
+//! closed) and the META-020 regression cases (`corpus/regression/
+//! meta-020.jsonl`: remakes dated by a later release, which the titles
+//! leave undecided): the opt-in LLM fallback of the metadata run, with a
+//! scripted model in place of the user's (no live LLM). On v0 alone no
+//! undecided work has its answer among the search's candidates, so v0
+//! shows the safety and the regression cases show the gain.
 //!
 //! - off or without the consent to send names, not one request is made
 //!   and every decision stays as it was;
@@ -124,14 +128,18 @@ fn catalog() -> Vec<TitleRecord> {
     records
 }
 
+/// Corpus v0 train + dev and the META-020 regression cases: remakes whose
+/// file is dated by a later release, so the year is off for every version
+/// and the titles alone leave the work undecided.
 fn corpus() -> Corpus {
-    let docs: Vec<(String, String)> = ["train", "dev"]
-        .iter()
-        .map(|s| {
-            let name = format!("corpus/v0/{s}.jsonl");
-            (name.clone(), read(&name))
-        })
-        .collect();
+    let docs: Vec<(String, String)> = [
+        "corpus/v0/train.jsonl",
+        "corpus/v0/dev.jsonl",
+        "corpus/regression/meta-020.jsonl",
+    ]
+    .iter()
+    .map(|name| ((*name).to_owned(), read(name)))
+    .collect();
     Corpus::load(&docs, true).unwrap()
 }
 
@@ -236,6 +244,14 @@ fn llm_fallback_on_corpus_v0() {
         Some(AiFallback::new(model.clone(), settings(true))),
     );
     let asked = model.asked.lock().unwrap().clone();
+    if std::env::var_os("META020_DEBUG").is_some() {
+        for i in &low {
+            eprintln!("LOW {} {} {:?} {:?}", i.case_id, i.path, i.work, i.confidence);
+        }
+        for a in &asked {
+            eprintln!("ASKED {a:?}");
+        }
+    }
     assert!(!asked.is_empty());
     for text in &asked {
         let clue = text.lines().nth(1).unwrap();
@@ -262,7 +278,7 @@ fn llm_fallback_on_corpus_v0() {
     }
     let coverage = |r: &Report| r.items.iter().filter(|i| i.scorable() && decided(i)).count();
     eprintln!(
-        "META-020 corpus v0 train+dev: p<0.70 items {}, decided with the model {gained} \
+        "META-020 corpus v0 train+dev + regression: p<0.70 items {}, decided with the model {gained} \
          (wrong {wrong_new}); coverage@0.70 {} -> {}; silent@0.92 {} -> {}",
         low.len(),
         coverage(&base),
