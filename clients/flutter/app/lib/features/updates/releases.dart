@@ -352,11 +352,10 @@ class SignedManifestSource implements ReleaseSource {
           throw UpdateNetworkException('manifest: ${e.message}');
         case ManifestProblem.notPublished:
           final f = fallback;
-          log?.call(
-            'info',
-            'No signed manifest on this channel yet; '
-                '${f == null ? 'no update' : 'asking the GitHub API'}', // l10n-ignore
-          );
+          final then = f == null
+              ? 'no update' // l10n-ignore
+              : 'asking the GitHub API'; // l10n-ignore
+          log?.call('info', 'No signed manifest yet; $then'); // l10n-ignore
           return f == null ? const [] : f.releases();
         case ManifestProblem.refused:
           log?.call(
@@ -368,7 +367,8 @@ class SignedManifestSource implements ReleaseSource {
     }
     final r = await _release(m);
     if (r == null) {
-      log?.call('warn', 'Signed manifest names no app release: ${m.tag}');
+      final tag = m.tag;
+      log?.call('warn', 'Signed manifest is no app release: $tag'); // l10n-ignore
       return const [];
     }
     return [r];

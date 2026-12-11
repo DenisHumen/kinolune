@@ -1594,6 +1594,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreRelayPlay dco_decode_core_relay_play(dynamic raw);
 
   @protected
+  CoreReleaseAsset dco_decode_core_release_asset(dynamic raw);
+
+  @protected
+  CoreReleaseManifest dco_decode_core_release_manifest(dynamic raw);
+
+  @protected
   CoreRemoteInput dco_decode_core_remote_input(dynamic raw);
 
   @protected
@@ -2270,6 +2276,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreRecordRule> dco_decode_list_core_record_rule(dynamic raw);
 
   @protected
+  List<CoreReleaseAsset> dco_decode_list_core_release_asset(dynamic raw);
+
+  @protected
   List<CoreRemotePlayback> dco_decode_list_core_remote_playback(dynamic raw);
 
   @protected
@@ -2800,6 +2809,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UpdateManifestError dco_decode_update_manifest_error(dynamic raw);
 
   @protected
   UpdateVerified dco_decode_update_verified(dynamic raw);
@@ -4451,6 +4463,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreRelayPlay sse_decode_core_relay_play(SseDeserializer deserializer);
 
   @protected
+  CoreReleaseAsset sse_decode_core_release_asset(SseDeserializer deserializer);
+
+  @protected
+  CoreReleaseManifest sse_decode_core_release_manifest(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreRemoteInput sse_decode_core_remote_input(SseDeserializer deserializer);
 
   @protected
@@ -5363,6 +5383,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreReleaseAsset> sse_decode_list_core_release_asset(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreRemotePlayback> sse_decode_list_core_remote_playback(
     SseDeserializer deserializer,
   );
@@ -6093,6 +6118,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UpdateManifestError sse_decode_update_manifest_error(
+    SseDeserializer deserializer,
+  );
 
   @protected
   UpdateVerified sse_decode_update_verified(SseDeserializer deserializer);
@@ -8203,6 +8233,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_relay_play(CoreRelayPlay self, SseSerializer serializer);
 
   @protected
+  void sse_encode_core_release_asset(
+    CoreReleaseAsset self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_release_manifest(
+    CoreReleaseManifest self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_remote_input(
     CoreRemoteInput self,
     SseSerializer serializer,
@@ -9430,6 +9472,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_release_asset(
+    List<CoreReleaseAsset> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_remote_playback(
     List<CoreRemotePlayback> self,
     SseSerializer serializer,
@@ -10328,6 +10376,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_manifest_error(
+    UpdateManifestError self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_update_verified(
