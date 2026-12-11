@@ -62,6 +62,7 @@ import 'api/twitch_auth_sync.dart';
 import 'api/twitch_chat.dart';
 import 'api/twitch_chat_replay.dart';
 import 'api/twitch_live.dart';
+import 'api/twitch_panels.dart';
 import 'api/twitch_play.dart';
 import 'api/twitch_sources.dart';
 import 'api/version.dart';
@@ -128,7 +129,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -588887759;
+  int get rustContentHash => -570811388;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -3275,6 +3276,11 @@ abstract class RustLibApi extends BaseApi {
   bool crateApiSubtitleSearchSubdlHasProjectKey();
 
   Stream<int> crateApiEventsTickStream({required int count});
+
+  Future<CoreTwitchChannelPanels?> crateApiTwitchPanelsTwitchChannelPanels({
+    required CoreRemoteConfig config,
+    required String channelId,
+  });
 
   List<CoreTwitchVariant> crateApiTwitchPlayTwitchMasterVariants({
     required String text,
@@ -27146,6 +27152,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<CoreTwitchChannelPanels?> crateApiTwitchPanelsTwitchChannelPanels({
+    required CoreRemoteConfig config,
+    required String channelId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCoreRemoteConfig(
+            config,
+            serializer,
+          );
+          sse_encode_String(channelId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 629,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_opt_box_autoadd_core_twitch_channel_panels,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTwitchPanelsTwitchChannelPanelsConstMeta,
+        argValues: [config, channelId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTwitchPanelsTwitchChannelPanelsConstMeta =>
+      const TaskConstMeta(
+        debugName: "twitch_channel_panels",
+        argNames: ["config", "channelId"],
+      );
+
+  @override
   List<CoreTwitchVariant> crateApiTwitchPlayTwitchMasterVariants({
     required String text,
   }) {
@@ -27157,7 +27202,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 629,
+            funcId: 630,
           )!;
         },
         codec: SseCodec(
@@ -27193,7 +27238,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 630,
+            funcId: 631,
             port: port_,
           );
         },
@@ -27234,7 +27279,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 631,
+            funcId: 632,
             port: port_,
           );
         },
@@ -28982,6 +29027,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CoreTwitchAccount dco_decode_box_autoadd_core_twitch_account(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_core_twitch_account(raw);
+  }
+
+  @protected
+  CoreTwitchChannelPanels dco_decode_box_autoadd_core_twitch_channel_panels(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_core_twitch_channel_panels(raw);
   }
 
   @protected
@@ -32883,6 +32936,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoreTwitchChannelPanels dco_decode_core_twitch_channel_panels(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return CoreTwitchChannelPanels(
+      panels: dco_decode_list_core_twitch_panel(arr[0]),
+      extensionsHidden: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
   CoreTwitchChapter dco_decode_core_twitch_chapter(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -33095,6 +33160,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       broadcasterName: dco_decode_String(arr[5]),
       thumbnailUrl: dco_decode_opt_String(arr[6]),
       durationSecs: dco_decode_f_64(arr[7]),
+    );
+  }
+
+  @protected
+  CoreTwitchPanel dco_decode_core_twitch_panel(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return CoreTwitchPanel(
+      id: dco_decode_String(arr[0]),
+      title: dco_decode_opt_String(arr[1]),
+      imageUrl: dco_decode_opt_String(arr[2]),
+      linkUrl: dco_decode_opt_String(arr[3]),
+      body: dco_decode_list_core_twitch_panel_block(arr[4]),
+    );
+  }
+
+  @protected
+  CoreTwitchPanelBlock dco_decode_core_twitch_panel_block(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return CoreTwitchPanelBlock(
+      paragraph: dco_decode_list_core_twitch_panel_run(arr[0]),
+      items: dco_decode_list_list_core_twitch_panel_run(arr[1]),
+      ordered: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
+  CoreTwitchPanelRun dco_decode_core_twitch_panel_run(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return CoreTwitchPanelRun(
+      text: dco_decode_String(arr[0]),
+      bold: dco_decode_bool(arr[1]),
+      linkUrl: dco_decode_opt_String(arr[2]),
+      isBreak: dco_decode_bool(arr[3]),
     );
   }
 
@@ -34367,6 +34474,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CoreTwitchPanel> dco_decode_list_core_twitch_panel(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_core_twitch_panel).toList();
+  }
+
+  @protected
+  List<CoreTwitchPanelBlock> dco_decode_list_core_twitch_panel_block(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_core_twitch_panel_block)
+        .toList();
+  }
+
+  @protected
+  List<CoreTwitchPanelRun> dco_decode_list_core_twitch_panel_run(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_core_twitch_panel_run)
+        .toList();
+  }
+
+  @protected
   List<CoreTwitchProgress> dco_decode_list_core_twitch_progress(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_core_twitch_progress).toList();
@@ -34486,6 +34617,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<List<CorePlayPart>> dco_decode_list_list_core_play_part(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_list_core_play_part).toList();
+  }
+
+  @protected
+  List<List<CoreTwitchPanelRun>> dco_decode_list_list_core_twitch_panel_run(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_list_core_twitch_panel_run)
+        .toList();
   }
 
   @protected
@@ -34887,6 +35028,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_core_twitch_account(raw);
+  }
+
+  @protected
+  CoreTwitchChannelPanels?
+  dco_decode_opt_box_autoadd_core_twitch_channel_panels(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_core_twitch_channel_panels(raw);
   }
 
   @protected
@@ -37125,6 +37275,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_core_twitch_account(deserializer));
+  }
+
+  @protected
+  CoreTwitchChannelPanels sse_decode_box_autoadd_core_twitch_channel_panels(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_core_twitch_channel_panels(deserializer));
   }
 
   @protected
@@ -41717,6 +41875,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CoreTwitchChannelPanels sse_decode_core_twitch_channel_panels(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_panels = sse_decode_list_core_twitch_panel(deserializer);
+    var var_extensionsHidden = sse_decode_u_32(deserializer);
+    return CoreTwitchChannelPanels(
+      panels: var_panels,
+      extensionsHidden: var_extensionsHidden,
+    );
+  }
+
+  @protected
   CoreTwitchChapter sse_decode_core_twitch_chapter(
     SseDeserializer deserializer,
   ) {
@@ -41992,6 +42163,55 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       broadcasterName: var_broadcasterName,
       thumbnailUrl: var_thumbnailUrl,
       durationSecs: var_durationSecs,
+    );
+  }
+
+  @protected
+  CoreTwitchPanel sse_decode_core_twitch_panel(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_title = sse_decode_opt_String(deserializer);
+    var var_imageUrl = sse_decode_opt_String(deserializer);
+    var var_linkUrl = sse_decode_opt_String(deserializer);
+    var var_body = sse_decode_list_core_twitch_panel_block(deserializer);
+    return CoreTwitchPanel(
+      id: var_id,
+      title: var_title,
+      imageUrl: var_imageUrl,
+      linkUrl: var_linkUrl,
+      body: var_body,
+    );
+  }
+
+  @protected
+  CoreTwitchPanelBlock sse_decode_core_twitch_panel_block(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_paragraph = sse_decode_list_core_twitch_panel_run(deserializer);
+    var var_items = sse_decode_list_list_core_twitch_panel_run(deserializer);
+    var var_ordered = sse_decode_bool(deserializer);
+    return CoreTwitchPanelBlock(
+      paragraph: var_paragraph,
+      items: var_items,
+      ordered: var_ordered,
+    );
+  }
+
+  @protected
+  CoreTwitchPanelRun sse_decode_core_twitch_panel_run(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_text = sse_decode_String(deserializer);
+    var var_bold = sse_decode_bool(deserializer);
+    var var_linkUrl = sse_decode_opt_String(deserializer);
+    var var_isBreak = sse_decode_bool(deserializer);
+    return CoreTwitchPanelRun(
+      text: var_text,
+      bold: var_bold,
+      linkUrl: var_linkUrl,
+      isBreak: var_isBreak,
     );
   }
 
@@ -44203,6 +44423,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CoreTwitchPanel> sse_decode_list_core_twitch_panel(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CoreTwitchPanel>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_core_twitch_panel(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CoreTwitchPanelBlock> sse_decode_list_core_twitch_panel_block(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CoreTwitchPanelBlock>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_core_twitch_panel_block(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CoreTwitchPanelRun> sse_decode_list_core_twitch_panel_run(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CoreTwitchPanelRun>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_core_twitch_panel_run(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<CoreTwitchProgress> sse_decode_list_core_twitch_progress(
     SseDeserializer deserializer,
   ) {
@@ -44462,6 +44724,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <List<CorePlayPart>>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_list_core_play_part(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<List<CoreTwitchPanelRun>> sse_decode_list_list_core_twitch_panel_run(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <List<CoreTwitchPanelRun>>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_list_core_twitch_panel_run(deserializer));
     }
     return ans_;
   }
@@ -45168,6 +45444,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_core_twitch_account(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  CoreTwitchChannelPanels?
+  sse_decode_opt_box_autoadd_core_twitch_channel_panels(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_core_twitch_channel_panels(deserializer));
     } else {
       return null;
     }
@@ -47838,6 +48128,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_core_twitch_account(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_core_twitch_channel_panels(
+    CoreTwitchChannelPanels self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_core_twitch_channel_panels(self, serializer);
   }
 
   @protected
@@ -51297,6 +51596,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_core_twitch_channel_panels(
+    CoreTwitchChannelPanels self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_core_twitch_panel(self.panels, serializer);
+    sse_encode_u_32(self.extensionsHidden, serializer);
+  }
+
+  @protected
   void sse_encode_core_twitch_chapter(
     CoreTwitchChapter self,
     SseSerializer serializer,
@@ -51487,6 +51796,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.broadcasterName, serializer);
     sse_encode_opt_String(self.thumbnailUrl, serializer);
     sse_encode_f_64(self.durationSecs, serializer);
+  }
+
+  @protected
+  void sse_encode_core_twitch_panel(
+    CoreTwitchPanel self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_opt_String(self.title, serializer);
+    sse_encode_opt_String(self.imageUrl, serializer);
+    sse_encode_opt_String(self.linkUrl, serializer);
+    sse_encode_list_core_twitch_panel_block(self.body, serializer);
+  }
+
+  @protected
+  void sse_encode_core_twitch_panel_block(
+    CoreTwitchPanelBlock self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_core_twitch_panel_run(self.paragraph, serializer);
+    sse_encode_list_list_core_twitch_panel_run(self.items, serializer);
+    sse_encode_bool(self.ordered, serializer);
+  }
+
+  @protected
+  void sse_encode_core_twitch_panel_run(
+    CoreTwitchPanelRun self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.text, serializer);
+    sse_encode_bool(self.bold, serializer);
+    sse_encode_opt_String(self.linkUrl, serializer);
+    sse_encode_bool(self.isBreak, serializer);
   }
 
   @protected
@@ -53343,6 +53688,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_core_twitch_panel(
+    List<CoreTwitchPanel> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_core_twitch_panel(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_core_twitch_panel_block(
+    List<CoreTwitchPanelBlock> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_core_twitch_panel_block(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_core_twitch_panel_run(
+    List<CoreTwitchPanelRun> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_core_twitch_panel_run(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_core_twitch_progress(
     List<CoreTwitchProgress> self,
     SseSerializer serializer,
@@ -53567,6 +53948,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_list_core_play_part(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_list_core_twitch_panel_run(
+    List<List<CoreTwitchPanelRun>> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_list_core_twitch_panel_run(item, serializer);
     }
   }
 
@@ -54284,6 +54677,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_core_twitch_account(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_twitch_channel_panels(
+    CoreTwitchChannelPanels? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_core_twitch_channel_panels(self, serializer);
     }
   }
 
