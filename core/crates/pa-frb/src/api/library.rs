@@ -709,8 +709,8 @@ fn ai_fallback(settings: &CoreMetadataSettings) -> Option<c::metadata::AiFallbac
         c::pa_metadata::USER_AGENT,
         std::time::Duration::from_secs(60),
     ));
-    let gate = c::pa_ai::AiGate::local_free(ai, transport)
-        .with_user_key(settings.ai_api_key.as_deref());
+    let gate =
+        c::pa_ai::AiGate::local_free(ai, transport).with_user_key(settings.ai_api_key.as_deref());
     Some(c::metadata::AiFallback::gate(gate))
 }
 

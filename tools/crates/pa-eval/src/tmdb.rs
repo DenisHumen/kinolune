@@ -24,7 +24,9 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use pa_catalog::metadata::{AiFallback, ResultFacts, WorkEvidence, WorkQuery, ai_choose, search_ranked};
+use pa_catalog::metadata::{
+    AiFallback, ResultFacts, WorkEvidence, WorkQuery, ai_choose, search_ranked,
+};
 use pa_catalog::pa_metadata::tmdb::{Details, MediaKind, SearchResult};
 use pa_catalog::recognize::{FilePlan, PlanRole, WorkPlan, group_works, plan_files};
 use pa_recognition::title::normalize::fold;

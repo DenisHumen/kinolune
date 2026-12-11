@@ -261,7 +261,11 @@ mod tests {
         assert_eq!(asked.len(), 1);
         assert!(asked[0].contains("Films/Dekster/Dekster.2006.mkv"));
         assert!(!asked[0].contains("/home") && !asked[0].contains("bob"));
-        assert!(asked[0].contains("2. Dexter (2006) [series]"), "{}", asked[0]);
+        assert!(
+            asked[0].contains("2. Dexter (2006) [series]"),
+            "{}",
+            asked[0]
+        );
     }
 
     #[test]

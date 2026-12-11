@@ -92,9 +92,7 @@ use crate::{Catalog, Error};
 mod ai;
 #[path = "metadata_cascade.rs"]
 mod cascade;
-pub use ai::{
-    AI_CAP, AI_FLOOR, AI_MIN_CONFIDENCE, AI_WEIGHT, AiFallback, AiOutcome, ai_choose,
-};
+pub use ai::{AI_CAP, AI_FLOOR, AI_MIN_CONFIDENCE, AI_WEIGHT, AiFallback, AiOutcome, ai_choose};
 #[path = "metadata_extra.rs"]
 mod extra;
 pub use extra::ExtraProviders;

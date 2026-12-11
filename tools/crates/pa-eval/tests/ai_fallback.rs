@@ -143,7 +143,10 @@ fn corpus() -> Corpus {
     Corpus::load(&docs, true).unwrap()
 }
 
-fn truth(corpus: &Corpus, records: &[TitleRecord]) -> HashMap<String, Option<(Vec<String>, Option<u16>)>> {
+fn truth(
+    corpus: &Corpus,
+    records: &[TitleRecord],
+) -> HashMap<String, Option<(Vec<String>, Option<u16>)>> {
     let by_tmdb: HashMap<&str, &TitleRecord> = records
         .iter()
         .filter_map(|r| Some((r.ids.get("tmdb")?.as_str(), r)))
@@ -186,7 +189,10 @@ fn evaluate(corpus: &Corpus, records: &[TitleRecord], ai: Option<AiFallback>) ->
     run(corpus, &mut recognizer, &mut tmdb, REVIEW)
 }
 
-fn scripted(script: Script, truth: &HashMap<String, Option<(Vec<String>, Option<u16>)>>) -> Arc<Scripted> {
+fn scripted(
+    script: Script,
+    truth: &HashMap<String, Option<(Vec<String>, Option<u16>)>>,
+) -> Arc<Scripted> {
     Arc::new(Scripted {
         script,
         truth: truth.clone(),
@@ -246,7 +252,10 @@ fn llm_fallback_on_corpus_v0() {
     let asked = model.asked.lock().unwrap().clone();
     if std::env::var_os("META020_DEBUG").is_some() {
         for i in &low {
-            eprintln!("LOW {} {} {:?} {:?}", i.case_id, i.path, i.work, i.confidence);
+            eprintln!(
+                "LOW {} {} {:?} {:?}",
+                i.case_id, i.path, i.work, i.confidence
+            );
         }
         for a in &asked {
             eprintln!("ASKED {a:?}");
@@ -276,7 +285,12 @@ fn llm_fallback_on_corpus_v0() {
             }
         }
     }
-    let coverage = |r: &Report| r.items.iter().filter(|i| i.scorable() && decided(i)).count();
+    let coverage = |r: &Report| {
+        r.items
+            .iter()
+            .filter(|i| i.scorable() && decided(i))
+            .count()
+    };
     eprintln!(
         "META-020 corpus v0 train+dev + regression: p<0.70 items {}, decided with the model {gained} \
          (wrong {wrong_new}); coverage@0.70 {} -> {}; silent@0.92 {} -> {}",
@@ -304,7 +318,12 @@ fn llm_fallback_on_corpus_v0() {
     for (b, l) in base.items.iter().zip(&lied.items) {
         if b != l {
             assert!(!decided(b), "{} {}", b.case_id, b.path);
-            assert!(l.confidence.is_none_or(|c| c < AUTO), "{} {}", l.case_id, l.path);
+            assert!(
+                l.confidence.is_none_or(|c| c < AUTO),
+                "{} {}",
+                l.case_id,
+                l.path
+            );
         }
     }
 }
