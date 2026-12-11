@@ -73,6 +73,8 @@ import 'sync/device_info.dart';
 import 'sync/device_sync.dart';
 import 'sync/sync_pace.dart';
 import 'trakt/trakt_link.dart';
+import 'screens/twitch/channel/channel_links.dart' show channelPanelsLoader;
+import 'twitch/core_channel_panels.dart';
 import 'twitch/core_chat_replay.dart';
 import 'twitch/core_live_source.dart';
 import 'twitch/core_twitch_backend.dart';
@@ -364,6 +366,10 @@ Future<void> main(List<String> args) async {
         );
         twitchNativeSource = source;
         if (config != null) twitchReplay = coreTwitchReplay(config);
+        // TWI-037: «О канале» panels from GQL when the config allows.
+        if (config != null) {
+          channelPanelsLoader = coreChannelPanelsLoader(config);
+        }
         twitchConfig = config;
         // TWI-042: VOD chapters from GQL when the config allows.
         if (twitchBackend case final CoreTwitchBackend backend) {
