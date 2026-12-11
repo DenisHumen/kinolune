@@ -121,7 +121,10 @@ void main() {
     }
 
     // «Выключено» clears the model, the consent and the key.
-    await t.tap(find.byKey(const ValueKey('settings-ai-mode')));
+    final mode = find.byKey(const ValueKey('settings-ai-mode'));
+    await t.ensureVisible(mode);
+    await settle(t, 2);
+    await t.tap(mode);
     await settle(t, 2);
     await t.tap(find.byKey(const ValueKey('settings-ai-mode-0')));
     await settle(t, 2);
