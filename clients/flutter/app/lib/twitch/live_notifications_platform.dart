@@ -27,6 +27,8 @@ import 'package:workmanager/workmanager.dart';
 import '../config.dart';
 import '../integration/library.dart' show RustLibrary, coreDbFileName;
 import '../l10n/l10n.dart';
+import '../notices/in_app_notices.dart';
+import '../notices/notifier.dart';
 import '../services/notification_taps.dart';
 import '../services/preferences.dart';
 import 'core_twitch_backend.dart';
@@ -374,7 +376,12 @@ Future<bool> runBackgroundLiveCheck() async {
         parseLocaleTag(await prefs.read(Preferences.locale)) ??
         const Locale('en');
     final l10n = lookupAppLocalizations(locale);
-    final notifier = PluginLiveNotifier(l10n: () => l10n);
+    // SUB-005: through the Notifier, as in the app.
+    final platform = PluginLiveNotifier(l10n: () => l10n);
+    final notifier = LocalNotifier(
+      banners: InAppNotices(),
+      system: () => platform,
+    );
     // TWI-050: one grouped notification for what this check found, only
     // channels with their bell on, silent in the quiet hours.
     final belled = {
@@ -391,7 +398,15 @@ Future<bool> runBackgroundLiveCheck() async {
       quietHours: LiveQuietHours.parse(await prefs.read(kLiveQuietHoursKey)),
     );
     for (final n in notices) {
-      await notifier.showNotice(n);
+      await notifier.show(
+        SystemNotice(
+          kind: InAppNoticeKind.live,
+          target: n.alerts.first,
+          title: n.title,
+          body: n.body,
+          live: n,
+        ),
+      );
     }
     return true;
   } catch (e) {
