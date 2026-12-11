@@ -2656,6 +2656,7 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | TVOS-13 | Settings → раздел Storage: Library «N items», Database и Image cache с размером, Status «Ready» после запуска | — | — | — | — | 🤖 | — | — | — |
 | TVOS-14 | Settings → Storage → Clear Image Cache → Status «Restoring images…», затем «Ready»; число элементов и прогресс просмотра не меняются, постеры загружаются снова | — | — | — | — | ⬜ | — | — | — |
 | TVOS-15 | Система очистила Library/Caches (в тесте — удаление каталога) → при запуске библиотека и прогресс на месте, постеры «Продолжить просмотр» загружаются первыми, остальные — при показе | — | — | — | — | 🤖 | — | — | — |
+| TVOS-16 | Сериал с 2+ сезонами → вкладка сезона 2 → эпизод → Menu: выбран тот же сезон 2, фокус на открытом эпизоде, а не на Play (BUG-099) | — | — | — | — | 🤖 | — | — | — |
 
 Автотесты: TVOS-01…TVOS-04, TVOS-07 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-03, TVOS-10, TVOS-12 — clients/apple/TVApp/Tests/TVAppTests.swift; TVOS-11 — clients/apple/TVApp/Tests/CoreSecretsTests.swift; TVOS-13 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-15 — clients/apple/TVApp/Tests/LibraryStorageTests.swift.
 
