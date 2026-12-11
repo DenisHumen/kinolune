@@ -144,9 +144,9 @@ class ScreenErrorView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.error_outline_rounded,
-                    color: Colors.white70,
+                    color: KColors.onArt.withValues(alpha: .7),
                     size: 48,
                   ),
                   const SizedBox(height: 16),
@@ -162,7 +162,7 @@ class ScreenErrorView extends StatelessWidget {
                     l.commonScreenErrorMessage,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: Colors.white70,
+                      color: KColors.onArt.withValues(alpha: .7),
                     ),
                   ),
                   const SizedBox(height: 24),

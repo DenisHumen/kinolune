@@ -91,7 +91,11 @@ class _TwitchDownloadsScreenState extends State<TwitchDownloadsScreen> {
                 horizontal: d.pageInsets.left,
                 vertical: 24,
               ),
-              child: Text(l.twitchDownloadsEmpty),
+              child: EmptyState(
+                icon: Icons.download_for_offline_outlined,
+                art: EmptyArt.offline,
+                title: l.twitchDownloadsEmpty,
+              ),
             ),
           for (final item in items ?? const <TwitchDownloadItem>[])
             if (!_removing.contains(item.jobId))
@@ -177,14 +181,27 @@ class _DownloadTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(details, style: theme.textTheme.bodySmall),
+                // Calm error line (v2): a muted icon and text, not red.
                 if (item.error case final error?)
-                  Text(
-                    error,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 14,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          error,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 if (item.state.isActive ||
                     item.state == TwitchDownloadState.paused)
