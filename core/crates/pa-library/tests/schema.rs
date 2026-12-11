@@ -100,6 +100,7 @@ const TABLES: &[&str] = &[
     "twitch_search",
     "twitch_streamers",
     "twitch_videos",
+    "ui_setting_sync",
     "user_categories",
     "user_category_items",
     "user_ratings",

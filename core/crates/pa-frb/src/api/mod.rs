@@ -62,5 +62,6 @@ pub mod twitch_chat_replay;
 pub mod twitch_live;
 pub mod twitch_play;
 pub mod twitch_sources;
+pub mod ui_settings;
 pub mod version;
 pub mod watch_marks;

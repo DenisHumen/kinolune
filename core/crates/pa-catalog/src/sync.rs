@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Sync of progress and "watched" between paired devices (UI-019), of
-//! sources (SYNC-010), profiles (SYNC-009) and labels (SYNC-013).
+//! sources (SYNC-010), profiles (SYNC-009), labels (SYNC-013) and
+//! interface settings (SYNC-021).
 //!
 //! The catalog does not talk to the network: a transport (the LAN node of
 //! `pa-sync`) takes [`Catalog::pending_ops`], hands back acknowledgements
@@ -312,6 +313,9 @@ impl Catalog {
         }
         if matches!(op.body, OpBody::UploadEvent { .. }) {
             return self.apply_remote_upload(op);
+        }
+        if crate::ui_settings::is_ui_setting_op(&op.body) {
+            return self.apply_remote_ui_setting(op);
         }
         let conn = self.lock();
         let mut sync = self.sync_lock();
