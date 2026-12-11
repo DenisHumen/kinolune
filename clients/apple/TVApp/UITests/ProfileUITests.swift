@@ -108,9 +108,12 @@ final class ProfileUITests: XCTestCase {
         waitForFocus(app.tabBars.buttons["Search"])
         // Select makes Search the shown section, then back to Settings.
         XCUIRemote.shared.press(.select)
-        for _ in 0 ..< 3 where !settingsTab.hasFocus {
+        // Search may take the focus into its own screen (the search field):
+        // Menu brings it back to the tab bar, then right reaches Settings.
+        let searchTab = app.tabBars.buttons["Search"]
+        for _ in 0 ..< 6 where !settingsTab.hasFocus {
             Thread.sleep(forTimeInterval: 1)
-            XCUIRemote.shared.press(.right)
+            XCUIRemote.shared.press(searchTab.hasFocus ? .right : .menu)
         }
         waitForFocus(settingsTab)
         XCUIRemote.shared.press(.select)
