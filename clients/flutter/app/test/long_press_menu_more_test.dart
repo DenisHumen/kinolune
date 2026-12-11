@@ -81,8 +81,7 @@ class _RatedLibrary extends FakeLibrary implements LibraryLabels {
   }
 
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Future<(AppServices, _RatedLibrary)> _services({
@@ -209,9 +208,7 @@ void main() {
     });
   }
 
-  testWidgets('an episode has no «Rate»; a show has no «File info»', (
-    t,
-  ) async {
+  testWidgets('an episode has no «Rate»; a show has no «File info»', (t) async {
     final (s, _) = await _services();
     await _pump(t, s);
     await _openFor(t, _episode(2), show: _show);
@@ -234,7 +231,10 @@ void main() {
     expect(_key('item-file-info'), findsOneWidget);
     expect(find.text(l.libraryMenuFileInfo), findsOneWidget);
     expect(find.text('matroska,webm'), findsOneWidget);
-    expect(find.textContaining('/media/Movies/Alpha Station.mkv'), findsWidgets);
+    expect(
+      find.textContaining('/media/Movies/Alpha Station.mkv'),
+      findsWidgets,
+    );
     await _done(t);
   });
 
@@ -297,7 +297,10 @@ void main() {
     expect(before, isNull);
     // A show hides by any of its episodes.
     expect(hidden.hides(_episode(3), _now), isTrue);
-    expect(hidden.hides(_episode(3), _now.add(const Duration(minutes: 1))), isFalse);
+    expect(
+      hidden.hides(_episode(3), _now.add(const Duration(minutes: 1))),
+      isFalse,
+    );
     expect(hidden.hides(_movie, _now), isFalse);
     profile = 'b';
     expect(hidden.hides(_episode(3), _now), isFalse);
@@ -374,8 +377,7 @@ void main() {
     // ignore: unawaited_futures
     nav.push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            const TwitchArchiveScreen(refresh: Duration(hours: 1)),
+        builder: (_) => const TwitchArchiveScreen(refresh: Duration(hours: 1)),
       ),
     );
     await settle(t);

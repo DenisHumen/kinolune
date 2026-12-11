@@ -16,11 +16,12 @@ import '../services/preferences.dart';
 
 /// The items hidden from «Продолжить просмотр».
 class ContinueHidden extends ChangeNotifier {
-  ContinueHidden(this._preferences, {required String Function() profile})
-    : _profile = profile;
+  ContinueHidden(this._preferences, {required this.profile});
 
   final Preferences _preferences;
-  final String Function() _profile;
+
+  /// The active profile, whose marks are read and written.
+  final String Function() profile;
 
   /// `<profile>/<key>` → the progress time (ms) the item was hidden at.
   final Map<String, int> _hidden = {};
@@ -35,7 +36,7 @@ class ContinueHidden extends ChangeNotifier {
       ? item.showId!
       : item.id;
 
-  String _slot(String key) => '${_profile()}/$key';
+  String _slot(String key) => '${profile()}/$key';
 
   Future<void> load() async {
     final raw = await _preferences.read(Preferences.continueHidden);

@@ -444,9 +444,8 @@ class _SavedTile extends StatelessWidget {
       origin,
     ].join(' · ');
     void play() => unawaited(playArchiveFile(context, file));
-    void menu(Offset at) => unawaited(
-      showSavedFileMenu(context, file, position: at, onPlay: play),
-    );
+    void menu(Offset at) =>
+        unawaited(showSavedFileMenu(context, file, position: at, onPlay: play));
     return InkWell(
       key: ValueKey('twitch-saved-${file.assetId}'),
       // TWI-028: plays offline with its chat, chapters and cover.

@@ -83,8 +83,7 @@ Widget musicTrackRow(
     subtitle: subtitle,
     badge: badge ? t.formatLabel : null,
     onTap: () => playMusic(context, list, index: i, source: source),
-    onContextMenu: (at) =>
-        showTrackMenu(context, music, t, position: at),
+    onContextMenu: (at) => showTrackMenu(context, music, t, position: at),
   );
 }
 
