@@ -101,11 +101,15 @@ ManifestFetch coreManifestFetch({required String? Function() releaseKey}) =>
           beta: channel == UpdateChannel.beta,
         );
       } on core.UpdateManifestError catch (e) {
-        throw ManifestUnavailable(switch (e.code) {
-          'offline' || 'status' => ManifestProblem.offline,
-          'not_published' => ManifestProblem.notPublished,
-          _ => ManifestProblem.refused,
-        }, e.code, e.message);
+        throw ManifestUnavailable(
+          switch (e.code) {
+            'offline' || 'status' => ManifestProblem.offline,
+            'not_published' => ManifestProblem.notPublished,
+            _ => ManifestProblem.refused,
+          },
+          e.code,
+          e.message,
+        );
       }
       final page = Uri.tryParse(m.url);
       final assets = <ManifestAsset>[];

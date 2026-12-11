@@ -367,8 +367,10 @@ class SignedManifestSource implements ReleaseSource {
     }
     final r = await _release(m);
     if (r == null) {
-      final tag = m.tag;
-      log?.call('warn', 'Signed manifest is no app release: $tag'); // l10n-ignore
+      log?.call(
+        'warn',
+        'Signed manifest is no app release: ${m.tag}', // l10n-ignore
+      );
       return const [];
     }
     return [r];

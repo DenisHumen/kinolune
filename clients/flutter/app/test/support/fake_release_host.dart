@@ -113,7 +113,9 @@ class FakeReleaseHost {
       version: r.version,
       tag: tag,
       prerelease: r.prerelease ?? r.version.contains('-'),
-      page: Uri.parse('https://github.com/DenisHumen/kinolune/releases/tag/$tag'),
+      page: Uri.parse(
+        'https://github.com/DenisHumen/kinolune/releases/tag/$tag',
+      ),
       issuedAt: DateTime.utc(2026, 12, 3, 12),
       assets: [
         for (final e in r.assets.entries)

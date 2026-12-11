@@ -64,32 +64,33 @@ void main() {
     );
   }
 
-  test('a verified manifest names the release, changelog from GitHub', () async {
-    final s = source((_) async => host.manifest(alpha7));
-    final [r] = await s.releases();
-    expect(r.tag, 'app-v0.1.0-alpha.7');
-    expect(r.version.text, '0.1.0-alpha.7');
-    expect(r.prerelease, isTrue);
-    expect(r.changelog, 'Faster scans');
-    // The checksum files sit next to the assets of the manifest.
-    expect(r.asset(apk)?.size, good.length);
-    expect(
-      r.asset('SHA256SUMS')?.url.path,
-      '/download/app-v0.1.0-alpha.7/SHA256SUMS',
-    );
-    expect(
-      r.asset('SHA256SUMS.minisig')?.url.path,
-      '/download/app-v0.1.0-alpha.7/SHA256SUMS.minisig',
-    );
-    expect(
-      host.seenUris.map((u) => u.path),
-      ['/releases/tags/app-v0.1.0-alpha.7'],
-      reason: 'the release list comes from the manifest, not the API',
-    );
-    // The changelog is fetched once per release.
-    await s.releases();
-    expect(host.requests, 1);
-  });
+  test(
+    'a verified manifest names the release, changelog from GitHub',
+    () async {
+      final s = source((_) async => host.manifest(alpha7));
+      final [r] = await s.releases();
+      expect(r.tag, 'app-v0.1.0-alpha.7');
+      expect(r.version.text, '0.1.0-alpha.7');
+      expect(r.prerelease, isTrue);
+      expect(r.changelog, 'Faster scans');
+      // The checksum files sit next to the assets of the manifest.
+      expect(r.asset(apk)?.size, good.length);
+      expect(
+        r.asset('SHA256SUMS')?.url.path,
+        '/download/app-v0.1.0-alpha.7/SHA256SUMS',
+      );
+      expect(
+        r.asset('SHA256SUMS.minisig')?.url.path,
+        '/download/app-v0.1.0-alpha.7/SHA256SUMS.minisig',
+      );
+      expect(host.seenUris.map((u) => u.path), [
+        '/releases/tags/app-v0.1.0-alpha.7',
+      ], reason: 'the release list comes from the manifest, not the API');
+      // The changelog is fetched once per release.
+      await s.releases();
+      expect(host.requests, 1);
+    },
+  );
 
   test('no changelog when GitHub does not answer, the update stays', () async {
     host.failWith = 403;
