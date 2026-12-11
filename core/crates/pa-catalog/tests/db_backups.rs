@@ -186,13 +186,14 @@ fn a_damaged_user_table_rolls_back_to_the_newest_intact_copy() {
 }
 
 /// Every copy is damaged: the BUG-076 rebuild stands, nothing crashes.
+/// (`sources`: a library without any profile left does not open at all.)
 #[test]
 fn without_an_intact_copy_the_rebuild_stands() {
     let dir = tempfile::tempdir().unwrap();
     let db = library_with(dir.path(), "Sam");
     let broken = copy(&db, CopyKind::Daily);
-    break_table(&broken, "profiles", false);
-    break_table(&db, "profiles", false);
+    break_table(&broken, "sources", false);
+    break_table(&db, "sources", false);
 
     let (conn, report) = pa_library::open_repairing(&db).unwrap();
     assert!(pa_library::quick_check(&conn).is_empty());
@@ -200,11 +201,12 @@ fn without_an_intact_copy_the_rebuild_stands() {
     let report = report.expect("the damage was repaired");
     assert!(report.restored.is_none());
     assert!(
-        report.tables.iter().any(|t| t.name == "profiles" && t.damaged),
+        report.tables.iter().any(|t| t.name == "sources" && t.damaged),
         "{:?}",
         report.tables
     );
     assert!(broken.exists(), "the damaged copy is left as it was");
+    assert!(has_profile(&db, "Sam"), "the readable user tables came over");
     drop(Catalog::open(&db).unwrap());
 }
 

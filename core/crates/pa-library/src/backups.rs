@@ -133,7 +133,7 @@ pub fn list(db: &Path) -> Vec<DbCopy> {
             })
         })
         .collect();
-    out.sort_by(|a, b| b.made_at_ms.cmp(&a.made_at_ms));
+    out.sort_by_key(|c| std::cmp::Reverse(c.made_at_ms));
     out
 }
 
