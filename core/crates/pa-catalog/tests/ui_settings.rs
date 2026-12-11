@@ -24,12 +24,16 @@ fn device(id: &str) -> Device {
     Device { _dir: dir, cat }
 }
 
+/// The device's queued `setting.set` ops (enabling sync also queues its
+/// profile), acknowledged.
 fn outbox(d: &Device) -> Vec<Op> {
     let ops = d.cat.pending_ops(100).unwrap();
     for op in &ops {
         d.cat.ack_op(op.op_id).unwrap();
     }
-    ops
+    ops.into_iter()
+        .filter(|op| matches!(op.body, OpBody::Setting { .. }))
+        .collect()
 }
 
 fn value(d: &Device, profile: &str, name: &str) -> Option<Option<String>> {
@@ -50,10 +54,17 @@ fn tick() {
 fn two_replicas_converge_to_the_last_edit() {
     let phone = device("phone");
     let tv = device("tv");
+    outbox(&phone);
+    outbox(&tv);
 
     // Offline on both: the phone turns dimming off, later the TV on again
     // and the phone turns "hide spoilers" on.
-    assert!(phone.cat.record_ui_setting("default", DIM, Some("false")).unwrap());
+    assert!(
+        phone
+            .cat
+            .record_ui_setting("default", DIM, Some("false"))
+            .unwrap()
+    );
     tick();
     assert!(tv.cat.record_ui_setting("default", DIM, None).unwrap());
     tick();
@@ -93,7 +104,9 @@ fn two_replicas_converge_to_the_last_edit() {
 
     // Later the TV changes dimming again: the phone follows.
     tick();
-    tv.cat.record_ui_setting("default", DIM, Some("false")).unwrap();
+    tv.cat
+        .record_ui_setting("default", DIM, Some("false"))
+        .unwrap();
     for op in outbox(&tv) {
         assert!(phone.cat.apply_remote(&op).unwrap());
     }
@@ -104,8 +117,14 @@ fn two_replicas_converge_to_the_last_edit() {
 fn settings_are_per_profile() {
     let phone = device("phone");
     let tv = device("tv");
-    phone.cat.record_ui_setting("kid", DIM, Some("false")).unwrap();
-    phone.cat.record_ui_setting("default", "ui_locale", Some("uk")).unwrap();
+    phone
+        .cat
+        .record_ui_setting("kid", DIM, Some("false"))
+        .unwrap();
+    phone
+        .cat
+        .record_ui_setting("default", "ui_locale", Some("uk"))
+        .unwrap();
     for op in outbox(&phone) {
         tv.cat.apply_remote(&op).unwrap();
     }
@@ -167,7 +186,13 @@ fn a_setting_outside_the_whitelist_is_rejected() {
 fn nothing_is_recorded_without_a_family() {
     let dir = tempfile::tempdir().unwrap();
     let cat = Catalog::open(dir.path().join("library.db")).unwrap();
-    assert!(!cat.record_ui_setting("default", DIM, Some("false")).unwrap());
+    assert!(
+        !cat.record_ui_setting("default", DIM, Some("false"))
+            .unwrap()
+    );
     assert!(cat.ui_settings("default").unwrap().is_empty());
-    assert!(cat.record_ui_setting("default", "player_engine", None).is_err());
+    assert!(
+        cat.record_ui_setting("default", "player_engine", None)
+            .is_err()
+    );
 }

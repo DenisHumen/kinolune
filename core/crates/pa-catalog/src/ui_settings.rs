@@ -70,8 +70,8 @@ impl Catalog {
         name: &str,
         value: Option<&str>,
     ) -> Result<bool, Error> {
-        let body = ui_settings::set_op(profile, name, value)
-            .map_err(|e| Error::Invalid(e.to_string()))?;
+        let body =
+            ui_settings::set_op(profile, name, value).map_err(|e| Error::Invalid(e.to_string()))?;
         let mut conn = self.lock();
         let mut sync = self.sync_lock();
         let Some(replica) = sync.as_mut() else {
@@ -89,9 +89,8 @@ impl Catalog {
     /// sync is on; names this build does not sync are left out.
     pub fn ui_settings(&self, profile: &str) -> Result<Vec<(String, Option<String>)>, Error> {
         let conn = self.lock();
-        let mut stmt = conn.prepare(
-            "SELECT name, value FROM ui_setting_sync WHERE profile = ?1 ORDER BY name",
-        )?;
+        let mut stmt = conn
+            .prepare("SELECT name, value FROM ui_setting_sync WHERE profile = ?1 ORDER BY name")?;
         let rows = stmt
             .query_map([profile], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<Vec<(String, Option<String>)>, _>>()?;

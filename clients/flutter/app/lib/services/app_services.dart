@@ -58,6 +58,7 @@ import '../sources/library_source_manager.dart';
 import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
 import '../sync/handoff.dart';
+import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
 import '../twitch/live_notifications.dart';
 import '../twitch/twitch_archive.dart';
@@ -129,7 +130,14 @@ class AppServices extends ChangeNotifier {
     UiSounds? uiSounds,
     Notifier? notifier,
     SystemTransparency? systemTransparency,
+    UiSettingsReplica? uiSettings,
   }) : haptics = haptics ?? Haptics.instance,
+       // SYNC-021: interface settings on the profile's other devices.
+       uiSettings =
+           uiSettings ??
+           (library is RustLibrary
+               ? CoreUiSettingsReplica(library.core, sync.events)
+               : const NoUiSettingsReplica()),
        systemTransparency = systemTransparency ?? SystemTransparency(),
        uiSounds = uiSounds ?? UiSounds.instance,
        _notifierOverride = notifier,
@@ -748,6 +756,72 @@ class AppServices extends ChangeNotifier {
   Future<String?> _activeSyncId() async =>
       (await profiles?.activeProfile())?.syncId;
 
+  /// The family's values of the interface settings of the active profile
+  /// (SYNC-021): a change here goes to the profile's other devices, theirs
+  /// are applied here without a restart.
+  final UiSettingsReplica uiSettings;
+  StreamSubscription<void>? _uiSettingsSub;
+
+  /// Profile whose interface settings sync (`profiles.sync_id`).
+  Future<String> _uiSettingsProfile() async =>
+      await _activeSyncId() ?? 'default';
+
+  /// Sends a change of an interface setting ([uiSyncedSettingKeys]) to the
+  /// profile's other devices; [value] is the stored preference text.
+  void _recordUiSetting(String key, String? value) {
+    unawaited(() async {
+      try {
+        await uiSettings.record(await _uiSettingsProfile(), key, value);
+      } catch (e) {
+        debugPrint('Interface setting not synced: $e');
+      }
+    }());
+  }
+
+  /// Applies the family's values of the active profile's interface
+  /// settings that differ from this device's (SYNC-021): after a sync
+  /// round, on a profile switch. The views follow the notifiers at once.
+  Future<void> applySyncedSettings() async {
+    final Map<String, String?> values;
+    try {
+      values = await uiSettings.read(await _uiSettingsProfile());
+    } catch (e) {
+      debugPrint('Interface settings of the family not read: $e');
+      return;
+    }
+    for (final MapEntry(:key, :value) in values.entries) {
+      if (!uiSyncedSettingKeys.contains(key)) continue;
+      if (await preferences.read(key) == value) continue;
+      await preferences.write(key, value);
+      await _applyUiSetting(key, value);
+    }
+  }
+
+  Future<void> _applyUiSetting(String key, String? value) async {
+    switch (key) {
+      case Preferences.locale:
+        locale.value = parseLocaleTag(value);
+        await _syncMetadataLanguage();
+      case Preferences.metadataLanguage:
+        metadataLanguage.value = _metadataLanguage(value);
+        await _syncMetadataLanguage();
+      case Preferences.hideSpoilers:
+        hideSpoilers.value = value == 'true';
+      case Preferences.dimWatched:
+        dimWatched.value = value != 'false';
+      case Preferences.watchedLast:
+        watchedLast.value = value == 'true';
+      case Preferences.showTwitch:
+        showTwitch.value = value == 'true';
+      case Preferences.twitchChatPauseAnimations:
+        twitchChatPauseAnimations.value = value == 'true';
+      case Preferences.continuousPlayback:
+        continuousPlayback.value = value != 'false';
+      case Preferences.takeoverPause:
+        handoff.pauseOnTakeover.value = value != 'false';
+    }
+  }
+
   /// Hide Spoilers (UI-010): the Show page blurs overviews and stills of
   /// episodes not started yet. Off by default; toggled in Settings.
   final ValueNotifier<bool> hideSpoilers = ValueNotifier(false);
@@ -1195,6 +1269,10 @@ class AppServices extends ChangeNotifier {
     } catch (e) {
       debugPrint('Profiles not loaded: $e');
     }
+    // SYNC-021: the profile's interface settings changed on another device.
+    _uiSettingsSub ??= uiSettings.changes.listen(
+      (_) => unawaited(applySyncedSettings()),
+    );
     profileControl
       ..onSwitched = _onProfileSwitched
       ..addListener(notifyListeners)
@@ -1614,15 +1692,15 @@ class AppServices extends ChangeNotifier {
       Preferences.metadataLanguage,
       metadataLanguage.value,
     );
+    _recordUiSetting(Preferences.metadataLanguage, metadataLanguage.value);
   }
 
   Future<void> setLocale(Locale? value) async {
     locale.value = value;
     await _syncMetadataLanguage();
-    await preferences.write(
-      Preferences.locale,
-      value == null ? null : localeTag(value),
-    );
+    final tag = value == null ? null : localeTag(value);
+    await preferences.write(Preferences.locale, tag);
+    _recordUiSetting(Preferences.locale, tag);
   }
 
   Future<void> setSubtitleSettings(SubtitleSettings value) async {
@@ -1661,11 +1739,13 @@ class AppServices extends ChangeNotifier {
   Future<void> setPauseOnTakeover(bool value) async {
     handoff.pauseOnTakeover.value = value;
     await preferences.write(Preferences.takeoverPause, value ? null : 'false');
+    _recordUiSetting(Preferences.takeoverPause, value ? null : 'false');
   }
 
   Future<void> setShowTwitch(bool value) async {
     showTwitch.value = value;
     await preferences.write(Preferences.showTwitch, value ? 'true' : null);
+    _recordUiSetting(Preferences.showTwitch, value ? 'true' : null);
   }
 
   Future<void> setTwitchChatPauseAnimations(bool value) async {
@@ -1674,6 +1754,7 @@ class AppServices extends ChangeNotifier {
       Preferences.twitchChatPauseAnimations,
       value ? 'true' : null,
     );
+    _recordUiSetting(Preferences.twitchChatPauseAnimations, value ? 'true' : null);
   }
 
   /// Reads the open «Дополнительно» groups. The old single switch
@@ -1734,18 +1815,21 @@ class AppServices extends ChangeNotifier {
   Future<void> setHideSpoilers(bool value) async {
     hideSpoilers.value = value;
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
+    _recordUiSetting(Preferences.hideSpoilers, value ? 'true' : null);
   }
 
   /// «Приглушать просмотренное» (UI-068); the cards change at once.
   Future<void> setDimWatched(bool value) async {
     dimWatched.value = value;
     await preferences.write(Preferences.dimWatched, value ? null : 'false');
+    _recordUiSetting(Preferences.dimWatched, value ? null : 'false');
   }
 
   /// «Просмотренное в конце списка» (UI-069); open lists re-sort at once.
   Future<void> setWatchedLast(bool value) async {
     watchedLast.value = value;
     await preferences.write(Preferences.watchedLast, value ? 'true' : null);
+    _recordUiSetting(Preferences.watchedLast, value ? 'true' : null);
   }
 
   Future<void> setSshRsaKeys(bool value) async {
@@ -1779,6 +1863,7 @@ class AppServices extends ChangeNotifier {
       Preferences.continuousPlayback,
       value ? null : 'false',
     );
+    _recordUiSetting(Preferences.continuousPlayback, value ? null : 'false');
   }
 
   /// «Тактильная отдача» (UI-062). The switch row plays its own click
@@ -2098,6 +2183,8 @@ class AppServices extends ChangeNotifier {
   /// avatar, and the sources it sees (a folder white list hides others).
   Future<void> _onProfileSwitched(LibraryProfile active) async {
     profile.value = LocalProfile.fromCore(active);
+    // SYNC-021: the interface settings the new profile has in the family.
+    await applySyncedSettings();
     try {
       await refreshSources();
     } catch (e) {
@@ -2155,6 +2242,7 @@ class AppServices extends ChangeNotifier {
   void dispose() {
     serverFamily?.dispose();
     unawaited(_syncSub?.cancel());
+    unawaited(_uiSettingsSub?.cancel());
     unawaited(_recognitionSub?.cancel());
     recognitionStatus.dispose();
     handoff.dispose();
