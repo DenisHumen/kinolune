@@ -1447,6 +1447,10 @@
       }
     }
   },
+  "detailRecognizedByFrames": "Recognised by its frames (trace.moe)",
+  "@detailRecognizedByFrames": {
+    "description": "Detail page: the title was recognised by its frames through trace.moe (META-042)."
+  },
   "detailResumeAt": "Resume {time}",
   "@detailResumeAt": {
     "description": "Play button with the saved position, e.g. Resume 41:07.",
@@ -2732,6 +2736,26 @@
         "type": "String"
       }
     }
+  },
+  "frameSearchNoticeBody": "To recognise anime that was not found by its name, Kinolune will send a few frames of the file (up to 10 per episode) to trace.moe, a third-party service. No file name or other data is sent, and trace.moe does not keep the frames.",
+  "@frameSearchNoticeBody": {
+    "description": "Home card: what is sent to trace.moe to recognise anime (META-042)."
+  },
+  "frameSearchNoticeOk": "Got it",
+  "@frameSearchNoticeOk": {
+    "description": "Home card button: accept, frames may be sent (META-042)."
+  },
+  "frameSearchNoticeTitle": "Recognising anime by its frames",
+  "@frameSearchNoticeTitle": {
+    "description": "Home card title: one-time notice before the first frames go to trace.moe (META-042)."
+  },
+  "frameSearchNoticeTurnOff": "Turn off",
+  "@frameSearchNoticeTurnOff": {
+    "description": "Home card button: turn frame recognition off (META-042)."
+  },
+  "frameSearchNoticeWhere": "You can turn it off at any time: Settings → Library & sources → Metadata → «Recognise anime by its frames».",
+  "@frameSearchNoticeWhere": {
+    "description": "Home card: where the switch is in Settings (META-042)."
   },
   "healthAddSource": "Add",
   "@healthAddSource": {
