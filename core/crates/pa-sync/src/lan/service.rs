@@ -199,6 +199,57 @@ pub struct NearbyFamily {
     pub family_id: String,
     /// Names of its visible devices, sorted.
     pub devices: Vec<String>,
+    /// How many of this device's network sources a lone device of this
+    /// family has too (BUG-072): compared by [`source_mark`] only.
+    pub shared_sources: usize,
+}
+
+/// TXT key of a lone device's source marks (BUG-072): [`source_mark`]s,
+/// comma-separated.
+pub const TXT_SOURCES: &str = "src";
+
+/// At most this many marks go into the TXT record.
+pub const MAX_SOURCE_MARKS: usize = 16;
+
+/// The mark of a network source (BUG-072, ADR NNNN): 8 hex digits of
+/// SHA-256 over its normalized address (`scheme://host[:port]/path`,
+/// without credentials, query or fragment, scheme and host lowercased).
+/// Two devices that added the same share show the same mark; the address
+/// itself never leaves the device. `None` for local folders (their paths
+/// differ between devices and say more about the user) and junk.
+#[must_use]
+pub fn source_mark(address: &str) -> Option<String> {
+    use sha2::{Digest as _, Sha256};
+    let address = address.trim();
+    let (scheme, rest) = address.split_once("://")?;
+    if scheme.is_empty()
+        || !scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+    {
+        return None;
+    }
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    if host.is_empty() {
+        return None;
+    }
+    let path = path.trim_end_matches('/');
+    let normalized = format!(
+        "{}://{}/{path}",
+        scheme.to_ascii_lowercase(),
+        host.to_ascii_lowercase()
+    );
+    let digest = Sha256::new()
+        .chain_update(b"kinolune-source-mark-v1\0")
+        .chain_update(normalized.as_bytes())
+        .finalize();
+    Some(digest[..4].iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn valid_mark(mark: &str) -> bool {
+    mark.len() == 8 && mark.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// This new device's open request to join a family (SYNC-015): show
@@ -472,6 +523,8 @@ struct State {
     /// While unpaired: this device offers itself as a family to join
     /// (SYNC-015).
     solo: Option<Registration>,
+    /// Marks of this device's network sources (BUG-072), sorted.
+    source_marks: Vec<String>,
 }
 
 struct Mdns {
@@ -827,6 +880,14 @@ impl SyncService {
     /// seconds while the offer is on screen.
     pub fn families_nearby(&self) -> Vec<NearbyFamily> {
         self.inner.families_nearby()
+    }
+
+    /// The addresses of this device's sources (BUG-072): their
+    /// [`source_mark`]s go into the lone device's offer on mDNS, so another
+    /// lone device with the same source can say so. Local folders are
+    /// skipped; at most [`MAX_SOURCE_MARKS`]. Re-announces only on change.
+    pub fn set_source_marks(&self, addresses: &[String]) {
+        Inner::set_source_marks(&self.inner, addresses);
     }
 
     /// Asks to join `family_id` (one of [`families_nearby`](Self::families_nearby))
@@ -2164,7 +2225,7 @@ impl Inner {
         if state.solo.is_some() || Self::paired(&state) {
             return;
         }
-        let txt = vec![
+        let mut txt = vec![
             ("txtvers".into(), "1".into()),
             ("id".into(), self.identity.device_id().to_owned()),
             ("name".into(), self.config.name.clone()),
@@ -2174,6 +2235,9 @@ impl Inner {
             ),
             (TXT_FAMILY.into(), self.own_family_id(&state)),
         ];
+        if !state.source_marks.is_empty() {
+            txt.push((TXT_SOURCES.into(), state.source_marks.join(",")));
+        }
         let a = Announcement {
             kind: ServiceKind::Pairing,
             instance: tagged_instance(&self.config.name, self.identity.device_id(), "f"),
@@ -2206,14 +2270,34 @@ impl Inner {
             .unwrap_or_default();
     }
 
+    fn set_source_marks(self: &Arc<Self>, addresses: &[String]) {
+        let mut marks: Vec<String> = addresses.iter().filter_map(|a| source_mark(a)).collect();
+        marks.sort();
+        marks.dedup();
+        marks.truncate(MAX_SOURCE_MARKS);
+        let reannounce = {
+            let mut state = lock(&self.state);
+            if state.source_marks == marks {
+                return;
+            }
+            state.source_marks = marks;
+            // The offer carries the marks: announce it again.
+            state.solo.take().is_some()
+        };
+        if reannounce {
+            self.announce_solo();
+        }
+    }
+
     fn families_nearby(&self) -> Vec<NearbyFamily> {
-        let own = {
+        let (own, own_marks) = {
             let state = lock(&self.state);
             if Self::paired(&state) {
                 return Vec::new();
             }
-            Some(self.own_family_id(&state))
+            (Some(self.own_family_id(&state)), state.source_marks.clone())
         };
+        let mut shared: BTreeMap<String, usize> = BTreeMap::new();
         let Some(mdns) = self.mdns() else {
             return Vec::new();
         };
@@ -2239,6 +2323,14 @@ impl Inner {
                 .txt
                 .get("name")
                 .map_or_else(|| s.instance.clone(), str::to_owned);
+            let same = s.txt.get(TXT_SOURCES).map_or(0, |marks| {
+                marks
+                    .split(',')
+                    .filter(|m| valid_mark(m) && own_marks.iter().any(|o| o == m))
+                    .count()
+            });
+            let best = shared.entry(family.to_owned()).or_default();
+            *best = (*best).max(same);
             let names = families.entry(family.to_owned()).or_default();
             if !names.contains(&name) {
                 names.push(name);
@@ -2259,7 +2351,12 @@ impl Inner {
             .into_iter()
             .map(|(family_id, mut devices)| {
                 devices.sort();
-                NearbyFamily { family_id, devices }
+                let shared_sources = shared.get(&family_id).copied().unwrap_or_default();
+                NearbyFamily {
+                    family_id,
+                    devices,
+                    shared_sources,
+                }
             })
             .collect();
         out.sort_by_key(|a| std::cmp::Reverse(a.devices.len()));
@@ -2998,5 +3095,36 @@ fn watch_visible(
         if changed {
             inner.emit(&ServiceEvent::DevicesChanged);
         }
+    }
+}
+
+#[cfg(test)]
+mod source_mark_tests {
+    use super::{source_mark, valid_mark};
+
+    #[test]
+    fn same_share_same_mark_without_credentials_or_case() {
+        let a = source_mark("smb://NAS.local/Movies/").unwrap();
+        assert!(valid_mark(&a));
+        assert_eq!(
+            source_mark("SMB://user:secret@nas.local/Movies"),
+            Some(a.clone())
+        );
+        assert_eq!(
+            source_mark(" smb://nas.local/Movies?x=1#f "),
+            Some(a.clone())
+        );
+        assert_ne!(source_mark("smb://nas.local/Music"), Some(a.clone()));
+        assert_ne!(source_mark("smb://nas.local/movies"), Some(a));
+    }
+
+    #[test]
+    fn local_folders_and_junk_have_no_mark() {
+        assert_eq!(source_mark("/home/me/Movies"), None);
+        assert_eq!(source_mark("C:\\Movies"), None);
+        assert_eq!(source_mark("smb:///share"), None);
+        assert_eq!(source_mark("://host/x"), None);
+        assert!(!valid_mark("ABCDEF12"));
+        assert!(!valid_mark("abc"));
     }
 }
