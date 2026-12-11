@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 //
-// App releases on GitHub (PKG-018, ADR-0088): the public releases API of the
-// repository, read straight from the device. The request carries no
-// identifiers: no account, no token, no device or install id, no app
-// version — only the generic User-Agent GitHub requires.
+// App releases (PKG-018, ADR-0088, SITE-004): the signed `releases.json` of
+// the update channel on GitHub Pages, verified in the core, and the public
+// releases API of the repository on GitHub for the changelog (and as the
+// source while a channel has no manifest yet). Read straight from the
+// device; the requests carry no identifiers: no account, no token, no
+// device or install id, no app version — only a generic User-Agent.
 
 import 'dart:async';
 import 'dart:convert';
@@ -206,6 +208,210 @@ class GitHubReleaseSource implements ReleaseSource {
       for (final e in json)
         if (e is Map<String, dynamic>) ?AppRelease.fromGitHub(e),
     ];
+  }
+
+  /// The release tagged [tag] (`GET …/releases/tags/<tag>`), for its
+  /// notes; null when GitHub does not answer or the tag is not an app
+  /// release.
+  Future<AppRelease?> release(String tag) async {
+    try {
+      final body = await http.getBytes(
+        api.replace(path: '${api.path}/tags/${Uri.encodeComponent(tag)}'),
+        accept: 'application/vnd.github+json', // l10n-ignore
+        maxBytes: 1 << 20,
+      );
+      final json = jsonDecode(utf8.decode(body));
+      if (json is! Map<String, dynamic>) return null;
+      final r = AppRelease.fromGitHub(json);
+      return r?.tag == tag ? r : null;
+    } on UpdateNetworkException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+/// A file of a release, as the signed `releases.json` lists it.
+class ManifestAsset {
+  const ManifestAsset({
+    required this.name,
+    required this.url,
+    required this.size,
+    required this.sha256,
+  });
+
+  final String name;
+  final Uri url;
+  final int size;
+
+  /// Lowercase hex SHA-256.
+  final String sha256;
+}
+
+/// The newest release of a channel from a `releases.json` whose minisign
+/// signature, format and channel the core checked (SITE-004, ADR-0207:
+/// `pa_update::manifest::verify_manifest`). Only the core makes these.
+class VerifiedManifest {
+  const VerifiedManifest({
+    required this.version,
+    required this.tag,
+    required this.prerelease,
+    required this.page,
+    required this.assets,
+    this.issuedAt,
+  });
+
+  final String version;
+  final String tag;
+  final bool prerelease;
+
+  /// The release page.
+  final Uri page;
+  final List<ManifestAsset> assets;
+  final DateTime? issuedAt;
+}
+
+/// Why the channel's manifest was not used.
+enum ManifestProblem {
+  /// No answer (offline, DNS, TLS, timeout) or an HTTP error.
+  offline,
+
+  /// The channel has no manifest yet (HTTP 404: no release since
+  /// SITE-004 on this channel).
+  notPublished,
+
+  /// Published but refused: unsigned, signed with another key, malformed,
+  /// a newer schema, or a pre-release on the stable channel.
+  refused,
+}
+
+/// The channel's manifest cannot be used.
+class ManifestUnavailable implements Exception {
+  const ManifestUnavailable(this.problem, this.code, this.message);
+
+  final ManifestProblem problem;
+
+  /// The core's code (`offline`, `not_published`, `bad_signature`, …).
+  final String code;
+  final String message;
+
+  @override
+  String toString() => 'ManifestUnavailable($code): $message';
+}
+
+/// Reads and verifies the signed manifest of a channel; throws
+/// [ManifestUnavailable].
+typedef ManifestFetch = Future<VerifiedManifest> Function(UpdateChannel ch);
+
+/// Where a status line goes (`UpdateLog` of the controller).
+typedef ReleaseLog = void Function(String level, String message);
+
+/// Releases from the signed `releases.json` of the channel on GitHub Pages
+/// (SITE-004, ADR-0207): the newest release the release key
+/// signed, checked in the core before anything here reads it.
+///
+/// - Offline or an HTTP error: [UpdateNetworkException], as before.
+/// - Not published yet (404, the channel had no release since SITE-004):
+///   [fallback], the GitHub releases API. Safe because it only names a
+///   release: the download is installed only if the release key signed its
+///   `SHA256SUMS`, exactly as before.
+/// - Refused (unsigned, wrong key, malformed, wrong channel): no update and
+///   a warning in the log. Never the fallback: a broken signature is what
+///   tampering looks like.
+///
+/// The changelog is not part of the signed manifest: [notes] fetches it
+/// for the found release (display only, best effort, once per tag).
+class SignedManifestSource implements ReleaseSource {
+  SignedManifestSource({
+    required this.fetch,
+    required this.channel,
+    this.fallback,
+    this.notes,
+    this.log,
+  });
+
+  final ManifestFetch fetch;
+
+  /// The channel checks follow (`UpdateController.channel`).
+  final UpdateChannel Function() channel;
+  final ReleaseSource? fallback;
+  final Future<AppRelease?> Function(String tag)? notes;
+  final ReleaseLog? log;
+
+  final Map<String, AppRelease> _notes = {};
+
+  @override
+  Future<List<AppRelease>> releases() async {
+    final VerifiedManifest m;
+    try {
+      m = await fetch(channel());
+    } on ManifestUnavailable catch (e) {
+      switch (e.problem) {
+        case ManifestProblem.offline:
+          throw UpdateNetworkException('manifest: ${e.message}');
+        case ManifestProblem.notPublished:
+          final f = fallback;
+          final then = f == null
+              ? 'no update' // l10n-ignore
+              : 'asking the GitHub API'; // l10n-ignore
+          log?.call('info', 'No signed manifest yet; $then'); // l10n-ignore
+          return f == null ? const [] : f.releases();
+        case ManifestProblem.refused:
+          log?.call(
+            'warn',
+            'Signed manifest refused (${e.code}): ${e.message}', // l10n-ignore
+          );
+          return const [];
+      }
+    }
+    final r = await _release(m);
+    if (r == null) {
+      log?.call(
+        'warn',
+        'Signed manifest is no app release: ${m.tag}', // l10n-ignore
+      );
+      return const [];
+    }
+    return [r];
+  }
+
+  Future<AppRelease?> _release(VerifiedManifest m) async {
+    final version = AppVersion.tryParse(m.version);
+    if (version == null || m.tag != '$kAppTagPrefix${m.version}') return null;
+    final assets = [
+      for (final a in m.assets)
+        ReleaseAsset(name: a.name, url: a.url, size: a.size),
+    ];
+    // SHA256SUMS and its signature are release files next to the others
+    // (the manifest describes everything else): the download is checked
+    // against them as before.
+    if (m.assets.isNotEmpty) {
+      final dir = m.assets.first.url;
+      for (final name in const ['SHA256SUMS', 'SHA256SUMS.minisig']) {
+        assets.add(ReleaseAsset(name: name, url: dir.resolve(name)));
+      }
+    }
+    var gh = _notes[m.tag];
+    if (gh == null && notes != null) {
+      try {
+        gh = await notes!(m.tag);
+      } on Exception {
+        gh = null;
+      }
+      // Kept once found; a miss (offline, rate limit) is asked again.
+      if (gh != null) _notes[m.tag] = gh;
+    }
+    return AppRelease(
+      tag: m.tag,
+      version: version,
+      prerelease: m.prerelease || version.isPrerelease,
+      notes: gh?.notes ?? '',
+      page: m.page,
+      assets: assets,
+      title: gh?.title,
+      publishedAt: gh?.publishedAt ?? m.issuedAt,
+    );
   }
 }
 
