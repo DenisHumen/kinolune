@@ -108,16 +108,25 @@ final class ProfileUITests: XCTestCase {
         waitForFocus(app.tabBars.buttons["Search"])
         // Select makes Search the shown section, then back to Settings.
         XCUIRemote.shared.press(.select)
-        // Search may take the focus into its own screen (the search field):
-        // Menu brings it back to the tab bar, then right reaches Settings.
-        let searchTab = app.tabBars.buttons["Search"]
-        for _ in 0 ..< 6 where !settingsTab.hasFocus {
-            Thread.sleep(forTimeInterval: 1)
-            XCUIRemote.shared.press(searchTab.hasFocus ? .right : .menu)
-        }
-        waitForFocus(settingsTab)
+        // Search may take the focus into its own screen (its keyboard). Up
+        // brings it back to the tab bar; Menu is not used here, as Menu on
+        // the tab bar sends the app to the background.
+        focusSettingsTab(in: app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.otherElements["settings-locked"].waitForExistence(timeout: 10))
+    }
+
+    /// Moves the focus to the Settings tab, the last one: up until the tab
+    /// bar has the focus, then right. Each press is given time to land.
+    private func focusSettingsTab(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let settingsTab = app.tabBars.buttons["Settings"]
+        let focusedTab = app.tabBars.buttons.matching(NSPredicate(format: "hasFocus == true"))
+        for _ in 0 ..< 12 {
+            Thread.sleep(forTimeInterval: 0.8)
+            if settingsTab.hasFocus { return }
+            XCUIRemote.shared.press(focusedTab.count > 0 ? .right : .up)
+        }
+        waitForFocus(settingsTab, file: file, line: line)
     }
 
     /// Waits up to 5 s for [element] to take the focus.
