@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: MPL-2.0
+//
+// UI-054: online trailers in the desktop web view (WebView2, WebKitGTK of
+// TWI-029) instead of the browser; none without the runtime; WebKitGTK's
+// one native view taken in turns by the banner and the full screen.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kinolune/integration/library.dart' show Trailer, TrailerSource;
+import 'package:kinolune/screens/twitch/twitch_embed_screen.dart'
+    show TwitchEmbedSurface, TwitchEmbedSurfaceFactory;
+import 'package:kinolune/trailers/trailer_platform.dart';
+import 'package:kinolune/twitch/twitch_embed.dart' show TwitchEmbedEngine;
+import 'package:material_ui/material_ui.dart';
+import 'package:pa_player/pa_player.dart' show PlayerEngine;
+
+const _youtube = Trailer(
+  source: TrailerSource.youtube,
+  url: 'https://www.youtube.com/watch?v=abcdefghijk',
+  videoKey: 'abcdefghijk',
+  name: 'Official Trailer',
+  language: 'en',
+);
+
+class _View implements TwitchEmbedSurface {
+  _View(this.html, this.onMessage);
+  final String html;
+  final void Function(String) onMessage;
+  final scripts = <String>[];
+  var disposed = false;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+
+  @override
+  Future<void> runJavaScript(String script) async => scripts.add(script);
+
+  @override
+  void dispose() => disposed = true;
+}
+
+(TwitchEmbedSurfaceFactory, List<_View>) _factory() {
+  final made = <_View>[];
+  TwitchEmbedSurface make({
+    required String html,
+    required Uri baseUrl,
+    required void Function(String message) onMessage,
+    required void Function(Uri url) onExternalLink,
+    void Function(bool fullscreen)? onFullscreen,
+    VoidCallback? onBack,
+  }) {
+    final v = _View(html, onMessage);
+    made.add(v);
+    return v;
+  }
+
+  return (make, made);
+}
+
+PlayerEngine _noEngine({bool video = true}) => throw UnimplementedError();
+
+void main() {
+  tearDown(() {
+    TrailerPlatform.desktopWeb = null;
+    TrailerPlatform.desktopWebExclusive = false;
+  });
+
+  test(
+    'the runtime decides: WebKitGTK found, missing, not a desktop',
+    () async {
+      await registerDesktopTrailerEmbed(
+        engine: TwitchEmbedEngine.webKitGtk,
+        available: (_) async => true,
+      );
+      expect(TrailerPlatform.desktopWeb, isNotNull);
+      expect(TrailerPlatform.desktopWebExclusive, isTrue);
+      expect(TrailerPlatform().webEmbed, isTrue);
+
+      await registerDesktopTrailerEmbed(
+        engine: TwitchEmbedEngine.webView2,
+        available: (_) async => false,
+      );
+      expect(TrailerPlatform.desktopWeb, isNull);
+
+      await registerDesktopTrailerEmbed(
+        engine: TwitchEmbedEngine.webView2,
+        available: (_) async => throw StateError('no registry'),
+      );
+      expect(TrailerPlatform.desktopWeb, isNull);
+
+      await registerDesktopTrailerEmbed(
+        engine: TwitchEmbedEngine.webviewFlutter,
+        available: (_) async => true,
+      );
+      expect(TrailerPlatform.desktopWeb, isNull);
+    },
+  );
+
+  test('an online trailer gets the desktop web view with the embed page', () {
+    final (factory, made) = _factory();
+    TrailerPlatform.desktopWeb = factory;
+    final s = TrailerPlatform().surface(
+      _youtube,
+      muted: true,
+      loop: true,
+      engines: _noEngine,
+    );
+    expect(s, isA<DesktopWebTrailerSurface>());
+    expect(made.single.html, contains('youtube-nocookie.com'));
+    expect(made.single.html, contains('"key":"abcdefghijk"'));
+    // The TWI-029 views name their channel KinoluneEmbed.
+    expect(made.single.html, contains('KinoluneEmbed.postMessage'));
+    s!.dispose();
+  });
+
+  test('without a runtime no online trailer is offered', () {
+    TrailerPlatform.desktopWeb = null;
+    final p = TrailerPlatform();
+    // The test host is a desktop without webview_flutter.
+    expect(p.webEmbed, isFalse);
+    expect(
+      p.surface(_youtube, muted: true, loop: true, engines: _noEngine),
+      isNull,
+    );
+  });
+
+  test('page events: playing shows, error fails', () {
+    final (factory, made) = _factory();
+    final s = DesktopWebTrailerSurface('<p>', factory);
+    made.single.onMessage('ready');
+    expect(s.showing.value, isFalse);
+    made.single.onMessage('playing');
+    expect(s.showing.value, isTrue);
+    made.single.onMessage('error');
+    expect(s.failed.value, isTrue);
+    expect(s.showing.value, isFalse);
+    s.dispose();
+  });
+
+  test('WebKitGTK: banner, then full screen, then the banner again', () async {
+    final (factory, made) = _factory();
+    final banner = DesktopWebTrailerSurface('banner', factory, exclusive: true);
+    expect(DesktopWebTrailerSurface.owner, same(banner));
+    final full = DesktopWebTrailerSurface('full', factory, exclusive: true);
+    expect(DesktopWebTrailerSurface.owner, same(full));
+    // The banner let go without closing the view the full screen reuses.
+    expect(made[0].disposed, isFalse);
+    await full.play();
+    expect(made[1].scripts.last, contains('kinolune.play'));
+
+    // Back on the page: the banner takes the view again before the full
+    // screen's route is gone; the full screen then closes nothing.
+    await banner.play();
+    expect(DesktopWebTrailerSurface.owner, same(banner));
+    expect(made, hasLength(3));
+    expect(made[2].html, 'banner');
+    await full.dispose();
+    expect(made[1].disposed, isFalse);
+    expect(made[2].disposed, isFalse);
+
+    await banner.dispose();
+    expect(made[2].disposed, isTrue);
+    expect(DesktopWebTrailerSurface.owner, isNull);
+  });
+
+  test('WebView2: each surface keeps its own view', () async {
+    final (factory, made) = _factory();
+    final banner = DesktopWebTrailerSurface('banner', factory);
+    final full = DesktopWebTrailerSurface('full', factory);
+    await banner.play();
+    expect(made, hasLength(2));
+    await full.dispose();
+    expect(made[1].disposed, isTrue);
+    expect(made[0].disposed, isFalse);
+    await banner.dispose();
+    expect(made[0].disposed, isTrue);
+  });
+}

@@ -73,6 +73,7 @@ import 'sync/device_info.dart';
 import 'sync/device_sync.dart';
 import 'sync/sync_pace.dart';
 import 'trakt/trakt_link.dart';
+import 'trailers/trailer_platform.dart' show registerDesktopTrailerEmbed;
 import 'twitch/core_chat_replay.dart';
 import 'twitch/core_live_source.dart';
 import 'twitch/core_twitch_backend.dart';
@@ -588,6 +589,9 @@ Future<void> main(List<String> args) async {
     // demo's channels are made up: it keeps "Open on Twitch"). Windows and
     // Linux check their runtime first; startup does not wait for it.
     unawaited(registerTwitchEmbed(services.twitch));
+    // UI-054: online trailers play in the same web view on Windows and
+    // Linux once its runtime is found.
+    unawaited(registerDesktopTrailerEmbed());
     // BUG-065: whether WebKitGTK can decode H.264 (a directory listing,
     // looked up once) is known before the first clip.
     warmUpWebKitCodecs();

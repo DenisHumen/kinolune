@@ -41,6 +41,8 @@ import '../services/app_services.dart';
 import '../sources/jellyfin_link.dart';
 import '../trailers/trailer_controller.dart'
     show findTrailer, openTrailerFullScreen;
+import '../trailers/trailer_platform.dart'
+    show TrailerPlatform, trailerPlayableHere;
 import '../trailers/trailer_settings.dart';
 import '../trakt/trakt_link.dart';
 import '../widgets/artwork.dart';
@@ -342,7 +344,9 @@ Future<void> _playTrailer(
     searching?.close();
   }
   if (!context.mounted) return;
-  if (trailer == null) {
+  // UI-054: an online video without a web view here is no trailer.
+  if (trailer == null ||
+      !trailerPlayableHere(trailer, TrailerPlatform.instance)) {
     messenger?.showSnackBar(SnackBar(content: Text(l.libraryMenuNoTrailer)));
     return;
   }
