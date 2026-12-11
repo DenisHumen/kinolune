@@ -71,6 +71,7 @@ export 'src/rust/api/twitch_chat_replay.dart';
 export 'src/rust/api/twitch_live.dart';
 export 'src/rust/api/twitch_play.dart';
 export 'src/rust/api/twitch_sources.dart';
+export 'src/rust/api/ui_settings.dart';
 export 'src/rust/api/version.dart';
 export 'src/rust/api/watch_marks.dart';
 export 'src/rust/frb_generated.dart' show RustLib;

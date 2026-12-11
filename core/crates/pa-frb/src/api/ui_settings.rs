@@ -23,7 +23,7 @@ pub struct CoreUiSetting {
 /// The preference keys that sync between the devices of a profile (the
 /// app keeps the same list).
 #[frb(sync)]
-pub fn ui_synced_setting_keys() -> Vec<String> {
+pub fn core_ui_setting_keys() -> Vec<String> {
     pa_catalog::pa_sync::ui_settings::KEYS
         .iter()
         .map(|k| (*k).to_owned())
