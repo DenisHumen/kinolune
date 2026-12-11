@@ -62,6 +62,7 @@ import 'api/twitch_auth_sync.dart';
 import 'api/twitch_chat.dart';
 import 'api/twitch_chat_replay.dart';
 import 'api/twitch_live.dart';
+import 'api/twitch_panels.dart';
 import 'api/twitch_play.dart';
 import 'api/twitch_sources.dart';
 import 'api/version.dart';
@@ -1044,6 +1045,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchAccount dco_decode_box_autoadd_core_twitch_account(dynamic raw);
 
   @protected
+  CoreTwitchChannelPanels dco_decode_box_autoadd_core_twitch_channel_panels(
+    dynamic raw,
+  );
+
+  @protected
   CoreTwitchNewClip dco_decode_box_autoadd_core_twitch_new_clip(dynamic raw);
 
   @protected
@@ -1890,6 +1896,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchCategoryPage dco_decode_core_twitch_category_page(dynamic raw);
 
   @protected
+  CoreTwitchChannelPanels dco_decode_core_twitch_channel_panels(dynamic raw);
+
+  @protected
   CoreTwitchChapter dco_decode_core_twitch_chapter(dynamic raw);
 
   @protected
@@ -1930,6 +1939,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchNewClip dco_decode_core_twitch_new_clip(dynamic raw);
+
+  @protected
+  CoreTwitchPanel dco_decode_core_twitch_panel(dynamic raw);
+
+  @protected
+  CoreTwitchPanelBlock dco_decode_core_twitch_panel_block(dynamic raw);
+
+  @protected
+  CoreTwitchPanelRun dco_decode_core_twitch_panel_run(dynamic raw);
 
   @protected
   CoreTwitchProgress dco_decode_core_twitch_progress(dynamic raw);
@@ -2421,6 +2439,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CoreTwitchFavorite> dco_decode_list_core_twitch_favorite(dynamic raw);
 
   @protected
+  List<CoreTwitchPanel> dco_decode_list_core_twitch_panel(dynamic raw);
+
+  @protected
+  List<CoreTwitchPanelBlock> dco_decode_list_core_twitch_panel_block(
+    dynamic raw,
+  );
+
+  @protected
+  List<CoreTwitchPanelRun> dco_decode_list_core_twitch_panel_run(dynamic raw);
+
+  @protected
   List<CoreTwitchProgress> dco_decode_list_core_twitch_progress(dynamic raw);
 
   @protected
@@ -2478,6 +2507,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<List<CorePlayPart>> dco_decode_list_list_core_play_part(dynamic raw);
+
+  @protected
+  List<List<CoreTwitchPanelRun>> dco_decode_list_list_core_twitch_panel_run(
+    dynamic raw,
+  );
 
   @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
@@ -2684,6 +2718,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchAccount? dco_decode_opt_box_autoadd_core_twitch_account(
     dynamic raw,
   );
+
+  @protected
+  CoreTwitchChannelPanels?
+  dco_decode_opt_box_autoadd_core_twitch_channel_panels(dynamic raw);
 
   @protected
   CoreTwitchNewClip? dco_decode_opt_box_autoadd_core_twitch_new_clip(
@@ -3803,6 +3841,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchChannelPanels sse_decode_box_autoadd_core_twitch_channel_panels(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreTwitchNewClip sse_decode_box_autoadd_core_twitch_new_clip(
     SseDeserializer deserializer,
   );
@@ -4841,6 +4884,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  CoreTwitchChannelPanels sse_decode_core_twitch_channel_panels(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CoreTwitchChapter sse_decode_core_twitch_chapter(
     SseDeserializer deserializer,
   );
@@ -4903,6 +4951,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchNewClip sse_decode_core_twitch_new_clip(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreTwitchPanel sse_decode_core_twitch_panel(SseDeserializer deserializer);
+
+  @protected
+  CoreTwitchPanelBlock sse_decode_core_twitch_panel_block(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreTwitchPanelRun sse_decode_core_twitch_panel_run(
     SseDeserializer deserializer,
   );
 
@@ -5616,6 +5677,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<CoreTwitchPanel> sse_decode_list_core_twitch_panel(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreTwitchPanelBlock> sse_decode_list_core_twitch_panel_block(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreTwitchPanelRun> sse_decode_list_core_twitch_panel_run(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CoreTwitchProgress> sse_decode_list_core_twitch_progress(
     SseDeserializer deserializer,
   );
@@ -5705,6 +5781,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<List<CorePlayPart>> sse_decode_list_list_core_play_part(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<List<CoreTwitchPanelRun>> sse_decode_list_list_core_twitch_panel_run(
     SseDeserializer deserializer,
   );
 
@@ -5973,6 +6054,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchAccount? sse_decode_opt_box_autoadd_core_twitch_account(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CoreTwitchChannelPanels?
+  sse_decode_opt_box_autoadd_core_twitch_channel_panels(
     SseDeserializer deserializer,
   );
 
@@ -7319,6 +7406,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_core_twitch_account(
     CoreTwitchAccount self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_core_twitch_channel_panels(
+    CoreTwitchChannelPanels self,
     SseSerializer serializer,
   );
 
@@ -8781,6 +8874,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_core_twitch_channel_panels(
+    CoreTwitchChannelPanels self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_core_twitch_chapter(
     CoreTwitchChapter self,
     SseSerializer serializer,
@@ -8861,6 +8960,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_twitch_new_clip(
     CoreTwitchNewClip self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_panel(
+    CoreTwitchPanel self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_panel_block(
+    CoreTwitchPanelBlock self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_panel_run(
+    CoreTwitchPanelRun self,
     SseSerializer serializer,
   );
 
@@ -9762,6 +9879,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_core_twitch_panel(
+    List<CoreTwitchPanel> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_twitch_panel_block(
+    List<CoreTwitchPanelBlock> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_twitch_panel_run(
+    List<CoreTwitchPanelRun> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_core_twitch_progress(
     List<CoreTwitchProgress> self,
     SseSerializer serializer,
@@ -9872,6 +10007,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_list_core_play_part(
     List<List<CorePlayPart>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_list_core_twitch_panel_run(
+    List<List<CoreTwitchPanelRun>> self,
     SseSerializer serializer,
   );
 
@@ -10202,6 +10343,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_core_twitch_account(
     CoreTwitchAccount? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_core_twitch_channel_panels(
+    CoreTwitchChannelPanels? self,
     SseSerializer serializer,
   );
 
