@@ -65,7 +65,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -123446839;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -588887759;
 
 // Section: executor
 
@@ -31890,6 +31890,47 @@ fn wire__crate__api__twitch_play__twitch_master_variants_impl(
         },
     )
 }
+fn wire__crate__api__app_update__update_latest_manifest_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "update_latest_manifest",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_release_key = <String>::sse_decode(&mut deserializer);
+            let api_beta = <bool>::sse_decode(&mut deserializer);
+            let api_url = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::app_update::UpdateManifestError>(
+                    (move || {
+                        let output_ok = crate::api::app_update::update_latest_manifest(
+                            api_release_key,
+                            api_beta,
+                            api_url,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__app_update__update_verify_artifact_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -36027,6 +36068,45 @@ impl SseDecode for crate::api::remote_access::CoreRelayPlay {
     }
 }
 
+impl SseDecode for crate::api::app_update::CoreReleaseAsset {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_size = <u64>::sse_decode(deserializer);
+        let mut var_sha256 = <String>::sse_decode(deserializer);
+        return crate::api::app_update::CoreReleaseAsset {
+            name: var_name,
+            url: var_url,
+            size: var_size,
+            sha256: var_sha256,
+        };
+    }
+}
+
+impl SseDecode for crate::api::app_update::CoreReleaseManifest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_version = <String>::sse_decode(deserializer);
+        let mut var_tag = <String>::sse_decode(deserializer);
+        let mut var_prerelease = <bool>::sse_decode(deserializer);
+        let mut var_channel = <String>::sse_decode(deserializer);
+        let mut var_issuedAt = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_assets =
+            <Vec<crate::api::app_update::CoreReleaseAsset>>::sse_decode(deserializer);
+        return crate::api::app_update::CoreReleaseManifest {
+            version: var_version,
+            tag: var_tag,
+            prerelease: var_prerelease,
+            channel: var_channel,
+            issued_at: var_issuedAt,
+            url: var_url,
+            assets: var_assets,
+        };
+    }
+}
+
 impl SseDecode for crate::api::sync::CoreRemoteInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -39754,6 +39834,20 @@ impl SseDecode for Vec<crate::api::twitch_archive::CoreRecordRule> {
     }
 }
 
+impl SseDecode for Vec<crate::api::app_update::CoreReleaseAsset> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::app_update::CoreReleaseAsset>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::sync::CoreRemotePlayback> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -41908,6 +42002,18 @@ impl SseDecode for u8 {
 impl SseDecode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
+}
+
+impl SseDecode for crate::api::app_update::UpdateManifestError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_code = <String>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::app_update::UpdateManifestError {
+            code: var_code,
+            message: var_message,
+        };
+    }
 }
 
 impl SseDecode for crate::api::app_update::UpdateVerified {
@@ -44337,7 +44443,13 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         625 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
         628 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
-        630 => wire__crate__api__app_update__update_verify_artifact_impl(
+        630 => wire__crate__api__app_update__update_latest_manifest_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        631 => wire__crate__api__app_update__update_verify_artifact_impl(
             port,
             ptr,
             rust_vec_len,
@@ -49245,6 +49357,55 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::remote_access::CoreRelayPlay>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app_update::CoreReleaseAsset {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.size.into_into_dart().into_dart(),
+            self.sha256.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app_update::CoreReleaseAsset
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app_update::CoreReleaseAsset>
+    for crate::api::app_update::CoreReleaseAsset
+{
+    fn into_into_dart(self) -> crate::api::app_update::CoreReleaseAsset {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app_update::CoreReleaseManifest {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.version.into_into_dart().into_dart(),
+            self.tag.into_into_dart().into_dart(),
+            self.prerelease.into_into_dart().into_dart(),
+            self.channel.into_into_dart().into_dart(),
+            self.issued_at.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.assets.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app_update::CoreReleaseManifest
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app_update::CoreReleaseManifest>
+    for crate::api::app_update::CoreReleaseManifest
+{
+    fn into_into_dart(self) -> crate::api::app_update::CoreReleaseManifest {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreRemoteInput {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -53342,6 +53503,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::remote_config::TwitchPlayer>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app_update::UpdateManifestError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.code.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app_update::UpdateManifestError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app_update::UpdateManifestError>
+    for crate::api::app_update::UpdateManifestError
+{
+    fn into_into_dart(self) -> crate::api::app_update::UpdateManifestError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::app_update::UpdateVerified {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -56215,6 +56397,29 @@ impl SseEncode for crate::api::remote_access::CoreRelayPlay {
     }
 }
 
+impl SseEncode for crate::api::app_update::CoreReleaseAsset {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <u64>::sse_encode(self.size, serializer);
+        <String>::sse_encode(self.sha256, serializer);
+    }
+}
+
+impl SseEncode for crate::api::app_update::CoreReleaseManifest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.version, serializer);
+        <String>::sse_encode(self.tag, serializer);
+        <bool>::sse_encode(self.prerelease, serializer);
+        <String>::sse_encode(self.channel, serializer);
+        <String>::sse_encode(self.issued_at, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <Vec<crate::api::app_update::CoreReleaseAsset>>::sse_encode(self.assets, serializer);
+    }
+}
+
 impl SseEncode for crate::api::sync::CoreRemoteInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -58822,6 +59027,16 @@ impl SseEncode for Vec<crate::api::twitch_archive::CoreRecordRule> {
     }
 }
 
+impl SseEncode for Vec<crate::api::app_update::CoreReleaseAsset> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::app_update::CoreReleaseAsset>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::sync::CoreRemotePlayback> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -60482,6 +60697,14 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::api::app_update::UpdateManifestError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.code, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
 }
 
 impl SseEncode for crate::api::app_update::UpdateVerified {
