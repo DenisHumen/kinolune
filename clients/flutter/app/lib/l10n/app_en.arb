@@ -10840,11 +10840,11 @@
   "@updatesAutoCheckEvery": {
     "description": "Switch of the scheduled update checks."
   },
-  "updatesAutoCheckEveryHint": "Five seconds after start, then every 6 hours: a plain request to api.github.com from this device, without an account or device identifiers. Off: only with the button.",
+  "updatesAutoCheckEveryHint": "Five seconds after start, then every 6 hours: a plain request for the signed release list to GitHub Pages and GitHub from this device, without an account or device identifiers. Off: only with the button.",
   "@updatesAutoCheckEveryHint": {
     "description": "Subtitle of the scheduled checks switch."
   },
-  "updatesAutoCheckHint": "A plain request to api.github.com, straight from this device, with no account or device identifiers. Off: only when you press the button.",
+  "updatesAutoCheckHint": "A plain request for the signed release list to GitHub Pages and GitHub, straight from this device, with no account or device identifiers. Off: only when you press the button.",
   "updatesAvailable": "Version {version} is available",
   "@updatesAvailable": {
     "placeholders": {

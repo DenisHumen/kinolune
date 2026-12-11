@@ -80,6 +80,65 @@ ArtifactVerifier coreArtifactVerifier({
       }
     };
 
+/// The signed channel manifest from the core (SITE-004, ADR-0207):
+/// `update_latest_manifest` downloads `releases.json` and its `.minisig`
+/// from GitHub Pages and returns it only if [releaseKey] signed it. Without
+/// a key nothing can be trusted: refused.
+ManifestFetch coreManifestFetch({required String? Function() releaseKey}) =>
+    (channel) async {
+      final key = releaseKey()?.trim();
+      if (key == null || key.isEmpty) {
+        throw const ManifestUnavailable(
+          ManifestProblem.refused,
+          'no_key',
+          'no release key to check the manifest with', // l10n-ignore
+        );
+      }
+      final core.CoreReleaseManifest m;
+      try {
+        m = await core.updateLatestManifest(
+          releaseKey: key,
+          beta: channel == UpdateChannel.beta,
+        );
+      } on core.UpdateManifestError catch (e) {
+        throw ManifestUnavailable(switch (e.code) {
+          'offline' || 'status' => ManifestProblem.offline,
+          'not_published' => ManifestProblem.notPublished,
+          _ => ManifestProblem.refused,
+        }, e.code, e.message);
+      }
+      final page = Uri.tryParse(m.url);
+      final assets = <ManifestAsset>[];
+      for (final a in m.assets) {
+        final url = Uri.tryParse(a.url);
+        if (url == null) continue;
+        assets.add(
+          ManifestAsset(
+            name: a.name,
+            url: url,
+            size: a.size.toInt(),
+            sha256: a.sha256,
+          ),
+        );
+      }
+      if (page == null || assets.length != m.assets.length) {
+        // The core checked every URL already; refuse rather than guess.
+        throw ManifestUnavailable(
+          ManifestProblem.refused,
+          'invalid',
+          'unparsable URL in ${m.tag}', // l10n-ignore
+        );
+      }
+      return VerifiedManifest(
+        version: m.version,
+        tag: m.tag,
+        prerelease: m.prerelease,
+        page: page,
+        assets: assets,
+        issuedAt: DateTime.tryParse(m.issuedAt),
+      );
+    };
+
 /// The version of this build: `KINOLUNE_VERSION` that the release workflow
 /// passes with `--build-name` (the platforms cannot always carry a
 /// pre-release: macOS bundles hold only numbers, so `0.1.0-alpha.3` would
@@ -174,25 +233,38 @@ Future<UpdateController?> openUpdates({
     final api = Uri.tryParse(kUpdatesApiOverride);
     final smokeDir = Platform.environment[kUpdateSmokeEnv];
     final smoke = smokeDir != null && smokeDir.isNotEmpty;
-    final controller = UpdateController(
+    final releaseKey = kUpdatesTestKey.isNotEmpty
+        ? () => kUpdatesTestKey
+        : config.releasePublicKey;
+    final log = updateLog(smokeDir: smokeDir);
+    final github = GitHubReleaseSource(
+      api: api != null && api.hasScheme ? api : null,
+    );
+    late final UpdateController controller;
+    controller = UpdateController(
       current: version,
       // A read-only AppImage updates like the archive: by hand.
       target: target.kind == UpdateKind.appImage && installer == null
           ? UpdateTarget(UpdateKind.linuxArchive, arch: target.arch)
           : target,
-      source: GitHubReleaseSource(
-        api: api != null && api.hasScheme ? api : null,
-      ),
-      verify: coreArtifactVerifier(
-        releaseKey: () => kUpdatesTestKey.isNotEmpty
-            ? kUpdatesTestKey
-            : config.releasePublicKey(),
-      ),
+      // The signed channel manifest on Pages (SITE-004); the GitHub API
+      // only while the channel has none yet, and for the changelog. The CI
+      // update test serves a stand-in for the GitHub API instead.
+      source: api != null && api.hasScheme
+          ? github
+          : SignedManifestSource(
+              fetch: coreManifestFetch(releaseKey: releaseKey),
+              channel: () => controller.channel,
+              fallback: github,
+              notes: github.release,
+              log: log,
+            ),
+      verify: coreArtifactVerifier(releaseKey: releaseKey),
       cacheDir: Directory('$cacheDir/updates'),
       preferences: preferences,
       installer: installer,
       installKilled: config.isKilled(feature: 'updates.install'),
-      log: updateLog(smokeDir: smokeDir),
+      log: log,
       playback: PlaybackActivity.busy,
       tv: tv,
       idleApply: smoke ? kUpdateSmokeIdle : UpdateSchedule.idleApply,
