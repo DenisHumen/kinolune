@@ -608,7 +608,7 @@ class _TopBanner extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
         child: Row(
           children: [
-            Icon(icon, color: Colors.amber),
+            Icon(icon, color: KColors.statusWarning),
             const SizedBox(width: 12),
             Expanded(child: Text(text)),
             TextButton(onPressed: onAction, child: Text(action)),
