@@ -4,6 +4,7 @@
 //! ```text
 //! pa-eval run [--recognizer naive|parser|abstain|scorer|tmdb|search|recorded] [--tape TAPE.jsonl]
 //!             [--synthetic-tmdb RECORDS.jsonl]... [--record-tmdb OUT.jsonl] [--threshold X]
+//!             [--synthetic-anime ANIME.jsonl]
 //!             [--anime AOD.jsonl] [--catalog RECORDS.jsonl]... [--signals OUT.jsonl]
 //!             [--anime-lists ANIME-LIST.xml] [--parses PARSES.jsonl] [--predictions PRED.jsonl]
 //!             [--name NAME]
@@ -59,6 +60,7 @@ impl Provider for MissLog {
 const USAGE: &str = "usage:
   pa-eval run [--recognizer naive|parser|abstain|scorer|tmdb|search|recorded] [--tape TAPE.jsonl]
               [--synthetic-tmdb RECORDS.jsonl]... [--record-tmdb OUT.jsonl] [--threshold X]
+              [--synthetic-anime ANIME.jsonl]
               [--anime AOD.jsonl] [--catalog RECORDS.jsonl]... [--signals OUT.jsonl]
               [--anime-lists ANIME-LIST.xml] [--kinds movie,show] [--no-validate] [--json OUT.json] [--md OUT.md]
               [--parses PARSES.jsonl] [--predictions PRED.jsonl] [--name NAME]
@@ -160,6 +162,7 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
             "--catalog",
             "--signals",
             "--synthetic-tmdb",
+            "--synthetic-anime",
             "--record-tmdb",
             "--kinds",
             "--anime-lists",
@@ -214,7 +217,14 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
                 }
                 None => None,
             };
-            Box::new(Tmdb { mappings, anime })
+            // `--synthetic-anime`: the title cascade of META-041 on
+            // synthetic Shikimori, AniList, Kitsu and Jikan.
+            let cascade = opt(&opts, "--synthetic-anime").is_some();
+            Box::new(Tmdb {
+                mappings,
+                anime,
+                cascade,
+            })
         }
         "scorer" => {
             let index = build_index(&opts)?;
@@ -289,10 +299,23 @@ fn cmd_run(args: &[String]) -> Result<ExitCode, String> {
         Some(_) => Some(RecordingProvider::new(live_tmdb()?)),
         None => None,
     };
-    let provider: &mut dyn Provider = match (&mut synthetic, &mut recording) {
+    let tmdb: &mut dyn Provider = match (&mut synthetic, &mut recording) {
         (Some(s), _) => s,
         (_, Some(r)) => r,
         _ => &mut replay,
+    };
+    let mut tmdb = Some(tmdb);
+    let mut with_anime = match opt(&opts, "--synthetic-anime") {
+        Some(path) => Some(pa_eval::anime::WithAnime {
+            anime: pa_eval::anime::SyntheticAnime::parse(&read(path)?)
+                .map_err(|e| format!("{path}: {e}"))?,
+            inner: tmdb.take().expect("the TMDB provider"),
+        }),
+        None => None,
+    };
+    let provider: &mut dyn Provider = match &mut with_anime {
+        Some(w) => w,
+        None => tmdb.take().expect("the TMDB provider"),
     };
 
     let started = Instant::now();
