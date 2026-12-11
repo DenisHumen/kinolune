@@ -22,6 +22,11 @@ abstract class Preferences {
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
   static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
 
+  /// BUG-072: JSON list of the nearby devices already notified about
+  /// («Найдено ваше устройство»), `<family>/<name>` (`…/src` once for the
+  /// same source), the newest last.
+  static const familyNoticeSeen = 'family_notice_seen';
+
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
 
