@@ -1,0 +1,31 @@
+# «Некий научный Рейлган T Спецвыпуски»: папка спецвыпусков со своим
+# названием внутри папки сериала, файлы S01E01/02. Это OVA из S0 сериала
+# TMDB 30977 (Anime-Lists: 10579 → S0 со сдвигом 2, 10453 → S0 со сдвигом 5),
+# ожидаются серии S0E3 и S0E6, без указания, какой файл какая.
+title = "Рейлган: папка «T Спецвыпуски» с S01E01/02"
+source = "docs/research/10 §1, §3 Г5"
+anime = true
+files = [
+  "Некий научный Рейлган/Некий научный Рейлган T Спецвыпуски/Некий научный Рейлган T Спецвыпуски - S01E{01..02} (Озвучка ХЗ Лол).mp4",
+]
+
+anime_lists = """
+<anime anidbid="6460" tvdbid="114921" defaulttvdbseason="1" tmdbtv="30977" tmdbseason="1"><name>Toaru Kagaku no Railgun</name></anime>
+<anime anidbid="7975" tvdbid="114921" defaulttvdbseason="0" tmdbtv="30977" tmdbseason="0"><name>Toaru Kagaku no Railgun: Misaka-san wa Ima Chuumoku no Mato Desu kara</name></anime>
+<anime anidbid="10579" tvdbid="114921" defaulttvdbseason="0" tmdbtv="30977" tmdbseason="0" tmdboffset="2"><name>Railgun OVA 2</name></anime>
+<anime anidbid="9484" tvdbid="114921" defaulttvdbseason="2" tmdbtv="30977" tmdbseason="2"><name>Toaru Kagaku no Railgun S</name></anime>
+<anime anidbid="10453" tvdbid="114921" defaulttvdbseason="0" tmdbtv="30977" tmdbseason="0" tmdboffset="5"><name>Railgun S OVA</name></anime>
+<anime anidbid="14441" tvdbid="114921" defaulttvdbseason="3" tmdbtv="30977" tmdbseason="3"><name>Toaru Kagaku no Railgun T</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 30977
+name = "Некий Научный Рейлган"
+original = "とある科学の超電磁砲"
+year = 2009
+aka = ["A Certain Scientific Railgun", "Toaru Kagaku no Railgun"]
+seasons = { 0 = 12, 1 = 24, 2 = 24, 3 = 25 }
+
+[[expect]]
+work = "tv:30977"
+seasons = { 0 = "3, 6" }
