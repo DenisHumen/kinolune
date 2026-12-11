@@ -727,6 +727,15 @@ jobs:
           # Kinolune.exe; its CMake stops the build without them.
           packaging/app/windows/mpv-libs.sh clients/flutter/packages/media_kit_libs_windows_video/windows/libs \
             "$RUNNER_TEMP/libmpv-windows-x86_64"
+      # BUG-111: windows-2025 images since 2026-12-11 ship Git Bash without
+      # unzip, which flutter-action's setup.sh needs to unpack the SDK.
+      - name: unzip for flutter-action (BUG-111)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --no-progress -y
+          }
+          unzip -v | Select-Object -First 1
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
