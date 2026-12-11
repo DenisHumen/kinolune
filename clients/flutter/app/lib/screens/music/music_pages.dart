@@ -107,10 +107,14 @@ Future<void> showTrackMenu(
       : await mediaDeleteOffer(services.library, [track.item]);
   if (!context.mounted) return;
   final readOnly = delete == MediaDeleteOffer.readOnly;
-  LongPressMenuAction<String> entry(String a, IconData icon, String label) =>
-      LongPressMenuAction(
+  LongPressMenuAction<String> entry(
+    Key key,
+    String a,
+    IconData icon,
+    String label,
+  ) => LongPressMenuAction(
         value: a,
-        key: ValueKey('track-menu-$a'),
+        key: key,
         icon: icon,
         label: label,
         destructive: a == 'delete',
@@ -135,18 +139,43 @@ Future<void> showTrackMenu(
       ].join(' · '),
     ),
     quick: [
-      entry('play', Icons.play_arrow_rounded, l.musicPlay),
-      entry('next', Icons.playlist_play_rounded, l.musicPlayNext),
-      entry('queue', Icons.queue_music_rounded, l.musicAddToQueue),
+      entry(
+        const ValueKey('track-menu-play'),
+        'play',
+        Icons.play_arrow_rounded,
+        l.musicPlay,
+      ),
+      entry(
+        const ValueKey('track-menu-next'),
+        'next',
+        Icons.playlist_play_rounded,
+        l.musicPlayNext,
+      ),
+      entry(
+        const ValueKey('track-menu-queue'),
+        'queue',
+        Icons.queue_music_rounded,
+        l.musicAddToQueue,
+      ),
     ],
     sections: [
       [
         if (music.hasMusicPlaylists)
-          entry('playlist', Icons.playlist_add_rounded, l.musicAddToPlaylist),
+          entry(
+            const ValueKey('track-menu-playlist'),
+            'playlist',
+            Icons.playlist_add_rounded,
+            l.musicAddToPlaylist,
+          ),
       ],
       [
         if (delete != MediaDeleteOffer.none)
-          entry('delete', Icons.delete_forever_outlined, l.libraryDeleteAction),
+          entry(
+            const ValueKey('track-menu-delete'),
+            'delete',
+            Icons.delete_forever_outlined,
+            l.libraryDeleteAction,
+          ),
       ],
     ],
   );
