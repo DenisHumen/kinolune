@@ -47,6 +47,7 @@ import 'sync/remote_input.dart';
 import 'sync/remote_input_platform.dart';
 import 'theme/kinolune_theme.dart';
 import 'widgets/tv_focus.dart';
+import 'widgets/tv_idle.dart';
 import 'twitch/live_notifications.dart';
 import 'twitch/twitch_models.dart';
 import 'twitch/twitch_service.dart' show TwitchPlayTarget;
@@ -306,7 +307,13 @@ class _KinoluneAppState extends State<KinoluneApp> {
 
   /// UI-026: in-app notice banners over everything but App Lock; UI-027:
   /// typing on the TV from a phone.
-  Widget _notices(Widget child) => PersonalPrivacy(
+  Widget _notices(Widget child) => TvIdleWatcher(
+    // TV-003: idle dim on a TV after a few seconds without the remote.
+    enabled: widget.formFactor == FormFactor.tv,
+    child: _noticesInner(child),
+  );
+
+  Widget _noticesInner(Widget child) => PersonalPrivacy(
     child: RemoteInputHost(
       sync: _services.sync,
       notices: _services.notices,
