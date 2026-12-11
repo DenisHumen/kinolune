@@ -96,6 +96,7 @@ fn providers(fake: &Arc<Fake>, lists: Option<&AnimeLists>) -> MetadataProviders 
         anime_mappings: lists.and_then(|l| l.load().unwrap()).map(Arc::new),
         anime_titles: None,
         extra: Default::default(),
+        ai: None,
     }
 }
 

@@ -227,6 +227,7 @@ fn providers(fake: &Arc<Fake>, o: &Options) -> MetadataProviders {
                 clock,
             ))),
         },
+        ai: None,
     }
 }
 
