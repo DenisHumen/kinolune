@@ -13,6 +13,7 @@
 //! category of two reports (META-014); [`baseline`] scores recorded output
 //! of external systems (guessit, hunch, Jellyfin; META-004).
 
+pub mod anime;
 pub mod baseline;
 pub mod candidates;
 pub mod corpus;
