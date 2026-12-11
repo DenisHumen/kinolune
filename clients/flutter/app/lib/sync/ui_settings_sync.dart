@@ -52,8 +52,7 @@ class NoUiSettingsReplica implements UiSettingsReplica {
   const NoUiSettingsReplica();
 
   @override
-  Future<bool> record(String profile, String key, String? value) async =>
-      false;
+  Future<bool> record(String profile, String key, String? value) async => false;
 
   @override
   Future<Map<String, String?>> read(String profile) async => const {};

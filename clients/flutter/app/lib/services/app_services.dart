@@ -1754,7 +1754,10 @@ class AppServices extends ChangeNotifier {
       Preferences.twitchChatPauseAnimations,
       value ? 'true' : null,
     );
-    _recordUiSetting(Preferences.twitchChatPauseAnimations, value ? 'true' : null);
+    _recordUiSetting(
+      Preferences.twitchChatPauseAnimations,
+      value ? 'true' : null,
+    );
   }
 
   /// Reads the open «Дополнительно» groups. The old single switch

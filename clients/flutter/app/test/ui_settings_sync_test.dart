@@ -135,9 +135,7 @@ void main() {
     await settle(t, 2);
   });
 
-  testWidgets('out of reach: after reconnecting the last edit wins', (
-    t,
-  ) async {
+  testWidgets('out of reach: after reconnecting the last edit wins', (t) async {
     final hub = MemoryUiSettingsHub();
     final phone = await _device(hub.replica('phone'));
     final tv = await _device(hub.replica('tv'));
