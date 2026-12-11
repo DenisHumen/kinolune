@@ -30,7 +30,7 @@ import 'trailers.dart';
 import 'twitch_sources.dart';
 import 'watch_marks.dart';
 
-// These functions are ignored because they are not marked as `pub`: `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
+// These functions are ignored because they are not marked as `pub`: `ai_fallback`, `ai_settings`, `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// `true` if `path` is a database of the Dart `pa_library` v0.
@@ -1565,6 +1565,26 @@ class CoreMetadataSettings {
   /// Password of [`anidb_username`](Self::anidb_username).
   final String? anidbPassword;
 
+  /// The opt-in LLM fallback of recognition (META-020): `off` (the
+  /// default), `local` (an OpenAI-compatible endpoint on the user's
+  /// machine or network: llama.cpp, Ollama, LM Studio) or `own_key` (an
+  /// OpenAI-compatible API with the user's key, https only).
+  final String aiMode;
+
+  /// Base URL of the endpoint up to the API version
+  /// (`http://localhost:11434/v1`).
+  final String? aiEndpoint;
+
+  /// Model name as the endpoint knows it.
+  final String? aiModel;
+
+  /// The user's key for `own_key` (optional for `local`). Never logged.
+  final String? aiApiKey;
+
+  /// The user agreed that file names with at most two folders go to the
+  /// model. Without it the fallback sends nothing.
+  final bool aiShareNames;
+
   const CoreMetadataSettings({
     this.tmdbApiKey,
     this.tvdbApiKey,
@@ -1578,6 +1598,11 @@ class CoreMetadataSettings {
     required this.animeFrameSearch,
     this.anidbUsername,
     this.anidbPassword,
+    required this.aiMode,
+    this.aiEndpoint,
+    this.aiModel,
+    this.aiApiKey,
+    required this.aiShareNames,
   });
 
   @override
@@ -1593,7 +1618,12 @@ class CoreMetadataSettings {
       retryFailed.hashCode ^
       animeFrameSearch.hashCode ^
       anidbUsername.hashCode ^
-      anidbPassword.hashCode;
+      anidbPassword.hashCode ^
+      aiMode.hashCode ^
+      aiEndpoint.hashCode ^
+      aiModel.hashCode ^
+      aiApiKey.hashCode ^
+      aiShareNames.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1611,7 +1641,12 @@ class CoreMetadataSettings {
           retryFailed == other.retryFailed &&
           animeFrameSearch == other.animeFrameSearch &&
           anidbUsername == other.anidbUsername &&
-          anidbPassword == other.anidbPassword;
+          anidbPassword == other.anidbPassword &&
+          aiMode == other.aiMode &&
+          aiEndpoint == other.aiEndpoint &&
+          aiModel == other.aiModel &&
+          aiApiKey == other.aiApiKey &&
+          aiShareNames == other.aiShareNames;
 }
 
 /// Stage of a metadata run (LIB-023).
