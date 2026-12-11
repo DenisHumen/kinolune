@@ -15,6 +15,9 @@ import '../screens/twitch/channel/channel_links.dart';
 import '../screens/twitch/twitch_remote_chat_screen.dart';
 import 'twitch_watch_remote.dart';
 
+/// [TwitchWatchController.sendLink] kind of the TV's Twitch sign-in page.
+const twitchSignInLinkKind = 'twitch-sign-in';
+
 /// The id of the «идёт эфир» card of [deviceId].
 String twitchWatchNoticeId(String deviceId) => 'twitch-watch-$deviceId';
 
@@ -47,7 +50,10 @@ class TwitchWatchHost extends StatefulWidget {
 
 class _TwitchWatchHostState extends State<TwitchWatchHost> {
   StreamSubscription<RemoteTwitchWatch>? _started;
-  StreamSubscription<({String deviceId, String? name, String url})>? _links;
+  StreamSubscription<
+    ({String deviceId, String? name, String url, String? kind})
+  >?
+  _links;
   StreamSubscription<({String deviceId, String? name, String text})>? _sent;
   final _bubbles = SentBubbleOverlay();
 
@@ -101,10 +107,27 @@ class _TwitchWatchHostState extends State<TwitchWatchHost> {
     );
   }
 
-  void _onLink(({String deviceId, String? name, String url}) m) {
+  void _onLink(({String deviceId, String? name, String url, String? kind}) m) {
     final link = ChannelLink.parse(m.url);
     if (link == null) return;
     final device = m.name;
+    if (m.kind == twitchSignInLinkKind && link.domain == 'twitch.tv') {
+      // TWI-021: the TV's Twitch sign-in, its code already in the link.
+      widget.notices.post(
+        InAppNotice(
+          id: 'twitch-sign-in-${m.deviceId}',
+          kind: InAppNoticeKind.twitchChat,
+          title: (l) => device == null
+              ? l.twitchRemoteSignInNoticeSome
+              : l.twitchRemoteSignInNotice(device),
+          body: (l) => l.twitchRemoteSignInBody,
+          actionLabel: (l) => l.twitchRemoteSignInOpen,
+          onAction: (context) => openChannelLink(context, link),
+          duration: const Duration(minutes: 5),
+        ),
+      );
+      return;
+    }
     widget.notices.post(
       InAppNotice(
         id: 'twitch-link-${m.deviceId}-${link.url}',
