@@ -116,7 +116,10 @@ class TrailerController extends ChangeNotifier with WidgetsBindingObserver {
     }
     _powerSaving = await _platform.powerSaving();
     if (_disposed) return;
-    _trailer = found;
+    // UI-054: only what plays inside the app is offered.
+    _trailer = found != null && trailerPlayableHere(found, _platform)
+        ? found
+        : null;
     _loaded = true;
     _delay = Timer(trailerAutoplayDelay, () {
       _delayDone = true;
@@ -352,11 +355,8 @@ Future<void> openTrailerFullScreen(
     );
     return;
   }
-  if (!p.webEmbed || t.videoKey == null) {
-    final url = t.url == null ? null : Uri.tryParse(t.url!);
-    if (url != null) await p.openExternal(url);
-    return;
-  }
+  // UI-054: never the browser or the site's app instead.
+  if (!trailerPlayableHere(t, p)) return;
   services.music.pause();
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
