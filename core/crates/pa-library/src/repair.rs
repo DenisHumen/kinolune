@@ -12,7 +12,8 @@
 //! scan recomputes; what the user made (progress, ratings, profiles, sources,
 //! folder rules) lives in other tables and comes over unless its own pages
 //! are damaged. Before migrations a database that has some is copied to
-//! `<name>.pre-migration` first.
+//! `backups/` first; when the rebuild loses user data, the newest intact
+//! copy is put back instead (LIB-030, [`crate::backups`]).
 //!
 //! While the app runs, [`repair_open`] does the same in place: the damaged
 //! file is copied aside, rebuilt into a new file, and the new pages are
@@ -29,7 +30,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::types::Value;
 use rusqlite::{Connection, OpenFlags};
 
-use crate::{Error, HISTORY_TABLE};
+use crate::{Error, HISTORY_TABLE, backups};
 
 /// Longest `rowid` range read row by row for one damaged table.
 const MAX_ROWS_PROBED: i64 = 20_000_000;
@@ -45,6 +46,19 @@ pub struct RepairReport {
     pub tables: Vec<TableRepair>,
     /// Rows dropped because their parent row was lost.
     pub orphans_dropped: usize,
+    /// LIB-030: the rebuild lost user data (or failed), so the newest
+    /// intact copy from `backups/` was put in place instead.
+    pub restored: Option<Restored>,
+}
+
+/// The copy a repair rolled back to (LIB-030).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restored {
+    /// The copy, which stays in `backups/`.
+    pub copy: PathBuf,
+    /// When it was made (Unix ms): what was written after it is lost until
+    /// another device or the next scan brings it back.
+    pub made_at_ms: i64,
 }
 
 /// One table of a [`RepairReport`].
@@ -76,12 +90,63 @@ pub fn quick_check(conn: &Connection) -> Vec<String> {
 /// damaged file first. Returns the report of the repair, if one was made.
 pub fn open_repairing(path: impl AsRef<Path>) -> Result<(Connection, Option<RepairReport>), Error> {
     let path = path.as_ref();
+    let existed = std::fs::metadata(path).is_ok_and(|m| m.len() > 0);
     let report = match check_file(path) {
-        Some(problems) => Some(repair(path, problems)?),
+        Some(problems) => Some(repair_or_roll_back(path, problems)?),
         None => None,
     };
     backup_before_migrations(path)?;
-    Ok((crate::open(path)?, report))
+    let conn = crate::open(path)?;
+    if existed && report.is_none() {
+        // LIB-030: only a database found healthy is copied. A failed copy
+        // must not keep the library closed; the next check tries again.
+        let _ = backups::daily_copy_if_due(path);
+    }
+    Ok((conn, report))
+}
+
+/// Repairs the damaged database at `path` (see [`repair`]); when the
+/// rebuild loses user data or fails, rolls back to the newest intact copy
+/// in `backups/` (LIB-030). Without such a copy the rebuild stands (or its
+/// error is returned) as before.
+fn repair_or_roll_back(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error> {
+    match repair(path, problems.clone()) {
+        Ok(mut report) => {
+            if backups::user_data_lost(path, &report.tables)
+                && let Some(copy) = backups::newest_intact(path)
+                && backups::restore(path, &copy.path).is_ok()
+            {
+                report.restored = Some(Restored {
+                    copy: copy.path,
+                    made_at_ms: copy.made_at_ms,
+                });
+            }
+            Ok(report)
+        }
+        Err(e) => {
+            // The damaged file is back in place: keep it aside and put the
+            // copy there instead.
+            let Some(copy) = backups::newest_intact(path) else {
+                return Err(e);
+            };
+            let kept = sibling(path, &format!(".corrupt-{}", unix_ms()));
+            move_db(path, &kept)?;
+            if let Err(e) = backups::restore(path, &copy.path) {
+                let _ = move_db(&kept, path);
+                return Err(e);
+            }
+            Ok(RepairReport {
+                problems,
+                kept,
+                tables: Vec::new(),
+                orphans_dropped: 0,
+                restored: Some(Restored {
+                    copy: copy.path,
+                    made_at_ms: copy.made_at_ms,
+                }),
+            })
+        }
+    }
 }
 
 /// The problems `quick_check` finds in the file at `path`, on a connection
@@ -113,7 +178,7 @@ fn check_file(path: &Path) -> Option<Vec<String>> {
 }
 
 /// The file starts with the SQLite magic `SQLite format 3\0`.
-fn has_sqlite_header(path: &Path) -> bool {
+pub(crate) fn has_sqlite_header(path: &Path) -> bool {
     use std::io::Read;
     let mut magic = [0u8; 16];
     std::fs::File::open(path)
@@ -121,7 +186,8 @@ fn has_sqlite_header(path: &Path) -> bool {
         .is_ok_and(|()| &magic == b"SQLite format 3\0")
 }
 
-/// Copies the database to `<name>.pre-migration` when this build has
+/// Copies the database to `backups/` (LIB-030, the last
+/// [`backups::PRE_MIGRATION_KEEP`] are kept) when this build has
 /// migrations it has not applied yet.
 fn backup_before_migrations(path: &Path) -> Result<(), Error> {
     if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) == 0 {
@@ -138,9 +204,7 @@ fn backup_before_migrations(path: &Path) -> Result<(), Error> {
     if version >= crate::latest_version() {
         return Ok(());
     }
-    let backup = sibling(path, ".pre-migration");
-    let _ = std::fs::remove_file(&backup);
-    conn.execute("VACUUM INTO ?1", [backup.to_string_lossy()])?;
+    backups::make_copy(&conn, path, backups::CopyKind::PreMigration)?;
     Ok(())
 }
 
@@ -155,7 +219,7 @@ fn schema_version(conn: &Connection) -> Option<i64> {
     .flatten()
 }
 
-fn sibling(path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn sibling(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
     PathBuf::from(name)
@@ -206,16 +270,32 @@ pub fn repair_open(
     let kept = sibling(path, &format!(".corrupt-{ms}"));
     let work = sibling(path, &format!(".recovering-{ms}"));
     let fresh = sibling(path, &format!(".rebuilt-{ms}"));
+    let staged = sibling(path, &format!(".restoring-{ms}"));
     let result = (|| {
         copy_db(path, &kept)?;
         copy_db(&kept, &work)?;
         let rebuilt = rebuild(&fresh, &work)?;
-        write_over(conn, &fresh)?;
-        Ok(rebuilt)
+        // LIB-030: a rebuild that lost user data gives way to the newest
+        // intact copy, migrated to this build's schema first.
+        let mut restored = None;
+        if backups::user_data_lost(&fresh, &rebuilt.0)
+            && let Some(copy) = backups::newest_intact(path)
+            && stage_copy(&copy.path, &staged).is_ok()
+        {
+            write_over(conn, &staged)?;
+            restored = Some(Restored {
+                copy: copy.path,
+                made_at_ms: copy.made_at_ms,
+            });
+        } else {
+            write_over(conn, &fresh)?;
+        }
+        Ok((rebuilt, restored))
     })();
     remove_db(&work);
     remove_db(&fresh);
-    let (tables, orphans_dropped) = match result {
+    remove_db(&staged);
+    let ((tables, orphans_dropped), restored) = match result {
         Ok(r) => r,
         Err(e) => {
             remove_db(&kept);
@@ -227,7 +307,16 @@ pub fn repair_open(
         kept,
         tables,
         orphans_dropped,
+        restored,
     })
+}
+
+/// Copies `copy` to `staged` and migrates it there to this build's schema.
+fn stage_copy(copy: &Path, staged: &Path) -> Result<(), Error> {
+    remove_db(staged);
+    std::fs::copy(copy, staged).map_err(io)?;
+    drop(crate::open(staged)?);
+    Ok(())
 }
 
 /// Writes every page of the database at `from` over the main database of
@@ -269,14 +358,18 @@ pub fn repair_file(path: &Path, force: bool) -> Result<Option<RepairReport>, Err
         None if force => vec!["repair requested by the user".to_owned()],
         None => return Ok(None),
     };
-    repair(path, problems).map(Some)
+    repair_or_roll_back(path, problems).map(Some)
 }
 
-/// The copy of the database made before the last migrations
-/// (`<name>.pre-migration`), if there is a readable one.
+/// The newest intact copy of the database made before migrations (in
+/// `backups/`, LIB-030; else `<name>.pre-migration` of earlier builds).
 pub fn pre_migration_copy(path: &Path) -> Option<PathBuf> {
-    let copy = sibling(path, ".pre-migration");
-    (has_sqlite_header(&copy) && check_file(&copy).is_none()).then_some(copy)
+    backups::list(path)
+        .into_iter()
+        .filter(|c| c.kind == backups::CopyKind::PreMigration)
+        .map(|c| c.path)
+        .chain(std::iter::once(sibling(path, ".pre-migration")))
+        .find(|c| backups::is_intact(c))
 }
 
 /// Puts the copy made before the last migrations back in place of the
@@ -299,14 +392,14 @@ pub fn restore_pre_migration(path: &Path) -> Result<PathBuf, Error> {
     Ok(kept)
 }
 
-fn unix_ms() -> u128 {
+pub(crate) fn unix_ms() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis())
 }
 
 /// Removes `path` and its `-wal`/`-shm`, if they are there.
-fn remove_db(path: &Path) {
+pub(crate) fn remove_db(path: &Path) {
     for ext in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(sibling(path, ext));
     }
@@ -337,6 +430,7 @@ pub fn repair(path: &Path, problems: Vec<String>) -> Result<RepairReport, Error>
         kept,
         tables,
         orphans_dropped,
+        restored: None,
     })
 }
 

@@ -193,8 +193,11 @@ fn a_copy_is_made_before_migrations() {
         pa_library::migrate_until(&mut conn, Some(previous)).unwrap();
     }
     drop(Catalog::open(&db).unwrap());
-    let backup = dir.path().join("library.db.pre-migration");
-    assert!(backup.exists(), "a copy before the pending migration");
+    let backup = pa_library::backups::list(&db)
+        .into_iter()
+        .find(|c| c.kind == pa_library::backups::CopyKind::PreMigration)
+        .expect("a copy before the pending migration")
+        .path;
     assert_eq!(
         count(&backup, "SELECT max(version) FROM pa_schema_history"),
         previous,
