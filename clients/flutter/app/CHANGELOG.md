@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.0-alpha.29](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.28...app-v0.1.0-alpha.29) (2026-12-12)
+
+
+### Новое · Features
+
+* **app:** update check reads the signed releases.json [SITE-004] ([#801](https://github.com/DenisHumen/kinolune/issues/801)) ([3f1582d](https://github.com/DenisHumen/kinolune/commit/3f1582d7359297a68450f861f8bdf2ca2d1c913a))
+* **dsn:** close redesign v2 with screen audit and screenshot index [DSN-030] ([#807](https://github.com/DenisHumen/kinolune/issues/807)) ([df5443f](https://github.com/DenisHumen/kinolune/commit/df5443f136f05ede2fe759cdbbaf1124731382a9))
+* **lib:** on-device watch journal, taste and Recommender seam [LIB-032] ([#800](https://github.com/DenisHumen/kinolune/issues/800)) ([19748c3](https://github.com/DenisHumen/kinolune/commit/19748c38ca5d124c7a59447f229879244290b2f5))
+* **twi:** real ChannelPanels hash, panels reach the app, «Чат | Ссылки канала» [TWI-037] ([#809](https://github.com/DenisHumen/kinolune/issues/809)) ([9d3ffe1](https://github.com/DenisHumen/kinolune/commit/9d3ffe1f4ba6343035a38fcb3a0ce8aef3b52b27))
+* **ui:** per-season poster and backdrop on the show card [UI-066] ([#789](https://github.com/DenisHumen/kinolune/issues/789)) ([088dd50](https://github.com/DenisHumen/kinolune/commit/088dd5061cb3bbf211566252bac86ffbd6984dc7))
+* **ui:** rate, file info, hide from Continue and more card menus [UI-063] ([#802](https://github.com/DenisHumen/kinolune/issues/802)) ([7979266](https://github.com/DenisHumen/kinolune/commit/79792664efb78923591c7156ee0e36d9283cb011))
+
+
+### Исправления · Bug Fixes
+
+* **lib:** finish database self-healing and «Восстановить» [BUG-076] ([#779](https://github.com/DenisHumen/kinolune/issues/779)) ([110d063](https://github.com/DenisHumen/kinolune/commit/110d0636fb34f1f05e03abc2f994e518e0141e9e))
+* **sync:** notify about own devices nearby and hint on the same source [BUG-072] ([#795](https://github.com/DenisHumen/kinolune/issues/795)) ([f5ba49c](https://github.com/DenisHumen/kinolune/commit/f5ba49c692d116703fdc52a4d261f9aa3509c646))
+* **twi:** Twitch sign-in waits forever for another device; one sign-in also allows chat [BUG-108] ([#777](https://github.com/DenisHumen/kinolune/issues/777)) ([c0d655b](https://github.com/DenisHumen/kinolune/commit/c0d655b0ec6745783881b0ba2867ba4626e2019f))
+
 ## [0.1.0-alpha.28](https://github.com/DenisHumen/kinolune/compare/app-v0.1.0-alpha.27...app-v0.1.0-alpha.28) (2026-12-09)
 
 
