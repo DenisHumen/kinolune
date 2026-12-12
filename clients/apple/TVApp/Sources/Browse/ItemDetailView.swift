@@ -30,6 +30,10 @@ struct ItemDetailView: View {
     @State private var playing: PlayRequest?
     @State private var noPlayer = false
     @FocusState private var focusedSeason: Int?
+    /// BUG-099: the episode opened from this page; back from it, the same
+    /// season stays selected and the focus returns to that card.
+    @State private var openedEpisode: String?
+    @State private var refocusEpisode: String?
 
     var body: some View {
         ScrollView(.vertical) {
@@ -94,8 +98,18 @@ struct ItemDetailView: View {
         genres = await browse.genres(id: found.kind == .episode ? (found.showID ?? id) : id)
         if found.kind == .show {
             seasons = await browse.seasons(showID: id)
-            selectedSeason = initialSeason.flatMap { n in seasons.first { $0.number == n }?.number }
+            // `.task` runs again on every return to this page (BUG-099):
+            // the season the user picked wins over the initial one.
+            let kept = selectedSeason.flatMap { n in seasons.first { $0.number == n }?.number }
+            selectedSeason = kept
+                ?? initialSeason.flatMap { n in seasons.first { $0.number == n }?.number }
                 ?? seasons.first?.number
+            refocusEpisode = nil
+            if let opened = openedEpisode,
+               let season = seasons.first(where: { $0.episodes.contains { $0.id == opened } }) {
+                selectedSeason = season.number
+                refocusEpisode = opened
+            }
         }
     }
 
@@ -254,7 +268,10 @@ struct ItemDetailView: View {
                 if let current = seasons.first(where: { $0.number == selectedSeason }) {
                     CardRow(title: "\(current.title) · \(current.episodes.count) episodes",
                             id: "season-episodes", items: current.episodes) { episode in
-                        WideCard(item: episode, inShow: true) { router.open(.item(id: episode.id)) }
+                        WideCard(item: episode, inShow: true, refocus: refocusEpisode == episode.id) {
+                            openedEpisode = episode.id
+                            router.open(.item(id: episode.id))
+                        }
                     }
                     .focusSection()
                 }
