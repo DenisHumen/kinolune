@@ -23,6 +23,7 @@ import '../cast/cast_play.dart';
 import '../cast/cast_ui.dart';
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
 import '../offline/offline_ui.dart';
 import '../services/app_services.dart';
@@ -407,6 +408,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             badges: badges,
             ratings: details.ratings,
           ),
+          // META-042: how a title nothing else knew was recognised.
+          if (details.recognizedByFrames) ...[
+            const SizedBox(height: 10),
+            const RecognizedByFramesLine(),
+          ],
           SizedBox(height: d.isTv ? 18 : 20),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
