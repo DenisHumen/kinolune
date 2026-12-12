@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: MPL-2.0
+//! LIB-030 (4): rotating copies of the library database in `backups/` and
+//! the rollback to the newest intact one when a repair would lose user
+//! data. A damaged derived table is still only rebuilt (BUG-076).
+
+use std::io::{Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+
+use pa_catalog::{Catalog, ProfileSettings};
+use pa_library::backups::{self, CopyKind};
+use pa_library::rusqlite::Connection;
+
+fn count(db: &Path, sql: &str) -> i64 {
+    Connection::open(db)
+        .unwrap()
+        .query_row(sql, [], |r| r.get(0))
+        .unwrap()
+}
+
+fn has_profile(db: &Path, name: &str) -> bool {
+    Connection::open(db)
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM profiles WHERE name = ?1",
+            [name],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap()
+        == 1
+}
+
+/// Breaks the root page of `table` (its page type byte becomes invalid).
+/// `live`: a catalog has the file open, its journal stays WAL.
+fn break_table(db: &Path, table: &str, live: bool) {
+    let (page_size, root): (i64, i64) = {
+        let conn = Connection::open(db).unwrap();
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            .unwrap();
+        if !live {
+            conn.pragma_update(None, "journal_mode", "DELETE").unwrap();
+        }
+        (
+            conn.query_row("PRAGMA page_size", [], |r| r.get(0))
+                .unwrap(),
+            conn.query_row(
+                "SELECT rootpage FROM sqlite_schema WHERE name = ?1",
+                [table],
+                |r| r.get(0),
+            )
+            .unwrap(),
+        )
+    };
+    let mut f = std::fs::OpenOptions::new().write(true).open(db).unwrap();
+    f.seek(SeekFrom::Start(((root - 1) * page_size) as u64))
+        .unwrap();
+    f.write_all(&[0x42, 0xff, 0xff, 0xff]).unwrap();
+    f.sync_all().unwrap();
+}
+
+/// A library with the profile `name`, closed.
+fn library_with(dir: &Path, name: &str) -> PathBuf {
+    let db = dir.join("library.db");
+    let cat = Catalog::open(&db).unwrap();
+    cat.create_profile(
+        &ProfileSettings {
+            name: name.into(),
+            ..ProfileSettings::default()
+        },
+        None,
+    )
+    .unwrap();
+    db
+}
+
+fn copy(db: &Path, kind: CopyKind) -> PathBuf {
+    let conn = Connection::open(db).unwrap();
+    backups::make_copy(&conn, db, kind).unwrap()
+}
+
+#[test]
+fn copies_rotate_and_each_is_a_valid_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = library_with(dir.path(), "Sam");
+    let made: Vec<PathBuf> = (0..5).map(|_| copy(&db, CopyKind::Daily)).collect();
+    for _ in 0..4 {
+        copy(&db, CopyKind::PreMigration);
+    }
+    let all = backups::list(&db);
+    let daily: Vec<_> = all.iter().filter(|c| c.kind == CopyKind::Daily).collect();
+    let pre = all
+        .iter()
+        .filter(|c| c.kind == CopyKind::PreMigration)
+        .count();
+    assert_eq!(daily.len(), backups::DAILY_KEEP);
+    assert_eq!(pre, backups::PRE_MIGRATION_KEEP);
+    assert_eq!(daily[0].path, made[4], "the newest copies stay");
+    assert!(!made[0].exists(), "the oldest copy is dropped");
+    for c in &all {
+        assert!(c.path.starts_with(dir.path().join("backups")));
+        assert!(backups::is_intact(&c.path), "{c:?}");
+        assert!(has_profile(&c.path, "Sam"), "the copy has the user's data");
+    }
+    let leftovers = std::fs::read_dir(dir.path().join("backups"))
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains(".tmp-")
+        })
+        .count();
+    assert_eq!(leftovers, 0, "no temporary file stays");
+    assert!(
+        backups::daily_copy_if_due(&db).unwrap().is_none(),
+        "a daily copy younger than a day is enough"
+    );
+}
+
+#[test]
+fn a_daily_copy_is_made_when_a_healthy_library_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = library_with(dir.path(), "Sam");
+    assert!(backups::list(&db).is_empty(), "a new library is not copied");
+    drop(Catalog::open(&db).unwrap());
+    drop(Catalog::open(&db).unwrap());
+    let copies = backups::list(&db);
+    assert_eq!(copies.len(), 1, "{copies:?}");
+    assert_eq!(copies[0].kind, CopyKind::Daily);
+    assert!(has_profile(&copies[0].path, "Sam"));
+}
+
+#[test]
+fn a_copy_is_made_before_migrations_in_backups() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("library.db");
+    let previous = pa_library::MIGRATIONS
+        .iter()
+        .map(|m| m.version)
+        .filter(|v| *v < pa_library::latest_version())
+        .max()
+        .unwrap();
+    {
+        let mut conn = Connection::open(&db).unwrap();
+        pa_library::configure(&conn).unwrap();
+        pa_library::migrate_until(&mut conn, Some(previous)).unwrap();
+    }
+    drop(Catalog::open(&db).unwrap());
+    let pre: Vec<_> = backups::list(&db)
+        .into_iter()
+        .filter(|c| c.kind == CopyKind::PreMigration)
+        .collect();
+    assert_eq!(pre.len(), 1);
+    assert_eq!(
+        count(&pre[0].path, "SELECT max(version) FROM pa_schema_history"),
+        previous
+    );
+    assert_eq!(
+        pa_library::pre_migration_copy(&db),
+        Some(pre[0].path.clone())
+    );
+}
+
+/// The user's table is damaged: the rebuild would lose the profiles, so the
+/// newest intact copy goes in place; a newer damaged copy is never chosen.
+#[test]
+fn a_damaged_user_table_rolls_back_to_the_newest_intact_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = library_with(dir.path(), "Sam");
+    let intact = copy(&db, CopyKind::Daily);
+    let broken = copy(&db, CopyKind::Daily);
+    break_table(&broken, "profiles", false);
+    assert!(!backups::is_intact(&broken));
+    break_table(&db, "profiles", false);
+
+    let (conn, report) = pa_library::open_repairing(&db).unwrap();
+    drop(conn);
+    let report = report.expect("the damage was repaired");
+    let restored = report.restored.expect("rolled back to a copy");
+    assert_eq!(restored.copy, intact, "the damaged newer copy is skipped");
+    assert!(report.kept.exists(), "the damaged file is kept");
+    assert!(
+        has_profile(&db, "Sam"),
+        "the user's data came from the copy"
+    );
+    let conn = Connection::open(&db).unwrap();
+    assert!(pa_library::quick_check(&conn).is_empty());
+    drop(conn);
+    // The catalog opens it and works.
+    let cat = Catalog::open(&db).unwrap();
+    assert!(cat.profiles().unwrap().iter().any(|p| p.name == "Sam"));
+}
+
+/// Every copy is damaged: the BUG-076 rebuild stands, nothing crashes.
+/// (`sources`: a library without any profile left does not open at all.)
+#[test]
+fn without_an_intact_copy_the_rebuild_stands() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = library_with(dir.path(), "Sam");
+    let broken = copy(&db, CopyKind::Daily);
+    break_table(&broken, "sources", false);
+    break_table(&db, "sources", false);
+
+    let (conn, report) = pa_library::open_repairing(&db).unwrap();
+    assert!(pa_library::quick_check(&conn).is_empty());
+    drop(conn);
+    let report = report.expect("the damage was repaired");
+    assert!(report.restored.is_none());
+    assert!(
+        report
+            .tables
+            .iter()
+            .any(|t| t.name == "sources" && t.damaged),
+        "{:?}",
+        report.tables
+    );
+    assert!(broken.exists(), "the damaged copy is left as it was");
+    assert!(
+        has_profile(&db, "Sam"),
+        "the readable user tables came over"
+    );
+    drop(Catalog::open(&db).unwrap());
+}
+
+/// A damaged derived table is only rebuilt: the copy, older than the
+/// library, is not put back.
+#[test]
+fn a_damaged_derived_table_does_not_roll_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = library_with(dir.path(), "Sam");
+    copy(&db, CopyKind::Daily);
+    {
+        let cat = Catalog::open(&db).unwrap();
+        cat.create_profile(
+            &ProfileSettings {
+                name: "Kim".into(),
+                ..ProfileSettings::default()
+            },
+            None,
+        )
+        .unwrap();
+    }
+    break_table(&db, "files", false);
+    let (conn, report) = pa_library::open_repairing(&db).unwrap();
+    drop(conn);
+    let report = report.expect("the damage was repaired");
+    assert!(report.restored.is_none());
+    assert!(
+        has_profile(&db, "Kim"),
+        "data newer than the copy is not lost"
+    );
+}
+
+/// While the app runs: the damage of a user table under an open catalog is
+/// repaired in place from the newest intact copy.
+#[test]
+fn an_open_library_rolls_back_to_a_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = library_with(dir.path(), "Sam");
+    copy(&db, CopyKind::Daily);
+    let cat = Catalog::open(&db).unwrap();
+    break_table(&db, "profiles", true);
+    let report = cat
+        .check_integrity(true)
+        .unwrap()
+        .expect("the damage was repaired");
+    assert!(report.restored.is_some(), "{report:?}");
+    assert!(cat.profiles().unwrap().iter().any(|p| p.name == "Sam"));
+    let conn = Connection::open(&db).unwrap();
+    assert!(pa_library::quick_check(&conn).is_empty());
+}

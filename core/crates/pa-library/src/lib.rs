@@ -29,6 +29,7 @@
 //! assert_eq!(profiles, 1); // the default profile
 //! ```
 
+pub mod backups;
 pub mod fingerprints;
 pub mod genre;
 pub mod groups;
@@ -53,8 +54,8 @@ use std::time::Duration;
 
 pub use migrations::{MIGRATIONS, MigrationFile};
 pub use repair::{
-    RepairReport, file_problems, open_repairing, pre_migration_copy, quick_check, repair_file,
-    repair_open, restore_pre_migration,
+    RepairReport, Restored, file_problems, open_repairing, pre_migration_copy, quick_check,
+    repair_file, repair_open, restore_pre_migration,
 };
 pub use rusqlite;
 
