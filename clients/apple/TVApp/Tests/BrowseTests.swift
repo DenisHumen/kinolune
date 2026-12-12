@@ -96,4 +96,65 @@ final class BrowseTests: XCTestCase {
         }
         XCTAssertTrue(model.home.isEmpty)
     }
+
+    // BUG-100: a card that is gone leaves the rows once its Detail found
+    // nothing; a reload drops it from the lists.
+    @MainActor
+    func testAGoneItemLeavesTheRowsAfterItsDetail() async {
+        let library = ShrinkingLibrary()
+        let model = BrowseModel { library }
+        await model.load()
+        XCTAssertTrue(model.movies.contains { $0.id == "m3" })
+        library.remove("m3")
+        // Still listed until something reads again…
+        XCTAssertTrue(model.movies.contains { $0.id == "m3" })
+        // …the Detail of the gone card does.
+        let found = await model.item(id: "m3")
+        XCTAssertNil(found)
+        XCTAssertFalse(model.movies.contains { $0.id == "m3" })
+        XCTAssertFalse(model.home.recentMovies.contains { $0.id == "m3" })
+    }
+
+    @MainActor
+    func testLoadReadsTheListsAgain() async {
+        let library = ShrinkingLibrary()
+        let model = BrowseModel { library }
+        await model.load()
+        let before = model.movies.count
+        library.remove("m1")
+        await model.load()
+        XCTAssertEqual(model.movies.count, before - 1)
+    }
+}
+
+/// The fixture library with items that can vanish (a rescan elsewhere).
+private final class ShrinkingLibrary: LibraryBrowsing, @unchecked Sendable {
+    private let base = FixtureLibrary()
+    private let lock = NSLock()
+    private var gone: Set<String> = []
+
+    func remove(_ id: String) { lock.withLock { _ = gone.insert(id) } }
+
+    private func keep(_ items: [TVItem]) -> [TVItem] {
+        lock.withLock { items.filter { !gone.contains($0.id) } }
+    }
+
+    func home(rowLimit: Int) throws -> HomeContent {
+        var home = try base.home(rowLimit: rowLimit)
+        home.continueWatching = keep(home.continueWatching)
+        home.recentMovies = keep(home.recentMovies)
+        home.recentShows = keep(home.recentShows)
+        return home
+    }
+
+    func movies() throws -> [TVItem] { keep(try base.movies()) }
+    func shows() throws -> [TVItem] { keep(try base.shows()) }
+    func episodes(showID: String) throws -> [TVItem] { keep(try base.episodes(showID: showID)) }
+
+    func item(id: String) throws -> TVItem? {
+        lock.withLock { gone.contains(id) } ? nil : try base.item(id: id)
+    }
+
+    func genres(id: String) throws -> [String] { try base.genres(id: id) }
+    var profileService: ProfileService? { base.profileService }
 }
