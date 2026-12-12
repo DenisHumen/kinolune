@@ -51,4 +51,6 @@ pa-imagecache = { path = "../pa-imagecache", default-features = false }
 pa-pairing = { path = "../pa-pairing" }
 pa-sync = { path = "../pa-sync", features = ["lan"] }
 tempfile.workspace = true
+# The real library trees corpus (tests/real_trees/*.toml, META-040).
+toml.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt", "std"] }
