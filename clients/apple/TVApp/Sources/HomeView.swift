@@ -88,19 +88,14 @@ struct HomeView: View {
 
     /// The wordmark and, under it, the plaque of the focused item (or of
     /// what the user watches now). Not focusable: Down from the tab bar
-    /// goes straight to the first card.
+    /// goes straight to the first card. No service lines here (BUG-101):
+    /// the core version lives in Settings → About and Settings → Status.
     private var header: some View {
         ZStack(alignment: .topLeading) {
-            HStack(alignment: .firstTextBaseline, spacing: 24) {
-                Text("Kinolune")
-                    .font(.system(size: 44, weight: .bold))
-                    .foregroundStyle(V2.palette.text)
-                    .accessibilityIdentifier(AppTab.home.screenID)
-                Text(BuildInfo.summary)
-                    .font(.caption)
-                    .foregroundStyle(V2.palette.textFaint)
-                    .accessibilityIdentifier("core-version")
-            }
+            Text("Kinolune")
+                .font(.system(size: 44, weight: .bold))
+                .foregroundStyle(V2.palette.text)
+                .accessibilityIdentifier(AppTab.home.screenID)
             ZStack(alignment: .bottomLeading) {
                 if let item = shown {
                     SelectionPlaque(item: item)
