@@ -3022,5 +3022,16 @@
   "watchedNotYet": "Не переглянуто",
   "watchedPercent": "переглянуто {percent} %",
   "watchedSpoilerHidden": "{episode}: кадр приховано від спойлерів",
-  "watchedStarted": "Розпочато"
+  "watchedStarted": "Розпочато",
+  "webUploadMenu": "З комп'ютера",
+  "webUploadMenuHint": "Через браузер у тій самій мережі",
+  "webUploadNoNetwork": "Немає домашньої мережі: підключіться до Wi-Fi і відкрийте екран знову.",
+  "webUploadPageFailed": "не надіслано",
+  "webUploadPageHint": "Виберіть файли — вони вирушать у Kinolune на телефоні.",
+  "webUploadPageSent": "надіслано",
+  "webUploadPageTitle": "Kinolune — {name}",
+  "webUploadPrivacy": "Сторінка працює, лише поки відкрито цей екран, і вміє тільки приймати файли.",
+  "webUploadReceived": "Отримано",
+  "webUploadSteps": "Відкрийте цю адресу в браузері на комп'ютері в тій самій мережі (або наведіть камеру на QR-код) і виберіть файли. Вони потраплять сюди.",
+  "webUploadTitle": "Завантажити з комп'ютера"
 }

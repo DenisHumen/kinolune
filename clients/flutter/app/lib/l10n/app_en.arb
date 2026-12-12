@@ -11224,5 +11224,55 @@
   "watchedStarted": "Started",
   "@watchedStarted": {
     "description": "UI-037: read by screen readers for a started title whose position is unknown."
+  },
+  "webUploadMenu": "From a computer",
+  "@webUploadMenu": {
+    "description": "Upload sheet option: send files from a computer's browser."
+  },
+  "webUploadMenuHint": "Through a browser on the same network",
+  "@webUploadMenuHint": {
+    "description": "Subtitle of the option."
+  },
+  "webUploadNoNetwork": "No home network: connect to Wi-Fi and open this screen again.",
+  "@webUploadNoNetwork": {
+    "description": "When the device has no private network address."
+  },
+  "webUploadPageFailed": "not sent",
+  "@webUploadPageFailed": {
+    "description": "Status of a failed file on the page."
+  },
+  "webUploadPageHint": "Choose files: they go to Kinolune on your phone.",
+  "@webUploadPageHint": {
+    "description": "Hint on the page in the computer's browser."
+  },
+  "webUploadPageSent": "sent",
+  "@webUploadPageSent": {
+    "description": "Status of a file on the page."
+  },
+  "webUploadPageTitle": "Kinolune — {name}",
+  "@webUploadPageTitle": {
+    "description": "Title of the page in the computer's browser.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Personal"
+      }
+    }
+  },
+  "webUploadPrivacy": "The page works only while this screen is open and can only receive files.",
+  "@webUploadPrivacy": {
+    "description": "Privacy note under the address."
+  },
+  "webUploadReceived": "Received",
+  "@webUploadReceived": {
+    "description": "Header of the list of received files."
+  },
+  "webUploadSteps": "Open this address in a browser on a computer on the same network (or scan the QR code) and choose files. They will land here.",
+  "@webUploadSteps": {
+    "description": "Instructions on the web upload screen."
+  },
+  "webUploadTitle": "Upload from a computer",
+  "@webUploadTitle": {
+    "description": "Title of the web upload screen."
   }
 }
