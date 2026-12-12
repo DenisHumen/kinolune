@@ -72,6 +72,7 @@ const TABLES: &[&str] = &[
     "search_docs",
     "search_fts",
     "search_queue",
+    "season_artwork",
     "seasons",
     "server_playlists",
     "skip_analysis",
@@ -88,6 +89,7 @@ const TABLES: &[&str] = &[
     "sync_folder_outbox",
     "sync_key_links",
     "sync_outbox",
+    "taste_weights",
     "titles",
     "twitch_assets",
     "twitch_categories",
@@ -107,6 +109,7 @@ const TABLES: &[&str] = &[
     "user_tags",
     "version_prefs",
     "view_prefs",
+    "watch_journal",
     "work_airing",
     "work_candidates",
     "work_certifications",
@@ -561,6 +564,8 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO work_ratings (work_id, provider, value, votes) VALUES (30, 'tmdb', 8.4, 1200);
         INSERT INTO work_airing (work_id, status, next_season, next_episode, next_air_date, source, checked_at_ms)
             VALUES (30, 'airing', 1, 4, '2026-12-01', 'tmdb', {now});
+        INSERT INTO season_artwork (work_id, season_number, kind, provider, url)
+            VALUES (30, 2, 'poster', 'tmdb', 'https://image.tmdb.org/t/p/w500/s2.jpg');
         INSERT INTO skip_segments (file_id, kind, origin, start_ms, end_ms, confidence, updated_at_ms)
             VALUES (100, 'intro', 'audio', 60000, 90000, 0.9, {now});
         INSERT INTO skip_analysis (file_id, version, size_bytes, duration_ms, intro_fp,
@@ -618,6 +623,13 @@ fn build_graph(conn: &Connection) -> Graph {
         INSERT INTO personal_progress (library_id, media_key, position_ms, duration_ms, watched,
                                        updated_at_ms)
             VALUES (1, 'file:0123456789abcdef0123456789abcdef-150000', 60000, 120000, 0, {now});
+        INSERT INTO watch_journal (profile_id, media_key, work_key, started_at_ms, local_hour,
+                                   weekday, weekend, season, holiday, watched_ms, duration_ms,
+                                   outcome)
+            VALUES (2, 'tmdb:movie:603', 'tmdb:movie:603', {now}, 21, 5, 0, 'winter',
+                    'christmas', 7000000, 8160000, 'partial');
+        INSERT INTO taste_weights (profile_id, feature, weight, updated_at_ms)
+            VALUES (2, 'genre:science fiction', 1.0, {now});
         INSERT INTO work_candidates (work_id, rank, provider, ext_kind, ext_id, title, year,
                                      score, explanation_json)
             VALUES (31, 1, 'tmdb', 'movie', '27205', 'Inception', 2010, 0.74,
@@ -810,6 +822,7 @@ fn deleting_a_work_cascades_through_the_catalog() {
         "version_prefs",
         "work_metadata",
         "work_airing",
+        "season_artwork",
         "work_credits",
         "work_ratings",
         "work_certifications",
@@ -878,6 +891,8 @@ fn deleting_a_profile_removes_its_state_and_keeps_jobs() {
         "personal_library_folders",
         "personal_library_files",
         "personal_progress",
+        "watch_journal",
+        "taste_weights",
     ] {
         assert_eq!(count(&conn, table), 0, "{table}");
     }

@@ -19,6 +19,12 @@
 // «Удалить» (LIB-029) deletes the files of the item from its source (to
 // the source's trash by default) after a confirmation that lists them; it
 // is not shown when the source is read only or the library cannot delete.
+// «Оценить» puts 1–5 stars of the profile on a movie or show (LIB-022, and
+// on Trakt when signed in); «Информация о файле» shows what the probe found
+// (container, codecs, HDR, size, path) in a sheet; an episode can mark its
+// season or every episode before it (UI-049); a card of «Continue
+// watching» or «Up next» can be hidden from Home until played again
+// (library/continue_hidden.dart).
 
 import 'dart:async';
 
@@ -26,10 +32,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_library/pa_library.dart'
-    show LibraryWatchMarks, Trailer, watchMarksOf;
+    show LibraryLabels, LibraryWatchMarks, Trailer, watchMarksOf;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../library/continue_hidden.dart';
 import '../library/library_queries.dart';
 import '../offline/offline_downloads.dart';
 import '../offline/offline_ui.dart';
@@ -45,7 +52,11 @@ import '../trailers/trailer_settings.dart';
 import '../trakt/trakt_link.dart';
 import '../widgets/artwork.dart';
 import '../widgets/format.dart' show episodeCode;
+import '../widgets/k_overlays.dart';
 import '../widgets/long_press_menu.dart';
+import '../widgets/undo_snack.dart';
+import 'detail_sections.dart' show TechInfoSection;
+import 'episode_marks.dart' show setEpisodesWatched;
 import 'fix_match_dialog.dart';
 import 'library_lists_ui.dart';
 import 'media_delete_ui.dart';
@@ -70,6 +81,11 @@ enum LibraryItemAction {
   trailer,
   share,
   goToShow,
+  rate,
+  fileInfo,
+  hideContinue,
+  markPrevious,
+  markSeason,
 }
 
 /// Actions that need [LibraryLists] (LIB-010).
@@ -86,13 +102,16 @@ const _notForKids = {
 
 /// Shows the menu of [item] opened at [position] (global) and runs the
 /// chosen action. For an episode, [show] is its show when the caller has
-/// it (the preview names it, «Go to show» opens it).
+/// it (the preview names it, «Go to show» opens it). [continueAt] is the
+/// progress time of a «Continue watching» or «Up next» card: the menu then
+/// offers to hide it from Home.
 Future<void> showLibraryItemMenu(
   BuildContext context,
   LibraryItem item, {
   required Offset position,
   ItemBadge? badge,
   LibraryItem? show,
+  DateTime? continueAt,
 }) async {
   final l = context.l10n;
   final services = Services.read(context);
@@ -129,6 +148,21 @@ Future<void> showLibraryItemMenu(
       trakt?.account.value != null &&
       (item.kind == ItemKind.movie || item.kind == ItemKind.show);
   final listed = traktShown && await _inTraktWatchlist(trakt!, item);
+  // LIB-022: the profile's stars, for movies and shows.
+  final labels = switch (services.library) {
+    final LibraryLabels x
+        when item.kind == ItemKind.movie || item.kind == ItemKind.show =>
+      x,
+    _ => null,
+  };
+  final rating = labels == null ? null : await _rating(labels, item);
+  // What the probe found: a movie's or an episode's file (a show has many).
+  final details = switch (services.library) {
+    final LibraryDetails x when item.kind != ItemKind.show => x,
+    _ => null,
+  };
+  // UI-049: an episode marks its season or the episodes before it.
+  final episodeMarks = episode && marks != null && item.showId != null;
   // The preview: how far a movie is, where a show goes on.
   final peek = await _peek(services.library, item, badge);
   if (!context.mounted) return;
@@ -160,6 +194,7 @@ Future<void> showLibraryItemMenu(
           favorite: favorite,
           listed: listed,
           started: started,
+          rating: rating,
         ),
         enabled: !soon.contains(a),
         note: !soon.contains(a)
@@ -226,9 +261,14 @@ Future<void> showLibraryItemMenu(
         watched
             ? LibraryItemAction.markUnwatched
             : LibraryItemAction.markWatched,
+        if (episodeMarks && (item.episode ?? 0) > 1)
+          LibraryItemAction.markPrevious,
+        if (episodeMarks) LibraryItemAction.markSeason,
+        if (continueAt != null) LibraryItemAction.hideContinue,
       ]),
       group([
         LibraryItemAction.playlist,
+        if (labels != null) LibraryItemAction.rate,
         if (traktShown) LibraryItemAction.traktWatchlist,
         if (personal) LibraryItemAction.personal,
       ]),
@@ -238,7 +278,10 @@ Future<void> showLibraryItemMenu(
         if (episode && item.showId != null) LibraryItemAction.goToShow,
       ]),
       group([LibraryItemAction.editMetadata]),
-      group([LibraryItemAction.copyLink]),
+      group([
+        if (details != null) LibraryItemAction.fileInfo,
+        LibraryItemAction.copyLink,
+      ]),
       group([
         if (downloaded) LibraryItemAction.deleteDownload,
         if (delete != MediaDeleteOffer.none) LibraryItemAction.deleteMedia,
@@ -295,9 +338,30 @@ Future<void> showLibraryItemMenu(
       }
     case LibraryItemAction.copyLink:
       await _copyLink(context, AppLink.item(item.id));
+    case LibraryItemAction.rate when labels != null:
+      await _rate(context, labels, item, rating, trakt);
+    case LibraryItemAction.fileInfo when details != null:
+      await _showFileInfo(context, details, item);
+    case LibraryItemAction.hideContinue when continueAt != null:
+      await _hideFromContinue(
+        context,
+        services.continueHidden,
+        item,
+        continueAt,
+      );
+    case LibraryItemAction.markPrevious || LibraryItemAction.markSeason:
+      await _markEpisodes(
+        context,
+        services.library,
+        item,
+        season: chosen == LibraryItemAction.markSeason,
+      );
     case LibraryItemAction.markUnwatched ||
         LibraryItemAction.favorite ||
-        LibraryItemAction.playlist:
+        LibraryItemAction.playlist ||
+        LibraryItemAction.rate ||
+        LibraryItemAction.fileInfo ||
+        LibraryItemAction.hideContinue:
       break;
   }
 }
@@ -347,6 +411,207 @@ Future<void> _playTrailer(
     return;
   }
   await openTrailerFullScreen(context, item, trailer, language: language);
+}
+
+/// The stars [labels] keep for [item], null when none or unreadable.
+Future<int?> _rating(LibraryLabels labels, LibraryItem item) async {
+  try {
+    return await labels.itemRating(item.id);
+  } catch (e) {
+    debugPrint('Rating of ${item.id} not read: $e');
+    return null;
+  }
+}
+
+/// «Оценить»: 1–5 stars or none, saved for the profile (LIB-022) and sent
+/// to Trakt when signed in (SYNC-011).
+Future<void> _rate(
+  BuildContext context,
+  LibraryLabels labels,
+  LibraryItem item,
+  int? current,
+  TraktLink? trakt,
+) async {
+  final l = context.l10n;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final picked = await showKDialog<int>(
+    context: context,
+    builder: (_) => RateDialog(title: item.title, current: current),
+  );
+  // 0: «Убрать оценку».
+  if (picked == null || (picked == 0 && current == null)) return;
+  final stars = picked == 0 ? null : picked;
+  if (stars == current) return;
+  try {
+    await labels.setItemRating(item.id, stars);
+  } catch (e) {
+    debugPrint('Rating of ${item.id} not saved: $e');
+    messenger?.showSnackBar(SnackBar(content: Text(l.detailActionFailed)));
+    return;
+  }
+  Haptics.play(HapticEvent.success);
+  if (trakt?.account.value == null) return;
+  try {
+    await trakt!.setRating(item.id, stars);
+  } catch (e) {
+    debugPrint('Trakt rating of ${item.id} not sent: $e');
+  }
+}
+
+/// The 1–5 stars of «Оценить»: pops the stars picked, 0 for «Убрать
+/// оценку», null when closed.
+class RateDialog extends StatelessWidget {
+  const RateDialog({super.key, required this.title, this.current});
+
+  final String title;
+  final int? current;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final accent = Theme.of(context).colorScheme.primary;
+    return AlertDialog(
+      key: const ValueKey('rate-dialog'),
+      title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      content: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var n = 1; n <= 5; n++)
+            IconButton(
+              key: ValueKey('rate-star-$n'),
+              // The remote starts on the current stars, else the first.
+              autofocus: n == (current ?? 1),
+              iconSize: 36,
+              tooltip: l.libraryRateStar(n),
+              isSelected: n <= (current ?? 0),
+              color: accent,
+              icon: const Icon(Icons.star_border_rounded),
+              selectedIcon: const Icon(Icons.star_rounded),
+              onPressed: () {
+                Haptics.play(HapticEvent.selection);
+                Navigator.pop(context, n);
+              },
+            ),
+        ],
+      ),
+      actions: [
+        if (current != null)
+          TextButton(
+            key: const ValueKey('rate-clear'),
+            onPressed: () => Navigator.pop(context, 0),
+            child: Text(l.libraryRateClear),
+          ),
+        TextButton(
+          key: const ValueKey('rate-cancel'),
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.commonCancel),
+        ),
+      ],
+    );
+  }
+}
+
+/// «Информация о файле»: the probe data of [item]'s file in a sheet, the
+/// same rows as the page's «Technical info».
+Future<void> _showFileInfo(
+  BuildContext context,
+  LibraryDetails details,
+  LibraryItem item,
+) async {
+  TechInfo? tech;
+  try {
+    tech = (await details.details(item.id)).tech;
+  } catch (e) {
+    debugPrint('File info of ${item.id} not read: $e');
+  }
+  if (!context.mounted) return;
+  await showKSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        key: const ValueKey('item-file-info'),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.l10n.libraryMenuFileInfo,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            TechInfoSection(
+              item: item,
+              tech: tech,
+              notProbedHint: tech == null,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// «Скрыть из «Продолжить просмотр»»: Home leaves [item] out until it is
+/// played again; «Отменить» puts it back.
+Future<void> _hideFromContinue(
+  BuildContext context,
+  ContinueHidden hidden,
+  LibraryItem item,
+  DateTime at,
+) async {
+  final l = context.l10n;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final before = await hidden.hide(item, at);
+  final undone = await showUndoSnack(
+    messenger,
+    message: l.libraryContinueHidden,
+    undoLabel: l.commonUndo,
+  );
+  if (undone) await hidden.restore(item, before);
+}
+
+/// UI-049 from an episode's menu: its season ([season]) or every episode
+/// before it (regular ones for a regular episode, specials for a special)
+/// marked watched at once, with «Отменить».
+Future<void> _markEpisodes(
+  BuildContext context,
+  Library library,
+  LibraryItem episode, {
+  required bool season,
+}) async {
+  final showId = episode.showId;
+  if (showId == null) return;
+  final List<LibraryItem> all;
+  try {
+    all = await library.episodes(showId).first;
+  } catch (e) {
+    debugPrint('Episodes of $showId not read: $e');
+    return;
+  }
+  final special = (episode.season ?? 1) < 1;
+  final targets = <LibraryItem>[];
+  if (season) {
+    targets.addAll(all.where((e) => e.season == episode.season));
+  } else {
+    var found = false;
+    for (final e in all) {
+      if (e.id == episode.id) {
+        found = true;
+        break;
+      }
+      if (((e.season ?? 1) < 1) == special) targets.add(e);
+    }
+    if (!found) return;
+  }
+  final open = <LibraryItem>[];
+  for (final e in targets) {
+    final p = await library.progress(e.id);
+    if (p?.watched != true) open.add(e);
+  }
+  if (open.isEmpty || !context.mounted) return;
+  await setEpisodesWatched(context, open, watched: true);
 }
 
 /// Items whose trailer is being looked up (UI-063).
@@ -497,6 +762,11 @@ IconData _icon(
   LibraryItemAction.trailer => Icons.movie_outlined,
   LibraryItemAction.share => Icons.ios_share_rounded,
   LibraryItemAction.goToShow => Icons.tv_rounded,
+  LibraryItemAction.rate => Icons.star_border_rounded,
+  LibraryItemAction.fileInfo => Icons.description_outlined,
+  LibraryItemAction.hideContinue => Icons.visibility_off_outlined,
+  LibraryItemAction.markPrevious => Icons.done_all,
+  LibraryItemAction.markSeason => Icons.playlist_add_check_rounded,
 };
 
 String _label(
@@ -505,6 +775,7 @@ String _label(
   bool favorite = false,
   bool listed = false,
   bool started = false,
+  int? rating,
 }) => switch (a) {
   LibraryItemAction.play => started ? l.libraryMenuResume : l.commonPlay,
   LibraryItemAction.markWatched => l.libraryMenuMarkWatched,
@@ -524,6 +795,12 @@ String _label(
   LibraryItemAction.trailer => l.libraryMenuTrailer,
   LibraryItemAction.share => l.libraryMenuShare,
   LibraryItemAction.goToShow => l.libraryMenuGoToShow,
+  LibraryItemAction.rate =>
+    rating == null ? l.libraryMenuRate : l.libraryMenuRated(rating),
+  LibraryItemAction.fileInfo => l.libraryMenuFileInfo,
+  LibraryItemAction.hideContinue => l.libraryMenuHideContinue,
+  LibraryItemAction.markPrevious => l.showMarkPreviousWatched,
+  LibraryItemAction.markSeason => l.showMarkSeasonWatched,
 };
 
 /// Plays a movie from its saved position; a show from its episode in

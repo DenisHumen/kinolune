@@ -36,6 +36,7 @@ import '../widgets/cards.dart';
 import '../widgets/focusable.dart';
 import '../widgets/format.dart';
 import '../widgets/hero_art.dart';
+import 'season_art.dart';
 
 // ------------------------------------------------------------------ badges
 
@@ -247,9 +248,14 @@ class DetailHero extends StatefulWidget {
     required this.child,
     this.trailer,
     this.poster = true,
+    this.art,
   });
 
   final LibraryItem item;
+
+  /// The art of the selected season (UI-066); null: the item's own. A
+  /// trailer on the banner always plays over the item's own backdrop.
+  final DetailArt? art;
 
   /// The poster beside [child] on tablets and desktops (DSN-030).
   final bool poster;
@@ -387,16 +393,28 @@ class _DetailHeroState extends State<DetailHero> {
           // Drawn again by the shell in the strip under the panel.
           child: trailer == null
               ? ShellBleedArt(
-                  under: DetailBackdrop(item: widget.item, still: true),
-                  child: DetailBackdrop(item: widget.item),
+                  under: DetailBackdrop(
+                    item: widget.item,
+                    art: widget.art,
+                    still: true,
+                  ),
+                  child: DetailBackdrop(item: widget.item, art: widget.art),
                 )
               : ListenableBuilder(
                   listenable: trailer,
                   builder: (context, _) {
                     final mode = trailer.mode;
                     final s = trailer.surface;
+                    // UI-066: the trailer plays over the show's backdrop,
+                    // not the selected season's.
+                    final onStage =
+                        s != null &&
+                        (mode == TrailerBannerMode.fullBleed ||
+                            mode == TrailerBannerMode.framed);
+                    final art = onStage ? null : widget.art;
                     final backdrop = DetailBackdrop(
                       item: widget.item,
+                      art: art,
                       moving: trailer.backdropMoves,
                       video: mode == TrailerBannerMode.fullBleed && s != null
                           ? s
@@ -417,7 +435,11 @@ class _DetailHeroState extends State<DetailHero> {
                     // The trailer's moving picture leaves the still one
                     // there (the seam hides under the panel's edge).
                     return ShellBleedArt(
-                      under: DetailBackdrop(item: widget.item, still: true),
+                      under: DetailBackdrop(
+                        item: widget.item,
+                        art: art,
+                        still: true,
+                      ),
                       child: banner,
                     );
                   },
@@ -466,7 +488,10 @@ class _DetailHeroState extends State<DetailHero> {
                         : Row(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              DetailPoster(item: widget.item),
+                              DetailPoster(
+                                item: widget.item,
+                                url: widget.art?.posterUrl,
+                              ),
                               SizedBox(width: d.isTv ? 28 : 32),
                               Flexible(child: widget.child),
                             ],
@@ -510,10 +535,15 @@ class DetailBackdrop extends StatelessWidget {
     this.moving = false,
     this.video,
     this.still = false,
+    this.art,
   });
   final LibraryItem item;
   final bool moving;
   final TrailerSurface? video;
+
+  /// The art to show instead of the item's (UI-066: the selected season);
+  /// a new one cross-fades in.
+  final DetailArt? art;
 
   /// The copy the shell draws under its panel (DSN-040): the picture
   /// alone, never moving.
@@ -527,10 +557,14 @@ class DetailBackdrop extends StatelessWidget {
     final phone = KDensity.of(context).isPhone;
     // DSN-040: edge to edge at any window shape; a narrower picture is
     // continued in its own colours (a poster when there is no backdrop).
-    final art = HeroArt(
-      backdropUrl: item.backdropUrl,
-      posterUrl: item.posterUrl,
-      seed: item.id,
+    final a = this.art ?? DetailArt.of(item);
+    final art = ArtCrossFade(
+      artKey: a.backdropUrl ?? a.posterUrl,
+      child: HeroArt(
+        backdropUrl: a.backdropUrl,
+        posterUrl: a.posterUrl,
+        seed: item.id,
+      ),
     );
     final bleed = ShellBleed.startOf(context);
     final bg = KColors.bgBase;
@@ -613,8 +647,12 @@ class DetailBackdrop extends StatelessWidget {
 /// The poster beside the title of a Detail page (DSN-030): the card radius
 /// and a soft shadow, as if lifted off the backdrop.
 class DetailPoster extends StatelessWidget {
-  const DetailPoster({super.key, required this.item});
+  const DetailPoster({super.key, required this.item, this.url});
   final LibraryItem item;
+
+  /// The poster to show instead of the item's (UI-066: the selected
+  /// season's); a new one cross-fades in.
+  final String? url;
 
   @override
   Widget build(BuildContext context) {
@@ -639,12 +677,15 @@ class DetailPoster extends StatelessWidget {
         child: AspectRatio(
           aspectRatio: 2 / 3,
           child: ExcludeSemantics(
-            child: Artwork(
-              url: item.posterUrl,
-              seed: item.id,
-              style: ArtStyle.poster,
-              title: item.title,
-              subtitle: item.year?.toString(),
+            child: ArtCrossFade(
+              artKey: url ?? item.posterUrl,
+              child: Artwork(
+                url: url ?? item.posterUrl,
+                seed: item.id,
+                style: ArtStyle.poster,
+                title: item.title,
+                subtitle: item.year?.toString(),
+              ),
             ),
           ),
         ),
