@@ -6,8 +6,8 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `update_code`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `latest_manifest`, `update_code`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
 
 /// Checks the file at `path`, downloaded as the release asset
 /// `asset_name`, against `sha256sums` (the bytes of the release's
@@ -29,6 +29,135 @@ Future<UpdateVerified> updateVerifyArtifact({
   signature: signature,
   releaseKey: releaseKey,
 );
+
+/// Downloads `releases.json` of the channel (`beta`: the beta channel,
+/// else stable) and its `.minisig` from GitHub Pages, or from `url` (a
+/// mirror or a test server; the signature sits next to it), and returns it
+/// only if `release_key` (`CoreRemoteConfig::release_public_key`) signed it
+/// and the format checks out (`pa_update::manifest::verify_manifest`). A
+/// plain `GET` of two public files: nothing about the device is sent.
+/// Blocks on the network (FRB runs it off the UI isolate).
+Future<CoreReleaseManifest> updateLatestManifest({
+  required String releaseKey,
+  required bool beta,
+  String? url,
+}) => RustLib.instance.api.crateApiAppUpdateUpdateLatestManifest(
+  releaseKey: releaseKey,
+  beta: beta,
+  url: url,
+);
+
+/// One file of a release, as the signed manifest lists it.
+class CoreReleaseAsset {
+  final String name;
+
+  /// Download URL (GitHub Releases), always `https://`.
+  final String url;
+  final BigInt size;
+
+  /// Lowercase hex SHA-256.
+  final String sha256;
+
+  const CoreReleaseAsset({
+    required this.name,
+    required this.url,
+    required this.size,
+    required this.sha256,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^ url.hashCode ^ size.hashCode ^ sha256.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreReleaseAsset &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          url == other.url &&
+          size == other.size &&
+          sha256 == other.sha256;
+}
+
+/// The newest release of a channel, from a `releases.json` whose signature
+/// and format [`update_latest_manifest`] checked (ADR-0207).
+class CoreReleaseManifest {
+  /// Semver (`0.1.0-alpha.24`).
+  final String version;
+
+  /// Git tag (`app-v0.1.0-alpha.24`).
+  final String tag;
+  final bool prerelease;
+
+  /// `stable` or `beta`.
+  final String channel;
+
+  /// RFC 3339 time the manifest was signed.
+  final String issuedAt;
+
+  /// The release page.
+  final String url;
+  final List<CoreReleaseAsset> assets;
+
+  const CoreReleaseManifest({
+    required this.version,
+    required this.tag,
+    required this.prerelease,
+    required this.channel,
+    required this.issuedAt,
+    required this.url,
+    required this.assets,
+  });
+
+  @override
+  int get hashCode =>
+      version.hashCode ^
+      tag.hashCode ^
+      prerelease.hashCode ^
+      channel.hashCode ^
+      issuedAt.hashCode ^
+      url.hashCode ^
+      assets.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CoreReleaseManifest &&
+          runtimeType == other.runtimeType &&
+          version == other.version &&
+          tag == other.tag &&
+          prerelease == other.prerelease &&
+          channel == other.channel &&
+          issuedAt == other.issuedAt &&
+          url == other.url &&
+          assets == other.assets;
+}
+
+/// Why the channel's manifest cannot be used.
+class UpdateManifestError implements FrbException {
+  /// Stable code (CORE-009): `offline` (no answer), `not_published`
+  /// (HTTP 404: the channel has no manifest yet), `status` (another HTTP
+  /// answer), and refusals: `bad_key`, `signature_missing`,
+  /// `bad_signature`, `invalid`, `unsupported_schema`, `wrong_channel`.
+  final String code;
+
+  /// Human-readable detail for logs (public files only, no secrets).
+  final String message;
+
+  const UpdateManifestError({required this.code, required this.message});
+
+  @override
+  int get hashCode => code.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateManifestError &&
+          runtimeType == other.runtimeType &&
+          code == other.code &&
+          message == other.message;
+}
 
 /// A download that passed [`update_verify_artifact`].
 class UpdateVerified {

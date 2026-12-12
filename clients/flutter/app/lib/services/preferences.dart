@@ -22,6 +22,11 @@ abstract class Preferences {
   /// «Присоединиться к вашим устройствам?» stays hidden («Не сейчас»).
   static const familyOfferSnoozedUntil = 'family_offer_snoozed_until';
 
+  /// BUG-072: JSON list of the nearby devices already notified about
+  /// («Найдено ваше устройство»), `<family>/<name>` (`…/src` once for the
+  /// same source), the newest last.
+  static const familyNoticeSeen = 'family_notice_seen';
+
   /// 'true' shows the Twitch section in the navigation (UI-002).
   static const showTwitch = 'nav_show_twitch';
 
@@ -60,6 +65,11 @@ abstract class Preferences {
   /// sections and smart shelves (UI-069, «Просмотренное в конце списка»);
   /// absent = off.
   static const watchedLast = 'library_watched_last';
+
+  /// Items hidden from «Продолжить просмотр» (UI-063): JSON map of
+  /// `<profile>/<item or show id>` → the progress time (ms) they were
+  /// hidden at; absent = none. Kept on this device, not synced.
+  static const continueHidden = 'home_continue_hidden';
 
   /// Legacy (UI-041 … DSN-029 first cut): 'true' showed the advanced
   /// sections of every Settings group. Read once and moved to

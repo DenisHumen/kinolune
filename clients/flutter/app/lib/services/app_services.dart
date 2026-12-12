@@ -33,6 +33,7 @@ import '../integration/library.dart';
 import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
+import '../library/continue_hidden.dart';
 import '../library/library_queries.dart';
 import '../library/watched_episodes.dart';
 import '../library/watched_titles.dart';
@@ -767,6 +768,13 @@ class AppServices extends ChangeNotifier {
   /// default; toggled in Settings → Interface → «Оформление».
   final ValueNotifier<bool> watchedLast = ValueNotifier(false);
 
+  /// Items hidden from «Продолжить просмотр» on Home (UI-063), per
+  /// profile; they come back when played again.
+  late final ContinueHidden continueHidden = ContinueHidden(
+    preferences,
+    profile: () => profileControl.active?.syncId ?? 'default', // l10n-ignore
+  );
+
   /// Ids of the fully watched movies and shows (UI-068), for the cards of
   /// every grid and row; the queries start with the first card.
   late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
@@ -1100,6 +1108,7 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.dimWatched) != 'false';
     watchedLast.value =
         await preferences.read(Preferences.watchedLast) == 'true';
+    await continueHidden.load();
     await _loadAdvancedSettingsGroups();
     handoff.pauseOnTakeover.value =
         await preferences.read(Preferences.takeoverPause) != 'false';
@@ -2195,6 +2204,7 @@ class AppServices extends ChangeNotifier {
     sidebarCollapsed.dispose();
     dimWatched.dispose();
     watchedLast.dispose();
+    continueHidden.dispose();
     watchedTitles.dispose();
     watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();
