@@ -688,7 +688,7 @@ impl Series {
             return Vec::new();
         }
         let named = entry.or_else(|| p.title.as_deref().and_then(|t| self.entry_named(t)));
-        let title_season = p.title.as_deref().map(TitleKey::new).and_then(|k| k.season);
+        let season = self.written_season(p, entry);
         let mut numbers: Vec<_> = if p.absolute.is_empty() {
             p.episodes.clone()
         } else {
@@ -726,25 +726,13 @@ impl Series {
                     }
                 }
                 _ if n.fraction.is_some() => continue,
-                _ => match (p.season, named) {
-                    // The season of an entry title (`… Season 3 Part 2 - 05`)
-                    // is the entry's, not a TMDB season of the number.
-                    (Some(s), _)
-                        if p.absolute.is_empty()
-                            && !(named.is_some() && title_season == Some(s)) =>
-                    {
-                        Written::Season(SeasonEpisode::new(s, n.number))
-                    }
-                    (_, Some(e)) => Written::Entry {
+                _ => match (season, named) {
+                    (Some(s), _) => Written::Season(SeasonEpisode::new(s, n.number)),
+                    (None, Some(e)) => Written::Entry {
                         entry: e,
                         number: n.number,
                     },
-                    _ => match p.title.as_deref().map(TitleKey::new).and_then(|k| k.season) {
-                        Some(s) if s > 1 && p.absolute.is_empty() => {
-                            Written::Season(SeasonEpisode::new(s, n.number))
-                        }
-                        _ => Written::Absolute(n.number),
-                    },
+                    (None, None) => Written::Absolute(n.number),
                 },
             };
             if let Some(c) = self.resolve(written) {
@@ -752,6 +740,32 @@ impl Series {
             }
         }
         out
+    }
+
+    /// The season [`read_parsed`](Self::read_parsed) takes a parsed name's
+    /// regular episodes to be in as written (TMDB order), or `None` when it
+    /// counts them from an entry or as a running count:
+    ///
+    /// - an explicit season (`S03E15`, `Season 3/`), unless it is the season
+    ///   of the entry title the name gives (`… Season 3 Part 2 - 05` is the
+    ///   entry's, not a TMDB season of the number);
+    /// - without an entry, a title qualifier above 1 (`Mob Psycho 100 III -
+    ///   05`).
+    ///
+    /// BUG-075: the catalog compares it with the season the scan gave the
+    /// file; a disagreement is a question for the user, not a renumbering.
+    #[must_use]
+    pub fn written_season(&self, p: &ParsedName, entry: Option<usize>) -> Option<u32> {
+        if !p.absolute.is_empty() {
+            return None;
+        }
+        let named = entry.or_else(|| p.title.as_deref().and_then(|t| self.entry_named(t)));
+        let title_season = p.title.as_deref().map(TitleKey::new).and_then(|k| k.season);
+        match (p.season, named) {
+            (Some(s), _) if !(named.is_some() && title_season == Some(s)) => Some(s),
+            (_, Some(_)) => None,
+            _ => title_season.filter(|&s| s > 1),
+        }
     }
 
     /// Builds the series of entries sharing `tmdb` or `tvdb` from the

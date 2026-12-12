@@ -94,17 +94,27 @@ List<ReviewSignal> _titleSignals(AppLocalizations l, MatchSignals s) {
 /// The signals behind a candidate's score, strongest first: what
 /// «Почему?» lists.
 List<ReviewSignal> reviewSignals(AppLocalizations l, MatchSignals s) {
+  // BUG-075: the scan and the renumbering read another season for a file
+  // of the work: the strongest reason to check, so it comes first.
+  final (scan, name) = (s.scanSeason, s.nameSeason);
+  final out = <ReviewSignal>[
+    if (scan != null && name != null)
+      (text: l.reviewWhySeasonConflict(scan, name), good: false),
+  ];
   if (s.tier == 'id') {
-    return [(text: l.reviewWhyById(_sourceName(s.provider)), good: true)];
+    return [...out, (text: l.reviewWhyById(_sourceName(s.provider)), good: true)];
   }
   if (s.provider == 'trace_moe') {
-    return [(text: l.reviewWhyFrames((s.title * 100).round()), good: true)];
+    return [
+      ...out,
+      (text: l.reviewWhyFrames((s.title * 100).round()), good: true),
+    ];
   }
   // META-012: the file's hash named the work at OpenSubtitles.
   if (s.provider == 'opensubtitles') {
-    return [(text: l.reviewWhyFileHash, good: true)];
+    return [...out, (text: l.reviewWhyFileHash, good: true)];
   }
-  final out = _titleSignals(l, s);
+  out.addAll(_titleSignals(l, s));
   if (s.episodesBad > 0) {
     out.add((text: l.reviewWhyEpisodesMissing(s.episodesBad), good: false));
   } else if (s.episodesOk > 0) {
@@ -156,16 +166,20 @@ String reviewReportText(AppLocalizations l, FixReport r) {
 
 /// The «почему» line of a candidate: its strongest signals.
 String reviewWhy(AppLocalizations l, MatchSignals s) {
-  if (s.tier == 'id') {
-    return l.reviewWhy(l.reviewWhyById(_sourceName(s.provider)));
-  }
+  // BUG-075: a season the scan and the renumbering read differently is
+  // what the user is asked about, whatever found the work.
+  final (scan, name) = (s.scanSeason, s.nameSeason);
+  final parts = <String>[
+    if (scan != null && name != null) l.reviewWhySeasonConflict(scan, name),
+  ];
+  String why(String part) => l.reviewWhy([...parts, part].join(' · '));
+  if (s.tier == 'id') return why(l.reviewWhyById(_sourceName(s.provider)));
   // META-031: an entry the frames named — the share of frames says it all.
   if (s.provider == 'trace_moe') {
-    return l.reviewWhy(l.reviewWhyFrames((s.title * 100).round()));
+    return why(l.reviewWhyFrames((s.title * 100).round()));
   }
   // META-012: the file's hash named the work at OpenSubtitles.
-  if (s.provider == 'opensubtitles') return l.reviewWhy(l.reviewWhyFileHash);
-  final parts = <String>[];
+  if (s.provider == 'opensubtitles') return why(l.reviewWhyFileHash);
   if (s.provider == 'anime_offline_database') parts.add(l.reviewWhyAnimeDb);
   parts.addAll(_titleSignals(l, s).map((x) => x.text));
   if (s.episodesBad > 0) {
