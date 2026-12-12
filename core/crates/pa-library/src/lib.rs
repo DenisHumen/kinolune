@@ -17,7 +17,9 @@
 //! (ed2k bookkeeping and moved files; LIB-004) and [`key_links`] (keys
 //! other devices say are one item; SYNC-004) and [`labels`] (the user's
 //! own categories, tags and star ratings; LIB-022) and [`personal`]
-//! (personal media libraries with locks, never recognized; UI-025).
+//! (personal media libraries with locks, never recognized; UI-025) and
+//! [`taste`] (on-device watch journal, taste and the `Recommender` seam;
+//! LIB-032).
 //!
 //! ```
 //! let conn = pa_library::open_in_memory().unwrap();
@@ -41,6 +43,7 @@ pub mod progress;
 pub mod repair;
 pub mod search;
 pub mod skip;
+pub mod taste;
 pub mod twitch;
 pub mod views;
 

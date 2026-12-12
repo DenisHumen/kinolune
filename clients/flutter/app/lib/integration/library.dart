@@ -119,6 +119,7 @@ export 'package:pa_library/pa_library.dart'
         ItemDetails,
         LibraryDetails,
         LibraryOriginalLanguage,
+        SeasonArt,
         // UI-036 trailers
         LibraryTrailers,
         Trailer,

@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import '../fakes/fake_home_catalog.dart';
 import '../fakes/fake_library.dart';
 import '../integration/library.dart';
+import '../library/continue_hidden.dart';
 
 /// What a card of the Continue row is; shown as a type badge.
 enum ContinueKind { movie, episode, twitchVod }
@@ -139,7 +140,12 @@ class HomeFeed {
     this.continueSources = const [],
     this.extraChanges,
     this.watchedLast,
+    this.hidden,
   }) : catalog = catalog ?? homeCatalogFor(library);
+
+  /// Items hidden from «Продолжить просмотр» (UI-063): left out of the
+  /// Continue and Up Next rows until played again; the rows follow it.
+  final ContinueHidden? hidden;
 
   /// «Просмотренное в конце списка» (UI-069) for the smart shelves; the
   /// rows follow its changes.
@@ -164,16 +170,19 @@ class HomeFeed {
     final library = this.library.continueWatching().map((_) {});
     final extra = extraChanges;
     final setting = watchedLast;
-    if (extra == null && setting == null) return library;
+    final hidden = this.hidden;
+    if (extra == null && setting == null && hidden == null) return library;
     return Stream.multi((c) {
       void changed() => c.add(null);
       setting?.addListener(changed);
+      hidden?.addListener(changed);
       final subs = [
         library.listen(c.add, onError: c.addError),
         if (extra != null) extra().listen(c.add, onError: c.addError),
       ];
       c.onCancel = () async {
         setting?.removeListener(changed);
+        hidden?.removeListener(changed);
         await Future.wait([for (final s in subs) s.cancel()]);
       };
     });
@@ -184,11 +193,40 @@ class HomeFeed {
   /// subscribes again whenever Home builds it anew (QA-006: when the hero
   /// appears the row moves in the list; a single-subscription source then
   /// failed with "Stream has already been listened to").
-  Stream<List<ContinueEntry>> continueRow({List<ContinueSource>? extra}) =>
-      combineLatestLists([
-        library.continueWatching().asyncMap(_continueEntries),
-        ...(extra ?? continueSources),
-      ]).map((all) => all..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)));
+  Stream<List<ContinueEntry>> continueRow({List<ContinueSource>? extra}) {
+    final all = combineLatestLists([
+      library.continueWatching().asyncMap(_continueEntries),
+      ...(extra ?? continueSources),
+    ]).map((all) => all..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)));
+    final hidden = this.hidden;
+    if (hidden == null) return all;
+    // UI-063: hiding or showing an entry again filters the last list anew.
+    return Stream.multi((c) {
+      List<ContinueEntry>? last;
+      void emit() {
+        final rows = last;
+        if (rows == null) return;
+        c.add([
+          for (final e in rows)
+            if (e.item == null || !hidden.hides(e.item!, e.updatedAt)) e,
+        ]);
+      }
+
+      hidden.addListener(emit);
+      final sub = all.listen(
+        (v) {
+          last = v;
+          emit();
+        },
+        onError: c.addError,
+        onDone: c.close,
+      );
+      c.onCancel = () {
+        hidden.removeListener(emit);
+        return sub.cancel();
+      };
+    });
+  }
 
   Future<List<ContinueEntry>> _continueEntries(
     List<(LibraryItem, Progress)> rows,
@@ -227,7 +265,9 @@ class HomeFeed {
     );
     for (final show in shows) {
       final e = await _safe(() => _upNextOf(show), null);
-      if (e != null) out.add(e);
+      if (e != null && !(hidden?.hides(e.episode, e.after) ?? false)) {
+        out.add(e);
+      }
     }
     out.sort((a, b) => b.after.compareTo(a.after));
     return out;

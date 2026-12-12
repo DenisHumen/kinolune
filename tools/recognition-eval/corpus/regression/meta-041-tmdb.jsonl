@@ -14,3 +14,18 @@
 {"ids": {"tmdb": "movie:990410014"}, "kind": "movie", "year": 1975, "titles": ["Ирония судьбы, или С лёгким паром!", "The Irony of Fate"]}
 {"ids": {"tmdb": "movie:990410015"}, "kind": "movie", "year": 2017, "titles": ["Cyborgs: Heroes Never Die"]}
 {"ids": {"tmdb": "movie:990410016"}, "kind": "movie", "year": 2023, "titles": ["Dovbush"]}
+{"ids": {"tmdb": "tv:990410017"}, "kind": "series", "year": 2013, "titles": ["Attack on Titan", "進撃の巨人"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410018"}, "kind": "series", "year": 2009, "titles": ["Fullmetal Alchemist: Brotherhood", "鋼の錬金術師 FULLMETAL ALCHEMIST"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410019"}, "kind": "series", "year": 1998, "titles": ["Cowboy Bebop", "カウボーイビバップ"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410020"}, "kind": "series", "year": 1995, "titles": ["Neon Genesis Evangelion", "新世紀エヴァンゲリオン"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410021"}, "kind": "series", "year": 2011, "titles": ["Steins;Gate", "シュタインズ・ゲート"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410022"}, "kind": "series", "year": 2008, "titles": ["Spice and Wolf", "狼と香辛料"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410023"}, "kind": "series", "year": 2013, "titles": ["A Lull in the Sea", "凪のあすから"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410024"}, "kind": "series", "year": 2019, "titles": ["Sounds of Life", "この音とまれ!"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410025"}, "kind": "series", "year": 2021, "titles": ["ホリミヤ"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410026"}, "kind": "series", "year": 2015, "titles": ["One-Punch Man", "ワンパンマン"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410027"}, "kind": "series", "year": 2006, "titles": ["Code Geass: Lelouch of the Rebellion", "コードギアス 反逆のルルーシュ"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410028"}, "kind": "series", "year": 2014, "titles": ["Parasyte -the maxim-", "寄生獣 セイの格率"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410031"}, "kind": "series", "year": 2008, "titles": ["Black Butler", "黒執事"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410029"}, "kind": "series", "year": 2020, "titles": ["Jujutsu Kaisen", "呪術廻戦"], "anime": true, "original_language": "ja"}
+{"ids": {"tmdb": "tv:990410030"}, "kind": "series", "year": 1999, "titles": ["One Piece", "ワンピース"], "anime": true, "original_language": "ja"}
