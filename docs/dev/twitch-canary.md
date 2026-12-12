@@ -21,10 +21,11 @@ persisted queries и usher. Twitch меняет их без предупрежд
 | `chapters` | `VideoPlayer_ChapterSelectButtonVideo` | запрос глав (moments) отвечает без ошибки |
 | `video_metadata` | `VideoMetadata` | у VOD есть длина |
 | `chat_replay` | `VideoCommentsByOffsetOrCursor` | страница чата около 0:30 VOD |
+| `clip` | `VideoAccessToken_Clip` | клип за неделю у канала из топа: подписанные MP4 с хоста CDN, который пускает ядро (BUG-065) |
 | `panels` | `ChannelPanels` | панели канала (если хэш есть в конфиге, иначе `skip`) |
 
 Каналы и VOD канарейка находит сама: обычный GQL-запрос отдаёт топ эфиров и последний архив
-каждого канала. Если канал ушёл из эфира, VOD удалён или доступен только подписчикам
+каждого канала (и один клип канала за неделю). Если канал ушёл из эфира, VOD удалён или доступен только подписчикам
 (`unavailable`, `not_found`, `usher_403`), берётся следующий кандидат, максимум три. Ошибка
 считается, только если отказали все. Ошибки, не зависящие от канала (`gql_hash_invalid`,
 `integrity_required`, прочие ошибки GQL, `decode`), — сбой сразу. Сетевая ошибка
@@ -52,10 +53,20 @@ persisted queries и usher. Twitch меняет их без предупрежд
   | `VideoMetadata` | хэш убран из `persisted_queries` (главы работают и без него) |
   | `VideoCommentsByOffsetOrCursor` | `twitch.chat_replay: false` |
   | `ChannelPanels` | `twitch.panels_gql: false` |
+  | `VideoAccessToken_Clip` | хэш убран из `persisted_queries` (клипы — во встроенном плеере Twitch) |
 
   Подписывает черновик **только владелец** своим ключом офлайн
   ([remote-config.md](remote-config.md)). Если новый хэш найден (streamlink, yt-dlp или
   DevTools на twitch.tv), вместо выключения обновляют `twitch.persisted_queries`.
+
+  Как найти хэш (проверено 2026-12-11 на `ChannelPanels`): открыть нужную страницу twitch.tv
+  без входа, в консоли обернуть `window.fetch` и записывать `operationName` и
+  `extensions.persistedQuery.sha256Hash` у запросов к `gql.twitch.tv`, затем перейти на
+  страницу внутри приложения сайта (клик по ссылке, не перезагрузка) — запрос уйдёт уже через
+  обёртку. Считать хэш самому по тексту запроса из бандла не получается: веб-клиент Twitch
+  хэширует документ после своих преобразований, и `sha256(print(doc))` (даже с `__typename`)
+  сервер не знает. Новый хэш проверить одним `curl` к `gql.twitch.tv` с публичным client id,
+  затем прогнать канарейку с `--config tools/remote-config/remote-config.next.json`.
 - `.github/workflows/twitch-canary.yml` — ночью (`37 3 * * *` UTC) и вручную. Триггера
   `pull_request` нет, так что PR за канарейку не платят. Задача `canary` собирает и запускает
   пример с токеном только на чтение. Маленькая задача `report` запускает скрипт с

@@ -623,10 +623,10 @@ class _Header extends StatelessWidget {
                 children: [
                   for (final (i, (name, path)) in crumbs.indexed) ...[
                     if (i > 0)
-                      const Icon(
+                      Icon(
                         Icons.chevron_right,
                         size: 18,
-                        color: Colors.white54,
+                        color: KColors.textTertiary,
                       ),
                     _Crumb(
                       key: ValueKey('browser-crumb-$path'),
@@ -846,7 +846,7 @@ class _Notice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.cloud_off_outlined, color: Colors.white70),
+          Icon(Icons.cloud_off_outlined, color: KColors.textSecondary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1006,9 +1006,9 @@ class _EntryRow extends StatelessWidget {
                 IconButton(
                   key: ValueKey('browser-folder-not-this-${e.relPath}'),
                   tooltip: l.browserNotThis,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.swap_horiz_rounded,
-                    color: Colors.white70,
+                    color: KColors.textSecondary,
                   ),
                   onPressed: action,
                 ),
@@ -1024,12 +1024,12 @@ class _EntryRow extends StatelessWidget {
                       : l.browserFolderToPersonal,
                   icon: Icon(
                     personal ? Icons.undo_rounded : Icons.lock_outline,
-                    color: Colors.white70,
+                    color: KColors.textSecondary,
                   ),
                   onPressed: action,
                 ),
               if (e.isFolder)
-                const Icon(Icons.chevron_right, color: Colors.white38),
+                Icon(Icons.chevron_right, color: KColors.textTertiary),
             ],
           ),
         ),

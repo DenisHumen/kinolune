@@ -149,6 +149,9 @@ pub struct CoreNearbyFamily {
     pub family_id: String,
     /// Names of its visible devices.
     pub devices: Vec<String>,
+    /// How many of this device's network sources a lone device of it has
+    /// too (BUG-072).
+    pub shared_sources: u32,
 }
 
 /// This new device's open request to join (SYNC-015).
@@ -1033,8 +1036,17 @@ impl CoreSync {
             .map(|f| CoreNearbyFamily {
                 family_id: f.family_id,
                 devices: f.devices,
+                shared_sources: u32::try_from(f.shared_sources).unwrap_or(u32::MAX),
             })
             .collect()
+    }
+
+    /// BUG-072: the addresses of this device's sources (without
+    /// credentials). Only short hashed marks of the network ones go on the
+    /// LAN, so another lone device with the same source can suggest
+    /// joining. Call it when the sources change; cheap when nothing did.
+    pub fn set_source_marks(&self, addresses: Vec<String>) {
+        self.service.set_source_marks(&addresses);
     }
 
     /// A new device (SYNC-015): asks to join `family_id` without a code.

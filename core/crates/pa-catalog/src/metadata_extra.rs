@@ -33,6 +33,8 @@ use std::sync::Arc;
 use pa_library::rusqlite::{Transaction, params};
 use pa_metadata::cache::ProviderCache;
 use pa_metadata::fanart::{self, Art, FanartClient, Target};
+use pa_metadata::jikan::JikanClient;
+use pa_metadata::kitsu::KitsuClient;
 use pa_metadata::opensubtitles::{HashMatch, OpenSubtitlesClient};
 use pa_metadata::tmdb::{Details, MediaKind, Season, TmdbClient};
 use pa_metadata::tvdb::TvdbClient;
@@ -65,6 +67,12 @@ pub struct ExtraProviders {
     pub fanart: Option<Arc<FanartClient>>,
     /// OpenSubtitles with the project key: moviehash → TMDB id.
     pub opensubtitles: Option<Arc<OpenSubtitlesClient>>,
+    /// Kitsu (keyless, META-041): anime names for the title cascade.
+    pub kitsu: Option<Arc<KitsuClient>>,
+    /// MyAnimeList through Jikan (keyless, META-041): anime names for the
+    /// title cascade. Not used by default (docs/legal/providers.md: an
+    /// unofficial API over MAL) — [`ExtraProviders::live`] leaves it out.
+    pub jikan: Option<Arc<JikanClient>>,
 }
 
 impl std::fmt::Debug for ExtraProviders {
@@ -74,6 +82,8 @@ impl std::fmt::Debug for ExtraProviders {
             .field("tvdb", &self.tvdb.is_some())
             .field("fanart", &self.fanart.is_some())
             .field("opensubtitles", &self.opensubtitles.is_some())
+            .field("kitsu", &self.kitsu.is_some())
+            .field("jikan", &self.jikan.is_some())
             .finish()
     }
 }
@@ -92,6 +102,11 @@ impl ExtraProviders {
         let fanart = FanartClient::live(Default::default(), fanart_personal_key, cache.clone());
         let opensubtitles = OpenSubtitlesClient::live(None, None);
         Self {
+            kitsu: Some(Arc::new(KitsuClient::live(
+                Default::default(),
+                cache.clone(),
+            ))),
+            jikan: None,
             tvmaze: Some(Arc::new(TvMazeClient::live(Default::default(), cache))),
             tvdb: tvdb.has_key().then(|| Arc::new(tvdb)),
             fanart: fanart.key_source().is_some().then(|| Arc::new(fanart)),

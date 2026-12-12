@@ -22,6 +22,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/stable_semantics_slot.dart';
 import 'device_sync.dart';
+import 'family_notice.dart';
 import '../widgets/k_overlays.dart';
 
 /// The kind of a device in a sentence.
@@ -354,6 +355,10 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
   Future<void> _look() async {
     final sync = _sync;
     if (sync == null || _stage != _Stage.offer) return;
+    // BUG-072: hashed marks of this device's sources, for «тот же источник».
+    final manager = Services.read(context).sourceManager;
+    await shareSourceMarks(sync, () => networkSourceAddresses(manager));
+    if (_disposed || _stage != _Stage.offer) return;
     List<NearbyFamily> list;
     try {
       list = await sync.familiesNearby();
@@ -365,8 +370,9 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
       _timer?.cancel();
       list = const [];
     }
-    String key(List<NearbyFamily> l) =>
-        l.map((f) => '${f.familyId}:${f.devices.join(',')}').join(';');
+    String key(List<NearbyFamily> l) => l
+        .map((f) => '${f.familyId}:${f.devices.join(',')}:${f.sharedSources}')
+        .join(';');
     if (key(list) == key(_families)) return;
     setState(() => _families = list);
   }
@@ -476,6 +482,23 @@ class _FamilyJoinOfferState extends State<FamilyJoinOffer> {
               color: KColors.textSecondary,
             ),
           ),
+          if (f.sharedSources > 0) ...[
+            const SizedBox(height: 6),
+            Row(
+              key: ValueKey('family-join-same-source-${f.familyId}'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.folder_shared, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l.familyJoinOfferSameSource,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,

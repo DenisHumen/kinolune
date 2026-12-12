@@ -33,6 +33,7 @@ import '../integration/library.dart';
 import '../integration/android_player.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
+import '../library/continue_hidden.dart';
 import '../library/library_queries.dart';
 import '../library/watched_episodes.dart';
 import '../library/watched_titles.dart';
@@ -767,6 +768,13 @@ class AppServices extends ChangeNotifier {
   /// default; toggled in Settings → Interface → «Оформление».
   final ValueNotifier<bool> watchedLast = ValueNotifier(false);
 
+  /// Items hidden from «Продолжить просмотр» on Home (UI-063), per
+  /// profile; they come back when played again.
+  late final ContinueHidden continueHidden = ContinueHidden(
+    preferences,
+    profile: () => profileControl.active?.syncId ?? 'default', // l10n-ignore
+  );
+
   /// Ids of the fully watched movies and shows (UI-068), for the cards of
   /// every grid and row; the queries start with the first card.
   late final WatchedTitles watchedTitles = WatchedTitles(queries.watchedIds);
@@ -823,6 +831,11 @@ class AppServices extends ChangeNotifier {
   /// Lyrics not found with the track are looked up on LRCLIB (MUS-006).
   /// On by default; off keeps lyrics lookups on the device (privacy).
   final ValueNotifier<bool> lyricsOnline = ValueNotifier(true);
+
+  /// «Персональные подборки» (LIB-032): the on-device watch journal and
+  /// taste may shape the picks. On by default; everything stays on the
+  /// device (ADR-NNNN).
+  final ValueNotifier<bool> recommendationsEnabled = ValueNotifier(true);
 
   /// Lyrics for Now Playing (MUS-006): the file's tags and `.lrc` through
   /// the core, then LRCLIB while [lyricsOnline] is on, cached on disk.
@@ -1095,6 +1108,7 @@ class AppServices extends ChangeNotifier {
         await preferences.read(Preferences.dimWatched) != 'false';
     watchedLast.value =
         await preferences.read(Preferences.watchedLast) == 'true';
+    await continueHidden.load();
     await _loadAdvancedSettingsGroups();
     handoff.pauseOnTakeover.value =
         await preferences.read(Preferences.takeoverPause) != 'false';
@@ -1105,6 +1119,8 @@ class AppServices extends ChangeNotifier {
     sourceManager.setSshRsaAllowed(sshRsaKeys.value);
     lyricsOnline.value =
         await preferences.read(Preferences.lyricsOnline) != 'false';
+    recommendationsEnabled.value =
+        await preferences.read(Preferences.recommendationsEnabled) != 'false';
     reduceTransparencyMode.value = ReduceTransparencyMode.fromPreference(
       await preferences.read(Preferences.reduceTransparency),
     );
@@ -1759,6 +1775,15 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.lyricsOnline, value ? null : 'false');
   }
 
+  /// «Персональные подборки» (LIB-032).
+  Future<void> setRecommendationsEnabled(bool value) async {
+    recommendationsEnabled.value = value;
+    await preferences.write(
+      Preferences.recommendationsEnabled,
+      value ? null : 'false',
+    );
+  }
+
   /// Palette for comparison (DSN-036); null = the default palette. Every
   /// screen is redrawn with it at once.
   Future<void> setDesignPalette(String? name) async {
@@ -2179,6 +2204,7 @@ class AppServices extends ChangeNotifier {
     sidebarCollapsed.dispose();
     dimWatched.dispose();
     watchedLast.dispose();
+    continueHidden.dispose();
     watchedTitles.dispose();
     watchedEpisodes.dispose();
     advancedSettingsGroups.dispose();
@@ -2186,6 +2212,7 @@ class AppServices extends ChangeNotifier {
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
     lyricsOnline.dispose();
+    recommendationsEnabled.dispose();
     skipSeconds.dispose();
     skipMode.dispose();
     sleepTimer.dispose();

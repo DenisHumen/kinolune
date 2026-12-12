@@ -406,17 +406,44 @@ class FakeDeviceSync implements DeviceSync {
   Future<List<NearbyFamily>> familiesNearby() async {
     if (!available || paired) return const [];
     final families = <String, List<String>>{};
+    final shared = <String, int>{};
     for (final d in lan.devices) {
       if (d == this || !d.available) continue;
       final fam = d.offeredFamilyId;
       if (fam == offeredFamilyId) continue;
       (families[fam] ??= []).add(d.name);
+      // As the core: only a lone device carries its marks.
+      if (!d.paired) {
+        final same = d.sourceMarks.intersection(sourceMarks).length;
+        if (same > (shared[fam] ?? 0)) shared[fam] = same;
+      }
     }
     final out = [
       for (final e in families.entries)
-        NearbyFamily(familyId: e.key, devices: e.value..sort()),
+        NearbyFamily(
+          familyId: e.key,
+          devices: e.value..sort(),
+          sharedSources: shared[e.key] ?? 0,
+        ),
     ]..sort((a, b) => b.devices.length.compareTo(a.devices.length));
     return out;
+  }
+
+  /// BUG-072: the network source addresses this device announces (the
+  /// core sends hashed marks; the fake keeps them lowercased, local
+  /// folders skipped).
+  Set<String> sourceMarks = {};
+
+  /// How often [setSourceMarks] was called.
+  int sourceMarkCalls = 0;
+
+  @override
+  Future<void> setSourceMarks(List<String> addresses) async {
+    sourceMarkCalls++;
+    sourceMarks = {
+      for (final a in addresses)
+        if (a.contains('://')) a.trim().toLowerCase(),
+    };
   }
 
   Iterable<FakeDeviceSync> _members(String familyId) =>

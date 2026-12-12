@@ -90,6 +90,10 @@ use crate::{Catalog, Error};
 
 #[path = "metadata_cascade.rs"]
 mod cascade;
+pub use cascade::{
+    AnimeHit, AnimeSource, CascadeSources, Verdict as CascadeVerdict, mal_of_kitsu, title_cascade,
+    tmdb_of_mal,
+};
 #[path = "metadata_extra.rs"]
 mod extra;
 pub use extra::ExtraProviders;
@@ -2185,6 +2189,8 @@ fn cascade_into(
         tmdb: client,
         shikimori: providers.shikimori.as_deref(),
         anilist: providers.anilist.as_deref(),
+        kitsu: providers.extra.kitsu.as_deref(),
+        jikan: providers.extra.jikan.as_deref(),
         mappings: providers.anime_mappings.as_deref(),
     };
     let mut trace = json!({});

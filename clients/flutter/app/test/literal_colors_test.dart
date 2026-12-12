@@ -25,11 +25,9 @@ final _literal = RegExp(
 
 /// Literal colours per file before UI-003; replace them with roles.
 const _legacy = <String, int>{
-  'lib/app.dart': 1,
   'lib/features/twitch/chat/sent_bubble.dart': 1,
   'lib/profiles/just_watch_screen.dart': 1,
   'lib/screens/about_screen.dart': 1,
-  'lib/screens/file_browser_screen.dart': 5,
   'lib/screens/playback.dart': 1,
   'lib/screens/subtitle_settings_screen.dart': 3,
   'lib/screens/twitch/twitch_archive_screens.dart': 1,
@@ -37,7 +35,6 @@ const _legacy = <String, int>{
   'lib/services/local_profile.dart': 8,
   'lib/shell/app_shell.dart': 1,
   'lib/widgets/artwork.dart': 4,
-  'lib/widgets/error_boundary.dart': 2,
   'lib/widgets/focusable.dart': 1,
   'lib/widgets/watched_art.dart': 3,
 };

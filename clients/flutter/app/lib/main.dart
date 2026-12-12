@@ -71,9 +71,12 @@ import 'sources/subsonic_link.dart';
 import 'sources/source_manager.dart';
 import 'sync/device_info.dart';
 import 'sync/device_sync.dart';
+import 'sync/family_notice.dart';
 import 'sync/sync_pace.dart';
 import 'trakt/trakt_link.dart';
+import 'screens/twitch/channel/channel_links.dart' show channelPanelsLoader;
 import 'trailers/trailer_platform.dart' show registerDesktopTrailerEmbed;
+import 'twitch/core_channel_panels.dart';
 import 'twitch/core_chat_replay.dart';
 import 'twitch/core_live_source.dart';
 import 'twitch/core_twitch_backend.dart';
@@ -365,6 +368,10 @@ Future<void> main(List<String> args) async {
         );
         twitchNativeSource = source;
         if (config != null) twitchReplay = coreTwitchReplay(config);
+        // TWI-037: «О канале» panels from GQL when the config allows.
+        if (config != null) {
+          channelPanelsLoader = coreChannelPanelsLoader(config);
+        }
         twitchConfig = config;
         // TWI-042: VOD chapters from GQL when the config allows.
         if (twitchBackend case final CoreTwitchBackend backend) {
@@ -431,6 +438,11 @@ Future<void> main(List<String> args) async {
   // TWI-009: "X is live" — the core's watcher for the signed-in account
   // (EventSub + polling), or its made-up Twitch in demo mode.
   late final AppServices services;
+  final pluginNotifier = PluginLiveNotifier(
+    l10n: () => lookupAppLocalizations(
+      services.locale.value ?? services.systemLocale(),
+    ),
+  );
   final preferences = FilePreferences('${dir.path}/preferences.json');
   LiveEventSource? Function(TwitchService)? liveSources;
   if (AppConfig.demo) {
@@ -515,11 +527,7 @@ Future<void> main(List<String> args) async {
         : CoreScrobbleBackend.open('${dir.path}/scrobble'),
     // DIST-032: Wi-Fi and network from Home, Linux with NetworkManager only.
     network: openNetwork(demo: AppConfig.demo),
-    liveNotifier: PluginLiveNotifier(
-      l10n: () => lookupAppLocalizations(
-        services.locale.value ?? services.systemLocale(),
-      ),
-    ),
+    liveNotifier: pluginNotifier,
   );
   // Phones poll at the battery interval; desktops and TVs are on mains.
   services.liveNotifications.setPower(
@@ -531,6 +539,30 @@ Future<void> main(List<String> args) async {
   );
   _watchLiveNotifications(services);
   unawaited(services.serverNotices?.start());
+  // BUG-072: «Найдено ваше устройство» while the app runs; not on a TV
+  // (the banner on Home is enough there) and not with demo data.
+  if (!AppConfig.demo && formFactor != FormFactor.tv) {
+    FamilyNotices(
+      sync: services.sync,
+      preferences: services.preferences,
+      sourceAddresses: () => networkSourceAddresses(services.sourceManager),
+      show: (notice) {
+        final l = lookupAppLocalizations(
+          services.locale.value ?? services.systemLocale(),
+        );
+        return pluginNotifier.showAppNotice(
+          id: kFamilyNoticeId,
+          title: l.familyNoticeTitle(notice.device),
+          body: notice.sameSource
+              ? l.familyNoticeBodySameSource
+              : l.familyNoticeBody,
+          payload: kFamilyNoticeLink,
+          channelId: kFamilyNoticeChannelId,
+          channelName: l.familyNoticeChannel,
+        );
+      },
+    ).start();
+  }
   // LIB-024: sources are checked when the app comes back and when the
   // network returns; no manual rescan.
   if (!AppConfig.demo) LibraryAutoCheck.attach(services.checkLibraryNow);

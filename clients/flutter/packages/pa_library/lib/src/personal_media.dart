@@ -351,8 +351,18 @@ class RustPersonalMedia implements PersonalMedia {
 
   CoreLibrary get _core => library.core;
 
+  /// Its own changes and those of the library under it (BUG-106): a scan
+  /// or the folder watcher that adds a file to a personal folder changes
+  /// the counts on the cards, and nothing else would tell them.
   @override
-  Stream<void> get changes => _changes.stream;
+  late final Stream<void> changes = Stream<void>.multi((c) {
+    final own = _changes.stream.listen(c.add);
+    final library = this.library.dataChanges.listen(c.add);
+    c.onCancel = () async {
+      await own.cancel();
+      await library.cancel();
+    };
+  }, isBroadcast: true);
 
   void _changed({bool mainLibrary = false}) {
     if (!_changes.isClosed) _changes.add(null);
