@@ -470,6 +470,8 @@ pub(crate) fn clear_provider_data(tx: &Transaction<'_>, work: i64, now: i64) -> 
            AND provider IN ('tmdb', 'anilist', 'shikimori', 'fanart')",
         "DELETE FROM artwork WHERE provider = 'tmdb'
            AND episode_id IN (SELECT id FROM episodes WHERE work_id = ?1)",
+        "DELETE FROM season_artwork WHERE work_id = ?1
+           AND provider IN ('tmdb', 'anilist', 'shikimori')",
         "DELETE FROM work_credits WHERE work_id = ?1 AND provider = 'tmdb'",
         "DELETE FROM work_ratings WHERE work_id = ?1 AND provider = 'tmdb'",
         "DELETE FROM episode_mappings WHERE scheme = 'tvdb_aired' AND source = 'tvdb'

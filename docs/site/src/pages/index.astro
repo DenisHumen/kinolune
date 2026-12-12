@@ -1,13 +1,16 @@
 ---
 // SPDX-License-Identifier: MPL-2.0
-// Site root: sends the visitor to their language (a remembered choice, then
-// the browser languages, English otherwise). Without JavaScript the three
-// language links stay on screen.
+// Site root: sends the visitor to kinolune.com, the original site (SITE-009),
+// in their language (a remembered choice, then the browser languages, the
+// kinolune.com root otherwise). Without JavaScript the meta refresh goes to
+// the kinolune.com root, and the three language links stay on screen.
 import '../generated/tokens.css';
 import '../styles/site.css';
 import { languageNames, locales, strings, href } from '../i18n/strings.mjs';
+import { originalUrl } from '../lib/original.mjs';
 
-const targets = Object.fromEntries(locales.map((l) => [l, href(`${l}/`)]));
+const targets = Object.fromEntries(locales.map((l) => [l, originalUrl(l)]));
+const root = originalUrl();
 ---
 <!doctype html>
 <html lang="uk" data-theme="dark">
@@ -17,10 +20,13 @@ const targets = Object.fromEntries(locales.map((l) => [l, href(`${l}/`)]));
     <title>Kinolune</title>
     <meta name="description" content={strings.en['meta.description']} />
     <meta name="color-scheme" content="dark" />
-    {locales.map((l) => <link rel="alternate" hreflang={l} href={new URL(targets[l], Astro.site)} />)}
+    <meta http-equiv="refresh" content={`0; url=${root}`} />
+    <link rel="canonical" href={root} />
+    {locales.map((l) => <link rel="alternate" hreflang={l} href={targets[l]} />)}
+    <link rel="alternate" hreflang="x-default" href={root} />
     <link rel="icon" href={href('favicon.svg')} type="image/svg+xml" />
     <link rel="icon" href={href('favicon.ico')} sizes="32x32" />
-    <script is:inline define:vars={{ targets }}>
+    <script is:inline define:vars={{ targets, root }}>
       (function () {
         let pick;
         try { pick = localStorage.getItem('kinolune-lang'); } catch (_) {}
@@ -31,7 +37,7 @@ const targets = Object.fromEntries(locales.map((l) => [l, href(`${l}/`)]));
             if (targets[code]) { pick = code; break; }
           }
         }
-        location.replace(targets[pick] || targets.en);
+        location.replace(targets[pick] || root);
       })();
     </script>
   </head>

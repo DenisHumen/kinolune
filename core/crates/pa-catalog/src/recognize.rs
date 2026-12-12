@@ -1124,11 +1124,14 @@ pub(crate) fn run(
         return Ok(0);
     }
     let mut index = WorkIndex::load(conn)?;
+    // LIB-031: the files of a folder vote on movie, show or anime.
+    let mut sections = crate::sections::Sections::load(conn, source_id)?;
     let mut matched = 0;
     for (n, batch) in files.chunks(BATCH).enumerate() {
         let tx = conn.transaction()?;
         for (file_id, path) in batch {
             let plan = planner.plan(path);
+            let plan = sections.refine(&mut planner, path, plan);
             // A folder rule the user taught decides first (META-017).
             let rule = rules.decide(path, plan.as_ref());
             if recognize_file(&tx, &mut index, *file_id, path, plan, rule)? {

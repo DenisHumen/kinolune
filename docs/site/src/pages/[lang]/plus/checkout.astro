@@ -26,7 +26,7 @@ const { lang } = Astro.params;
 const t = useStrings(lang);
 const ready = Boolean(checkout.token) && checkout.plans.some((p) => p.price);
 ---
-<Base lang={lang} title={t('plus.meta.title')} description={t('plus.meta.description')} path="plus/checkout/">
+<Base lang={lang} title={t('plus.meta.title')} description={t('plus.meta.description')} path="plus/checkout/" redirect={false}>
   <section class="hero">
     {checkout.mode === 'sandbox' && <p class="badge" id="plus-sandbox">{t('plus.sandbox')}</p>}
     <h1>{t('plus.title')}</h1>

@@ -385,6 +385,27 @@ pub(crate) fn apply(
             stmt.query_map([m], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
                 .collect::<Result<_, _>>()?
         };
+        // A file the scan took for a film (an OVA, a special) that the found
+        // record makes an episode of the series gets its episodes here
+        // (BUG-086, ADR-0227).
+        if current.is_empty() {
+            for (position, p) in r.episodes.iter().enumerate() {
+                let Some(t) = p.tmdb else { continue };
+                let new = episode_row(
+                    tx,
+                    work,
+                    i64::from(t.season),
+                    i64::from(t.episode),
+                    p.tvdb_absolute.map(i64::from),
+                )?;
+                moved += tx.execute(
+                    "INSERT OR IGNORE INTO match_episodes (match_id, position, episode_id)
+                     VALUES (?1, ?2, ?3)",
+                    params![m, i64::try_from(position).unwrap_or(i64::MAX), new],
+                )?;
+            }
+            continue;
+        }
         if current.len() != r.episodes.len() || current.iter().any(|(_, _, t)| t != "regular") {
             continue;
         }
