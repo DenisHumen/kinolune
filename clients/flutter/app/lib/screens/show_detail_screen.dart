@@ -41,6 +41,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/frame_search_notice.dart';
 import '../review/review_inbox_screen.dart';
 import '../offline/offline_downloads.dart' show OfflineState;
 import '../offline/offline_ui.dart';
@@ -677,6 +678,11 @@ class _ShowDetailScreenState extends State<ShowDetailScreen> {
             badges: badges,
             ratings: details.ratings,
           ),
+          // META-042: how a title nothing else knew was recognised.
+          if (details.recognizedByFrames) ...[
+            const SizedBox(height: 10),
+            const RecognizedByFramesLine(),
+          ],
           if (airingText != null) ...[
             const SizedBox(height: 10),
             Row(

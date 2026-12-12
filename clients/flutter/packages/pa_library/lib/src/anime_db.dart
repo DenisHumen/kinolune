@@ -65,10 +65,15 @@ abstract interface class LibraryAnimeDb {
 
   /// Anime recognised by its frames through trace.moe (META-031): when the
   /// name, the folder and the databases fail, a few frames of the episode
-  /// go to that outside service. Only with the user's consent: off by
-  /// default.
+  /// go to that outside service. The app sets it (on by default since
+  /// META-042, once the user was told); off here until it does.
   bool get animeFrameSearch;
   set animeFrameSearch(bool value);
+
+  /// Works whose frames the next metadata run would send to trace.moe
+  /// (META-042), for the one-time notice before the first upload. Nothing
+  /// is read from the files and nothing is sent.
+  Future<int> framesToSend();
 
   /// The database in use, or null if there is none.
   Future<AnimeDbStatus?> animeDbStatus();

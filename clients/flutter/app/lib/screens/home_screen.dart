@@ -17,6 +17,7 @@ import 'package:pa_design/pa_design.dart' show PaAnimatedSwap, PaMotion;
 
 import '../integration/library.dart';
 import '../l10n/l10n.dart';
+import '../review/frame_search_notice.dart';
 import '../review/hash_notices.dart';
 import '../review/review_inbox_screen.dart';
 import '../services/app_services.dart';
@@ -267,6 +268,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const HomeReviewBanner(),
         // META-011: names an AniDB hash overrode, said once.
         const HashNoticesBanner(),
+        // META-042: frames go to trace.moe — said once, before the first.
+        const FrameSearchNoticeBanner(),
         // SRV-021: a Kinolune server without an owner on the network.
         const ServerFoundBanner(),
         // BUG-072: another device of the user's is on the LAN.
