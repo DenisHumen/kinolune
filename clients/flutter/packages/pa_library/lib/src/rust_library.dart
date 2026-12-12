@@ -1545,6 +1545,7 @@ class RustLibrary
             photoUrl: c.profileUrl,
           ),
       ],
+      recognizedByFrames: d.recognizedByFrames,
       extras: [for (final e in d.extras) ?_extra(e)],
       tech: t == null
           ? null
@@ -2306,7 +2307,8 @@ class RustLibrary
   /// ([openAppLibrary] follows the user's setting).
   bool _animeDataUpdates = false;
 
-  /// META-031: off unless the user turned it on; tests never send frames.
+  /// META-031: off until the app sets it (on by default since META-042,
+  /// after its one-time notice); tests never send frames.
   bool _animeFrameSearch = false;
 
   @override
@@ -2326,6 +2328,9 @@ class RustLibrary
 
   @override
   set animeFrameSearch(bool value) => _animeFrameSearch = value;
+
+  @override
+  Future<int> framesToSend() => _core.framesToSend();
 
   @override
   Future<AnimeDbStatus?> animeDbStatus() async {

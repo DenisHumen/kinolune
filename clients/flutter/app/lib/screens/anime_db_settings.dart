@@ -101,8 +101,9 @@ class AnimeDbSettings extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
           child: Text(l.settingsAnimeDbHint, style: theme.textTheme.labelSmall),
         ),
-        // META-031: frames of the user's files go to an outside service,
-        // so it is the user's choice, off until turned on.
+        // META-031: frames of the user's files go to an outside service.
+        // On by default since META-042; nothing is sent before the user
+        // was told once (the home notice, ADR-0105).
         ValueListenableBuilder<bool>(
           valueListenable: services.animeFrameSearch,
           builder: (context, on, _) => SettingsSwitchTile(

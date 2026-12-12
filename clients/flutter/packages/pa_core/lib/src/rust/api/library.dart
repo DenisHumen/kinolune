@@ -423,6 +423,11 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// how many went.
   Future<int> forgetFolderRules({required String itemId});
 
+  /// Works whose frames the next run would send to trace.moe (META-042):
+  /// the app tells the user once, before the first frames leave the
+  /// device. Reads nothing from the files and sends nothing.
+  Future<int> framesToSend();
+
   /// Genres of a movie or show item.
   Future<List<String>> genres({required String itemId});
 
@@ -1551,9 +1556,10 @@ class CoreMetadataSettings {
   /// came back, LIB-024) instead of waiting for their retry time.
   final bool retryFailed;
 
-  /// «Распознавать аниме по кадрам» (META-031): the user agreed that
-  /// frames of anime the run could not recognise go to trace.moe. Off by
-  /// default; off: no frame is read or sent.
+  /// «Распознавать аниме по кадрам» (META-031): frames of anime the run
+  /// could not recognise go to trace.moe. On by default in the app since
+  /// META-042, which passes it only after the user was told once
+  /// ([`CoreLibrary::frames_to_send`]); off: no frame is read or sent.
   final bool animeFrameSearch;
 
   /// The user's AniDB account (META-011), from Settings on a desktop:
