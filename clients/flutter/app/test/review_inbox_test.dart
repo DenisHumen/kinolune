@@ -279,6 +279,29 @@ void main() {
       ]);
     });
 
+    test('BUG-075: a season the scan and the renumbering read differently '
+        'comes first', () {
+      const conflict = MatchSignals(
+        title: 0.95,
+        tier: 'exact',
+        fileKind: 'anime',
+        kind: 'tv',
+        scanSeason: 2,
+        nameSeason: 1,
+      );
+      expect(reviewSignals(ru, conflict).first, (
+        text: 'сезон неясен: по раскладке файлов — 2, по имени файла — 1',
+        good: false,
+      ));
+      expect(reviewWhy(en, conflict), contains('season unclear: 2'));
+      // Without the conflict nothing is said about seasons.
+      const plain = MatchSignals(title: 0.95, tier: 'exact', scanSeason: 2);
+      expect(
+        reviewSignals(ru, plain).map((x) => x.text),
+        isNot(contains(startsWith('сезон неясен'))),
+      );
+    });
+
     testWidgets('the inbox row says 100 %, not 75 %', (t) async {
       final inbox = FakeReviewInbox(
         entries: [
