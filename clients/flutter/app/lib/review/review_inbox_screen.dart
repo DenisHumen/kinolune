@@ -102,7 +102,10 @@ List<ReviewSignal> reviewSignals(AppLocalizations l, MatchSignals s) {
       (text: l.reviewWhySeasonConflict(scan, name), good: false),
   ];
   if (s.tier == 'id') {
-    return [...out, (text: l.reviewWhyById(_sourceName(s.provider)), good: true)];
+    return [
+      ...out,
+      (text: l.reviewWhyById(_sourceName(s.provider)), good: true),
+    ];
   }
   if (s.provider == 'trace_moe') {
     return [
