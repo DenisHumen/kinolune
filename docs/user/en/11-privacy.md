@@ -28,7 +28,7 @@ Requests go straight from your device. A service sees your IP address and the re
 | YouTube, Vimeo | Trailers on a movie page when you have no trailer of your own; only once you open the page | Settings → Trailers → Trailers from the internet |
 | OpenSubtitles | Subtitle search — only when you press "Find subtitles" | Simply do not use the search |
 | SubDL | Subtitle search — only when you press "Find subtitles"; it gets the movie or show ID (IMDb/TMDB), season and episode, languages, and without an ID the title and year | Simply do not use the search |
-| trace.moe | Recognising anime by its frames | **Off by default**; turned on in Settings → Metadata → Recognise anime by its frames |
+| trace.moe | Recognising anime by its frames | **On by default**; before the first frames are sent the app tells you once and sends them only after «Got it». Turned off there («Turn off») or in Settings → Library & sources → Metadata → Recognise anime by its frames |
 | Twitch, 7TV, BTTV, FFZ | The Streams section and chat emotes | The section is off by default: Settings → Twitch streams → Show Twitch |
 
 Your network sources (NAS, Jellyfin, Emby, Subsonic) and sync between devices stay between your own devices.
