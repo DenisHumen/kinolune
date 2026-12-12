@@ -82,6 +82,8 @@ import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_skip_chatting.dart';
 import '../../widgets/error_boundary.dart';
+import 'channel/channel_links.dart' show ChannelLinksData, loadChannelPanels;
+import 'twitch_chat_links.dart';
 import 'twitch_clip.dart';
 import 'twitch_follow.dart';
 import 'twitch_record_live.dart';
@@ -389,6 +391,8 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
   var _checkingCatchUp = false;
 
   ChatFeed? _chat;
+  // TWI-037: «Ссылки канала» beside the side chat; null: nothing to show.
+  ChannelLinksData? _links;
 
   /// The chat of the VOD (TWI-016), fed by the engine's position.
   ReplayChatFeed? _replay;
@@ -456,6 +460,23 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     _chapters = widget.target.chapters;
     if (isLive) _latency = TwitchLatencyController(clock: _services.clock);
     unawaited(_start());
+    unawaited(_loadLinks());
+  }
+
+  /// TWI-037: the channel's panels (GQL, full builds) and the links of its
+  /// description, for the «Ссылки канала» tab of the side chat.
+  Future<void> _loadLinks() async {
+    final login = widget.target.login;
+    if (login == null || login.isEmpty) return;
+    try {
+      final channel = _services.twitch.channelOf(login);
+      final panels = await loadChannelPanels(channel.userId);
+      if (!mounted) return;
+      final data = ChannelLinksData.of(channel.description, panels);
+      if (TwitchChatWithLinks.hasLinks(data)) setState(() => _links = data);
+    } catch (e) {
+      debugPrint('Twitch channel links of $login: $e');
+    }
   }
 
   /// TWI-042: a VOD without chapters (or with only the "≈" one) gets them
@@ -1519,7 +1540,18 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                     width: width,
                     child: ColoredBox(
                       color: KColorsChat.bg,
-                      child: SafeArea(left: false, child: chat),
+                      child: SafeArea(
+                        left: false,
+                        // TWI-037: «Чат | Ссылки канала» on a computer.
+                        child: tv
+                            ? chat
+                            : TwitchChatWithLinks(
+                                chat: chat,
+                                links: _links,
+                                channelUrl:
+                                    'https://www.twitch.tv/${widget.target.login ?? ''}', // l10n-ignore
+                              ),
+                      ),
                     ),
                   ),
                 ],

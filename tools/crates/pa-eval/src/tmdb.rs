@@ -24,8 +24,14 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use pa_catalog::metadata::{ResultFacts, WorkEvidence, WorkQuery, match_search_titled};
+use pa_catalog::metadata::{
+    AnimeHit, AnimeSource, CascadeSources, ResultFacts, SearchDecision, WorkEvidence, WorkQuery,
+    search_ranked,
+};
+use pa_catalog::pa_metadata::anilist::Media;
+use pa_catalog::pa_metadata::shikimori::AnimeShort;
 use pa_catalog::pa_metadata::tmdb::{Details, MediaKind, SearchResult};
+use pa_catalog::pa_metadata::{jikan, kitsu};
 use pa_catalog::recognize::{FilePlan, PlanRole, WorkPlan, group_works, plan_files};
 use pa_recognition::title::normalize::fold;
 use pa_recognition::title::{TitleRecord, WorkKind};
@@ -55,6 +61,10 @@ pub struct Tmdb {
     pub mappings: Option<MappingIndex>,
     /// anime-offline-database on the device.
     pub anime: Option<pa_catalog::AnimeTitles>,
+    /// Run the title cascade of META-041 (Shikimori, AniList, Kitsu,
+    /// Jikan) for works TMDB does not decide: the provider answers their
+    /// requests too (`--synthetic-anime`, [`crate::anime`]).
+    pub cascade: bool,
 }
 
 /// TMDB numbering of the files of an anime work matched to TV series
@@ -156,6 +166,7 @@ fn match_work(
     evidence: WorkEvidence,
     provider: &mut dyn Provider,
     local_db: (Option<&pa_catalog::AnimeTitles>, Option<&MappingIndex>),
+    cascade: bool,
 ) -> Option<(Ids, f64, Option<u32>)> {
     let mut ids = Ids::default();
     for (provider_name, kind, id) in work.external_ids() {
@@ -184,8 +195,45 @@ fn match_work(
         .and_then(|t| pa_catalog::metadata::local_anime(&query, t, local_db.1));
     let anidb = local.as_ref().and_then(|l| l.anidb);
     let provider = RefCell::new(provider);
-    let found = match_search_titled::<std::convert::Infallible>(
-        &query,
+    let decision = tmdb_decision(&query, &provider);
+    let mut found = decision.chosen.map(|m| (m.result.id, m.score));
+    // The title cascade of the metadata run (META-041): another
+    // database's names of a Russian title or an anime.
+    if cascade && local.is_none() && found.is_none_or(|(_, s)| s < CASCADE_BELOW) {
+        let mut sources = EvalSources {
+            provider: &provider,
+            mappings: local_db.1,
+        };
+        let verdict =
+            pa_catalog::metadata::title_cascade(&query, found, &mut sources, &mut json!({}));
+        if let Some(v) = verdict {
+            found = Some((v.tmdb, v.confidence));
+        }
+    }
+    let kind = if work.is_series() { "tv" } else { "movie" };
+    match found {
+        Some((id, score)) => {
+            ids.tmdb = Some(format!("{kind}:{id}"));
+            Some((ids, score, anidb))
+        }
+        // As the metadata run: TMDB does not know the title, the local
+        // database and the list know the series (META-030).
+        None => {
+            let l = local.filter(|_| kind == "tv")?;
+            ids.tmdb = Some(format!("tv:{}", l.tmdb_tv?));
+            Some((ids, l.score, anidb))
+        }
+    }
+}
+
+/// The `auto` threshold of the metadata run: the cascade runs below it.
+const CASCADE_BELOW: f64 = 0.92;
+
+/// TMDB search and ranking of `query` through `provider` (`tmdb/search`,
+/// `tmdb/details`, `tmdb/titles`).
+fn tmdb_decision(query: &WorkQuery, provider: &RefCell<&mut dyn Provider>) -> SearchDecision {
+    search_ranked::<std::convert::Infallible>(
+        query,
         &mut |kind, q, year| {
             let mut request = ProviderRequest::new("tmdb", "search")
                 .param("kind", kind.as_str())
@@ -225,20 +273,61 @@ fn match_work(
                 .unwrap_or_default())
         },
     )
-    .unwrap_or_else(|e| match e {});
-    let kind = if work.is_series() { "tv" } else { "movie" };
-    match found {
-        Some(found) => {
-            ids.tmdb = Some(format!("{kind}:{}", found.result.id));
-            Some((ids, found.score, anidb))
+    .unwrap_or_else(|e| match e {})
+}
+
+/// The cascade's databases through `provider`: `shikimori/search`,
+/// `anilist/by_mal`, `anilist|kitsu|jikan/search` (`query`) answer with
+/// the providers' own JSON; a missing answer is nothing found.
+struct EvalSources<'a, 'p> {
+    provider: &'a RefCell<&'p mut dyn Provider>,
+    mappings: Option<&'a MappingIndex>,
+}
+
+impl EvalSources<'_, '_> {
+    fn call(&self, provider: &str, endpoint: &str, key: &str, value: String) -> Option<Value> {
+        let request = ProviderRequest::new(provider, endpoint).param(key, value);
+        self.provider.borrow_mut().call(&request).ok()
+    }
+}
+
+impl CascadeSources for EvalSources<'_, '_> {
+    fn tmdb(&mut self, work: &WorkQuery) -> SearchDecision {
+        tmdb_decision(work, self.provider)
+    }
+
+    fn shikimori(&mut self, query: &str) -> Vec<AnimeShort> {
+        self.call("shikimori", "search", "query", query.to_owned())
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default()
+    }
+
+    fn anilist_by_mal(&mut self, mal: u64) -> Option<AnimeHit> {
+        let v = self.call("anilist", "by_mal", "mal", mal.to_string())?;
+        let m: Media = serde_json::from_value(v).ok()?;
+        Some(AnimeHit::from(&m))
+    }
+
+    fn anime_search(&mut self, db: AnimeSource, query: &str) -> Vec<AnimeHit> {
+        let Some(v) = self.call(db.name(), "search", "query", query.to_owned()) else {
+            return Vec::new();
+        };
+        fn hits<T: serde::de::DeserializeOwned>(v: Value) -> Vec<T> {
+            serde_json::from_value(v).unwrap_or_default()
         }
-        // As the metadata run: TMDB does not know the title, the local
-        // database and the list know the series (META-030).
-        None => {
-            let l = local.filter(|_| kind == "tv")?;
-            ids.tmdb = Some(format!("tv:{}", l.tmdb_tv?));
-            Some((ids, l.score, anidb))
+        match db {
+            AnimeSource::AniList => hits::<Media>(v).iter().map(AnimeHit::from).collect(),
+            AnimeSource::Kitsu => hits::<kitsu::Anime>(v).iter().map(AnimeHit::from).collect(),
+            AnimeSource::Jikan => hits::<jikan::Anime>(v).iter().map(AnimeHit::from).collect(),
         }
+    }
+
+    fn tmdb_of_mal(&self, mal: u64) -> Option<(MediaKind, u64)> {
+        pa_catalog::metadata::tmdb_of_mal(self.mappings?, mal)
+    }
+
+    fn mal_of_kitsu(&self, kitsu: u64) -> Option<u64> {
+        pa_catalog::metadata::mal_of_kitsu(self.mappings?, kitsu)
     }
 }
 
@@ -354,6 +443,7 @@ impl Recognizer for Tmdb {
                     ev,
                     provider,
                     (self.anime.as_ref(), self.mappings.as_ref()),
+                    self.cascade,
                 )
             })
             .collect();

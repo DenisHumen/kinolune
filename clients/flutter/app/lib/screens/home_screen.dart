@@ -111,12 +111,17 @@ class _HomeScreenState extends State<HomeScreen> {
       final family = services.serverFamily;
       // SRV-025: the servers' titles join the rows.
       _feed = family == null
-          ? HomeFeed(lib, watchedLast: services.watchedLast)
+          ? HomeFeed(
+              lib,
+              watchedLast: services.watchedLast,
+              hidden: services.continueHidden,
+            )
           : HomeFeed(
               lib,
               catalog: FamilyHomeCatalog(homeCatalogFor(lib), family),
               extraChanges: family.changes,
               watchedLast: services.watchedLast,
+              hidden: services.continueHidden,
             );
       _movies = lib.movies();
       _shows = lib.shows();
@@ -708,6 +713,7 @@ class _ContinueRow extends StatelessWidget {
                     item,
                     position: p,
                     show: e.show,
+                    continueAt: e.updatedAt,
                   ),
             // TWI-013: Twitch VODs play by the TWI-004 decision.
             onTap: item == null
@@ -772,6 +778,7 @@ class _UpNextRow extends StatelessWidget {
               e.episode,
               position: p,
               show: e.show,
+              continueAt: e.after,
             ),
           );
         },
