@@ -1518,6 +1518,14 @@ class RustLibrary
       runtimeMs: d.runtimeMs,
       logoUrl: logo != null ? _fileUri(logo, fileUri: true) : d.logoUrl,
       clearartUrl: d.clearartUrl,
+      seasonArt: [
+        for (final s in d.seasonArt)
+          SeasonArt(
+            season: s.season.toInt(),
+            posterUrl: s.posterUrl,
+            backdropUrl: s.backdropUrl,
+          ),
+      ],
       ratings: [
         for (final r in d.ratings)
           ExternalRating(source: r.provider, value: r.value, votes: r.votes),
