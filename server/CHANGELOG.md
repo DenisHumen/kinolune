@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0-alpha.3](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.2...server-v0.1.0-alpha.3) (2026-12-12)
+
+
+### Исправления · Bug Fixes
+
+* **srv:** pick a library folder anywhere the server can read [BUG-080] ([#704](https://github.com/DenisHumen/kinolune/issues/704)) ([d4f803a](https://github.com/DenisHumen/kinolune/commit/d4f803a0262e7d1047e69068a2f6dcec1a8d6478))
+* **twi:** Twitch sign-in waits forever for another device; one sign-in also allows chat [BUG-108] ([#777](https://github.com/DenisHumen/kinolune/issues/777)) ([c0d655b](https://github.com/DenisHumen/kinolune/commit/c0d655b0ec6745783881b0ba2867ba4626e2019f))
+
 ## [0.1.0-alpha.2](https://github.com/DenisHumen/kinolune/compare/server-v0.1.0-alpha.1...server-v0.1.0-alpha.2) (2026-12-04)
 
 
