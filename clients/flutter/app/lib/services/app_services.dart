@@ -832,6 +832,11 @@ class AppServices extends ChangeNotifier {
   /// On by default; off keeps lyrics lookups on the device (privacy).
   final ValueNotifier<bool> lyricsOnline = ValueNotifier(true);
 
+  /// «Персональные подборки» (LIB-032): the on-device watch journal and
+  /// taste may shape the picks. On by default; everything stays on the
+  /// device (ADR-NNNN).
+  final ValueNotifier<bool> recommendationsEnabled = ValueNotifier(true);
+
   /// Lyrics for Now Playing (MUS-006): the file's tags and `.lrc` through
   /// the core, then LRCLIB while [lyricsOnline] is on, cached on disk.
   late final LyricsService lyrics = LyricsService(
@@ -1114,6 +1119,8 @@ class AppServices extends ChangeNotifier {
     sourceManager.setSshRsaAllowed(sshRsaKeys.value);
     lyricsOnline.value =
         await preferences.read(Preferences.lyricsOnline) != 'false';
+    recommendationsEnabled.value =
+        await preferences.read(Preferences.recommendationsEnabled) != 'false';
     reduceTransparencyMode.value = ReduceTransparencyMode.fromPreference(
       await preferences.read(Preferences.reduceTransparency),
     );
@@ -1768,6 +1775,15 @@ class AppServices extends ChangeNotifier {
     await preferences.write(Preferences.lyricsOnline, value ? null : 'false');
   }
 
+  /// «Персональные подборки» (LIB-032).
+  Future<void> setRecommendationsEnabled(bool value) async {
+    recommendationsEnabled.value = value;
+    await preferences.write(
+      Preferences.recommendationsEnabled,
+      value ? null : 'false',
+    );
+  }
+
   /// Palette for comparison (DSN-036); null = the default palette. Every
   /// screen is redrawn with it at once.
   Future<void> setDesignPalette(String? name) async {
@@ -2196,6 +2212,7 @@ class AppServices extends ChangeNotifier {
     continuousPlayback.dispose();
     sshRsaKeys.dispose();
     lyricsOnline.dispose();
+    recommendationsEnabled.dispose();
     skipSeconds.dispose();
     skipMode.dispose();
     sleepTimer.dispose();
