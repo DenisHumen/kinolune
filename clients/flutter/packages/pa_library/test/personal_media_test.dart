@@ -92,6 +92,20 @@ void main() {
     },
   );
 
+  test('a file added to a personal folder changes the count and says so '
+      '(BUG-106)', () async {
+    expect((await personal.libraries()).single.itemCount, 2);
+    var told = 0;
+    final sub = personal.changes.listen((_) => told++);
+    media(p.join(tmp.path, 'home'), 'Trip/beach_0007.mp4', 5);
+    // The watcher rescans the same way (both end in the library's change).
+    await lib.scan().toList();
+    await pumpEventQueue();
+    expect(told, greaterThan(0));
+    expect((await personal.libraries()).single.itemCount, 3);
+    await sub.cancel();
+  });
+
   test('a locked library answers nothing without its PIN', () async {
     await personal.lockAll();
     final listed = (await personal.libraries()).single;
