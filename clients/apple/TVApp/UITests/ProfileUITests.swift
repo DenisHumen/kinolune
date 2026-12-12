@@ -101,18 +101,40 @@ final class ProfileUITests: XCTestCase {
         for _ in 0 ..< 3 where !settingsTab.hasFocus {
             XCUIRemote.shared.press(.menu)
         }
-        XCTAssertTrue(settingsTab.hasFocus)
+        // The focus moves after the press has been handled: wait for it
+        // (an immediate check failed now and then, also on main).
+        waitForFocus(settingsTab)
         XCUIRemote.shared.press(.left)
-        XCTAssertTrue(app.tabBars.buttons["Search"].hasFocus)
+        waitForFocus(app.tabBars.buttons["Search"])
         // Select makes Search the shown section, then back to Settings.
         XCUIRemote.shared.press(.select)
-        for _ in 0 ..< 3 where !settingsTab.hasFocus {
-            Thread.sleep(forTimeInterval: 1)
-            XCUIRemote.shared.press(.right)
-        }
-        XCTAssertTrue(settingsTab.hasFocus)
+        // Search may take the focus into its own screen (its keyboard). Up
+        // brings it back to the tab bar; Menu is not used here, as Menu on
+        // the tab bar sends the app to the background.
+        focusSettingsTab(in: app)
         XCUIRemote.shared.press(.select)
         XCTAssertTrue(app.otherElements["settings-locked"].waitForExistence(timeout: 10))
+    }
+
+    /// Moves the focus to the Settings tab, the last one: up until the tab
+    /// bar has the focus, then right. Each press is given time to land.
+    private func focusSettingsTab(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let settingsTab = app.tabBars.buttons["Settings"]
+        let focusedTab = app.tabBars.buttons.matching(NSPredicate(format: "hasFocus == true"))
+        for _ in 0 ..< 12 {
+            Thread.sleep(forTimeInterval: 0.8)
+            if settingsTab.hasFocus { return }
+            XCUIRemote.shared.press(focusedTab.count > 0 ? .right : .up)
+        }
+        waitForFocus(settingsTab, file: file, line: line)
+    }
+
+    /// Waits up to 5 s for [element] to take the focus.
+    private func waitForFocus(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasFocus == true"), object: element)
+        if XCTWaiter().wait(for: [focused], timeout: 5) != .completed {
+            XCTFail("\(element) has no focus", file: file, line: line)
+        }
     }
 
     func testStatusOpenedFromUnlockedSettingsLocksOnReturn() {
