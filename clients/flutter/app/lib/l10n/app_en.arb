@@ -5926,6 +5926,18 @@
       }
     }
   },
+  "reviewWhySeasonConflict": "season unclear: {scan} by the file layout, {name} by the file name",
+  "@reviewWhySeasonConflict": {
+    "description": "Review reason (BUG-075): the scan (folders, sequel number) and the episode renumbering read a different season for a file of the work.",
+    "placeholders": {
+      "scan": {
+        "type": "int"
+      },
+      "name": {
+        "type": "int"
+      }
+    }
+  },
   "reviewWhySeries": "series",
   "reviewWhyTied": "another title scores the same",
   "reviewWhyTitle": "title matches by {percent}%",

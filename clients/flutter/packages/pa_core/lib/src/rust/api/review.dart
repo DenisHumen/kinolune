@@ -187,6 +187,13 @@ class CoreMatchSignals {
   /// A word of the file names (`ova`, `movie`) the candidate lacks.
   final String? lostMarker;
 
+  /// BUG-075: the season the scan gave a file of the work where the
+  /// renumbering read its name in `name_season`.
+  final int? scanSeason;
+
+  /// BUG-075: the season the renumbering read in that file's name.
+  final int? nameSeason;
+
   const CoreMatchSignals({
     required this.provider,
     required this.title,
@@ -206,6 +213,8 @@ class CoreMatchSignals {
     this.language,
     required this.tied,
     this.lostMarker,
+    this.scanSeason,
+    this.nameSeason,
   });
 
   @override
@@ -227,7 +236,9 @@ class CoreMatchSignals {
       episodesBad.hashCode ^
       language.hashCode ^
       tied.hashCode ^
-      lostMarker.hashCode;
+      lostMarker.hashCode ^
+      scanSeason.hashCode ^
+      nameSeason.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -251,7 +262,9 @@ class CoreMatchSignals {
           episodesBad == other.episodesBad &&
           language == other.language &&
           tied == other.tied &&
-          lostMarker == other.lostMarker;
+          lostMarker == other.lostMarker &&
+          scanSeason == other.scanSeason &&
+          nameSeason == other.nameSeason;
 }
 
 /// How many works wait.
