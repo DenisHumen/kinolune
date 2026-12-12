@@ -37,6 +37,10 @@ enum InAppNoticeKind {
 
   /// A source or server went down for a while (UI-053).
   availability,
+
+  /// A Twitch stream on another device: its chat here, or a link sent to
+  /// this phone (TWI-038).
+  twitchChat,
 }
 
 /// A text of a notice in the current UI language.

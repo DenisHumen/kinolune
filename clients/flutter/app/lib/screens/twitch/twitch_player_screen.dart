@@ -81,7 +81,10 @@ import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_skip_chatting.dart';
+import '../../twitch/twitch_watch_remote.dart';
 import '../../widgets/error_boundary.dart';
+import 'channel/channel_links.dart' show ChannelLinksData, loadChannelPanels;
+import 'twitch_chat_links.dart';
 import 'twitch_clip.dart';
 import 'twitch_follow.dart';
 import 'twitch_record_live.dart';
@@ -389,6 +392,8 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
   var _checkingCatchUp = false;
 
   ChatFeed? _chat;
+  // TWI-037: «Ссылки канала» beside the side chat; null: nothing to show.
+  ChannelLinksData? _links;
 
   /// The chat of the VOD (TWI-016), fed by the engine's position.
   ReplayChatFeed? _replay;
@@ -456,6 +461,53 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     _chapters = widget.target.chapters;
     if (isLive) _latency = TwitchLatencyController(clock: _services.clock);
     unawaited(_start());
+    unawaited(_loadLinks());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _announceWatching();
+    });
+  }
+
+  /// TWI-038: a TV or a computer playing a live stream tells the family
+  /// (a phone then offers its chat); the latency follows the player.
+  void _announceWatching({Duration? latency}) {
+    final login = widget.target.login;
+    if (!isLive || login == null || login.isEmpty) return;
+    if (FormFactorScope.of(context) == FormFactor.phone) return;
+    final channel = _services.twitch.channelOf(login);
+    _services.twitchWatch.startWatching(
+      TwitchWatchState(
+        login: login,
+        userId: channel.userId,
+        displayName: channel.displayName,
+        title: widget.target.title,
+        latencyMs: latency?.inMilliseconds,
+      ),
+    );
+    _watching = true;
+  }
+
+  bool _watching = false;
+  ValueListenable<LiveStatus>? _watchStatus;
+
+  void _onWatchStatus() {
+    final latency = _watchStatus?.value.latency;
+    if (latency != null && _watching) _announceWatching(latency: latency);
+  }
+
+  /// TWI-037: the channel's panels (GQL, full builds) and the links of its
+  /// description, for the «Ссылки канала» tab of the side chat.
+  Future<void> _loadLinks() async {
+    final login = widget.target.login;
+    if (login == null || login.isEmpty) return;
+    try {
+      final channel = _services.twitch.channelOf(login);
+      final panels = await loadChannelPanels(channel.userId);
+      if (!mounted) return;
+      final data = ChannelLinksData.of(channel.description, panels);
+      if (TwitchChatWithLinks.hasLinks(data)) setState(() => _links = data);
+    } catch (e) {
+      debugPrint('Twitch channel links of $login: $e');
+    }
   }
 
   /// TWI-042: a VOD without chapters (or with only the "≈" one) gets them
@@ -652,6 +704,10 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       unawaited(c.dispose());
     }
     _latency?.dispose();
+    _watchStatus?.removeListener(_onWatchStatus);
+    if (_watching) {
+      _services.twitchWatch.stopWatching(login: widget.target.login);
+    }
     _live?.close();
     _vod?.close();
     // The panel owns the chat controller; the feed is ours.
@@ -956,6 +1012,8 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       )..startPolling();
       c.lastSeek.addListener(() => _onSeekResult(c.lastSeek.value));
       latency.attach(engine: engine.state, status: c.status);
+      _watchStatus?.removeListener(_onWatchStatus);
+      _watchStatus = c.status..addListener(_onWatchStatus);
       _controller = c;
     }
     return engine;
@@ -1519,7 +1577,18 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
                     width: width,
                     child: ColoredBox(
                       color: KColorsChat.bg,
-                      child: SafeArea(left: false, child: chat),
+                      child: SafeArea(
+                        left: false,
+                        // TWI-037: «Чат | Ссылки канала» on a computer.
+                        child: tv
+                            ? chat
+                            : TwitchChatWithLinks(
+                                chat: chat,
+                                links: _links,
+                                channelUrl:
+                                    'https://www.twitch.tv/${widget.target.login ?? ''}', // l10n-ignore
+                              ),
+                      ),
                     ),
                   ),
                 ],

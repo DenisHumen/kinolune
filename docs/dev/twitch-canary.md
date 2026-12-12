@@ -56,6 +56,15 @@ persisted queries и usher. Twitch меняет их без предупрежд
   Подписывает черновик **только владелец** своим ключом офлайн
   ([remote-config.md](remote-config.md)). Если новый хэш найден (streamlink, yt-dlp или
   DevTools на twitch.tv), вместо выключения обновляют `twitch.persisted_queries`.
+
+  Как найти хэш (проверено 2026-12-11 на `ChannelPanels`): открыть нужную страницу twitch.tv
+  без входа, в консоли обернуть `window.fetch` и записывать `operationName` и
+  `extensions.persistedQuery.sha256Hash` у запросов к `gql.twitch.tv`, затем перейти на
+  страницу внутри приложения сайта (клик по ссылке, не перезагрузка) — запрос уйдёт уже через
+  обёртку. Считать хэш самому по тексту запроса из бандла не получается: веб-клиент Twitch
+  хэширует документ после своих преобразований, и `sha256(print(doc))` (даже с `__typename`)
+  сервер не знает. Новый хэш проверить одним `curl` к `gql.twitch.tv` с публичным client id,
+  затем прогнать канарейку с `--config tools/remote-config/remote-config.next.json`.
 - `.github/workflows/twitch-canary.yml` — ночью (`37 3 * * *` UTC) и вручную. Триггера
   `pull_request` нет, так что PR за канарейку не платят. Задача `canary` собирает и запускает
   пример с токеном только на чтение. Маленькая задача `report` запускает скрипт с

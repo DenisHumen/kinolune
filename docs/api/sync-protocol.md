@@ -215,6 +215,15 @@ sequenceDiagram
 - JSON очереди (версия `v: 1`, как снимок MUS-003): `tracks` (`uri`, `title`, `id`, `artist`, `album`, `albumId`, `art`, `durationMs`, `queued`), `unshuffled`, `position`, `shuffle`, `repeat`, `source`, `recent` (пустой: история остаётся на устройстве), `positionMs`, плюс `handoff: 1`, `playing`, `sentAtMs`. Приёмник ищет треки в своей медиатеке по тегам (`id` и `uri` чужого устройства ему ничего не говорят), стартует с `positionMs` + время в пути при `playing` (не больше 60 с).
 - Старые узлы отбрасывают неизвестное сообщение целиком (§2): передача работает, когда устройства связаны напрямую или через узел этой версии.
 
+### 7.6. Эфир Twitch на другом устройстве (`tw`)
+
+> Задача `TWI-038` · решение: ADR-NNNN (`docs/adr/NNNN-twitch-watch-on-phone.md`) · реализация: `core/crates/pa-sync/src/twitch_watch.rs`, `SyncService::twitch_watch_send`, `pa-frb` `CoreSync::twitch_watch_send`, `clients/flutter/app/lib/twitch/twitch_watch_remote.dart` · тесты: `core/crates/pa-sync/tests/service.rs` (`twitch_watch_reaches_the_phone_sealed`), `clients/flutter/app/test/twitch_remote_chat_test.dart`.
+
+- Кадр `{"t":"tw","action","hlc","to"?,"sealed"}`. `action`: `watching` — «у меня играет этот эфир» (повтор каждые 10 с), `ended` — «эфир у меня закончился», `link` — ссылка открыть на телефоне, `sent` — телефон отправил сообщение в чат этого эфира (пузырь «Отправлено» и на ТВ, состояние `{v, login, text}`); неизвестное значение читается как `other` и пропускается. Без `to` — для всех устройств семьи, с `to` — для одного; отправитель свои кадры не получает.
+- `sealed` обязателен: контейнер `sb1` (§7.3) с ключом семьи и контекстом `tw:<hlc.device>` (кадр нельзя выдать за кадр другого устройства); открытый текст — JSON приложения не длиннее 4 КиБ (`MAX_STATE_LEN`): `v: 1`, `login`, `userId`, `displayName`, `title`, `latencyMs`; для `link` — `url`.
+- Эфемерно, как `pb.*` и `music`: пересылка один раз на стамп (`hlc`), без журнала и без повтора новым связям. `watching`, не повторённый 30 с (`TTL_MS`), считается закончившимся.
+- Старые узлы отбрасывают неизвестное сообщение целиком (§2): работает при прямой связи или через узел этой версии.
+
 ## 8. Хаб на сервере пользователя (режим B)
 
 > Задача `SYNC-008` · реализация: `server/src/sync/` · тесты: `server/tests/sync_hub.rs`.

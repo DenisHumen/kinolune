@@ -40,6 +40,7 @@ use pa_catalog::pa_sync::matching::ItemKeys;
 use pa_catalog::pa_sync::music::MusicAction;
 use pa_catalog::pa_sync::proto::{PlayState, PlaybackUpdate};
 use pa_catalog::pa_sync::seal::SealKey;
+use pa_catalog::pa_sync::twitch_watch::TwitchWatchAction;
 use pa_catalog::pa_sync::upload::UploadState;
 use pa_catalog::pa_sync::{Op, OpId};
 use pa_catalog::{Catalog, FolderJournal};
@@ -403,6 +404,34 @@ pub enum CoreSyncEventKind {
     /// Another device asks this one to cancel uploads (LIB-028):
     /// `device_id` the asker, `payload` a JSON array of upload ids.
     UploadCancel,
+    /// A Twitch stream on another device (TWI-038): `device_id` and `name`
+    /// of the sender, `message` = `watching`, `ended`, `link` or `sent`,
+    /// `payload` = the sender app's state JSON.
+    TwitchWatch,
+}
+
+/// What a `tw` frame says (TWI-038).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreTwitchWatchAction {
+    /// This device plays the live stream in the state (resend every 10 s).
+    Watching,
+    /// This device stopped playing a live stream.
+    Ended,
+    /// A link to open on the phone.
+    Link,
+    /// The phone posted a chat message: the «Отправлено» bubble there too.
+    Sent,
+}
+
+impl From<CoreTwitchWatchAction> for TwitchWatchAction {
+    fn from(a: CoreTwitchWatchAction) -> Self {
+        match a {
+            CoreTwitchWatchAction::Watching => Self::Watching,
+            CoreTwitchWatchAction::Ended => Self::Ended,
+            CoreTwitchWatchAction::Link => Self::Link,
+            CoreTwitchWatchAction::Sent => Self::Sent,
+        }
+    }
 }
 
 /// State of a library upload on the wire (LIB-028).
@@ -712,6 +741,22 @@ impl From<ServiceEvent> for CoreSyncEvent {
                 payload: m.queue.map(|q| q.as_str().to_owned()),
                 item_id: Some(m.session),
                 ..Self::of(K::Music)
+            },
+            ServiceEvent::TwitchWatch(w) => Self {
+                device_id: Some(w.device_id),
+                name: w.device_name,
+                message: Some(
+                    match w.action {
+                        TwitchWatchAction::Watching => "watching",
+                        TwitchWatchAction::Ended => "ended",
+                        TwitchWatchAction::Link => "link",
+                        TwitchWatchAction::Sent => "sent",
+                        TwitchWatchAction::Other => "other",
+                    }
+                    .to_owned(),
+                ),
+                payload: Some(w.state),
+                ..Self::of(K::TwitchWatch)
             },
             ServiceEvent::JoinRequestsChanged => Self::of(K::JoinRequests),
             ServiceEvent::Uploads => Self::of(K::Uploads),
@@ -1302,6 +1347,21 @@ impl CoreSync {
         Ok(self
             .service
             .music_send(&to, action, queue.as_deref(), session.as_deref())?)
+    }
+
+    /// Tells the family which Twitch stream this device plays (TWI-038):
+    /// `state` is the app's JSON (sealed with the family key on the way),
+    /// `to` one device or, `None`, all. Resend `Watching` every 10 s while
+    /// the stream plays. `false` while sync does not run.
+    pub fn twitch_watch_send(
+        &self,
+        action: CoreTwitchWatchAction,
+        to: Option<String>,
+        state: String,
+    ) -> SyncResult<bool> {
+        Ok(self
+            .service
+            .twitch_watch_send(action.into(), to.as_deref(), &state)?)
     }
 
     /// Reports a library upload of this device (LIB-028), as often as the

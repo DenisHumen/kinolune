@@ -730,9 +730,14 @@ class SentBubbleOverlay {
   bool _reduceMotion = false;
 
   /// Shows [data] above [context]'s window; announces it to the screen
-  /// reader and, on a phone, gives a light tap.
-  void show(BuildContext context, SentBubbleData data) {
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  /// reader and, on a phone, gives a light tap. [overlay] when [context]
+  /// is above the app's overlay (TWI-038: the app-wide host on the TV).
+  void show(
+    BuildContext context,
+    SentBubbleData data, {
+    OverlayState? overlay,
+  }) {
+    overlay ??= Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
     final f = FormFactorScope.of(context);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;

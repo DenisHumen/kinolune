@@ -23,6 +23,7 @@ use crate::proto::{
     Ack, Change, Cursor, DigestFrame, ErrorFrame, Hello, MAX_PULL_LIMIT, Message, OpFrame,
     PlaybackUpdate, ProtoRange, Pull, Role, VvFrame, code, encode, negotiate,
 };
+use crate::twitch_watch::TwitchWatchFrame;
 use crate::upload::UploadFrame;
 
 /// Frames to a link's writer; `None` closes the link.
@@ -105,6 +106,7 @@ pub(crate) struct State {
     seen_inputs: HashSet<(String, Hlc)>,
     /// `music` frames already routed (MUS-015): drops repeats and loops.
     seen_music: HashSet<(String, Hlc)>,
+    seen_twitch: HashSet<Hlc>,
     /// `up` frames already routed (LIB-028), by sender stamp.
     seen_uploads: HashSet<Hlc>,
     /// Traffic of `up` frames on this node (LIB-028 load measure).
@@ -163,6 +165,7 @@ impl Shared {
             inputs: HashMap::new(),
             seen_inputs: HashSet::new(),
             seen_music: HashSet::new(),
+            seen_twitch: HashSet::new(),
             seen_uploads: HashSet::new(),
             upload_traffic: crate::upload::Traffic::default(),
             time: config.time.clone(),
@@ -626,6 +629,26 @@ impl State {
         }
     }
 
+    /// Routes a `tw` frame (TWI-038) to every other link, once per sender
+    /// stamp. Never stored and never replayed: the watching device resends
+    /// its state while it plays.
+    pub(crate) fn on_twitch_watch(&mut self, raw: &str, frame: TwitchWatchFrame, source: Source) {
+        if self.seen_twitch.len() >= MAX_SEEN_INPUTS {
+            self.seen_twitch.clear();
+        }
+        if !self.seen_twitch.insert(frame.hlc.clone()) {
+            return;
+        }
+        for (id, link) in &self.links {
+            if Source::Link(*id) != source {
+                let _ = link.tx.send(Some(raw.to_owned()));
+            }
+        }
+        if source != Source::App && frame.hlc.device != self.family.identity().device_id() {
+            self.emit(LanEvent::TwitchWatch(frame));
+        }
+    }
+
     /// Routes an `up` frame (LIB-028) to every other link, once per sender
     /// stamp. Never stored and never replayed: progress is only for who is
     /// online now; the durable steps are `upload.event` ops.
@@ -788,6 +811,7 @@ impl State {
             Message::Time(t) => self.on_time(id, t, at),
             Message::Input(f) => self.on_input(raw, f, Source::Link(id)),
             Message::Music(f) => self.on_music(raw, f, Source::Link(id)),
+            Message::TwitchWatch(f) => self.on_twitch_watch(raw, f, Source::Link(id)),
             Message::Upload(f) => self.on_upload(raw, f, Source::Link(id)),
             Message::Error(e) if e.code == code::UNAUTHORIZED => {
                 let _ = tx.send(None);
