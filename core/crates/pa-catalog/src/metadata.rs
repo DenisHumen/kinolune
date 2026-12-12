@@ -560,6 +560,15 @@ pub struct MatchSignals {
     /// The title the candidate was found by.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub query: Option<String>,
+    /// BUG-075: the season the scan gave a file of the work (a sequel
+    /// number, a `season` folder, the numbering of the folder) where the
+    /// renumbering read its name in [`Self::name_season`]: the user says
+    /// which is right.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scan_season: Option<u32>,
+    /// BUG-075: the season the renumbering read in that file's name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_season: Option<u32>,
 }
 
 /// A ranked search result ([`search_ranked`]).
@@ -682,6 +691,9 @@ pub(crate) fn pending(
            AND NOT EXISTS (SELECT 1 FROM work_reviews wr WHERE wr.work_id = w.id)
            AND (wm.work_id IS NULL
                 OR wm.language <> ?1
+                -- BUG-075: a file of the work moved (`fetched_at_ms` set to
+                -- `REFETCH`): renumbered again from its new path.
+                OR (wm.outcome = 'matched' AND wm.fetched_at_ms = 0)
                 OR wm.anime_pending = 1
                 OR (wm.outcome = 'matched' AND wm.fetched_at_ms < ?2 - ?3)
                 OR (wm.outcome = 'not_found' AND wm.fetched_at_ms < ?2 - ?4)
@@ -1129,6 +1141,8 @@ fn rank_all(work: &WorkQuery, records: &[TitleRecord]) -> Option<Ranked> {
                 )
                 .map(str::to_owned),
                 query: None,
+                scan_season: None,
+                name_season: None,
             }
         })
         .collect();
@@ -2910,11 +2924,16 @@ fn apply(
     }
 
     // Episode numbers of anime files in TMDB order (META-015), before the
-    // TMDB episode data below is written onto the rows.
+    // TMDB episode data below is written onto the rows. A file whose season
+    // the scan read otherwise stays and goes to review (BUG-075).
+    let mut season_conflicts = Vec::new();
     if let Some(t) = &fetched.tmdb
         && !t.renumbered.is_empty()
     {
-        crate::numbering::apply(tx, target, &t.renumbered)?;
+        let (renumbered, conflicts) =
+            crate::numbering::season_conflicts(tx, target, &t.renumbered)?;
+        crate::numbering::apply(tx, target, &renumbered)?;
+        season_conflicts = conflicts;
     }
 
     // Titles: provider rows are rewritten; local and user titles stay.
@@ -3365,6 +3384,7 @@ fn apply(
             params![target, MODEL_VERSION, now],
         )?;
     }
+    crate::numbering::flag_conflicts(tx, &season_conflicts, now)?;
     record_state(tx, target, "matched", language, None, now)?;
     Ok(Some(target))
 }

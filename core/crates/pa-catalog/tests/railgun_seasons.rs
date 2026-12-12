@@ -10,7 +10,10 @@
 //! (no S01E25 on TMDB) keeps its season. Sorting the files into `season N`
 //! folders afterwards changes nothing: the moved files keep their matches.
 //!
-//! Fixed: the renumbering reads the sequel number as the scan does.
+//! Fixed: the renumbering reads the sequel number as the scan does; a
+//! season the two read differently goes to the review inbox; a moved file
+//! is planned again and its work renumbered, so a library folded before the
+//! fix repairs itself once sorted into `season N` folders.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -264,4 +267,107 @@ fn sorting_into_season_folders_repairs_the_layout() {
     lib.scan();
     lib.fetch();
     assert_eq!(lib.seasons(), RIGHT);
+}
+
+/// What the renumbering did before the fix: the sequels' matches point at
+/// season 1 (S03E25 kept its season) and carry no scan season.
+fn fold_into_season_one(lib: &Library) {
+    let conn = Connection::open(lib.cat.path()).unwrap();
+    conn.execute_batch(
+        "UPDATE matches SET features_json = NULL;
+         UPDATE match_episodes SET episode_id = (
+             SELECT s1.id FROM episodes e JOIN episodes s1
+                 ON s1.work_id = e.work_id AND s1.season_number = 1
+                AND s1.episode_number = e.episode_number AND s1.episode_type = 'regular'
+             WHERE e.id = match_episodes.episode_id)
+         WHERE EXISTS (
+             SELECT 1 FROM episodes e JOIN episodes s1
+                 ON s1.work_id = e.work_id AND s1.season_number = 1
+                AND s1.episode_number = e.episode_number AND s1.episode_type = 'regular'
+             WHERE e.id = match_episodes.episode_id AND e.season_number > 1);",
+    )
+    .unwrap();
+}
+
+/// A library matched wrong before the fix (seasons 2 and 3 folded into
+/// season 1 as versions) repairs itself once the files are sorted into
+/// `season N` folders: a moved file with an automatic match is planned
+/// again and its work renumbered from the new paths.
+#[test]
+fn a_library_folded_before_the_fix_repairs_itself_when_sorted() {
+    let lib = Library::new();
+    flat(&lib);
+    lib.scan();
+    lib.fetch();
+    fold_into_season_one(&lib);
+    let folded = [(1, 24, 72), (3, 1, 1)];
+    assert_eq!(lib.seasons(), folded);
+    // Without a move nothing asks the work again.
+    lib.scan();
+    lib.fetch();
+    assert_eq!(lib.seasons(), folded);
+    sort_into_seasons(&lib);
+    lib.scan();
+    lib.fetch();
+    assert_eq!(lib.seasons(), RIGHT);
+}
+
+/// The scan gave a file season 2 where the renumbering reads season 1 in
+/// its name: the file keeps the scan's episode and goes to the review
+/// inbox with both seasons as the reason.
+#[test]
+fn a_season_the_scan_and_the_renumbering_read_differently_goes_to_review() {
+    let lib = Library::new();
+    flat(&lib);
+    lib.scan();
+    let conn = Connection::open(lib.cat.path()).unwrap();
+    let file = format!("{SHOW}/{SHOW} - S01E05 (Субтитры).mp4");
+    // The scan keeps the season it gave the file.
+    let scan: Option<i64> = conn
+        .query_row(
+            "SELECT json_extract(m.features_json, '$.scan_season') FROM matches m
+             JOIN files f ON f.id = m.file_id WHERE f.path LIKE '%' || ?1",
+            [&file],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(scan, Some(1));
+    // As if the scan had read season 2 (a folder plan the name lacks).
+    conn.execute(
+        "UPDATE matches SET features_json = json_set(features_json, '$.scan_season', 2)
+         WHERE file_id = (SELECT id FROM files WHERE path LIKE '%' || ?1)",
+        [&file],
+    )
+    .unwrap();
+    lib.fetch();
+    let row = |conn: &Connection| -> (String, i64, Option<i64>, Option<i64>) {
+        conn.query_row(
+            "SELECT m.state, e.season_number,
+                    json_extract(m.explanation_json, '$.signals.scan_season'),
+                    json_extract(m.explanation_json, '$.signals.name_season')
+             FROM matches m JOIN files f ON f.id = m.file_id
+             JOIN match_episodes me ON me.match_id = m.id
+             JOIN episodes e ON e.id = me.episode_id
+             WHERE f.path LIKE '%' || ?1",
+            [&file],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .unwrap()
+    };
+    assert_eq!(row(&conn), ("auto_review".to_owned(), 1, Some(2), Some(1)));
+    // The other files were renumbered as usual.
+    assert_eq!(lib.seasons(), RIGHT);
+    let items = lib.cat.review_items(10).unwrap();
+    assert_eq!(items.len(), 1, "{items:?}");
+    let signals = items[0].signals.clone().expect("a reason");
+    assert_eq!(
+        (signals.scan_season, signals.name_season),
+        (Some(2), Some(1))
+    );
+    // Asked again (a move), the work decides the same.
+    conn.execute("UPDATE work_metadata SET fetched_at_ms = 0", [])
+        .unwrap();
+    lib.fetch();
+    assert_eq!(row(&conn), ("auto_review".to_owned(), 1, Some(2), Some(1)));
+    assert_eq!(lib.cat.review_items(10).unwrap().len(), 1);
 }
