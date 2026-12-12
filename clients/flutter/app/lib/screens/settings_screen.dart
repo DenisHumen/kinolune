@@ -62,6 +62,7 @@ import 'downloads_screen.dart';
 import 'haptics_settings.dart';
 import 'home_live_shelf.dart' show HomeLiveRefresh, homeLiveRefreshOptions;
 import 'onboarding_screen.dart';
+import 'recommendations_settings.dart';
 import 'show_detail_screen.dart' show orderLabel;
 import 'sources_screen.dart';
 import 'subtitle_settings_screen.dart';
@@ -1028,6 +1029,17 @@ List<_Entry> _settingsEntries(BuildContext context) {
         l.settingsImageCache,
         l.settingsImageCacheLimit,
         l.settingsImageCacheClear,
+      ],
+    ),
+    // LIB-032: on-device personal picks.
+    _Entry(
+      SettingsGroup.profile,
+      const RecommendationsSettingsSection(),
+      terms: [
+        l.settingsRecommendationsTitle,
+        l.settingsRecommendationsSubtitle,
+        l.settingsRecommendationsSwitch,
+        l.settingsRecommendationsSwitchSubtitle,
       ],
     ),
     _Entry(
