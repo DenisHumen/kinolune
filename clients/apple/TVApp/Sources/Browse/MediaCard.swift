@@ -93,6 +93,8 @@ struct WideCard: View {
     /// episode's own title.
     var inShow = false
     var focus = CardFocus()
+    /// Turning true takes the focus (BUG-099: back from this episode).
+    var refocus = false
     let action: () -> Void
     @FocusState private var focused: Bool
 
@@ -108,6 +110,11 @@ struct WideCard: View {
         .frame(width: Self.width)
         .dimmed(focus.dimmed(item.id))
         .onChange(of: focused) { _, now in focus.changed(item, now) }
+        .onChange(of: refocus, initial: true) { _, now in
+            guard now else { return }
+            // After the page is back on screen and laid out.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focused = true }
+        }
     }
 
     private var wide: some View {
