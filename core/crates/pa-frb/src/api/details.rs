@@ -13,6 +13,8 @@ pub struct CoreItemDetails {
     pub logo_url: Option<String>,
     /// Fanart.tv clear art (https), if one was fetched (META-012).
     pub clearart_url: Option<String>,
+    /// Poster and backdrop of each season that has its own (UI-066).
+    pub season_art: Vec<CoreSeasonArt>,
     /// Local clearlogo next to the files.
     pub local_logo: Option<CoreFileRef>,
     pub ratings: Vec<CoreRating>,
@@ -23,6 +25,16 @@ pub struct CoreItemDetails {
     pub extras: Vec<CoreExtra>,
     /// Probe data of the version the item plays.
     pub tech: Option<CoreTechInfo>,
+}
+
+/// The art of one season of a show (UI-066): what a season lacks the
+/// card takes from an episode's still, then from the show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreSeasonArt {
+    /// Season number; 0 = specials.
+    pub season: i64,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
 }
 
 /// A file of a source; network files play through the stream proxy.
@@ -116,6 +128,15 @@ impl From<c::ItemDetails> for CoreItemDetails {
             runtime_ms: d.runtime_ms,
             logo_url: d.logo_url,
             clearart_url: d.clearart_url,
+            season_art: d
+                .season_art
+                .into_iter()
+                .map(|s| CoreSeasonArt {
+                    season: s.season,
+                    poster_url: s.poster_url,
+                    backdrop_url: s.backdrop_url,
+                })
+                .collect(),
             local_logo: d.local_logo.map(Into::into),
             ratings: d
                 .ratings

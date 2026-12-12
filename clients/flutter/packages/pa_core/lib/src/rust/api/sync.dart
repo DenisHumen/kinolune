@@ -189,6 +189,12 @@ abstract class CoreSync implements RustOpaqueInterface {
   /// and runs a round at once.
   Future<CoreFolderSync> setFolderSyncAuto();
 
+  /// BUG-072: the addresses of this device's sources (without
+  /// credentials). Only short hashed marks of the network ones go on the
+  /// LAN, so another lone device with the same source can suggest
+  /// joining. Call it when the sources change; cheap when nothing did.
+  Future<void> setSourceMarks({required List<String> addresses});
+
   /// Withdraws the offer of [`setup_offer`](Self::setup_offer).
   Future<void> setupCancel();
 
@@ -450,10 +456,19 @@ class CoreNearbyFamily {
   /// Names of its visible devices.
   final List<String> devices;
 
-  const CoreNearbyFamily({required this.familyId, required this.devices});
+  /// How many of this device's network sources a lone device of it has
+  /// too (BUG-072).
+  final int sharedSources;
+
+  const CoreNearbyFamily({
+    required this.familyId,
+    required this.devices,
+    required this.sharedSources,
+  });
 
   @override
-  int get hashCode => familyId.hashCode ^ devices.hashCode;
+  int get hashCode =>
+      familyId.hashCode ^ devices.hashCode ^ sharedSources.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -461,7 +476,8 @@ class CoreNearbyFamily {
       other is CoreNearbyFamily &&
           runtimeType == other.runtimeType &&
           familyId == other.familyId &&
-          devices == other.devices;
+          devices == other.devices &&
+          sharedSources == other.sharedSources;
 }
 
 /// Player state in a heartbeat.

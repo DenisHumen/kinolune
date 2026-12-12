@@ -104,12 +104,20 @@ class SetupReceived {
 
 /// A family whose devices this new device sees on the LAN (SYNC-015).
 class NearbyFamily {
-  const NearbyFamily({required this.familyId, required this.devices});
+  const NearbyFamily({
+    required this.familyId,
+    required this.devices,
+    this.sharedSources = 0,
+  });
 
   final String familyId;
 
   /// Names of its visible devices.
   final List<String> devices;
+
+  /// How many of this device's network sources a lone device of it has
+  /// too (BUG-072): «Там тот же источник».
+  final int sharedSources;
 }
 
 /// This new device's open request to join a family (SYNC-015).
@@ -613,6 +621,12 @@ abstract class DeviceSync {
   /// the largest first. Poll every few seconds while the offer shows.
   Future<List<NearbyFamily>> familiesNearby();
 
+  /// BUG-072: the addresses (without credentials) of this device's
+  /// sources. Only short hashed marks of the network ones go on the LAN
+  /// (local folders never), so a lone device with the same source shows it
+  /// in [NearbyFamily.sharedSources]. Cheap when nothing changed.
+  Future<void> setSourceMarks(List<String> addresses);
+
   /// A new device (SYNC-015): asks to join [familyId] without a code; the
   /// trusted devices show the request with the same short code.
   Future<FamilyJoinAsk> joinAsk(String familyId);
@@ -757,6 +771,8 @@ class NoDeviceSync implements DeviceSync {
       throw _off;
   @override
   Future<List<NearbyFamily>> familiesNearby() async => const [];
+  @override
+  Future<void> setSourceMarks(List<String> addresses) async {}
   @override
   Future<FamilyJoinAsk> joinAsk(String familyId) async => throw _off;
   @override
@@ -1090,9 +1106,17 @@ class CoreDeviceSync implements DeviceSync {
   Future<List<NearbyFamily>> familiesNearby() => _call(
     () async => [
       for (final f in await _core.familiesNearby())
-        NearbyFamily(familyId: f.familyId, devices: f.devices),
+        NearbyFamily(
+          familyId: f.familyId,
+          devices: f.devices,
+          sharedSources: f.sharedSources,
+        ),
     ],
   );
+
+  @override
+  Future<void> setSourceMarks(List<String> addresses) =>
+      _call(() => _core.setSourceMarks(addresses: addresses));
 
   @override
   Future<FamilyJoinAsk> joinAsk(String familyId) => _call(() async {

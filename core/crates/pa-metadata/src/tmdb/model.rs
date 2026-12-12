@@ -663,6 +663,9 @@ pub struct Season {
     /// Air date.
     #[serde(default, deserialize_with = "empty_as_none")]
     pub air_date: Option<String>,
+    /// Poster of the season (UI-066); `None` when TMDB has none.
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub poster_path: Option<String>,
     /// Episodes.
     #[serde(default)]
     pub episodes: Vec<Episode>,

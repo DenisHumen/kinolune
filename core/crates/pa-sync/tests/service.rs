@@ -1284,3 +1284,38 @@ fn twitch_watch_reaches_the_phone_sealed() {
             .is_err()
     );
 }
+
+/// BUG-072: two lone devices with the same network source: the new one
+/// sees how many sources it shares with the other (marks only, the
+/// addresses stay on the devices); the marks follow later changes.
+#[test]
+fn lone_devices_see_shared_sources_over_mdns() {
+    let mdns = MdnsConfig {
+        port: Some(private_port()),
+        interfaces: Interfaces::LoopbackOnly,
+        multicast_lock: None,
+    };
+    let phone = app("Phone", DeviceClass::Mobile, Some(mdns.clone()));
+    assert!(!phone.service.start().unwrap());
+    let tv = app("TV", DeviceClass::Tv, Some(mdns));
+    tv.service.set_source_marks(&[
+        "smb://user@NAS/Movies/".to_owned(),
+        "/home/tv/Videos".to_owned(),
+    ]);
+    let mut nearby = Vec::new();
+    wait("TV sees the phone", Duration::from_secs(15), || {
+        nearby = tv.service.families_nearby();
+        !nearby.is_empty()
+    });
+    assert_eq!(nearby[0].shared_sources, 0);
+    // The phone adds the same share after it went on the air.
+    phone.service.set_source_marks(&[
+        "smb://nas/Movies".to_owned(),
+        "https://jellyfin.example/".to_owned(),
+    ]);
+    wait("TV sees the shared source", Duration::from_secs(15), || {
+        nearby = tv.service.families_nearby();
+        nearby.first().is_some_and(|f| f.shared_sources == 1)
+    });
+    assert_eq!(nearby[0].devices, ["Phone"]);
+}

@@ -42,6 +42,7 @@ import 'services/smoke_play.dart';
 import 'shell/app_shell.dart';
 import 'sources/server_notice.dart' show serverIdOfSetupLink;
 import 'sync/family_join.dart';
+import 'sync/family_notice.dart' show isFamilyNoticeLink;
 import 'sync/remote_input.dart';
 import 'sync/remote_input_platform.dart';
 import 'theme/kinolune_theme.dart';
@@ -141,6 +142,11 @@ class _KinoluneAppState extends State<KinoluneApp> {
       _onLiveNotification(live, payload);
       return;
     }
+    // BUG-072: «Найдено ваше устройство» opens Home with the join offer.
+    if (isFamilyNoticeLink(payload)) {
+      _onFamilyNotice(payload);
+      return;
+    }
     final login = twitchChannelOfPayload(payload);
     // SRV-023: «Найден новый сервер» shown by the app itself (a push).
     final serverId = serverIdOfSetupLink(payload);
@@ -173,6 +179,22 @@ class _KinoluneAppState extends State<KinoluneApp> {
         ),
       ),
     );
+  }
+
+  /// «Найдено ваше устройство» (BUG-072): back to Home, where the banner
+  /// offers to join.
+  void _onFamilyNotice(String payload) {
+    if (!mounted) return;
+    final nav = _navigatorKey.currentState;
+    if (nav == null) {
+      // A tap that started the app comes before the first frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_navigatorKey.currentState != null) _onNotificationTap(payload);
+      });
+      return;
+    }
+    nav.popUntil((r) => r.isFirst);
+    _shellBelow(nav.context)?.select(Section.home);
   }
 
   /// A live notification (TWI-050): the stream in the player, the bell off,

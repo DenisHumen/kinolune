@@ -65,7 +65,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1876741913;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1318265082;
 
 // Section: executor
 
@@ -22318,6 +22318,61 @@ fn wire__crate__api__sync__CoreSync_set_folder_sync_auto_impl(
         },
     )
 }
+fn wire__crate__api__sync__CoreSync_set_source_marks_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "CoreSync_set_source_marks",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>,
+            >>::sse_decode(&mut deserializer);
+            let api_addresses = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = Ok::<_, ()>({
+                        crate::api::sync::CoreSync::set_source_marks(
+                            &*api_that_guard,
+                            api_addresses,
+                        );
+                    })?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__sync__CoreSync_setup_cancel_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -22719,64 +22774,6 @@ fn wire__crate__api__sync__CoreSync_sync_addr_impl(
                     Ok::<_, ()>(crate::api::sync::CoreSync::sync_addr(&*api_that_guard))?;
                 std::result::Result::Ok(output_ok)
             })())
-        },
-    )
-}
-fn wire__crate__api__sync__CoreSync_twitch_watch_send_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "CoreSync_twitch_watch_send",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_that = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreSync>,
-            >>::sse_decode(&mut deserializer);
-            let api_action =
-                <crate::api::sync::CoreTwitchWatchAction>::sse_decode(&mut deserializer);
-            let api_to = <Option<String>>::sse_decode(&mut deserializer);
-            let api_state = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, crate::api::sync::CoreSyncError>((move || {
-                    let mut api_that_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_that, 0, false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_that_guard = api_that_guard.unwrap();
-                    let output_ok = crate::api::sync::CoreSync::twitch_watch_send(
-                        &*api_that_guard,
-                        api_action,
-                        api_to,
-                        api_state,
-                    )?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
         },
     )
 }
@@ -31813,61 +31810,6 @@ fn wire__crate__api__events__tick_stream_impl(
         },
     )
 }
-fn wire__crate__api__twitch_panels__twitch_channel_panels_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "twitch_channel_panels",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_config = <RustOpaqueMoi<
-                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CoreRemoteConfig>,
-            >>::sse_decode(&mut deserializer);
-            let api_channel_id = <String>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, ()>((move || {
-                    let mut api_config_guard = None;
-                    let decode_indices_ =
-                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
-                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
-                                &api_config,
-                                0,
-                                false,
-                            ),
-                        ]);
-                    for i in decode_indices_ {
-                        match i {
-                            0 => api_config_guard = Some(api_config.lockable_decode_sync_ref()),
-                            _ => unreachable!(),
-                        }
-                    }
-                    let api_config_guard = api_config_guard.unwrap();
-                    let output_ok = Ok::<_, ()>(crate::api::twitch_panels::twitch_channel_panels(
-                        &*api_config_guard,
-                        api_channel_id,
-                    ))?;
-                    std::result::Result::Ok(output_ok)
-                })())
-            }
-        },
-    )
-}
 fn wire__crate__api__twitch_play__twitch_master_variants_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -31895,6 +31837,47 @@ fn wire__crate__api__twitch_play__twitch_master_variants_impl(
                 let output_ok = crate::api::twitch_play::twitch_master_variants(api_text)?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__app_update__update_latest_manifest_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "update_latest_manifest",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_release_key = <String>::sse_decode(&mut deserializer);
+            let api_beta = <bool>::sse_decode(&mut deserializer);
+            let api_url = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::app_update::UpdateManifestError>(
+                    (move || {
+                        let output_ok = crate::api::app_update::update_latest_manifest(
+                            api_release_key,
+                            api_beta,
+                            api_url,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
         },
     )
 }
@@ -34392,6 +34375,7 @@ impl SseDecode for crate::api::details::CoreItemDetails {
         let mut var_runtimeMs = <Option<i64>>::sse_decode(deserializer);
         let mut var_logoUrl = <Option<String>>::sse_decode(deserializer);
         let mut var_clearartUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_seasonArt = <Vec<crate::api::details::CoreSeasonArt>>::sse_decode(deserializer);
         let mut var_localLogo =
             <Option<crate::api::details::CoreFileRef>>::sse_decode(deserializer);
         let mut var_ratings = <Vec<crate::api::details::CoreRating>>::sse_decode(deserializer);
@@ -34405,6 +34389,7 @@ impl SseDecode for crate::api::details::CoreItemDetails {
             runtime_ms: var_runtimeMs,
             logo_url: var_logoUrl,
             clearart_url: var_clearartUrl,
+            season_art: var_seasonArt,
             local_logo: var_localLogo,
             ratings: var_ratings,
             external_ids: var_externalIds,
@@ -35297,9 +35282,11 @@ impl SseDecode for crate::api::sync::CoreNearbyFamily {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_familyId = <String>::sse_decode(deserializer);
         let mut var_devices = <Vec<String>>::sse_decode(deserializer);
+        let mut var_sharedSources = <u32>::sse_decode(deserializer);
         return crate::api::sync::CoreNearbyFamily {
             family_id: var_familyId,
             devices: var_devices,
+            shared_sources: var_sharedSources,
         };
     }
 }
@@ -36029,6 +36016,45 @@ impl SseDecode for crate::api::remote_access::CoreRelayPlay {
     }
 }
 
+impl SseDecode for crate::api::app_update::CoreReleaseAsset {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_size = <u64>::sse_decode(deserializer);
+        let mut var_sha256 = <String>::sse_decode(deserializer);
+        return crate::api::app_update::CoreReleaseAsset {
+            name: var_name,
+            url: var_url,
+            size: var_size,
+            sha256: var_sha256,
+        };
+    }
+}
+
+impl SseDecode for crate::api::app_update::CoreReleaseManifest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_version = <String>::sse_decode(deserializer);
+        let mut var_tag = <String>::sse_decode(deserializer);
+        let mut var_prerelease = <bool>::sse_decode(deserializer);
+        let mut var_channel = <String>::sse_decode(deserializer);
+        let mut var_issuedAt = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_assets =
+            <Vec<crate::api::app_update::CoreReleaseAsset>>::sse_decode(deserializer);
+        return crate::api::app_update::CoreReleaseManifest {
+            version: var_version,
+            tag: var_tag,
+            prerelease: var_prerelease,
+            channel: var_channel,
+            issued_at: var_issuedAt,
+            url: var_url,
+            assets: var_assets,
+        };
+    }
+}
+
 impl SseDecode for crate::api::sync::CoreRemoteInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -36473,6 +36499,20 @@ impl SseDecode for crate::api::library::CoreSearchGroup {
         return crate::api::library::CoreSearchGroup {
             kind: var_kind,
             items: var_items,
+        };
+    }
+}
+
+impl SseDecode for crate::api::details::CoreSeasonArt {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_season = <i64>::sse_decode(deserializer);
+        let mut var_posterUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_backdropUrl = <Option<String>>::sse_decode(deserializer);
+        return crate::api::details::CoreSeasonArt {
+            season: var_season,
+            poster_url: var_posterUrl,
+            backdrop_url: var_backdropUrl,
         };
     }
 }
@@ -37456,7 +37496,6 @@ impl SseDecode for crate::api::sync::CoreSyncEventKind {
             9 => crate::api::sync::CoreSyncEventKind::JoinRequests,
             10 => crate::api::sync::CoreSyncEventKind::Uploads,
             11 => crate::api::sync::CoreSyncEventKind::UploadCancel,
-            12 => crate::api::sync::CoreSyncEventKind::TwitchWatch,
             _ => unreachable!("Invalid variant for CoreSyncEventKind: {}", inner),
         };
     }
@@ -37798,19 +37837,6 @@ impl SseDecode for crate::api::twitch::CoreTwitchCategoryPage {
     }
 }
 
-impl SseDecode for crate::api::twitch_panels::CoreTwitchChannelPanels {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_panels =
-            <Vec<crate::api::twitch_panels::CoreTwitchPanel>>::sse_decode(deserializer);
-        let mut var_extensionsHidden = <u32>::sse_decode(deserializer);
-        return crate::api::twitch_panels::CoreTwitchChannelPanels {
-            panels: var_panels,
-            extensions_hidden: var_extensionsHidden,
-        };
-    }
-}
-
 impl SseDecode for crate::api::twitch::CoreTwitchChapter {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -38097,57 +38123,6 @@ impl SseDecode for crate::api::twitch::CoreTwitchNewClip {
     }
 }
 
-impl SseDecode for crate::api::twitch_panels::CoreTwitchPanel {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_id = <String>::sse_decode(deserializer);
-        let mut var_title = <Option<String>>::sse_decode(deserializer);
-        let mut var_imageUrl = <Option<String>>::sse_decode(deserializer);
-        let mut var_linkUrl = <Option<String>>::sse_decode(deserializer);
-        let mut var_body =
-            <Vec<crate::api::twitch_panels::CoreTwitchPanelBlock>>::sse_decode(deserializer);
-        return crate::api::twitch_panels::CoreTwitchPanel {
-            id: var_id,
-            title: var_title,
-            image_url: var_imageUrl,
-            link_url: var_linkUrl,
-            body: var_body,
-        };
-    }
-}
-
-impl SseDecode for crate::api::twitch_panels::CoreTwitchPanelBlock {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_paragraph =
-            <Vec<crate::api::twitch_panels::CoreTwitchPanelRun>>::sse_decode(deserializer);
-        let mut var_items =
-            <Vec<Vec<crate::api::twitch_panels::CoreTwitchPanelRun>>>::sse_decode(deserializer);
-        let mut var_ordered = <bool>::sse_decode(deserializer);
-        return crate::api::twitch_panels::CoreTwitchPanelBlock {
-            paragraph: var_paragraph,
-            items: var_items,
-            ordered: var_ordered,
-        };
-    }
-}
-
-impl SseDecode for crate::api::twitch_panels::CoreTwitchPanelRun {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_text = <String>::sse_decode(deserializer);
-        let mut var_bold = <bool>::sse_decode(deserializer);
-        let mut var_linkUrl = <Option<String>>::sse_decode(deserializer);
-        let mut var_isBreak = <bool>::sse_decode(deserializer);
-        return crate::api::twitch_panels::CoreTwitchPanelRun {
-            text: var_text,
-            bold: var_bold,
-            link_url: var_linkUrl,
-            is_break: var_isBreak,
-        };
-    }
-}
-
 impl SseDecode for crate::api::twitch::CoreTwitchProgress {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -38416,20 +38391,6 @@ impl SseDecode for crate::api::twitch::CoreTwitchVideo {
             progress_updated_at_ms: var_progressUpdatedAtMs,
             watched: var_watched,
             saved_files: var_savedFiles,
-        };
-    }
-}
-
-impl SseDecode for crate::api::sync::CoreTwitchWatchAction {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::sync::CoreTwitchWatchAction::Watching,
-            1 => crate::api::sync::CoreTwitchWatchAction::Ended,
-            2 => crate::api::sync::CoreTwitchWatchAction::Link,
-            3 => crate::api::sync::CoreTwitchWatchAction::Sent,
-            _ => unreachable!("Invalid variant for CoreTwitchWatchAction: {}", inner),
         };
     }
 }
@@ -39821,6 +39782,20 @@ impl SseDecode for Vec<crate::api::twitch_archive::CoreRecordRule> {
     }
 }
 
+impl SseDecode for Vec<crate::api::app_update::CoreReleaseAsset> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::app_update::CoreReleaseAsset>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::sync::CoreRemotePlayback> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -39964,6 +39939,20 @@ impl SseDecode for Vec<crate::api::library::CoreSearchGroup> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::library::CoreSearchGroup>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::details::CoreSeasonArt> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::details::CoreSeasonArt>::sse_decode(
                 deserializer,
             ));
         }
@@ -40421,46 +40410,6 @@ impl SseDecode for Vec<crate::api::twitch::CoreTwitchFavorite> {
     }
 }
 
-impl SseDecode for Vec<crate::api::twitch_panels::CoreTwitchPanel> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::twitch_panels::CoreTwitchPanel>::sse_decode(
-                deserializer,
-            ));
-        }
-        return ans_;
-    }
-}
-
-impl SseDecode for Vec<crate::api::twitch_panels::CoreTwitchPanelBlock> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::twitch_panels::CoreTwitchPanelBlock>::sse_decode(deserializer));
-        }
-        return ans_;
-    }
-}
-
-impl SseDecode for Vec<crate::api::twitch_panels::CoreTwitchPanelRun> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(<crate::api::twitch_panels::CoreTwitchPanelRun>::sse_decode(
-                deserializer,
-            ));
-        }
-        return ans_;
-    }
-}
-
 impl SseDecode for Vec<crate::api::twitch::CoreTwitchProgress> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -40720,20 +40669,6 @@ impl SseDecode for Vec<Vec<crate::api::subtitles::CorePlayPart>> {
             ans_.push(<Vec<crate::api::subtitles::CorePlayPart>>::sse_decode(
                 deserializer,
             ));
-        }
-        return ans_;
-    }
-}
-
-impl SseDecode for Vec<Vec<crate::api::twitch_panels::CoreTwitchPanelRun>> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut len_ = <i32>::sse_decode(deserializer);
-        let mut ans_ = Vec::with_capacity(len_ as usize);
-        for idx_ in 0..len_ {
-            ans_.push(
-                <Vec<crate::api::twitch_panels::CoreTwitchPanelRun>>::sse_decode(deserializer),
-            );
         }
         return ans_;
     }
@@ -41440,19 +41375,6 @@ impl SseDecode for Option<crate::api::twitch::CoreTwitchAccount> {
     }
 }
 
-impl SseDecode for Option<crate::api::twitch_panels::CoreTwitchChannelPanels> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        if (<bool>::sse_decode(deserializer)) {
-            return Some(
-                <crate::api::twitch_panels::CoreTwitchChannelPanels>::sse_decode(deserializer),
-            );
-        } else {
-            return None;
-        }
-    }
-}
-
 impl SseDecode for Option<crate::api::twitch::CoreTwitchNewClip> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -42028,6 +41950,18 @@ impl SseDecode for u8 {
 impl SseDecode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
+}
+
+impl SseDecode for crate::api::app_update::UpdateManifestError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_code = <String>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::app_update::UpdateManifestError {
+            code: var_code,
+            message: var_message,
+        };
+    }
 }
 
 impl SseDecode for crate::api::app_update::UpdateVerified {
@@ -43853,23 +43787,23 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        419 => {
-            wire__crate__api__sync__CoreSync_setup_cancel_impl(port, ptr, rust_vec_len, data_len)
-        }
-        420 => wire__crate__api__sync__CoreSync_setup_offer_impl(port, ptr, rust_vec_len, data_len),
-        421 => wire__crate__api__sync__CoreSync_setup_send_impl(port, ptr, rust_vec_len, data_len),
-        422 => wire__crate__api__sync__CoreSync_setup_wait_impl(port, ptr, rust_vec_len, data_len),
-        423 => wire__crate__api__sync__CoreSync_start_impl(port, ptr, rust_vec_len, data_len),
-        424 => {
-            wire__crate__api__sync__CoreSync_start_playing_impl(port, ptr, rust_vec_len, data_len)
-        }
-        425 => wire__crate__api__sync__CoreSync_stop_impl(port, ptr, rust_vec_len, data_len),
-        427 => wire__crate__api__sync__CoreSync_twitch_watch_send_impl(
+        419 => wire__crate__api__sync__CoreSync_set_source_marks_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
+        420 => {
+            wire__crate__api__sync__CoreSync_setup_cancel_impl(port, ptr, rust_vec_len, data_len)
+        }
+        421 => wire__crate__api__sync__CoreSync_setup_offer_impl(port, ptr, rust_vec_len, data_len),
+        422 => wire__crate__api__sync__CoreSync_setup_send_impl(port, ptr, rust_vec_len, data_len),
+        423 => wire__crate__api__sync__CoreSync_setup_wait_impl(port, ptr, rust_vec_len, data_len),
+        424 => wire__crate__api__sync__CoreSync_start_impl(port, ptr, rust_vec_len, data_len),
+        425 => {
+            wire__crate__api__sync__CoreSync_start_playing_impl(port, ptr, rust_vec_len, data_len)
+        }
+        426 => wire__crate__api__sync__CoreSync_stop_impl(port, ptr, rust_vec_len, data_len),
         428 => wire__crate__api__sync__CoreSync_unpair_impl(port, ptr, rust_vec_len, data_len),
         429 => {
             wire__crate__api__sync__CoreSync_upload_cancel_impl(port, ptr, rust_vec_len, data_len)
@@ -44451,7 +44385,7 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         624 => wire__crate__api__server_admin__server_probe_impl(port, ptr, rust_vec_len, data_len),
         627 => wire__crate__api__events__tick_stream_impl(port, ptr, rust_vec_len, data_len),
-        628 => wire__crate__api__twitch_panels__twitch_channel_panels_impl(
+        629 => wire__crate__api__app_update__update_latest_manifest_impl(
             port,
             ptr,
             rust_vec_len,
@@ -44663,7 +44597,7 @@ fn pde_ffi_dispatcher_sync_impl(
         406 => wire__crate__api__sync__CoreSync_join_ask_code_impl(ptr, rust_vec_len, data_len),
         413 => wire__crate__api__sync__CoreSync_peer_up_impl(ptr, rust_vec_len, data_len),
         416 => wire__crate__api__sync__CoreSync_set_app_state_impl(ptr, rust_vec_len, data_len),
-        426 => wire__crate__api__sync__CoreSync_sync_addr_impl(ptr, rust_vec_len, data_len),
+        427 => wire__crate__api__sync__CoreSync_sync_addr_impl(ptr, rust_vec_len, data_len),
         430 => wire__crate__api__sync__CoreSync_upload_report_impl(ptr, rust_vec_len, data_len),
         431 => wire__crate__api__sync__CoreSync_upload_watch_impl(ptr, rust_vec_len, data_len),
         432 => wire__crate__api__sync__CoreSync_uploads_impl(ptr, rust_vec_len, data_len),
@@ -44873,7 +44807,7 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        629 => {
+        628 => {
             wire__crate__api__twitch_play__twitch_master_variants_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -47267,6 +47201,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::details::CoreItemDetails {
             self.runtime_ms.into_into_dart().into_dart(),
             self.logo_url.into_into_dart().into_dart(),
             self.clearart_url.into_into_dart().into_dart(),
+            self.season_art.into_into_dart().into_dart(),
             self.local_logo.into_into_dart().into_dart(),
             self.ratings.into_into_dart().into_dart(),
             self.external_ids.into_into_dart().into_dart(),
@@ -48373,6 +48308,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreNearbyFamily {
         [
             self.family_id.into_into_dart().into_dart(),
             self.devices.into_into_dart().into_dart(),
+            self.shared_sources.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -49362,6 +49298,55 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::remote_access::CoreRelayPlay>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app_update::CoreReleaseAsset {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.size.into_into_dart().into_dart(),
+            self.sha256.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app_update::CoreReleaseAsset
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app_update::CoreReleaseAsset>
+    for crate::api::app_update::CoreReleaseAsset
+{
+    fn into_into_dart(self) -> crate::api::app_update::CoreReleaseAsset {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app_update::CoreReleaseManifest {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.version.into_into_dart().into_dart(),
+            self.tag.into_into_dart().into_dart(),
+            self.prerelease.into_into_dart().into_dart(),
+            self.channel.into_into_dart().into_dart(),
+            self.issued_at.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.assets.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app_update::CoreReleaseManifest
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app_update::CoreReleaseManifest>
+    for crate::api::app_update::CoreReleaseManifest
+{
+    fn into_into_dart(self) -> crate::api::app_update::CoreReleaseManifest {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreRemoteInput {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -49930,6 +49915,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::library::CoreSearchGroup>
     for crate::api::library::CoreSearchGroup
 {
     fn into_into_dart(self) -> crate::api::library::CoreSearchGroup {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::details::CoreSeasonArt {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.season.into_into_dart().into_dart(),
+            self.poster_url.into_into_dart().into_dart(),
+            self.backdrop_url.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::details::CoreSeasonArt
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::details::CoreSeasonArt>
+    for crate::api::details::CoreSeasonArt
+{
+    fn into_into_dart(self) -> crate::api::details::CoreSeasonArt {
         self
     }
 }
@@ -51195,7 +51202,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreSyncEventKind {
             Self::JoinRequests => 9.into_dart(),
             Self::Uploads => 10.into_dart(),
             Self::UploadCancel => 11.into_dart(),
-            Self::TwitchWatch => 12.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -51681,27 +51687,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch::CoreTwitchCategoryPag
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::twitch_panels::CoreTwitchChannelPanels {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.panels.into_into_dart().into_dart(),
-            self.extensions_hidden.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::twitch_panels::CoreTwitchChannelPanels
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch_panels::CoreTwitchChannelPanels>
-    for crate::api::twitch_panels::CoreTwitchChannelPanels
-{
-    fn into_into_dart(self) -> crate::api::twitch_panels::CoreTwitchChannelPanels {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::twitch::CoreTwitchChapter {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -52054,75 +52039,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch::CoreTwitchNewClip>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::twitch_panels::CoreTwitchPanel {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.id.into_into_dart().into_dart(),
-            self.title.into_into_dart().into_dart(),
-            self.image_url.into_into_dart().into_dart(),
-            self.link_url.into_into_dart().into_dart(),
-            self.body.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::twitch_panels::CoreTwitchPanel
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch_panels::CoreTwitchPanel>
-    for crate::api::twitch_panels::CoreTwitchPanel
-{
-    fn into_into_dart(self) -> crate::api::twitch_panels::CoreTwitchPanel {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::twitch_panels::CoreTwitchPanelBlock {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.paragraph.into_into_dart().into_dart(),
-            self.items.into_into_dart().into_dart(),
-            self.ordered.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::twitch_panels::CoreTwitchPanelBlock
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch_panels::CoreTwitchPanelBlock>
-    for crate::api::twitch_panels::CoreTwitchPanelBlock
-{
-    fn into_into_dart(self) -> crate::api::twitch_panels::CoreTwitchPanelBlock {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::twitch_panels::CoreTwitchPanelRun {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.text.into_into_dart().into_dart(),
-            self.bold.into_into_dart().into_dart(),
-            self.link_url.into_into_dart().into_dart(),
-            self.is_break.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::twitch_panels::CoreTwitchPanelRun
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch_panels::CoreTwitchPanelRun>
-    for crate::api::twitch_panels::CoreTwitchPanelRun
-{
-    fn into_into_dart(self) -> crate::api::twitch_panels::CoreTwitchPanelRun {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::twitch::CoreTwitchProgress {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -52447,29 +52363,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::twitch::CoreTwitchVideo>
     for crate::api::twitch::CoreTwitchVideo
 {
     fn into_into_dart(self) -> crate::api::twitch::CoreTwitchVideo {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::sync::CoreTwitchWatchAction {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            Self::Watching => 0.into_dart(),
-            Self::Ended => 1.into_dart(),
-            Self::Link => 2.into_dart(),
-            Self::Sent => 3.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::sync::CoreTwitchWatchAction
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::sync::CoreTwitchWatchAction>
-    for crate::api::sync::CoreTwitchWatchAction
-{
-    fn into_into_dart(self) -> crate::api::sync::CoreTwitchWatchAction {
         self
     }
 }
@@ -53547,6 +53440,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::remote_config::TwitchPlayer>
     for crate::api::remote_config::TwitchPlayer
 {
     fn into_into_dart(self) -> crate::api::remote_config::TwitchPlayer {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app_update::UpdateManifestError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.code.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app_update::UpdateManifestError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app_update::UpdateManifestError>
+    for crate::api::app_update::UpdateManifestError
+{
+    fn into_into_dart(self) -> crate::api::app_update::UpdateManifestError {
         self
     }
 }
@@ -55360,6 +55274,7 @@ impl SseEncode for crate::api::details::CoreItemDetails {
         <Option<i64>>::sse_encode(self.runtime_ms, serializer);
         <Option<String>>::sse_encode(self.logo_url, serializer);
         <Option<String>>::sse_encode(self.clearart_url, serializer);
+        <Vec<crate::api::details::CoreSeasonArt>>::sse_encode(self.season_art, serializer);
         <Option<crate::api::details::CoreFileRef>>::sse_encode(self.local_logo, serializer);
         <Vec<crate::api::details::CoreRating>>::sse_encode(self.ratings, serializer);
         <Vec<crate::api::details::CoreExternalId>>::sse_encode(self.external_ids, serializer);
@@ -55964,6 +55879,7 @@ impl SseEncode for crate::api::sync::CoreNearbyFamily {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.family_id, serializer);
         <Vec<String>>::sse_encode(self.devices, serializer);
+        <u32>::sse_encode(self.shared_sources, serializer);
     }
 }
 
@@ -56421,6 +56337,29 @@ impl SseEncode for crate::api::remote_access::CoreRelayPlay {
     }
 }
 
+impl SseEncode for crate::api::app_update::CoreReleaseAsset {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <u64>::sse_encode(self.size, serializer);
+        <String>::sse_encode(self.sha256, serializer);
+    }
+}
+
+impl SseEncode for crate::api::app_update::CoreReleaseManifest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.version, serializer);
+        <String>::sse_encode(self.tag, serializer);
+        <bool>::sse_encode(self.prerelease, serializer);
+        <String>::sse_encode(self.channel, serializer);
+        <String>::sse_encode(self.issued_at, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <Vec<crate::api::app_update::CoreReleaseAsset>>::sse_encode(self.assets, serializer);
+    }
+}
+
 impl SseEncode for crate::api::sync::CoreRemoteInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -56726,6 +56665,15 @@ impl SseEncode for crate::api::library::CoreSearchGroup {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::library::CoreItemKind>::sse_encode(self.kind, serializer);
         <Vec<crate::api::library::CoreItem>>::sse_encode(self.items, serializer);
+    }
+}
+
+impl SseEncode for crate::api::details::CoreSeasonArt {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.season, serializer);
+        <Option<String>>::sse_encode(self.poster_url, serializer);
+        <Option<String>>::sse_encode(self.backdrop_url, serializer);
     }
 }
 
@@ -57373,7 +57321,6 @@ impl SseEncode for crate::api::sync::CoreSyncEventKind {
                 crate::api::sync::CoreSyncEventKind::JoinRequests => 9,
                 crate::api::sync::CoreSyncEventKind::Uploads => 10,
                 crate::api::sync::CoreSyncEventKind::UploadCancel => 11,
-                crate::api::sync::CoreSyncEventKind::TwitchWatch => 12,
                 _ => {
                     unimplemented!("");
                 }
@@ -57608,14 +57555,6 @@ impl SseEncode for crate::api::twitch::CoreTwitchCategoryPage {
     }
 }
 
-impl SseEncode for crate::api::twitch_panels::CoreTwitchChannelPanels {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Vec<crate::api::twitch_panels::CoreTwitchPanel>>::sse_encode(self.panels, serializer);
-        <u32>::sse_encode(self.extensions_hidden, serializer);
-    }
-}
-
 impl SseEncode for crate::api::twitch::CoreTwitchChapter {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -57797,41 +57736,6 @@ impl SseEncode for crate::api::twitch::CoreTwitchNewClip {
     }
 }
 
-impl SseEncode for crate::api::twitch_panels::CoreTwitchPanel {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.id, serializer);
-        <Option<String>>::sse_encode(self.title, serializer);
-        <Option<String>>::sse_encode(self.image_url, serializer);
-        <Option<String>>::sse_encode(self.link_url, serializer);
-        <Vec<crate::api::twitch_panels::CoreTwitchPanelBlock>>::sse_encode(self.body, serializer);
-    }
-}
-
-impl SseEncode for crate::api::twitch_panels::CoreTwitchPanelBlock {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Vec<crate::api::twitch_panels::CoreTwitchPanelRun>>::sse_encode(
-            self.paragraph,
-            serializer,
-        );
-        <Vec<Vec<crate::api::twitch_panels::CoreTwitchPanelRun>>>::sse_encode(
-            self.items, serializer,
-        );
-        <bool>::sse_encode(self.ordered, serializer);
-    }
-}
-
-impl SseEncode for crate::api::twitch_panels::CoreTwitchPanelRun {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <String>::sse_encode(self.text, serializer);
-        <bool>::sse_encode(self.bold, serializer);
-        <Option<String>>::sse_encode(self.link_url, serializer);
-        <bool>::sse_encode(self.is_break, serializer);
-    }
-}
-
 impl SseEncode for crate::api::twitch::CoreTwitchProgress {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -58010,24 +57914,6 @@ impl SseEncode for crate::api::twitch::CoreTwitchVideo {
         <Option<i64>>::sse_encode(self.progress_updated_at_ms, serializer);
         <bool>::sse_encode(self.watched, serializer);
         <i64>::sse_encode(self.saved_files, serializer);
-    }
-}
-
-impl SseEncode for crate::api::sync::CoreTwitchWatchAction {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::sync::CoreTwitchWatchAction::Watching => 0,
-                crate::api::sync::CoreTwitchWatchAction::Ended => 1,
-                crate::api::sync::CoreTwitchWatchAction::Link => 2,
-                crate::api::sync::CoreTwitchWatchAction::Sent => 3,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
     }
 }
 
@@ -59081,6 +58967,16 @@ impl SseEncode for Vec<crate::api::twitch_archive::CoreRecordRule> {
     }
 }
 
+impl SseEncode for Vec<crate::api::app_update::CoreReleaseAsset> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::app_update::CoreReleaseAsset>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::sync::CoreRemotePlayback> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -59187,6 +59083,16 @@ impl SseEncode for Vec<crate::api::library::CoreSearchGroup> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::library::CoreSearchGroup>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::details::CoreSeasonArt> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::details::CoreSeasonArt>::sse_encode(item, serializer);
         }
     }
 }
@@ -59521,36 +59427,6 @@ impl SseEncode for Vec<crate::api::twitch::CoreTwitchFavorite> {
     }
 }
 
-impl SseEncode for Vec<crate::api::twitch_panels::CoreTwitchPanel> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::twitch_panels::CoreTwitchPanel>::sse_encode(item, serializer);
-        }
-    }
-}
-
-impl SseEncode for Vec<crate::api::twitch_panels::CoreTwitchPanelBlock> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::twitch_panels::CoreTwitchPanelBlock>::sse_encode(item, serializer);
-        }
-    }
-}
-
-impl SseEncode for Vec<crate::api::twitch_panels::CoreTwitchPanelRun> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <crate::api::twitch_panels::CoreTwitchPanelRun>::sse_encode(item, serializer);
-        }
-    }
-}
-
 impl SseEncode for Vec<crate::api::twitch::CoreTwitchProgress> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -59737,16 +59613,6 @@ impl SseEncode for Vec<Vec<crate::api::subtitles::CorePlayPart>> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <Vec<crate::api::subtitles::CorePlayPart>>::sse_encode(item, serializer);
-        }
-    }
-}
-
-impl SseEncode for Vec<Vec<crate::api::twitch_panels::CoreTwitchPanelRun>> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(self.len() as _, serializer);
-        for item in self {
-            <Vec<crate::api::twitch_panels::CoreTwitchPanelRun>>::sse_encode(item, serializer);
         }
     }
 }
@@ -60319,16 +60185,6 @@ impl SseEncode for Option<crate::api::twitch::CoreTwitchAccount> {
     }
 }
 
-impl SseEncode for Option<crate::api::twitch_panels::CoreTwitchChannelPanels> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.is_some(), serializer);
-        if let Some(value) = self {
-            <crate::api::twitch_panels::CoreTwitchChannelPanels>::sse_encode(value, serializer);
-        }
-    }
-}
-
 impl SseEncode for Option<crate::api::twitch::CoreTwitchNewClip> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -60781,6 +60637,14 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::api::app_update::UpdateManifestError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.code, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
 }
 
 impl SseEncode for crate::api::app_update::UpdateVerified {
