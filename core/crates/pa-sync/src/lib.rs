@@ -109,6 +109,7 @@ pub mod setup;
 pub mod skew;
 mod state;
 pub mod twitch_auth;
+pub mod ui_settings;
 pub mod upload;
 
 pub use hlc::{Hlc, HlcClock};

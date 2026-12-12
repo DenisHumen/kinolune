@@ -28,6 +28,7 @@ import 'subtitle_search.dart';
 import 'subtitles.dart';
 import 'trailers.dart';
 import 'twitch_sources.dart';
+import 'ui_settings.dart';
 import 'watch_marks.dart';
 
 // These functions are ignored because they are not marked as `pub`: `anidb_account`, `anime_lists`, `catalog`, `count`, `flush_sync`, `identify_by_anidb`, `item_ref`, `items`, `label_target`, `live_providers`, `new`, `opener`, `search_frames`, `set_sync_hook`, `signed_u64`, `signed`, `small`, `twitch_vod_key`
@@ -714,6 +715,15 @@ abstract class CoreLibrary implements RustOpaqueInterface {
   /// count, 0 if the track is not hashed yet.
   Future<PlatformInt64> recordTrackPlay({required String itemId});
 
+  /// Records a change of the interface setting `key` of `profile`
+  /// (`profiles.sync_id`); `value` `None` is the default. `false` while
+  /// the device has no family; an error for a key that does not sync.
+  Future<bool> recordUiSetting({
+    required String profile,
+    required String key,
+    String? value,
+  });
+
   /// Records a step of an upload of this device and sends it to the
   /// family at once while sync is on.
   Future<void> recordUploadEvent({
@@ -1176,6 +1186,10 @@ abstract class CoreLibrary implements RustOpaqueInterface {
     required List<CoreSourceReach> reach,
     required PlatformInt64 nowMs,
   });
+
+  /// The family's values of the interface settings of `profile` (only
+  /// settings changed somewhere while sync was on).
+  Future<List<CoreUiSetting>> uiSettings({required String profile});
 
   /// Unlocks a library with its PIN or password (shared wrong-PIN
   /// backoff).

@@ -64,6 +64,7 @@ import 'api/twitch_chat_replay.dart';
 import 'api/twitch_live.dart';
 import 'api/twitch_play.dart';
 import 'api/twitch_sources.dart';
+import 'api/ui_settings.dart';
 import 'api/version.dart';
 import 'api/watch_marks.dart';
 import 'dart:async';
@@ -1976,6 +1977,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTxtEntry dco_decode_core_txt_entry(dynamic raw);
 
   @protected
+  CoreUiSetting dco_decode_core_ui_setting(dynamic raw);
+
+  @protected
   CoreUploadGuess dco_decode_core_upload_guess(dynamic raw);
 
   @protected
@@ -2448,6 +2452,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreTxtEntry> dco_decode_list_core_txt_entry(dynamic raw);
+
+  @protected
+  List<CoreUiSetting> dco_decode_list_core_ui_setting(dynamic raw);
 
   @protected
   List<CoreUploadTick> dco_decode_list_core_upload_tick(dynamic raw);
@@ -4963,6 +4970,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTxtEntry sse_decode_core_txt_entry(SseDeserializer deserializer);
 
   @protected
+  CoreUiSetting sse_decode_core_ui_setting(SseDeserializer deserializer);
+
+  @protected
   CoreUploadGuess sse_decode_core_upload_guess(SseDeserializer deserializer);
 
   @protected
@@ -5657,6 +5667,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CoreTxtEntry> sse_decode_list_core_txt_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CoreUiSetting> sse_decode_list_core_ui_setting(
     SseDeserializer deserializer,
   );
 
@@ -8946,6 +8961,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_txt_entry(CoreTxtEntry self, SseSerializer serializer);
 
   @protected
+  void sse_encode_core_ui_setting(CoreUiSetting self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_upload_guess(
     CoreUploadGuess self,
     SseSerializer serializer,
@@ -9812,6 +9830,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_core_txt_entry(
     List<CoreTxtEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_core_ui_setting(
+    List<CoreUiSetting> self,
     SseSerializer serializer,
   );
 

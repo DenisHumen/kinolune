@@ -101,6 +101,7 @@ const TABLES: &[&str] = &[
     "twitch_search",
     "twitch_streamers",
     "twitch_videos",
+    "ui_setting_sync",
     "user_categories",
     "user_category_items",
     "user_ratings",
@@ -469,6 +470,8 @@ fn build_graph(conn: &Connection) -> Graph {
             VALUES (10, 'Shows/Show', 30, 60, {now});
         INSERT INTO folder_rule_sync (rule_key, rule, stamp, state)
             VALUES ('src-1:00112233445566778899aabbccddeeff', '{{}}', NULL, 'received');
+        INSERT INTO ui_setting_sync (profile, name, value, stamp)
+            VALUES ('default', 'library_dim_watched', 'false', '{{}}');
 
         INSERT INTO provider_cache (provider, endpoint, key, payload, fetched_at_ms, ttl_ms)
             VALUES ('tmdb', 'tv', '1399', x'7b7d', {now}, 86400000);
