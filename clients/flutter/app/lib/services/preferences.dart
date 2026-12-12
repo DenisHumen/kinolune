@@ -116,6 +116,11 @@ abstract class Preferences {
   /// app's default palette (`KColors.defaultPalette`).
   static const designPalette = 'design_palette';
 
+  /// 'false' turns off «Персональные подборки» (LIB-032, ADR-NNNN): no
+  /// watch journal is kept and picks keep their plain order; absent = on.
+  /// The journal and the taste never leave the device either way.
+  static const recommendationsEnabled = 'recommendations_enabled';
+
   /// 'false' turns off haptic feedback on phones (UI-062); absent = on.
   static const hapticsEnabled = 'haptics_enabled';
 
