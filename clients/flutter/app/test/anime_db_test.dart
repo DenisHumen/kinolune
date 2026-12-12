@@ -60,6 +60,9 @@ class _FailingAnimeDb extends FakeLibrary implements LibraryAnimeDb {
   bool animeFrameSearch = false;
 
   @override
+  Future<int> framesToSend() async => 0;
+
+  @override
   Future<AnimeDbStatus?> animeDbStatus() async => status;
 
   @override
