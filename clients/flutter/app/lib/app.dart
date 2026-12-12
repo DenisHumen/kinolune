@@ -50,6 +50,7 @@ import 'widgets/tv_focus.dart';
 import 'twitch/live_notifications.dart';
 import 'twitch/twitch_models.dart';
 import 'twitch/twitch_service.dart' show TwitchPlayTarget;
+import 'twitch/twitch_watch_host.dart';
 import 'widgets/focusable.dart';
 import 'widgets/popup_route_watch.dart';
 import 'widgets/secret_storage_text.dart';
@@ -316,15 +317,22 @@ class _KinoluneAppState extends State<KinoluneApp> {
       notifier: _remoteInputNotifier,
       appNotifier: _services.notifier,
       // SYNC-015: «“TV” wants to join» on every trusted device.
-      child: FamilyJoinHost(
-        sync: _services.sync,
+      child: TwitchWatchHost(
+        controller: _services.twitchWatch,
+        notices: _services.notices,
         navigatorKey: _navigatorKey,
-        child: InAppNoticeHost(
-          notices: _services.notices,
+        phone: widget.formFactor == FormFactor.phone,
+        tv: widget.formFactor == FormFactor.tv,
+        child: FamilyJoinHost(
+          sync: _services.sync,
           navigatorKey: _navigatorKey,
-          // BUG-016: cards wait while a video plays.
-          held: PlayerScreen.anyOpen,
-          child: child,
+          child: InAppNoticeHost(
+            notices: _services.notices,
+            navigatorKey: _navigatorKey,
+            // BUG-016: cards wait while a video plays.
+            held: PlayerScreen.anyOpen,
+            child: child,
+          ),
         ),
       ),
     ),

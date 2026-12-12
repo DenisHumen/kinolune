@@ -41,6 +41,7 @@ use crate::music::{self, MusicAction, MusicFrame};
 use crate::proto::{PlayState, PlaybackUpdate, Takeover};
 use crate::seal::SealKey;
 use crate::setup::{self as setup_proto, SetupRequest, TXT_SETUP};
+use crate::twitch_watch::{self, TwitchWatchAction, TwitchWatchFrame};
 use crate::upload::{self, Board, Pace, Pacer, RemoteUpload, UploadFrame, UploadState, UploadTick};
 use crate::{Op, OpId};
 use zeroize::Zeroizing;
@@ -305,6 +306,8 @@ pub enum ServiceEvent {
     Input(RemoteInput),
     /// A music handoff (MUS-015) for this device.
     Music(RemoteMusic),
+    /// A Twitch stream another device of the family watches (TWI-038).
+    TwitchWatch(RemoteTwitchWatch),
     /// New devices asking to join the family came or went (SYNC-015):
     /// read [`SyncService::join_requests`].
     JoinRequestsChanged,
@@ -314,6 +317,21 @@ pub enum ServiceEvent {
     /// Another device of the family asks this one to cancel its uploads
     /// (LIB-028): `ids` are upload ids, `device_id` the asker.
     UploadCancel { ids: Vec<String>, device_id: String },
+}
+
+/// A `tw` frame (TWI-038) of another device, its state opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteTwitchWatch {
+    pub action: TwitchWatchAction,
+    /// The sender.
+    pub device_id: String,
+    /// Its name in the family, if known.
+    pub device_name: Option<String>,
+    /// The state JSON of the sender's app (channel, title, latency, or a
+    /// link): public stream data, not a secret.
+    pub state: String,
+    /// When it was sent (the sender's clock, wall ms).
+    pub sent_ms: u64,
 }
 
 /// A music handoff frame (MUS-015) for this device, its queue opened.
@@ -1291,6 +1309,44 @@ impl SyncService {
         Ok(Some(session))
     }
 
+    /// Tells the family which Twitch stream this device plays (TWI-038):
+    /// `state` is the app's JSON, sealed with the family key; `to` one
+    /// device or, `None`, all. The app resends a `Watching` state every
+    /// [`twitch_watch::RESEND_MS`]. Returns `false` while sync does not run.
+    pub fn twitch_watch_send(
+        &self,
+        action: TwitchWatchAction,
+        to: Option<&str>,
+        state: &str,
+    ) -> Result<bool> {
+        if !self.is_running() {
+            return Ok(false);
+        }
+        let hlc = self.inner.stamp();
+        let key = lock(&self.inner.state)
+            .family
+            .as_ref()
+            .map(seal_key)
+            .ok_or_else(|| ServiceError::new("pairing", "no family"))?;
+        let sealed = twitch_watch::seal_state(&key, &hlc.device, state)
+            .map_err(|e| ServiceError::new("invalid", e.to_string()))?;
+        let frame = TwitchWatchFrame {
+            action,
+            hlc,
+            to: to.map(str::to_owned),
+            sealed,
+        };
+        frame
+            .validate()
+            .map_err(|e| ServiceError::new("invalid", e.to_string()))?;
+        if let Some(r) = &lock(&self.inner.state).running {
+            r.node
+                .twitch_watch(frame)
+                .map_err(|e| ServiceError::new("io", e.to_string()))?;
+        }
+        Ok(true)
+    }
+
     /// Reports a library upload of this device (LIB-028), as often as the
     /// app likes: the pacer sends it to the family at 10 Hz while another
     /// device shows its card, else once a second, a new state at once.
@@ -1568,6 +1624,31 @@ impl Inner {
             label: frame.label.clone(),
             secret: frame.secret,
             text,
+        })
+    }
+
+    /// A `tw` frame for this device, its state opened; `None` for frames
+    /// to another device, unknown actions and states that do not open
+    /// (another family key epoch).
+    fn remote_twitch_watch(&self, frame: &TwitchWatchFrame) -> Option<RemoteTwitchWatch> {
+        let me = self.identity.device_id();
+        if !frame.is_for(me) || frame.action == TwitchWatchAction::Other {
+            return None;
+        }
+        self.observe(&frame.hlc);
+        let key = lock(&self.state).family.as_ref().map(seal_key)?;
+        let state = twitch_watch::open_state(&key, frame).ok()?;
+        let device_name = self
+            .devices()
+            .into_iter()
+            .find(|d| d.device_id == frame.hlc.device)
+            .map(|d| d.name);
+        Some(RemoteTwitchWatch {
+            action: frame.action,
+            device_id: frame.hlc.device.clone(),
+            device_name,
+            state: state.as_str().to_owned(),
+            sent_ms: frame.hlc.wall_ms,
         })
     }
 
@@ -2890,6 +2971,11 @@ async fn event_loop(weak: Weak<Inner>, mut events: tokio::sync::mpsc::UnboundedR
             LanEvent::Music(frame) => {
                 if let Some(event) = inner.remote_music(&frame) {
                     inner.emit(&ServiceEvent::Music(event));
+                }
+            }
+            LanEvent::TwitchWatch(frame) => {
+                if let Some(event) = inner.remote_twitch_watch(&frame) {
+                    inner.emit(&ServiceEvent::TwitchWatch(event));
                 }
             }
             LanEvent::Upload(frame) => inner.on_upload_frame(&frame),

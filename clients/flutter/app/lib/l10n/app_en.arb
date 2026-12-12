@@ -10052,6 +10052,18 @@
     }
   },
   "twitchLinkCopied": "Link copied",
+  "twitchLinkNotSent": "Not sent: no connection to your other devices",
+  "@twitchLinkNotSent": {
+    "description": "Note when sync does not run."
+  },
+  "twitchLinkSendToPhone": "Send to phone",
+  "@twitchLinkSendToPhone": {
+    "description": "Button of the TV link dialog: sends the link to the family's phones."
+  },
+  "twitchLinkSentToPhone": "Sent to your phone",
+  "@twitchLinkSentToPhone": {
+    "description": "Note after the link was sent."
+  },
   "twitchLinksEmpty": "The channel has no links.",
   "@twitchLinksEmpty": {
     "description": "Channel links tab without panels or links."
@@ -10550,6 +10562,130 @@
   "twitchRecordingPaused": "Paused",
   "twitchRecordingStop": "Stop",
   "twitchRecordingWaiting": "Waiting for space",
+  "twitchRemoteChatEnded": "The stream on “{device}” ended",
+  "@twitchRemoteChatEnded": {
+    "description": "Strip over the phone chat when the stream on the TV is over; the chat stays.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      }
+    }
+  },
+  "twitchRemoteChatInStepOff": "Chat with no delay: tap to keep in step with the screen",
+  "@twitchRemoteChatInStepOff": {
+    "description": "Tooltip: the chat is not delayed."
+  },
+  "twitchRemoteChatInStepOn": "Chat in step with “{device}”: tap for no delay",
+  "@twitchRemoteChatInStepOn": {
+    "description": "Tooltip: the chat waits for the stream latency of the TV.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      }
+    }
+  },
+  "twitchRemoteChatNotice": "{channel} is on “{device}”",
+  "@twitchRemoteChatNotice": {
+    "description": "Banner on the phone: a live stream plays on another device of the family.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      },
+      "channel": {
+        "type": "String",
+        "example": "CozyCaster"
+      }
+    }
+  },
+  "twitchRemoteChatNoticeSome": "{channel} is on another device",
+  "@twitchRemoteChatNoticeSome": {
+    "description": "Banner on the phone when the device name is unknown.",
+    "placeholders": {
+      "channel": {
+        "type": "String",
+        "example": "CozyCaster"
+      }
+    }
+  },
+  "twitchRemoteChatOnDevice": "on “{device}”",
+  "@twitchRemoteChatOnDevice": {
+    "description": "Subtitle of the phone chat: where the stream plays.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      }
+    }
+  },
+  "twitchRemoteChatOpen": "Open chat",
+  "@twitchRemoteChatOpen": {
+    "description": "Button of the banner: opens the stream's chat on the phone."
+  },
+  "twitchRemoteChatPickDevice": "Pick a device",
+  "@twitchRemoteChatPickDevice": {
+    "description": "Tooltip of the device menu on the phone chat when streams play on several devices."
+  },
+  "twitchRemoteChatSomeDevice": "another device",
+  "@twitchRemoteChatSomeDevice": {
+    "description": "Device name fallback in the phone chat."
+  },
+  "twitchRemoteChatSwitched": "“{device}” switched to {channel}",
+  "@twitchRemoteChatSwitched": {
+    "description": "Note when the TV moved to another channel; the chat follows.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      },
+      "channel": {
+        "type": "String",
+        "example": "CozyCaster"
+      }
+    }
+  },
+  "twitchRemoteLinkNotice": "Link from “{device}”",
+  "@twitchRemoteLinkNotice": {
+    "description": "Card on the phone: a link the TV user sent to the phone.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      }
+    }
+  },
+  "twitchRemoteLinkNoticeSome": "Link from another device",
+  "@twitchRemoteLinkNoticeSome": {
+    "description": "Same card when the device name is unknown."
+  },
+  "twitchRemoteLinkOpen": "Open",
+  "@twitchRemoteLinkOpen": {
+    "description": "Button of the link card."
+  },
+  "twitchRemoteSignInBody": "The code is already filled in: confirm on the Twitch page",
+  "@twitchRemoteSignInBody": {
+    "description": "Body of the sign-in card on the phone."
+  },
+  "twitchRemoteSignInNotice": "Sign in to Twitch on “{device}”",
+  "@twitchRemoteSignInNotice": {
+    "description": "Phone card: the TV asks to sign in to Twitch.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Living room TV"
+      }
+    }
+  },
+  "twitchRemoteSignInNoticeSome": "Sign in to Twitch on another device",
+  "@twitchRemoteSignInNoticeSome": {
+    "description": "Same card when the device name is unknown."
+  },
+  "twitchRemoteSignInOpen": "Sign in",
+  "@twitchRemoteSignInOpen": {
+    "description": "Button of the sign-in card on the phone."
+  },
   "twitchRemoveFavorite": "Remove from favorites",
   "twitchReplayChatInSync": "In step with the video",
   "@twitchReplayChatInSync": {
@@ -10683,6 +10819,10 @@
   },
   "twitchSignInFailed": "Sign-in did not work. Try again.",
   "twitchSignInNeeded": "Sign in with Twitch to see who is live, new videos and schedules. Favorites work without an account.",
+  "twitchSignInSentToPhone": "Open the card on your phone: the code is already filled in",
+  "@twitchSignInSentToPhone": {
+    "description": "Note after the sign-in page was sent to the phones."
+  },
   "twitchSignInSteps": "On your phone or computer open {url} and enter this code:",
   "@twitchSignInSteps": {
     "placeholders": {
@@ -10693,6 +10833,10 @@
   },
   "twitchSignInUnavailable": "Live status, new videos and schedules need a Twitch sign-in, which this version does not offer yet. Favorites work without it.",
   "twitchSignInWaiting": "Waiting for confirmation…",
+  "twitchSignInWithPhone": "Sign in with your phone",
+  "@twitchSignInWithPhone": {
+    "description": "Sign-in dialog on the TV: sends the activation page, code included, to the family's phones."
+  },
   "twitchSignOut": "Sign out of Twitch",
   "twitchSignedInAs": "Signed in as {login}",
   "@twitchSignedInAs": {

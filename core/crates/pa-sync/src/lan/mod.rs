@@ -57,6 +57,7 @@ use crate::input::InputFrame;
 use crate::music::MusicFrame;
 use crate::proto::{Message, PROTOCOL_VERSION, PlaybackUpdate, Takeover};
 use crate::skew::ClusterTime;
+use crate::twitch_watch::TwitchWatchFrame;
 use crate::upload::UploadFrame;
 use crate::{Error, Op, OpId};
 use election::Hub;
@@ -144,6 +145,8 @@ pub enum LanEvent {
     Input(InputFrame),
     /// A music handoff frame of another device (MUS-015).
     Music(MusicFrame),
+    /// A watched Twitch stream of another device (TWI-038).
+    TwitchWatch(TwitchWatchFrame),
     /// Live upload progress, a subscription or a cancel request of
     /// another device (LIB-028).
     Upload(UploadFrame),
@@ -280,6 +283,13 @@ impl LanNode {
     pub fn music(&self, frame: MusicFrame) -> Result<(), Error> {
         let raw = crate::proto::encode(&Message::Music(frame.clone()))?;
         self.shared.lock().on_music(&raw, frame, Source::App);
+        Ok(())
+    }
+
+    /// Sends a watched Twitch stream frame (TWI-038).
+    pub fn twitch_watch(&self, frame: TwitchWatchFrame) -> Result<(), Error> {
+        let raw = crate::proto::encode(&Message::TwitchWatch(frame.clone()))?;
+        self.shared.lock().on_twitch_watch(&raw, frame, Source::App);
         Ok(())
     }
 

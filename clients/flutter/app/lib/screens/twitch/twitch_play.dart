@@ -29,8 +29,10 @@ import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_skip_chatting.dart';
 import '../../twitch/twitch_source_pick.dart';
+import '../../twitch/twitch_watch_host.dart' show twitchSignInLinkKind;
 import '../../widgets/qr_code.dart';
 import '../playback.dart' show ProgressWriter;
+import 'channel/channel_links.dart' show channelLinkToPhone;
 import 'twitch_archive_library_view.dart' show playArchiveFile;
 import 'twitch_widgets.dart';
 import '../../widgets/k_overlays.dart';
@@ -330,6 +332,28 @@ class _SignInDialogState extends State<_SignInDialog> {
         ),
       ),
       actions: [
+        // TWI-021: the activation page, code included, on the family's
+        // phones: no typing on the TV.
+        if (login != null && !_failed)
+          if (channelLinkToPhone case final send?)
+            TextButton(
+              key: const ValueKey('twitch-sign-in-phone'),
+              onPressed: () async {
+                final sent = await send(
+                  login.verificationUri,
+                  kind: twitchSignInLinkKind,
+                );
+                if (!context.mounted) return;
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      sent ? l.twitchSignInSentToPhone : l.twitchLinkNotSent,
+                    ),
+                  ),
+                );
+              },
+              child: Text(l.twitchSignInWithPhone),
+            ),
         TextButton(
           autofocus: true,
           onPressed: () => Navigator.of(context).pop(),
