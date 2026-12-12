@@ -533,9 +533,10 @@ pub struct CoreMetadataSettings {
     /// Ask again at once for works whose last fetch failed (the network
     /// came back, LIB-024) instead of waiting for their retry time.
     pub retry_failed: bool,
-    /// «Распознавать аниме по кадрам» (META-031): the user agreed that
-    /// frames of anime the run could not recognise go to trace.moe. Off by
-    /// default; off: no frame is read or sent.
+    /// «Распознавать аниме по кадрам» (META-031): frames of anime the run
+    /// could not recognise go to trace.moe. On by default in the app since
+    /// META-042, which passes it only after the user was told once
+    /// ([`CoreLibrary::frames_to_send`]); off: no frame is read or sent.
     pub anime_frame_search: bool,
     /// The user's AniDB account (META-011), from Settings on a desktop:
     /// files with an ed2k hash are recognised through AniDB's UDP API
@@ -1446,6 +1447,13 @@ impl CoreLibrary {
     /// Marks notices as seen; an empty list marks all.
     pub fn mark_match_notices_seen(&self, ids: Vec<i64>) -> Result<u32> {
         Ok(u32::try_from(self.catalog.mark_match_notices_seen(&ids)?).unwrap_or(u32::MAX))
+    }
+
+    /// Works whose frames the next run would send to trace.moe (META-042):
+    /// the app tells the user once, before the first frames leave the
+    /// device. Reads nothing from the files and sends nothing.
+    pub fn frames_to_send(&self) -> Result<u32> {
+        Ok(count(self.catalog.frames_to_send()?))
     }
 
     /// The frame stage of [`fetch_metadata`](Self::fetch_metadata): reported
