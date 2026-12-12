@@ -343,6 +343,7 @@ python3 tools/roadmap/roadmap.py progress --platforms
 | LIB-77 | (UI-063, UI-049) Меню серии (на главной, в поиске) → «Отметить все предыдущие как просмотренные» (`item-menu-*`; у первой серии пункта нет) и «Отметить сезон просмотренным» → серии отмечаются одним действием, сообщение «Отмечено: N» с «Отменить»; другие сезоны и спецвыпуски (для обычной серии) не трогаются | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | ⬜ | ⬜ |
 | LIB-78 | (UI-063) Меню трека (долгое нажатие, правый клик, долгое OK на строке трека): обложка поднимается в превью (название, исполнители, альбом), быстрый ряд «Слушать» / «Играть следующим» / «Добавить в очередь» (`track-menu-play`, `track-menu-next`, `track-menu-queue`), «В плейлист», красное «Удалить» внизу (только чтение — серое с пометкой) | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | ⬜ | ⬜ |
 | TWI-805 | (UI-063) Архив Twitch: долгое нажатие, правый клик или долгое OK на записи или загрузке («Медиатека» — найденные части и части прохождения; «Записи», «Загрузки») → меню с превью (обложка, канал, дата, длительность, прогресс): «Смотреть» (`twitch-saved-menu-*`), «Открыть на Twitch» (VOD, иначе канал), «Скопировать ссылку», «Экспорт для TwitchDownloader»; удаления записи в меню пока нет (только full) | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | ⬜ | ⬜ |
+| LIB-79 | (LIB-032) «Настройки → Профиль → Персональные подборки» (раздел `settings-section-recommendations`, переключатель `settings-recommendations`): по умолчанию включено; выключить → выбор сохраняется после перезапуска; поиск по настройкам находит «Персональные подборки»; подпись говорит, что история и вкус хранятся только на устройстве; ru/en/uk. Журнал просмотров и вкус не уходят на другие устройства пары и на сервер | ⬜ | ⬜ | ⬜ | ⬜ | — | 🤖 | 🤖 | 🤖 |
 
 Автотесты: LIB-44 — `test/watched_art_test.dart`, `test/watched_art_screenshots_test.dart`; LIB-71, LIB-72 — `test/watched_last_test.dart` (переключатель на телефоне, компьютере, ТВ; сетка раздела), порядок и страницы в ядре — `core/crates/pa-catalog/tests/queries.rs` (`watched_last_keeps_the_sort_inside_both_groups`); LIB-67, LIB-68 — `test/watched_dim_test.dart` (ряд и сетка на телефоне, компьютере, ТВ; golden-эталоны `test/goldens/watched_dim_*`); LIB-45, LIB-48 — `test/show_detail_test.dart`; LIB-47, LIB-48 — `test/watched_art_screenshots_test.dart` (рабочий стол и ТВ).; LIB-73 — ядро: `core/crates/pa-catalog/tests/mixed_folder_sections.rs`, `pa-catalog` `sections::tests`, корпус `core/crates/pa-recognition/tests/mixed_folder_corpus.rs`
 
@@ -2648,7 +2649,7 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | ID | Проверка | Android | Android TV | iOS | iPadOS | tvOS | macOS | Windows | Linux |
 |---|---|---|---|---|---|---|---|---|---|
 | TVOS-01 | Запуск → открывается Home в тёмной теме, вверху надпись Kinolune и «Your library appears here after you add a source.» | — | — | — | — | 🤖 | — | — | — |
-| TVOS-02 | Строка версии ядра на Home «Core X.Y.Z · store» (идентификатор core-version) | — | — | — | — | 🤖 | — | — | — |
+| TVOS-02 | Версия ядра — в «Настройки → About» (идентификаторы settings-core-version и settings-flavor); на Home служебной строки нет (BUG-101) | — | — | — | — | 🤖 | — | — | — |
 | TVOS-03 | Панель вкладок вверху: Home, Movies, TV Shows, Twitch, Music, Search, Settings — в этом порядке | — | — | — | — | 🤖 | — | — | — |
 | TVOS-04 | Пульт: «вверх» из содержимого → панель вкладок; «вправо» → вкладка Movies, раздел переключается при переходе фокуса | — | — | — | — | 🤖 | — | — | — |
 | TVOS-05 | Кнопка Menu / «Назад» в содержимом раздела → фокус возвращается на панель вкладок | — | — | — | — | ⬜ | — | — | — |
@@ -2662,6 +2663,7 @@ Remux и транскод только звука (SRV-010): плееру, ко�
 | TVOS-13 | Settings → раздел Storage: Library «N items», Database и Image cache с размером, Status «Ready» после запуска | — | — | — | — | 🤖 | — | — | — |
 | TVOS-14 | Settings → Storage → Clear Image Cache → Status «Restoring images…», затем «Ready»; число элементов и прогресс просмотра не меняются, постеры загружаются снова | — | — | — | — | ⬜ | — | — | — |
 | TVOS-15 | Система очистила Library/Caches (в тесте — удаление каталога) → при запуске библиотека и прогресс на месте, постеры «Продолжить просмотр» загружаются первыми, остальные — при показе | — | — | — | — | 🤖 | — | — | — |
+| TVOS-16 | Сериал с 2+ сезонами → вкладка сезона 2 → эпизод → Menu: выбран тот же сезон 2, фокус на открытом эпизоде, а не на Play (BUG-099) | — | — | — | — | 🤖 | — | — | — |
 
 Автотесты: TVOS-01…TVOS-04, TVOS-07 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-03, TVOS-10, TVOS-12 — clients/apple/TVApp/Tests/TVAppTests.swift; TVOS-11 — clients/apple/TVApp/Tests/CoreSecretsTests.swift; TVOS-13 — clients/apple/TVApp/UITests/TVAppUITests.swift; TVOS-15 — clients/apple/TVApp/Tests/LibraryStorageTests.swift.
 
