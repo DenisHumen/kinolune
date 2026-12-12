@@ -1546,6 +1546,7 @@
   "reviewWhyLostMarker": "в імені файлу є «{word}», у кандидата — немає",
   "reviewWhyMovie": "фільм",
   "reviewWhyRemake": "можливо, ремейк ({delta} %)",
+  "reviewWhySeasonConflict": "сезон неясний: за розкладкою файлів — {scan}, за іменем файлу — {name}",
   "reviewWhySeries": "серіал",
   "reviewWhyTied": "інший кандидат із такою самою назвою",
   "reviewWhyTitle": "назва збігається на {percent} %",
