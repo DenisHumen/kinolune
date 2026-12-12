@@ -21,14 +21,16 @@ final class TVAppUITests: XCTestCase {
         return app
     }
 
-    func testHomeShowsCoreVersionAndTabBar() {
+    // BUG-101: Home shows what is watched, no service line; the core
+    // version is in Settings → About.
+    func testHomeHasNoServiceLineAndTabBar() {
         let app = launch()
 
         XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
-        let version = app.staticTexts["core-version"]
-        XCTAssertTrue(version.waitForExistence(timeout: 5))
-        XCTAssertTrue(version.label.hasPrefix("Core "), version.label)
-        XCTAssertTrue(version.label.hasSuffix("· store"), version.label)
+        XCTAssertFalse(app.staticTexts["core-version"].exists)
+        XCTAssertFalse(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "· store")).firstMatch.exists
+        )
 
         for title in tabs {
             XCTAssertTrue(app.tabBars.buttons[title].exists, "tab \(title) is missing")
@@ -53,6 +55,23 @@ final class TVAppUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.tabBars.buttons["Movies"].hasFocus)
+    }
+
+    // BUG-101: the core version moved from Home to Settings → About.
+    func testSettingsShowsCoreVersion() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        for _ in 0 ..< tabs.count - 1 { remote.press(.right) }
+        XCTAssertTrue(app.tabBars.buttons["Settings"].waitForExistence(timeout: 10))
+
+        let version = app.buttons["settings-core-version"]
+        XCTAssertTrue(version.waitForExistence(timeout: 10))
+        XCTAssertTrue(version.label.contains("Core version"), version.label)
+        XCTAssertTrue(app.buttons["settings-flavor"].label.contains("store"))
     }
 
     // TV-006: Settings → Storage shows the library database and the image
