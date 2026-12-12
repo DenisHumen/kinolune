@@ -29,3 +29,20 @@
 Ухудшений нет; покрытие train + dev чуть выросло, запросов к TMDB стало на 1–7 % больше (варианты спрашиваются только у работ, которые собственные названия не решили на `auto`).
 
 Команды (из корня, `--release`): `pa-eval run --recognizer tmdb --synthetic-tmdb tools/recognition-eval/corpus/regression/meta-041-tmdb.jsonl --threshold 0.92 tools/recognition-eval/corpus/regression/meta-041.jsonl`; для v0 — как в `corpus/gen/baselines.sh` (без `--anime`).
+
+# META-041, часть 2: каскад баз в `pa-eval` — ромадзи, японские названия, Kitsu и MyAnimeList (Jikan)
+
+Что добавлено: в каскаде (`pa-catalog/src/metadata_cascade.rs`) названия от провайдеров — английское, ромадзи, **японское** и синонимы (до четырёх) — ищутся в TMDB; аниме, которое AniList не нашёл уверенно по транслитерации, ищется в **Kitsu** и **MyAnimeList через Jikan**; вторая база, назвавшая ту же запись (MAL id или общее название), — согласие, другая запись — ничего не решается. Каскад теперь можно прогнать в `pa-eval`: `--synthetic-anime` (синтетические Shikimori, AniList, Kitsu и Jikan из `regression/meta-041-anime.jsonl`, `pa_eval::anime`), распознаватель `tmdb` вызывает тот же `pa_catalog::metadata::title_cascade`, что и медиатека. Без флага `pa-eval` работает как раньше (замеры v0 не меняются).
+
+## Корпус `regression/meta-041` (32 названия: 16 прежних + 16 новых)
+
+Новые — русские названия аниме, которые синтетический TMDB знает только по-английски или по-японски (`Атака титанов`, `Ковбой Бибоп`, `Врата Штейна`, `Хоримия` — TMDB знает только `ホリミヤ`…), ромадзи кириллицей, которое знают только Kitsu (`Наги но Асукара`) или только MyAnimeList (`Коно Ото Томарэ`), и три украинских названия, которых нет в Shikimori (`Магічна битва`, `Атака титанів`, `Ван-Піс`). Названия реальные, записи баз — **синтетические** (не данные провайдеров); корпус **знает о методе**, это не случайная выборка.
+
+| Что | Только варианты (часть 1) | С каскадом (часть 2) |
+|---|---:|---:|
+| найдено `auto` и верно | 10 / 32 (31,25 %) | 26 / 32 (81,25 %) |
+| тихие ошибки | 0 | 0 |
+
+Доля найденных выросла в 2,6 раза (до META-041 — 0). Не найдены (уходят пользователю, неверной работы нет): `Мушиси` (у Shikimori другое русское название, `Мастер Муси`), `Ironiya sudby`, `Кіборги`, `Магічна битва`, `Атака титанів`, `Ван-Піс` — нужен офлайн-переводчик (ADR «Офлайн-переводчик названий ru/uk → en»). Тест: `pa-eval/tests/regression.rs::meta_041_title_cascade`.
+
+Команды (из корня, `--release`): `pa-eval run --recognizer tmdb --synthetic-tmdb tools/recognition-eval/corpus/regression/meta-041-tmdb.jsonl [--synthetic-anime tools/recognition-eval/corpus/regression/meta-041-anime.jsonl] --threshold 0.92 tools/recognition-eval/corpus/regression/meta-041.jsonl`.

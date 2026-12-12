@@ -210,6 +210,41 @@ class PluginLiveNotifier implements RichLiveNotifier {
     // The frame file stays while the notification lives (the shade reads
     // it when expanded); the next frame of the same id overwrites it.
   }
+
+  /// A plain notice of the app itself (BUG-072 «Найдено ваше устройство»)
+  /// on its own Android channel; the same plugin, so a tap goes through
+  /// [NotificationTaps]. False when notifications are off or unavailable.
+  Future<bool> showAppNotice({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+    required String channelId,
+    required String channelName,
+  }) async {
+    if (!await init()) return false;
+    try {
+      await _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            channelId,
+            channelName,
+            category: AndroidNotificationCategory.recommendation,
+          ),
+          linux: const LinuxNotificationDetails(),
+          macOS: const DarwinNotificationDetails(),
+        ),
+        payload: payload,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('App notice not shown: $e');
+      return false;
+    }
+  }
 }
 
 /// The platform details of [notice] with its downloaded [frame] (a path).
