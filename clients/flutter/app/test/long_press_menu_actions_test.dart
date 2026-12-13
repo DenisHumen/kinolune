@@ -286,8 +286,11 @@ void main() {
     await settle(t, 6);
     expect(_menuOpen(), isFalse);
     expect(lib.trailerRequests, [('m-alpha', true)]);
-    // No WebView here: the site opens the online trailer.
-    expect(platform.opened, [Uri.parse(_youtube.url!)]);
+    // UI-054: no web view here, so the online trailer is not offered: a
+    // note, and nothing opens outside the app.
+    expect(find.text(l.libraryMenuNoTrailer), findsOneWidget);
+    expect(platform.opened, isEmpty);
+    await settle(t, 40);
 
     // A movie without a trailer: a snack bar.
     await t.tap(_card('m-bravo'), buttons: kSecondaryMouseButton);
@@ -295,7 +298,7 @@ void main() {
     await t.tap(_key('item-menu-trailer'));
     await settle(t, 4);
     expect(find.text(l.libraryMenuNoTrailer), findsOneWidget);
-    expect(platform.opened, hasLength(1));
+    expect(platform.opened, isEmpty);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });
@@ -550,7 +553,9 @@ void main() {
     expect(slow.lookups, 1);
     slow.gate.complete();
     await settle(t, 6);
-    expect(platform.opened, [Uri.parse(_youtube.url!)]);
+    expect(slow.lookups, 1);
+    // UI-054: an online video without a web view is not offered.
+    expect(platform.opened, isEmpty);
     await t.pumpWidget(const SizedBox());
     await settle(t, 2);
   });
