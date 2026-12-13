@@ -2826,6 +2826,10 @@ project_alpha/
   - done when: `npm run build && npm run check` в `docs/site` зелёные и проверяют canonical/hreflang/переход на kinolune.com на каждой странице; README и README.en ведут на kinolune.com.
   - Сделано: `docs/site/src/lib/original.mjs` (адрес оригинала, переопределяется `SITE_ORIGINAL`); `Base.astro`, корень и 404 ведут на kinolune.com (страницы руководства и API — на страницу своего языка, на kinolune.com их нет); страница оплаты Kinolune+ (только при `SITE_PLUS=1`) не переадресуется и закрыта `noindex` без canonical; `check.mjs` проверяет это на каждой странице и запрещает sitemap; QA: SITE-09. Поисковые консоли (Google Search Console, Bing Webmaster, sitemap на kinolune.com) — у владельца.
 
+- [ ] **SITE-010** [P2] В выдаче поисковика у kinolune.com нет логотипа — вместо него серый значок-заглушка
+  - Что: замечание владельца 2026-12-13. Google показывает сайт («Скачать Kinolune», kinolune.com › download), но рядом с адресом вместо логотипа Kinolune — стандартный значок. Проверить favicon: `<link rel="icon">` со ссылкой на файл, кратный 48×48 (лучше SVG + PNG 48/96/192), доступность `/favicon.ico` в корне домена, не закрыт ли он в `robots.txt`, `apple-touch-icon` и `manifest`; затем запросить переиндексацию в Google Search Console. Сайт — репозиторий `kinolune-site`.
+  - deps: — · size: S · parallel: yes · веха: M10 · ref: замечание владельца 2026-12-13
+  - done when: favicon по требованиям Google на всех страницах и в корне домена; проверка в Search Console без ошибок; в выдаче рядом с kinolune.com виден логотип (после переиндексации).
 ### 3.24. COMM — сообщество и пожертвования
 
 - [ ] **COMM-001** (owner) FUNDING.yml и площадки донатов
@@ -3747,7 +3751,7 @@ project_alpha/
 | PLAY | 23 | QA | 27 |
 | PLAY-AND | 10 | DOC | 11 |
 | PLAY-DSK | 9 | LEGAL | 11 |
-| PLAY-APL | 13 | SITE | 9 |
+| PLAY-APL | 13 | SITE | 10 |
 | UI | 69 | COMM | 10 |
 | TV | 20 | EXT | 4 |
 | | | SUB | 35 |
