@@ -20,6 +20,7 @@ import 'package:pa_haptics/pa_haptics.dart';
 import 'package:pa_player/pa_player.dart' show MinTapTarget;
 
 import '../theme/kinolune_theme.dart';
+import 'tv_idle.dart';
 
 class KFocusable extends StatefulWidget {
   const KFocusable({
@@ -120,7 +121,19 @@ class _KFocusableState extends State<KFocusable>
   );
 
   @override
+  void initState() {
+    super.initState();
+    TvIdle.idle.addListener(_onIdle);
+  }
+
+  /// TV-003: the idle dim changes the look of TV elements only.
+  void _onIdle() {
+    if (mounted && KDensity.of(context).isTv) setState(() {});
+  }
+
+  @override
   void dispose() {
+    TvIdle.idle.removeListener(_onIdle);
     _hold?.cancel();
     _breath.dispose();
     super.dispose();
@@ -211,7 +224,12 @@ class _KFocusableState extends State<KFocusable>
         : _hovered
         ? 1 + ((widget.focusScale ?? d.focusScaleCard) - 1) * .5
         : 1.0;
-    final scale = motion.scale(rawScale);
+    // TV-003: idle on a TV — the focused element grows 2 % more, the rest
+    // fades (below).
+    final idle = d.isTv && TvIdle.idle.value;
+    final scale = motion.scale(
+      idle && _focused ? rawScale * tvIdleFocusBoost : rawScale,
+    );
     final radius = BorderRadius.circular(widget.radius ?? d.cardRadius);
     final showGlow = widget.shadow && _focused && (d.isTv || d.isDesktop);
     // DSN-030: a lifted card casts the token shadow (`card.focus.shadow`).
@@ -381,7 +399,19 @@ class _KFocusableState extends State<KFocusable>
                         width: d.isTv ? 2 : 1.5,
                       ),
                     ),
-                    child: ClipRRect(borderRadius: radius, child: content),
+                    child: ClipRRect(
+                      borderRadius: radius,
+                      // Always in the tree (opacity 1 most of the time), so
+                      // the dim never re-creates focus nodes inside.
+                      child: AnimatedOpacity(
+                        key: const ValueKey('k-focusable-idle-dim'),
+                        opacity: idle && !_focused ? tvIdleDimOpacity : 1,
+                        duration: motion.duration(
+                          idle ? KMotion.focusOut * 3 : KMotion.focus,
+                        ),
+                        child: content,
+                      ),
+                    ),
                   ),
                 ),
               ),
