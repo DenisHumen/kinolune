@@ -172,6 +172,14 @@ abstract class Preferences {
   /// [animeFrameSearchNotice].
   static const animeFrameSearch = 'metadata_anime_frame_search';
 
+  /// The opt-in LLM fallback of recognition (META-020): the mode
+  /// (`AiFallbackMode` name; absent = off), the endpoint and model, and
+  /// 'true' once the user agreed that file names go to the model. The key
+  /// lives in the secure store (`SecureStore.aiKey`).
+  static const aiMode = 'metadata_ai_mode';
+  static const aiEndpoint = 'metadata_ai_endpoint';
+  static const aiModel = 'metadata_ai_model';
+  static const aiShareNames = 'metadata_ai_share_names';
   /// 'seen' once the user was told that frames go to trace.moe (META-042:
   /// the one-time home notice, or any change of the switch); absent = not
   /// yet, and no frame is sent. A stored 'true' of [animeFrameSearch] (an

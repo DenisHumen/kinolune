@@ -4095,6 +4095,7 @@ dependencies = [
  "jpeg-encoder",
  "md4",
  "notify",
+ "pa-ai",
  "pa-anime-mappings",
  "pa-discovery",
  "pa-imagecache",

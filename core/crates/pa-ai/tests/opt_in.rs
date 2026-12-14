@@ -228,6 +228,57 @@ fn names_only_with_consent_paths_never() {
     }
 }
 
+/// META-020: the recognition fallback asks through the gate only with AI on
+/// and consent to send names; the full path never goes into the request.
+#[test]
+fn rank_assistant_needs_ai_and_consent() {
+    let net = Recorder::ok();
+    let candidates = [
+        Candidate::new("Heat").year(1995).kind("movie"),
+        Candidate::new("Heat").year(1986).kind("movie"),
+    ];
+
+    let off = AiGate::local_free(AiSettings::default().with_names(true), net.clone());
+    assert!(!off.rank_assistant().is_on());
+    assert_eq!(
+        off.rank_assistant().rank(PATH, &candidates),
+        Err(AiError::Off)
+    );
+
+    let no_consent = AiGate::local_free(
+        AiSettings::local("http://localhost:11434/v1", "qwen"),
+        net.clone(),
+    );
+    assert!(!no_consent.rank_assistant().is_on());
+    let err = no_consent
+        .rank_assistant()
+        .rank(PATH, &candidates)
+        .unwrap_err();
+    assert_eq!(err, AiError::NamesNotShared);
+    assert!(err.nothing_sent());
+    assert_eq!(net.count(), 0);
+
+    let gate = AiGate::local_free(
+        AiSettings::local("http://localhost:11434/v1", "qwen").with_names(true),
+        net.clone(),
+    );
+    let assistant = gate.rank_assistant();
+    assert!(assistant.is_on());
+    assert_eq!(assistant.rank(PATH, &[]), Ok(None));
+    assert_eq!(net.count(), 0, "no candidates, no request");
+    let hint = assistant.rank(PATH, &candidates).unwrap().unwrap();
+    assert_eq!(hint.pick, Some(0));
+    assert_eq!(net.count(), 1);
+    let (_, body) = net.last();
+    assert!(
+        body.contains("Heat (1995)/Heat.1995.1080p.BluRay.mkv"),
+        "{body}"
+    );
+    for private in ["/home", "alice", PATH] {
+        assert!(!body.contains(private), "{private} leaked: {body}");
+    }
+}
+
 #[test]
 fn key_and_http_errors_keep_the_shared_codes() {
     let gate = |status| {

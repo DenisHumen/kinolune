@@ -25,6 +25,10 @@ export 'package:pa_library/pa_library.dart'
         RustArtworkCache,
         RustLibrary,
         ScanProgress,
+        // META-020 opt-in LLM fallback of recognition
+        AiFallbackMode,
+        AiFallbackSettings,
+        LibraryAiFallback,
         // UI-025 personal media
         MediaCategory,
         MediaTag,
