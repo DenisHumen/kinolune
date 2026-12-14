@@ -102,6 +102,10 @@ pub enum AiError {
     /// The request text looks like a full path: nothing was sent.
     #[error("the AI request contains a path")]
     PathInRequest,
+    /// The request needs file names and the user did not agree to send
+    /// them ([`AiSettings::share_names`]): nothing was sent.
+    #[error("sending file names is not allowed")]
+    NamesNotShared,
     /// No HTTP response (DNS, TCP, TLS, timeout).
     #[error("AI transport: {0}")]
     Transport(String),
@@ -126,6 +130,7 @@ impl AiError {
                 | Self::Key(KeyFailure::NoKey)
                 | Self::BadEndpoint(_)
                 | Self::PathInRequest
+                | Self::NamesNotShared
         )
     }
 }

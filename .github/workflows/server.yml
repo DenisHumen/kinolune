@@ -39,6 +39,7 @@ on:
     paths:
       - "server/**"
       # BEGIN crate:pa-server (tools/ci/affected.py sync-paths)
+      - "core/crates/pa-ai/**"
       - "core/crates/pa-anime-mappings/**"
       - "core/crates/pa-catalog/**"
       - "core/crates/pa-cloud/**"
