@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MPL-2.0
+# «Индекс Волшебства» тремя соседними папками, по папке на сезон; регистр
+# в названии третьей папки другой. TMDB по-русски называет сериал иначе
+# («Некий Магический Индекс»), русское название знает Shikimori.
+title = "Индекс Волшебства 1–3 соседними папками"
+source = "docs/research/10 §4"
+anime = true
+files = [
+  "Индекс Волшебства/Индекс Волшебства - S01E{01..24}.mp4",
+  "Индекс Волшебства 2/Индекс Волшебства 2 - S02E{01..24}.mp4",
+  "Индекс волшебства 3/Индекс волшебства 3 - S03E{01..26}.mp4",
+]
+
+anime_lists = """
+<anime anidbid="5975" tvdbid="83322" defaulttvdbseason="1" tmdbtv="30980" tmdbseason="1"><name>Toaru Majutsu no Index</name></anime>
+"""
+
+[[tmdb.tv]]
+id = 30980
+name = "Некий Магический Индекс"
+original = "とある魔術の禁書目録"
+year = 2008
+aka = ["A Certain Magical Index", "Toaru Majutsu no Index"]
+seasons = { 0 = 6, 1 = 24, 2 = 24, 3 = 26 }
+
+[[shikimori]]
+id = 4654
+kind = "tv"
+russian = "Индекс волшебства"
+
+[[shikimori]]
+id = 8937
+kind = "tv"
+russian = "Индекс волшебства II"
+parent = 4654
+
+[[shikimori]]
+id = 36432
+kind = "tv"
+russian = "Индекс волшебства III"
+parent = 8937
+
+[[offline]]
+anidb = 5975
+mal = 4654
+type = "TV"
+episodes = 24
+
+[[expect]]
+work = "tv:30980"
+seasons = { 1 = "1-24", 2 = "1-24", 3 = "1-26" }
