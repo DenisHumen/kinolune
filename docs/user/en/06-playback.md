@@ -79,7 +79,7 @@ At the end of an episode an "Up next" card counts down: "Play now" or "Cancel". 
 
 1. Your own trailer file next to the movie (`-trailer`, a `Trailers` folder).
 2. A trailer from your media server (Jellyfin, Emby).
-3. A YouTube or Vimeo trailer from TMDB, in the site's official embedded player, never downloaded. Where there is no embedded player (Windows, Linux), the trailer opens in your browser.
+3. A YouTube or Vimeo trailer from TMDB, in the site's official embedded player, never downloaded. On Windows and Linux it plays in the built-in web view (WebView2 or WebKitGTK); without one on the system no online trailer is offered, and no browser opens.
 
 Your own trailer starts playing muted in the page header after about a second and a half. Settings → Trailers:
 

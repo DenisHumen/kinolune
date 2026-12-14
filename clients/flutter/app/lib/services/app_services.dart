@@ -59,6 +59,7 @@ import '../sources/library_source_manager.dart';
 import '../sources/source_manager.dart';
 import '../sync/device_sync.dart';
 import '../sync/handoff.dart';
+import '../sync/ui_settings_sync.dart';
 import '../trakt/trakt_link.dart';
 import '../twitch/live_notifications.dart';
 import '../twitch/twitch_archive.dart';
@@ -130,7 +131,14 @@ class AppServices extends ChangeNotifier {
     UiSounds? uiSounds,
     Notifier? notifier,
     SystemTransparency? systemTransparency,
+    UiSettingsReplica? uiSettings,
   }) : haptics = haptics ?? Haptics.instance,
+       // SYNC-021: interface settings on the profile's other devices.
+       uiSettings =
+           uiSettings ??
+           (library is RustLibrary
+               ? CoreUiSettingsReplica(library.core, sync.events)
+               : const NoUiSettingsReplica()),
        systemTransparency = systemTransparency ?? SystemTransparency(),
        uiSounds = uiSounds ?? UiSounds.instance,
        _notifierOverride = notifier,
@@ -749,6 +757,72 @@ class AppServices extends ChangeNotifier {
   Future<String?> _activeSyncId() async =>
       (await profiles?.activeProfile())?.syncId;
 
+  /// The family's values of the interface settings of the active profile
+  /// (SYNC-021): a change here goes to the profile's other devices, theirs
+  /// are applied here without a restart.
+  final UiSettingsReplica uiSettings;
+  StreamSubscription<void>? _uiSettingsSub;
+
+  /// Profile whose interface settings sync (`profiles.sync_id`).
+  Future<String> _uiSettingsProfile() async =>
+      await _activeSyncId() ?? 'default';
+
+  /// Sends a change of an interface setting ([uiSyncedSettingKeys]) to the
+  /// profile's other devices; [value] is the stored preference text.
+  void _recordUiSetting(String key, String? value) {
+    unawaited(() async {
+      try {
+        await uiSettings.record(await _uiSettingsProfile(), key, value);
+      } catch (e) {
+        debugPrint('Interface setting not synced: $e');
+      }
+    }());
+  }
+
+  /// Applies the family's values of the active profile's interface
+  /// settings that differ from this device's (SYNC-021): after a sync
+  /// round, on a profile switch. The views follow the notifiers at once.
+  Future<void> applySyncedSettings() async {
+    final Map<String, String?> values;
+    try {
+      values = await uiSettings.read(await _uiSettingsProfile());
+    } catch (e) {
+      debugPrint('Interface settings of the family not read: $e');
+      return;
+    }
+    for (final MapEntry(:key, :value) in values.entries) {
+      if (!uiSyncedSettingKeys.contains(key)) continue;
+      if (await preferences.read(key) == value) continue;
+      await preferences.write(key, value);
+      await _applyUiSetting(key, value);
+    }
+  }
+
+  Future<void> _applyUiSetting(String key, String? value) async {
+    switch (key) {
+      case Preferences.locale:
+        locale.value = parseLocaleTag(value);
+        await _syncMetadataLanguage();
+      case Preferences.metadataLanguage:
+        metadataLanguage.value = _metadataLanguage(value);
+        await _syncMetadataLanguage();
+      case Preferences.hideSpoilers:
+        hideSpoilers.value = value == 'true';
+      case Preferences.dimWatched:
+        dimWatched.value = value != 'false';
+      case Preferences.watchedLast:
+        watchedLast.value = value == 'true';
+      case Preferences.showTwitch:
+        showTwitch.value = value == 'true';
+      case Preferences.twitchChatPauseAnimations:
+        twitchChatPauseAnimations.value = value == 'true';
+      case Preferences.continuousPlayback:
+        continuousPlayback.value = value != 'false';
+      case Preferences.takeoverPause:
+        handoff.pauseOnTakeover.value = value != 'false';
+    }
+  }
+
   /// Hide Spoilers (UI-010): the Show page blurs overviews and stills of
   /// episodes not started yet. Off by default; toggled in Settings.
   final ValueNotifier<bool> hideSpoilers = ValueNotifier(false);
@@ -912,10 +986,15 @@ class AppServices extends ChangeNotifier {
   /// anime-offline-database release and the Anime-Lists list. On by default.
   final ValueNotifier<bool> animeDataUpdates = ValueNotifier(true);
 
-  /// Anime recognised by its frames through trace.moe (META-031): frames of
-  /// the user's files leave the device, so only with consent. Off by
-  /// default.
-  final ValueNotifier<bool> animeFrameSearch = ValueNotifier(false);
+  /// Anime recognised by its frames through trace.moe (META-031): the
+  /// switch in Settings. On by default since META-042 (ADR-0105); frames
+  /// leave the device only once [frameSearchNoticeSeen] is true as well.
+  final ValueNotifier<bool> animeFrameSearch = ValueNotifier(true);
+
+  /// The user was told once that frames go to trace.moe (META-042): the
+  /// home notice was answered, or the switch was changed. Until then no
+  /// frame is sent.
+  final ValueNotifier<bool> frameSearchNoticeSeen = ValueNotifier(false);
 
   /// The opt-in LLM fallback of recognition (META-020): the user's own
   /// model picks among the candidates of works nothing recognised. Off by
@@ -1172,9 +1251,13 @@ class AppServices extends ChangeNotifier {
     await _initAnimeDb(
       await preferences.read(Preferences.animeDataUpdates) != 'false',
     );
-    _applyAnimeFrameSearch(
-      await preferences.read(Preferences.animeFrameSearch) == 'true',
-    );
+    // META-042: on unless the user turned it off; an old explicit 'true'
+    // already saw what the switch does.
+    final frames = await preferences.read(Preferences.animeFrameSearch);
+    frameSearchNoticeSeen.value =
+        frames == 'true' ||
+        await preferences.read(Preferences.animeFrameSearchNotice) == 'seen';
+    _applyAnimeFrameSearch(frames != 'false');
     await _applyAiFallback(await _loadAiFallback());
     final order = await preferences.read(Preferences.defaultEpisodeOrder);
     defaultEpisodeOrder.value = EpisodeOrder.values.firstWhere(
@@ -1219,6 +1302,10 @@ class AppServices extends ChangeNotifier {
     } catch (e) {
       debugPrint('Profiles not loaded: $e');
     }
+    // SYNC-021: the profile's interface settings changed on another device.
+    _uiSettingsSub ??= uiSettings.changes.listen(
+      (_) => unawaited(applySyncedSettings()),
+    );
     profileControl
       ..onSwitched = _onProfileSwitched
       ..addListener(notifyListeners)
@@ -1638,15 +1725,15 @@ class AppServices extends ChangeNotifier {
       Preferences.metadataLanguage,
       metadataLanguage.value,
     );
+    _recordUiSetting(Preferences.metadataLanguage, metadataLanguage.value);
   }
 
   Future<void> setLocale(Locale? value) async {
     locale.value = value;
     await _syncMetadataLanguage();
-    await preferences.write(
-      Preferences.locale,
-      value == null ? null : localeTag(value),
-    );
+    final tag = value == null ? null : localeTag(value);
+    await preferences.write(Preferences.locale, tag);
+    _recordUiSetting(Preferences.locale, tag);
   }
 
   Future<void> setSubtitleSettings(SubtitleSettings value) async {
@@ -1685,16 +1772,22 @@ class AppServices extends ChangeNotifier {
   Future<void> setPauseOnTakeover(bool value) async {
     handoff.pauseOnTakeover.value = value;
     await preferences.write(Preferences.takeoverPause, value ? null : 'false');
+    _recordUiSetting(Preferences.takeoverPause, value ? null : 'false');
   }
 
   Future<void> setShowTwitch(bool value) async {
     showTwitch.value = value;
     await preferences.write(Preferences.showTwitch, value ? 'true' : null);
+    _recordUiSetting(Preferences.showTwitch, value ? 'true' : null);
   }
 
   Future<void> setTwitchChatPauseAnimations(bool value) async {
     twitchChatPauseAnimations.value = value;
     await preferences.write(
+      Preferences.twitchChatPauseAnimations,
+      value ? 'true' : null,
+    );
+    _recordUiSetting(
       Preferences.twitchChatPauseAnimations,
       value ? 'true' : null,
     );
@@ -1758,18 +1851,21 @@ class AppServices extends ChangeNotifier {
   Future<void> setHideSpoilers(bool value) async {
     hideSpoilers.value = value;
     await preferences.write(Preferences.hideSpoilers, value ? 'true' : null);
+    _recordUiSetting(Preferences.hideSpoilers, value ? 'true' : null);
   }
 
   /// «Приглушать просмотренное» (UI-068); the cards change at once.
   Future<void> setDimWatched(bool value) async {
     dimWatched.value = value;
     await preferences.write(Preferences.dimWatched, value ? null : 'false');
+    _recordUiSetting(Preferences.dimWatched, value ? null : 'false');
   }
 
   /// «Просмотренное в конце списка» (UI-069); open lists re-sort at once.
   Future<void> setWatchedLast(bool value) async {
     watchedLast.value = value;
     await preferences.write(Preferences.watchedLast, value ? 'true' : null);
+    _recordUiSetting(Preferences.watchedLast, value ? 'true' : null);
   }
 
   Future<void> setSshRsaKeys(bool value) async {
@@ -1812,6 +1908,7 @@ class AppServices extends ChangeNotifier {
       Preferences.continuousPlayback,
       value ? null : 'false',
     );
+    _recordUiSetting(Preferences.continuousPlayback, value ? null : 'false');
   }
 
   /// «Тактильная отдача» (UI-062). The switch row plays its own click
@@ -1974,11 +2071,14 @@ class AppServices extends ChangeNotifier {
 
   /// «Распознавать аниме по кадрам» (META-031): the next metadata runs
   /// send frames of unrecognised anime to trace.moe only while it is on.
+  /// Changing it counts as having seen the notice (META-042): the switch
+  /// says the same.
   Future<void> setAnimeFrameSearch(bool value) async {
+    await _markFrameSearchNoticeSeen();
     _applyAnimeFrameSearch(value);
     await preferences.write(
       Preferences.animeFrameSearch,
-      value ? 'true' : null,
+      value ? 'true' : 'false',
     );
   }
 
@@ -2033,10 +2133,43 @@ class AppServices extends ChangeNotifier {
     }
   }
 
+  /// «Понятно» in the one-time notice (META-042): frames may go now, and
+  /// the run starts at once instead of waiting for the next scan.
+  Future<void> acknowledgeFrameSearchNotice() async {
+    await _markFrameSearchNoticeSeen();
+    _applyAnimeFrameSearch(animeFrameSearch.value);
+    final lib = library;
+    if (animeFrameSearch.value && lib is RustLibrary) {
+      lib.fetchPendingMetadata();
+    }
+  }
+
+  /// Works whose frames would go to trace.moe now and the user has not
+  /// been told yet (META-042): the home notice shows while it is above 0.
+  Future<int> framesAwaitingNotice() async {
+    if (!animeFrameSearch.value || frameSearchNoticeSeen.value) return 0;
+    final lib = library;
+    if (lib is! LibraryAnimeDb) return 0;
+    try {
+      return await (lib as LibraryAnimeDb).framesToSend();
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> _markFrameSearchNoticeSeen() async {
+    if (frameSearchNoticeSeen.value) return;
+    frameSearchNoticeSeen.value = true;
+    await preferences.write(Preferences.animeFrameSearchNotice, 'seen');
+  }
+
   void _applyAnimeFrameSearch(bool value) {
     animeFrameSearch.value = value;
     final lib = library;
-    if (lib is LibraryAnimeDb) (lib as LibraryAnimeDb).animeFrameSearch = value;
+    if (lib is LibraryAnimeDb) {
+      (lib as LibraryAnimeDb).animeFrameSearch =
+          value && frameSearchNoticeSeen.value;
+    }
   }
 
   void _applyTrickplay(bool value) {
@@ -2182,6 +2315,8 @@ class AppServices extends ChangeNotifier {
   /// avatar, and the sources it sees (a folder white list hides others).
   Future<void> _onProfileSwitched(LibraryProfile active) async {
     profile.value = LocalProfile.fromCore(active);
+    // SYNC-021: the interface settings the new profile has in the family.
+    await applySyncedSettings();
     try {
       await refreshSources();
     } catch (e) {
@@ -2239,6 +2374,7 @@ class AppServices extends ChangeNotifier {
   void dispose() {
     serverFamily?.dispose();
     unawaited(_syncSub?.cancel());
+    unawaited(_uiSettingsSub?.cancel());
     unawaited(_recognitionSub?.cancel());
     recognitionStatus.dispose();
     handoff.dispose();
@@ -2284,6 +2420,7 @@ class AppServices extends ChangeNotifier {
     animeDataUpdates.dispose();
     animeFrameSearch.dispose();
     aiFallback.dispose();
+    frameSearchNoticeSeen.dispose();
     animeDbStatus.dispose();
     animeDbChecking.dispose();
     defaultEpisodeOrder.dispose();

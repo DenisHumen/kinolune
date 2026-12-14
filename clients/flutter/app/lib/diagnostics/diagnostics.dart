@@ -152,6 +152,7 @@ const diagnosticsConfigKeys = [
   Preferences.animeFrameSearch,
   Preferences.aiMode,
   Preferences.aiShareNames,
+  Preferences.animeFrameSearchNotice,
   Preferences.musicGapless,
   Preferences.musicReplayGain,
   Preferences.lyricsOnline,

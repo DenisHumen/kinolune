@@ -161,6 +161,19 @@ pub struct FilePlan {
 }
 
 impl FilePlan {
+    /// The one season the plan puts all its regular episodes in, if any
+    /// (BUG-075: kept with the match as `scan_season`).
+    #[must_use]
+    pub fn scan_season(&self) -> Option<i64> {
+        let mut seasons = self
+            .episodes
+            .iter()
+            .filter(|e| e.kind == "regular")
+            .map(|e| e.season.filter(|&s| s >= 1));
+        let first = seasons.next()??;
+        seasons.all(|s| s == Some(first)).then_some(first)
+    }
+
     /// `matches.decided_by` of the plan.
     #[must_use]
     pub fn decided_by(&self) -> &'static str {
@@ -1171,6 +1184,60 @@ pub(crate) fn video_files(
     Ok(out)
 }
 
+/// The live automatic match of a file planned again (META-032, BUG-075).
+struct Old {
+    file_id: i64,
+    path: String,
+    match_id: i64,
+    work_id: i64,
+    kind: String,
+    title: String,
+    provider_matched: bool,
+    seasons: Vec<i64>,
+}
+
+impl Old {
+    /// Columns: file id, path, match id, work id, work kind, work title,
+    /// matched by a provider, the match's seasons (`group_concat`).
+    fn from_row(r: &pa_library::rusqlite::Row<'_>) -> pa_library::rusqlite::Result<Self> {
+        let seasons: Option<String> = r.get(7)?;
+        Ok(Self {
+            file_id: r.get(0)?,
+            path: r.get(1)?,
+            match_id: r.get(2)?,
+            work_id: r.get(3)?,
+            kind: r.get(4)?,
+            title: r.get(5)?,
+            provider_matched: r.get(6)?,
+            seasons: seasons
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|s| s.parse().ok())
+                .collect(),
+        })
+    }
+}
+
+/// The new plan of a file says something else than its match: a movie
+/// that is an episode (or the other way round), episodes of another season
+/// (shows; anime episodes are renumbered by the metadata run), or another
+/// title for a work no provider matched. No plan changes nothing.
+fn plan_changed(o: &Old, plan: Option<&FilePlan>) -> bool {
+    let Some(plan) = plan else { return false };
+    let was_series = o.kind != "movie";
+    let mut seasons: Vec<i64> = plan
+        .episodes
+        .iter()
+        .map(|e| e.season.unwrap_or(-1))
+        .collect();
+    seasons.sort_unstable();
+    seasons.dedup();
+    was_series != plan.work.is_series()
+        || (o.kind == "show" && plan.work.is_series() && seasons != o.seasons)
+        || (!o.provider_matched
+            && TitleKey::new(&o.title).loose != TitleKey::new(&plan.work.title).loose)
+}
+
 /// Automatic decisions made by an older parser (META-032): every file of
 /// `source_id` whose live match is automatic (`rule` or `scorer`, no
 /// folder rule) and whose parse is older than [`parse::PARSER_VERSION`] is
@@ -1186,18 +1253,9 @@ fn replan_outdated(
     source_id: i64,
     planner: &mut Planner<'_>,
 ) -> Result<(), Error> {
-    struct Old {
-        file_id: i64,
-        path: String,
-        match_id: i64,
-        kind: String,
-        title: String,
-        provider_matched: bool,
-        seasons: Vec<i64>,
-    }
     let old: Vec<Old> = {
         let mut stmt = conn.prepare(concat!(
-            "SELECT f.id, f.path, m.id, w.kind, w.title,
+            "SELECT f.id, f.path, m.id, w.id, w.kind, w.title,
                     EXISTS (SELECT 1 FROM work_metadata wm
                             WHERE wm.work_id = w.id AND wm.outcome = 'matched'),
                     (SELECT group_concat(s, ',') FROM (
@@ -1217,46 +1275,15 @@ fn replan_outdated(
             crate::numbering::recomputable!(),
             " ORDER BY f.path"
         ))?;
-        stmt.query_map(params![source_id, parse::PARSER_VERSION], |r| {
-            let seasons: Option<String> = r.get(6)?;
-            Ok(Old {
-                file_id: r.get(0)?,
-                path: r.get(1)?,
-                match_id: r.get(2)?,
-                kind: r.get(3)?,
-                title: r.get(4)?,
-                provider_matched: r.get(5)?,
-                seasons: seasons
-                    .unwrap_or_default()
-                    .split(',')
-                    .filter_map(|s| s.parse().ok())
-                    .collect(),
-            })
-        })?
-        .collect::<Result<_, _>>()?
+        stmt.query_map(params![source_id, parse::PARSER_VERSION], Old::from_row)?
+            .collect::<Result<_, _>>()?
     };
     if old.is_empty() {
         return Ok(());
     }
     let tx = conn.transaction()?;
     for o in old {
-        let changed = match planner.plan(&o.path) {
-            None => false,
-            Some(plan) => {
-                let was_series = o.kind != "movie";
-                let mut seasons: Vec<i64> = plan
-                    .episodes
-                    .iter()
-                    .map(|e| e.season.unwrap_or(-1))
-                    .collect();
-                seasons.sort_unstable();
-                seasons.dedup();
-                was_series != plan.work.is_series()
-                    || (o.kind == "show" && plan.work.is_series() && seasons != o.seasons)
-                    || (!o.provider_matched
-                        && TitleKey::new(&o.title).loose != TitleKey::new(&plan.work.title).loose)
-            }
-        };
+        let changed = plan_changed(&o, planner.plan(&o.path).as_ref());
         if changed {
             tx.execute("DELETE FROM matches WHERE id = ?1", [o.match_id])?;
         } else {
@@ -1315,7 +1342,7 @@ fn recognize_file(
         };
         eps.push(ensure_episode(tx, work, *no, t)?);
     }
-    insert_match(
+    let inserted = insert_match(
         tx,
         file_id,
         work,
@@ -1325,7 +1352,112 @@ fn recognize_file(
         plan.decided_by(),
         version,
         now,
-    )
+    )?;
+    if inserted && let Some(season) = plan.scan_season() {
+        record_scan_season(tx, file_id, season)?;
+    }
+    Ok(inserted)
+}
+
+/// Keeps the season the scan gave a file (`matches.features_json`
+/// `scan_season`, BUG-075) with its live automatic match: the anime
+/// renumbering compares it with its own reading of the name, and a
+/// disagreement goes to the review inbox instead of being carried over.
+fn record_scan_season(tx: &Connection, file_id: i64, season: i64) -> Result<(), Error> {
+    tx.execute(
+        "UPDATE matches SET features_json = json_set(
+             CASE WHEN json_valid(features_json) THEN features_json ELSE '{}' END,
+             '$.scan_season', ?2)
+         WHERE file_id = ?1 AND state IN ('auto', 'auto_review')",
+        params![file_id, season],
+    )?;
+    Ok(())
+}
+
+/// Files that moved inside source `source_id` (LIB-004 keeps their rows
+/// and matches) are planned again at their new path (BUG-075): sorting
+/// sequels into `season N` folders must repair a layout decided from the
+/// old paths. For a file with a live automatic match (`rule` or `scorer`,
+/// no user decision, no folder rule, not personal media):
+///
+/// - the match is dropped, so [`run`] recognises the file anew, when the
+///   new plan says something else (see [`plan_changed`]); its work is
+///   asked again by the metadata run when a provider had matched it;
+/// - otherwise the scan's season is brought up to date, and an anime work
+///   is asked again (`work_metadata.fetched_at_ms` = 0): its renumbering
+///   reads the new path.
+///
+/// Progress follows the file (its key is the file's hash) and user
+/// decisions are never touched. Returns the number of matches dropped.
+pub(crate) fn replan_moved(
+    conn: &mut Connection,
+    source_id: i64,
+    moved: &[pa_library::fingerprints::Moved],
+) -> Result<usize, Error> {
+    if moved.is_empty() {
+        return Ok(0);
+    }
+    let groups: Vec<Group> = pa_library::groups::source_groups(conn, source_id)?
+        .into_iter()
+        .map(|g| g.group)
+        .collect();
+    let mut planner = Planner::new(&groups);
+    let tx = conn.transaction()?;
+    let mut dropped = 0;
+    for mv in moved {
+        let old: Option<Old> = tx
+            .query_row(
+                concat!(
+                    "SELECT f.id, f.path, m.id, w.id, w.kind, w.title,
+                            EXISTS (SELECT 1 FROM work_metadata wm
+                                    WHERE wm.work_id = w.id AND wm.outcome = 'matched'),
+                            (SELECT group_concat(s, ',') FROM (
+                                SELECT DISTINCT ifnull(e.season_number, -1) AS s
+                                FROM match_episodes me JOIN episodes e ON e.id = me.episode_id
+                                WHERE me.match_id = m.id ORDER BY 1))
+                     FROM files f
+                     JOIN matches m ON m.file_id = f.id
+                     JOIN works w ON w.id = m.work_id
+                     WHERE f.id = ?1 AND f.source_id = ?2 AND f.missing_since_ms IS NULL
+                       AND m.decided_by IN ('rule', 'scorer')
+                       AND NOT ",
+                    pa_library::file_personal!("f"),
+                    " AND ",
+                    crate::numbering::recomputable!(),
+                    " ORDER BY m.id DESC LIMIT 1"
+                ),
+                params![mv.file_id, source_id],
+                Old::from_row,
+            )
+            .optional()?;
+        let Some(o) = old else { continue };
+        let plan = planner.plan(&o.path);
+        let changed = plan_changed(&o, plan.as_ref());
+        if changed {
+            tx.execute("DELETE FROM matches WHERE id = ?1", [o.match_id])?;
+            dropped += 1;
+        } else if let Some(season) = plan.as_ref().and_then(FilePlan::scan_season) {
+            record_scan_season(&tx, o.file_id, season)?;
+        }
+        if o.provider_matched && (changed || o.kind == "anime") {
+            tx.execute(
+                "UPDATE work_metadata SET fetched_at_ms = 0
+                 WHERE work_id = ?1 AND outcome = 'matched'",
+                [o.work_id],
+            )?;
+        }
+    }
+    tx.commit()?;
+    if dropped > 0 {
+        tracing::info!(
+            target: "pa_catalog::recognize",
+            source = source_id,
+            moved = moved.len(),
+            dropped,
+            "moved files planned again"
+        );
+    }
+    Ok(dropped)
 }
 
 /// Deletes works without any match and episodes without any file, after

@@ -25,6 +25,9 @@ pub struct CoreItemDetails {
     pub extras: Vec<CoreExtra>,
     /// Probe data of the version the item plays.
     pub tech: Option<CoreTechInfo>,
+    /// Recognised by its frames through trace.moe (META-042): the card
+    /// says «Распознано по кадрам (trace.moe)».
+    pub recognized_by_frames: bool,
 }
 
 /// The art of one season of a show (UI-066): what a season lacks the
@@ -195,6 +198,7 @@ impl From<c::ItemDetails> for CoreItemDetails {
                 audio_langs: t.audio_langs,
                 sub_langs: t.sub_langs,
             }),
+            recognized_by_frames: d.recognized_by_frames,
         }
     }
 }
