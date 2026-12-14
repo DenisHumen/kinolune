@@ -273,6 +273,8 @@ void main() {
         'plusCheckout',
         // SUB-010: the Kinolune+ cloud account.
         'account',
+        // META-042: the one-time notice about trace.moe frame search.
+        'frameSearch',
       ];
       for (final k in _keys(en)) {
         expect(

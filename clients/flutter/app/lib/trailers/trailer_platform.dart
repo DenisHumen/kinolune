@@ -4,8 +4,11 @@
 // plays one (our player for own and server files; the official embedded
 // player of YouTube or Vimeo in a WebView for TMDB videos), whether Battery
 // Saver is on, whether the network is mobile data, and opening the video's
-// page in the site's app where no WebView exists (Linux, Windows). Tests
-// replace [TrailerPlatform.instance].
+// page in the site's app where no WebView exists. UI-054: on Linux and
+// Windows the web view of the Twitch embed (TWI-029, ADR-0144: WebView2,
+// the system's WebKitGTK) plays the same page, once its runtime is found
+// ([registerDesktopTrailerEmbed]); without it no online video is offered.
+// Tests replace [TrailerPlatform.instance].
 //
 // YouTube plays only through its IFrame API from `youtube-nocookie.com`:
 // the page gets the video id from TMDB and nothing else; no stream is ever
@@ -28,10 +31,17 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../integration/library.dart' show Trailer, TrailerSource;
+import '../screens/twitch/twitch_embed_screen.dart'
+    show
+        TwitchEmbedSurface,
+        TwitchEmbedSurfaceFactory,
+        twitchEmbedEngine,
+        twitchEmbedRuntimeAvailable,
+        twitchEmbedSurfaceFor;
 import '../offline/network_watch.dart' show offlineNetworkOf;
 import '../offline/offline_downloads.dart' show OfflineNetwork;
 import '../services/external_links.dart';
-import '../twitch/twitch_embed.dart' show twitchEmbedParent;
+import '../twitch/twitch_embed.dart' show TwitchEmbedEngine, twitchEmbedParent;
 import '../theme/kinolune_theme.dart';
 
 /// A playing trailer: the banner's muted preview or the full screen.
@@ -53,10 +63,23 @@ abstract class TrailerSurface {
 class TrailerPlatform {
   static TrailerPlatform instance = TrailerPlatform();
 
+  /// UI-054: the desktop web view (WebView2, WebKitGTK) once its runtime
+  /// was found at start; null: none here.
+  static TwitchEmbedSurfaceFactory? desktopWeb;
+
+  /// WebKitGTK has one native view for the whole window: the banner's and
+  /// the full screen's surfaces take turns ([DesktopWebTrailerSurface]).
+  static bool desktopWebExclusive = false;
+
   /// A WebView for the official embedded players exists here
-  /// (`webview_flutter`: Android, iOS, macOS).
+  /// (`webview_flutter`: Android, iOS, macOS; UI-054: WebView2 and
+  /// WebKitGTK when installed).
   bool get webEmbed =>
-      !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
+      !kIsWeb &&
+      (Platform.isAndroid ||
+          Platform.isIOS ||
+          Platform.isMacOS ||
+          desktopWeb != null);
 
   /// Android Battery Saver is on; false elsewhere or when unknown.
   Future<bool> powerSaving() async {
@@ -107,15 +130,22 @@ class TrailerPlatform {
     }
     final key = trailer.videoKey;
     if (!trailer.source.online || key == null || !webEmbed) return null;
-    return WebTrailerSurface(
-      trailerEmbedHtml(
-        trailer.source,
-        key,
-        muted: muted,
-        loop: loop,
-        language: language,
-      ),
+    final html = trailerEmbedHtml(
+      trailer.source,
+      key,
+      muted: muted,
+      loop: loop,
+      language: language,
     );
+    final desktop = desktopWeb;
+    if (desktop != null) {
+      return DesktopWebTrailerSurface(
+        html,
+        desktop,
+        exclusive: desktopWebExclusive,
+      );
+    }
+    return WebTrailerSurface(html);
   }
 
   /// Opens the video's page in the site's app or the browser.
@@ -235,7 +265,11 @@ const _page = r'''<!DOCTYPE html>
 (function () {
   var o = /*OPTIONS*/null;
   var player = null;
-  function post(m) { try { KinoluneTrailer.postMessage(m); } catch (e) {} }
+  // The desktop web views of TWI-029 name their channel KinoluneEmbed.
+  function post(m) {
+    try { KinoluneTrailer.postMessage(m); return; } catch (e) {}
+    try { KinoluneEmbed.postMessage(m); } catch (e) {}
+  }
   if (o.site === 'vimeo') {
     var f = document.createElement('iframe');
     var q = 'autoplay=1&dnt=1&title=0&byline=0&portrait=0' +
@@ -369,4 +403,144 @@ class WebTrailerSurface implements TrailerSurface {
 
   @override
   Future<void> dispose() => pause();
+}
+
+/// Whether [t] plays inside the app here: a file (ours or a server's), or
+/// an online video where a web view for its official player exists.
+/// UI-054 (UI-036, 2026-11-25): an online video is never sent to the
+/// browser or the site's app instead — without a web view it is not
+/// offered.
+bool trailerPlayableHere(Trailer t, TrailerPlatform platform) =>
+    t.playbackUri != null ||
+    (t.source.online && t.videoKey != null && platform.webEmbed);
+
+/// Finds the desktop web view runtime (UI-054) once, at start: WebView2
+/// on Windows, WebKitGTK on Linux. Without it trailers stay as before:
+/// the "live" backdrop, no online video.
+Future<void> registerDesktopTrailerEmbed({
+  TwitchEmbedEngine? engine,
+  Future<bool> Function(TwitchEmbedEngine engine)? available,
+}) async {
+  final e = engine ?? twitchEmbedEngine;
+  if (e == null ||
+      (e != TwitchEmbedEngine.webView2 && e != TwitchEmbedEngine.webKitGtk)) {
+    return;
+  }
+  var ok = false;
+  try {
+    ok = await (available ?? twitchEmbedRuntimeAvailable)(e);
+  } catch (error) {
+    debugPrint('Trailer web view runtime check failed: $error');
+  }
+  TrailerPlatform.desktopWeb = ok ? twitchEmbedSurfaceFor(e) : null;
+  TrailerPlatform.desktopWebExclusive = e == TwitchEmbedEngine.webKitGtk;
+}
+
+/// A TMDB video in the desktop web view (UI-054). With [exclusive] (one
+/// native view per window, WebKitGTK) the newest surface that plays holds
+/// the view; an older one gives it up without closing it and takes it
+/// back on its next [play] (the banner after the full screen).
+class DesktopWebTrailerSurface implements TrailerSurface {
+  DesktopWebTrailerSurface(
+    this._html,
+    this._factory, {
+    this.exclusive = false,
+  }) {
+    _acquire();
+  }
+
+  final String _html;
+  final TwitchEmbedSurfaceFactory _factory;
+  final bool exclusive;
+
+  static DesktopWebTrailerSurface? _owner;
+
+  final _inner = ValueNotifier<TwitchEmbedSurface?>(null);
+  var _disposed = false;
+
+  @override
+  final ValueNotifier<bool> showing = ValueNotifier(false);
+  @override
+  final ValueNotifier<bool> failed = ValueNotifier(false);
+
+  /// Who holds the one native view (tests).
+  @visibleForTesting
+  static DesktopWebTrailerSurface? get owner => _owner;
+
+  void _acquire() {
+    if (_disposed) return;
+    if (exclusive) {
+      final previous = _owner;
+      if (identical(previous, this) && _inner.value != null) return;
+      // The previous holder lets go without closing the view we reuse.
+      previous?._release();
+      _owner = this;
+    } else if (_inner.value != null) {
+      return;
+    }
+    showing.value = false;
+    _inner.value = _factory(
+      html: _html,
+      baseUrl: trailerEmbedBaseUrl(),
+      onMessage: handle,
+      onExternalLink: (url) {
+        // The YouTube logo or «Watch on YouTube»: the user's own click.
+        if (url.scheme == 'https') unawaited(openExternalLink(url));
+      },
+    );
+  }
+
+  void _release() {
+    _inner.value = null;
+    showing.value = false;
+  }
+
+  /// A message of the page.
+  @visibleForTesting
+  void handle(String message) {
+    switch (message) {
+      case 'playing':
+        showing.value = true;
+      case 'error':
+        failed.value = true;
+        showing.value = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _inner,
+    builder: (context, inner, _) =>
+        inner == null ? const SizedBox.expand() : inner.build(context),
+  );
+
+  Future<void> _run(String js) async {
+    try {
+      await _inner.value?.runJavaScript(js);
+    } catch (_) {
+      // The page is not ready yet: it starts by itself.
+    }
+  }
+
+  @override
+  Future<void> play() async {
+    if (exclusive && !identical(_owner, this)) _acquire();
+    await _run('window.kinolune && window.kinolune.play()');
+  }
+
+  @override
+  Future<void> pause() => _run('window.kinolune && window.kinolune.pause()');
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    final inner = _inner.value;
+    _inner.value = null;
+    // Closing the native view is only for its holder.
+    if (!exclusive || identical(_owner, this)) {
+      inner?.dispose();
+      if (identical(_owner, this)) _owner = null;
+    }
+  }
 }

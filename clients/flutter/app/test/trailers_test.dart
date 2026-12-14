@@ -399,16 +399,17 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('no WebView: the button opens the video in its app', (t) async {
+  // UI-054: without a web view the online video is not offered at all —
+  // no button, nothing opened outside the app; the backdrop moves.
+  testWidgets('no WebView: no online trailer is offered', (t) async {
     _platform.web = false;
     final (s, _) = await _services();
     await _open(t, s, 'Dune');
     await settle(t, 12);
     expect(_platform.surfaces, isEmpty);
     expect(find.byKey(const ValueKey('trailer-live-backdrop')), findsOneWidget);
-    await t.tap(find.byKey(trailerButtonKey));
-    await settle(t, 2);
-    expect(_platform.opened, [Uri.parse(_youtube.url!)]);
+    expect(find.byKey(trailerButtonKey), findsNothing);
+    expect(_platform.opened, isEmpty);
     await _close(t);
   });
 
