@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MPL-2.0
+# «Монстр»: 74 серии в одном сезоне (S01E01…E74). TMDB 30981: S1 74.
+title = "Монстр: 74 серии в одном сезоне"
+source = "docs/research/10 §4"
+anime = true
+files = [
+  "Монстр/Монстр - S01E{01..74}.mkv",
+]
+
+[[tmdb.tv]]
+id = 30981
+name = "Монстр"
+original = "MONSTER"
+year = 2004
+aka = ["Monster"]
+seasons = { 1 = 74 }
+
+[[expect]]
+work = "tv:30981"
+seasons = { 1 = "1-74" }
