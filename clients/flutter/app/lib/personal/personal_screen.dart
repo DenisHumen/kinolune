@@ -32,6 +32,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../files/personal_files.dart';
 import '../files/uploads_panel.dart';
+import '../files/web_upload_screen.dart';
 import '../integration/library.dart';
 import '../integration/player.dart';
 import '../l10n/l10n.dart';
@@ -981,12 +982,13 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
     );
   }
 
-  /// UI-035: gallery or files (any file on desktop) into this library.
+  /// UI-035: gallery or files (any file on desktop) into this library;
+  /// UI-039: on a phone or a tablet also from a computer's browser.
   Future<void> _upload() async {
     final l = context.l10n;
-    final media = FormFactorScope.of(context) == FormFactor.desktop
-        ? false
-        : await showKSheet<bool>(
+    final from = FormFactorScope.of(context) == FormFactor.desktop
+        ? 'files'
+        : await showKSheet<String>(
             context: context,
             builder: (c) => SafeArea(
               child: Column(
@@ -996,20 +998,31 @@ class _PersonalLibraryScreenState extends State<PersonalLibraryScreen> {
                     key: const ValueKey('personal-upload-gallery'),
                     leading: const Icon(Icons.photo_library_outlined),
                     title: Text(l.filesFromGallery),
-                    onTap: () => Navigator.pop(c, true),
+                    onTap: () => Navigator.pop(c, 'gallery'),
                   ),
                   ListTile(
                     key: const ValueKey('personal-upload-files'),
                     leading: const Icon(Icons.folder_open_outlined),
                     title: Text(l.filesFromFiles),
-                    onTap: () => Navigator.pop(c, false),
+                    onTap: () => Navigator.pop(c, 'files'),
+                  ),
+                  ListTile(
+                    key: const ValueKey('personal-upload-web'),
+                    leading: const Icon(Icons.computer_outlined),
+                    title: Text(l.webUploadMenu),
+                    subtitle: Text(l.webUploadMenuHint),
+                    onTap: () => Navigator.pop(c, 'web'),
                   ),
                 ],
               ),
             ),
           );
-    if (media == null || !mounted) return;
-    await pickAndUploadToLibrary(context, _library, media: media);
+    if (from == null || !mounted) return;
+    if (from == 'web') {
+      await openWebUpload(context, _library);
+      return;
+    }
+    await pickAndUploadToLibrary(context, _library, media: from == 'gallery');
   }
 
   Future<void> _videoSheet(PersonalVideo v) async {
