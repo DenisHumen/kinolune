@@ -7,7 +7,7 @@
 //! for the scorer, never the final decision, and never a title the model
 //! made up (only an index into our list).
 
-use crate::{AiRequest, AiTask, NameClue};
+use crate::{AiError, AiProvider, AiRequest, AiSettings, AiTask, NameClue, ProviderKind};
 
 /// At most this many candidates go into one request.
 pub const MAX_CANDIDATES: usize = 10;
@@ -112,6 +112,75 @@ pub fn parse_rank_reply(reply: &str, sent: usize) -> Option<RankHint> {
             confidence,
         }),
         _ => None,
+    }
+}
+
+/// Asks a model to rank our candidates for a file (META-020): the call
+/// recognition makes for the works it could not decide on its own.
+///
+/// It holds the provider (the app's [`AiGate`](crate::AiGate), a fake in
+/// tests) and the user's consent to send file names. Without consent or
+/// with AI off nothing is sent: [`rank`](Self::rank) answers
+/// [`AiError::Off`] or [`AiError::NamesNotShared`] at once.
+#[derive(Clone, Copy)]
+pub struct RankAssistant<'a> {
+    provider: &'a dyn AiProvider,
+    /// The user turned a model on ([`AiSettings::is_on`]).
+    turned_on: bool,
+    share_names: bool,
+}
+
+impl std::fmt::Debug for RankAssistant<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RankAssistant")
+            .field("kind", &self.provider.kind())
+            .field("turned_on", &self.turned_on)
+            .field("share_names", &self.share_names)
+            .finish()
+    }
+}
+
+impl<'a> RankAssistant<'a> {
+    /// The assistant over `provider` with the choice and the consent of
+    /// `settings` ([`AiSettings::is_on`], [`AiSettings::share_names`]):
+    /// both are checked again here, whatever the provider says.
+    pub fn new(provider: &'a dyn AiProvider, settings: &AiSettings) -> Self {
+        Self {
+            provider,
+            turned_on: settings.is_on(),
+            share_names: settings.share_names,
+        }
+    }
+
+    fn model_on(&self) -> bool {
+        self.turned_on && self.provider.kind() != ProviderKind::Off
+    }
+
+    /// True when [`rank`](Self::rank) may send a request: a model is on
+    /// and the user agreed to send file names.
+    pub fn is_on(&self) -> bool {
+        self.share_names && self.model_on()
+    }
+
+    /// Asks which of `candidates` (the first [`MAX_CANDIDATES`]) the file
+    /// at `path` is. Only the file name and its two parent folders go out
+    /// ([`NameClue`]). `Ok(None)`: no candidates, or the model answered
+    /// something we cannot read; nothing is decided by it.
+    pub fn rank(&self, path: &str, candidates: &[Candidate]) -> Result<Option<RankHint>, AiError> {
+        if !self.model_on() {
+            return Err(AiError::Off);
+        }
+        if !self.share_names {
+            return Err(AiError::NamesNotShared);
+        }
+        let Some(clue) = NameClue::from_path(path, NameClue::MAX_FOLDERS) else {
+            return Ok(None);
+        };
+        let Some(request) = rank_request(clue, candidates) else {
+            return Ok(None);
+        };
+        let reply = self.provider.complete(&request)?;
+        Ok(parse_rank_reply(&reply.text, candidates.len()))
     }
 }
 
