@@ -663,6 +663,7 @@ class _KindIcon extends StatelessWidget {
       InAppNoticeKind.live => (Icons.sensors, KColors.live),
       InAppNoticeKind.update => (Icons.system_update_alt, KColors.accentSoft),
       InAppNoticeKind.remoteInput => (Icons.phonelink, KColors.accent),
+      InAppNoticeKind.twitchChat => (Icons.forum_outlined, KColors.live),
       InAppNoticeKind.availability => (
         Icons.cloud_off_outlined,
         KColors.statusWarning,

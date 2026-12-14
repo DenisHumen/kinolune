@@ -105,7 +105,8 @@ class HandoffController extends ChangeNotifier {
           SyncEventKind.music ||
           SyncEventKind.joinRequests ||
           SyncEventKind.uploads ||
-          SyncEventKind.uploadCancel:
+          SyncEventKind.uploadCancel ||
+          SyncEventKind.twitchWatch:
         break;
     }
   }
