@@ -81,6 +81,7 @@ import '../../twitch/twitch_models.dart';
 import '../../twitch/twitch_native.dart';
 import '../../twitch/twitch_service.dart';
 import '../../twitch/twitch_skip_chatting.dart';
+import '../../twitch/twitch_watch_remote.dart';
 import '../../widgets/error_boundary.dart';
 import 'channel/channel_links.dart' show ChannelLinksData, loadChannelPanels;
 import 'twitch_chat_links.dart';
@@ -461,6 +462,36 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
     if (isLive) _latency = TwitchLatencyController(clock: _services.clock);
     unawaited(_start());
     unawaited(_loadLinks());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _announceWatching();
+    });
+  }
+
+  /// TWI-038: a TV or a computer playing a live stream tells the family
+  /// (a phone then offers its chat); the latency follows the player.
+  void _announceWatching({Duration? latency}) {
+    final login = widget.target.login;
+    if (!isLive || login == null || login.isEmpty) return;
+    if (FormFactorScope.of(context) == FormFactor.phone) return;
+    final channel = _services.twitch.channelOf(login);
+    _services.twitchWatch.startWatching(
+      TwitchWatchState(
+        login: login,
+        userId: channel.userId,
+        displayName: channel.displayName,
+        title: widget.target.title,
+        latencyMs: latency?.inMilliseconds,
+      ),
+    );
+    _watching = true;
+  }
+
+  bool _watching = false;
+  ValueListenable<LiveStatus>? _watchStatus;
+
+  void _onWatchStatus() {
+    final latency = _watchStatus?.value.latency;
+    if (latency != null && _watching) _announceWatching(latency: latency);
   }
 
   /// TWI-037: the channel's panels (GQL, full builds) and the links of its
@@ -673,6 +704,10 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       unawaited(c.dispose());
     }
     _latency?.dispose();
+    _watchStatus?.removeListener(_onWatchStatus);
+    if (_watching) {
+      _services.twitchWatch.stopWatching(login: widget.target.login);
+    }
     _live?.close();
     _vod?.close();
     // The panel owns the chat controller; the feed is ours.
@@ -977,6 +1012,8 @@ class TwitchPlayerScreenState extends State<TwitchPlayerScreen>
       )..startPolling();
       c.lastSeek.addListener(() => _onSeekResult(c.lastSeek.value));
       latency.attach(engine: engine.state, status: c.status);
+      _watchStatus?.removeListener(_onWatchStatus);
+      _watchStatus = c.status..addListener(_onWatchStatus);
       _controller = c;
     }
     return engine;

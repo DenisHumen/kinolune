@@ -17,9 +17,11 @@ use pa_model::{MediaKey, MediaKind};
 use pa_secrets::MemoryStore;
 use pa_sync::input::{InputAction, InputField};
 use pa_sync::lan::service::{
-    InputRequest, RemoteInput, RemoteMusic, ServiceConfig, ServiceEvent, SyncLibrary, SyncService,
+    InputRequest, RemoteInput, RemoteMusic, RemoteTwitchWatch, ServiceConfig, ServiceEvent,
+    SyncLibrary, SyncService,
 };
 use pa_sync::music::MusicAction;
+use pa_sync::twitch_watch::TwitchWatchAction;
 use pa_sync::{Op, OpId, Replica, outbox};
 
 /// A library like the app's catalog: one database and a replica while
@@ -1189,6 +1191,98 @@ fn second_device_joins_a_device_alone_over_mdns() {
     });
     // A paired device offers nothing any more.
     assert!(tv.service.families_nearby().is_empty());
+}
+
+/// Waits up to 5 s for a `tw` event matching `ok` and returns it.
+fn twitch_event(
+    events: &Receiver<ServiceEvent>,
+    what: &str,
+    ok: impl Fn(&RemoteTwitchWatch) -> bool,
+) -> RemoteTwitchWatch {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match events.recv_timeout(left) {
+            Ok(ServiceEvent::TwitchWatch(w)) if ok(&w) => return w,
+            Ok(_) => {}
+            Err(_) => panic!("no {what}"),
+        }
+    }
+}
+
+#[test]
+fn twitch_watch_reaches_the_phone_sealed() {
+    // TWI-038: the TV tells the family which stream it plays; the phone
+    // gets the state (sealed on the wire), the end, and a link sent to it.
+    let tv = app("TV", DeviceClass::Tv, None);
+    let phone = app("Phone", DeviceClass::Mobile, None);
+    let state = r#"{"v":1,"login":"cozy_caster","title":"Late night","latencyMs":4200}"#;
+    assert!(
+        !tv.service
+            .twitch_watch_send(TwitchWatchAction::Watching, None, state)
+            .unwrap(),
+        "nobody to tell before pairing"
+    );
+    phone
+        .service
+        .join(&tv.service.invite().unwrap().qr)
+        .unwrap();
+    wait("tv running", Duration::from_secs(5), || {
+        tv.service.is_running()
+    });
+    introduce(&tv, &phone);
+    wait("phone links to the tv", Duration::from_secs(10), || {
+        phone.service.hub().as_deref() == Some(tv.service.device_id())
+    });
+    let tv_events = tv.service.subscribe();
+    let phone_events = phone.service.subscribe();
+
+    assert!(
+        tv.service
+            .twitch_watch_send(TwitchWatchAction::Watching, None, state)
+            .unwrap()
+    );
+    let got = twitch_event(&phone_events, "watching", |w| {
+        w.action == TwitchWatchAction::Watching
+    });
+    assert_eq!(got.device_id, tv.service.device_id());
+    assert_eq!(got.device_name.as_deref(), Some("TV"));
+    assert_eq!(got.state, state);
+
+    tv.service
+        .twitch_watch_send(TwitchWatchAction::Ended, None, state)
+        .unwrap();
+    twitch_event(&phone_events, "ended", |w| {
+        w.action == TwitchWatchAction::Ended
+    });
+
+    // A link for the phone; the TV never hears its own frames.
+    let link = r#"{"v":1,"url":"https://shop.example.com/cozy"}"#;
+    tv.service
+        .twitch_watch_send(
+            TwitchWatchAction::Link,
+            Some(phone.service.device_id()),
+            link,
+        )
+        .unwrap();
+    let got = twitch_event(&phone_events, "link", |w| {
+        w.action == TwitchWatchAction::Link
+    });
+    assert_eq!(got.state, link);
+    assert!(
+        tv_events
+            .try_iter()
+            .all(|e| !matches!(e, ServiceEvent::TwitchWatch(_))),
+        "the sender does not get its own frames"
+    );
+
+    // Too long a state is refused before it leaves.
+    let long = format!(r#"{{"v":1,"title":"{}"}}"#, "x".repeat(5000));
+    assert!(
+        tv.service
+            .twitch_watch_send(TwitchWatchAction::Watching, None, &long)
+            .is_err()
+    );
 }
 
 /// BUG-072: two lone devices with the same network source: the new one

@@ -313,6 +313,13 @@ Future<void> openChannelLink(BuildContext context, ChannelLink link) async {
   if (context.mounted) await showChannelLinkQr(context, link);
 }
 
+/// Sends a link to the family's phones (TWI-038); false: sync does not
+/// run. Set by the app; null hides «Отправить на телефон».
+typedef ChannelLinkToPhone = Future<bool> Function(String url);
+
+/// The app's [ChannelLinkToPhone].
+ChannelLinkToPhone? channelLinkToPhone;
+
 /// The QR dialog of [link] (TV, or nothing could open it).
 Future<void> showChannelLinkQr(BuildContext context, ChannelLink link) {
   final l = context.l10n;
@@ -343,6 +350,23 @@ Future<void> showChannelLinkQr(BuildContext context, ChannelLink link) {
           ),
         ),
         actions: [
+          if (channelLinkToPhone case final send?)
+            TextButton(
+              key: const ValueKey('twitch-link-to-phone'),
+              onPressed: () async {
+                final sent = await send(url);
+                if (!context.mounted) return;
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      sent ? l.twitchLinkSentToPhone : l.twitchLinkNotSent,
+                    ),
+                  ),
+                );
+                if (sent) Navigator.of(context).pop();
+              },
+              child: Text(l.twitchLinkSendToPhone),
+            ),
           TextButton(
             onPressed: () => copyLink(context, url),
             child: Text(l.twitchCopyLink),
