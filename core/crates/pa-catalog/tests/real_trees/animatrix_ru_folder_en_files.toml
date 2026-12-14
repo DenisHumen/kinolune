@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MPL-2.0
+# «Аниматрица»: папка по-русски, файлы по-английски с S01Exx. На TMDB есть
+# и фильм-антология (movie 55931), и сериал из тех же девяти частей
+# (tv 313038, S1 — 9 серий). Файлы названы сериями, сериал на TMDB есть и
+# совпадает по числу серий — ожидается он.
+title = "Аниматрица: русская папка, английские файлы S01Exx"
+source = "docs/research/10 §4"
+files = [
+  "Аниматрица/The Animatrix S01E{01..09}.mkv",
+]
+
+[[tmdb.tv]]
+id = 313038
+name = "Аниматрица"
+original = "The Animatrix"
+year = 2003
+seasons = { 1 = 9 }
+
+[[tmdb.movie]]
+id = 55931
+title = "Аниматрица"
+original = "The Animatrix"
+year = 2003
+imdb = "tt0328832"
+
+[[expect]]
+work = "tv:313038"
+seasons = { 1 = "1-9" }

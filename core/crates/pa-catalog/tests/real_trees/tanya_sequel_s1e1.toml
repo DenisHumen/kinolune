@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# «Военная хроника маленькой девочки 2»: папка без season, в именах файлов
+# сиквел-номер и s1eN. Сезон — 2 (сиквел-номер, META-032). TMDB 69346:
+# S0 29, S1 12, S2 12.
+title = "Военная хроника 2: сиквел-номер и s1e1"
+source = "docs/research/10 §4"
+anime = true
+files = [
+  "Военная хроника маленькой девочки 2/Военная хроника маленькой девочки 2 s1e{1..12}.mp4",
+]
+
+[[tmdb.tv]]
+id = 69346
+name = "Военная хроника маленькой девочки"
+original = "幼女戦記"
+year = 2017
+aka = ["Saga of Tanya the Evil", "Youjo Senki"]
+seasons = { 0 = 29, 1 = 12, 2 = 12 }
+
+[[expect]]
+work = "tv:69346"
+seasons = { 2 = "1-12" }
