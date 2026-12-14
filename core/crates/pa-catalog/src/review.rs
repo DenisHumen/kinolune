@@ -292,9 +292,14 @@ fn load_item(conn: &Connection, work: i64) -> Result<Option<ReviewItem>, Error> 
                                 AND m.state = 'auto_review'),
                         (SELECT max(m.confidence) FROM matches m WHERE m.work_id = w.id
                                 AND m.state = 'auto_review'),
+                        -- BUG-075: a season the scan and the renumbering
+                        -- read differently is the reason to show first.
                         (SELECT m.explanation_json FROM matches m WHERE m.work_id = w.id
                                 AND m.state = 'auto_review' AND m.explanation_json IS NOT NULL
-                                ORDER BY m.id LIMIT 1),
+                                ORDER BY json_valid(m.explanation_json)
+                                    AND json_extract(m.explanation_json,
+                                                     '$.signals.scan_season') IS NOT NULL DESC,
+                                    m.id LIMIT 1),
                         (SELECT count(DISTINCT m.file_id) FROM matches m
                                 JOIN files f ON f.id = m.file_id
                                 WHERE m.work_id = w.id AND m.state <> 'rejected'

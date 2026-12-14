@@ -50,8 +50,11 @@ struct RootView: View {
         .onChange(of: router.selection) { old, _ in
             if old == .settings { lockSettings { profiles.lockSettings() } }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase) { old, phase in
             if phase == .background { lockSettings { profiles.enteredBackground() } }
+            // BUG-100: back in the app, the rows and counts are read again
+            // (files may have come and gone meanwhile).
+            if phase == .active, old == .background { Task { await browse.load() } }
         }
     }
 

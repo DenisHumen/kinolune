@@ -99,6 +99,6 @@ Settings → Metadata:
 - **Metadata language** — "Same as the interface", Russian or English. Titles and descriptions update after the next scan.
 - **TMDB API key** — GitHub builds already include a key. You need your own only if you built the app yourself or want your own quota.
 - **Update the anime database** — check GitHub once a day for a new anime database (on). "Anime database" shows the version and a "Check now" button.
-- **Recognise anime by its frames** — **off by default**. When on, up to 10 frames of an anime episode that was not recognised by name are sent to trace.moe. No file name or other data is sent.
+- **Recognise anime by its frames** — **on by default**. For anime not recognised by name (and for a show or film that looks like anime), up to 10 frames of an episode are sent to trace.moe. No file name or other data is sent. Before the first upload a one-time notice appears on the home screen: frames are sent only after «Got it», «Turn off» turns frame recognition off. A title recognised this way says «Recognised by its frames (trace.moe)» on its page.
 
 Recognition progress is shown in Settings → Library & sources: "Recognition in progress", "Waiting for recognition: N" or "Everything is recognised". If a service asks to wait (rate limit), Kinolune says so and carries on by itself.
