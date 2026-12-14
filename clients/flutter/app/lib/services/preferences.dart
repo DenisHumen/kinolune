@@ -180,6 +180,7 @@ abstract class Preferences {
   static const aiEndpoint = 'metadata_ai_endpoint';
   static const aiModel = 'metadata_ai_model';
   static const aiShareNames = 'metadata_ai_share_names';
+
   /// 'seen' once the user was told that frames go to trace.moe (META-042:
   /// the one-time home notice, or any change of the switch); absent = not
   /// yet, and no frame is sent. A stored 'true' of [animeFrameSearch] (an
