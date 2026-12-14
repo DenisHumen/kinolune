@@ -1992,6 +1992,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreTwitchVideo dco_decode_core_twitch_video(dynamic raw);
 
   @protected
+  CoreTwitchWatchAction dco_decode_core_twitch_watch_action(dynamic raw);
+
+  @protected
   CoreTxtEntry dco_decode_core_txt_entry(dynamic raw);
 
   @protected
@@ -5026,6 +5029,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CoreTwitchVideo sse_decode_core_twitch_video(SseDeserializer deserializer);
+
+  @protected
+  CoreTwitchWatchAction sse_decode_core_twitch_watch_action(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreTxtEntry sse_decode_core_txt_entry(SseDeserializer deserializer);
@@ -9071,6 +9079,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_core_twitch_video(
     CoreTwitchVideo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_core_twitch_watch_action(
+    CoreTwitchWatchAction self,
     SseSerializer serializer,
   );
 
