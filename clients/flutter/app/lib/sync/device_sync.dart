@@ -9,7 +9,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, immutable;
 import 'package:pa_core/pa_core.dart';
 
 export 'package:pa_core/pa_core.dart' show CoreDeviceClass;
@@ -236,6 +236,48 @@ enum SyncEventKind {
   /// Another device asks this one to cancel uploads (LIB-028,
   /// [SyncEvent.payload]: a JSON array of upload ids).
   uploadCancel,
+
+  /// A Twitch stream on another device of the family (TWI-038,
+  /// [SyncEvent.twitch]).
+  twitchWatch,
+}
+
+/// What a watched-stream frame says (TWI-038).
+enum TwitchWatchAction {
+  /// The device plays the live stream in the state (resent every 10 s).
+  watching,
+
+  /// The device stopped playing a live stream.
+  ended,
+
+  /// A link to open on the phone ([TwitchWatchFrame.state] `url`).
+  link,
+
+  /// The phone posted a chat message to this device's stream: the
+  /// «Отправлено» bubble here too ([TwitchWatchFrame.state] `text`).
+  sent,
+}
+
+/// A Twitch stream another device of the family plays (TWI-038).
+@immutable
+class TwitchWatchFrame {
+  const TwitchWatchFrame({
+    required this.action,
+    required this.deviceId,
+    this.deviceName,
+    required this.state,
+  });
+
+  final TwitchWatchAction action;
+  final String deviceId;
+  final String? deviceName;
+
+  /// The sender app's state JSON: `login`, `userId`, `displayName`,
+  /// `title`, `latencyMs`, `profile`; for a link, `url`.
+  final String state;
+
+  @override
+  String toString() => 'TwitchWatchFrame(${action.name}, from $deviceId)';
 }
 
 /// What a text field is for (UI-027): the phone picks its keyboard by it.
@@ -333,6 +375,7 @@ class SyncEvent {
     this.itemId,
     this.input,
     this.music,
+    this.twitch,
   });
 
   final SyncEventKind kind;
@@ -348,6 +391,9 @@ class SyncEvent {
 
   /// [SyncEventKind.music]: the frame.
   final MusicHandoffFrame? music;
+
+  /// [SyncEventKind.twitchWatch]: the frame.
+  final TwitchWatchFrame? twitch;
 }
 
 /// Player state in a heartbeat (SYNC-003).
@@ -666,6 +712,16 @@ abstract class DeviceSync {
     String? queue,
     String? session,
   });
+
+  /// Tells the family which Twitch stream this device plays (TWI-038):
+  /// [state] is the app's JSON (sealed with the family key on the way);
+  /// [to] one device or, null, all. Resend [TwitchWatchAction.watching]
+  /// every 10 s while it plays. False while sync does not run.
+  Future<bool> sendTwitchWatch(
+    TwitchWatchAction action, {
+    required String state,
+    String? to,
+  });
 }
 
 /// No sync (the v0 library fallback has no Rust core).
@@ -770,6 +826,12 @@ class NoDeviceSync implements DeviceSync {
     String? queue,
     String? session,
   }) async => null;
+  @override
+  Future<bool> sendTwitchWatch(
+    TwitchWatchAction action, {
+    required String state,
+    String? to,
+  }) async => false;
 }
 
 /// [DeviceSync] on the Rust core.
@@ -824,6 +886,7 @@ class CoreDeviceSync implements DeviceSync {
       CoreSyncEventKind.joinRequests => SyncEventKind.joinRequests,
       CoreSyncEventKind.uploads => SyncEventKind.uploads,
       CoreSyncEventKind.uploadCancel => SyncEventKind.uploadCancel,
+      CoreSyncEventKind.twitchWatch => SyncEventKind.twitchWatch,
     },
     deviceId: e.deviceId,
     name: e.name,
@@ -865,7 +928,32 @@ class CoreDeviceSync implements DeviceSync {
             queue: e.payload,
           )
         : null,
+    twitch: e.kind == CoreSyncEventKind.twitchWatch
+        ? _twitch(e.message, e.deviceId, e.name, e.payload)
+        : null,
   );
+
+  static TwitchWatchFrame? _twitch(
+    String? message,
+    String? deviceId,
+    String? name,
+    String? state,
+  ) {
+    final action = switch (message) {
+      'watching' => TwitchWatchAction.watching,
+      'ended' => TwitchWatchAction.ended,
+      'link' => TwitchWatchAction.link,
+      'sent' => TwitchWatchAction.sent,
+      _ => null,
+    };
+    if (action == null || state == null || deviceId == null) return null;
+    return TwitchWatchFrame(
+      action: action,
+      deviceId: deviceId,
+      deviceName: name,
+      state: state,
+    );
+  }
 
   static SyncDevice _device(CoreSyncDevice d) => SyncDevice(
     id: d.deviceId,
@@ -1196,6 +1284,24 @@ class CoreDeviceSync implements DeviceSync {
     String? queue,
     String? session,
   }) => _call(() => _core.musicSend(to: to, queue: queue, session: session));
+
+  @override
+  Future<bool> sendTwitchWatch(
+    TwitchWatchAction action, {
+    required String state,
+    String? to,
+  }) => _call(
+    () => _core.twitchWatchSend(
+      action: switch (action) {
+        TwitchWatchAction.watching => CoreTwitchWatchAction.watching,
+        TwitchWatchAction.ended => CoreTwitchWatchAction.ended,
+        TwitchWatchAction.link => CoreTwitchWatchAction.link,
+        TwitchWatchAction.sent => CoreTwitchWatchAction.sent,
+      },
+      to: to,
+      state: state,
+    ),
+  );
 
   Future<void> dispose() async {
     await _sub?.cancel();
