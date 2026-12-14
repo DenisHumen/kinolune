@@ -227,9 +227,8 @@ void main() {
       expect(live.shown, isEmpty);
       // Without one: nothing shown, no permission.
       expect(
-        await LocalNotifier.banners(
-          InAppNotices(),
-        ).prepare(InAppNoticeKind.remoteInput),
+        await LocalNotifier.banners(InAppNotices())
+            .prepare(InAppNoticeKind.remoteInput),
         isFalse,
       );
     });
@@ -287,11 +286,8 @@ void main() {
     test('the phone\'s "type on the TV" goes through the Notifier', () async {
       final sync = FakeDeviceSync.demo();
       final rec = _Recorder();
-      final phone = PhoneRemoteInput(
-        sync: sync,
-        notifier: rec,
-        l10n: () => en,
-      )..start();
+      final phone = PhoneRemoteInput(sync: sync, notifier: rec, l10n: () => en)
+        ..start();
       phone.foreground = false;
       sync.receiveInput(
         const RemoteInputFrame(
@@ -398,9 +394,8 @@ void main() {
     expect(offenders, isEmpty, reason: 'notify through Notifier (SUB-005)');
 
     // The Android background check (TWI-009) too.
-    final bg = File(
-      'lib/twitch/live_notifications_platform.dart',
-    ).readAsStringSync();
+    final bg = File('lib/twitch/live_notifications_platform.dart')
+        .readAsStringSync();
     final check = bg.substring(
       bg.indexOf('Future<bool> runBackgroundLiveCheck('),
     );
