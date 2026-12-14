@@ -473,6 +473,7 @@ fn offline(tree: &Tree) -> Vec<OfflineEntry> {
         .collect()
 }
 
+#[allow(clippy::needless_update)]
 fn providers(tree: &Arc<Tree>) -> MetadataProviders {
     let transport: Arc<dyn HttpTransport> = Arc::new(Fake(tree.clone()));
     let cache = Arc::new(MemoryCache::default());
@@ -504,6 +505,8 @@ fn providers(tree: &Arc<Tree>) -> MetadataProviders {
         anime_mappings: Some(Arc::new(index)),
         anime_titles: (!tree.offline.is_empty()).then(|| Arc::new(AnimeTitles::new(offline(tree)))),
         extra: Default::default(),
+        // Fields added later (e.g. META-020's `ai`) stay at their defaults.
+        ..Default::default()
     }
 }
 
