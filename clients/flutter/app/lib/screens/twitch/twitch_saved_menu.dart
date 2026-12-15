@@ -133,26 +133,23 @@ Future<void> showSavedFileMenu(
     case TwitchSavedMenuAction.export:
       await exportForTwitchDownloader(context, file);
     case TwitchSavedMenuAction.delete:
+      // The row goes with the file: keep what outlives its context.
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final archive = Services.read(context).twitchArchive;
       final ok = await confirmDestructive(
         context,
         title: l.twitchArchiveDeleteTitle(file.title),
         message: l.twitchArchiveDeleteMessage,
         confirmLabel: l.twitchArchiveDelete,
       );
-      if (!ok || !context.mounted) return;
-      final archive = Services.read(context).twitchArchive;
+      if (!ok) return;
       try {
         await archive?.delete(file.assetId);
-        if (context.mounted) {
-          ScaffoldMessenger.maybeOf(context)
-              ?.showSnackBar(SnackBar(content: Text(l.twitchArchiveDeleted)));
-        }
+        messenger?.showSnackBar(SnackBar(content: Text(l.twitchArchiveDeleted)));
       } catch (e) {
-        if (context.mounted) {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(content: Text(l.twitchArchiveDeleteError('$e'))),
-          );
-        }
+        messenger?.showSnackBar(
+          SnackBar(content: Text(l.twitchArchiveDeleteError('$e'))),
+        );
       }
   }
 }
