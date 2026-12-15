@@ -504,11 +504,50 @@ CATALOG_AUTO = "🤖"
 CATALOG_OPEN = ("⬜", "❌")
 
 
-def bar(done: int, total: int, width: int = 20) -> str:
-    """`▓▓▓░░░ 45% (90/200)`."""
+def bar(done: int, total: int, width: int = 20, pending: int = 0) -> str:
+    """`▓▓▓▒░░ 45% (90/200)`: ▓ merged, ▒ done in an open PR not merged yet
+    (REPO-020), ░ open; the second percentage counts the unmerged ones."""
     pct = 0 if total == 0 else round(100 * done / total)
     filled = 0 if total == 0 else round(width * done / total)
-    return f"{'▓' * filled}{'░' * (width - filled)} {pct}% ({done}/{total})"
+    wait = 0 if total == 0 else min(width - filled, round(width * pending / total))
+    text = f"{'▓' * filled}{'▒' * wait}{'░' * (width - filled - wait)} {pct}% ({done}/{total})"
+    if pending:
+        text += f" + {round(100 * pending / total)}% не слито ({pending})"
+    return text
+
+
+#: REPO-020: tasks ticked in open PRs (done, not merged yet); filled by
+#: `progress --pending`.
+PENDING: set[str] = set()
+
+
+def pending_ids(repo: str | None = None) -> set[str]:
+    """IDs whose task file sits in docs/tasks/done/ on the head of an open PR
+    but not on main: the work is done, the merge is not."""
+    try:
+        prs = json.loads(subprocess.run(
+            ["gh", "pr", "list", "--state", "open", "--limit", "300", "--json",
+             "number,title,headRefName"], capture_output=True, text=True, check=True,
+            timeout=60).stdout or "[]")
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return set()
+    out: set[str] = set()
+    for pr in prs:
+        ids = PR_ID_RE.findall(str(pr.get("title", "")))
+        if not ids:
+            continue
+        ref = f"refs/pull/{pr['number']}/head"
+        try:
+            subprocess.run(["git", "fetch", "-q", "origin", f"{ref}:refs/remotes/pr/{pr['number']}"],
+                           capture_output=True, check=True, timeout=60)
+            names = subprocess.run(
+                ["git", "ls-tree", "-r", "--name-only", f"refs/remotes/pr/{pr['number']}",
+                 "docs/tasks/done"], capture_output=True, text=True, check=True, timeout=60).stdout
+        except (subprocess.SubprocessError, OSError):
+            continue
+        done_there = {Path(n).stem for n in names.split()}
+        out.update(i for i in ids if i in done_there)
+    return out
 
 
 def catalog_counts(text: str) -> tuple[int, int, int, dict[str, tuple[int, int]]]:
@@ -640,7 +679,9 @@ def tree_lines(
     rows: list[tuple[str, str, str]] = []  # (prefix + label, bar, note)
 
     def node(prefix: str, label: str, group: list[Task], note: str = "", width: int = 16) -> None:
-        rows.append((prefix + label, bar(sum(t.done for t in group), len(group), width), note))
+        rows.append((prefix + label, bar(
+            sum(t.done for t in group), len(group), width,
+            sum(1 for t in group if not t.done and t.id in PENDING)), note))
 
     def milestones(group: list[Task]) -> str:
         ms = sorted({t.milestone for t in group if t.milestone is not None})
@@ -734,6 +775,8 @@ def cmd_progress(args: argparse.Namespace) -> int:
         return 1
     path = Path(args.catalog)
     catalog = catalog_counts(path.read_text(encoding="utf-8")) if path.exists() else None
+    if getattr(args, "pending", False):
+        PENDING.update(pending_ids())
     history = done_ids_by_day(Path(args.file).resolve(), args.window)
     eta = forecast(tasks, history)
     for line in tree_lines(
@@ -836,6 +879,8 @@ def main(argv: list[str] | None = None) -> int:
     p_prog.add_argument("--short", action="store_true", help="only the main bars")
     p_prog.add_argument("--deep", action="store_true", help="also every workstream of a theme")
     p_prog.add_argument("--window", type=int, default=3, help="days of history for the forecast")
+    p_prog.add_argument("--pending", action="store_true",
+                        help="also ▒ tasks done in open PRs, not merged yet (REPO-020; needs gh)")
     p_prog.set_defaults(func=cmd_progress)
 
     p_page = sub.add_parser(
