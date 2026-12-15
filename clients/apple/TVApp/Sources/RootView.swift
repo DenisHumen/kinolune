@@ -37,6 +37,7 @@ struct RootView: View {
         .environmentObject(router)
         .environmentObject(library)
         .environmentObject(browse)
+        .modifier(ViewSettingsScope(settings: browse.settings))
         .environmentObject(profiles)
         .task { await library.start() }
         .task {

@@ -90,7 +90,7 @@ final class TVAppUITests: XCTestCase {
         // the remote scrolls the list down to it.
         let clear = app.buttons["settings-clear-cache"]
         XCTAssertTrue(app.buttons["settings-profile"].waitForExistence(timeout: 10))
-        for _ in 0 ..< 20 where !clear.hasFocus {
+        for _ in 0 ..< 24 where !clear.hasFocus {
             remote.press(.down)
         }
         XCTAssertTrue(clear.waitForExistence(timeout: 10))
@@ -317,6 +317,69 @@ final class TVAppUITests: XCTestCase {
         }
     }
 
+    // TV-020: a watched poster is dimmed, in full colour with the focus and
+    // with the setting off; «Watched at the End» moves it behind the rest.
+    func testWatchedCardsAreDimmedAndListedLast() {
+        let app = launch()
+        XCTAssertTrue(app.staticTexts["screen-home"].waitForExistence(timeout: 20))
+        let remote = XCUIRemote.shared
+        remote.press(.up)
+        remote.press(.up)
+        remote.press(.right)
+        XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
+        let watched = app.buttons["card-m2"]
+        XCTAssertTrue(watched.waitForExistence(timeout: 5))
+        XCTAssertEqual(watched.label, "Sample Movie 2, Watched")
+        XCTAssertEqual(app.buttons["card-m1"].label, "Sample Movie 1")
+        settle()
+        let dimmed = brightness(of: watched)
+        attachScreenshot("movies-watched-dimmed")
+
+        remote.press(.down)
+        XCTAssertTrue(moveLeft(to: app.buttons["card-m1"]))
+        remote.press(.right)
+        waitForFocus(watched)
+        settle()
+        let focused = brightness(of: watched)
+        XCTAssertGreaterThan(focused, dimmed * 1.15, "full colour with the focus")
+        attachScreenshot("movies-watched-focused")
+
+        // Settings → Appearance: no dimming, watched last.
+        remote.press(.up)
+        for _ in 0 ..< 4 where !app.tabBars.buttons["Movies"].hasFocus { remote.press(.up) }
+        for _ in 0 ..< tabs.count - 2 { remote.press(.right) }
+        toggle("settings-dim-watched", in: app)
+        toggle("settings-watched-last", in: app)
+        attachScreenshot("settings-appearance")
+        for _ in 0 ..< 20 where !app.tabBars.buttons["Settings"].hasFocus { remote.press(.up) }
+        for _ in 0 ..< tabs.count - 2 { remote.press(.left) }
+        XCTAssertTrue(app.staticTexts["screen-movies"].waitForExistence(timeout: 10))
+
+        // m2 is gone from the second place: m1, m3, m4…
+        let first = app.buttons["card-m1"].frame
+        XCTAssertEqual(app.buttons["card-m3"].frame.minY, first.minY, accuracy: 2)
+        XCTAssertLessThan(app.buttons["card-m3"].frame.minX, first.maxX + first.width)
+        remote.press(.down)
+        for _ in 0 ..< 2 { remote.press(.down) }
+        XCTAssertTrue(watched.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(watched.frame.minY, app.buttons["card-m8"].frame.minY)
+        settle()
+        if !watched.hasFocus {
+            XCTAssertGreaterThan(brightness(of: watched), dimmed * 1.15, "not dimmed with the setting off")
+        }
+        attachScreenshot("movies-watched-last")
+    }
+
+    // TV-020: the watched episode of a season is dimmed too.
+    func testWatchedEpisodeSaysSo() {
+        let app = launch()
+        openShow(1, in: app)
+        XCTAssertTrue(app.buttons["card-e111"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["card-e111"].label.hasSuffix(", Watched"), app.buttons["card-e111"].label)
+        XCTAssertFalse(app.buttons["card-e112"].label.contains("Watched"))
+        attachScreenshot("detail-show-watched-episode")
+    }
+
     // TV-007: an empty library says so on Home instead of showing empty rows.
     func testEmptyLibraryHome() {
         let app = launch(["-fixture-library-empty"])
@@ -345,6 +408,34 @@ final class TVAppUITests: XCTestCase {
     private func waitForFocus(_ element: XCUIElement, timeout: TimeInterval = 5) {
         expectation(for: NSPredicate(format: "hasFocus == true"), evaluatedWith: element)
         waitForExpectations(timeout: timeout)
+    }
+
+    /// Focus and dim animations are over.
+    private func settle() { Thread.sleep(forTimeInterval: 1) }
+
+    /// Down the Settings list to a switch, and Select on it.
+    private func toggle(_ id: String, in app: XCUIApplication) {
+        let row = app.descendants(matching: .any)[id]
+        for _ in 0 ..< 24 where !(row.exists && row.hasFocus) { XCUIRemote.shared.press(.down) }
+        XCTAssertTrue(row.hasFocus, id)
+        XCUIRemote.shared.press(.select)
+        settle()
+    }
+
+    /// Mean brightness (0…1) of the middle of an element on the screen.
+    private func brightness(of element: XCUIElement) -> Double {
+        guard let image = element.screenshot().image.cgImage else { return 0 }
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let middle = CGRect(x: w * 0.25, y: h * 0.2, width: w * 0.5, height: h * 0.5)
+        guard let crop = image.cropping(to: middle) else { return 0 }
+        var px = [UInt8](repeating: 0, count: 4)
+        let context = CGContext(
+            data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        context?.interpolationQuality = .high
+        context?.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Double(Int(px[0]) + Int(px[1]) + Int(px[2])) / (3 * 255)
     }
 
     /// Presses left until `element` has the focus (at most a row of six).

@@ -92,8 +92,11 @@ final class BrowseTests: XCTestCase {
         let path = dir.appendingPathComponent(CoreLibrary.databaseFileName).path
         let library = try CoreLibrary(path: path)
         XCTAssertTrue(try library.home(rowLimit: 20).isEmpty)
-        XCTAssertEqual(try library.movies(), [])
-        XCTAssertEqual(try library.shows(), [])
+        XCTAssertEqual(try library.movies(watchedLast: true), [])
+        XCTAssertEqual(try library.shows(watchedLast: false), [])
+        XCTAssertEqual(try library.familySettings().count, 0)
+        // No family on this device: the change stays here.
+        XCTAssertFalse(try library.recordSetting(ViewSettings.dimWatchedKey, "false"))
         XCTAssertNil(try library.item(id: "m1"))
         XCTAssertThrowsError(try library.item(id: "not-an-id"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
@@ -177,8 +180,10 @@ private final class ShrinkingLibrary: LibraryBrowsing, @unchecked Sendable {
         return home
     }
 
-    func movies() throws -> [TVItem] { keep(try base.movies()) }
-    func shows() throws -> [TVItem] { keep(try base.shows()) }
+    func movies(watchedLast: Bool) throws -> [TVItem] { keep(try base.movies(watchedLast: watchedLast)) }
+    func shows(watchedLast: Bool) throws -> [TVItem] { keep(try base.shows(watchedLast: watchedLast)) }
+    func familySettings() throws -> [String: String?] { try base.familySettings() }
+    func recordSetting(_ key: String, _ text: String?) throws -> Bool { try base.recordSetting(key, text) }
     func episodes(showID: String) throws -> [TVItem] { keep(try base.episodes(showID: showID)) }
 
     func item(id: String) throws -> TVItem? {

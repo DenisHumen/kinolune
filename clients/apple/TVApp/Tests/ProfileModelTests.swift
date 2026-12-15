@@ -221,10 +221,10 @@ final class ProfileModelTests: XCTestCase {
     func testTheFixtureLibraryFollowsTheKidProfile() throws {
         let profiles = FixtureProfiles.household()
         let library = FixtureLibrary(profiles: profiles)
-        XCTAssertEqual(try library.movies().count, FixtureLibrary.movieList.count)
+        XCTAssertEqual(try library.movies(watchedLast: false).count, FixtureLibrary.movieList.count)
         _ = try profiles.switchProfile(id: FixtureProfiles.kidID, pin: nil, parentToken: nil)
-        XCTAssertEqual(try library.movies().count, FixtureLibrary.kidMovieCount)
-        XCTAssertEqual(try library.shows().count, FixtureLibrary.kidShowCount)
+        XCTAssertEqual(try library.movies(watchedLast: false).count, FixtureLibrary.kidMovieCount)
+        XCTAssertEqual(try library.shows(watchedLast: false).count, FixtureLibrary.kidShowCount)
         XCTAssertNil(try library.item(id: "m14"))
         XCTAssertNotNil(try library.item(id: "m1"))
         XCTAssertEqual(profiles.status().sources, [])
