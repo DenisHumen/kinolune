@@ -1499,7 +1499,10 @@ mod tests {
             Some(2)
         );
         // A letter no entry has means nothing.
-        assert_eq!(railgun.entry_suffixed("Некий научный Рейлган X", &work), None);
+        assert_eq!(
+            railgun.entry_suffixed("Некий научный Рейлган X", &work),
+            None
+        );
         // Another work's title with a letter is not this series.
         assert_eq!(railgun.entry_suffixed("Жилой комплекс С", &work), None);
         let kai = Series {
