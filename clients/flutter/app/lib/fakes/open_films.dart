@@ -181,7 +181,8 @@ openFilmItems(DateTime t0) {
     addedAt: t0.subtract(const Duration(hours: 3)),
   );
   final episodes = [
-    for (final (i, (title, year, seconds, overview)) in openShowEpisodes.indexed)
+    for (final (i, (title, year, seconds, overview))
+        in openShowEpisodes.indexed)
       LibraryItem(
         id: '$openShowId-s1e${i + 1}',
         kind: ItemKind.episode,

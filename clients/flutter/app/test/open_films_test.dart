@@ -23,7 +23,11 @@ void main() {
     ];
     expect(urls, hasLength(openFilms.length * 2 + 2 + 3));
     for (final u in urls) {
-      expect(File(u.substring(kAssetArtScheme.length)).existsSync(), isTrue, reason: u);
+      expect(
+        File(u.substring(kAssetArtScheme.length)).existsSync(),
+        isTrue,
+        reason: u,
+      );
     }
     expect(d.progress.first.itemId, 'movie-sintel');
   });
@@ -45,10 +49,9 @@ void main() {
     final lib = FakeLibrary.demo(openFilms: true);
     final d = await lib.details('movie-sintel');
     expect(d.ratings, isEmpty);
-    expect(
-      d.credits.where((c) => c.job == 'Director').map((c) => c.name),
-      ['Colin Levy'],
-    );
+    expect(d.credits.where((c) => c.job == 'Director').map((c) => c.name), [
+      'Colin Levy',
+    ]);
     final ep = await lib.details('$openShowId-s1e1');
     expect(ep.tech, isNotNull);
     expect(

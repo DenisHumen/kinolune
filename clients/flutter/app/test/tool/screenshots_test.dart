@@ -29,11 +29,20 @@ typedef _Setup = Future<void> Function(
 );
 
 class _Shot {
-  const _Shot(this.name, this.section, [this.setup, this.empty = false]);
+  const _Shot(
+    this.name,
+    this.section, [
+    this.setup,
+    this.empty = false,
+    this.openFilms = true,
+  ]);
   final String name;
   final Section section;
   final _Setup? setup;
   final bool empty;
+
+  /// DOC-015: the demo library with the open films (their real posters).
+  final bool openFilms;
 }
 
 Future<void> _tapText(WidgetTester tester, String text) async {
@@ -136,11 +145,7 @@ final _desktopShots = <_Shot>[
     );
     await settle(t, 6);
   }),
-  _Shot(
-    'movie-detail',
-    Section.movies,
-    (t, _) => _tapText(t, 'Sintel'),
-  ),
+  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Sintel')),
   // UI-009: the sections below the hero of the Detail screen.
   _Shot('movie-detail-sections', Section.movies, (t, _) async {
     await _tapText(t, 'Harbor Lights');
@@ -155,7 +160,7 @@ final _desktopShots = <_Shot>[
           .first,
     );
     await settle(t, 4);
-  }),
+  }, false, false),
   _Shot('shows', Section.shows),
   _Shot('show-detail', Section.shows, (t, _) => _tapText(t, 'Caminandes')),
   // UI-010: AniDB episode order and Hide Spoilers on an anime-like show.
@@ -300,7 +305,7 @@ final _phoneShots = <_Shot>[
     );
     await settle(t, 6);
   }),
-  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Harbor Lights')),
+  _Shot('movie-detail', Section.movies, (t, _) => _tapText(t, 'Spring')),
   _Shot('show-detail', Section.shows, (t, s) async {
     await s.setHideSpoilers(true);
     await _tapText(t, 'Moonlit Bureau');
@@ -344,7 +349,7 @@ void main() {
         final services = await demoServices(
           empty: shot.empty,
           // DOC-015: the open films with real posters.
-          library: shot.empty
+          library: shot.empty || !shot.openFilms
               ? null
               : FakeLibrary.demo(scanStepDelay: Duration.zero, openFilms: true),
           discovery: shot.empty ? demoDiscovery : const NoSourceDiscovery(),
