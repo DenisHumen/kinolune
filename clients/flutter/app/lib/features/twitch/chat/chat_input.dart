@@ -295,7 +295,7 @@ class TwitchChatInputState extends State<TwitchChatInput> {
             key: const ValueKey('twitch-chat-input-notice'),
             style: small.copyWith(
               color: _error != null
-                  ? Theme.of(context).colorScheme.error
+                  ? KColors.statusWarning
                   : style.secondary,
             ),
           ),

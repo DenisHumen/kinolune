@@ -686,8 +686,8 @@ class _StatusChip extends StatelessWidget {
     final theme = Theme.of(context);
     final (text, color) = switch (state) {
       _Online.online => (l.sourcesStatusOnline, KColors.statusOk),
-      _Online.offline => (l.sourcesStatusOffline, theme.colorScheme.error),
-      _Online.noAccess => (l.sourcesStatusNoAccess, theme.colorScheme.error),
+      _Online.offline => (l.sourcesStatusOffline, KColors.statusProblem),
+      _Online.noAccess => (l.sourcesStatusNoAccess, KColors.statusProblem),
       _Online.unknown => (l.sourcesStatusUnknown, KColors.textTertiary),
       _Online.checking => (l.sourcesStatusChecking, KColors.textSecondary),
       _Online.scanning => (l.settingsScanning, theme.colorScheme.primary),

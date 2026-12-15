@@ -18,6 +18,7 @@ import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/kinolune_plus.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/calm_error.dart';
 
 /// The status line of [s].
 String remoteAccessStatusText(AppLocalizations l, RemoteAccessState s) {
@@ -247,10 +248,10 @@ class _ServerRemoteSectionState extends State<ServerRemoteSection> {
         if (_error case final e?)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
+            child: CalmErrorText(
               e,
-              key: const ValueKey('server-remote-error'),
-              style: TextStyle(color: theme.colorScheme.error),
+              textKey: const ValueKey('server-remote-error'),
+              style: theme.textTheme.bodyMedium,
             ),
           ),
       ],

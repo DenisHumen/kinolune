@@ -18,6 +18,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
+import '../widgets/calm_error.dart';
 
 /// `+ 12`, `− 28`, `+ 0`.
 String signedOffset(int n) => n < 0 ? '− ${-n}' : '+ $n';
@@ -291,12 +292,10 @@ class _FolderRulesSectionState extends State<FolderRulesSection> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
+              child: CalmErrorText(
                 _error!,
-                key: const ValueKey('folder-error'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
+                textKey: const ValueKey('folder-error'),
+                style: theme.textTheme.bodySmall,
               ),
             ),
         ],

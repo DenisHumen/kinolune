@@ -22,6 +22,7 @@ import '../sources/source_address.dart';
 import '../sources/source_manager.dart';
 import '../sources/source_text.dart';
 import '../widgets/k_overlays.dart';
+import '../theme/kinolune_theme.dart';
 
 /// A plain sentence with the next step for an error of the SMB setup.
 String sourcesSmbErrorText(
@@ -69,13 +70,13 @@ class _ErrorBox extends StatelessWidget {
       key: const ValueKey('smb-error'),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: theme.colorScheme.errorContainer.withValues(alpha: .35),
+        color: KColors.statusProblem.withValues(alpha: .10),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.error_outline, color: theme.colorScheme.error),
+          Icon(Icons.error_outline_rounded, color: KColors.statusProblem),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

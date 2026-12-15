@@ -30,6 +30,7 @@ import '../widgets/focusable.dart';
 import '../widgets/qr_code.dart';
 import '../widgets/stable_semantics_slot.dart';
 import 'qr_scan_screen.dart';
+import '../widgets/calm_error.dart';
 
 /// `123456` as `123 456`.
 String _spaced(String code) =>
@@ -581,12 +582,10 @@ class _SendSetupScreenState extends State<SendSetupScreen> {
                       body,
                       if (_error case final error?) ...[
                         const SizedBox(height: 12),
-                        Text(
+                        CalmErrorText(
                           error,
-                          key: const ValueKey('send-setup-error'),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.error,
-                          ),
+                          textKey: const ValueKey('send-setup-error'),
+                          style: theme.textTheme.bodyMedium,
                         ),
                       ],
                     ],

@@ -13,6 +13,7 @@ import '../services/app_services.dart';
 import '../widgets/focusable.dart';
 import '../widgets/settings_tiles.dart';
 import 'online_subtitles.dart';
+import '../theme/kinolune_theme.dart';
 
 /// «Субтитры из интернета» (PLAY-008): the OpenSubtitles login and
 /// password (for the account's download limit) and an optional own API
@@ -241,7 +242,7 @@ class _OpenSubtitlesSectionState extends State<OpenSubtitlesSection> {
               _status!,
               key: const ValueKey('opensubtitles-status'),
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: _statusBad ? theme.colorScheme.error : null,
+                color: _statusBad ? KColors.statusWarning : null,
               ),
             ),
           ),

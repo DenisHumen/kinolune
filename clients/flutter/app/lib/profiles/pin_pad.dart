@@ -348,7 +348,7 @@ class _PinPadState extends State<PinPad> {
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
+                        color: KColors.statusWarning,
                       ),
                     ),
             ),

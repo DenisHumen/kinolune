@@ -21,6 +21,7 @@ import '../sources/source_manager.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import 'friendly_errors.dart';
+import '../widgets/calm_error.dart';
 
 /// Does what the «Исправить» button of [fix] promises. [source] is the
 /// source the error is about (its form opens for [ErrorFix.editSource]);
@@ -118,16 +119,16 @@ class FriendlyErrorView extends StatelessWidget {
     // DSN-030: the full variant is calm — a small red mark, the words in
     // the text colour and one accent button; the compact one inside
     // cards stays a line of red text.
-    final style = compact
-        ? theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)
-        : theme.textTheme.bodyLarge?.copyWith(color: KColors.textPrimary);
+    final style = theme.textTheme.bodyLarge?.copyWith(
+      color: KColors.textPrimary,
+    );
     final d = details;
     final view = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (compact)
-          Text(text, style: style)
+          CalmErrorText(text, style: theme.textTheme.bodySmall)
         else
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,

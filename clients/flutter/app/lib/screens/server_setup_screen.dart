@@ -37,6 +37,7 @@ import '../widgets/plain_http_warning.dart';
 import 'add_source_dialog.dart' show addFoundKinoluneServer;
 import 'server_compat_notice.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/calm_error.dart';
 
 /// Steps of the setup after the server answered.
 enum ServerSetupStep { owner, folders, scan }
@@ -452,10 +453,10 @@ class _ErrorLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Text(
+    child: CalmErrorText(
       text,
-      key: const ValueKey('server-setup-error'),
-      style: TextStyle(color: Theme.of(context).colorScheme.error),
+      textKey: const ValueKey('server-setup-error'),
+      style: Theme.of(context).textTheme.bodyMedium,
     ),
   );
 }

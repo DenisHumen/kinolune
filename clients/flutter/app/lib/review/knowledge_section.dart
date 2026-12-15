@@ -15,6 +15,7 @@ import '../l10n/l10n.dart';
 import '../theme/kinolune_theme.dart';
 import '../widgets/focusable.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/calm_error.dart';
 
 /// The section; nothing for music or unknown items.
 class KnowledgeSection extends StatefulWidget {
@@ -188,10 +189,10 @@ class _KnowledgeSectionState extends State<KnowledgeSection> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
+              child: CalmErrorText(
                 _error!,
-                key: const ValueKey('knowledge-error'),
-                style: small?.copyWith(color: theme.colorScheme.error),
+                textKey: const ValueKey('knowledge-error'),
+                style: small,
               ),
             ),
         ],

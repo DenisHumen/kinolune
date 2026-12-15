@@ -38,6 +38,7 @@ import 'nextcloud_source_form.dart';
 import 'plex_source_form.dart';
 import 'smb_setup.dart';
 import '../widgets/k_overlays.dart';
+import '../widgets/calm_error.dart';
 
 /// Opens the add flow. With [type] the kind chooser is skipped; with
 /// [discovered] (a share from [SourceKindList]) the form is prefilled.
@@ -981,12 +982,7 @@ class _SourceFormState extends State<SourceForm> {
         Text(l.addSourceFolderTip, style: theme.textTheme.bodySmall),
         if (_pickerError != null) ...[
           const SizedBox(height: 8),
-          Text(
-            _pickerError!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
+          CalmErrorText(_pickerError!, style: theme.textTheme.bodySmall),
         ],
       ],
       if (type == SourceType.smb) ...[
@@ -1072,12 +1068,7 @@ class _SourceFormState extends State<SourceForm> {
           ),
         ),
         if (_pickerError != null)
-          Text(
-            _pickerError!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.error,
-            ),
-          ),
+          CalmErrorText(_pickerError!, style: theme.textTheme.bodySmall),
       ],
       if (type.openSource) ...[
         gap,
@@ -1449,12 +1440,7 @@ class _SmbFolderRow extends StatelessWidget {
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              error!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
+            child: CalmErrorText(error!, style: theme.textTheme.bodySmall),
           ),
       ],
     );
