@@ -35,6 +35,9 @@ struct ItemDetailView: View {
     @State private var playing: PlayRequest?
     @State private var noPlayer = false
     @FocusState private var focusedSeason: Int?
+    @FocusState private var playFocused: Bool
+    /// The page has opened on Play once; later returns keep their focus.
+    @State private var openedOnPlay = false
     /// BUG-099: the episode opened from this page; back from it, the same
     /// season stays selected and the focus returns to that card.
     @State private var openedEpisode: String?
@@ -61,6 +64,7 @@ struct ItemDetailView: View {
             .padding(.bottom, compact ? 0 : Theme.safeVertical)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .defaultFocus($playFocused, true, priority: .userInitiated)
         .background(alignment: .top) { HeroBackdrop(item: item, height: 900) }
         .background(ItemAmbientBackground(item: item))
         .task(id: id) { await load() }
@@ -167,8 +171,6 @@ struct ItemDetailView: View {
                 actions(item)
             }
         }
-        // «More» above Play takes the focus too: the page still opens on Play.
-        .focusScope(namespace)
         .padding(.top, item.kind == .episode ? 260 : (compact ? 0 : 120))
     }
 
@@ -224,7 +226,8 @@ struct ItemDetailView: View {
             }
             .buttonStyle(PillButtonStyle(kind: .primary))
             .accessibilityIdentifier("detail-play")
-            .prefersDefaultFocus(in: namespace)
+            .focused($playFocused)
+            .onAppear(perform: openOnPlay)
             if item.kind == .episode, let showID = item.showID {
                 Button("Go to Show") {
                     router.open(.season(showID: showID, number: item.season ?? 1))
@@ -246,7 +249,14 @@ struct ItemDetailView: View {
         .padding(.top, compact ? 6 : 14)
     }
 
-    @Namespace private var namespace
+    /// «More» above Play and the season tabs take the focus too, and the
+    /// system may give it to them while the page is being laid out: the page
+    /// opens on Play.
+    private func openOnPlay() {
+        guard !openedOnPlay else { return }
+        openedOnPlay = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { playFocused = true }
+    }
 
     private func playTitle(_ item: TVItem) -> String {
         if item.kind == .show { return "Play" }
