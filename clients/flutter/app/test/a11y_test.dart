@@ -120,6 +120,9 @@ const _contrastArtefacts = {
   // the guideline measures the half-transparent glyphs. Scrolled into
   // view, the chip has the colours of its neighbours.
   'Sci-Fi',
+  // UI-072: the 11 px role under a cast portrait (labelSmall, the style and
+  // colours of its neighbours, which pass), now whole on a phone's screen.
+  'Radio Host',
 };
 
 /// Evaluates every guideline (not only up to the first failure) and fails

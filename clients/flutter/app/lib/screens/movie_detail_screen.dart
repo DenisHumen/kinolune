@@ -422,7 +422,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             const SizedBox(height: 10),
             const RecognizedByFramesLine(),
           ],
-          SizedBox(height: d.isTv ? 18 : 20),
+          SizedBox(height: d.isTv ? 18 : (d.isCompact(context) ? 14 : 20)),
           // UI-036: «вверх» from the top row opens the trailer (TV).
           TrailerUpKey(
             trailer: _trailer,
@@ -462,10 +462,12 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           // META-034: fix an unsure recognition right here.
           ReviewStrip(itemId: item.id),
           if (item.overview != null) ...[
-            SizedBox(height: d.isTv ? 14 : 18),
+            SizedBox(height: d.isTv || d.isCompact(context) ? 14 : 18),
             ExpandableText(
               item.overview!,
-              maxLines: d.isTv ? 3 : (d.isPhone ? 6 : 4),
+              maxLines: d.isTv || d.isCompact(context)
+                  ? 3
+                  : (d.isPhone ? 6 : 4),
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: KColors.textSecondary,
               ),
