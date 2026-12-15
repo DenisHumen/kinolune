@@ -314,8 +314,11 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
 
   CardGridDelegate _gridDelegate(KDensity d) => CardGridDelegate(
     // Beside the TV plaque the posters stay as many as they fit.
-    minItemWidth: _plaque ? d.posterWidth * .8 : d.posterWidth,
-    mainSpacing: d.isTv ? 22 : 18,
+    // UI-072: three posters across a phone, not two.
+    minItemWidth: _plaque
+        ? d.posterWidth * .8
+        : (d.isCompact(context) ? 92 : d.posterWidth),
+    mainSpacing: d.isTv ? 22 : (d.isCompact(context) ? 14 : 18),
     crossSpacing: d.gap,
     artAspect: 1.5,
     extraHeight: cardCaptionHeight(d, MediaQuery.textScalerOf(context)),
@@ -418,13 +421,13 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     return true;
   }
 
-  Widget _searchField(KDensity d, AppLocalizations l, bool movies) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      d.pageInsets.left,
-      0,
-      d.pageInsets.right,
-      d.isTv ? 14 : 12,
-    ),
+  Widget _searchField(
+    KDensity d,
+    AppLocalizations l,
+    bool movies,
+    double right,
+  ) => Padding(
+    padding: EdgeInsets.fromLTRB(d.pageInsets.left, 0, right, d.isTv ? 14 : 12),
     // Back (Escape, a gamepad's B) clears the words; on an empty field it
     // goes on to the page's own Back, so the TV remote is never trapped
     // here (tv_focus_test).
@@ -525,29 +528,46 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
       controller: _scroll,
       clipBehavior: Clip.none,
       slivers: [
-        SliverToBoxAdapter(
-          child: PageTitle(
-            libraryTab ? l.navLibrary : (movies ? l.navMovies : l.navShows),
-            trailing: total == null
-                ? null
-                : Text(
-                    movies
-                        ? l.libraryMovieCount(total)
-                        : l.libraryShowCount(total),
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
-          ),
-        ),
+        // UI-072: on the phone the Movies / TV Shows switch is the header:
+        // the tab below already says «Библиотека».
         if (libraryTab)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 d.pageInsets.left,
-                0,
+                d.safeTop(context),
                 d.pageInsets.right,
-                12,
+                10,
               ),
-              child: _LibraryKindSwitch(movies: movies),
+              child: OverflowBar(
+                key: const ValueKey('library-phone-header'),
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowSpacing: 8,
+                children: [
+                  _LibraryKindSwitch(movies: movies),
+                  if (total != null)
+                    Text(
+                      movies
+                          ? l.libraryMovieCount(total)
+                          : l.libraryShowCount(total),
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                ],
+              ),
+            ),
+          )
+        else
+          SliverToBoxAdapter(
+            child: PageTitle(
+              movies ? l.navMovies : l.navShows,
+              trailing: total == null
+                  ? null
+                  : Text(
+                      movies
+                          ? l.libraryMovieCount(total)
+                          : l.libraryShowCount(total),
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
             ),
           ),
         SliverToBoxAdapter(
@@ -556,7 +576,7 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
               d.pageInsets.left,
               0,
               toolbarRight,
-              d.isTv ? 18 : 20,
+              d.isTv ? 18 : (d.isPhone ? 10 : 20),
             ),
             child: _Toolbar(
               key: _toolbarKey,
@@ -571,7 +591,14 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
             ),
           ),
         ),
-        SliverToBoxAdapter(child: _searchField(d, l, movies)),
+        SliverToBoxAdapter(
+          child: _searchField(
+            d,
+            l,
+            movies,
+            d.isPhone ? toolbarRight : d.pageInsets.right,
+          ),
+        ),
         if (_found case final found?)
           found.isEmpty
               ? SliverFillRemaining(
@@ -1298,6 +1325,7 @@ class _LibraryKindSwitch extends StatelessWidget {
     final shell = context.findAncestorStateOfType<AppShellState>();
     return FocusTraversalGroup(
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           FilterPill(
             icon: Icons.movie_outlined,
