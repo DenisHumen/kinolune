@@ -70,6 +70,7 @@ kinolune-plus-badge  # SUB-002: «Kinolune+» label (decoration), hidden until M
 knowledge  # container of the «Сохранить в файлах» section (LIB-014)
 knowledge-error  # error text under «Сохранить в файлах»; cited as REV-34
 knowledge-replace-dialog  # «Заменить NFO?» dialog container; cited as REV-32
+library-phone-header  # phone header of the Library page (UI-072), not interactive; the switch in it is cited as LIB rows
 liquid-bubble  # DSN-039: painted selection bubble of the liquid tab pills, not interactive (CARD-62)
 live-frame-incoming  # the new live frame fading in over the old one (TWI-711)
 live-frame-shown  # the live frame on screen under a fading new one (TWI-711)
@@ -195,4 +196,3 @@ twitch-sign-in-clips-note  # line in the sign-in dialog (TWI-040); the flow is c
 twitch-viewer-count  # "N messages this session" text of the viewer card (TWI-049)
 twitch-viewer-lines  # list of the viewer's lines on the viewer card (TWI-049)
 video-current  # status text of the only video stream in the video tab
-library-phone-header  # phone header of the Library page (UI-072), not interactive; the switch in it is cited as LIB rows
