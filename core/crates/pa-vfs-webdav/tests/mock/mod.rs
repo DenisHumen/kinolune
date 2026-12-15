@@ -505,7 +505,7 @@ pub fn self_signed() -> (Vec<u8>, Arc<rustls::ServerConfig>) {
     let der = cert.cert.der().to_vec();
     let key = rustls::pki_types::PrivateKeyDer::Pkcs8(cert.signing_key.serialize_der().into());
     let cfg = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        ring_provider(),
     ))
     .with_safe_default_protocol_versions()
     .expect("versions")
@@ -513,4 +513,12 @@ pub fn self_signed() -> (Vec<u8>, Arc<rustls::ServerConfig>) {
     .with_single_cert(vec![der.clone().into()], key)
     .expect("server config");
     (der, Arc::new(cfg))
+}
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }

@@ -72,7 +72,7 @@ async fn impostor() -> SocketAddr {
         .unwrap()
         .self_signed(&pair)
         .unwrap();
-    let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
+    let provider = Arc::new(ring_provider());
     let config = tokio_rustls::rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -211,4 +211,12 @@ async fn pairing_qr_carries_address_and_fingerprint() {
     assert_eq!(qr.addr.as_deref(), Some(addr.as_str()));
     let fp: Fingerprint = qr.fp.as_deref().unwrap().parse().unwrap();
     assert_eq!(Some(fp), server.fingerprint());
+}
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> tokio_rustls::rustls::crypto::CryptoProvider {
+    tokio_rustls::rustls::crypto::ring::default_provider()
 }

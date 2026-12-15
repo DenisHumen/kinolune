@@ -91,7 +91,7 @@ pub(crate) struct Conn {
 
 /// The TLS client config of a source.
 fn tls_config(trust: TlsTrust) -> Result<Arc<ClientConfig>> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(ring_provider());
     let mut config = match trust {
         TlsTrust::Pinned(pin) => pa_discovery::PinnedVerifier::client_config(pin)
             .map_err(|e| VfsError::new(ErrorKind::Other, format!("TLS config: {e}")))?,
@@ -287,4 +287,12 @@ impl Pool {
             self.put(conn);
         }
     }
+}
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }

@@ -536,7 +536,7 @@ impl rustls::client::danger::ServerCertVerifier for AnyCertificate {
 }
 
 fn client_config() -> Result<rustls::ClientConfig, rustls::Error> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(ring_provider());
     Ok(
         rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
             .with_safe_default_protocol_versions()?
@@ -957,4 +957,12 @@ mod tests {
         // Devices see an unknown message and ignore it.
         assert!(matches!(proto::decode(&text), Ok(Message::Unknown)));
     }
+}
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }

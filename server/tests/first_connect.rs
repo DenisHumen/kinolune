@@ -37,7 +37,7 @@ async fn man_in_the_middle(
         .self_signed(&pair)
         .unwrap();
     let own = Fingerprint::of_der(cert.der());
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(ring_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()
@@ -180,4 +180,12 @@ async fn the_setup_code_unmasks_a_man_in_the_middle() {
 
     let _ = stop.send(());
     task.await.unwrap().unwrap();
+}
+
+/// BUG-116: rustls deprecated its ring provider (no post-quantum key
+/// exchange); kept on purpose until aws-lc-rs builds on every platform
+/// (ADR «TLS: ring до перехода на aws-lc-rs»).
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }
