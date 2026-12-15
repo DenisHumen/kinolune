@@ -331,6 +331,10 @@ class PlayerScreenState extends State<PlayerScreen>
   final FocusNode _scrubberFocus = FocusNode(debugLabel: 'player-scrubber');
   final FocusNode _playFocus = FocusNode(debugLabel: 'player-play');
   bool _finished = false;
+
+  /// BUG-112: the current item was reported watched when it was left from
+  /// its ending.
+  bool _watchedFromCredits = false;
   bool _subtitlesLoaded = false;
 
   /// Auto-selection of the subtitle track runs once per file, after its
@@ -1128,6 +1132,7 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_engineUnavailable) return;
     if (_closing || !mounted) return;
     if (auto) sleepTimer.autoAdvanced();
+    _markWatchedFromCredits();
     _progress?.close();
     _progress = null;
     final old = request.trickplay;
@@ -1137,6 +1142,7 @@ class PlayerScreenState extends State<PlayerScreen>
       _onProgress = next.onProgress;
       _loadNext = next.loadNext;
       _finished = false;
+      _watchedFromCredits = false;
       _endHandled = false;
       _sleepHeldEnd = false;
       _creditsOffered = null;
@@ -1362,7 +1368,26 @@ class PlayerScreenState extends State<PlayerScreen>
     if (_engineUnavailable) return;
     final seg = skipSegmentOf(engine.state.value);
     if (seg == null) return;
+    if (seg.kind == SkipKind.credits) _markWatchedFromCredits();
     seekTo(seg.end);
+  }
+
+  /// BUG-112: leaving an episode from its ending (skipping the credits, Up
+  /// Next or «Следующая серия» during or after them) means it was watched,
+  /// even below the watched threshold: its progress is reported as the end
+  /// before it closes or seeks on.
+  void _markWatchedFromCredits() {
+    if (_finished || _watchedFromCredits) return;
+    final s = engine.state.value;
+    if (s.duration <= Duration.zero) return;
+    final inCredits = request.skipSegments.any(
+      (seg) =>
+          seg.kind == SkipKind.credits &&
+          s.position >= seg.start - const Duration(seconds: 1),
+    );
+    if (!inCredits && _creditsOffered == null) return;
+    _watchedFromCredits = true;
+    _progress?.report(position: s.duration);
   }
 
   /// «Пропустить эндинг» on the Up Next card: past the credits it was
@@ -1373,6 +1398,7 @@ class PlayerScreenState extends State<PlayerScreen>
     final seg = _creditsOffered;
     if (seg == null) return;
     upNext.hide();
+    _markWatchedFromCredits();
     seekTo(seg.end);
   }
 
