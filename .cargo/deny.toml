@@ -99,6 +99,7 @@ deny = [
     # TLS: rustls only; OpenSSL is not shipped in clients.
     { crate = "openssl", reason = "use rustls; OpenSSL is not shipped in clients" },
     { crate = "openssl-sys", reason = "use rustls; OpenSSL is not shipped in clients" },
+    { crate = "aws-lc-sys", reason = "TLS stays on ring until aws-lc builds on every platform (BUG-127)" },
 ]
 
 # --- Sources -----------------------------------------------------------------
