@@ -44,6 +44,9 @@ class _Harness {
   final engine = FakePlayerEngine(loadedDuration: _length);
   Future<UpNextItem?> Function()? loadNext;
 
+  /// The positions episode 3 reported (BUG-112).
+  final reported = <int>[];
+
   Widget screen(PlayRequest request, {Duration? refresh}) => MaterialApp(
     locale: const Locale('ru'),
     supportedLocales: PaPlayerStrings.supportedLocales,
@@ -53,7 +56,7 @@ class _Harness {
     ],
     home: PlayerScreen(
       request: request,
-      onProgress: (_, _) {},
+      onProgress: (position, _) => reported.add(position),
       engineFactory: ({bool video = true}) => engine,
       loadNext: loadNext,
       skipSegmentsRefresh: refresh ?? const Duration(seconds: 15),
@@ -171,6 +174,39 @@ void main() {
       await _close(t);
     });
   }
+
+  testWidgets('BUG-112: leaving from the ending marks the episode watched', (
+    t,
+  ) async {
+    final h = _Harness()..loadNext = () async => _next();
+    await h.open(t, _Device.computer);
+    // Before the ending, «Следующая серия» is not offered and nothing is
+    // reported as the end.
+    await h.engine.seek(const Duration(minutes: 10));
+    await t.pump();
+    expect(h.reported, isNot(contains(_length.inMilliseconds)));
+    // In the ending (below the 90 % threshold): on to episode 4.
+    await h.engine.seek(const Duration(minutes: 21, seconds: 55));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('up-next-play')));
+    await t.pump();
+    expect(h.engine.uris.last, '/a/e4.mkv');
+    expect(h.reported, contains(_length.inMilliseconds));
+    await _close(t);
+  });
+
+  testWidgets('BUG-112: «Пропустить эндинг» marks the episode watched', (
+    t,
+  ) async {
+    final h = _Harness()..loadNext = () async => _next();
+    await h.open(t, _Device.phone);
+    await h.engine.seek(const Duration(minutes: 21, seconds: 55));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('up-next-skip-credits')));
+    await t.pump();
+    expect(h.reported, contains(_length.inMilliseconds));
+    await _close(t);
+  });
 
   testWidgets('the last episode: «Пропустить эндинг» without a card', (
     t,
