@@ -6,8 +6,8 @@
 // playthrough, or a row of «Записи» / «Загрузки». The cover lifts into a
 // preview (title, channel, date, length, progress) with a quick row (Play,
 // Open on Twitch, Copy link) and «Export for TwitchDownloader» under it.
-// Deleting the file is not here yet: the archive can only forget an entry
-// and keep the file, which is not what «Удалить» promises.
+// «Удалить запись» deletes the files from disk (video, chat, thumbnail)
+// after a confirmation, then the entry.
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +15,7 @@ import 'package:pa_haptics/pa_haptics.dart';
 
 import '../../integration/library.dart' show Progress;
 import '../../l10n/l10n.dart';
+import '../../services/app_services.dart';
 import '../../services/external_links.dart';
 import '../../twitch/twitch_archive.dart';
 import '../../widgets/artwork.dart';
@@ -23,7 +24,7 @@ import 'twitch_archive_screens.dart'
     show archiveDuration, exportForTwitchDownloader;
 
 /// Entries of [showSavedFileMenu]; keys `twitch-saved-menu-<name>`.
-enum TwitchSavedMenuAction { play, openOnTwitch, copyLink, export }
+enum TwitchSavedMenuAction { play, openOnTwitch, copyLink, export, delete }
 
 /// The twitch.tv page of [file]: its VOD, else its channel; null when
 /// neither is known (an import without ids).
@@ -106,6 +107,15 @@ Future<void> showSavedFileMenu(
           l.twitchArchiveExport,
         ),
       ],
+      [
+        LongPressMenuAction(
+          value: TwitchSavedMenuAction.delete,
+          key: const ValueKey('twitch-saved-menu-delete'),
+          icon: Icons.delete_outline_rounded,
+          label: l.twitchArchiveDelete,
+          destructive: true,
+        ),
+      ],
     ],
   );
   if (chosen == null || !context.mounted) return;
@@ -122,5 +132,27 @@ Future<void> showSavedFileMenu(
       messenger?.showSnackBar(SnackBar(content: Text(l.twitchLinkCopied)));
     case TwitchSavedMenuAction.export:
       await exportForTwitchDownloader(context, file);
+    case TwitchSavedMenuAction.delete:
+      final ok = await confirmDestructive(
+        context,
+        title: l.twitchArchiveDeleteTitle(file.title),
+        message: l.twitchArchiveDeleteMessage,
+        confirmLabel: l.twitchArchiveDelete,
+      );
+      if (!ok || !context.mounted) return;
+      final archive = Services.read(context).twitchArchive;
+      try {
+        await archive?.delete(file.assetId);
+        if (context.mounted) {
+          ScaffoldMessenger.maybeOf(context)
+              ?.showSnackBar(SnackBar(content: Text(l.twitchArchiveDeleted)));
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text(l.twitchArchiveDeleteError('$e'))),
+          );
+        }
+      }
   }
 }

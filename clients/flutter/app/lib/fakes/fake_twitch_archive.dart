@@ -365,6 +365,15 @@ class FakeTwitchArchive implements TwitchArchive {
   Future<void> forget(int assetId) async =>
       _saved.removeWhere((f) => f.assetId == assetId);
 
+  /// Ids [delete] was asked for (tests).
+  final deleted = <int>[];
+
+  @override
+  Future<void> delete(int assetId) async {
+    deleted.add(assetId);
+    _saved.removeWhere((f) => f.assetId == assetId);
+  }
+
   @override
   Future<TwitchArchiveSettings> settings() async => _settings;
 
