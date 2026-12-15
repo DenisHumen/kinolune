@@ -41,14 +41,10 @@ void main() {
 
   test('a title that has art is not read again', () async {
     var reads = 0;
-    final got = await waitForArt(
-      _film(poster: 'core://art/2'),
-      (_) async {
-        reads++;
-        return null;
-      },
-      wait: const Duration(seconds: 5),
-    );
+    final got = await waitForArt(_film(poster: 'core://art/2'), (_) async {
+      reads++;
+      return null;
+    }, wait: const Duration(seconds: 5));
     expect(got.posterUrl, 'core://art/2');
     expect(reads, 0);
   });
