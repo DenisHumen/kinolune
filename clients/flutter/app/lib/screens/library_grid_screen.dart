@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pa_design/pa_design.dart'
     show PaAnimatedSwap, PaGlass, PaGlassLevel;
@@ -410,42 +411,39 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
     return KeyEventResult.handled;
   }
 
-  Widget _searchField(KDensity d, AppLocalizations l, bool movies) =>
-      Padding(
-        padding: EdgeInsets.fromLTRB(
-          d.pageInsets.left,
-          0,
-          d.pageInsets.right,
-          d.isTv ? 14 : 12,
+  Widget _searchField(KDensity d, AppLocalizations l, bool movies) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      d.pageInsets.left,
+      0,
+      d.pageInsets.right,
+      d.isTv ? 14 : 12,
+    ),
+    child: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): _clearSearch,
+      },
+      child: TextField(
+        key: const ValueKey('library-tab-search'),
+        controller: _searchCtl,
+        focusNode: _searchFocus,
+        onChanged: _onSearch,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          isDense: true,
+          prefixIcon: const Icon(Icons.search),
+          hintText: movies ? l.librarySearchMovies : l.librarySearchShows,
+          suffixIcon: _searchCtl.text.isEmpty
+              ? null
+              : IconButton(
+                  key: const ValueKey('library-tab-search-clear'),
+                  icon: const Icon(Icons.close),
+                  tooltip: l.librarySearchClear,
+                  onPressed: _clearSearch,
+                ),
         ),
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): _clearSearch,
-          },
-          child: TextField(
-            key: const ValueKey('library-tab-search'),
-            controller: _searchCtl,
-            focusNode: _searchFocus,
-            onChanged: _onSearch,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              isDense: true,
-              prefixIcon: const Icon(Icons.search),
-              hintText: movies
-                  ? l.librarySearchMovies
-                  : l.librarySearchShows,
-              suffixIcon: _searchCtl.text.isEmpty
-                  ? null
-                  : IconButton(
-                      key: const ValueKey('library-tab-search-clear'),
-                      icon: const Icon(Icons.close),
-                      tooltip: l.librarySearchClear,
-                      onPressed: _clearSearch,
-                    ),
-            ),
-          ),
-        ),
-      );
+      ),
+    ),
+  );
 
   Widget _foundSliver(KDensity d, List<LibraryItem> found) => SliverGrid(
     gridDelegate: _gridDelegate(d),
@@ -582,60 +580,60 @@ class _LibraryGridScreenState extends State<LibraryGridScreen> {
                   sliver: _foundSliver(d, found),
                 )
         else ...[
-        // LIB-028: files on their way into the library, on every device.
-        LiveUploadsSliver(
-          shows: widget.kind == ItemKind.show,
-          gridDelegate: _gridDelegate(d),
-          padding: EdgeInsets.fromLTRB(
-            d.pageInsets.left,
-            d.isTv ? 6 : 0,
-            right,
-            d.isTv ? 22 : 18,
-          ),
-        ),
-        if (paged == null || total == null)
-          const SliverToBoxAdapter(child: SizedBox.shrink())
-        // LIB-028: a first file on its way is not an empty library.
-        else if (total == 0 &&
-            _services.liveUploads
-                .forPage(shows: widget.kind == ItemKind.show)
-                .isNotEmpty)
-          const SliverToBoxAdapter(child: SizedBox.shrink())
-        else if (total == 0)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: EmptyState(
-              icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
-              art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
-              title: _filter.isEmpty
-                  ? (movies ? l.libraryNoMovies : l.libraryNoShows)
-                  : l.libraryNoMatches,
-              message: _filter.isEmpty ? l.libraryEmptyHint : null,
-              // UI-042: back to what was found on the network.
-              action: _filter.isEmpty
-                  ? const FindSourcesButton(
-                      key: ValueKey('library-find-sources'),
-                    )
-                  : null,
-            ),
-          )
-        else
-          SliverPadding(
+          // LIB-028: files on their way into the library, on every device.
+          LiveUploadsSliver(
+            shows: widget.kind == ItemKind.show,
+            gridDelegate: _gridDelegate(d),
             padding: EdgeInsets.fromLTRB(
               d.pageInsets.left,
               d.isTv ? 6 : 0,
               right,
-              d.pageInsets.bottom + 24,
-            ),
-            sliver: SliverLayoutBuilder(
-              builder: (context, c) {
-                _itemConstraints = c;
-                return _list
-                    ? _listSliver(d, paged, total)
-                    : _gridSliver(d, paged, total);
-              },
+              d.isTv ? 22 : 18,
             ),
           ),
+          if (paged == null || total == null)
+            const SliverToBoxAdapter(child: SizedBox.shrink())
+          // LIB-028: a first file on its way is not an empty library.
+          else if (total == 0 &&
+              _services.liveUploads
+                  .forPage(shows: widget.kind == ItemKind.show)
+                  .isNotEmpty)
+            const SliverToBoxAdapter(child: SizedBox.shrink())
+          else if (total == 0)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: movies ? Icons.movie_outlined : Icons.tv_outlined,
+                art: _filter.isEmpty ? EmptyArt.library : EmptyArt.search,
+                title: _filter.isEmpty
+                    ? (movies ? l.libraryNoMovies : l.libraryNoShows)
+                    : l.libraryNoMatches,
+                message: _filter.isEmpty ? l.libraryEmptyHint : null,
+                // UI-042: back to what was found on the network.
+                action: _filter.isEmpty
+                    ? const FindSourcesButton(
+                        key: ValueKey('library-find-sources'),
+                      )
+                    : null,
+              ),
+            )
+          else
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                d.pageInsets.left,
+                d.isTv ? 6 : 0,
+                right,
+                d.pageInsets.bottom + 24,
+              ),
+              sliver: SliverLayoutBuilder(
+                builder: (context, c) {
+                  _itemConstraints = c;
+                  return _list
+                      ? _listSliver(d, paged, total)
+                      : _gridSliver(d, paged, total);
+                },
+              ),
+            ),
         ],
       ],
     );
