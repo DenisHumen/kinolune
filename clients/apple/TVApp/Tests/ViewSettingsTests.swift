@@ -48,7 +48,7 @@ final class ViewSettingsTests: XCTestCase {
         settings.apply(family: family)
         XCTAssertTrue(settings.dimWatched)
         // A new one does; nil is the default.
-        settings.apply(family: ["library_watched_last": .some(nil)])
+        settings.apply(family: ["library_watched_last": String?.none])
         XCTAssertFalse(settings.watchedLast)
     }
 
