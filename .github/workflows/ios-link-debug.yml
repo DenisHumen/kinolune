@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MPL-2.0
+# Temporary (BUG-131): only the iOS build with the linker's output.
+name: iOS link debug
+on:
+  push:
+    branches: [fix/BUG-131-ios-link]
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: "3.50.0"
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      CARGO_KINOLUNE_FLAVOR: store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Fetch design fonts (pinned SHA-256)
+        run: |
+          # pa_design ships Inter outside git; the app and package need it to build.
+          if [ -f "$GITHUB_WORKSPACE/design/scripts/fonts-fetch.mjs" ]; then (cd "$GITHUB_WORKSPACE" && node design/scripts/fonts-fetch.mjs); fi
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Rust toolchain for the core (pa_core Native Assets)
+        working-directory: core/crates/pa-frb
+        # aarch64-apple-ios comes from the crate's rust-toolchain.toml.
+        run: rustup toolchain install
+      - name: build
+        working-directory: clients/flutter/app
+        run: |
+          flutter pub get >/dev/null
+          flutter build ios --debug --no-codesign --dart-define=KINOLUNE_FLAVOR=store 2>&1 | tail -20
+          find .dart_tool -name 'std*.txt' -size +0 -exec sh -c 'echo "== $1"; grep -nE "Undefined|referenced|ld: |error|\"_" "$1" | cut -c1-400 | head -40; tail -c 2500 "$1"' _ {} \;
